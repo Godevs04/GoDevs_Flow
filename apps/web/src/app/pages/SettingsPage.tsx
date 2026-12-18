@@ -10,6 +10,7 @@ import { date, INDUSTRY_LABEL } from '../../lib/format';
 import { useCan } from '../../lib/session';
 import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, toast } from '../../ui';
 import type { Organization } from '../types';
+import { BillingSettingsPanel, LogoPanel } from './settings-billing';
 
 type FormValues = z.input<typeof organizationUpdateSchema>;
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'UTC'];
@@ -47,7 +48,7 @@ export function SettingsPage() {
   return (
     <div>
       <PageHeader title="Organisation" description="These details print on invoices and statutory documents." />
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <form onSubmit={save} noValidate>
           <fieldset disabled={!editable || org.isLoading} className="flex flex-col gap-4">
             <Panel title="Identity">
@@ -82,7 +83,9 @@ export function SettingsPage() {
             )}
           </fieldset>
         </form>
-        <Panel title="Account" className="self-start">
+        <div className="flex flex-col gap-4 self-start">
+        <LogoPanel />
+        <Panel title="Account">
           {org.data ? (
             <Meta
               items={[
@@ -94,7 +97,9 @@ export function SettingsPage() {
             />
           ) : <Skeleton className="h-20 w-full" />}
         </Panel>
+        </div>
       </div>
+      <BillingSettingsPanel />
     </div>
   );
 }

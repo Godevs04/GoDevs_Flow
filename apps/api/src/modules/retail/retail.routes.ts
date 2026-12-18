@@ -7,16 +7,18 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, dateRange, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { minor, objectId, optStr } from '../../lib/z';
+import { minor, objectId, optStr, PAY_METHOD } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Branch } from '../../models';
 import { Customer, Product, SalesInvoice, Serial } from '../../models/business';
 import { Alteration, JobCard } from '../../models/industry';
+import { createSale, quoteSale } from '../sales/sales.service';
 
 export const retailRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 
-const ALT_FLOW: Record<string, string[]> = { received: ['in_progress', 'cancelled'], in_progress: ['ready', 'cancelled'], ready: ['delivered', 'in_progress'], delivered: [], cancelled: [] };
+// 'delivered' is reached only through POST /alterations/:id/deliver, which bills the work.
+const ALT_FLOW: Record<string, string[]> = { received: ['in_progress', 'cancelled'], in_progress: ['ready', 'cancelled'], ready: ['in_progress'], delivered: [], cancelled: [] };
 
 retailRouter.get('/alterations', requirePermission('retail.alteration.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
@@ -59,13 +61,56 @@ retailRouter.post('/alterations', requirePermission('retail.alteration.create', 
 
 retailRouter.post('/alterations/:id/status', requirePermission('retail.alteration.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Alteration');
-  const { status, note } = parse(z.object({ status: z.enum(['in_progress', 'ready', 'delivered', 'cancelled']), note: optStr(200) }), req.body);
+  const { status, note } = parse(z.object({ status: z.enum(['in_progress', 'ready', 'cancelled']), note: optStr(200) }), req.body);
   const a = await Alteration.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!a) throw notFound('Alteration');
   if (!ALT_FLOW[a.status]?.includes(status)) throw new AppError('INVALID_STATE', `Cannot move from ${a.status.replace('_', ' ')} to ${status.replace('_', ' ')}`);
   const out = await Alteration.findOneAndUpdate({ _id: id, status: a.status }, { $set: { status }, $push: { history: { status, at: new Date(), by: req.auth!.userName, ...(note ? {} : {}) } } }, { returnDocument: 'after' }).lean();
   await audit(req, { action: 'alteration.status', entity: 'alteration', entityId: id, summary: `${a.number} → ${status.replace('_', ' ')}${note ? `: ${note}` : ''}` });
   res.json(out);
+});
+
+/** The service line alteration work is billed on. Created once per organisation; its GST rate and SAC are editable in Products. */
+async function alterationService() {
+  const found = await Product.findOne({ sku: 'SRV-ALTER' }, { _id: 1 }).lean();
+  if (found) return found._id;
+  const [p] = await Product.create([{ name: 'Alteration & tailoring charges', sku: 'SRV-ALTER', kind: 'service', unit: 'pcs', taxRate: 500, priceIncludesTax: true, trackInventory: false, tracking: 'none', hsn: '998821' }]);
+  return p!._id;
+}
+
+/**
+ * Hands the garment over and bills the work as a GST invoice (charges are customer-facing, GST-inclusive amounts).
+ * `preview: true` returns the exact amount without creating anything. Work with no charge is delivered without a bill.
+ */
+retailRouter.post('/alterations/:id/deliver', requirePermission('pos.sale.create'), async (req, res) => {
+  const id = idParam(req, 'id', 'Alteration');
+  const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), billDiscountMinor: minor.optional(), preview: z.boolean().optional() }), req.body);
+  const a = await Alteration.findOne({ _id: id, ...branchScope(req) }).lean();
+  if (!a) throw notFound('Alteration');
+  if (a.status !== 'ready' && !input.preview) throw new AppError('INVALID_STATE', 'Mark the work ready before delivering');
+  const charged = a.items.filter((i) => (i.chargeMinor ?? 0) > 0);
+  const productId = charged.length ? String(await alterationService()) : '';
+  const lines = charged.map((i) => ({ productId, qtyMilli: 1000, unitPriceMinor: i.chargeMinor!, name: `${i.garment} — ${i.work}`.slice(0, 120) }));
+  const base = { branchId: String(a.branchId), customerId: a.customerId ? String(a.customerId) : undefined, lines, billDiscountMinor: input.billDiscountMinor };
+  if (input.preview) {
+    res.json(lines.length ? { ...(await quoteSale(await ctxFrom(req), base)), advanceMinor: a.advanceMinor ?? 0 } : { totalMinor: 0, lines: [], advanceMinor: a.advanceMinor ?? 0 });
+    return;
+  }
+  const key = req.get('idempotency-key')?.slice(0, 80);
+  const sale = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const inv = lines.length
+      ? await createSale(ctx, { ...base, payments: input.payments, notes: `${a.kind === 'stitching' ? 'Stitching' : 'Alteration'} ${a.number}`, idempotencyKey: key, source: { kind: 'alteration', id: a._id, number: a.number }, trustedPrices: true })
+      : null;
+    const done = await Alteration.updateOne({ _id: id, status: 'ready' }, {
+      $set: { status: 'delivered', ...(inv ? { billInvoiceId: inv._id, billInvoiceNumber: inv.number } : {}) },
+      $push: { history: { status: 'delivered', at: new Date(), by: req.auth!.userName } },
+    }, { session });
+    if (!done.modifiedCount) throw new AppError('CONFLICT', 'This job changed; reload');
+    return inv;
+  });
+  await audit(req, { action: 'alteration.delivered', entity: 'alteration', entityId: id, summary: `${a.number} delivered${sale ? ` with invoice ${sale.number}` : ' (no charge)'}` });
+  res.status(201).json(sale ?? { number: null });
 });
 
 // ---------------------------------------------------------------- pharmacy

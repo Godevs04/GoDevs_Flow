@@ -1,9 +1,18 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, type RouteObject } from 'react-router';
 import { refresh } from '../lib/api';
-import { useCan, useTenant } from '../lib/session';
-import { Denied } from '../ui';
+import { useTenant } from '../lib/session';
 import { AppShell } from './AppShell';
+import { Gate } from './Gate';
+import { RouteError } from './RouteError';
+import { buyRoutes } from './modules/buy/routes';
+import { moneyRoutes } from './modules/money/routes';
+import { opsRoutes } from './modules/ops/routes';
+import { peopleRoutes } from './modules/people/routes';
+import { restaurantRoutes } from './modules/restaurant/routes';
+import { posRoutes } from './modules/sell/pos/routes';
+import { sellRoutes } from './modules/sell/routes';
+import { stockRoutes } from './modules/stock/routes';
 import { LoginPage, RegisterPage } from './auth-pages';
 import { AuditPage } from './pages/AuditPage';
 import { BranchesPage } from './pages/BranchesPage';
@@ -39,12 +48,6 @@ function GuestOnly() {
   return <Outlet />;
 }
 
-/** Route-level permission gate; the API enforces the same permission. */
-function Gate({ permission, children }: { permission: string; children: React.ReactNode }) {
-  const can = useCan();
-  return can(permission) ? <>{children}</> : <Denied permission={permission} />;
-}
-
 export const tenantRoutes: RouteObject[] = [
   {
     element: <GuestOnly />,
@@ -56,7 +59,11 @@ export const tenantRoutes: RouteObject[] = [
   {
     path: '/app',
     element: <RequireTenant />,
+    errorElement: <RouteError />,
     children: [
+     {
+      errorElement: <RouteError />,
+      children: [
       { index: true, element: <HomePage /> },
       { path: 'branches', element: <Gate permission="core.branch.view"><BranchesPage /></Gate> },
       { path: 'users', element: <Gate permission="core.user.view"><UsersPage /></Gate> },
@@ -64,7 +71,17 @@ export const tenantRoutes: RouteObject[] = [
       { path: 'modules', element: <Gate permission="core.module.view"><ModulesPage /></Gate> },
       { path: 'settings', element: <Gate permission="core.organization.view"><SettingsPage /></Gate> },
       { path: 'audit', element: <Gate permission="core.audit.view"><AuditPage /></Gate> },
+      ...posRoutes,
+      ...sellRoutes,
+      ...stockRoutes,
+      ...buyRoutes,
+      ...moneyRoutes,
+      ...peopleRoutes,
+      ...restaurantRoutes,
+      ...opsRoutes,
       { path: '*', element: <div className="py-16 text-center text-ink-3">This page does not exist or its module is not active.</div> },
+      ],
+     },
     ],
   },
 ];

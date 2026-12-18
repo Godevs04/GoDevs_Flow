@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { motion } from 'motion/react';
 import { Blocks, Building2, CreditCard, Gauge, LogOut, ScrollText } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { NavLink, Outlet, useNavigate } from 'react-router';
@@ -34,12 +35,12 @@ export function PlatformShell() {
   };
   return (
     <div className="flex h-screen overflow-hidden">
-      <aside className="flex w-[228px] shrink-0 flex-col bg-[#14201f] text-white/80">
-        <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
-          <svg viewBox="0 0 32 32" className="size-6" aria-hidden>
-            <rect width="32" height="32" rx="7" fill="#f6f5f2" />
-            <path d="M9 11h14M9 16h9M9 21h14" stroke="#0f5257" strokeWidth="2.5" strokeLinecap="round" />
-          </svg>
+      <div className="aurora" aria-hidden />
+      <aside className="glass-dark flex w-[240px] shrink-0 flex-col text-white/80">
+        <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-4">
+          <span className="flex size-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#f59e0b] to-[#ec4899] shadow-[0_8px_20px_-6px_rgb(236_72_153/0.8)]">
+            <svg viewBox="0 0 32 32" className="size-5" aria-hidden><path d="M9 11h14M9 16h9M9 21h14" stroke="#fff" strokeWidth="3" strokeLinecap="round" /></svg>
+          </span>
           <div>
             <p className="text-[13px] font-semibold text-white">GoDevsFlow</p>
             <p className="text-2xs tracking-[0.06em] text-white/50 uppercase">Platform console</p>
@@ -52,11 +53,16 @@ export function PlatformShell() {
               to={n.to}
               end={n.end}
               className={({ isActive }) =>
-                clsx('flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] transition-colors', isActive ? 'bg-white/10 font-medium text-white' : 'hover:bg-white/5 hover:text-white')
+                clsx('relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] transition-colors', isActive ? 'font-medium text-white' : 'text-white/60 hover:bg-white/5 hover:text-white')
               }
             >
-              <n.icon className="size-4" strokeWidth={1.75} />
-              {n.label}
+              {({ isActive }) => (
+                <>
+                  {isActive && <motion.span layoutId="pnav" className="absolute inset-0 rounded-[10px] bg-gradient-to-r from-[#f59e0b]/90 to-[#ec4899]/90" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}
+                  <n.icon className="relative size-4" strokeWidth={1.75} />
+                  <span className="relative">{n.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -72,7 +78,7 @@ export function PlatformShell() {
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1320px] px-6 py-5 lg:px-8">
+        <div className="mx-auto max-w-[1360px] px-6 py-6 lg:px-8">
           <Outlet />
         </div>
       </main>
@@ -96,8 +102,10 @@ export function PlatformLoginPage() {
     }
   });
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#14201f] px-4">
-      <form onSubmit={submit} noValidate className="w-full max-w-[360px] rounded-panel bg-panel p-7 shadow-2xl">
+    <div className="glass-dark relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+      <div className="pointer-events-none absolute -top-40 left-1/4 size-[520px] rounded-full bg-[#ec4899]/25 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-40 right-1/4 size-[520px] rounded-full bg-[#f59e0b]/20 blur-3xl" aria-hidden />
+      <form onSubmit={submit} noValidate className="anim-pop relative w-full max-w-[380px] rounded-[20px] border border-white/60 bg-solid/95 p-7 shadow-[var(--shadow-lift)] backdrop-blur-xl">
         <p className="text-2xs font-medium tracking-[0.08em] text-ink-3 uppercase">TeamGoDevs · internal</p>
         <h1 className="mt-1 text-[20px] font-semibold">Platform console</h1>
         <p className="mt-1 text-[13px] text-ink-3">Authorised operators only. All actions are audited.</p>

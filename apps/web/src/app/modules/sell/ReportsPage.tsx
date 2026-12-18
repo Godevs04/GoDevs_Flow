@@ -1,0 +1,144 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { BarChart3, Download } from 'lucide-react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { date, money } from '../../../lib/format';
+import { useCan, useTenant } from '../../../lib/session';
+import { BarChart, Button, EmptyState, ErrorState, Input, PageHeader, Panel, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast } from '../../../ui';
+import { tenantApi } from '../../../lib/api';
+import { daysAgo, downloadFile, monthStart, today } from './shared';
+
+interface Column { key: string; label: string; money?: boolean; qty?: boolean }
+interface ReportData { columns: Column[]; rows: Record<string, unknown>[]; totals?: { taxable: number; tax: number; total: number }; totalMinor?: number }
+
+const REPORTS = [
+  { key: 'sales-register', label: 'Sales register', permission: 'pos.report.view', dated: true, about: 'Every bill and credit note with GST split — the basis for GSTR-1.' },
+  { key: 'item-sales', label: 'Item sales', permission: 'pos.report.view', dated: true, about: 'What sold, how much, and the margin on it (cost shown to roles that can see prices).' },
+  { key: 'payments', label: 'Collections', permission: 'pos.report.view', dated: true, about: 'Money collected per day by method, refunds netted.' },
+  { key: 'cashiers', label: 'Cashiers', permission: 'pos.report.view', dated: true, about: 'Bills, discounts, returns, voids and drawer differences per person.' },
+  { key: 'purchase-register', label: 'Purchase register', permission: 'purchasing.receipt.view', dated: true, about: 'Posted goods receipts and supplier bills with input GST.' },
+  { key: 'stock-valuation', label: 'Stock valuation', permission: 'inventory.valuation.view', dated: false, about: 'Quantity on hand valued at weighted average cost, as of now.' },
+  { key: 'receivables', label: 'Receivables ageing', permission: 'crm.customer.view', dated: false, about: 'Who owes you, bucketed by how old the bill is, as of now.' },
+  { key: 'branches', label: 'Branches', permission: 'pos.report.view', dated: true, about: 'Sales, GST and expenses side by side for each branch.' },
+] as const;
+
+const PRESETS = [
+  { key: 'today', label: 'Today', from: () => today() },
+  { key: '7', label: '7 days', from: () => daysAgo(6) },
+  { key: 'month', label: 'This month', from: () => monthStart() },
+  { key: '30', label: '30 days', from: () => daysAgo(29) },
+];
+
+const fmt = (c: Column, v: unknown) => {
+  if (v === null || v === undefined || v === '') return '—';
+  if (c.money && typeof v === 'number') return money(v);
+  if (c.qty && typeof v === 'number') return qty(v);
+  if (c.key === 'date' && typeof v === 'string') return date(v);
+  if (c.key === 'marginPct' && typeof v === 'number') return `${v.toLocaleString('en-IN')}%`;
+  if (c.key === 'status' || c.key === 'kind') return String(v).replace('_', ' ');
+  return typeof v === 'number' ? v.toLocaleString('en-IN') : String(v);
+};
+
+export function ReportsPage() {
+  const can = useCan();
+  const branches = useTenant((s) => s.session?.branches ?? []);
+  const available = REPORTS.filter((r) => can(r.permission));
+  const [params, setParams] = useSearchParams();
+  const key = available.find((r) => r.key === params.get('r'))?.key ?? available[0]?.key;
+  const report = REPORTS.find((r) => r.key === key);
+  const [from, setFrom] = useState(monthStart());
+  const [to, setTo] = useState(today());
+  const [branchId, setBranchId] = useState('');
+  const query = report?.dated ? { from, to, branchId: branchId || undefined } : { branchId: branchId || undefined };
+  const data = useQuery({ queryKey: ['report', key, query], queryFn: () => tenantApi.get<ReportData>(`/reports/${key}`, query), enabled: !!key, placeholderData: (p) => p });
+  const exportCsv = useMutation({ mutationFn: () => downloadFile(`/reports/${key}`, { ...query, format: 'csv' }, `${key}.csv`), onError: toast.error });
+  const canExport = can('pos.report.export') || can('accounting.report.export');
+
+  if (!report) return <><PageHeader title="Reports" /><Panel><EmptyState icon={<BarChart3 className="size-6" />} title="No reports for your role" body="Ask your admin for report access." /></Panel></>;
+  const cols = data.data?.columns ?? [];
+  const rows = data.data?.rows ?? [];
+  const moneyCols = cols.filter((c) => c.money);
+  const footer = rows.length > 1 && moneyCols.length ? Object.fromEntries(moneyCols.map((c) => [c.key, rows.reduce((a, r) => a + (typeof r[c.key] === 'number' ? (r[c.key] as number) : 0), 0)])) : null;
+  const preset = PRESETS.find((p) => p.from() === from && to === today())?.key;
+
+  return (
+    <>
+      <PageHeader title="Reports" description="Built from your actual bills, purchases and stock — nothing estimated."
+        actions={canExport && <Button icon={<Download className="size-4" />} loading={exportCsv.isPending} disabled={!rows.length} onClick={() => exportCsv.mutate()}>Export CSV</Button>} />
+      <div className="mb-4 overflow-x-auto pb-1">
+        <Tabs value={key!} onChange={(v) => setParams({ r: v }, { replace: true })} items={available.map((r) => ({ value: r.key, label: r.label }))} />
+      </div>
+      <Panel flush>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <p className="mr-auto max-w-md text-[13px] text-ink-3">{report.about}</p>
+          {report.dated && (
+            <>
+              <div className="flex gap-1">
+                {PRESETS.map((p) => <Button key={p.key} size="sm" variant={preset === p.key ? 'primary' : 'ghost'} onClick={() => { setFrom(p.from()); setTo(today()); }}>{p.label}</Button>)}
+              </div>
+              <Input type="date" aria-label="From" className="w-36" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+              <Input type="date" aria-label="To" className="w-36" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+            </>
+          )}
+          {branches.length > 1 && report.key !== 'stock-valuation' && report.key !== 'receivables' && (
+            <Select aria-label="Branch" className="w-44" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+              <option value="">All my branches</option>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </Select>
+          )}
+        </div>
+        {data.data && <Highlights reportKey={report.key} data={data.data} />}
+        {data.isLoading ? <TableSkeleton cols={6} rows={8} /> : data.isError ? <ErrorState error={data.error} onRetry={() => data.refetch()} /> : !rows.length ? (
+          <EmptyState icon={<BarChart3 className="size-6" />} title="Nothing in this period" body={report.dated ? 'Try a wider date range or another branch.' : 'There is nothing to report yet.'} />
+        ) : (
+          <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: data.isFetching ? 0.6 : 1 }} className="max-h-[calc(100vh-330px)] overflow-auto">
+            <Table>
+              <thead><tr>{cols.map((c) => <Th key={c.key} align={c.money || c.qty || c.key === 'bills' ? 'right' : undefined}>{c.label}</Th>)}</tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <Tr key={i}>{cols.map((c) => {
+                    const v = r[c.key];
+                    const neg = typeof v === 'number' && v < 0 && (c.money || c.qty);
+                    return <Td key={c.key} align={c.money || c.qty || c.key === 'bills' ? 'right' : undefined} className={neg ? 'text-danger' : c.key === 'cashDiff' && typeof v === 'number' && v !== 0 ? 'font-semibold text-warning' : undefined}>{fmt(c, v)}</Td>;
+                  })}</Tr>
+                ))}
+              </tbody>
+              {footer && (
+                <tfoot>
+                  <tr className="sticky bottom-0 bg-[#f5f6fc]/95 font-semibold backdrop-blur">
+                    {cols.map((c, i) => <Td key={c.key} align={c.money ? 'right' : undefined} className="border-t-2 border-line-strong">{i === 0 ? `Total · ${rows.length.toLocaleString('en-IN')} rows` : c.money && !['avgCost', 'avg'].includes(c.key) ? money(footer[c.key]) : ''}</Td>)}
+                  </tr>
+                </tfoot>
+              )}
+            </Table>
+          </motion.div>
+        )}
+      </Panel>
+    </>
+  );
+}
+
+/** Small summaries drawn from the same rows the table shows. */
+function Highlights({ reportKey, data }: { reportKey: string; data: ReportData }) {
+  if (reportKey === 'sales-register' && data.totals) {
+    return (
+      <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-3">
+        <StatTile tone="brand" label="Taxable value" value={money(data.totals.taxable)} />
+        <StatTile tone="warning" label="GST collected" value={money(data.totals.tax)} />
+        <StatTile tone="accent" label="Invoice value" value={money(data.totals.total)} sub="Credit notes deducted, voids excluded" />
+      </div>
+    );
+  }
+  if (reportKey === 'stock-valuation' && data.totalMinor !== undefined) {
+    return <div className="border-b border-line p-4"><StatTile tone="accent" label="Stock value at cost" value={money(data.totalMinor)} sub={`${data.rows.length.toLocaleString('en-IN')} items in stock`} className="max-w-sm" /></div>;
+  }
+  if (reportKey === 'payments' && data.rows.length > 1) {
+    return (
+      <div className="border-b border-line px-4 pt-4 pb-3">
+        <BarChart label="Collections per day" height={110} accent="#0ea5a0" data={data.rows.map((r) => ({ key: String(r.day), label: date(String(r.day)), value: Number(r.total ?? 0) }))} />
+      </div>
+    );
+  }
+  return null;
+}

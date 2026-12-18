@@ -6,7 +6,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       text: ['2xs'],
-      color: ['canvas', 'panel', 'sunken', 'line', 'line-strong', 'ink', 'ink-2', 'ink-3', 'brand', 'brand-strong', 'brand-soft', 'positive', 'positive-soft', 'warning', 'warning-soft', 'danger', 'danger-soft', 'info', 'info-soft'],
+      color: ['canvas', 'panel', 'sunken', 'line', 'line-strong', 'ink', 'ink-2', 'ink-3', 'brand', 'brand-strong', 'brand-soft', 'accent', 'accent-soft', 'violet', 'night', 'solid', 'positive', 'positive-soft', 'warning', 'warning-soft', 'danger', 'danger-soft', 'info', 'info-soft'],
       radius: ['control', 'panel'],
     },
   },

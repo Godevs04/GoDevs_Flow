@@ -6,12 +6,12 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-white hover:bg-brand-strong disabled:bg-brand/50 border border-transparent',
-  secondary: 'bg-panel text-ink border border-line-strong hover:bg-sunken disabled:text-ink-3',
-  ghost: 'bg-transparent text-ink-2 border border-transparent hover:bg-sunken hover:text-ink disabled:text-ink-3',
-  danger: 'bg-panel text-danger border border-danger/40 hover:bg-danger-soft disabled:opacity-50',
+  primary: 'brand-gradient text-white border border-white/10 shadow-[0_6px_18px_-6px_rgb(81_70_229/0.55)] hover:shadow-[0_10px_24px_-8px_rgb(81_70_229/0.7)] hover:brightness-110 active:brightness-95 disabled:opacity-50 disabled:shadow-none',
+  secondary: 'bg-solid/90 text-ink border border-line-strong/80 shadow-[0_1px_2px_rgb(20_24_50/0.05)] hover:bg-solid hover:border-brand/40 disabled:text-ink-3',
+  ghost: 'bg-transparent text-ink-2 border border-transparent hover:bg-brand-soft/60 hover:text-brand-strong disabled:text-ink-3',
+  danger: 'bg-solid/90 text-danger border border-danger/30 hover:bg-danger-soft disabled:opacity-50',
 };
-const sizes: Record<Size, string> = { sm: 'h-7 px-2.5 text-[13px] gap-1.5', md: 'h-8 px-3 gap-2', lg: 'h-10 px-4 text-[15px] gap-2' };
+const sizes: Record<Size, string> = { sm: 'h-7 px-2.5 text-[13px] gap-1.5', md: 'h-9 px-3.5 gap-2', lg: 'h-11 px-5 text-[15px] gap-2' };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -31,7 +31,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={clsx(
-        'inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-colors duration-100 disabled:cursor-not-allowed',
+        'inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100',
         variants[variant],
         sizes[size],
         className,
@@ -45,13 +45,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 });
 
 const controlBase =
-  'w-full rounded-control border bg-panel text-ink placeholder:text-ink-3 transition-colors duration-100 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand disabled:bg-sunken disabled:text-ink-3';
+  'w-full rounded-control border bg-solid/90 text-ink placeholder:text-ink-3 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-4 focus:ring-brand/15 focus:border-brand disabled:bg-sunken disabled:text-ink-3';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(function Input(
   { className, invalid, ...rest },
   ref,
 ) {
-  return <input ref={ref} aria-invalid={invalid || undefined} className={clsx(controlBase, 'h-8 px-2.5', invalid ? 'border-danger' : 'border-line-strong', className)} {...rest} />;
+  return <input ref={ref} aria-invalid={invalid || undefined} className={clsx(controlBase, 'h-9 px-3', invalid ? 'border-danger' : 'border-line-strong', className)} {...rest} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }>(function Select(
@@ -59,7 +59,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   ref,
 ) {
   return (
-    <select ref={ref} aria-invalid={invalid || undefined} className={clsx(controlBase, 'h-8 px-2 pr-7', invalid ? 'border-danger' : 'border-line-strong', className)} {...rest}>
+    <select ref={ref} aria-invalid={invalid || undefined} className={clsx(controlBase, 'h-9 px-2.5 pr-7', invalid ? 'border-danger' : 'border-line-strong', className)} {...rest}>
       {children}
     </select>
   );
@@ -117,5 +117,5 @@ export function Checkbox({ label, description, className, ...rest }: InputHTMLAt
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="rounded border border-line-strong bg-panel px-1 font-mono text-2xs text-ink-3">{children}</kbd>;
+  return <kbd className="rounded-[5px] border border-line-strong bg-solid px-1.5 font-mono text-2xs text-ink-3 shadow-[0_1px_0_rgb(20_24_50/0.08)]">{children}</kbd>;
 }

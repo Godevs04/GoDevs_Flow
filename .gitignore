@@ -11,3 +11,4 @@ test-results
 .DS_Store
 docs/local-dev-credentials.md
 tests/e2e/screenshots
+docs/pdf/.*.html

@@ -108,6 +108,15 @@ export function requirePermission(permission: string, opts: { branchFrom?: (req:
   };
 }
 
+/** Passes when the caller holds at least one of the permissions (e.g. a pharmacist's batch view or general stock view). */
+export function requireAnyPermission(permissions: string[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.auth) throw new AppError('UNAUTHENTICATED', 'Sign in to continue');
+    const ok = permissions.find((p) => evaluate(req.auth!, p).allowed);
+    return requirePermission(ok ?? permissions[0]!)(req, res, next);
+  };
+}
+
 export async function authenticatePlatform(req: Request, _res: Response, next: NextFunction) {
   const claims = verifyAccessToken<PlatformClaims>('platform', bearer(req));
   if (!(await isSessionLive(claims.sid))) throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');

@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { calculateDocument, stateCodeOf, type CalcLineInput } from '@godevsflow/shared/billing';
+import { calculateDocument, effectivePrice, stateCodeOf, type CalcLineInput } from '@godevsflow/shared/billing';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { nextNumber } from '../../lib/sequence';
@@ -55,13 +55,34 @@ export async function branchContext(ctx: Ctx, branchId: string, warehouseId?: st
 
 /** Effective selling price: active offer > wholesale tier > list price. */
 export function priceFor(p: { salePriceMinor?: number | null; wholesalePriceMinor?: number | null; offer?: { priceMinor?: number | null; from?: Date | null; to?: Date | null } | null }, tier?: string | null, at = new Date()) {
-  const o = p.offer;
-  if (o?.priceMinor != null && (!o.from || o.from <= at) && (!o.to || o.to >= at)) return o.priceMinor;
-  if (tier === 'wholesale' && p.wholesalePriceMinor) return p.wholesalePriceMinor;
-  return p.salePriceMinor ?? 0;
+  return effectivePrice(p, tier, at);
 }
 
 const SCHEDULED = new Set(['H', 'H1', 'X']);
+
+/**
+ * Prices a bill exactly as createSale would (tier prices, place of supply, rounding) without writing anything.
+ * Billing screens use it so the amount a cashier collects is the server's amount, GST included.
+ */
+export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'customerId' | 'lines' | 'billDiscountMinor'>) {
+  const { session } = ctx;
+  const { sellerState } = await branchContext(ctx, input.branchId);
+  const customer = input.customerId ? await Customer.findOne({ _id: input.customerId, archivedAt: null }, null, { session }).lean() : null;
+  const buyerState = customer?.stateCode ?? stateCodeOf(customer?.gstin);
+  const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
+  const products = await Product.find({ _id: { $in: [...new Set(input.lines.map((l) => l.productId))] } }, null, { session }).lean();
+  const byId = new Map(products.map((p) => [String(p._id), p]));
+  const calc = calculateDocument(
+    input.lines.map((l) => {
+      const p = byId.get(l.productId);
+      return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor ?? (p ? priceFor(p, customer?.priceTier) : 0), discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate: p?.taxRate ?? 0, cessRate: p?.cessRate ?? 0, priceIncludesTax: p?.priceIncludesTax ?? true };
+    }),
+    { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee },
+  );
+  const { lines, taxSummary, ...totals } = calc;
+  void lines; void taxSummary;
+  return { ...totals, interState };
+}
 
 export async function createSale(ctx: Ctx, input: SaleInput) {
   const { session } = ctx;

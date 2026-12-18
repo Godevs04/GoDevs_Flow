@@ -39,7 +39,7 @@ export const useTenant = create<TenantStore>((set, get) => ({
     if (token !== null || session === null) setToken('tenant', token);
     const stored = localStorage.getItem(BRANCH_KEY);
     const branchId = session
-      ? (session.branches.find((b) => b.id === (get().branchId ?? stored))?.id ?? session.branches[0]?.id ?? null)
+      ? (session.branches.find((b) => b.id === (get().branchId ?? stored))?.id ?? session.branches.find((b) => b.isDefault)?.id ?? session.branches[0]?.id ?? null)
       : null;
     set({ session, status: session ? 'signed-in' : 'signed-out', branchId });
   },

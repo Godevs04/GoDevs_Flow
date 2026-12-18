@@ -13,7 +13,7 @@ import { Branch } from '../../models';
 import { Product, Recipe } from '../../models/business';
 import { DiningTable, Floor, Reservation, RestaurantOrder } from '../../models/industry';
 import { emit } from '../../realtime';
-import { createSale, priceFor } from '../sales/sales.service';
+import { createSale, quoteSale, priceFor } from '../sales/sales.service';
 
 export const restaurantRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : typeof req.query.branchId === 'string' ? req.query.branchId : undefined);
@@ -270,7 +270,7 @@ restaurantRouter.post('/restaurant/orders/:id/bill', requirePermission('pos.sale
     itemIds: z.array(objectId).optional(), customerId: objectId.optional(), newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20) }).optional(),
     billDiscountMinor: minor.optional(), discountRate: rate.optional(),
     payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80), creditNoteId: objectId.optional() })).max(10).default([]),
-    tenderedMinor: minor.optional(), serviceChargeRate: rate.optional(), notes: optStr(300),
+    tenderedMinor: minor.optional(), serviceChargeRate: rate.optional(), notes: optStr(300), preview: z.boolean().optional(),
   }), req.body);
   const o = await loadOrder(req, id);
   if (o.status !== 'open') throw new AppError('INVALID_STATE', 'This order is already closed');
@@ -279,12 +279,17 @@ restaurantRouter.post('/restaurant/orders/:id/bill', requirePermission('pos.sale
   if (!chosen.length) throw new AppError('VALIDATION_FAILED', 'Nothing to bill');
   if (chosen.some((i) => i.status === 'new')) throw new AppError('INVALID_STATE', 'Send the remaining items to the kitchen, or remove them, before billing');
   const key = req.get('idempotency-key')?.slice(0, 80);
+  const billLines = chosen.map((i) => ({
+    productId: String(i.productId), qtyMilli: i.qtyMilli!, unitPriceMinor: (i.unitPriceMinor ?? 0) + (i.modifiers ?? []).reduce((a, m) => a + (m.priceMinor ?? 0), 0),
+    name: i.modifiers?.length ? `${i.name} + ${i.modifiers.map((m) => m.name).join(', ')}` : i.name ?? undefined, note: i.note ?? undefined, discountRate: input.discountRate,
+  }));
+  if (input.preview) {
+    res.json(await quoteSale(await ctxFrom(req), { branchId: String(o.branchId), customerId: input.customerId, lines: billLines, billDiscountMinor: input.billDiscountMinor }));
+    return;
+  }
   const inv = await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
-    const lines = chosen.map((i) => ({
-      productId: String(i.productId), qtyMilli: i.qtyMilli!, unitPriceMinor: (i.unitPriceMinor ?? 0) + (i.modifiers ?? []).reduce((a, m) => a + (m.priceMinor ?? 0), 0),
-      name: i.modifiers?.length ? `${i.name} + ${i.modifiers.map((m) => m.name).join(', ')}` : i.name ?? undefined, note: i.note ?? undefined, discountRate: input.discountRate,
-    }));
+    const lines = billLines;
     const sale = await createSale(ctx, {
       branchId: String(o.branchId), customerId: input.customerId, newCustomer: input.newCustomer ?? (o.customer?.phone && o.customer?.name ? { name: o.customer.name, phone: o.customer.phone } : undefined),
       lines, billDiscountMinor: input.billDiscountMinor, payments: input.payments, tenderedMinor: input.tenderedMinor, notes: input.notes ?? (o.tableName ? `Table ${o.tableName}` : `${o.type} #${o.token ?? ''}`),

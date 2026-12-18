@@ -54,8 +54,8 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-40 flex justify-end">
-      <div className="anim-fade absolute inset-0 bg-ink/25" onClick={onClose} aria-hidden />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} style={{ width }} className="anim-drawer relative flex h-full max-w-full flex-col border-l border-line bg-panel shadow-2xl">
+      <div className="anim-fade absolute inset-0 bg-night/30 backdrop-blur-[3px]" onClick={onClose} aria-hidden />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} style={{ width }} className="anim-drawer relative flex h-full max-w-full flex-col border-l border-white/60 bg-solid/95 shadow-[var(--shadow-lift)] backdrop-blur-xl">
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
             <h2 className="text-[16px] font-semibold">{title}</h2>
@@ -66,32 +66,33 @@ export function Drawer({ open, onClose, title, subtitle, children, footer, width
           </button>
         </header>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <footer className="flex justify-end gap-2 border-t border-line bg-canvas px-5 py-3">{footer}</footer>}
+        {footer && <footer className="flex justify-end gap-2 border-t border-line bg-sunken/60 px-5 py-3">{footer}</footer>}
       </div>
     </div>,
     document.body,
   );
 }
 
-export function Dialog({ open, onClose, title, children, footer, tone }: {
+export function Dialog({ open, onClose, title, children, footer, tone, wide }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
   tone?: 'danger';
+  wide?: boolean;
 }) {
   const ref = useFocusTrap(open, onClose);
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="anim-fade absolute inset-0 bg-ink/30" onClick={onClose} aria-hidden />
-      <div ref={ref} role="alertdialog" aria-modal="true" aria-label={title} className="anim-pop relative w-full max-w-md rounded-panel border border-line bg-panel shadow-2xl">
+      <div className="anim-fade absolute inset-0 bg-night/35 backdrop-blur-[3px]" onClick={onClose} aria-hidden />
+      <div ref={ref} role="alertdialog" aria-modal="true" aria-label={title} className={clsx('anim-pop relative max-h-[92vh] w-full overflow-y-auto rounded-[18px] border border-white/70 bg-solid shadow-[var(--shadow-lift)]', wide ? 'max-w-2xl' : 'max-w-md')}>
         <div className="px-5 pt-5 pb-4">
           <h2 className={clsx('text-[16px] font-semibold', tone === 'danger' && 'text-danger')}>{title}</h2>
           <div className="mt-2 text-ink-2">{children}</div>
         </div>
-        {footer && <footer className="flex justify-end gap-2 border-t border-line bg-canvas px-5 py-3">{footer}</footer>}
+        {footer && <footer className="flex justify-end gap-2 border-t border-line bg-sunken/60 px-5 py-3">{footer}</footer>}
       </div>
     </div>,
     document.body,

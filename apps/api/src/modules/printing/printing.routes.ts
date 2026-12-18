@@ -73,6 +73,14 @@ printingRouter.patch('/settings/business', requirePermission('core.organization.
   res.json(s);
 });
 
+/** Invoice logo, stored as a small data URL on the organisation (raster only: SVG can carry script). */
+printingRouter.put('/settings/logo', requirePermission('core.organization.configure'), async (req, res) => {
+  const input = parse(z.object({ logoUrl: z.string().max(280_000, 'Logo must be under 200 KB').regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Upload a PNG, JPEG or WebP image').nullable() }), req.body);
+  await Organization.updateOne({ _id: req.auth!.organizationId }, input.logoUrl ? { $set: { logoUrl: input.logoUrl } } : { $unset: { logoUrl: 1 } });
+  await audit(req, { action: 'organization.logo', entity: 'organization', summary: input.logoUrl ? 'Invoice logo updated' : 'Invoice logo removed' });
+  res.json({ logoUrl: input.logoUrl });
+});
+
 // ---- templates
 
 printingRouter.get('/print/templates', requirePermission('pos.template.view'), async (req, res) => {

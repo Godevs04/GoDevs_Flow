@@ -44,6 +44,8 @@ salesRouter.get('/sales', requirePermission('pos.sale.view'), async (req, res) =
   if (typeof req.query.kind === 'string' && req.query.kind) filter.kind = req.query.kind;
   if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
   if (oid(req.query.customerId)) filter.customerId = oid(req.query.customerId);
+  if (typeof req.query.method === 'string' && /^[a-z_]{2,20}$/.test(req.query.method)) filter['payments.method'] = req.query.method;
+  if (req.query.due === 'true') filter.balanceMinor = { $gt: 0 };
   const [items, total, sums] = await Promise.all([
     SalesInvoice.find(filter, { lines: 0, taxSummary: 0 }).sort({ date: -1 }).skip(skip).limit(limit).lean(),
     SalesInvoice.countDocuments(filter),

@@ -89,7 +89,7 @@ function PlanDrawer({ plan, open, onClose, modules }: { plan?: Plan; open: boole
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{plan ? 'Save plan' : 'Create plan'}</Button></>}
     >
       <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-[1fr_160px] gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_160px] gap-3">
           <Field label="Name" error={errors.name}>{(p) => <Input {...p} value={d.name} onChange={set('name')} data-autofocus />}</Field>
           <Field label="Code" error={errors.code} hint={plan ? 'Cannot change' : 'lowercase-with-dashes'}>{(p) => <Input {...p} value={d.code} onChange={set('code')} disabled={Boolean(plan)} className="font-mono" />}</Field>
         </div>

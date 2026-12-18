@@ -60,7 +60,7 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
       }
     >
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
-        <div className="grid grid-cols-[1fr_140px] gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-3">
           <Field label="Name" error={e.name?.message}>{(p) => <Input {...p} {...register('name')} data-autofocus />}</Field>
           <Field label="Code" error={e.code?.message} hint="Used in document numbers">{(p) => <Input {...p} {...register('code')} className="font-mono uppercase" maxLength={16} />}</Field>
         </div>

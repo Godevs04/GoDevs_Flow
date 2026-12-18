@@ -17,10 +17,13 @@
     "db:seed": "pnpm --filter @godevsflow/api db:seed",
     "db:seed:reset": "pnpm --filter @godevsflow/api db:seed:reset",
     "db:seed:industry": "pnpm --filter @godevsflow/api db:seed:industry",
-    "docs:rbac": "pnpm --filter @godevsflow/api exec tsx ../../scripts/gen-rbac-doc.ts"
+    "docs:rbac": "pnpm --filter @godevsflow/api exec tsx ../../scripts/gen-rbac-doc.ts",
+    "docs:pdf": "node scripts/docs-pdf.mjs all"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "marked": "^18.4.2",
+    "mermaid": "^13.0.0",
     "mongodb": "^7.10.1"
   }
 }

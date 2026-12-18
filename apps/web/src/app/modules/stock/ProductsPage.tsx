@@ -1,0 +1,348 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { Archive, Barcode, Boxes, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { GST_SLABS } from '@godevsflow/shared/billing';
+import { ApiError, tenantApi } from '../../../lib/api';
+import { money } from '../../../lib/format';
+import { useCan, useTenant } from '../../../lib/session';
+import {
+  Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, QtyInput, SearchInput, Select, Table,
+  TableSkeleton, Tabs, Td, Th, Tr, pct, qty, toast, useDebounced, type ProductLite,
+} from '../../../ui';
+import { useBatches } from './common';
+
+export interface Category { _id: string; name: string; productCount?: number }
+export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string };
+
+const KIND_LABEL: Record<string, string> = {
+  standard: 'Stock item', service: 'Service', menu_item: 'Menu item', ingredient: 'Ingredient', raw_material: 'Raw material', finished_good: 'Finished good', semi_finished: 'Semi-finished', bundle: 'Bundle',
+};
+
+function stockTone(p: Product) {
+  if (p.kind === 'service' || p.trackInventory === false) return null;
+  const s = p.stockMilli ?? 0;
+  if (s <= 0) return 'danger' as const;
+  if (p.reorderLevelMilli && s <= p.reorderLevelMilli) return 'warning' as const;
+  return 'positive' as const;
+}
+
+export function ProductsPage() {
+  const can = useCan();
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const [kind, setKind] = useState('all');
+  const [params] = useSearchParams();
+  const [categoryId, setCategoryId] = useState(params.get('categoryId') ?? '');
+  const [pageNo, setPageNo] = useState(1);
+  const [editing, setEditing] = useState<Product | 'new' | null>(null);
+  const dq = useDebounced(q);
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories') });
+  const list = useQuery({
+    queryKey: ['products', dq, kind, categoryId, pageNo],
+    queryFn: () => tenantApi.get<{ items: Product[]; total: number; limit: number }>('/products', { q: dq, kind: kind === 'all' ? undefined : kind, categoryId, page: pageNo, limit: 50 }),
+    placeholderData: (p) => p,
+  });
+  const catName = new Map((cats.data?.items ?? []).map((c) => [c._id, c.name]));
+
+  return (
+    <>
+      <PageHeader
+        title="Products"
+        description="Everything you sell, stock, cook with or produce — with live stock across your warehouses."
+        actions={can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>New item</Button>}
+      />
+      <Panel flush>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <SearchInput value={q} onChange={(v) => (setQ(v), setPageNo(1))} placeholder="Name, SKU, barcode or generic" />
+          <Tabs value={kind} onChange={(v) => (setKind(v), setPageNo(1))} items={[
+            { value: 'all', label: 'All' },
+            { value: 'standard,finished_good,bundle', label: 'Stock items' },
+            { value: 'menu_item', label: 'Menu' },
+            { value: 'service', label: 'Services' },
+            { value: 'raw_material,ingredient,semi_finished', label: 'Materials' },
+          ]} />
+          <Select aria-label="Category" value={categoryId} onChange={(e) => (setCategoryId(e.target.value), setPageNo(1))} className="w-44">
+            <option value="">All categories</option>
+            {cats.data?.items.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+          </Select>
+          <span className="ml-auto text-[12.5px] text-ink-3 tabular">{list.data ? `${list.data.total.toLocaleString('en-IN')} items` : ''}</span>
+        </div>
+        {list.isLoading ? <TableSkeleton cols={6} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data?.items.length ? (
+          <EmptyState icon={<Boxes className="size-6" />} title={q ? `Nothing matches “${q}”` : 'No items yet'} body="Add the things you sell. Barcodes and SKUs are generated if you leave them blank."
+            action={can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add first item</Button>} />
+        ) : (
+          <Table>
+            <thead><tr><Th>Item</Th><Th>Category</Th><Th>Type</Th><Th align="right">Price</Th><Th align="right">GST</Th><Th align="right">In stock</Th></tr></thead>
+            <tbody>
+              {list.data.items.map((p, i) => {
+                const tone = stockTone(p);
+                return (
+                  <motion.tr key={p._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
+                    onClick={() => navigate(`/app/products/${p._id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/products/${p._id}`)}
+                    className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
+                    <Td>
+                      <p className="font-medium">{p.name}</p>
+                      <p className="font-mono text-2xs text-ink-3">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+                    </Td>
+                    <Td className="text-ink-2">{(p.categoryId && catName.get(p.categoryId)) || '—'}</Td>
+                    <Td><Badge tone={p.kind === 'service' ? 'info' : p.kind === 'menu_item' ? 'accent' : 'neutral'}>{KIND_LABEL[p.kind] ?? p.kind}</Badge>{p.tracking !== 'none' && <Badge tone="violet" className="ml-1">{p.tracking}</Badge>}</Td>
+                    <Td align="right" className="font-medium">{money(p.salePriceMinor)}{p.offer && <span className="block text-2xs text-positive">offer {money(p.offer.priceMinor)}</span>}</Td>
+                    <Td align="right" className="text-ink-2">{pct(p.taxRate)}</Td>
+                    <Td align="right">{tone ? <span className={tone === 'danger' ? 'font-semibold text-danger' : tone === 'warning' ? 'font-semibold text-warning' : ''}>{qty(p.stockMilli, p.unit)}</span> : <span className="text-ink-3">—</span>}</Td>
+                  </motion.tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+        {list.data && <Pager page={pageNo} total={list.data.total} limit={list.data.limit} onPage={setPageNo} />}
+      </Panel>
+      <ProductDrawer product={editing} onClose={() => setEditing(null)} categories={cats.data?.items ?? []} />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- editor
+
+type Draft = Omit<Partial<Product>, 'menu' | 'drug'> & { menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] } | null; drug?: { genericName?: string; schedule?: string; manufacturer?: string } | null };
+
+const blank: Draft = { name: '', kind: 'standard', unit: 'pcs', taxRate: 1800, priceIncludesTax: true, salePriceMinor: 0, purchasePriceMinor: 0, trackInventory: true, tracking: 'none', reorderLevelMilli: 0 };
+
+export function ProductDrawer({ product, onClose, categories }: { product: Product | 'new' | null; onClose: () => void; categories: Category[] }) {
+  const qc = useQueryClient();
+  const industry = useTenant((s) => s.session?.organization.industry);
+  const activeModules = useTenant((s) => s.session?.activeModules ?? []);
+  const [d, setD] = useState<Draft>(blank);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const key = product === 'new' ? 'new' : product?._id ?? null;
+  if (key !== loadedFor) {
+    setLoadedFor(key);
+    setErrors({});
+    setD(product && product !== 'new' ? { ...product } : { ...blank, kind: industry === 'restaurant' ? 'menu_item' : 'standard', tracking: industry === 'pharmacy' ? 'batch' : industry === 'electronics' ? 'serial' : 'none' });
+  }
+  const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
+  const save = useMutation({
+    mutationFn: () => {
+      const body = {
+        name: d.name, sku: d.sku || undefined, barcode: d.barcode || undefined, kind: d.kind, categoryId: d.categoryId || null, brand: d.brand || undefined, unit: d.unit, hsn: d.hsn || undefined,
+        taxRate: d.taxRate, priceIncludesTax: d.priceIncludesTax, salePriceMinor: d.salePriceMinor ?? 0, mrpMinor: d.mrpMinor ?? null, wholesalePriceMinor: d.wholesalePriceMinor ?? null,
+        purchasePriceMinor: d.purchasePriceMinor ?? 0, trackInventory: d.kind === 'service' ? false : d.trackInventory, tracking: d.tracking, reorderLevelMilli: d.reorderLevelMilli ?? 0,
+        isWeighed: d.isWeighed ?? false, pluCode: d.isWeighed ? d.pluCode || null : null, warrantyMonths: d.warrantyMonths ?? null,
+        menu: d.kind === 'menu_item' ? { station: d.menu?.station || undefined, foodType: d.menu?.foodType || undefined, modifiers: d.menu?.modifiers ?? [] } : null,
+        drug: activeModules.includes('pharmacy') && d.drug?.genericName ? { genericName: d.drug.genericName, schedule: d.drug.schedule || undefined, manufacturer: d.drug.manufacturer || undefined } : null,
+      };
+      return product === 'new' ? tenantApi.post<Product>('/products', body) : tenantApi.patch<Product>(`/products/${(product as Product)._id}`, body);
+    },
+    onSuccess: (p) => {
+      toast.success(product === 'new' ? `${p.name} added` : 'Item updated');
+      qc.invalidateQueries({ queryKey: ['products'] });
+      qc.invalidateQueries({ queryKey: ['product', p._id] });
+      onClose();
+    },
+    onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
+  });
+  const isService = d.kind === 'service';
+  return (
+    <Drawer open={product !== null} onClose={onClose} width={560} title={product === 'new' ? 'New item' : `Edit ${d.name}`} subtitle="Prices are in rupees; tax is worked out by the server on every bill."
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save item</Button></>}>
+      <form className="grid grid-cols-2 gap-x-4 gap-y-3.5" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+        <Field label="Name" error={errors.name} className="col-span-2">{(f) => <Input {...f} data-autofocus value={d.name ?? ''} onChange={(e) => set({ name: e.target.value })} />}</Field>
+        <Field label="Type">{(f) => (
+          <Select {...f} value={d.kind} onChange={(e) => set({ kind: e.target.value })}>
+            {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </Select>
+        )}</Field>
+        <Field label="Category" optional>{(f) => (
+          <Select {...f} value={d.categoryId ?? ''} onChange={(e) => set({ categoryId: e.target.value })}>
+            <option value="">—</option>
+            {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+          </Select>
+        )}</Field>
+        <Field label="SKU" optional hint="Blank = auto" error={errors.sku}>{(f) => <Input {...f} className="font-mono uppercase" value={d.sku ?? ''} onChange={(e) => set({ sku: e.target.value })} />}</Field>
+        <Field label="Barcode" optional hint={isService ? undefined : 'Blank = auto EAN-13'} error={errors.barcode}>{(f) => <Input {...f} className="font-mono" value={d.barcode ?? ''} onChange={(e) => set({ barcode: e.target.value })} />}</Field>
+        <Field label="Selling price" error={errors.salePriceMinor}>{(f) => <MoneyInput {...f} value={d.salePriceMinor} onChange={(v) => set({ salePriceMinor: v ?? 0 })} />}</Field>
+        <Field label="GST rate">{(f) => (
+          <Select {...f} value={d.taxRate} onChange={(e) => set({ taxRate: Number(e.target.value) })}>
+            {GST_SLABS.map((r) => <option key={r} value={r}>{pct(r)}</option>)}
+          </Select>
+        )}</Field>
+        <Checkbox className="col-span-2" checked={d.priceIncludesTax ?? true} onChange={(e) => set({ priceIncludesTax: e.target.checked })} label="Selling price includes GST" description="Typical for retail counters. Turn off for B2B price lists quoted before tax." />
+        <Field label="MRP" optional>{(f) => <MoneyInput {...f} value={d.mrpMinor} onChange={(v) => set({ mrpMinor: v })} />}</Field>
+        <Field label="Wholesale price" optional>{(f) => <MoneyInput {...f} value={d.wholesalePriceMinor} onChange={(v) => set({ wholesalePriceMinor: v })} />}</Field>
+        <Field label="Purchase price" hint="Used until real purchase cost is known">{(f) => <MoneyInput {...f} value={d.purchasePriceMinor} onChange={(v) => set({ purchasePriceMinor: v ?? 0 })} />}</Field>
+        <Field label="HSN / SAC" optional error={errors.hsn}>{(f) => <Input {...f} className="font-mono" value={d.hsn ?? ''} onChange={(e) => set({ hsn: e.target.value })} />}</Field>
+        <Field label="Unit">{(f) => <Input {...f} value={d.unit ?? ''} onChange={(e) => set({ unit: e.target.value })} placeholder="pcs, kg, ltr, plate" />}</Field>
+        {!isService && (
+          <Field label="Reorder level" hint="Low-stock alert below this">{(f) => <QtyInput {...f} unit={d.unit} value={d.reorderLevelMilli} onChange={(v) => set({ reorderLevelMilli: v ?? 0 })} />}</Field>
+        )}
+        {!isService && (
+          <>
+            <Field label="Track by">{(f) => (
+              <Select {...f} value={d.tracking} onChange={(e) => set({ tracking: e.target.value as Product['tracking'] })}>
+                <option value="none">Quantity only</option>
+                <option value="batch">Batch & expiry</option>
+                <option value="serial">Serial / IMEI</option>
+              </Select>
+            )}</Field>
+            {d.tracking === 'serial' ? (
+              <Field label="Warranty (months)" optional>{(f) => <Input {...f} type="number" min={0} value={d.warrantyMonths ?? ''} onChange={(e) => set({ warrantyMonths: e.target.value ? Number(e.target.value) : null })} />}</Field>
+            ) : (
+              <Checkbox className="self-end pb-2" checked={d.trackInventory ?? true} onChange={(e) => set({ trackInventory: e.target.checked })} label="Keep stock count" />
+            )}
+            <Checkbox className="col-span-2" checked={d.isWeighed ?? false} onChange={(e) => set({ isWeighed: e.target.checked })} label="Sold by weight from a label scale" description="The scale prints barcodes starting with 2 + 6-digit PLU + weight in grams." />
+            {d.isWeighed && <Field label="PLU code" error={errors.pluCode}>{(f) => <Input {...f} className="font-mono" maxLength={6} value={d.pluCode ?? ''} onChange={(e) => set({ pluCode: e.target.value })} />}</Field>}
+          </>
+        )}
+        {d.kind === 'menu_item' && (
+          <>
+            <Field label="Kitchen station" hint="Routes KOTs, e.g. Tandoor, Bar">{(f) => <Input {...f} value={d.menu?.station ?? ''} onChange={(e) => set({ menu: { ...d.menu, station: e.target.value } })} />}</Field>
+            <Field label="Food type">{(f) => (
+              <Select {...f} value={d.menu?.foodType ?? ''} onChange={(e) => set({ menu: { ...d.menu, foodType: e.target.value } })}>
+                <option value="">—</option><option value="veg">Veg</option><option value="non_veg">Non-veg</option><option value="egg">Egg</option>
+              </Select>
+            )}</Field>
+          </>
+        )}
+        {activeModules.includes('pharmacy') && !isService && (
+          <>
+            <Field label="Generic name" optional>{(f) => <Input {...f} value={d.drug?.genericName ?? ''} onChange={(e) => set({ drug: { ...d.drug, genericName: e.target.value } })} />}</Field>
+            <Field label="Schedule" optional hint="H, H1 and X need a prescription">{(f) => (
+              <Select {...f} value={d.drug?.schedule ?? ''} onChange={(e) => set({ drug: { ...d.drug, schedule: e.target.value } })}>
+                <option value="">—</option>{['OTC', 'G', 'H', 'H1', 'X'].map((s) => <option key={s}>{s}</option>)}
+              </Select>
+            )}</Field>
+          </>
+        )}
+        <button type="submit" hidden />
+      </form>
+    </Drawer>
+  );
+}
+
+// ---------------------------------------------------------------- detail
+
+interface ProductDetail {
+  product: Product;
+  stock: { warehouseId: string; qtyMilli: number; reservedMilli?: number }[];
+  serials: { serialNo: string }[];
+  variants: { _id: string; name: string; sku: string; attributes?: Record<string, string>; salePriceMinor: number }[];
+}
+
+export function ProductDetailPage() {
+  const { id } = useParams();
+  const can = useCan();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [variantOpen, setVariantOpen] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const detail = useQuery({ queryKey: ['product', id], queryFn: () => tenantApi.get<ProductDetail>(`/products/${id}`) });
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories') });
+  const whs = useQuery({ queryKey: ['warehouses'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; code: string }[] }>('/warehouses') });
+  const batchStock = useBatches(detail.data?.product.tracking === 'batch');
+  const archive = useMutation({
+    mutationFn: () => tenantApi.post(`/products/${id}/archive`),
+    onSuccess: () => (toast.success('Item archived'), qc.invalidateQueries({ queryKey: ['products'] }), navigate('/app/products')),
+    onError: toast.error,
+  });
+  if (detail.isLoading) return <Panel><TableSkeleton rows={4} /></Panel>;
+  if (detail.isError) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
+  const { product: p, stock, serials, variants } = detail.data!;
+  const batches = (batchStock.data?.items ?? []).filter((b) => b.product?._id === p._id);
+  const whName = new Map((whs.data?.items ?? []).map((w) => [w._id, `${w.name}`]));
+  const total = stock.reduce((a, s) => a + s.qtyMilli, 0);
+  return (
+    <>
+      <PageHeader title={p.name} description={`${KIND_LABEL[p.kind] ?? p.kind} · ${p.sku}${p.barcode ? ` · ${p.barcode}` : ''}`}
+        actions={<>
+          {can('catalog.product.create') && p.kind !== 'service' && !p.attributes && <Button icon={<Tag className="size-4" />} onClick={() => setVariantOpen(true)}>Make variants</Button>}
+          {can('catalog.product.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
+          {can('catalog.product.delete') && <Button variant="danger" icon={<Archive className="size-4" />} onClick={() => setConfirmArchive(true)}>Archive</Button>}
+        </>} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-4">
+          <Panel title="Stock by location" flush>
+            {!stock.length ? <EmptyState icon={<PackagePlus className="size-6" />} title="No stock recorded" body="Receive a purchase or post an opening-stock adjustment." /> : (
+              <Table><thead><tr><Th>Warehouse</Th><Th align="right">On hand</Th></tr></thead>
+                <tbody>{stock.map((s) => <Tr key={s.warehouseId}><Td>{whName.get(s.warehouseId) ?? '…'}</Td><Td align="right" className="font-medium">{qty(s.qtyMilli, p.unit)}</Td></Tr>)}
+                  <Tr><Td className="font-semibold">Total</Td><Td align="right" className="font-semibold">{qty(total, p.unit)}</Td></Tr></tbody></Table>
+            )}
+          </Panel>
+          {p.tracking === 'batch' && (
+            <Panel title="Batches in stock" flush>
+              {batchStock.isLoading ? <TableSkeleton rows={2} cols={3} /> : !batches.length ? <EmptyState title="No batch in stock" /> : (
+                <Table><thead><tr><Th>Batch</Th><Th>Expiry</Th><Th align="right">Qty</Th></tr></thead>
+                  <tbody>{batches.map((b) => {
+                    const days = b.expiryDate ? Math.ceil((new Date(b.expiryDate).getTime() - Date.now()) / 86_400_000) : null;
+                    return <Tr key={`${b.batchId}-${b.warehouseId}`}><Td className="font-mono whitespace-nowrap">{b.batchNo}<span className="ml-2 font-sans text-2xs text-ink-3">{b.warehouseName}</span></Td><Td>{b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '—'} {days !== null && days < 90 && <Badge tone={days < 0 ? 'danger' : 'warning'}>{days < 0 ? 'expired' : `${days} d`}</Badge>}</Td><Td align="right">{qty(b.qtyMilli, p.unit)}</Td></Tr>;
+                  })}</tbody></Table>
+              )}
+            </Panel>
+          )}
+          {p.tracking === 'serial' && (
+            <Panel title={`Serials in stock (${serials.length})`}>
+              {!serials.length ? <p className="text-[13px] text-ink-3">None in stock.</p> : <div className="flex flex-wrap gap-1.5">{serials.map((s) => <Badge key={s.serialNo} className="font-mono"><Barcode className="size-3" />{s.serialNo}</Badge>)}</div>}
+            </Panel>
+          )}
+          {!!variants.length && (
+            <Panel title="Variants" flush>
+              <Table><thead><tr><Th>Variant</Th><Th>SKU</Th><Th align="right">Price</Th></tr></thead>
+                <tbody>{variants.map((v) => <Tr key={v._id} onClick={() => navigate(`/app/products/${v._id}`)}><Td>{v.attributes ? Object.values(v.attributes).join(' / ') : v.name}</Td><Td className="font-mono whitespace-nowrap text-ink-2">{v.sku}</Td><Td align="right">{money(v.salePriceMinor)}</Td></Tr>)}</tbody></Table>
+            </Panel>
+          )}
+        </div>
+        <Panel title="Pricing & tax">
+          <Meta items={[
+            ['Selling price', <b key="s">{money(p.salePriceMinor)} {p.priceIncludesTax ? <span className="font-normal text-ink-3">incl. GST</span> : <span className="font-normal text-ink-3">+ GST</span>}</b>],
+            ['GST', pct(p.taxRate)],
+            ['MRP', money(p.mrpMinor ?? undefined)],
+            ['Wholesale', money(p.wholesalePriceMinor ?? undefined)],
+            ...(can('catalog.price.view') ? [['Average cost', money(p.avgCostMinor ?? p.purchasePriceMinor)] as [string, React.ReactNode]] : []),
+            ['HSN / SAC', p.hsn || '—'],
+            ['Unit', p.unit],
+            ['Reorder at', p.reorderLevelMilli ? qty(p.reorderLevelMilli, p.unit) : '—'],
+            ...(p.attributes ? Object.entries(p.attributes).map(([k, v]) => [k, v] as [string, React.ReactNode]) : []),
+            ...(p.drug?.genericName ? [['Generic', p.drug.genericName] as [string, React.ReactNode], ['Schedule', p.drug.schedule ?? '—'] as [string, React.ReactNode]] : []),
+            ...(p.menu?.station ? [['Station', p.menu.station] as [string, React.ReactNode]] : []),
+          ]} />
+        </Panel>
+      </div>
+      <ProductDrawer product={editing ? p : null} onClose={() => setEditing(false)} categories={cats.data?.items ?? []} />
+      <VariantDialog open={variantOpen} onClose={() => setVariantOpen(false)} productId={p._id} />
+      <Dialog open={confirmArchive} onClose={() => setConfirmArchive(false)} title={`Archive ${p.name}?`} tone="danger"
+        footer={<><Button onClick={() => setConfirmArchive(false)}>Keep</Button><Button variant="danger" loading={archive.isPending} onClick={() => archive.mutate()}>Archive</Button></>}>
+        It disappears from billing and search. Past bills, stock history and reports keep it.
+      </Dialog>
+    </>
+  );
+}
+
+function VariantDialog({ open, onClose, productId }: { open: boolean; onClose: () => void; productId: string }) {
+  const qc = useQueryClient();
+  const [rows, setRows] = useState([{ name: 'Size', values: 'S, M, L, XL' }, { name: 'Colour', values: '' }]);
+  const attrs = Object.fromEntries(rows.filter((r) => r.name.trim() && r.values.trim()).map((r) => [r.name.trim(), r.values.split(',').map((v) => v.trim()).filter(Boolean)]));
+  const count = Object.values(attrs).reduce((a, v) => a * v.length, Object.keys(attrs).length ? 1 : 0);
+  const make = useMutation({
+    mutationFn: () => tenantApi.post<{ items: unknown[] }>(`/products/${productId}/variants`, { attributes: attrs }),
+    onSuccess: (r) => (toast.success(`${r.items.length} variants created`), qc.invalidateQueries({ queryKey: ['product'] }), qc.invalidateQueries({ queryKey: ['products'] }), onClose()),
+    onError: toast.error,
+  });
+  return (
+    <Dialog open={open} onClose={onClose} title="Make variants" wide
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!count} loading={make.isPending} onClick={() => make.mutate()}>Create {count || ''} variants</Button></>}>
+      <p className="mb-3 text-[13px]">One item is created for every combination, each with its own SKU and barcode. Use any attributes — size, colour, fabric, pack.</p>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="grid grid-cols-[140px_1fr] gap-2">
+            <Input aria-label="Attribute" value={r.name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Attribute" />
+            <Input aria-label="Values" value={r.values} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, values: e.target.value } : x)))} placeholder="Comma separated values" />
+          </div>
+        ))}
+        {rows.length < 4 && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setRows([...rows, { name: '', values: '' }])}>Add attribute</Button>}
+      </div>
+    </Dialog>
+  );
+}

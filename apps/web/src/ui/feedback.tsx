@@ -32,7 +32,7 @@ export function Toaster() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
       {items.map((t) => (
-        <div key={t.id} role="status" className="anim-toast pointer-events-auto flex items-start gap-2.5 rounded-panel border border-line bg-ink px-3 py-2.5 text-[13px] text-white shadow-lg">
+        <div key={t.id} role="status" className="anim-toast glass-dark pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-white/10 px-3.5 py-3 text-[13px] text-white shadow-[var(--shadow-lift)]">
           {t.tone === 'success' ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-300" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-300" />}
           <span className="flex-1">{t.message}</span>
           <button aria-label="Dismiss" onClick={() => dismiss(t.id)} className="text-white/60 hover:text-white">
@@ -114,7 +114,9 @@ export function Denied({ error, permission }: { error?: ApiError; permission?: s
 // ---- badges -----------------------------------------------------------------
 
 const tones = {
-  neutral: 'bg-sunken text-ink-2',
+  neutral: 'bg-[#eceefa] text-ink-2',
+  accent: 'bg-accent-soft text-accent',
+  violet: 'bg-[#efe9ff] text-violet',
   positive: 'bg-positive-soft text-positive',
   warning: 'bg-warning-soft text-warning',
   danger: 'bg-danger-soft text-danger',
@@ -124,10 +126,10 @@ const tones = {
 export type Tone = keyof typeof tones;
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={clsx('inline-flex h-5 items-center gap-1 rounded px-1.5 text-[12px] font-medium whitespace-nowrap', tones[tone], className)}>{children}</span>;
+  return <span className={clsx('inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold whitespace-nowrap', tones[tone], className)}>{children}</span>;
 }
 
 export function StatusDot({ tone }: { tone: Tone }) {
-  const c = { neutral: 'bg-ink-3', positive: 'bg-positive', warning: 'bg-warning', danger: 'bg-danger', info: 'bg-info', brand: 'bg-brand' }[tone];
+  const c = { neutral: 'bg-ink-3', positive: 'bg-positive', warning: 'bg-warning', danger: 'bg-danger', info: 'bg-info', brand: 'bg-brand', accent: 'bg-accent', violet: 'bg-violet' }[tone];
   return <span className={clsx('inline-block size-1.5 rounded-full', c)} aria-hidden />;
 }

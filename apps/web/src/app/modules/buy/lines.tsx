@@ -1,0 +1,135 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { Plus, Trash2 } from 'lucide-react';
+import { useMemo, useRef } from 'react';
+import { GST_SLABS, calculateDocument } from '@godevsflow/shared/billing';
+import { money } from '../../../lib/format';
+import { Button, Input, MoneyInput, ProductPicker, QtyInput, RateInput, Select, pct, qty, type ProductLite } from '../../../ui';
+
+export interface PLine {
+  key: number;
+  product: ProductLite | null;
+  qtyMilli: number | null;
+  freeQtyMilli: number | null;
+  unitPriceMinor: number | null;
+  discountRate: number;
+  taxRate: number;
+  batchNo: string;
+  expiryDate: string;
+  mrpMinor: number | null;
+  salePriceMinor: number | null;
+  serialText: string;
+  /** For receipts against an order: how much is still pending. */
+  pendingMilli?: number;
+}
+
+export const newPLine = (): PLine => ({ key: Math.random(), product: null, qtyMilli: null, freeQtyMilli: null, unitPriceMinor: null, discountRate: 0, taxRate: 0, batchNo: '', expiryDate: '', mrpMinor: null, salePriceMinor: null, serialText: '' });
+
+export const serialsOf = (l: PLine) => l.serialText.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+export const isReady = (l: PLine) => Boolean(l.product && l.qtyMilli && l.unitPriceMinor != null);
+
+/**
+ * Editable purchase line grid. Purchase prices are entered before GST (as on a supplier bill).
+ * Totals are an estimate using the shared calculator; the server recalculates on save.
+ */
+export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLabel }: { lines: PLine[]; onChange: (l: PLine[]) => void; mode: 'order' | 'receipt'; errors?: Record<string, string>; warehouseLabel?: string }) {
+  const qtyRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const upd = (key: number, patch: Partial<PLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const add = () => onChange([...lines, newPLine()]);
+  const receipt = mode === 'receipt';
+  const cols = receipt ? 'grid-cols-[minmax(220px,2.2fr)_110px_90px_120px_80px_96px_110px_32px]' : 'grid-cols-[minmax(220px,2.4fr)_120px_130px_90px_96px_120px_32px]';
+
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <div className="min-w-[860px]">
+          <div className={`grid ${cols} gap-2 border-b border-line px-1 pb-1.5 text-[11.5px] font-semibold tracking-[0.02em] text-ink-3 uppercase`}>
+            <span>Item</span><span className="text-right">Qty</span>{receipt && <span className="text-right">Free</span>}<span className="text-right">Rate (pre-GST)</span><span className="text-right">Disc %</span><span>GST</span><span className="text-right">Amount</span><span />
+          </div>
+          <AnimatePresence initial={false}>
+            {lines.map((l, i) => {
+              const est = l.product && l.qtyMilli && l.unitPriceMinor != null
+                ? calculateDocument([{ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, taxRate: l.taxRate, priceIncludesTax: false }], { roundToRupee: false }).lines[0]!.totalMinor
+                : null;
+              const serials = serialsOf(l);
+              const needSerial = receipt && l.product?.tracking === 'serial';
+              const needBatch = receipt && l.product?.tracking === 'batch';
+              const units = Math.round(((l.qtyMilli ?? 0) + (l.freeQtyMilli ?? 0)) / 1000);
+              const err = (f: string) => errors[`lines.${i}.${f}`];
+              return (
+                <motion.div key={l.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 16 }} className="border-b border-line/70 py-2">
+                  <div className={`grid ${cols} items-start gap-2 px-1`}>
+                    <div>
+                      <ProductPicker value={l.product} invalid={Boolean(err('productId'))} kinds="standard,finished_good,ingredient,raw_material,semi_finished,bundle"
+                        onChange={(p) => {
+                          upd(l.key, { product: p, unitPriceMinor: p ? (p.purchasePriceMinor ?? l.unitPriceMinor) : null, taxRate: p?.taxRate ?? 0, mrpMinor: p?.mrpMinor ?? null, salePriceMinor: p?.salePriceMinor ?? null });
+                          if (p) requestAnimationFrame(() => qtyRefs.current[l.key]?.focus());
+                        }} />
+                      {l.pendingMilli !== undefined && <p className="mt-0.5 text-2xs text-ink-3">Pending on order: {qty(l.pendingMilli, l.product?.unit)}</p>}
+                    </div>
+                    <QtyInput ref={(el) => { qtyRefs.current[l.key] = el; }} aria-label="Quantity" unit={l.product?.unit} value={l.qtyMilli} invalid={Boolean(err('qtyMilli'))} onChange={(v) => upd(l.key, { qtyMilli: v })} />
+                    {receipt && <QtyInput aria-label="Free quantity" value={l.freeQtyMilli} onChange={(v) => upd(l.key, { freeQtyMilli: v })} />}
+                    <MoneyInput aria-label="Rate before GST" value={l.unitPriceMinor} invalid={Boolean(err('unitPriceMinor'))} onChange={(v) => upd(l.key, { unitPriceMinor: v })}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && i === lines.length - 1 && isReady(l)) { e.preventDefault(); add(); } }} />
+                    <RateInput aria-label="Discount percent" value={l.discountRate} onChange={(v) => upd(l.key, { discountRate: v })} />
+                    <Select aria-label="GST rate" value={l.taxRate} onChange={(e) => upd(l.key, { taxRate: Number(e.target.value) })}>
+                      {GST_SLABS.map((r) => <option key={r} value={r}>{pct(r)}</option>)}
+                    </Select>
+                    <span className="pt-2 text-right font-medium tabular">{est === null ? <span className="text-ink-3">—</span> : money(est)}</span>
+                    <Button size="sm" variant="ghost" className="mt-1" aria-label="Remove line" icon={<Trash2 className="size-3.5" />} onClick={() => onChange(lines.length > 1 ? lines.filter((x) => x.key !== l.key) : [newPLine()])} />
+                  </div>
+                  {needBatch && (
+                    <div className="mt-2 grid grid-cols-4 gap-2 pl-1 sm:max-w-[720px]">
+                      <Input aria-label="Batch number" placeholder="Batch no." className="font-mono" invalid={Boolean(err('batchNo'))} value={l.batchNo} onChange={(e) => upd(l.key, { batchNo: e.target.value })} />
+                      <label className="relative"><span className="pointer-events-none absolute -top-1.5 left-2 bg-solid px-1 text-[10px] text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
+                      <MoneyInput aria-label="MRP" placeholder="MRP" value={l.mrpMinor} onChange={(v) => upd(l.key, { mrpMinor: v })} />
+                      <MoneyInput aria-label="Selling price" placeholder="Sell price" value={l.salePriceMinor} onChange={(v) => upd(l.key, { salePriceMinor: v })} />
+                    </div>
+                  )}
+                  {needSerial && (
+                    <div className="mt-2 pl-1">
+                      <textarea aria-label="Serial numbers" rows={2} value={l.serialText} onChange={(e) => upd(l.key, { serialText: e.target.value })}
+                        placeholder="Scan serials / IMEIs — one per line or separated by commas"
+                        className={`w-full rounded-control border bg-solid/90 px-3 py-2 font-mono text-[12.5px] uppercase focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none ${err('serialNos') ? 'border-danger' : 'border-line-strong'}`} />
+                      <p className={`text-[12px] ${serials.length === units ? 'text-positive' : 'text-warning'}`}>{serials.length} of {units} serial{units === 1 ? '' : 's'} entered{new Set(serials).size !== serials.length ? ' — duplicates found' : ''}</p>
+                    </div>
+                  )}
+                  {Object.entries(errors).filter(([k]) => k.startsWith(`lines.${i}.`)).map(([k, v]) => <p key={k} className="pl-1 text-[12px] text-danger">{v}</p>)}
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={add}>Add line</Button>
+        <span className="text-[12px] text-ink-3">Enter in the rate box adds the next line.{warehouseLabel ? ` Stock goes into ${warehouseLabel}.` : ''}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Estimated totals; IGST vs CGST/SGST is decided by the server from both parties' states. */
+export function EstimateBox({ lines, extra }: { lines: PLine[]; extra?: React.ReactNode }) {
+  const calc = useMemo(() => {
+    const ready = lines.filter(isReady);
+    if (!ready.length) return null;
+    return calculateDocument(ready.map((l) => ({ qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate, taxRate: l.taxRate, priceIncludesTax: false })));
+  }, [lines]);
+  return (
+    <div className="rounded-[14px] border border-white/70 bg-gradient-to-br from-brand-soft/70 to-accent-soft/50 p-4">
+      <p className="text-[11.5px] font-semibold tracking-[0.04em] text-ink-3 uppercase">Estimate</p>
+      <dl className="mt-2 space-y-1 text-[13px]">
+        <div className="flex justify-between"><dt className="text-ink-2">Before tax</dt><dd className="tabular">{money(calc?.taxableMinor ?? 0)}</dd></div>
+        {!!calc?.discountMinor && <div className="flex justify-between"><dt className="text-ink-2">Discount</dt><dd className="tabular text-positive">− {money(calc.discountMinor)}</dd></div>}
+        <div className="flex justify-between"><dt className="text-ink-2">GST</dt><dd className="tabular">{money(calc?.taxMinor ?? 0)}</dd></div>
+        {!!calc?.roundOffMinor && <div className="flex justify-between"><dt className="text-ink-2">Round off</dt><dd className="tabular">{money(calc.roundOffMinor)}</dd></div>}
+      </dl>
+      <div className="mt-2 flex items-baseline justify-between border-t border-white/80 pt-2">
+        <span className="text-[13px] font-medium">Total</span>
+        <span className="text-[22px] font-semibold tracking-[-0.02em] tabular">{money(calc?.totalMinor ?? 0)}</span>
+      </div>
+      <p className="mt-1 text-[11.5px] text-ink-3">Final figures, including the IGST / CGST + SGST split, are calculated by the server when you save.</p>
+      {extra}
+    </div>
+  );
+}

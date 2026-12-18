@@ -63,7 +63,9 @@ reportsRouter.get('/dashboard', requirePermission('pos.sale.view'), async (req, 
   ]);
   const key = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const byDay = new Map(daily.map((d) => [d._id, d]));
-  const days = Array.from({ length: 14 }, (_, i) => { const d = key(new Date(since.getTime() + i * 86_400_000)); const r = byDay.get(d); return { date: d, salesMinor: r?.sales ?? 0, bills: r?.bills ?? 0, marginMinor: r?.margin ?? 0 }; });
+  // margin reveals cost: only for roles that may see costs
+  const canCost = evaluate(req.auth!, 'catalog.price.view').allowed;
+  const days = Array.from({ length: 14 }, (_, i) => { const d = key(new Date(since.getTime() + i * 86_400_000)); const r = byDay.get(d); return { date: d, salesMinor: r?.sales ?? 0, bills: r?.bills ?? 0, marginMinor: canCost ? (r?.margin ?? 0) : 0 }; });
   res.json({ days, today: days[13], yesterday: days[12], topItems: top, paymentMix: mix, receivable: receivable[0] ?? { total: 0, n: 0 }, payable: payable[0] ?? { total: 0, overdue: 0 }, lowStock, recent, openShifts });
 });
 

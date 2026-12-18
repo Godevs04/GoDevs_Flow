@@ -102,9 +102,9 @@ Frontend uses the same evaluator only to hide controls; every API route declares
 | Errors | `AppError(code, status, message, details)`; JSON envelope `{ error: { code, message, details, requestId } }` |
 | Logging | `pino` structured JSON; request id per request; secrets redacted |
 | Audit | `auditLogs` append-only, written in the same transaction as the change where applicable |
-| Idempotency | `Idempotency-Key` header on financial POSTs; `idempotencyKeys` collection stores response for 24h |
+| Idempotency | `Idempotency-Key` header on financial POSTs, stored on the document itself (unique partial index) so a retry returns the original; automatic journals use a unique `postingKey` (see doc 12) |
 | Security headers | `helmet`, strict CORS allow-list, body size limits |
 | Health | `/healthz` (liveness), `/readyz` (Mongo ping) |
 | Shutdown | SIGTERM closes HTTP server then Mongo connection |
-| Realtime | Socket.IO namespaces per org room, auth by access token (Phase 2, KOT/KDS) |
+| Realtime | Socket.IO at `/api/v1/realtime`, rooms per org+branch+channel, auth by access token (implemented for KOT/KDS) |
 | Jobs | BullMQ on Redis (reports, notifications, renewals) — Phase 6 |

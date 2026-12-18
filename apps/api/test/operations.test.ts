@@ -200,6 +200,11 @@ describe('service jobs', () => {
     expect((await api().post(`/api/v1/jobs/${job.body._id}/deliver`).set(auth(o.token)).send({ payments: [] })).status).toBe(409);
     expect((await api().post(`/api/v1/jobs/${job.body._id}/status`).set(auth(o.token)).send({ status: 'delivered' })).status).toBe(422);
     for (const s of ['diagnosed', 'in_progress', 'ready']) expect((await api().post(`/api/v1/jobs/${job.body._id}/status`).set(auth(o.token)).send({ status: s })).status).toBe(200);
+    // the billing screen's preview must quote exactly what the invoice will charge (GST on tax-exclusive labour included) without creating an invoice
+    const quote = await api().post(`/api/v1/jobs/${job.body._id}/deliver`).set(auth(o.token)).send({ preview: true });
+    expect(quote.status).toBe(200);
+    expect(quote.body.totalMinor).toBe(123_900);
+    expect((await api().get(`/api/v1/jobs/${job.body._id}`).set(auth(o.token))).body.job.status).toBe('ready');
     const inv = await api().post(`/api/v1/jobs/${job.body._id}/deliver`).set(auth(o.token)).send({ payments: [{ method: 'upi', amountMinor: 123_900 }] });
     expect(inv.status).toBe(201);
     expect(inv.body.totalMinor).toBe(123_900);
@@ -207,6 +212,38 @@ describe('service jobs', () => {
     const j = await api().get(`/api/v1/jobs/${job.body._id}`).set(auth(o.token));
     expect(j.body.job.status).toBe('delivered');
     expect(j.body.job.invoiceNumber).toBe(inv.body.number);
+  });
+
+  it('delivers a tailoring job with a GST invoice for the work, and refuses delivery before it is ready', async () => {
+    const o = await businessOrg();
+    const cust = await api().post('/api/v1/customers').set(auth(o.token)).send({ name: 'Meera Srinivasan', phone: '9790023456' });
+    expect(cust.status).toBe(201);
+    const alt = await api().post('/api/v1/alterations').set(auth(o.token)).send({
+      branchId: o.branchId, customerId: cust.body._id, kind: 'stitching', dueDate: '2030-01-10', advanceMinor: 30_000,
+      items: [{ garment: 'Soft silk blouse', work: 'Boat neck, three-quarter sleeves', chargeMinor: 75_000 }, { garment: 'Saree', work: 'Fall & pico', chargeMinor: 15_000 }],
+    });
+    expect(alt.status).toBe(201);
+    const id = alt.body._id;
+    // 'delivered' cannot be set by a plain status change; it must go through billing
+    expect((await api().post(`/api/v1/alterations/${id}/status`).set(auth(o.token)).send({ status: 'delivered' })).status).toBe(422);
+    expect((await api().post(`/api/v1/alterations/${id}/deliver`).set(auth(o.token)).send({ payments: [] })).status).toBe(409);
+    for (const s of ['in_progress', 'ready']) expect((await api().post(`/api/v1/alterations/${id}/status`).set(auth(o.token)).send({ status: s })).status).toBe(200);
+    const quote = await api().post(`/api/v1/alterations/${id}/deliver`).set(auth(o.token)).send({ preview: true });
+    expect(quote.status).toBe(200);
+    expect(quote.body.totalMinor).toBe(90_000); // charges are GST-inclusive customer prices
+    expect(quote.body.advanceMinor).toBe(30_000);
+    const inv = await api().post(`/api/v1/alterations/${id}/deliver`).set({ ...auth(o.token), 'idempotency-key': `alt-${id}` }).send({ payments: [{ method: 'cash', amountMinor: 90_000 }] });
+    expect(inv.status).toBe(201);
+    expect(inv.body.totalMinor).toBe(90_000);
+    expect(inv.body.lines.map((l: { name: string }) => l.name)).toEqual(['Soft silk blouse — Boat neck, three-quarter sleeves', 'Saree — Fall & pico']);
+    expect(inv.body.lines[0].taxRate).toBe(500);
+    // a retry with the same key returns the same invoice instead of billing twice
+    const again = await api().post(`/api/v1/alterations/${id}/deliver`).set({ ...auth(o.token), 'idempotency-key': `alt-${id}` }).send({ payments: [{ method: 'cash', amountMinor: 90_000 }] });
+    expect([201, 409]).toContain(again.status);
+    if (again.status === 201) expect(again.body.number).toBe(inv.body.number);
+    const list = await api().get('/api/v1/alterations').set(auth(o.token)).query({ status: 'delivered' });
+    expect(list.body.items[0].billInvoiceNumber).toBe(inv.body.number);
+    expect(await tb(o.token)).toBe(true);
   });
 });
 

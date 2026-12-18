@@ -164,7 +164,7 @@ export function TenantDetailPage() {
       {o.status === 'suspended' && o.suspendedReason && (
         <div className="mb-4 rounded-panel border border-danger/20 bg-danger-soft px-4 py-2.5 text-[13px] text-danger">Suspended: {o.suspendedReason}</div>
       )}
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">
           <Panel title="Subscription">
             {!s ? <p className="text-ink-3">No subscription record.</p> : (

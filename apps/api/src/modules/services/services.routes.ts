@@ -12,7 +12,7 @@ import { requirePermission } from '../../middleware/auth';
 import { Branch } from '../../models';
 import { Customer, Product, SalesInvoice, Serial } from '../../models/business';
 import { Appointment, Employee, JobCard } from '../../models/industry';
-import { createSale } from '../sales/sales.service';
+import { createSale, quoteSale } from '../sales/sales.service';
 
 export const servicesRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -137,10 +137,10 @@ servicesRouter.post('/jobs/:id/status', requirePermission('services.job.edit'), 
 /** Delivers the job: invoices parts (stock out) and labour, applies the advance, closes the job. Warranty jobs bill parts at zero. */
 servicesRouter.post('/jobs/:id/deliver', requirePermission('pos.sale.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Job card');
-  const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), billDiscountMinor: minor.optional() }), req.body);
+  const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), billDiscountMinor: minor.optional(), preview: z.boolean().optional() }), req.body);
   const j = await JobCard.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!j) throw notFound('Job card');
-  if (j.status !== 'ready') throw new AppError('INVALID_STATE', 'Mark the job ready before delivering');
+  if (j.status !== 'ready' && !input.preview) throw new AppError('INVALID_STATE', 'Mark the job ready before delivering');
   const labourProducts = await Product.find({ _id: { $in: j.labour.map((l) => l.productId).filter(Boolean) } }).lean();
   let labourFallback: { _id: Types.ObjectId } | null = labourProducts[0] ?? (await Product.findOne({ kind: 'service', status: 'active' }, { _id: 1 }).lean());
   if (!labourFallback && j.labour.length) {
@@ -148,12 +148,17 @@ servicesRouter.post('/jobs/:id/deliver', requirePermission('pos.sale.create'), a
     labourFallback = { _id: p!._id };
   }
   const key = req.get('idempotency-key')?.slice(0, 80);
+  const jobLines = [
+    ...j.parts.map((p) => ({ productId: String(p.productId), qtyMilli: p.qtyMilli!, unitPriceMinor: j.warranty ? 0 : p.unitPriceMinor ?? 0 })),
+    ...j.labour.map((l) => ({ productId: String(l.productId ?? labourFallback?._id ?? ''), qtyMilli: l.hoursMilli!, unitPriceMinor: l.unitPriceMinor ?? 0, name: l.name ?? undefined })),
+  ];
+  if (input.preview) {
+    res.json({ ...(await quoteSale(await ctxFrom(req), { branchId: String(j.branchId), customerId: j.customerId ? String(j.customerId) : undefined, lines: jobLines, billDiscountMinor: input.billDiscountMinor })), advanceMinor: j.advanceMinor ?? 0 });
+    return;
+  }
   const inv = await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
-    const lines = [
-      ...j.parts.map((p) => ({ productId: String(p.productId), qtyMilli: p.qtyMilli!, unitPriceMinor: j.warranty ? 0 : p.unitPriceMinor ?? 0 })),
-      ...j.labour.map((l) => ({ productId: String(l.productId ?? labourFallback!._id), qtyMilli: l.hoursMilli!, unitPriceMinor: l.unitPriceMinor ?? 0, name: l.name ?? undefined })),
-    ];
+    const lines = jobLines;
     if (!lines.length) throw new AppError('VALIDATION_FAILED', 'Add parts or labour before delivering');
     const payments = [...input.payments];
     const sale = await createSale(ctx, {
@@ -214,11 +219,15 @@ servicesRouter.post('/appointments/:id/status', requirePermission('services.appo
 /** Bills a completed appointment's services (with optional staff commission attribution). */
 servicesRouter.post('/appointments/:id/bill', requirePermission('pos.sale.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Appointment');
-  const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), extraProductIds: z.array(z.object({ productId: objectId, qtyMilli })).max(30).default([]) }), req.body);
+  const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), extraProductIds: z.array(z.object({ productId: objectId, qtyMilli })).max(30).default([]), preview: z.boolean().optional() }), req.body);
   const a = await Appointment.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!a) throw notFound('Appointment');
   if (a.invoiceId) throw new AppError('INVALID_STATE', 'Already billed');
   if (['cancelled', 'no_show'].includes(a.status)) throw new AppError('INVALID_STATE', 'This appointment was not attended');
+  if (input.preview) {
+    res.json(await quoteSale(await ctxFrom(req), { branchId: String(a.branchId), customerId: a.customerId ? String(a.customerId) : undefined, lines: [...a.services.map((s) => ({ productId: String(s.productId), qtyMilli: 1000 })), ...input.extraProductIds] }));
+    return;
+  }
   const inv = await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
     const sale = await createSale(ctx, {

@@ -193,3 +193,15 @@ export function ean13(base12: string): string {
   const sum = [...base12].reduce((a, d, i) => a + Number(d) * (i % 2 ? 3 : 1), 0);
   return base12 + ((10 - (sum % 10)) % 10);
 }
+
+/** Effective selling price: an active offer beats the wholesale tier, which beats the list price. Used by the server and the billing preview. */
+export function effectivePrice(
+  p: { salePriceMinor?: number | null; wholesalePriceMinor?: number | null; offer?: { priceMinor?: number | null; from?: Date | string | null; to?: Date | string | null } | null },
+  tier?: string | null,
+  at: Date = new Date(),
+): number {
+  const o = p.offer;
+  if (o?.priceMinor != null && (!o.from || new Date(o.from) <= at) && (!o.to || new Date(o.to) >= at)) return o.priceMinor;
+  if (tier === 'wholesale' && p.wholesalePriceMinor) return p.wholesalePriceMinor;
+  return p.salePriceMinor ?? 0;
+}

@@ -93,6 +93,9 @@ export const Alteration = tenantModel('Alteration', 'alterations', {
   status: { type: String, enum: ['received', 'in_progress', 'ready', 'delivered', 'cancelled'], default: 'received' },
   chargeMinor: { type: Number, default: 0 },
   advanceMinor: { type: Number, default: 0 },
+  /** GST invoice issued for the work on delivery (distinct from `invoiceId`, the bill the garment was bought on). */
+  billInvoiceId: ObjectId,
+  billInvoiceNumber: String,
   note: String,
   history: [{ _id: false, status: String, at: Date, by: String }],
   createdBy: userRef,

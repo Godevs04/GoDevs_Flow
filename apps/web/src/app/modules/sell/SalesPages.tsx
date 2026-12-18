@@ -1,0 +1,315 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { Ban, IndianRupee, Printer, Receipt, ReceiptText, RotateCcw, ScanBarcode } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { INDIAN_STATES } from '@godevsflow/shared/billing';
+import { ApiError, tenantApi } from '../../../lib/api';
+import { dateTime, money } from '../../../lib/format';
+import { useCan, useTenant } from '../../../lib/session';
+import {
+  Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, QtyInput, SearchInput, Select, StatTile, Table, TableSkeleton,
+  Td, Th, Tr, pct, qty, toast, useDebounced,
+} from '../../../ui';
+import { METHOD_LABEL, monthStart, STATUS_LABEL, STATUS_TONE, today, type Invoice } from './shared';
+
+type InvoiceRow = Pick<Invoice, '_id' | 'number' | 'kind' | 'date' | 'customer' | 'totalMinor' | 'balanceMinor' | 'status' | 'createdByName' | 'payments' | 'originalNumber'>;
+interface SalesList { items: InvoiceRow[]; total: number; limit: number; sums: { _id: 'invoice' | 'credit_note'; total: number; n: number; due: number }[] }
+
+export function SalesPage() {
+  const navigate = useNavigate();
+  const can = useCan();
+  const branchId = useTenant((s) => s.branchId);
+  const [q, setQ] = useState('');
+  const [from, setFrom] = useState(monthStart());
+  const [to, setTo] = useState(today());
+  const [kind, setKind] = useState('');
+  const [status, setStatus] = useState('');
+  const [method, setMethod] = useState('');
+  const [pageNo, setPageNo] = useState(1);
+  const dq = useDebounced(q);
+  const list = useQuery({
+    queryKey: ['sales', { dq, from, to, kind, status, method, pageNo, branchId }],
+    queryFn: () => tenantApi.get<SalesList>('/sales', { q: dq, from, to, kind, status, method, page: pageNo, limit: 50, branchId: branchId ?? undefined }),
+    placeholderData: (p) => p,
+  });
+  const sums = useMemo(() => {
+    const inv = list.data?.sums.find((s) => s._id === 'invoice');
+    const cn = list.data?.sums.find((s) => s._id === 'credit_note');
+    return { gross: inv?.total ?? 0, bills: inv?.n ?? 0, returns: cn?.total ?? 0, due: inv?.due ?? 0 };
+  }, [list.data]);
+  const reset = (fn: () => void) => { fn(); setPageNo(1); };
+
+  return (
+    <>
+      <PageHeader title="Sales" description="Every bill and credit note from this branch — search, reprint, take returns or collect dues."
+        actions={can('pos.sale.create') && <Button variant="primary" icon={<ScanBarcode className="size-4" />} onClick={() => navigate('/app/pos')}>New bill</Button>} />
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatTile label="Billed in period" tone="brand" icon={<Receipt className="size-4" />} value={list.data ? money(sums.gross) : '—'} sub={`${sums.bills.toLocaleString('en-IN')} bills`} />
+        <StatTile label="Returns (credit notes)" tone="danger" icon={<RotateCcw className="size-4" />} value={list.data ? money(sums.returns) : '—'} />
+        <StatTile label="Net sales" tone="accent" icon={<IndianRupee className="size-4" />} value={list.data ? money(sums.gross - sums.returns) : '—'} sub="Void bills excluded" />
+        <StatTile label="Still to collect" tone="warning" icon={<ReceiptText className="size-4" />} value={list.data ? money(sums.due) : '—'} sub="Credit bills in period" />
+      </div>
+      <Panel flush>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <SearchInput value={q} onChange={(v) => reset(() => setQ(v))} placeholder="Bill no., customer or phone" />
+          <label className="flex items-center gap-1.5 text-[12.5px] text-ink-3">From <Input type="date" className="w-36" value={from} max={to} onChange={(e) => reset(() => setFrom(e.target.value))} /></label>
+          <label className="flex items-center gap-1.5 text-[12.5px] text-ink-3">to <Input type="date" className="w-36" value={to} min={from} onChange={(e) => reset(() => setTo(e.target.value))} /></label>
+          <Select aria-label="Document" className="w-36" value={kind} onChange={(e) => reset(() => setKind(e.target.value))}>
+            <option value="">Bills & returns</option><option value="invoice">Bills only</option><option value="credit_note">Credit notes</option>
+          </Select>
+          <Select aria-label="Status" className="w-36" value={status} onChange={(e) => reset(() => setStatus(e.target.value))}>
+            <option value="">Any status</option>
+            <option value="unpaid,partial">Due</option>
+            {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </Select>
+          <Select aria-label="Payment method" className="w-36" value={method} onChange={(e) => reset(() => setMethod(e.target.value))}>
+            <option value="">Any payment</option>
+            {['cash', 'upi', 'card', 'bank', 'credit_note', 'loyalty', 'other'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
+          </Select>
+        </div>
+        {list.isLoading ? <TableSkeleton cols={7} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data?.items.length ? (
+          <EmptyState icon={<Receipt className="size-6" />} title={q ? `No bill matches “${q}”` : 'No bills in this period'} body="Widen the dates or clear filters. New bills appear here the moment they are saved."
+            action={can('pos.sale.create') && <Button variant="primary" onClick={() => navigate('/app/pos')}>Start billing</Button>} />
+        ) : (
+          <Table>
+            <thead><tr><Th>Bill</Th><Th>Date</Th><Th>Customer</Th><Th>Paid by</Th><Th>Status</Th><Th align="right">Total</Th><Th align="right">Due</Th></tr></thead>
+            <tbody>
+              {list.data.items.map((r, i) => (
+                <motion.tr key={r._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
+                  tabIndex={0} onClick={() => navigate(`/app/sales/${r._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/sales/${r._id}`)}
+                  className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
+                  <Td>
+                    <p className={r.status === 'void' ? 'font-mono font-medium text-ink-3 line-through' : 'font-mono font-medium'}>{r.number}</p>
+                    {r.kind === 'credit_note' && <p className="text-2xs text-ink-3">Return against {r.originalNumber}</p>}
+                  </Td>
+                  <Td className="whitespace-nowrap text-ink-2">{dateTime(r.date)}</Td>
+                  <Td>{r.customer?.name ?? <span className="text-ink-3">Walk-in</span>}{r.customer?.phone && <span className="block text-2xs text-ink-3">{r.customer.phone}</span>}</Td>
+                  <Td className="text-ink-2">{[...new Set(r.payments?.map((p) => METHOD_LABEL[p.method] ?? p.method))].join(', ') || '—'}</Td>
+                  <Td><Badge tone={r.kind === 'credit_note' && r.status !== 'void' ? 'violet' : STATUS_TONE[r.status]}>{r.kind === 'credit_note' && r.status === 'paid' ? 'Refunded' : STATUS_LABEL[r.status]}</Badge></Td>
+                  <Td align="right" className={r.kind === 'credit_note' ? 'font-medium text-danger' : 'font-medium'}>{r.kind === 'credit_note' ? '−' : ''}{money(r.totalMinor)}</Td>
+                  <Td align="right" className={r.balanceMinor > 0 && r.kind === 'invoice' ? 'font-semibold text-warning' : 'text-ink-3'}>{r.kind === 'invoice' && r.balanceMinor > 0 ? money(r.balanceMinor) : '—'}</Td>
+                </motion.tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {list.data && <Pager page={pageNo} total={list.data.total} limit={list.data.limit} onPage={setPageNo} />}
+      </Panel>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- detail
+
+export function SaleDetailPage() {
+  const { id } = useParams();
+  const can = useCan();
+  const navigate = useNavigate();
+  const [dialog, setDialog] = useState<'return' | 'void' | 'pay' | null>(null);
+  const detail = useQuery({ queryKey: ['sale', id], queryFn: () => tenantApi.get<{ invoice: Invoice; returns: { _id: string; number: string; date: string; totalMinor: number; status: string }[] }>(`/sales/${id}`) });
+  if (detail.isLoading) return <Panel><TableSkeleton rows={6} /></Panel>;
+  if (detail.isError) return <><PageHeader title="Bill" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
+  const { invoice: inv, returns } = detail.data!;
+  const isCn = inv.kind === 'credit_note';
+  const returnable = !isCn && inv.status !== 'void' && inv.lines.some((l) => l.qtyMilli > (l.returnedQtyMilli ?? 0));
+  const tax = inv.interState ? [['IGST', inv.igstMinor]] : [['CGST', inv.cgstMinor], ['SGST', inv.sgstMinor]];
+  return (
+    <>
+      <PageHeader
+        title={`${isCn ? 'Credit note' : 'Bill'} ${inv.number}`}
+        description={`${dateTime(inv.date)} · billed by ${inv.createdByName ?? '—'}${inv.source?.number ? ` · from ${inv.source.kind?.replace('_', ' ')} ${inv.source.number}` : ''}`}
+        meta={<><Badge tone={STATUS_TONE[inv.status]}>{STATUS_LABEL[inv.status]}</Badge>{inv.interState && <Badge tone="info">Inter-state (IGST)</Badge>}{isCn && inv.originalInvoiceId && <Link to={`/app/sales/${inv.originalInvoiceId}`} className="text-[12.5px] text-brand hover:underline">Against {inv.originalNumber}</Link>}</>}
+        actions={<>
+          <Button icon={<Printer className="size-4" />} onClick={() => navigate(`/app/print/sale/${inv._id}`)}>Print</Button>
+          {!isCn && inv.balanceMinor > 0 && inv.customerId && inv.status !== 'void' && can('crm.receipt.create') && <Button icon={<IndianRupee className="size-4" />} onClick={() => setDialog('pay')}>Receive payment</Button>}
+          {returnable && can('pos.sale.refund') && <Button icon={<RotateCcw className="size-4" />} onClick={() => setDialog('return')}>Return items</Button>}
+          {inv.status !== 'void' && !returns.length && can('pos.sale.void') && <Button variant="danger" icon={<Ban className="size-4" />} onClick={() => setDialog('void')}>Void</Button>}
+        </>}
+      />
+      {inv.status === 'void' && <div role="status" className="glass mb-4 rounded-panel border-l-4 border-l-danger px-4 py-3 text-[13px]"><b>Voided</b> {dateTime(inv.voidedAt)} — {inv.voidReason}. Stock and accounts were reversed; the number stays in the series.</div>}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-4">
+          <Panel flush title={`${inv.lines.length} item${inv.lines.length === 1 ? '' : 's'}`}>
+            <Table>
+              <thead><tr><Th>Item</Th><Th align="right">Qty</Th><Th align="right">Rate</Th><Th align="right">Disc.</Th><Th align="right">GST</Th><Th align="right">Taxable</Th><Th align="right">Amount</Th></tr></thead>
+              <tbody>
+                {inv.lines.map((l, i) => (
+                  <Tr key={i}>
+                    <Td>
+                      <p className="font-medium">{l.name}</p>
+                      <p className="text-2xs text-ink-3">{[l.sku, l.hsn && `HSN ${l.hsn}`, ...(l.batches ?? []).map((b) => `Batch ${b.batchNo}`), ...(l.serialNos ?? [])].filter(Boolean).join(' · ')}</p>
+                      {!!l.returnedQtyMilli && <Badge tone="violet" className="mt-1">{qty(l.returnedQtyMilli, l.unit)} returned</Badge>}
+                    </Td>
+                    <Td align="right">{qty(l.qtyMilli, l.unit)}</Td>
+                    <Td align="right">{money(l.unitPriceMinor)}</Td>
+                    <Td align="right" className="text-ink-2">{l.discountMinor ? money(l.discountMinor) : '—'}</Td>
+                    <Td align="right" className="text-ink-2">{pct(l.taxRate)}</Td>
+                    <Td align="right" className="text-ink-2">{money(l.taxableMinor)}</Td>
+                    <Td align="right" className="font-medium">{money(l.totalMinor)}</Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          </Panel>
+          {!!inv.taxSummary?.length && (
+            <Panel flush title="GST summary">
+              <Table>
+                <thead><tr><Th>Rate</Th><Th align="right">Taxable</Th>{inv.interState ? <Th align="right">IGST</Th> : <><Th align="right">CGST</Th><Th align="right">SGST</Th></>}{!!inv.cessMinor && <Th align="right">Cess</Th>}</tr></thead>
+                <tbody>{inv.taxSummary.map((r) => (
+                  <Tr key={r.taxRate}><Td>{pct(r.taxRate)}</Td><Td align="right">{money(r.taxableMinor)}</Td>
+                    {inv.interState ? <Td align="right">{money(r.igstMinor)}</Td> : <><Td align="right">{money(r.cgstMinor)}</Td><Td align="right">{money(r.sgstMinor)}</Td></>}
+                    {!!inv.cessMinor && <Td align="right">{money(r.cessMinor)}</Td>}</Tr>
+                ))}</tbody>
+              </Table>
+            </Panel>
+          )}
+          {!!returns.length && (
+            <Panel flush title="Returns against this bill">
+              <Table><tbody>{returns.map((r) => <Tr key={r._id} onClick={() => navigate(`/app/sales/${r._id}`)}><Td className="font-mono whitespace-nowrap">{r.number}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td align="right" className="font-medium text-danger">−{money(r.totalMinor)}</Td></Tr>)}</tbody></Table>
+            </Panel>
+          )}
+        </div>
+        <div className="space-y-4">
+          <Panel title="Totals">
+            <dl className="space-y-1.5 text-[13px] tabular">
+              {([['Subtotal', inv.subtotalMinor], ...(inv.discountMinor ? [['Discount', -inv.discountMinor]] : []), ['Taxable value', inv.taxableMinor], ...tax, ...(inv.cessMinor ? [['Cess', inv.cessMinor]] : []), ...(inv.roundOffMinor ? [['Round off', inv.roundOffMinor]] : [])] as [string, number][]).map(([k, v]) => (
+                <div key={k} className="flex justify-between"><dt className="text-ink-3">{k}</dt><dd>{money(v)}</dd></div>
+              ))}
+              <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><dt className="font-semibold">{isCn ? 'Credit total' : 'Grand total'}</dt><dd className="text-[20px] font-semibold tracking-tight">{money(inv.totalMinor)}</dd></div>
+            </dl>
+          </Panel>
+          <Panel title={isCn ? 'Refund' : 'Payments'}>
+            {!inv.payments.length ? <p className="text-[13px] text-ink-3">{isCn ? 'Kept as store credit / adjusted against dues.' : 'Nothing collected at billing.'}</p> : (
+              <ul className="space-y-1.5 text-[13px]">
+                {inv.payments.map((p, i) => <li key={i} className="flex justify-between"><span>{METHOD_LABEL[p.method] ?? p.method}{p.reference && <span className="text-ink-3"> · {p.reference}</span>}</span><span className="font-medium tabular">{money(p.amountMinor)}</span></li>)}
+                {!!inv.changeMinor && <li className="flex justify-between text-ink-3"><span>Change returned</span><span className="tabular">{money(inv.changeMinor)}</span></li>}
+              </ul>
+            )}
+            {inv.balanceMinor > 0 && <p className={`mt-3 rounded-control px-3 py-2 text-[13px] font-medium ${isCn ? 'bg-[#efe9ff] text-violet' : 'bg-warning-soft text-warning'}`}>{isCn ? `Store credit available: ${money(inv.balanceMinor)}` : `Balance due: ${money(inv.balanceMinor)}`}</p>}
+          </Panel>
+          <Panel title="Customer">
+            {inv.customer?.name ? (
+              <Meta items={[
+                ['Name', inv.customerId ? <Link key="n" to={`/app/customers/${inv.customerId}`} className="text-brand hover:underline">{inv.customer.name}</Link> : inv.customer.name],
+                ['Phone', inv.customer.phone ?? '—'], ['GSTIN', inv.customer.gstin ?? '—'], ['Place of supply', inv.placeOfSupply ? `${INDIAN_STATES.find((x) => x.code === inv.placeOfSupply)?.name ?? ''} (${inv.placeOfSupply})` : '—'],
+                ...(inv.prescription?.rxNo ? [['Prescription', `${inv.prescription.rxNo} · Dr ${inv.prescription.doctorName ?? ''}`] as [string, React.ReactNode]] : []),
+                ...(inv.loyaltyEarned ? [['Loyalty earned', `${inv.loyaltyEarned} pts`] as [string, React.ReactNode]] : []),
+              ]} />
+            ) : <p className="text-[13px] text-ink-3">Walk-in sale.</p>}
+            {inv.template?.version && <p className="mt-3 text-2xs text-ink-3">Printed with layout version {inv.template.version}; reprints use the same version.</p>}
+          </Panel>
+        </div>
+      </div>
+      {dialog === 'return' && <ReturnDialog inv={inv} onClose={() => setDialog(null)} />}
+      {dialog === 'void' && <VoidDialog inv={inv} onClose={() => setDialog(null)} />}
+      {dialog === 'pay' && inv.customerId && <ReceivePaymentDialog customerId={inv.customerId} customerName={inv.customer?.name ?? ''} suggestedMinor={inv.balanceMinor} onClose={() => setDialog(null)} />}
+    </>
+  );
+}
+
+function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [qtys, setQtys] = useState<Record<number, number | null>>({});
+  const [method, setMethod] = useState(inv.customerId ? 'store_credit' : 'cash');
+  const [reason, setReason] = useState('');
+  const [restock, setRestock] = useState(true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [idemKey] = useState(() => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`));
+  const lines = Object.entries(qtys).filter(([, v]) => v && v > 0).map(([k, v]) => ({ index: Number(k), qtyMilli: v! }));
+  const save = useMutation({
+    mutationFn: () => tenantApi.post<Invoice>(`/sales/${inv._id}/return`, { lines, refundMethod: method, reason, restock }, { 'idempotency-key': idemKey }),
+    onSuccess: (cn) => {
+      toast.success(`Credit note ${cn.number} for ${money(cn.totalMinor)} issued`);
+      qc.invalidateQueries({ queryKey: ['sales'] });
+      qc.invalidateQueries({ queryKey: ['sale'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+      navigate(`/app/sales/${cn._id}`);
+    },
+    onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
+  });
+  return (
+    <Dialog open onClose={onClose} title={`Return from ${inv.number}`} wide
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!lines.length || reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Issue credit note</Button></>}>
+      <p className="mb-3 text-[13px]">Enter how much of each item is coming back. The server works out the refund from the original prices and tax.</p>
+      <div className="max-h-64 overflow-y-auto rounded-control border border-line">
+        <table className="w-full text-[13px]">
+          <thead><tr className="bg-sunken/70 text-left text-2xs text-ink-3 uppercase"><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Sold</th><th className="px-3 py-2 text-right">Can return</th><th className="w-32 px-3 py-2">Return</th></tr></thead>
+          <tbody>
+            {inv.lines.map((l, i) => {
+              const left = l.qtyMilli - (l.returnedQtyMilli ?? 0);
+              return (
+                <tr key={i} className="border-t border-line">
+                  <td className="px-3 py-1.5">{l.name}</td>
+                  <td className="px-3 py-1.5 text-right tabular">{qty(l.qtyMilli)}</td>
+                  <td className="px-3 py-1.5 text-right tabular">{qty(left)}</td>
+                  <td className="px-3 py-1.5">{left > 0 ? <QtyInput aria-label={`Return quantity for ${l.name}`} value={qtys[i] ?? null} invalid={(qtys[i] ?? 0) > left} onChange={(v) => setQtys({ ...qtys, [i]: v })} /> : <span className="text-2xs text-ink-3">Fully returned</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {errors.lines && <p className="mt-1 text-[12px] text-danger">{errors.lines}</p>}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <Field label="Refund as" error={errors.refundMethod}>{(f) => (
+          <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>
+            {['cash', 'upi', 'card', 'bank'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
+            {inv.customerId && <option value="store_credit">Store credit (credit note balance)</option>}
+            {inv.customerId && inv.balanceMinor > 0 && <option value="adjust_balance">Reduce this bill's dues</option>}
+          </Select>
+        )}</Field>
+        <Field label="Reason" error={errors.reason}>{(f) => <Input {...f} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Size exchange, damaged, wrong item…" />}</Field>
+        <Checkbox className="sm:col-span-2" checked={restock} onChange={(e) => setRestock(e.target.checked)} label="Put the items back into stock" description="Turn off for damaged or expired goods — they are written off instead." />
+      </div>
+    </Dialog>
+  );
+}
+
+function VoidDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState<string>();
+  const save = useMutation({
+    mutationFn: () => tenantApi.post(`/sales/${inv._id}/void`, { reason }),
+    onSuccess: () => (toast.success(`${inv.number} voided`), qc.invalidateQueries({ queryKey: ['sale', inv._id] }), qc.invalidateQueries({ queryKey: ['sales'] }), onClose()),
+    onError: (e) => (e instanceof ApiError && e.details?.fields?.reason ? setErr(e.details.fields.reason) : toast.error(e)),
+  });
+  return (
+    <Dialog open onClose={onClose} title={`Void ${inv.number}?`} tone="danger"
+      footer={<><Button onClick={onClose}>Keep bill</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Void bill</Button></>}>
+      <p className="text-[13px]">Stock comes back and the accounting entries are reversed. The bill stays on record, marked void — numbers are never reused.</p>
+      <Field label="Reason" error={err} className="mt-3">{(f) => <Input {...f} data-autofocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Billed twice, customer cancelled…" />}</Field>
+    </Dialog>
+  );
+}
+
+export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor, onClose }: { customerId: string; customerName: string; suggestedMinor?: number; onClose: () => void }) {
+  const qc = useQueryClient();
+  const branchId = useTenant((s) => s.branchId);
+  const [amount, setAmount] = useState<number | null>(suggestedMinor ?? null);
+  const [method, setMethod] = useState('cash');
+  const [reference, setReference] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: () => tenantApi.post<{ number: string; allocations?: { number: string }[] }>(`/customers/${customerId}/receipts`, { amountMinor: amount ?? 0, method, reference: reference || undefined, branchId: branchId ?? undefined }),
+    onSuccess: (r) => {
+      toast.success(`Receipt ${r.number} saved${r.allocations?.length ? ` — settled ${r.allocations.map((a) => a.number).join(', ')}` : ''}`);
+      for (const k of ['sale', 'sales', 'customer', 'customers', 'customer-statement']) qc.invalidateQueries({ queryKey: [k] });
+      onClose();
+    },
+    onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
+  });
+  return (
+    <Dialog open onClose={onClose} title={`Receive payment from ${customerName}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!amount} loading={save.isPending} onClick={() => save.mutate()}>Save receipt</Button></>}>
+      <p className="mb-3 text-[13px]">The amount settles this customer's oldest unpaid bills first.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Amount" error={errors.amountMinor}>{(f) => <MoneyInput {...f} autoFocus value={amount} onChange={setAmount} />}</Field>
+        <Field label="Method" error={errors.method}>{(f) => <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>{['cash', 'upi', 'card', 'bank', 'other'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</Select>}</Field>
+        <Field label="Reference" optional className="sm:col-span-2" error={errors.reference}>{(f) => <Input {...f} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UTR, cheque or card slip no." />}</Field>
+      </div>
+    </Dialog>
+  );
+}

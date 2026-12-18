@@ -1,0 +1,82 @@
+import { useQuery } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { AlarmClock, CalendarX2, PackageMinus, Pill } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { tenantApi } from '../../../lib/api';
+import { date, money } from '../../../lib/format';
+import { useCan } from '../../../lib/session';
+import { Badge, Button, EmptyState, ErrorState, PageHeader, Panel, SearchInput, StatTile, Table, TableSkeleton, Tabs, Td, Th, qty } from '../../../ui';
+import { WarehouseSelect, type BatchRow } from './common';
+
+function band(days: number | null) {
+  if (days === null) return { tone: 'neutral' as const, label: 'No expiry' };
+  if (days < 0) return { tone: 'danger' as const, label: `Expired ${-days} d ago` };
+  if (days <= 30) return { tone: 'danger' as const, label: `${days} d left` };
+  if (days <= 90) return { tone: 'warning' as const, label: `${days} d left` };
+  return { tone: 'positive' as const, label: `${Math.round(days / 30)} mo left` };
+}
+
+export function ExpiryPage() {
+  const can = useCan();
+  const navigate = useNavigate();
+  const showValue = can('inventory.valuation.view');
+  const [horizon, setHorizon] = useState('90');
+  const [warehouseId, setWarehouseId] = useState('');
+  const [q, setQ] = useState('');
+  const list = useQuery({
+    queryKey: ['stock-batches', horizon],
+    queryFn: () => tenantApi.get<{ items: BatchRow[] }>('/stock/batches', horizon === 'all' ? { all: 'true' } : { days: horizon }),
+  });
+  const s = q.trim().toLowerCase();
+  const rows = (list.data?.items ?? []).filter((r) => (!warehouseId || r.warehouseId === warehouseId) && (!s || r.product?.name.toLowerCase().includes(s) || r.batchNo.toLowerCase().includes(s) || r.product?.drug?.genericName?.toLowerCase().includes(s)));
+  const expired = rows.filter((r) => r.daysLeft !== null && r.daysLeft < 0);
+  const soon = rows.filter((r) => r.daysLeft !== null && r.daysLeft >= 0 && r.daysLeft <= 30);
+  const sum = (xs: BatchRow[]) => xs.reduce((a, r) => a + r.valueMinor, 0);
+
+  return (
+    <>
+      <PageHeader title="Batches & expiry" description="Sell first what expires first. Billing already picks the earliest batch (FEFO); this screen is for pulling stock off the shelf in time."
+        actions={can('inventory.adjustment.create') && expired.length > 0 && <Button variant="danger" icon={<PackageMinus className="size-4" />} onClick={() => navigate('/app/stock/adjustments?new=1&reason=expiry')}>Write off expired</Button>} />
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <StatTile label="Expired, still in stock" tone="danger" icon={<CalendarX2 className="size-4" />} value={expired.length} sub={showValue ? `${money(sum(expired))} at cost` : 'batches'} />
+        <StatTile label="Expiring within 30 days" tone="warning" icon={<AlarmClock className="size-4" />} value={soon.length} sub={showValue ? `${money(sum(soon))} at cost` : 'batches'} />
+        <StatTile label={horizon === 'all' ? 'Batches in stock' : `Batches expiring in ${horizon} days`} tone="accent" icon={<Pill className="size-4" />} value={rows.length} sub={showValue ? `${money(sum(rows))} at cost` : undefined} />
+      </div>
+      <Panel flush>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <SearchInput value={q} onChange={setQ} placeholder="Medicine, generic or batch" />
+          <WarehouseSelect className="w-52" value={warehouseId} onChange={setWarehouseId} allLabel="All locations" />
+          <Tabs value={horizon} onChange={setHorizon} items={[{ value: '30', label: '30 days' }, { value: '90', label: '90 days' }, { value: '180', label: '6 months' }, { value: 'all', label: 'All batches' }]} />
+        </div>
+        {list.isLoading ? <TableSkeleton cols={6} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !rows.length ? (
+          <EmptyState icon={<Pill className="size-6" />} title="Nothing expiring in this window" body="Batches are created when you receive goods with a batch number and expiry date." />
+        ) : (
+          <Table>
+            <thead><tr><Th>Item</Th><Th>Batch</Th><Th>Expiry</Th><Th>Location</Th><Th align="right">Qty</Th><Th align="right">MRP</Th>{showValue && <Th align="right">Value</Th>}</tr></thead>
+            <tbody>
+              {rows.map((r, i) => {
+                const b = band(r.daysLeft);
+                return (
+                  <motion.tr key={`${r.batchId}-${r.warehouseId}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 15) * 0.012 }}
+                    className={r.daysLeft !== null && r.daysLeft < 0 ? 'bg-danger-soft/40' : ''}>
+                    <Td>
+                      {r.product ? <Link to={`/app/products/${r.product._id}`} className="font-medium hover:text-brand">{r.product.name}</Link> : '—'}
+                      <p className="text-2xs text-ink-3">{r.product?.drug?.genericName ?? r.product?.sku}{r.product?.drug?.schedule && r.product.drug.schedule !== 'OTC' ? ` · Sch ${r.product.drug.schedule}` : ''}</p>
+                    </Td>
+                    <Td className="font-mono whitespace-nowrap">{r.batchNo}</Td>
+                    <Td><span className="mr-2 text-ink-2">{r.expiryDate ? date(r.expiryDate) : '—'}</span><Badge tone={b.tone}>{b.label}</Badge></Td>
+                    <Td className="text-ink-2">{r.warehouseName}</Td>
+                    <Td align="right" className="font-medium">{qty(r.qtyMilli, r.product?.unit)}</Td>
+                    <Td align="right" className="text-ink-2">{money(r.mrpMinor)}</Td>
+                    {showValue && <Td align="right">{money(r.valueMinor)}</Td>}
+                  </motion.tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </Panel>
+    </>
+  );
+}

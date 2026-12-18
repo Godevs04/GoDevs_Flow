@@ -4,9 +4,9 @@ import type { ReactNode, ThHTMLAttributes, TdHTMLAttributes } from 'react';
 /** Compact page header for operational screens (no oversized headings). */
 export function PageHeader({ title, description, actions, meta }: { title: string; description?: string; actions?: ReactNode; meta?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 pb-4">
+    <div className="anim-rise flex flex-wrap items-end justify-between gap-3 pb-5">
       <div className="min-w-0">
-        <h1 className="text-[20px] leading-7 font-semibold tracking-[-0.01em]">{title}</h1>
+        <h1 className="text-[22px] leading-8 font-semibold tracking-[-0.02em] text-ink">{title}</h1>
         {description && <p className="mt-0.5 text-[13px] text-ink-3">{description}</p>}
         {meta && <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div>}
       </div>
@@ -17,9 +17,9 @@ export function PageHeader({ title, description, actions, meta }: { title: strin
 
 export function Panel({ children, className, title, actions, flush }: { children: ReactNode; className?: string; title?: ReactNode; actions?: ReactNode; flush?: boolean }) {
   return (
-    <section className={clsx('rounded-panel border border-line bg-panel', className)}>
+    <section className={clsx('glass rounded-panel', className)}>
       {(title || actions) && (
-        <header className="flex min-h-11 items-center justify-between gap-3 border-b border-line px-4 py-2">
+        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2">
           <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
           {actions}
         </header>
@@ -42,7 +42,7 @@ export function Th({ className, align, ...rest }: ThHTMLAttributes<HTMLTableCell
     <th
       scope="col"
       className={clsx(
-        'sticky top-0 h-8 border-b border-line bg-canvas px-4 text-[12px] font-medium whitespace-nowrap text-ink-3',
+        'sticky top-0 z-[1] h-9 border-b border-line bg-[#f5f6fc]/95 px-4 text-[11.5px] font-semibold tracking-[0.02em] whitespace-nowrap text-ink-3 uppercase backdrop-blur',
         align === 'right' && 'text-right',
         align === 'center' && 'text-center',
         className,
@@ -64,7 +64,7 @@ export function Tr({ children, onClick, selected, className }: { children: React
       tabIndex={onClick ? 0 : undefined}
       className={clsx(
         'transition-colors duration-75',
-        onClick && 'cursor-pointer hover:bg-canvas focus-visible:bg-brand-soft focus-visible:outline-none',
+        onClick && 'cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none',
         selected && 'bg-brand-soft/60',
         className,
       )}

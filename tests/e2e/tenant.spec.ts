@@ -16,10 +16,11 @@ test('sign-in errors are shown inline', async ({ page, consoleErrors }) => {
   expect(consoleErrors).toEqual([]);
 });
 
-test('owner home shows the real setup checklist and activity', async ({ page, consoleErrors }) => {
+test('owner home shows live business numbers; the setup checklist hides once setup is complete', async ({ page, consoleErrors }) => {
   await tenantLogin(page, 'owner@vastra.demo');
-  await expect(page.getByRole('heading', { name: /Good to see you, Priya/ })).toBeVisible();
-  await expect(page.getByText('Set up your organisation')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), Priya\.$/ })).toBeVisible();
+  await expect(page.getByText('Sales today')).toBeVisible();
+  await expect(page.getByText('Set up your organisation')).toHaveCount(0);
   await expect(page.getByText('Recent activity')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Users' })).toBeVisible();
   await shot(page, '02-home');
@@ -124,14 +125,16 @@ test('organisation profile validates and saves; audit log records it', async ({ 
 test('modules screen is honest about what is released', async ({ page, consoleErrors }) => {
   await tenantLogin(page, 'owner@vastra.demo');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Modules', exact: true }).click();
-  await expect(page.getByText('No modules are released for activation yet')).toBeVisible();
+  // released modules are listed with their real state; unreleased ones (e.g. Hotel) never appear as working features
+  await expect(page.getByRole('listitem').filter({ hasText: /^POS & billing/ }).getByText('Active', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hotel', { exact: true })).toHaveCount(0);
   await shot(page, '11-modules');
   expect(consoleErrors).toEqual([]);
 });
 
 test('command palette navigates', async ({ page, consoleErrors }) => {
   await tenantLogin(page, 'owner@vastra.demo');
-  await expect(page.getByRole('heading', { name: /Good to see you/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByLabel('Search screens').fill('aud');
   await page.keyboard.press('Enter');
@@ -142,7 +145,7 @@ test('command palette navigates', async ({ page, consoleErrors }) => {
 test('session survives reload via refresh cookie, and sign-out ends it', async ({ page, consoleErrors }) => {
   await tenantLogin(page, 'owner@vastra.demo');
   await page.reload();
-  await expect(page.getByRole('heading', { name: /Good to see you/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / })).toBeVisible();
   await page.getByRole('button', { name: /Priya Venkatesh/ }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await page.waitForURL('**/login');

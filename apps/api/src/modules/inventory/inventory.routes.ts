@@ -7,7 +7,7 @@ import { notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, dateRange, oid, page, search } from '../../lib/list';
 import { minor, objectId, optStr } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
+import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { Batch, Product, Serial, StockAdjustment, StockBalance, StockCount, StockMovement, StockTransfer } from '../../models/business';
 import { Warehouse } from '../../models';
 import { cancelTransfer, createAdjustment, dispatchTransfer, postCount, receiveTransfer, saveCount, startCount } from './operations.service';
@@ -65,7 +65,7 @@ inventoryRouter.get('/stock/movements', requirePermission('inventory.stock.view'
 });
 
 /** Batches with stock, sorted by expiry — pharmacy and grocery expiry control. */
-inventoryRouter.get('/stock/batches', requirePermission('inventory.stock.view'), async (req, res) => {
+inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.view', 'pharmacy.batch.view']), async (req, res) => {
   const whs = await visibleWarehouses(req);
   const days = Math.min(Number(req.query.days) || 90, 3650);
   const horizon = new Date(Date.now() + days * 86_400_000);

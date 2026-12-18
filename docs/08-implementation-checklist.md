@@ -36,30 +36,70 @@ Status is updated at the end of every phase. ✅ done and tested · 🟡 partial
 | Exceptional, time-limited support access visible to the customer | ◻ | Planned with support tickets (Phase 5) |
 | Redis-backed rate limit store, BullMQ | ◻ | Needed with background jobs (Phase 6); in-memory limiter is single-instance only |
 
-## Phase 2 — Universal business foundation ◻
-Product catalogue · customers · suppliers · inventory ledger (stock movements, balances, batches, serials) ·
-POS billing · invoice engine (backend tax, numbering, snapshots) · invoice/print designer and printer profiles ·
-purchasing (PO, GRN, bills, returns) · payments (cash/UPI/card adapters; Razorpay adapter ⛔ see below).
+## Phase 2 — Universal business foundation 🟡
+Tested by `apps/api/test/{billing,operations,tenancy,rbac}.test.ts` and `tests/e2e/daily-operations.spec.ts` (see `docs/16-qa-report-phase-2-4.md`).
 
-## Phase 3 — Accounting and people ◻
-Chart of accounts · journals and posting rules · ledgers · trial balance · P&L · balance sheet · cash flow ·
-bank reconciliation · periods and closing · HRM (employees, attendance, leave) · payroll with configurable statutory components.
+| Item | Status | Note |
+|---|---|---|
+| Product catalogue: categories, brands, variants by any attribute, barcodes, price tiers, offers, HSN/GST, cess | ✅ | |
+| Customers: GSTIN/state, price tier, credit limit, loyalty, measurements, statement | ✅ | |
+| Suppliers with balances and statements | ✅ | |
+| Stock ledger: movements, balances, batches (FEFO, expired refused), serials/IMEI, weighed items | ✅ | Every change writes a movement; atomic, negative-stock policy |
+| Adjustments, two-step transfers, stock counts | ✅ | Serial items cannot be adjusted/transferred individually yet 🟡 |
+| POS: scan/search, held bills, split payments, credit within limit, idempotent save, shift cash-up | ✅ | |
+| Invoice engine: server-side GST (CGST+SGST/IGST by place of supply), round-off, numbering under concurrency, returns, credit notes, voids | ✅ | Prefix pattern fixed (`INV/<branch>/<FY>/<n>`) 🟡 |
+| Invoice/print designer: 58/80 mm, A4/A5/custom, printer profiles, versioned templates snapshotted on documents, ESC/POS bytes | ✅ | Columns not reorderable; non-sales docs preview with sales sample 🟡 |
+| Purchasing: PO with approval, partial GRN with batches/serials, supplier bills and payments, purchase returns | ✅ | |
+| Payments: cash, UPI, card, bank, credit note | ✅ | Razorpay ⛔ |
+| Quotations / sales orders / delivery challans | ◻ | Model stub only |
 
-## Phase 4 — Industry packs ◻
-Restaurant (floor, KOT/KDS via Socket.IO, recipes) · retail/boutique · supermarket · wholesale · pharmacy · electronics ·
-manufacturing · hotel · clinics · salon · automobile · construction · education · logistics · real estate · services ·
-agriculture · e-commerce. Each requires its own acceptance tests before it can be published in the catalogue.
+## Phase 3 — Accounting and people 🟡
+| Item | Status | Note |
+|---|---|---|
+| Chart of accounts, automatic balanced postings from every document, manual journals, reversals | ✅ | |
+| Ledgers, trial balance, P&L, balance sheet, cash flow, GST summary | ✅ | Statement CSV is built in the browser |
+| Expenses with input GST | ✅ | |
+| Bank reconciliation, financial periods and closing entries, fixed assets/depreciation | ◻ | |
+| Employees (sensitive fields permission-gated), attendance, leave with approval | ✅ | Document uploads ◻ |
+| Payroll: CTC proration, LOP, configurable PF/ESI/PT/TDS, advances, approval → ledger, payslips | ✅ | |
+| Reimbursements, performance reviews, exit settlement | ◻ | |
+
+## Phase 4 — Industry packs 🟡
+Released (implemented, tested, publishable): **restaurant, retail/boutique, supermarket, wholesale, pharmacy, electronics, manufacturing, services**.
+Kept in draft and invisible to customers: hotel, clinics, salon, automobile, construction, education, logistics, real estate, agriculture, e-commerce.
+
+| Pack | Daily workflow covered | Status |
+|---|---|---|
+| Restaurant | Floor, tables, reservations, takeaway/delivery tokens, KOT per station, live KDS (Socket.IO), move/merge, split bill, recipe deduction, food cost | ✅ (API + E2E) — recipe wastage % ◻ |
+| Boutique | Variants, alterations/stitching with measurements, deliver & bill (GST invoice) | ✅ — advance not posted as receipt 🟡 |
+| Supermarket | Batches/expiry, weighed items, DC → store transfers, counts, reorder | ✅ |
+| Wholesale | Price tiers, credit limits, outstanding, receipts | ✅ — challans/dispatch ◻ |
+| Pharmacy | FEFO, expired refused, Schedule H/H1/X prescription capture, expiry list, write-off | ✅ — per-item non-returnable flag ◻ |
+| Electronics/services | Job cards, warranty from serial, parts + labour invoice, appointments | ✅ — advance not posted as receipt 🟡 |
+| Manufacturing | BOM with scrap/operations, work orders, issue, output with rejects, WIP costing | ✅ |
 
 ## Phase 5 — Customisation and marketplace ◻
-Form, workflow, dashboard and navigation builders (validated, versioned, audited; no customer code execution) ·
-module marketplace · pricing engine · subscription lifecycle (upgrade/downgrade/renewal/invoices) · dedicated deployment tooling · support access.
+Form, workflow, dashboard and navigation builders · marketplace checkout · subscription invoices/renewal · dedicated deployment tooling · support access.
+Plans, module catalogue with draft/publish gate, per-tenant module switches and plan limits exist from Phase 1.
 
-## Phase 6 — Integrations and reporting ◻
-Razorpay (⛔ needs test-mode keys) · WhatsApp adapter (⛔ needs a provider account) · email (SMTP) · ESC/POS connector ·
-barcode · reporting engine with background jobs and exports.
+## Phase 6 — Integrations and reporting 🟡
+| Item | Status |
+|---|---|
+| Sales/stock/GST reports with CSV export (formula-injection safe) | ✅ |
+| Barcode labels and scanning, weighed-item label parsing | ✅ |
+| ESC/POS byte rendering (58/80 mm) | ✅ — local print connector ◻ |
+| Razorpay | ⛔ test keys |
+| WhatsApp / email | ⛔ provider account / ◻ SMTP |
+| Background jobs (BullMQ/Redis) for heavy reports | ◻ |
 
-## Phase 7 — QA and production readiness ◻
-Load tests · security review and dependency scanning in CI · backup/restore drill · visual QA of every screen · final QA report.
+## Phase 7 — QA and production readiness 🟡
+| Item | Status |
+|---|---|
+| Unit + integration tests (shared 40, API 65) | ✅ run 19 Dec 2026 |
+| Browser E2E (20 tests incl. daily operations) | ✅ run 19 Dec 2026 |
+| Visual QA of every screen (63 screenshots inspected; defects fixed) | ✅ |
+| User guide (MD + PDF, 62 pages) and engineering pack (MD + PDF) | ✅ |
+| Load testing, dependency scanning in CI, backup/restore drill, Docker run | ◻ |
 
 ## Blocked items
 | Item | Needed | Next step |

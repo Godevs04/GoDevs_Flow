@@ -15,51 +15,60 @@ import { Button, Field, Input, Select } from '../ui';
 function Wordmark() {
   return (
     <div className="flex items-center gap-2">
-      <svg viewBox="0 0 32 32" className="size-7" aria-hidden>
-        <rect width="32" height="32" rx="7" fill="#0f5257" />
-        <path d="M9 11h14M9 16h9M9 21h14" stroke="#f6f5f2" strokeWidth="2.5" strokeLinecap="round" />
+      <svg viewBox="0 0 32 32" className="size-8 drop-shadow-[0_6px_14px_rgb(81_70_229/0.45)]" aria-hidden>
+        <defs>
+          <linearGradient id="gdf-mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5146e5" /><stop offset="0.6" stopColor="#7c4dff" /><stop offset="1" stopColor="#0ea5a0" /></linearGradient>
+        </defs>
+        <rect width="32" height="32" rx="9" fill="url(#gdf-mark)" />
+        <path d="M9 11h14M9 16h9M9 21h14" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
-      <span className="text-[15px] font-semibold tracking-[-0.01em]">GoDevsFlow</span>
+      <span className="text-[16px] font-semibold tracking-[-0.01em]">GoDevs<span className="text-gradient">Flow</span></span>
     </div>
   );
 }
 
 export function AuthFrame({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(420px,520px)_1fr]">
-      <main className="flex flex-col px-8 py-8 sm:px-14">
+    <div className="grid min-h-screen lg:grid-cols-[minmax(420px,540px)_1fr]">
+      <div className="aurora" aria-hidden />
+      <main className="relative flex flex-col px-8 py-8 sm:px-14">
         <Wordmark />
         <div className="flex flex-1 items-center">
-          <div className="w-full max-w-[360px]">{children}</div>
+          <div className="glass anim-pop w-full max-w-[380px] rounded-[20px] p-7">{children}</div>
         </div>
         <p className="text-[12px] text-ink-3">© {new Date().getFullYear()} TeamGoDevs · teamgodevs.in</p>
       </main>
-      <aside className="hidden border-l border-line bg-panel lg:block">{aside ?? <LedgerAside />}</aside>
+      <aside className="glass-dark relative hidden overflow-hidden text-white lg:block">{aside ?? <LedgerAside />}</aside>
     </div>
   );
 }
 
-/** A quiet, typographic panel describing the product — no stock imagery, no invented metrics. */
+/** Product panel: what the platform does — no stock imagery, no invented metrics. */
 function LedgerAside() {
-  const rows = [
-    ['Billing & POS', 'Keyboard-first counters, GST-ready invoices'],
-    ['Inventory', 'Batches, serials, transfers, auditable movements'],
-    ['Accounts', 'Double-entry ledger, statements, reconciliation'],
-    ['People', 'Attendance, leave and payroll'],
-    ['Industry packs', 'Restaurant, retail, pharmacy, manufacturing and more'],
+  const rows: [string, string, string][] = [
+    ['Billing & POS', 'Keyboard-first counters, GST invoices, thermal & A4 printing', 'from-[#5146e5] to-[#8b5cf6]'],
+    ['Inventory', 'Batches, expiry, serials, transfers and audited movements', 'from-[#0ea5a0] to-[#2f6fdc]'],
+    ['Accounts', 'Double-entry books, GST summary, P&L and balance sheet', 'from-[#f59e0b] to-[#ef4444]'],
+    ['People', 'Attendance, leave and payroll with PF, ESI and PT', 'from-[#ec4899] to-[#8b5cf6]'],
+    ['Industry packs', 'Restaurant KOT & kitchen display, pharmacy, manufacturing, service desk', 'from-[#22c55e] to-[#0ea5a0]'],
   ];
   return (
-    <div className="flex h-full flex-col justify-center px-16">
-      <p className="text-[12px] font-medium tracking-[0.08em] text-ink-3 uppercase">One platform, switched on by module</p>
-      <h2 className="mt-3 max-w-md text-[26px] leading-tight font-semibold tracking-[-0.02em]">Run billing, stock, accounts and people from the same books.</h2>
-      <dl className="mt-10 max-w-lg divide-y divide-line border-y border-line">
-        {rows.map(([k, v]) => (
-          <div key={k} className="grid grid-cols-[150px_1fr] py-3 text-[13px]">
-            <dt className="font-medium">{k}</dt>
-            <dd className="text-ink-3">{v}</dd>
-          </div>
+    <div className="relative flex h-full flex-col justify-center px-16">
+      <div className="pointer-events-none absolute -top-40 -right-20 size-[520px] rounded-full bg-[#7c4dff]/35 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-40 -left-20 size-[460px] rounded-full bg-[#0ea5a0]/30 blur-3xl" aria-hidden />
+      <p className="relative text-[12px] font-semibold tracking-[0.14em] text-white/50 uppercase">One platform · switched on by module</p>
+      <h2 className="relative mt-3 max-w-lg text-[32px] leading-[1.15] font-semibold tracking-[-0.025em]">Run billing, stock, accounts and people from <span className="bg-gradient-to-r from-[#a5b4fc] via-[#c4b5fd] to-[#5eead4] bg-clip-text text-transparent">the same books.</span></h2>
+      <ul className="relative mt-10 max-w-lg space-y-2.5">
+        {rows.map(([k, v, tone], i) => (
+          <li key={k} className="anim-rise flex items-center gap-4 rounded-[14px] border border-white/10 bg-white/[0.05] p-3 backdrop-blur" style={{ animationDelay: `${120 + i * 70}ms` }}>
+            <span className={`size-9 shrink-0 rounded-[10px] bg-gradient-to-br ${tone} shadow-lg`} aria-hidden />
+            <span>
+              <span className="block text-[14px] font-semibold">{k}</span>
+              <span className="block text-[12.5px] text-white/55">{v}</span>
+            </span>
+          </li>
         ))}
-      </dl>
+      </ul>
     </div>
   );
 }

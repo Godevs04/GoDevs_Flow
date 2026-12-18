@@ -53,8 +53,8 @@ test('plans: create with exact rupee pricing', async ({ page, consoleErrors }) =
   await d.getByLabel('POS & billing').check();
   await shot(page, '23-plan-drawer');
   await d.getByRole('button', { name: 'Create plan' }).click();
-  await expect(page.getByRole('cell', { name: /Counter Plus/ })).toBeVisible();
-  await expect(page.getByRole('cell', { name: '₹1,499.50' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: new RegExp(`Counter Plus ${code}`) })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: code }).getByRole('cell', { name: '₹1,499.50' })).toBeVisible();
   await shot(page, '24-plans');
   expect(consoleErrors).toEqual([]);
 });
@@ -62,7 +62,7 @@ test('plans: create with exact rupee pricing', async ({ page, consoleErrors }) =
 test('module catalogue blocks publishing unreleased modules', async ({ page, consoleErrors }) => {
   await platformLogin(page);
   await page.getByRole('navigation', { name: 'Platform' }).getByRole('link', { name: 'Module catalogue', exact: true }).click();
-  const select = page.getByLabel('Lifecycle of Payroll');
+  const select = page.getByLabel('Lifecycle of Hotel');
   await expect(select.locator('option[value="published"]')).toBeDisabled();
   await page.mouse.move(900, 600); // keep hover styles out of the screenshot
   await shot(page, '25-module-catalogue');

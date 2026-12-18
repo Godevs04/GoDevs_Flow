@@ -2,62 +2,120 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
 
-/* "Ledger" design tokens — see docs/06-design-system.md */
+/*
+ * "Aurora Ledger" design tokens — see docs/06-design-system.md.
+ * Frosted panels float over a quiet aurora; colour carries meaning (brand = action,
+ * teal = money in, rose = money out / danger, amber = attention). Dense where work is dense.
+ */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
-  --color-canvas: #f6f5f2;
-  --color-panel: #ffffff;
-  --color-sunken: #efede8;
-  --color-line: #e4e1da;
-  --color-line-strong: #cfcbc1;
-  --color-ink: #1d1f1e;
-  --color-ink-2: #4a4f4d;
-  --color-ink-3: #7a7f7c;
+  --color-canvas: #f4f5fb;
+  --color-panel: rgb(255 255 255 / 0.78);
+  --color-solid: #ffffff;
+  --color-sunken: rgb(238 240 250 / 0.85);
+  --color-line: rgb(205 210 235 / 0.55);
+  --color-line-strong: #c6cbe0;
+  --color-ink: #141832;
+  --color-ink-2: #464c6b;
+  --color-ink-3: #7c8199;
 
-  --color-brand: #0f5257;
-  --color-brand-strong: #0a3d41;
-  --color-brand-soft: #e3eeee;
+  --color-brand: #5146e5;
+  --color-brand-strong: #3f35c4;
+  --color-brand-soft: #ebeafe;
+  --color-accent: #0ea5a0;
+  --color-accent-soft: #dcf6f3;
+  --color-violet: #8b5cf6;
+  --color-night: #10132b;
 
-  --color-positive: #1f7a4d;
-  --color-positive-soft: #e5f2ea;
-  --color-warning: #a15c07;
-  --color-warning-soft: #fbf0df;
-  --color-danger: #b42318;
-  --color-danger-soft: #fbe8e6;
-  --color-info: #2459a8;
-  --color-info-soft: #e6eef9;
+  --color-positive: #0f8f6b;
+  --color-positive-soft: #ddf5ec;
+  --color-warning: #b26a00;
+  --color-warning-soft: #fdf0d8;
+  --color-danger: #d1344f;
+  --color-danger-soft: #fde6ea;
+  --color-info: #2f6fdc;
+  --color-info-soft: #e4edfd;
 
   --text-2xs: 0.6875rem;
-  --radius-control: 6px;
-  --radius-panel: 8px;
+  --radius-control: 9px;
+  --radius-panel: 14px;
   --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-glass: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 10px 30px -12px rgb(30 34 80 / 0.18), 0 2px 6px -2px rgb(30 34 80 / 0.06);
+  --shadow-lift: 0 18px 50px -18px rgb(40 36 120 / 0.35);
 }
 
 @layer base {
   html { font-size: 14px; -webkit-font-smoothing: antialiased; }
-  body { @apply bg-canvas text-ink font-sans; font-feature-settings: 'cv11', 'ss01'; }
+  body { @apply text-ink font-sans; background: var(--color-canvas); font-feature-settings: 'cv11', 'ss01'; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
-  ::selection { background: var(--color-brand-soft); }
+  ::selection { background: #d9d6ff; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgb(124 129 153 / 0.28); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgb(124 129 153 / 0.5); }
 }
 
+/* Quiet aurora behind the whole app; fixed so it never repaints on scroll. */
+.aurora {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+  background:
+    radial-gradient(60rem 40rem at 8% -10%, rgb(129 120 255 / 0.20), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgb(14 165 160 / 0.16), transparent 60%),
+    radial-gradient(46rem 40rem at 70% 110%, rgb(236 72 153 / 0.10), transparent 60%),
+    linear-gradient(180deg, #f6f7fd 0%, #eff1fa 100%);
+}
+.aurora::after {
+  content: ''; position: absolute; inset: 0; opacity: 0.35;
+  background-image: radial-gradient(rgb(20 24 50 / 0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(180deg, black, transparent 70%);
+}
+
+@utility glass {
+  background: var(--color-panel);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgb(255 255 255 / 0.65);
+  box-shadow: var(--shadow-glass);
+}
+@utility glass-dark {
+  background: linear-gradient(180deg, rgb(20 22 52 / 0.92), rgb(14 16 40 / 0.95));
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+@utility brand-gradient { background-image: linear-gradient(135deg, #5146e5 0%, #7c4dff 55%, #9b5cf6 100%); }
+@utility money-gradient { background-image: linear-gradient(135deg, #0ea5a0 0%, #2f6fdc 100%); }
+@utility text-gradient {
+  background-image: linear-gradient(120deg, #3f35c4, #8b5cf6 60%, #0ea5a0);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
 @utility tabular { font-variant-numeric: tabular-nums; }
 
-@keyframes drawer-in { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes pop-in { from { transform: scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes shimmer { 0% { background-position: -200px 0; } 100% { background-position: calc(200px + 100%) 0; } }
+@keyframes pop-in { from { transform: translateY(6px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes toast-in { from { transform: translateY(10px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes shimmer { 0% { background-position: -240px 0; } 100% { background-position: calc(240px + 100%) 0; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(209 52 79 / 0.45); } 100% { box-shadow: 0 0 0 10px rgb(209 52 79 / 0); } }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-.anim-drawer { animation: drawer-in 180ms var(--ease-snap); }
-.anim-fade { animation: fade-in 140ms var(--ease-snap); }
-.anim-pop { animation: pop-in 160ms var(--ease-snap); }
-.anim-toast { animation: toast-in 180ms var(--ease-snap); }
+.anim-drawer { animation: drawer-in 220ms var(--ease-snap); }
+.anim-fade { animation: fade-in 160ms var(--ease-snap); }
+.anim-pop { animation: pop-in 200ms var(--ease-snap); }
+.anim-toast { animation: toast-in 220ms var(--ease-snap); }
+.anim-rise { animation: rise 280ms var(--ease-snap) both; }
+.pulse-alert { animation: pulse-ring 1.4s ease-out infinite; }
 .skeleton {
-  background: linear-gradient(90deg, var(--color-sunken) 0, #f7f6f3 60px, var(--color-sunken) 120px);
-  background-size: 200px 100%;
+  background: linear-gradient(90deg, rgb(225 228 245 / 0.8) 0, rgb(245 246 252) 80px, rgb(225 228 245 / 0.8) 160px);
+  background-size: 240px 100%;
   animation: shimmer 1.2s linear infinite;
+}
+
+/* ---------------------------------------------------------------- print */
+@media print {
+  .aurora, .no-print { display: none !important; }
+  body { background: white !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

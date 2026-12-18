@@ -53,7 +53,7 @@ export function OverviewPage() {
         </div>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_340px]">
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel flush title="Newest tenants" actions={<Link to="/platform-admin/tenants" className="text-[12px] font-medium text-brand hover:underline">All tenants</Link>}>
           {recent.isLoading ? (
             <div className="space-y-3 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}</div>
