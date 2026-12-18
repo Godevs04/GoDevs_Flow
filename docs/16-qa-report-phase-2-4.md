@@ -14,7 +14,7 @@ Every result below comes from a run on the date above. Nothing is reported as pa
 | Integration tests (`apps/api`, real MongoDB replica set in memory, HTTP via Supertest) | **65 passed, 0 failed** |
 | E2E browser tests (`tests/e2e`, running app, Chrome) | **20 passed, 0 failed** |
 | Typecheck (API and web, `tsc --noEmit`) | Clean |
-| Visual QA | 63 screens captured at 1440 × 900 and inspected; 0 console errors, 0 API errors ≥ 400 in the final capture; defects found and fixed are listed below |
+| Visual QA | 62 screens captured at 1440 × 900 and inspected; 0 console errors, 0 API errors ≥ 400 in the final capture; defects found and fixed are listed below |
 | Security tests | Tenant isolation, RBAC, privilege escalation, session rotation and reuse detection, lockout, CSRF header, plan limits — all passing (see list). No dependency scan or penetration test was run |
 | Tenant isolation | Structural (plugin refuses cross-tenant filters and saves) and HTTP-level (ids, search, reports, business data) — passing |
 | Financial calculations | Integer paise throughout; GST CGST+SGST / IGST by place of supply; returns, voids, payroll and manufacturing all leave the trial balance balanced — passing |
@@ -68,7 +68,7 @@ modules screen lists real modules, setup checklist hides once complete).
 
 ## Screens inspected
 
-63 screenshots in `docs/user-guide/screenshots/`, one per screen and business, all embedded in the user guide.
+62 screenshots in `docs/user-guide/screenshots/`, one per screen and business, all embedded in the user guide.
 The capture script (`node scripts/capture-screens.mjs`) records console errors and failed API calls per screen
 in `report.json`; the final run reported none.
 

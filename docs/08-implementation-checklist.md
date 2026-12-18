@@ -97,7 +97,7 @@ Plans, module catalogue with draft/publish gate, per-tenant module switches and 
 |---|---|
 | Unit + integration tests (shared 40, API 65) | ✅ run 19 Dec 2026 |
 | Browser E2E (20 tests incl. daily operations) | ✅ run 19 Dec 2026 |
-| Visual QA of every screen (63 screenshots inspected; defects fixed) | ✅ |
+| Visual QA of every screen (62 screenshots inspected; defects fixed) | ✅ |
 | User guide (MD + PDF, 62 pages) and engineering pack (MD + PDF) | ✅ |
 | Load testing, dependency scanning in CI, backup/restore drill, Docker run | ◻ |
 
