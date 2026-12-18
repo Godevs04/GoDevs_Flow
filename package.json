@@ -16,7 +16,8 @@
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "db:seed": "pnpm --filter @godevsflow/api db:seed",
     "db:seed:reset": "pnpm --filter @godevsflow/api db:seed:reset",
-    "db:seed:industry": "pnpm --filter @godevsflow/api db:seed:industry"
+    "db:seed:industry": "pnpm --filter @godevsflow/api db:seed:industry",
+    "docs:rbac": "pnpm --filter @godevsflow/api exec tsx ../../scripts/gen-rbac-doc.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

@@ -1,3 +1,4 @@
+import { clientIp } from './audit';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { hash, verify } from '@node-rs/argon2';
@@ -91,7 +92,7 @@ export async function createSession(params: {
     familyId: params.familyId ?? randomUUID(),
     refreshHash: sha256(raw),
     expiresAt: new Date(Date.now() + config.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
-    ip: params.req.ip,
+    ip: clientIp(params.req),
     userAgent: params.req.get('user-agent')?.slice(0, 300),
   });
   return { raw, session };

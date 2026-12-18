@@ -22,7 +22,10 @@ const PASSWORD = process.env.SEED_PASSWORD || 'GoDevs-demo-2026';
 
 function assertSafeTarget() {
   const host = new URL(config.MONGODB_URI.replace('mongodb+srv://', 'https://').replace('mongodb://', 'http://')).hostname;
-  const local = ['127.0.0.1', 'localhost', '::1'].includes(host);
+  // SEED_ALLOW_HOSTS lets a dev container stack name its database host (e.g. `mongo`).
+  // It never overrides NODE_ENV=production.
+  const allowed = ['127.0.0.1', 'localhost', '::1', ...(process.env.SEED_ALLOW_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)];
+  const local = allowed.includes(host);
   if (config.isProd || !local) {
     throw new Error(`Refusing to ${args.has('--reset') ? 'reset' : 'seed'} a non-local database (${host}, NODE_ENV=${config.NODE_ENV})`);
   }

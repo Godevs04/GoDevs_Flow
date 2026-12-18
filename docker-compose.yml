@@ -1,0 +1,48 @@
+# Local full-stack environment (development / evaluation only).
+#   docker compose up --build
+#   docker compose exec api node dist/seed.js --reset     # demo data (dev only)
+# Production uses the same images with real secrets and a managed MongoDB replica set.
+name: godevsflow
+
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      # Initialise the single-node replica set on first start (transactions need a replica set).
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      NODE_ENV: development
+      MONGODB_URI: mongodb://mongo:27017/godevsflow?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: http://localhost:8080
+      TRUST_PROXY: 1
+      SEED_ALLOW_HOSTS: mongo
+      # Set real values (openssl rand -base64 48) for anything beyond local evaluation.
+      JWT_SECRET: ${JWT_SECRET:-}
+      PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:-}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports: ["8080:80"]
+    depends_on: [api]
+
+volumes:
+  mongo-data:

@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "phase-*/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      # API tests download a MongoDB binary via mongodb-memory-server (replica set).
+      - run: pnpm -r test
+      - run: pnpm -r build
+      - name: Dependency audit (high and above)
+        run: pnpm audit --audit-level high
+
+  e2e:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017/godevsflow?replicaSet=rs0
+      AUTH_RATE_LIMIT: 5000
+      SEED_PASSWORD: ci-only-demo-password-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Start MongoDB single-node replica set
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval 'try { rs.status().ok } catch (e) { rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]}).ok }' && break; sleep 2; done
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm db:seed:reset
+      - name: Start API and web
+        run: |
+          (pnpm dev:api > api.log 2>&1 &)
+          (pnpm dev:web > web.log 2>&1 &)
+          npx --yes wait-on -t 90000 http-get://127.0.0.1:4000/readyz http-get://127.0.0.1:5173
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-report
+          path: |
+            test-results
+            tests/e2e/screenshots
+            api.log

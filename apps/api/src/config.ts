@@ -12,6 +12,8 @@ const envSchema = z.object({
   DEPLOYMENT_MODE: z.enum(['shared', 'dedicated']).default('shared'),
   LOG_LEVEL: z.string().default('info'),
   TRUST_PROXY: z.coerce.number().int().default(0),
+  /** Credential attempts per IP per 15 minutes. Raise only for local E2E runs. */
+  AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
 });
 
 // Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".

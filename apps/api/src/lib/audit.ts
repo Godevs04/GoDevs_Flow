@@ -2,6 +2,9 @@ import type { Request } from 'express';
 import type { ClientSession, Types } from 'mongoose';
 import { AuditLog, PlatformAuditLog } from '../models';
 
+/** Client IP as recorded in audit logs; IPv4-mapped IPv6 (`::ffff:1.2.3.4`) is stored as plain IPv4. */
+export const clientIp = (req: { ip?: string }) => req.ip?.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
+
 export interface AuditEntry {
   action: string;
   entity?: string;
@@ -26,7 +29,7 @@ export async function audit(req: Request, entry: AuditEntry, session?: ClientSes
         branchId: entry.branchId,
         summary: entry.summary,
         changes: entry.changes,
-        ip: req.ip,
+        ip: clientIp(req),
         requestId: req.id as string | undefined,
       },
     ],
@@ -46,7 +49,7 @@ export async function platformAudit(req: Request, entry: AuditEntry & { organiza
         organizationId: entry.organizationId,
         summary: entry.summary,
         changes: entry.changes,
-        ip: req.ip,
+        ip: clientIp(req),
         requestId: req.id as string | undefined,
       },
     ],

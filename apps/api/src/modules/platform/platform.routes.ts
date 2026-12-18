@@ -8,7 +8,7 @@ import {
   clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeAllForSubject, revokeByRawToken, rotateSession,
   setRefreshCookie, signAccessToken, verifyPassword,
 } from '../../lib/auth-tokens';
-import { diff, platformAudit } from '../../lib/audit';
+import { clientIp, diff, platformAudit } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { escapeRegex, idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
@@ -28,7 +28,7 @@ platformRouter.post('/auth/login', authLimiter, async (req, res) => {
   const u = await PlatformUser.findOne({ email: input.email }).select('+passwordHash');
   const ok = u && u.status === 'active' ? await verifyPassword(u.passwordHash, input.password) : await dummyVerify(input.password);
   if (!u || !ok) {
-    await PlatformAuditLog.create({ action: 'platform.login_failed', summary: `Failed sign-in for ${input.email}`, ip: req.ip, requestId: req.id as string });
+    await PlatformAuditLog.create({ action: 'platform.login_failed', summary: `Failed sign-in for ${input.email}`, ip: clientIp(req), requestId: req.id as string });
     throw new AppError('UNAUTHENTICATED', 'Email or password is incorrect');
   }
   u.lastLoginAt = new Date();
@@ -36,7 +36,7 @@ platformRouter.post('/auth/login', authLimiter, async (req, res) => {
   const { raw, session } = await createSession({ subjectType: 'platform', subjectId: u._id, req });
   setRefreshCookie(res, 'platform', raw);
   req.platform = { userId: u._id, name: u.name, email: u.email, role: u.role };
-  await platformAudit(req, { action: 'platform.login', entity: 'platformUser', entityId: u._id, summary: `${u.name} signed in` });
+  await platformAudit(req, { action: 'platform.login', entity: 'platformUser', entityId: u._id, summary: "signed in" });
   res.json({
     accessToken: signAccessToken('platform', { sub: String(u._id), role: u.role, sid: String(session._id) }),
     user: req.platform,

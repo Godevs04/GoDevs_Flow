@@ -1,0 +1,45 @@
+import { useEffect } from 'react';
+import { Navigate, type RouteObject } from 'react-router';
+import { refresh } from '../lib/api';
+import { usePlatform } from '../lib/session';
+import { PlatformLoginPage, PlatformShell } from './PlatformShell';
+import { ModuleCatalogPage, PlansPage, PlatformAuditPage } from './pages/CatalogPages';
+import { OverviewPage } from './pages/OverviewPage';
+import { TenantDetailPage, TenantsPage } from './pages/TenantsPage';
+
+function useRestore() {
+  const status = usePlatform((s) => s.status);
+  useEffect(() => {
+    if (status === 'unknown') void refresh('platform').then((ok) => !ok && usePlatform.getState().setUser(null, null));
+  }, [status]);
+  return status;
+}
+
+function RequirePlatform() {
+  const status = useRestore();
+  if (status === 'unknown') return <div className="flex h-screen items-center justify-center bg-[#14201f] text-[13px] text-white/60">Loading…</div>;
+  if (status === 'signed-out') return <Navigate to="/platform-admin/login" replace />;
+  return <PlatformShell />;
+}
+
+function LoginRoute() {
+  const status = useRestore();
+  if (status === 'signed-in') return <Navigate to="/platform-admin" replace />;
+  return <PlatformLoginPage />;
+}
+
+/** Relative paths: these render inside the `/platform-admin/*` route. */
+export const platformRoutes: RouteObject[] = [
+  { path: 'login', element: <LoginRoute /> },
+  {
+    element: <RequirePlatform />,
+    children: [
+      { index: true, element: <OverviewPage /> },
+      { path: 'tenants', element: <TenantsPage /> },
+      { path: 'tenants/:id', element: <TenantDetailPage /> },
+      { path: 'plans', element: <PlansPage /> },
+      { path: 'modules', element: <ModuleCatalogPage /> },
+      { path: 'audit', element: <PlatformAuditPage /> },
+    ],
+  },
+];

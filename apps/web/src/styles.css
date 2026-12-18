@@ -1,0 +1,65 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* "Ledger" design tokens — see docs/06-design-system.md */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --color-canvas: #f6f5f2;
+  --color-panel: #ffffff;
+  --color-sunken: #efede8;
+  --color-line: #e4e1da;
+  --color-line-strong: #cfcbc1;
+  --color-ink: #1d1f1e;
+  --color-ink-2: #4a4f4d;
+  --color-ink-3: #7a7f7c;
+
+  --color-brand: #0f5257;
+  --color-brand-strong: #0a3d41;
+  --color-brand-soft: #e3eeee;
+
+  --color-positive: #1f7a4d;
+  --color-positive-soft: #e5f2ea;
+  --color-warning: #a15c07;
+  --color-warning-soft: #fbf0df;
+  --color-danger: #b42318;
+  --color-danger-soft: #fbe8e6;
+  --color-info: #2459a8;
+  --color-info-soft: #e6eef9;
+
+  --text-2xs: 0.6875rem;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  html { font-size: 14px; -webkit-font-smoothing: antialiased; }
+  body { @apply bg-canvas text-ink font-sans; font-feature-settings: 'cv11', 'ss01'; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  ::selection { background: var(--color-brand-soft); }
+}
+
+@utility tabular { font-variant-numeric: tabular-nums; }
+
+@keyframes drawer-in { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { from { transform: scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes shimmer { 0% { background-position: -200px 0; } 100% { background-position: calc(200px + 100%) 0; } }
+
+.anim-drawer { animation: drawer-in 180ms var(--ease-snap); }
+.anim-fade { animation: fade-in 140ms var(--ease-snap); }
+.anim-pop { animation: pop-in 160ms var(--ease-snap); }
+.anim-toast { animation: toast-in 180ms var(--ease-snap); }
+.skeleton {
+  background: linear-gradient(90deg, var(--color-sunken) 0, #f7f6f3 60px, var(--color-sunken) 120px);
+  background-size: 200px 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

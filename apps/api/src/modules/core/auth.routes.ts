@@ -116,7 +116,7 @@ authRouter.post('/login', async (req, res) => {
   await runWithTenant({ organizationId: user.organizationId }, async () => {
     req.auth = await loadTenantAuth(user._id, user.organizationId);
     await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date(), failedLoginCount: 0 }, $unset: { lockedUntil: 1 } });
-    await audit(req, { action: 'auth.login', entity: 'user', entityId: user._id, summary: `${user.name} signed in` });
+    await audit(req, { action: 'auth.login', entity: 'user', entityId: user._id, summary: "signed in" });
     const accessToken = await issueTokens(req, res, user._id, user.organizationId);
     res.json({ accessToken, session: await sessionPayload(req.auth) });
   });

@@ -1,0 +1,88 @@
+import { create } from 'zustand';
+import { can as canEval } from '@godevsflow/shared/permissions';
+import { configureRealm, setToken } from './api';
+
+export interface NavEntry {
+  path: string;
+  label: string;
+  icon: string;
+  permission: string;
+  moduleId: string;
+}
+
+export interface TenantSession {
+  user: { id: string; name: string; email: string };
+  organization: { id: string; name: string; slug: string; industry: string; currency: string; status: string };
+  subscription: { planCode: string; status: string; trialEndsAt?: string; currentPeriodEnd: string; standing: 'good' | 'grace' | 'lapsed' } | null;
+  grants: string[];
+  activeModules: string[];
+  branchAccess: { all: boolean; branchIds: string[] };
+  branches: { id: string; name: string; code: string; isDefault: boolean }[];
+  navigation: NavEntry[];
+}
+
+interface TenantStore {
+  status: 'unknown' | 'signed-in' | 'signed-out';
+  session: TenantSession | null;
+  branchId: string | null;
+  setSession: (token: string | null, session: TenantSession | null) => void;
+  setBranch: (id: string) => void;
+}
+
+const BRANCH_KEY = 'gdf.branch';
+
+export const useTenant = create<TenantStore>((set, get) => ({
+  status: 'unknown',
+  session: null,
+  branchId: null,
+  setSession: (token, session) => {
+    if (token !== null || session === null) setToken('tenant', token);
+    const stored = localStorage.getItem(BRANCH_KEY);
+    const branchId = session
+      ? (session.branches.find((b) => b.id === (get().branchId ?? stored))?.id ?? session.branches[0]?.id ?? null)
+      : null;
+    set({ session, status: session ? 'signed-in' : 'signed-out', branchId });
+  },
+  setBranch: (id) => {
+    localStorage.setItem(BRANCH_KEY, id);
+    set({ branchId: id });
+  },
+}));
+
+configureRealm('tenant', {
+  onSession: (s) => useTenant.getState().setSession(null, s as TenantSession),
+  onSignedOut: () => useTenant.getState().setSession(null, null),
+});
+
+/** Client-side permission check — for rendering only; the API enforces. */
+export function useCan() {
+  const session = useTenant((s) => s.session);
+  return (permission: string) => (session ? canEval(session, permission) : false);
+}
+
+export interface PlatformUser {
+  userId: string;
+  name: string;
+  email: string;
+  role: 'super_admin' | 'operator' | 'support';
+}
+
+interface PlatformStore {
+  status: 'unknown' | 'signed-in' | 'signed-out';
+  user: PlatformUser | null;
+  setUser: (token: string | null, user: PlatformUser | null) => void;
+}
+
+export const usePlatform = create<PlatformStore>((set) => ({
+  status: 'unknown',
+  user: null,
+  setUser: (token, user) => {
+    if (token !== null || user === null) setToken('platform', token);
+    set({ user, status: user ? 'signed-in' : 'signed-out' });
+  },
+}));
+
+configureRealm('platform', {
+  onSession: (u) => usePlatform.getState().setUser(null, u as PlatformUser),
+  onSignedOut: () => usePlatform.getState().setUser(null, null),
+});

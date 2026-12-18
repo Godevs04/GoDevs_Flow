@@ -1,0 +1,113 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
+import { Blocks, Building2, CreditCard, Gauge, LogOut, ScrollText } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { NavLink, Outlet, useNavigate } from 'react-router';
+import { z } from 'zod';
+import { platformLoginSchema } from '@godevsflow/shared/schemas';
+import { ApiError, platformApi } from '../lib/api';
+import { initials } from '../lib/format';
+import { usePlatform, type PlatformUser } from '../lib/session';
+import { Button, Field, Input } from '../ui';
+
+const NAV = [
+  { to: '/platform-admin', label: 'Overview', icon: Gauge, end: true },
+  { to: '/platform-admin/tenants', label: 'Tenants', icon: Building2 },
+  { to: '/platform-admin/plans', label: 'Plans & pricing', icon: CreditCard },
+  { to: '/platform-admin/modules', label: 'Module catalogue', icon: Blocks },
+  { to: '/platform-admin/audit', label: 'Platform audit', icon: ScrollText, roles: ['super_admin'] },
+];
+
+export const ROLE_LABEL: Record<PlatformUser['role'], string> = { super_admin: 'Super admin', operator: 'Operator', support: 'Support' };
+
+export function PlatformShell() {
+  const user = usePlatform((s) => s.user)!;
+  const setUser = usePlatform((s) => s.setUser);
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const signOut = async () => {
+    await platformApi.post('/auth/logout').catch(() => undefined);
+    qc.clear();
+    setUser(null, null);
+    navigate('/platform-admin/login', { replace: true });
+  };
+  return (
+    <div className="flex h-screen overflow-hidden">
+      <aside className="flex w-[228px] shrink-0 flex-col bg-[#14201f] text-white/80">
+        <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
+          <svg viewBox="0 0 32 32" className="size-6" aria-hidden>
+            <rect width="32" height="32" rx="7" fill="#f6f5f2" />
+            <path d="M9 11h14M9 16h9M9 21h14" stroke="#0f5257" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+          <div>
+            <p className="text-[13px] font-semibold text-white">GoDevsFlow</p>
+            <p className="text-2xs tracking-[0.06em] text-white/50 uppercase">Platform console</p>
+          </div>
+        </div>
+        <nav aria-label="Platform" className="flex-1 px-2 py-3">
+          {NAV.filter((n) => !n.roles || n.roles.includes(user.role)).map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              className={({ isActive }) =>
+                clsx('flex h-8 items-center gap-2.5 rounded-control px-2.5 text-[13px] transition-colors', isActive ? 'bg-white/10 font-medium text-white' : 'hover:bg-white/5 hover:text-white')
+              }
+            >
+              <n.icon className="size-4" strokeWidth={1.75} />
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="flex items-center gap-2.5 border-t border-white/10 px-3 py-3">
+          <span className="flex size-7 items-center justify-center rounded-full bg-white/10 text-[11px] font-semibold text-white">{initials(user.name)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] text-white">{user.name}</p>
+            <p className="text-2xs text-white/50">{ROLE_LABEL[user.role]}</p>
+          </div>
+          <button onClick={signOut} aria-label="Sign out" className="rounded p-1.5 text-white/60 hover:bg-white/10 hover:text-white">
+            <LogOut className="size-4" />
+          </button>
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[1320px] px-6 py-5 lg:px-8">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+type LoginValues = z.input<typeof platformLoginSchema>;
+
+export function PlatformLoginPage() {
+  const setUser = usePlatform((s) => s.setUser);
+  const navigate = useNavigate();
+  const { register, handleSubmit, formState, setError } = useForm<LoginValues>({ resolver: zodResolver(platformLoginSchema), defaultValues: { email: '', password: '' } });
+  const submit = handleSubmit(async (v) => {
+    try {
+      const res = await platformApi.post<{ accessToken: string; user: PlatformUser }>('/auth/login', v);
+      setUser(res.accessToken, res.user);
+      navigate('/platform-admin', { replace: true });
+    } catch (e) {
+      setError('root', { message: e instanceof ApiError ? e.message : 'Sign-in failed' });
+    }
+  });
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#14201f] px-4">
+      <form onSubmit={submit} noValidate className="w-full max-w-[360px] rounded-panel bg-panel p-7 shadow-2xl">
+        <p className="text-2xs font-medium tracking-[0.08em] text-ink-3 uppercase">TeamGoDevs · internal</p>
+        <h1 className="mt-1 text-[20px] font-semibold">Platform console</h1>
+        <p className="mt-1 text-[13px] text-ink-3">Authorised operators only. All actions are audited.</p>
+        <div className="mt-6 flex flex-col gap-4">
+          <Field label="Email" error={formState.errors.email?.message}>{(p) => <Input {...p} {...register('email')} type="email" autoComplete="username" autoFocus />}</Field>
+          <Field label="Password" error={formState.errors.password?.message}>{(p) => <Input {...p} {...register('password')} type="password" autoComplete="current-password" />}</Field>
+          {formState.errors.root && <p role="alert" className="rounded-control bg-danger-soft px-3 py-2 text-[13px] text-danger">{formState.errors.root.message}</p>}
+          <Button type="submit" variant="primary" size="lg" loading={formState.isSubmitting}>Sign in</Button>
+        </div>
+      </form>
+    </div>
+  );
+}

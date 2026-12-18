@@ -20,7 +20,7 @@ const limiterHandler = () => {
 /** Strict limiter for credential endpoints. In-memory store; switch to Redis store for multi-instance. */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: config.isTest ? 10_000 : 30,
+  limit: config.isTest ? 10_000 : config.AUTH_RATE_LIMIT,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: limiterHandler,

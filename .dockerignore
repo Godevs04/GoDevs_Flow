@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+.data
+.env
+.env.*
+!.env.example
+.git
+test-results
+playwright-report
+tests/e2e/screenshots
+docs/local-dev-credentials.md
