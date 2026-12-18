@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(4000),
+  MONGODB_URI: z.string().default('mongodb://127.0.0.1:27027/godevsflow?replicaSet=rs0'),
+  JWT_SECRET: z.string().min(32).optional(),
+  PLATFORM_JWT_SECRET: z.string().min(32).optional(),
+  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().default(14),
+  DEPLOYMENT_MODE: z.enum(['shared', 'dedicated']).default('shared'),
+  LOG_LEVEL: z.string().default('info'),
+  TRUST_PROXY: z.coerce.number().int().default(0),
+});
+
+// Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".
+const parsed = envSchema.parse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== '')));
+
+function secret(name: string, value: string | undefined): string {
+  if (value) return value;
+  if (parsed.NODE_ENV === 'production') throw new Error(`${name} must be set in production`);
+  // Deterministic dev/test-only secrets; production refuses to start without real ones.
+  return `dev-only-${name}-not-for-production-use-000000`;
+}
+
+export const config = {
+  ...parsed,
+  isProd: parsed.NODE_ENV === 'production',
+  isTest: parsed.NODE_ENV === 'test',
+  jwtSecret: secret('JWT_SECRET', parsed.JWT_SECRET),
+  platformJwtSecret: secret('PLATFORM_JWT_SECRET', parsed.PLATFORM_JWT_SECRET),
+  corsOrigins: parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+};
+export type Config = typeof config;

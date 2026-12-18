@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { evaluate, isValidGrant, SYSTEM_ROLES } from '../src/permissions';
+
+const subject = {
+  grants: ['inventory.*', 'core.user.view'],
+  activeModules: ['inventory', 'catalog'],
+  branchAccess: { all: false, branchIds: ['b1'] },
+};
+
+describe('evaluate', () => {
+  it('allows module wildcard grants for active modules', () => {
+    expect(evaluate(subject, 'inventory.stock.view')).toEqual({ allowed: true });
+  });
+  it('denies when the module is inactive even with a grant', () => {
+    expect(evaluate({ ...subject, activeModules: [] }, 'inventory.stock.view')).toMatchObject({ reason: 'MODULE_INACTIVE' });
+  });
+  it('treats core as always active', () => {
+    expect(evaluate({ ...subject, activeModules: [] }, 'core.user.view').allowed).toBe(true);
+  });
+  it('denies missing permissions', () => {
+    expect(evaluate(subject, 'core.user.create')).toMatchObject({ reason: 'MISSING_PERMISSION' });
+  });
+  it('enforces branch scope', () => {
+    expect(evaluate(subject, 'inventory.stock.view', { branchId: 'b2' })).toMatchObject({ reason: 'BRANCH_DENIED' });
+    expect(evaluate(subject, 'inventory.stock.view', { branchId: 'b1' }).allowed).toBe(true);
+  });
+  it('owner wildcard still respects module activation', () => {
+    expect(evaluate({ ...subject, grants: ['*'] }, 'payroll.run.view')).toMatchObject({ reason: 'MODULE_INACTIVE' });
+  });
+});
+
+describe('catalogue', () => {
+  it('validates grants', () => {
+    expect(isValidGrant('core.user.view')).toBe(true);
+    expect(isValidGrant('core.user.fly')).toBe(false);
+    expect(isValidGrant('nope.*')).toBe(false);
+  });
+  it('system roles only reference known permissions', () => {
+    for (const r of SYSTEM_ROLES) for (const p of r.permissions) expect(isValidGrant(p), `${r.key}: ${p}`).toBe(true);
+  });
+});

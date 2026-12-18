@@ -1,0 +1,105 @@
+/**
+ * Permission catalogue.
+ * Key format: `<module>.<resource>.<action>`. The module segment must match a module id
+ * in the module catalogue so that permissions of inactive modules are never granted.
+ */
+export const ACTIONS = [
+  'view',
+  'create',
+  'edit',
+  'delete',
+  'approve',
+  'reject',
+  'export',
+  'print',
+  'refund',
+  'void',
+  'manage',
+  'configure',
+] as const;
+export type Action = (typeof ACTIONS)[number];
+
+export interface ResourceDef {
+  key: string;
+  label: string;
+  actions: readonly Action[];
+  /** Sensitive resources (salaries, health records, financial statements) are highlighted in the role editor. */
+  sensitive?: boolean;
+}
+
+export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
+  core: [
+    { key: 'organization', label: 'Organisation profile', actions: ['view', 'configure'] },
+    { key: 'branch', label: 'Branches', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'warehouse', label: 'Warehouses', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'user', label: 'Users', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'role', label: 'Roles & permissions', actions: ['view', 'manage'] },
+    { key: 'module', label: 'Modules', actions: ['view', 'configure'] },
+    { key: 'subscription', label: 'Subscription', actions: ['view', 'manage'] },
+    { key: 'audit', label: 'Audit log', actions: ['view', 'export'] },
+  ],
+  catalog: [
+    { key: 'product', label: 'Products', actions: ['view', 'create', 'edit', 'delete', 'export'] },
+    { key: 'category', label: 'Categories & brands', actions: ['view', 'manage'] },
+    { key: 'price', label: 'Price lists', actions: ['view', 'edit', 'approve'] },
+  ],
+  inventory: [
+    { key: 'stock', label: 'Stock balances', actions: ['view', 'export'] },
+    { key: 'adjustment', label: 'Stock adjustments', actions: ['view', 'create', 'approve'] },
+    { key: 'transfer', label: 'Stock transfers', actions: ['view', 'create', 'approve'] },
+    { key: 'count', label: 'Physical counts', actions: ['view', 'create', 'approve'] },
+    { key: 'valuation', label: 'Stock valuation', actions: ['view', 'export'], sensitive: true },
+  ],
+  pos: [
+    { key: 'sale', label: 'Sales billing', actions: ['view', 'create', 'void', 'refund', 'print'] },
+    { key: 'discount', label: 'Manual discounts', actions: ['approve'] },
+    { key: 'register', label: 'Cash register & shifts', actions: ['view', 'manage'] },
+  ],
+  purchasing: [
+    { key: 'order', label: 'Purchase orders', actions: ['view', 'create', 'edit', 'approve', 'reject', 'print'] },
+    { key: 'receipt', label: 'Goods receipts', actions: ['view', 'create'] },
+    { key: 'bill', label: 'Purchase bills', actions: ['view', 'create', 'approve'] },
+    { key: 'supplier', label: 'Suppliers', actions: ['view', 'create', 'edit', 'delete'] },
+  ],
+  crm: [
+    { key: 'customer', label: 'Customers', actions: ['view', 'create', 'edit', 'delete', 'export'] },
+    { key: 'loyalty', label: 'Loyalty & memberships', actions: ['view', 'manage'] },
+  ],
+  accounting: [
+    { key: 'account', label: 'Chart of accounts', actions: ['view', 'manage'] },
+    { key: 'journal', label: 'Journal entries', actions: ['view', 'create', 'approve', 'void'] },
+    { key: 'report', label: 'Financial statements', actions: ['view', 'export'], sensitive: true },
+    { key: 'period', label: 'Financial periods', actions: ['view', 'manage'] },
+  ],
+  hrm: [
+    { key: 'employee', label: 'Employees', actions: ['view', 'create', 'edit', 'delete'], sensitive: true },
+    { key: 'attendance', label: 'Attendance', actions: ['view', 'create', 'edit'] },
+    { key: 'leave', label: 'Leave requests', actions: ['view', 'create', 'approve', 'reject'] },
+  ],
+  payroll: [
+    { key: 'run', label: 'Payroll runs', actions: ['view', 'create', 'approve'], sensitive: true },
+    { key: 'structure', label: 'Salary structures', actions: ['view', 'manage'], sensitive: true },
+  ],
+};
+
+export function permissionKey(moduleId: string, resource: string, action: Action): string {
+  return `${moduleId}.${resource}.${action}`;
+}
+
+/** All concrete permission keys known to the catalogue. */
+export function allPermissionKeys(): string[] {
+  const keys: string[] = [];
+  for (const [moduleId, resources] of Object.entries(PERMISSION_RESOURCES)) {
+    for (const r of resources) for (const a of r.actions) keys.push(permissionKey(moduleId, r.key, a));
+  }
+  return keys;
+}
+
+const KNOWN = new Set(allPermissionKeys());
+
+/** A grant is a concrete key, a module wildcard (`inventory.*`) or the owner wildcard (`*`). */
+export function isValidGrant(grant: string): boolean {
+  if (grant === '*') return true;
+  if (grant.endsWith('.*')) return Object.hasOwn(PERMISSION_RESOURCES, grant.slice(0, -2));
+  return KNOWN.has(grant);
+}

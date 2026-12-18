@@ -1,0 +1,25 @@
+{
+  "name": "godevsflow",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:db": "node scripts/dev-mongo.mjs",
+    "dev:api": "pnpm --filter @godevsflow/api dev",
+    "dev:web": "pnpm --filter @godevsflow/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "db:seed": "pnpm --filter @godevsflow/api db:seed",
+    "db:seed:reset": "pnpm --filter @godevsflow/api db:seed:reset",
+    "db:seed:industry": "pnpm --filter @godevsflow/api db:seed:industry"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "mongodb": "^7.10.1"
+  }
+}

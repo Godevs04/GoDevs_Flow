@@ -1,0 +1,43 @@
+export type ErrorCode =
+  | 'UNAUTHENTICATED'
+  | 'FORBIDDEN'
+  | 'MODULE_INACTIVE'
+  | 'SUBSCRIPTION_INACTIVE'
+  | 'TENANT_SUSPENDED'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'VALIDATION_FAILED'
+  | 'RATE_LIMITED'
+  | 'LIMIT_REACHED'
+  | 'INTERNAL';
+
+const STATUS: Record<ErrorCode, number> = {
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  MODULE_INACTIVE: 403,
+  SUBSCRIPTION_INACTIVE: 402,
+  TENANT_SUSPENDED: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  VALIDATION_FAILED: 422,
+  RATE_LIMITED: 429,
+  LIMIT_REACHED: 409,
+  INTERNAL: 500,
+};
+
+export class AppError extends Error {
+  readonly status: number;
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.status = STATUS[code];
+  }
+}
+
+export const notFound = (what = 'Resource') => new AppError('NOT_FOUND', `${what} not found`);
+export const forbidden = (message = 'You do not have permission to do this', details?: unknown) =>
+  new AppError('FORBIDDEN', message, details);
+export const conflict = (message: string, details?: unknown) => new AppError('CONFLICT', message, details);

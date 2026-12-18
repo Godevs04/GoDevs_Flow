@@ -1,0 +1,144 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import { hash, verify } from '@node-rs/argon2';
+import type { Request, Response } from 'express';
+import { Types } from 'mongoose';
+import { config } from '../config';
+import { Session } from '../models';
+import { AppError } from './errors';
+
+export type Audience = 'tenant' | 'platform';
+
+export interface TenantClaims {
+  sub: string;
+  org: string;
+  sid: string;
+}
+export interface PlatformClaims {
+  sub: string;
+  role: string;
+  sid: string;
+}
+
+const ISSUER = 'godevsflow';
+const secretFor = (aud: Audience) => (aud === 'tenant' ? config.jwtSecret : config.platformJwtSecret);
+
+// Argon2id, OWASP-recommended parameters (19 MiB, t=2, p=1).
+const ARGON = { memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
+export const hashPassword = (pw: string) => hash(pw, ARGON);
+export const verifyPassword = (hashStr: string, pw: string) => verify(hashStr, pw).catch(() => false);
+/** Used to keep login timing constant when the account does not exist. */
+let dummyHash: Promise<string> | undefined;
+export const dummyVerify = async (pw: string) => {
+  dummyHash ??= hashPassword('timing-equaliser-not-a-real-password');
+  await verifyPassword(await dummyHash, pw);
+  return false;
+};
+
+export function signAccessToken(aud: Audience, claims: TenantClaims | PlatformClaims): string {
+  return jwt.sign(claims, secretFor(aud), {
+    algorithm: 'HS256',
+    audience: aud,
+    issuer: ISSUER,
+    expiresIn: config.ACCESS_TOKEN_TTL_SECONDS,
+  });
+}
+
+export function verifyAccessToken<T extends TenantClaims | PlatformClaims>(aud: Audience, token: string): T {
+  try {
+    return jwt.verify(token, secretFor(aud), { algorithms: ['HS256'], audience: aud, issuer: ISSUER }) as T;
+  } catch {
+    throw new AppError('UNAUTHENTICATED', 'Your session has expired. Sign in again.');
+  }
+}
+
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+
+export const REFRESH_COOKIE: Record<Audience, { name: string; path: string }> = {
+  tenant: { name: 'gdf_rt', path: '/api/v1/auth' },
+  platform: { name: 'gdf_prt', path: '/api/v1/platform/auth' },
+};
+
+export function setRefreshCookie(res: Response, aud: Audience, token: string) {
+  const c = REFRESH_COOKIE[aud];
+  res.cookie(c.name, token, {
+    httpOnly: true,
+    secure: config.isProd,
+    sameSite: 'strict',
+    path: c.path,
+    maxAge: config.REFRESH_TOKEN_TTL_DAYS * 86_400_000,
+  });
+}
+
+export function clearRefreshCookie(res: Response, aud: Audience) {
+  const c = REFRESH_COOKIE[aud];
+  res.clearCookie(c.name, { path: c.path, httpOnly: true, sameSite: 'strict', secure: config.isProd });
+}
+
+/** Creates a new session (new token family) and returns the raw refresh token. */
+export async function createSession(params: {
+  subjectType: 'user' | 'platform';
+  subjectId: Types.ObjectId;
+  organizationId?: Types.ObjectId;
+  req: Request;
+  familyId?: string;
+}) {
+  const raw = randomBytes(32).toString('base64url');
+  const session = await Session.create({
+    subjectType: params.subjectType,
+    subjectId: params.subjectId,
+    organizationId: params.organizationId,
+    familyId: params.familyId ?? randomUUID(),
+    refreshHash: sha256(raw),
+    expiresAt: new Date(Date.now() + config.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
+    ip: params.req.ip,
+    userAgent: params.req.get('user-agent')?.slice(0, 300),
+  });
+  return { raw, session };
+}
+
+/**
+ * Rotates a refresh token. Presenting an already-rotated token is treated as theft:
+ * the whole token family is revoked.
+ */
+export async function rotateSession(raw: string, subjectType: 'user' | 'platform', req: Request) {
+  const now = new Date();
+  // Atomically claim the token so two concurrent refreshes cannot both succeed.
+  const claimed = await Session.findOneAndUpdate(
+    { refreshHash: sha256(raw), subjectType, rotatedAt: null, revokedAt: null, expiresAt: { $gt: now } },
+    { $set: { rotatedAt: now } },
+    { returnDocument: 'after' },
+  );
+  if (!claimed) {
+    const existing = await Session.findOne({ refreshHash: sha256(raw), subjectType });
+    if (existing?.rotatedAt && !existing.revokedAt) {
+      await Session.updateMany({ familyId: existing.familyId, revokedAt: null }, { $set: { revokedAt: now, revokedReason: 'reuse_detected' } });
+    }
+    throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
+  }
+  const next = await createSession({
+    subjectType,
+    subjectId: claimed.subjectId,
+    organizationId: claimed.organizationId ?? undefined,
+    familyId: claimed.familyId,
+    req,
+  });
+  return { previous: claimed, ...next };
+}
+
+export async function revokeByRawToken(raw: string | undefined) {
+  if (!raw) return;
+  const s = await Session.findOne({ refreshHash: sha256(raw) });
+  if (s) await Session.updateMany({ familyId: s.familyId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: 'logout' } });
+}
+
+export async function revokeAllForSubject(subjectId: Types.ObjectId, reason: string) {
+  await Session.updateMany({ subjectId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: reason } });
+}
+
+export async function isSessionLive(sessionId: string) {
+  if (!Types.ObjectId.isValid(sessionId)) return false;
+  // A rotated session's family lives on through its successor; only revocation ends access.
+  const s = await Session.findById(sessionId, { revokedAt: 1 }).lean();
+  return Boolean(s && !s.revokedAt);
+}

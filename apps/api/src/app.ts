@@ -1,0 +1,81 @@
+import { randomUUID } from 'node:crypto';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
+import mongoose from 'mongoose';
+import { pino } from 'pino';
+import { pinoHttp } from 'pino-http';
+import { config } from './config';
+import { AppError } from './lib/errors';
+import { TenantIsolationError } from './lib/tenant-plugin';
+import { authenticate } from './middleware/auth';
+import { apiLimiter, authLimiter } from './middleware/security';
+import { adminRouter } from './modules/core/admin.routes';
+import { authRouter } from './modules/core/auth.routes';
+import { orgRouter } from './modules/core/org.routes';
+import { usersRouter } from './modules/core/users.routes';
+import { platformRouter } from './modules/platform/platform.routes';
+
+export const logger = pino({
+  level: config.isTest ? 'silent' : config.LOG_LEVEL,
+  redact: { paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]', '*.password', '*.passwordHash'], censor: '[redacted]' },
+});
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.TRUST_PROXY);
+
+  app.use(helmet({ contentSecurityPolicy: { useDefaults: true }, crossOriginResourcePolicy: { policy: 'same-site' } }));
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req, res) => {
+        const id = (req.headers['x-request-id'] as string | undefined)?.slice(0, 64) || randomUUID();
+        res.setHeader('x-request-id', id);
+        return id;
+      },
+      autoLogging: { ignore: (req) => req.url === '/healthz' },
+    }),
+  );
+  app.use(cors({ origin: config.corsOrigins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'x-gdf-client', 'idempotency-key', 'x-request-id'] }));
+  app.use(express.json({ limit: '256kb' }));
+  app.use(cookieParser());
+
+  app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
+  app.get('/readyz', async (_req, res) => {
+    const ok = mongoose.connection.readyState === 1 && (await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false));
+    res.status(ok ? 200 : 503).json({ status: ok ? 'ready' : 'unavailable' });
+  });
+
+  const v1 = express.Router();
+  v1.use(apiLimiter);
+  v1.use('/platform', platformRouter);
+  v1.use('/auth/login', authLimiter);
+  v1.use('/auth/register', authLimiter);
+  v1.use('/auth', authRouter);
+  // Every route below requires a tenant session; tenant context is bound for the rest of the request.
+  v1.use(authenticate, orgRouter, usersRouter, adminRouter);
+  app.use('/api/v1', v1);
+
+  app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const requestId = req.id as string | undefined;
+    if (err instanceof AppError) {
+      res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details, requestId } });
+      return;
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: 'Malformed JSON body', requestId } });
+      return;
+    }
+    if (err instanceof TenantIsolationError) req.log.fatal({ err }, 'tenant isolation violation');
+    else req.log.error({ err }, 'unhandled error');
+    res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong on our side. Quote this request id to support.', requestId } });
+  });
+
+  return app;
+}

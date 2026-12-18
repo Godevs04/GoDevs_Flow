@@ -1,0 +1,172 @@
+import { z } from 'zod';
+import { INDUSTRIES } from '../modules/catalog';
+import { isValidGrant } from '../permissions/catalog';
+
+/** GSTIN: 2-digit state, 10-char PAN, entity code, 'Z', checksum. Format check only. */
+export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+const trimmed = (min: number, max: number) => z.string().trim().min(min).max(max);
+const optionalText = (max: number) => z.string().trim().max(max).optional().or(z.literal('').transform(() => undefined));
+
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter a valid email address' })).pipe(z.string().max(254));
+export const passwordSchema = z
+  .string()
+  .min(10, 'Use at least 10 characters')
+  .max(128)
+  .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), 'Include at least one letter and one number');
+export const gstinSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(GSTIN_RE, 'GSTIN format is invalid')
+  .optional()
+  .or(z.literal('').transform(() => undefined));
+export const codeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9][A-Z0-9-]{0,15}$/, 'Use 1–16 letters, digits or dashes');
+export const objectIdSchema = z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid id');
+
+export const addressSchema = z.object({
+  line1: optionalText(200),
+  line2: optionalText(200),
+  city: optionalText(100),
+  state: optionalText(100),
+  postalCode: optionalText(12),
+  country: z.string().trim().length(2).default('IN'),
+});
+export type Address = z.infer<typeof addressSchema>;
+
+export const registerSchema = z.object({
+  organization: z.object({
+    name: trimmed(2, 120),
+    industry: z.enum(INDUSTRIES),
+    gstin: gstinSchema,
+    phone: optionalText(20),
+    city: optionalText(100),
+    state: optionalText(100),
+  }),
+  owner: z.object({
+    name: trimmed(2, 100),
+    email: emailSchema,
+    password: passwordSchema,
+  }),
+});
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Enter your password').max(128),
+  organizationSlug: z.string().trim().max(80).optional(),
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export const organizationUpdateSchema = z.object({
+  name: trimmed(2, 120).optional(),
+  legalName: optionalText(200),
+  gstin: gstinSchema,
+  pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN format is invalid').optional().or(z.literal('').transform(() => undefined)),
+  phone: optionalText(20),
+  email: z.union([emailSchema, z.literal('').transform(() => undefined)]).optional(),
+  timezone: z.string().trim().max(64).optional(),
+  address: addressSchema.partial().optional(),
+});
+export type OrganizationUpdateInput = z.infer<typeof organizationUpdateSchema>;
+
+export const branchSchema = z.object({
+  name: trimmed(2, 120),
+  code: codeSchema,
+  gstin: gstinSchema,
+  phone: optionalText(20),
+  address: addressSchema.partial().optional(),
+});
+export type BranchInput = z.infer<typeof branchSchema>;
+
+export const WAREHOUSE_TYPES = ['store', 'warehouse', 'kitchen', 'transit', 'production'] as const;
+export const warehouseSchema = z.object({
+  name: trimmed(2, 120),
+  code: codeSchema,
+  branchId: objectIdSchema,
+  type: z.enum(WAREHOUSE_TYPES).default('store'),
+});
+export type WarehouseInput = z.infer<typeof warehouseSchema>;
+
+export const branchAccessSchema = z.object({
+  all: z.boolean(),
+  branchIds: z.array(objectIdSchema).max(500).default([]),
+});
+
+export const userCreateSchema = z.object({
+  name: trimmed(2, 100),
+  email: emailSchema,
+  phone: optionalText(20),
+  password: passwordSchema,
+  roleIds: z.array(objectIdSchema).min(1, 'Assign at least one role').max(20),
+  branchAccess: branchAccessSchema,
+});
+export type UserCreateInput = z.infer<typeof userCreateSchema>;
+
+export const userUpdateSchema = z.object({
+  name: trimmed(2, 100).optional(),
+  phone: optionalText(20),
+  roleIds: z.array(objectIdSchema).min(1).max(20).optional(),
+  branchAccess: branchAccessSchema.optional(),
+  status: z.enum(['active', 'disabled']).optional(),
+});
+export type UserUpdateInput = z.infer<typeof userUpdateSchema>;
+
+export const roleSchema = z.object({
+  name: trimmed(2, 60),
+  description: optionalText(240),
+  permissions: z
+    .array(z.string())
+    .max(500)
+    .refine((list) => list.every(isValidGrant), 'Contains an unknown permission')
+    .refine((list) => !list.includes('*'), 'Only the Owner role may hold full access'),
+});
+export type RoleInput = z.infer<typeof roleSchema>;
+
+export const listQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  q: z.string().trim().max(100).optional(),
+});
+
+// ---- Platform ----------------------------------------------------------------
+
+export const platformLoginSchema = z.object({ email: emailSchema, password: z.string().min(1).max(128) });
+
+const minorAmount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+export const planSchema = z.object({
+  code: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,31}$/),
+  name: trimmed(2, 60),
+  description: optionalText(300),
+  priceMonthlyMinor: minorAmount,
+  priceAnnualMinor: minorAmount,
+  setupFeeMinor: minorAmount.default(0),
+  trialDays: z.number().int().min(0).max(90),
+  includedModules: z.array(z.string()).max(100),
+  limits: z.object({
+    users: z.number().int().min(1).max(100_000),
+    branches: z.number().int().min(1).max(10_000),
+    warehouses: z.number().int().min(1).max(10_000),
+  }),
+  status: z.enum(['active', 'archived']).default('active'),
+});
+export type PlanInput = z.infer<typeof planSchema>;
+
+export const moduleDefinitionUpdateSchema = z.object({
+  lifecycle: z.enum(['draft', 'published', 'retired']).optional(),
+  priceMonthlyMinor: minorAmount.optional(),
+  priceAnnualMinor: minorAmount.optional(),
+});
+
+export const subscriptionAssignSchema = z.object({
+  planId: objectIdSchema,
+  status: z.enum(['trialing', 'active', 'past_due', 'suspended', 'cancelled']),
+  interval: z.enum(['monthly', 'annual']),
+  currentPeriodEnd: z.coerce.date(),
+});
+export type SubscriptionAssignInput = z.infer<typeof subscriptionAssignSchema>;
