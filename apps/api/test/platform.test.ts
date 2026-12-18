@@ -84,9 +84,9 @@ describe('plans and module catalogue', () => {
 
   it('cannot publish a module that is not implemented in this release', async () => {
     const p = await createPlatformUser();
-    const res = await api().patch('/api/v1/platform/modules/payroll').set(auth(p)).send({ lifecycle: 'published' });
+    const res = await api().patch('/api/v1/platform/modules/hotel').set(auth(p)).send({ lifecycle: 'published' });
     expect(res.status).toBe(409);
-    const price = await api().patch('/api/v1/platform/modules/payroll').set(auth(p)).send({ priceMonthlyMinor: 49_900 });
+    const price = await api().patch('/api/v1/platform/modules/hotel').set(auth(p)).send({ priceMonthlyMinor: 49_900 });
     expect(price.status).toBe(200);
     const core = await api().patch('/api/v1/platform/modules/core').set(auth(p)).send({ lifecycle: 'draft' });
     expect(core.status).toBe(409);

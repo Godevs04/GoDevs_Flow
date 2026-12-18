@@ -41,33 +41,38 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   catalog: [
     { key: 'product', label: 'Products', actions: ['view', 'create', 'edit', 'delete', 'export'] },
     { key: 'category', label: 'Categories & brands', actions: ['view', 'manage'] },
-    { key: 'price', label: 'Price lists', actions: ['view', 'edit', 'approve'] },
+    { key: 'price', label: 'Prices & costs', actions: ['view', 'edit', 'approve'], sensitive: true },
   ],
   inventory: [
-    { key: 'stock', label: 'Stock balances', actions: ['view', 'export'] },
+    { key: 'stock', label: 'Stock balances & movements', actions: ['view', 'export'] },
     { key: 'adjustment', label: 'Stock adjustments', actions: ['view', 'create', 'approve'] },
     { key: 'transfer', label: 'Stock transfers', actions: ['view', 'create', 'approve'] },
     { key: 'count', label: 'Physical counts', actions: ['view', 'create', 'approve'] },
     { key: 'valuation', label: 'Stock valuation', actions: ['view', 'export'], sensitive: true },
   ],
   pos: [
-    { key: 'sale', label: 'Sales billing', actions: ['view', 'create', 'void', 'refund', 'print'] },
-    { key: 'discount', label: 'Manual discounts', actions: ['approve'] },
+    { key: 'sale', label: 'Sales billing', actions: ['view', 'create', 'void', 'refund', 'print', 'export'] },
+    { key: 'discount', label: 'Manual discounts above limit', actions: ['approve'] },
     { key: 'register', label: 'Cash register & shifts', actions: ['view', 'manage'] },
+    { key: 'report', label: 'Sales & tax reports', actions: ['view', 'export'] },
+    { key: 'template', label: 'Invoice designer & printers', actions: ['view', 'configure'] },
   ],
   purchasing: [
     { key: 'order', label: 'Purchase orders', actions: ['view', 'create', 'edit', 'approve', 'reject', 'print'] },
-    { key: 'receipt', label: 'Goods receipts', actions: ['view', 'create'] },
-    { key: 'bill', label: 'Purchase bills', actions: ['view', 'create', 'approve'] },
+    { key: 'receipt', label: 'Goods receipts & purchase bills', actions: ['view', 'create', 'void'] },
+    { key: 'return', label: 'Purchase returns', actions: ['view', 'create'] },
+    { key: 'payment', label: 'Supplier payments', actions: ['view', 'create'] },
     { key: 'supplier', label: 'Suppliers', actions: ['view', 'create', 'edit', 'delete'] },
   ],
   crm: [
     { key: 'customer', label: 'Customers', actions: ['view', 'create', 'edit', 'delete', 'export'] },
+    { key: 'receipt', label: 'Customer receipts', actions: ['view', 'create'] },
     { key: 'loyalty', label: 'Loyalty & memberships', actions: ['view', 'manage'] },
   ],
   accounting: [
     { key: 'account', label: 'Chart of accounts', actions: ['view', 'manage'] },
     { key: 'journal', label: 'Journal entries', actions: ['view', 'create', 'approve', 'void'] },
+    { key: 'expense', label: 'Expenses', actions: ['view', 'create', 'void'] },
     { key: 'report', label: 'Financial statements', actions: ['view', 'export'], sensitive: true },
     { key: 'period', label: 'Financial periods', actions: ['view', 'manage'] },
   ],
@@ -75,10 +80,39 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'employee', label: 'Employees', actions: ['view', 'create', 'edit', 'delete'], sensitive: true },
     { key: 'attendance', label: 'Attendance', actions: ['view', 'create', 'edit'] },
     { key: 'leave', label: 'Leave requests', actions: ['view', 'create', 'approve', 'reject'] },
+    { key: 'holiday', label: 'Holiday calendar', actions: ['view', 'manage'] },
   ],
   payroll: [
     { key: 'run', label: 'Payroll runs', actions: ['view', 'create', 'approve'], sensitive: true },
-    { key: 'structure', label: 'Salary structures', actions: ['view', 'manage'], sensitive: true },
+    { key: 'structure', label: 'Salary structures & statutory rules', actions: ['view', 'manage'], sensitive: true },
+    { key: 'payslip', label: 'Payslips', actions: ['view', 'print'], sensitive: true },
+  ],
+  restaurant: [
+    { key: 'table', label: 'Floors & tables', actions: ['view', 'manage'] },
+    { key: 'order', label: 'Table & takeaway orders', actions: ['view', 'create', 'edit', 'void'] },
+    { key: 'kitchen', label: 'Kitchen display', actions: ['view', 'edit'] },
+    { key: 'recipe', label: 'Recipes & food cost', actions: ['view', 'manage'] },
+  ],
+  retail: [
+    { key: 'alteration', label: 'Alterations & tailoring', actions: ['view', 'create', 'edit'] },
+  ],
+  pharmacy: [
+    { key: 'batch', label: 'Batches & expiry', actions: ['view', 'export'] },
+    { key: 'prescription', label: 'Prescription register', actions: ['view'] },
+  ],
+  manufacturing: [
+    { key: 'bom', label: 'Bills of materials', actions: ['view', 'manage'] },
+    { key: 'workorder', label: 'Work orders', actions: ['view', 'create', 'edit', 'approve'] },
+  ],
+  services: [
+    { key: 'job', label: 'Job cards & work orders', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'appointment', label: 'Appointments', actions: ['view', 'create', 'edit'] },
+  ],
+  electronics: [
+    { key: 'warranty', label: 'Serials & warranty lookup', actions: ['view'] },
+  ],
+  wholesale: [
+    { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },
   ],
 };
 

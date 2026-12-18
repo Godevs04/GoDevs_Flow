@@ -16,6 +16,20 @@ import { authRouter } from './modules/core/auth.routes';
 import { orgRouter } from './modules/core/org.routes';
 import { usersRouter } from './modules/core/users.routes';
 import { platformRouter } from './modules/platform/platform.routes';
+import { accountingRouter } from './modules/accounting/accounting.routes';
+import { catalogRouter } from './modules/catalog/catalog.routes';
+import { crmRouter } from './modules/crm/crm.routes';
+import { hrmRouter } from './modules/hrm/hrm.routes';
+import { inventoryRouter } from './modules/inventory/inventory.routes';
+import { manufacturingRouter } from './modules/manufacturing/manufacturing.routes';
+import { payrollRouter } from './modules/payroll/payroll.routes';
+import { printingRouter } from './modules/printing/printing.routes';
+import { purchasingRouter } from './modules/purchasing/purchasing.routes';
+import { reportsRouter } from './modules/reports/reports.routes';
+import { restaurantRouter } from './modules/restaurant/restaurant.routes';
+import { retailRouter } from './modules/retail/retail.routes';
+import { salesRouter } from './modules/sales/sales.routes';
+import { servicesRouter } from './modules/services/services.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -40,7 +54,7 @@ export function createApp() {
     }),
   );
   app.use(cors({ origin: config.corsOrigins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'x-gdf-client', 'idempotency-key', 'x-request-id'] }));
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
   app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
@@ -56,7 +70,11 @@ export function createApp() {
   v1.use('/auth/register', authLimiter);
   v1.use('/auth', authRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
-  v1.use(authenticate, orgRouter, usersRouter, adminRouter);
+  v1.use(
+    authenticate, orgRouter, usersRouter, adminRouter,
+    catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
+    restaurantRouter, retailRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
+  );
   app.use('/api/v1', v1);
 
   app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));
@@ -74,6 +92,7 @@ export function createApp() {
     }
     if (err instanceof TenantIsolationError) req.log.fatal({ err }, 'tenant isolation violation');
     else req.log.error({ err }, 'unhandled error');
+    if (process.env.DEBUG_ERRORS) console.error(err);
     res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong on our side. Quote this request id to support.', requestId } });
   });
 

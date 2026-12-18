@@ -1,0 +1,184 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { defaultSettings, paperSchema, templateSettingsSchema, type PaperPreset } from '@godevsflow/shared/printing';
+import { audit } from '../../lib/audit';
+import { AppError, notFound } from '../../lib/errors';
+import { idParam, isDuplicateKey, parse } from '../../lib/http';
+import { branchScope } from '../../lib/list';
+import { objectId } from '../../lib/z';
+import { requirePermission } from '../../middleware/auth';
+import { Branch, Organization } from '../../models';
+import { BusinessSettings, DOC_TYPES, DocumentTemplate, DocumentTemplateVersion, PrinterProfile, SalesInvoice } from '../../models/business';
+import { receiptBytes } from './escpos';
+
+export const printingRouter = Router();
+
+/** Creates the starter templates (A4 invoice, 80 mm and 58 mm receipts, KOT) the first time they are needed. */
+export async function ensureDefaultTemplates() {
+  if (await DocumentTemplate.exists({})) return;
+  const starters: { name: string; docType: (typeof DOC_TYPES)[number]; preset: PaperPreset; isDefault: boolean }[] = [
+    { name: 'A4 tax invoice', docType: 'sales_invoice', preset: 'A4', isDefault: false },
+    { name: '80 mm receipt', docType: 'sales_invoice', preset: '80mm', isDefault: true },
+    { name: '58 mm receipt', docType: 'sales_invoice', preset: '58mm', isDefault: false },
+    { name: 'A5 tax invoice', docType: 'sales_invoice', preset: 'A5', isDefault: false },
+    { name: 'A4 credit note', docType: 'credit_note', preset: 'A4', isDefault: true },
+    { name: 'A4 purchase order', docType: 'purchase_order', preset: 'A4', isDefault: true },
+    { name: 'Kitchen ticket', docType: 'kot', preset: '80mm', isDefault: true },
+    { name: 'A4 job card', docType: 'job_card', preset: 'A4', isDefault: true },
+  ];
+  for (const s of starters) {
+    const paper = { preset: s.preset, orientation: 'portrait', marginMm: s.preset.endsWith('mm') ? 3 : 10 };
+    const settings = defaultSettings(s.preset, s.docType);
+    try {
+      const [t] = await DocumentTemplate.create([{ name: s.name, docType: s.docType, paper, settings, version: 1, isDefault: s.isDefault }]);
+      await DocumentTemplateVersion.create([{ templateId: t!._id, version: 1, docType: s.docType, paper, settings }]);
+    } catch (e) {
+      if (!isDuplicateKey(e)) throw e;
+    }
+  }
+  if (!(await PrinterProfile.exists({}))) {
+    await PrinterProfile.create([
+      { name: 'Counter thermal (80 mm)', kind: 'thermal_80', widthMm: 80, charsPerLine: 48, isDefault: true },
+      { name: 'Small thermal (58 mm)', kind: 'thermal_58', widthMm: 58, charsPerLine: 32 },
+      { name: 'Office laser (A4)', kind: 'laser_a4', widthMm: 210 },
+      { name: 'Half-page (A5)', kind: 'laser_a5', widthMm: 148 },
+    ]);
+  }
+}
+
+// ---- business settings (billing behaviour)
+
+const settingsSchema = z.object({
+  negativeStock: z.enum(['block', 'allow']).optional(),
+  roundToRupee: z.boolean().optional(),
+  cashierDiscountLimitRate: z.number().int().min(0).max(10_000).optional(),
+  loyaltyPointsPer100: z.number().int().min(0).max(100).optional(),
+  loyaltyPointValueMinor: z.number().int().min(0).max(10_000).optional(),
+  fyStartMonth: z.number().int().min(1).max(12).optional(),
+  upiId: z.string().trim().regex(/^[\w.-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,64}$/, 'Enter a UPI ID like shop@bank').optional().or(z.literal('')),
+  invoiceTerms: z.string().max(1200).optional(),
+});
+
+printingRouter.get('/settings/business', requirePermission('core.organization.view'), async (_req, res) => {
+  const s = (await BusinessSettings.findOne({}).lean()) ?? (await BusinessSettings.create([{}]))[0]!.toObject();
+  res.json(s);
+});
+
+printingRouter.patch('/settings/business', requirePermission('core.organization.configure'), async (req, res) => {
+  const input = parse(settingsSchema, req.body);
+  const before = await BusinessSettings.findOne({}).lean();
+  const s = await BusinessSettings.findOneAndUpdate({}, { $set: input }, { upsert: true, returnDocument: 'after' }).lean();
+  const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => (before as Record<string, unknown> | null)?.[k] !== v).map(([k, v]) => [k, { from: (before as Record<string, unknown> | null)?.[k] ?? null, to: v }]));
+  if (Object.keys(changes).length) await audit(req, { action: 'settings.updated', entity: 'businessSettings', changes, summary: `Billing settings changed: ${Object.keys(changes).join(', ')}` });
+  res.json(s);
+});
+
+// ---- templates
+
+printingRouter.get('/print/templates', requirePermission('pos.template.view'), async (req, res) => {
+  await ensureDefaultTemplates();
+  const filter: Record<string, unknown> = { status: 'active' };
+  if (typeof req.query.docType === 'string') filter.docType = req.query.docType;
+  res.json({ items: await DocumentTemplate.find(filter).sort({ docType: 1, name: 1 }).lean(), profiles: await PrinterProfile.find({}).sort({ name: 1 }).lean() });
+});
+
+printingRouter.get('/print/templates/:id', requirePermission('pos.template.view'), async (req, res) => {
+  const t = await DocumentTemplate.findById(idParam(req, 'id', 'Template')).lean();
+  if (!t) throw notFound('Template');
+  const versions = await DocumentTemplateVersion.find({ templateId: t._id }, { version: 1, createdAt: 1, savedBy: 1 }).sort({ version: -1 }).limit(30).lean();
+  res.json({ template: t, versions });
+});
+
+const templateSchema = z.object({ name: z.string().trim().min(2).max(60), docType: z.enum(DOC_TYPES), paper: paperSchema, settings: templateSettingsSchema, isDefault: z.boolean().optional(), branchIds: z.array(objectId).max(100).optional() });
+
+printingRouter.post('/print/templates', requirePermission('pos.template.configure'), async (req, res) => {
+  const input = parse(templateSchema, req.body);
+  try {
+    const [t] = await DocumentTemplate.create([{ ...input, version: 1, updatedBy: req.auth!.userId }]);
+    await DocumentTemplateVersion.create([{ templateId: t!._id, version: 1, docType: input.docType, paper: input.paper, settings: input.settings, savedBy: req.auth!.userId }]);
+    if (input.isDefault) await DocumentTemplate.updateMany({ docType: input.docType, _id: { $ne: t!._id } }, { $set: { isDefault: false } });
+    await audit(req, { action: 'template.created', entity: 'documentTemplate', entityId: t!._id, summary: `Template ${input.name} created` });
+    res.status(201).json(t);
+  } catch (e) {
+    if (isDuplicateKey(e)) throw new AppError('VALIDATION_FAILED', 'A template with this name exists for this document', { fields: { name: 'Already exists' } });
+    throw e;
+  }
+});
+
+/** Saving creates a new version; invoices already issued keep pointing at the version they used. */
+printingRouter.put('/print/templates/:id', requirePermission('pos.template.configure'), async (req, res) => {
+  const id = idParam(req, 'id', 'Template');
+  const input = parse(templateSchema.omit({ docType: true }), req.body);
+  const cur = await DocumentTemplate.findById(id).lean();
+  if (!cur) throw notFound('Template');
+  const version = (cur.version ?? 1) + 1;
+  const t = await DocumentTemplate.findOneAndUpdate({ _id: id, version: cur.version }, { $set: { ...input, version, updatedBy: req.auth!.userId } }, { returnDocument: 'after' }).lean();
+  if (!t) throw new AppError('CONFLICT', 'Someone else saved this template. Reload to see their changes.');
+  await DocumentTemplateVersion.create([{ templateId: id, version, docType: cur.docType, paper: input.paper, settings: input.settings, savedBy: req.auth!.userId }]);
+  if (input.isDefault) await DocumentTemplate.updateMany({ docType: cur.docType, _id: { $ne: id } }, { $set: { isDefault: false } });
+  await audit(req, { action: 'template.updated', entity: 'documentTemplate', entityId: id, summary: `Template ${t.name} saved as version ${version}` });
+  res.json(t);
+});
+
+printingRouter.delete('/print/templates/:id', requirePermission('pos.template.configure'), async (req, res) => {
+  const id = idParam(req, 'id', 'Template');
+  const t = await DocumentTemplate.findById(id).lean();
+  if (!t) throw notFound('Template');
+  if (t.isDefault) throw new AppError('INVALID_STATE', 'Make another template the default first');
+  await DocumentTemplate.updateOne({ _id: id }, { $set: { status: 'archived', name: `${t.name} (archived ${Date.now()})` } });
+  res.status(204).end();
+});
+
+printingRouter.post('/print/profiles', requirePermission('pos.template.configure'), async (req, res) => {
+  const input = parse(z.object({ name: z.string().trim().min(2).max(60), kind: z.enum(['thermal_58', 'thermal_80', 'laser_a4', 'laser_a5', 'custom']), widthMm: z.number().min(40).max(420).optional(), connection: z.enum(['browser', 'escpos_connector']).default('browser'), connectorUrl: z.string().url().regex(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//, 'The connector must run on this computer').optional(), branchId: objectId.optional(), isDefault: z.boolean().optional() }), req.body);
+  const [p] = await PrinterProfile.create([{ ...input, charsPerLine: input.kind === 'thermal_58' ? 32 : input.kind === 'thermal_80' ? 48 : undefined }]);
+  await audit(req, { action: 'printer.created', entity: 'printerProfile', entityId: p!._id, summary: `Printer profile ${input.name} added` });
+  res.status(201).json(p);
+});
+
+printingRouter.delete('/print/profiles/:id', requirePermission('pos.template.configure'), async (req, res) => {
+  await PrinterProfile.deleteOne({ _id: idParam(req, 'id', 'Printer profile') });
+  res.status(204).end();
+});
+
+/** Everything needed to render an invoice exactly as issued: data, the template version it was issued with, and the seller. */
+printingRouter.get('/print/sales/:id', requirePermission('pos.sale.view'), async (req, res) => {
+  const inv = await SalesInvoice.findOne({ _id: idParam(req, 'id', 'Invoice'), ...branchScope(req) }).lean();
+  if (!inv) throw notFound('Invoice');
+  await ensureDefaultTemplates();
+  let tv = null;
+  const override = typeof req.query.templateId === 'string' ? req.query.templateId : undefined;
+  if (override) {
+    const t = await DocumentTemplate.findById(override).lean();
+    if (t) tv = { templateId: t._id, name: t.name, version: t.version, paper: t.paper, settings: t.settings };
+  } else if (inv.template?.id) {
+    const v = await DocumentTemplateVersion.findOne({ templateId: inv.template.id, version: inv.template.version }).lean();
+    const t = await DocumentTemplate.findById(inv.template.id, { name: 1 }).lean();
+    if (v) tv = { templateId: v.templateId, name: t?.name, version: v.version, paper: v.paper, settings: v.settings };
+  }
+  if (!tv) {
+    const t = (await DocumentTemplate.findOne({ docType: inv.kind === 'credit_note' ? 'credit_note' : 'sales_invoice', isDefault: true, status: 'active' }).lean()) ?? (await DocumentTemplate.findOne({ docType: 'sales_invoice', status: 'active' }).lean());
+    if (t) tv = { templateId: t._id, name: t.name, version: t.version, paper: t.paper, settings: t.settings };
+  }
+  const [org, branch, settings] = await Promise.all([Organization.findById(req.auth!.organizationId).lean(), Branch.findById(inv.branchId).lean(), BusinessSettings.findOne({}).lean()]);
+  res.json({
+    invoice: inv, template: tv,
+    seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: branch?.gstin ?? org?.gstin, phone: branch?.phone ?? org?.phone, email: org?.email, address: branch?.address ?? org?.address, branchName: branch?.name, logoUrl: org?.logoUrl },
+    upiId: settings?.upiId, terms: settings?.invoiceTerms,
+  });
+});
+
+/** Raw ESC/POS bytes (base64) for the local print connector. */
+printingRouter.get('/print/sales/:id/escpos', requirePermission('pos.sale.print'), async (req, res) => {
+  const inv = await SalesInvoice.findOne({ _id: idParam(req, 'id', 'Invoice'), ...branchScope(req) }).lean();
+  if (!inv) throw notFound('Invoice');
+  const cols = req.query.width === '58' ? 32 : 48;
+  const [org, branch, settings] = await Promise.all([Organization.findById(req.auth!.organizationId).lean(), Branch.findById(inv.branchId).lean(), BusinessSettings.findOne({}).lean()]);
+  const a = branch?.address ?? org?.address;
+  const bytes = receiptBytes({
+    org: { name: org?.name ?? '', gstin: branch?.gstin ?? org?.gstin ?? undefined, phone: branch?.phone ?? org?.phone ?? undefined, address: [a?.line1, a?.city].filter(Boolean).join(', ') },
+    invoice: { ...inv, number: inv.number, date: inv.date!, kind: inv.kind, customer: inv.customer ?? undefined, lines: inv.lines.map((l) => ({ name: l.name!, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor ?? 0, totalMinor: l.totalMinor ?? 0, note: l.note ?? undefined })), subtotalMinor: inv.subtotalMinor ?? 0, discountMinor: inv.discountMinor ?? 0, cgstMinor: inv.cgstMinor ?? 0, sgstMinor: inv.sgstMinor ?? 0, igstMinor: inv.igstMinor ?? 0, cessMinor: inv.cessMinor ?? 0, roundOffMinor: inv.roundOffMinor ?? 0, totalMinor: inv.totalMinor ?? 0, payments: inv.payments.map((p) => ({ method: p.method!, amountMinor: p.amountMinor ?? 0 })), changeMinor: inv.changeMinor ?? 0 },
+    upi: settings?.upiId ?? undefined,
+  }, cols, { openDrawer: req.query.drawer === 'true' });
+  res.json({ encoding: 'base64', bytes: bytes.toString('base64'), length: bytes.length });
+});

@@ -9,6 +9,9 @@ export type ErrorCode =
   | 'VALIDATION_FAILED'
   | 'RATE_LIMITED'
   | 'LIMIT_REACHED'
+  | 'INSUFFICIENT_STOCK'
+  | 'CREDIT_LIMIT'
+  | 'INVALID_STATE'
   | 'INTERNAL';
 
 const STATUS: Record<ErrorCode, number> = {
@@ -22,6 +25,9 @@ const STATUS: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 422,
   RATE_LIMITED: 429,
   LIMIT_REACHED: 409,
+  INSUFFICIENT_STOCK: 409,
+  CREDIT_LIMIT: 409,
+  INVALID_STATE: 409,
   INTERNAL: 500,
 };
 

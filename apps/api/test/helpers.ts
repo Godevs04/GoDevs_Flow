@@ -77,3 +77,32 @@ export async function roleId(token: string, key: string) {
   const res = await api().get('/api/v1/roles').set(auth(token));
   return res.body.items.find((r: { key: string }) => r.key === key)._id as string;
 }
+
+/** Registers an organisation with every implemented business module active (as a paid plan would). */
+export async function businessOrg(state = 'Tamil Nadu') {
+  const { MODULE_CATALOG } = await import('@godevsflow/shared/modules');
+  const { ModuleEntitlement } = await import('../src/models');
+  const { runWithTenant } = await import('../src/lib/tenant-context');
+  const o = await registerOrg();
+  const ids = MODULE_CATALOG.filter((m) => m.implemented && m.id !== 'core').map((m) => m.id);
+  await runWithTenant({ organizationId: new mongoose.Types.ObjectId(o.orgId) }, async () => {
+    for (const moduleId of ids) await ModuleEntitlement.updateOne({ moduleId }, { $set: { status: 'activated', source: 'manual', activatedAt: new Date() } }, { upsert: true });
+  });
+  const b = await api().get('/api/v1/branches').set(auth(o.token));
+  const branch = b.body.items[0];
+  const w = await api().get('/api/v1/warehouses').set(auth(o.token));
+  void state;
+  return { ...o, branchId: branch._id as string, warehouseId: w.body.items[0]._id as string };
+}
+
+export async function product(token: string, body: Record<string, unknown>) {
+  const res = await api().post('/api/v1/products').set(auth(token)).send(body);
+  if (res.status !== 201) throw new Error(`product failed: ${JSON.stringify(res.body)}`);
+  return res.body as { _id: string; sku: string; barcode?: string };
+}
+
+export async function openingStock(token: string, warehouseId: string, lines: { productId: string; qtyMilli: number; unitCostMinor: number; batchNo?: string; expiryDate?: string }[]) {
+  const res = await api().post('/api/v1/stock/adjustments').set(auth(token)).send({ warehouseId, reason: 'opening', lines });
+  if (res.status !== 201) throw new Error(`opening failed: ${JSON.stringify(res.body)}`);
+  return res.body;
+}

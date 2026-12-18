@@ -36,6 +36,8 @@ const organizationSchema = new Schema(
     address: addressDef,
     status: { type: String, enum: ['active', 'suspended'], default: 'active', index: true },
     suspendedReason: String,
+    /** Small logo as a data URL (PNG/JPEG/SVG, max ~150 KB), printed on invoices. */
+    logoUrl: String,
     ownerUserId: { type: Schema.Types.ObjectId },
   },
   opts,

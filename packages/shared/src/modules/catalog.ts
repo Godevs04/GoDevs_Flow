@@ -50,34 +50,118 @@ export const MODULE_CATALOG: ModuleDef[] = [
       { path: '/app/settings', label: 'Organisation', icon: 'Settings2', permission: 'core.organization.view' },
     ],
   },
-  { id: 'catalog', name: 'Product catalogue', description: 'Products, variants, attributes, categories, brands, barcodes and price lists.', category: 'foundation', version: '0.1.0', dependencies: [], industries: ALL, implemented: false, nav: [] },
-  { id: 'crm', name: 'Customers (CRM)', description: 'Customer profiles, groups, credit limits, loyalty and statements.', category: 'foundation', version: '0.1.0', dependencies: [], industries: ALL, implemented: false, nav: [] },
-  { id: 'inventory', name: 'Inventory', description: 'Stock ledger, batches, serials, transfers, adjustments, counts and valuation.', category: 'operations', version: '0.1.0', dependencies: ['catalog'], industries: ALL, implemented: false, nav: [] },
-  { id: 'pos', name: 'POS & billing', description: 'Keyboard-first billing, payments, returns, cash registers and shifts.', category: 'operations', version: '0.1.0', dependencies: ['catalog', 'inventory', 'crm'], industries: ALL, implemented: false, nav: [] },
-  { id: 'purchasing', name: 'Purchasing', description: 'Suppliers, purchase orders, goods receipts, bills and returns.', category: 'operations', version: '0.1.0', dependencies: ['catalog', 'inventory'], industries: ALL, implemented: false, nav: [] },
-  { id: 'accounting', name: 'Finance & accounting', description: 'Double-entry ledger, journals, statements, bank reconciliation.', category: 'finance', version: '0.1.0', dependencies: [], industries: ALL, implemented: false, nav: [] },
-  { id: 'hrm', name: 'People (HRM)', description: 'Employees, departments, attendance, shifts and leave.', category: 'people', version: '0.1.0', dependencies: [], industries: ALL, implemented: false, nav: [] },
-  { id: 'payroll', name: 'Payroll', description: 'Salary structures, payroll runs, payslips and statutory components.', category: 'people', version: '0.1.0', dependencies: ['hrm', 'accounting'], industries: ALL, implemented: false, nav: [] },
-  { id: 'projects', name: 'Projects & tasks', description: 'Projects, tasks, milestones, budgets and timesheets.', category: 'operations', version: '0.1.0', dependencies: [], industries: ALL, implemented: false, nav: [] },
-  { id: 'documents', name: 'Documents', description: 'Attachments, versions and secure document sharing.', category: 'foundation', version: '0.1.0', dependencies: [], industries: ALL, implemented: false, nav: [] },
-  { id: 'restaurant', name: 'Restaurant', description: 'Floors, tables, KOT, kitchen display, recipes and food cost.', category: 'industry', version: '0.1.0', dependencies: ['pos'], industries: ['restaurant'], implemented: false, nav: [] },
-  { id: 'retail', name: 'Retail & boutique', description: 'Attribute variants, alterations, tailoring and measurements.', category: 'industry', version: '0.1.0', dependencies: ['pos'], industries: ['retail', 'boutique'], implemented: false, nav: [] },
-  { id: 'supermarket', name: 'Supermarket', description: 'Weighed items, promotions, replenishment and departments.', category: 'industry', version: '0.1.0', dependencies: ['pos', 'purchasing'], industries: ['supermarket'], implemented: false, nav: [] },
-  { id: 'wholesale', name: 'Wholesale & distribution', description: 'Tiered pricing, credit sales, challans, dispatch and territories.', category: 'industry', version: '0.1.0', dependencies: ['pos', 'purchasing', 'crm'], industries: ['wholesale'], implemented: false, nav: [] },
-  { id: 'pharmacy', name: 'Pharmacy', description: 'Medicine catalogue, batch and expiry control, prescriptions.', category: 'industry', version: '0.1.0', dependencies: ['pos', 'purchasing'], industries: ['pharmacy'], implemented: false, nav: [] },
-  { id: 'electronics', name: 'Electronics', description: 'Serial/IMEI tracking, warranties, repairs and claims.', category: 'industry', version: '0.1.0', dependencies: ['pos'], industries: ['electronics'], implemented: false, nav: [] },
-  { id: 'manufacturing', name: 'Manufacturing', description: 'BOM, work orders, consumption, QC and production costing.', category: 'industry', version: '0.1.0', dependencies: ['inventory', 'purchasing'], industries: ['manufacturing'], implemented: false, nav: [] },
-  { id: 'hotel', name: 'Hotel', description: 'Rooms, reservations, check-in/out, housekeeping and folios.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['hotel'], implemented: false, nav: [] },
-  { id: 'healthcare', name: 'Clinics', description: 'Patients, appointments, doctor schedules and consultation billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['healthcare'], implemented: false, nav: [] },
-  { id: 'salon', name: 'Salon & spa', description: 'Appointments, staff, packages, memberships and commissions.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['salon'], implemented: false, nav: [] },
-  { id: 'automobile', name: 'Automobile workshop', description: 'Vehicles, job cards, parts, technicians and service history.', category: 'industry', version: '0.1.0', dependencies: ['crm', 'inventory'], industries: ['automobile'], implemented: false, nav: [] },
-  { id: 'construction', name: 'Construction', description: 'Projects, budgets, site inventory, contractors and progress.', category: 'industry', version: '0.1.0', dependencies: ['projects', 'inventory'], industries: ['construction'], implemented: false, nav: [] },
-  { id: 'education', name: 'Education', description: 'Students, courses, batches, fees and attendance.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['education'], implemented: false, nav: [] },
-  { id: 'logistics', name: 'Logistics', description: 'Shipments, vehicles, drivers, dispatch and freight billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['logistics'], implemented: false, nav: [] },
-  { id: 'real-estate', name: 'Real estate', description: 'Properties, units, leads, bookings and payment schedules.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['real-estate'], implemented: false, nav: [] },
-  { id: 'services', name: 'Service business', description: 'Service requests, work orders, technicians, SLAs and contracts.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['services'], implemented: false, nav: [] },
-  { id: 'agriculture', name: 'Agriculture', description: 'Crops, farm inputs, expenses, harvests and sales.', category: 'industry', version: '0.1.0', dependencies: ['inventory', 'purchasing'], industries: ['agriculture'], implemented: false, nav: [] },
-  { id: 'ecommerce', name: 'E-commerce', description: 'Online catalogue, cart, checkout, orders and inventory sync.', category: 'industry', version: '0.1.0', dependencies: ['catalog', 'inventory', 'crm'], industries: ['ecommerce'], implemented: false, nav: [] },
+  {
+    id: 'catalog', name: 'Product catalogue', description: 'Products, variants, attributes, categories, barcodes and prices.', category: 'foundation', version: '1.0.0', dependencies: [], industries: ALL, implemented: true,
+    nav: [{ path: '/app/products', label: 'Products', icon: 'Package', permission: 'catalog.product.view' }, { path: '/app/categories', label: 'Categories', icon: 'Tags', permission: 'catalog.category.view' }],
+  },
+  {
+    id: 'crm', name: 'Customers (CRM)', description: 'Customer profiles, credit limits, receipts, loyalty and statements.', category: 'foundation', version: '1.0.0', dependencies: [], industries: ALL, implemented: true,
+    nav: [{ path: '/app/customers', label: 'Customers', icon: 'Contact', permission: 'crm.customer.view' }],
+  },
+  {
+    id: 'inventory', name: 'Inventory', description: 'Stock ledger, batches, serials, transfers, adjustments, counts and valuation.', category: 'operations', version: '1.0.0', dependencies: ['catalog'], industries: ALL, implemented: true,
+    nav: [{ path: '/app/stock', label: 'Stock', icon: 'Boxes', permission: 'inventory.stock.view' }, { path: '/app/stock/movements', label: 'Stock ledger', icon: 'ArrowLeftRight', permission: 'inventory.stock.view' }, { path: '/app/stock/adjustments', label: 'Adjustments', icon: 'SlidersHorizontal', permission: 'inventory.adjustment.view' }, { path: '/app/stock/transfers', label: 'Transfers', icon: 'Truck', permission: 'inventory.transfer.view' }, { path: '/app/stock/counts', label: 'Stock counts', icon: 'ClipboardCheck', permission: 'inventory.count.view' }],
+  },
+  {
+    id: 'accounting', name: 'Finance & accounting', description: 'Double-entry ledger, journals, expenses and financial statements.', category: 'finance', version: '1.0.0', dependencies: [], industries: ALL, implemented: true,
+    nav: [{ path: '/app/accounts', label: 'Chart of accounts', icon: 'Landmark', permission: 'accounting.account.view' }, { path: '/app/journals', label: 'Journals', icon: 'BookOpen', permission: 'accounting.journal.view' }, { path: '/app/expenses', label: 'Expenses', icon: 'ReceiptIndianRupee', permission: 'accounting.expense.view' }, { path: '/app/financials', label: 'Financial statements', icon: 'LineChart', permission: 'accounting.report.view' }],
+  },
+  {
+    id: 'pos', name: 'POS & billing', description: 'Keyboard-first billing, GST invoices, payments, returns, registers and print designer.', category: 'operations', version: '1.0.0', dependencies: ['catalog', 'inventory', 'crm', 'accounting'], industries: ALL, implemented: true,
+    nav: [{ path: '/app/pos', label: 'New bill', icon: 'ScanBarcode', permission: 'pos.sale.create' }, { path: '/app/sales', label: 'Sales', icon: 'Receipt', permission: 'pos.sale.view' }, { path: '/app/registers', label: 'Cash registers', icon: 'Wallet', permission: 'pos.register.view' }, { path: '/app/reports', label: 'Reports', icon: 'BarChart3', permission: 'pos.report.view' }, { path: '/app/print-designer', label: 'Invoice designer', icon: 'Printer', permission: 'pos.template.view' }],
+  },
+  {
+    id: 'purchasing', name: 'Purchasing', description: 'Suppliers, purchase orders, goods receipts with bills, returns and payments.', category: 'operations', version: '1.0.0', dependencies: ['catalog', 'inventory', 'accounting'], industries: ALL, implemented: true,
+    nav: [{ path: '/app/suppliers', label: 'Suppliers', icon: 'Handshake', permission: 'purchasing.supplier.view' }, { path: '/app/purchase-orders', label: 'Purchase orders', icon: 'ClipboardList', permission: 'purchasing.order.view' }, { path: '/app/purchases', label: 'Goods receipts', icon: 'PackageCheck', permission: 'purchasing.receipt.view' }],
+  },
+  {
+    id: 'hrm', name: 'People (HRM)', description: 'Employees, attendance, leave and holiday calendar.', category: 'people', version: '1.0.0', dependencies: [], industries: ALL, implemented: true,
+    nav: [{ path: '/app/employees', label: 'Employees', icon: 'IdCard', permission: 'hrm.employee.view' }, { path: '/app/attendance', label: 'Attendance', icon: 'CalendarCheck', permission: 'hrm.attendance.view' }, { path: '/app/leave', label: 'Leave', icon: 'CalendarOff', permission: 'hrm.leave.view' }],
+  },
+  {
+    id: 'payroll', name: 'Payroll', description: 'Salary structures, configurable statutory rules, payroll runs and payslips.', category: 'people', version: '1.0.0', dependencies: ['hrm', 'accounting'], industries: ALL, implemented: true,
+    nav: [{ path: '/app/payroll', label: 'Payroll', icon: 'BadgeIndianRupee', permission: 'payroll.run.view' }],
+  },
+  {
+    id: 'projects', name: 'Projects & tasks', description: 'Projects, tasks, milestones, budgets and timesheets.', category: 'operations', version: '0.1.0', dependencies: [], industries: ALL, implemented: false,
+    nav: [],
+  },
+  {
+    id: 'documents', name: 'Documents', description: 'Attachments, versions and secure document sharing.', category: 'foundation', version: '0.1.0', dependencies: [], industries: ALL, implemented: false,
+    nav: [],
+  },
+  {
+    id: 'restaurant', name: 'Restaurant', description: 'Floors, tables, KOT, kitchen display, recipes and food cost.', category: 'industry', version: '1.0.0', dependencies: ['pos'], industries: ['restaurant', 'hotel'], implemented: true,
+    nav: [{ path: '/app/restaurant', label: 'Floor & orders', icon: 'LayoutGrid', permission: 'restaurant.order.view' }, { path: '/app/kitchen', label: 'Kitchen display', icon: 'ChefHat', permission: 'restaurant.kitchen.view' }, { path: '/app/recipes', label: 'Recipes', icon: 'CookingPot', permission: 'restaurant.recipe.view' }],
+  },
+  {
+    id: 'retail', name: 'Retail & boutique', description: 'Attribute variant matrix, alterations, tailoring and measurements.', category: 'industry', version: '1.0.0', dependencies: ['pos'], industries: ['retail', 'boutique'], implemented: true,
+    nav: [{ path: '/app/alterations', label: 'Alterations', icon: 'Scissors', permission: 'retail.alteration.view' }],
+  },
+  {
+    id: 'supermarket', name: 'Supermarket', description: 'Weighed-item barcodes, batch expiry, replenishment and department reports.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing'], industries: ['supermarket'], implemented: true,
+    nav: [],
+  },
+  {
+    id: 'wholesale', name: 'Wholesale & distribution', description: 'Wholesale price tier, credit limits, credit sales and outstanding tracking.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing', 'crm'], industries: ['wholesale'], implemented: true,
+    nav: [],
+  },
+  {
+    id: 'pharmacy', name: 'Pharmacy', description: 'Medicine details, batch and expiry control (FEFO), prescription register.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing'], industries: ['pharmacy'], implemented: true,
+    nav: [{ path: '/app/expiry', label: 'Batches & expiry', icon: 'Pill', permission: 'pharmacy.batch.view' }],
+  },
+  {
+    id: 'electronics', name: 'Electronics', description: 'Serial/IMEI tracking and warranty lookup.', category: 'industry', version: '1.0.0', dependencies: ['pos'], industries: ['electronics'], implemented: true,
+    nav: [{ path: '/app/warranty', label: 'Warranty lookup', icon: 'BadgeCheck', permission: 'electronics.warranty.view' }],
+  },
+  {
+    id: 'manufacturing', name: 'Manufacturing', description: 'BOM, work orders, material issue, production, QC, wastage and costing.', category: 'industry', version: '1.0.0', dependencies: ['inventory', 'purchasing'], industries: ['manufacturing'], implemented: true,
+    nav: [{ path: '/app/boms', label: 'Bills of materials', icon: 'Network', permission: 'manufacturing.bom.view' }, { path: '/app/work-orders', label: 'Work orders', icon: 'Factory', permission: 'manufacturing.workorder.view' }],
+  },
+  {
+    id: 'services', name: 'Service business', description: 'Job cards, technicians, parts and labour, appointments and SLA tracking.', category: 'industry', version: '1.0.0', dependencies: ['crm', 'pos'], industries: ['services', 'automobile', 'salon', 'electronics'], implemented: true,
+    nav: [{ path: '/app/jobs', label: 'Job cards', icon: 'Wrench', permission: 'services.job.view' }, { path: '/app/appointments', label: 'Appointments', icon: 'CalendarClock', permission: 'services.appointment.view' }],
+  },
+  {
+    id: 'hotel', name: 'Hotel', description: 'Rooms, reservations, check-in/out, housekeeping and folios.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['hotel'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'healthcare', name: 'Clinics', description: 'Patients, appointments, doctor schedules and consultation billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['healthcare'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'salon', name: 'Salon & spa', description: 'Appointments, staff, packages, memberships and commissions.', category: 'industry', version: '0.1.0', dependencies: ['services'], industries: ['salon'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'automobile', name: 'Automobile workshop', description: 'Vehicles, job cards, parts, technicians and service history.', category: 'industry', version: '0.1.0', dependencies: ['services', 'inventory'], industries: ['automobile'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'construction', name: 'Construction', description: 'Projects, budgets, site inventory, contractors and progress.', category: 'industry', version: '0.1.0', dependencies: ['projects', 'inventory'], industries: ['construction'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'education', name: 'Education', description: 'Students, courses, batches, fees and attendance.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['education'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'logistics', name: 'Logistics', description: 'Shipments, vehicles, drivers, dispatch and freight billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['logistics'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'real-estate', name: 'Real estate', description: 'Properties, units, leads, bookings and payment schedules.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['real-estate'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'agriculture', name: 'Agriculture', description: 'Crops, farm inputs, expenses, harvests and sales.', category: 'industry', version: '0.1.0', dependencies: ['inventory', 'purchasing'], industries: ['agriculture'], implemented: false,
+    nav: [],
+  },
+  {
+    id: 'ecommerce', name: 'E-commerce', description: 'Online catalogue, cart, checkout, orders and inventory sync.', category: 'industry', version: '0.1.0', dependencies: ['catalog', 'inventory', 'crm'], industries: ['ecommerce'], implemented: false,
+    nav: [],
+  },
 ];
 
 export const INDUSTRIES = [

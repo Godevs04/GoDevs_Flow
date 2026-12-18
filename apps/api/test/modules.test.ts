@@ -29,7 +29,7 @@ describe('module activation', () => {
     expect(ids).not.toContain('payroll'); // draft
     expect(ids).not.toContain('core'); // always on, not listed
     const pos = res.body.items.find((m: { moduleId: string }) => m.moduleId === 'pos');
-    expect(pos.missingDependencies).toEqual(['catalog', 'inventory', 'crm']);
+    expect(pos.missingDependencies).toEqual(['catalog', 'inventory', 'crm', 'accounting']);
   });
 
   it('enforces dependencies on activation and dependants on deactivation', async () => {

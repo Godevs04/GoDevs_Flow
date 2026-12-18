@@ -1,0 +1,195 @@
+/**
+ * Document (invoice / bill / credit note) calculation for Indian GST.
+ *
+ * The API is the authority: it recomputes every document with this function and ignores
+ * client-sent totals. The POS uses the same function only to preview totals while typing.
+ * All amounts are integer minor units (paise), quantities milli-units, rates in RATE_SCALE (1800 = 18%).
+ */
+import { allocate, applyRate, divRound, extend, RATE_SCALE } from '../money';
+
+export interface CalcLineInput {
+  qtyMilli: number;
+  unitPriceMinor: number;
+  /** Absolute line discount in minor units. */
+  discountMinor?: number;
+  /** Percentage discount (RATE_SCALE). Applied before the absolute discount. */
+  discountRate?: number;
+  taxRate: number;
+  cessRate?: number;
+  /** true when unitPrice already includes GST (typical retail MRP pricing). */
+  priceIncludesTax?: boolean;
+}
+
+export interface CalcLine {
+  grossMinor: number;
+  discountMinor: number;
+  taxableMinor: number;
+  cgstMinor: number;
+  sgstMinor: number;
+  igstMinor: number;
+  cessMinor: number;
+  totalMinor: number;
+  taxRate: number;
+}
+
+export interface CalcOptions {
+  /** Place of supply differs from the seller's state → IGST instead of CGST + SGST. */
+  interState?: boolean;
+  /** Bill-level discount spread across lines in proportion to their net value, before tax. */
+  billDiscountMinor?: number;
+  /** Round the grand total to the nearest rupee (100 minor units). Default true. */
+  roundToRupee?: boolean;
+}
+
+export interface CalcResult {
+  lines: CalcLine[];
+  subtotalMinor: number;
+  discountMinor: number;
+  taxableMinor: number;
+  cgstMinor: number;
+  sgstMinor: number;
+  igstMinor: number;
+  cessMinor: number;
+  taxMinor: number;
+  roundOffMinor: number;
+  totalMinor: number;
+  /** Per tax-rate summary for the invoice footer and GST returns. */
+  taxSummary: { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number }[];
+}
+
+const B = (n: number | undefined) => BigInt(n ?? 0);
+const N = (b: bigint) => Number(b);
+
+export function calculateDocument(input: readonly CalcLineInput[], opts: CalcOptions = {}): CalcResult {
+  // 1. gross and line discounts
+  const pre = input.map((l) => {
+    if (!Number.isSafeInteger(l.qtyMilli) || l.qtyMilli <= 0) throw new RangeError('Quantity must be a positive number');
+    if (!Number.isSafeInteger(l.unitPriceMinor) || l.unitPriceMinor < 0) throw new RangeError('Price cannot be negative');
+    const gross = extend(B(l.unitPriceMinor), B(l.qtyMilli));
+    let discount = l.discountRate ? applyRate(gross, B(l.discountRate)) : 0n;
+    discount += B(l.discountMinor);
+    if (discount < 0n) throw new RangeError('Discount cannot be negative');
+    if (discount > gross) discount = gross;
+    return { l, gross, discount };
+  });
+
+  // 2. bill-level discount allocated by net value
+  const billDiscount = B(opts.billDiscountMinor);
+  if (billDiscount > 0n) {
+    const nets = pre.map((p) => p.gross - p.discount);
+    const totalNet = nets.reduce((a, b) => a + b, 0n);
+    if (billDiscount > totalNet) throw new RangeError('Bill discount exceeds the bill value');
+    if (totalNet > 0n) allocate(billDiscount, nets).forEach((d, i) => (pre[i]!.discount += d));
+  }
+
+  // 3. tax per line
+  const lines: CalcLine[] = pre.map(({ l, gross, discount }) => {
+    const net = gross - discount;
+    const rate = B(l.taxRate);
+    const cessRate = B(l.cessRate);
+    let taxable: bigint;
+    if (l.priceIncludesTax) taxable = divRound(net * RATE_SCALE, RATE_SCALE + rate + cessRate);
+    else taxable = net;
+    let cgst = 0n, sgst = 0n, igst = 0n;
+    if (opts.interState) igst = applyRate(taxable, rate);
+    else {
+      cgst = divRound(taxable * rate, RATE_SCALE * 2n);
+      sgst = cgst;
+    }
+    const cess = applyRate(taxable, cessRate);
+    // Tax-inclusive prices must total exactly what the customer was quoted: absorb rounding in taxable.
+    if (l.priceIncludesTax) taxable = net - cgst - sgst - igst - cess;
+    const total = taxable + cgst + sgst + igst + cess;
+    return {
+      grossMinor: N(gross), discountMinor: N(discount), taxableMinor: N(taxable),
+      cgstMinor: N(cgst), sgstMinor: N(sgst), igstMinor: N(igst), cessMinor: N(cess), totalMinor: N(total), taxRate: l.taxRate,
+    };
+  });
+
+  const sum = (k: keyof CalcLine) => lines.reduce((a, x) => a + B(x[k]), 0n);
+  const exact = sum('totalMinor');
+  const rounded = opts.roundToRupee === false ? exact : divRound(exact, 100n) * 100n;
+  const summary = new Map<number, CalcResult['taxSummary'][number]>();
+  for (const x of lines) {
+    const s = summary.get(x.taxRate) ?? { taxRate: x.taxRate, taxableMinor: 0, cgstMinor: 0, sgstMinor: 0, igstMinor: 0, cessMinor: 0 };
+    s.taxableMinor += x.taxableMinor; s.cgstMinor += x.cgstMinor; s.sgstMinor += x.sgstMinor; s.igstMinor += x.igstMinor; s.cessMinor += x.cessMinor;
+    summary.set(x.taxRate, s);
+  }
+  const cgst = sum('cgstMinor'), sgst = sum('sgstMinor'), igst = sum('igstMinor'), cess = sum('cessMinor');
+  return {
+    lines,
+    subtotalMinor: N(sum('grossMinor')),
+    discountMinor: N(sum('discountMinor')),
+    taxableMinor: N(sum('taxableMinor')),
+    cgstMinor: N(cgst), sgstMinor: N(sgst), igstMinor: N(igst), cessMinor: N(cess),
+    taxMinor: N(cgst + sgst + igst + cess),
+    roundOffMinor: N(rounded - exact),
+    totalMinor: N(rounded),
+    taxSummary: [...summary.values()].sort((a, b) => a.taxRate - b.taxRate),
+  };
+}
+
+/** GST slabs offered in the product form (RATE_SCALE). Configurable per product; not hardcoded into calculations. */
+export const GST_SLABS = [0, 25, 300, 500, 1200, 1800, 2800] as const;
+
+/** Indian states and union territories with GST state codes (first two digits of a GSTIN). */
+export const INDIAN_STATES: { code: string; name: string }[] = [
+  ['01', 'Jammu and Kashmir'], ['02', 'Himachal Pradesh'], ['03', 'Punjab'], ['04', 'Chandigarh'], ['05', 'Uttarakhand'],
+  ['06', 'Haryana'], ['07', 'Delhi'], ['08', 'Rajasthan'], ['09', 'Uttar Pradesh'], ['10', 'Bihar'], ['11', 'Sikkim'],
+  ['12', 'Arunachal Pradesh'], ['13', 'Nagaland'], ['14', 'Manipur'], ['15', 'Mizoram'], ['16', 'Tripura'], ['17', 'Meghalaya'],
+  ['18', 'Assam'], ['19', 'West Bengal'], ['20', 'Jharkhand'], ['21', 'Odisha'], ['22', 'Chhattisgarh'], ['23', 'Madhya Pradesh'],
+  ['24', 'Gujarat'], ['26', 'Dadra and Nagar Haveli and Daman and Diu'], ['27', 'Maharashtra'], ['29', 'Karnataka'], ['30', 'Goa'],
+  ['31', 'Lakshadweep'], ['32', 'Kerala'], ['33', 'Tamil Nadu'], ['34', 'Puducherry'], ['35', 'Andaman and Nicobar Islands'],
+  ['36', 'Telangana'], ['37', 'Andhra Pradesh'], ['38', 'Ladakh'],
+].map(([code, name]) => ({ code: code!, name: name! }));
+
+export function stateCodeOf(stateNameOrGstin?: string | null): string | undefined {
+  if (!stateNameOrGstin) return undefined;
+  if (/^\d{2}[A-Z]/.test(stateNameOrGstin)) return stateNameOrGstin.slice(0, 2);
+  const s = stateNameOrGstin.trim().toLowerCase();
+  return INDIAN_STATES.find((x) => x.name.toLowerCase() === s)?.code;
+}
+
+/** Amount in words, Indian system: "Rupees One Lakh Twenty Three Thousand and Paise Fifty Only". */
+export function amountInWords(minor: number): string {
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const two = (n: number) => (n < 20 ? ones[n]! : `${tens[Math.floor(n / 10)]}${n % 10 ? ` ${ones[n % 10]}` : ''}`);
+  const three = (n: number) => `${n >= 100 ? `${ones[Math.floor(n / 100)]} Hundred${n % 100 ? ' ' : ''}` : ''}${n % 100 ? two(n % 100) : ''}`;
+  const words = (n: number): string => {
+    if (n === 0) return 'Zero';
+    const parts: string[] = [];
+    const crore = Math.floor(n / 10_000_000); n %= 10_000_000;
+    const lakh = Math.floor(n / 100_000); n %= 100_000;
+    const thousand = Math.floor(n / 1000); n %= 1000;
+    if (crore) parts.push(`${words(crore)} Crore`);
+    if (lakh) parts.push(`${two(lakh)} Lakh`);
+    if (thousand) parts.push(`${two(thousand)} Thousand`);
+    if (n) parts.push(three(n));
+    return parts.join(' ');
+  };
+  const neg = minor < 0;
+  const abs = Math.abs(minor);
+  const rupees = Math.floor(abs / 100);
+  const paise = abs % 100;
+  return `${neg ? 'Minus ' : ''}Rupees ${words(rupees)}${paise ? ` and Paise ${two(paise)}` : ''} Only`;
+}
+
+/** Indian financial year label for a date: 2026-12-19 → "2026-27". */
+export function financialYear(d: Date, startMonth = 4): string {
+  const y = d.getMonth() + 1 >= startMonth ? d.getFullYear() : d.getFullYear() - 1;
+  return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+}
+
+/** Parses supermarket variable-weight barcodes: prefix 2 + 5-digit item code + 5-digit weight in grams + check. */
+export function parseWeighedBarcode(code: string): { itemCode: string; qtyMilli: number } | null {
+  if (!/^2\d{12}$/.test(code)) return null;
+  return { itemCode: code.slice(1, 7), qtyMilli: Number(code.slice(7, 12)) };
+}
+
+/** EAN-13 check digit for internally generated barcodes. */
+export function ean13(base12: string): string {
+  if (!/^\d{12}$/.test(base12)) throw new RangeError('EAN-13 base must be 12 digits');
+  const sum = [...base12].reduce((a, d, i) => a + Number(d) * (i % 2 ? 3 : 1), 0);
+  return base12 + ((10 - (sum % 10)) % 10);
+}
