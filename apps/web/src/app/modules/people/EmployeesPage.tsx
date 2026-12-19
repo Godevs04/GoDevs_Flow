@@ -1,3 +1,5 @@
+import { customPayload, useCustomFieldDefs } from '../customize/api';
+import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { ArrowLeft, FileText, IdCard, LogOut, Pencil, Phone, Plus, UserPlus } from 'lucide-react';
@@ -101,6 +103,7 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
   const editPay = isNew ? seePay : can('payroll.structure.manage');
   const [d, setD] = useState<Draft>(blank());
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const customDefs = useCustomFieldDefs('employee');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const key = isNew ? 'new' : employee?._id ?? null;
   if (key !== loadedFor) {
@@ -115,6 +118,7 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
         code: d.code || undefined, name: d.name, phone: d.phone || undefined, email: d.email ?? '', gender: d.gender || undefined, dob: d.dob || undefined, joinDate: d.joinDate,
         department: d.department || undefined, designation: d.designation || undefined, branchId: d.branchId || undefined, employmentType: d.employmentType,
         address: d.address || undefined, emergencyContact: d.emergencyContact || undefined, weeklyOff: d.weeklyOff ?? [0], isCommissionEarner: d.isCommissionEarner ?? false,
+        custom: customPayload(customDefs.data, d.custom),
       };
       if (editPay) Object.assign(body, {
         monthlyCtcMinor: d.monthlyCtcMinor ?? 0, pfApplicable: d.pfApplicable, esiApplicable: d.esiApplicable, ptApplicable: d.ptApplicable, tdsMonthlyMinor: d.tdsMonthlyMinor ?? 0,
@@ -211,6 +215,7 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
             <Field label="IFSC" optional error={errors.ifsc}>{(f) => <Input {...f} disabled={!editPay} className="font-mono uppercase" value={d.bank?.ifsc ?? ''} onChange={(e) => set({ bank: { ...d.bank, ifsc: e.target.value } })} />}</Field>
           </section>
         )}
+        <div className="grid grid-cols-2 gap-x-4"><CustomFieldsEditor entity="employee" value={d.custom} onChange={(custom) => set({ custom })} errors={errors} /></div>
         <button type="submit" hidden />
       </form>
     </Drawer>
@@ -316,6 +321,7 @@ export function EmployeeDetailPage() {
               ['Address', e.address || '—'], ['Emergency', e.emergencyContact || '—'],
             ]} />
           </Panel>
+          <CustomFieldsPanel entity="employee" values={e.custom} />
           {seePay && (
             <Panel title="Pay & statutory">
               <Meta items={[

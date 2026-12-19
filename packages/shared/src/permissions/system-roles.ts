@@ -120,3 +120,26 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     ],
   },
 ];
+
+/**
+ * Customisation engine (Phase 5): everyone gets their own notifications and home layout; roles that
+ * decide things get the approvals inbox; front-line roles can fill custom forms.
+ */
+const CUSTOMIZATION_GRANTS: Record<string, string[]> = {
+  branch_manager: ['core.approval.view', 'core.approval.approve', 'core.form.view', 'core.form.create', 'core.form.export'],
+  store_manager: ['core.approval.view', 'core.approval.approve', 'core.form.view', 'core.form.create'],
+  accountant: ['core.approval.view', 'core.approval.approve', 'core.form.view'],
+  cashier: ['core.form.view', 'core.form.create'],
+  sales_executive: ['core.form.view', 'core.form.create'],
+  purchase_manager: ['core.approval.view', 'core.approval.approve'],
+  inventory_manager: ['core.approval.view', 'core.approval.approve'],
+  warehouse_manager: ['core.approval.view', 'core.approval.approve', 'core.form.view', 'core.form.create'],
+  hr_manager: ['core.approval.view', 'core.approval.approve', 'core.form.view', 'core.form.create'],
+  restaurant_manager: ['core.approval.view', 'core.approval.approve', 'core.form.view', 'core.form.create'],
+  kitchen_manager: ['core.form.view', 'core.form.create'],
+  auditor: ['core.approval.view', 'core.form.view', 'core.customization.view'],
+};
+for (const r of SYSTEM_ROLES) {
+  if (r.locked || r.permissions.includes('core.*')) continue;
+  r.permissions.push('core.notification.view', 'core.dashboard.configure', ...(CUSTOMIZATION_GRANTS[r.key] ?? []));
+}

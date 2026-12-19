@@ -52,6 +52,8 @@ export const templateSettingsSchema = z.object({
     terms: z.string().max(1200).default(''),
     note: z.string().max(200).default('Thank you. Visit again.'),
   }).default({ showUpiQr: true, showInvoiceBarcode: false, showSignature: true, terms: '', note: 'Thank you. Visit again.' }),
+  /** Org custom fields printed under the customer block. `keys` empty = fields flagged "print on invoice". Refs look like `sales_invoice.po_ref`. */
+  customFields: z.object({ show: z.boolean().default(true), keys: z.array(z.string().regex(/^(sales_invoice|customer)\.[a-z][a-z0-9_]{1,39}$/)).max(20).default([]) }).default({ show: true, keys: [] }),
   border: z.enum(['none', 'lines', 'grid']).default('lines'),
   paddingMm: z.number().min(0).max(20).default(0),
   copies: z.number().int().min(1).max(3).default(1),

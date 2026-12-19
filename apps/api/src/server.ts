@@ -4,6 +4,7 @@ import { connectDb, disconnectDb, syncIndexes } from './db';
 import { createApp, logger } from './app';
 import { syncModuleCatalog } from './modules/platform/catalog-sync';
 import { attachRealtime, closeRealtime } from './realtime';
+import { startWorkflowWorker } from './modules/customization/workflow.service';
 
 async function main() {
   await connectDb(config.MONGODB_URI);
@@ -13,6 +14,7 @@ async function main() {
   server.requestTimeout = 30_000;
   server.headersTimeout = 35_000;
   attachRealtime(server);
+  startWorkflowWorker();
   server.listen(config.PORT, () => logger.info({ port: config.PORT, mode: config.DEPLOYMENT_MODE }, 'GoDevsFlow API listening'));
 
   const shutdown = (signal: string) => {

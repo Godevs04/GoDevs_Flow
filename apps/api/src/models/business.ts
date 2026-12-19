@@ -67,6 +67,8 @@ export const Product = tenantModel('Product', 'products', {
   drug: { genericName: String, manufacturer: String, schedule: { type: String, enum: ['OTC', 'H', 'H1', 'X', 'G'] }, composition: String, packSize: String },
   menu: { station: String, foodType: { type: String, enum: ['veg', 'non_veg', 'egg'] }, modifiers: [{ _id: false, name: String, priceMinor: Number }] },
   description: String,
+  /** Org-defined custom field values (validated against the customisation config). */
+  custom: { type: Object, default: undefined },
   status: { type: String, enum: ['active', 'archived'], default: 'active' },
 }, [
   [{ sku: 1 }, { unique: true }],
@@ -96,6 +98,8 @@ export const Customer = tenantModel('Customer', 'customers', {
   /** Receivable balance (minor). Maintained atomically with each posting; the ledger is the audit trail. */
   balanceMinor: { type: Number, default: 0 },
   notes: String,
+  /** Org-defined custom field values (validated against the customisation config). */
+  custom: { type: Object, default: undefined },
   archivedAt: Date,
 }, [[{ phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } }], [{ name: 1 }]]);
 
@@ -110,6 +114,8 @@ export const Supplier = tenantModel('Supplier', 'suppliers', {
   /** Payable balance (minor). */
   balanceMinor: { type: Number, default: 0 },
   notes: String,
+  /** Org-defined custom field values (validated against the customisation config). */
+  custom: { type: Object, default: undefined },
   archivedAt: Date,
 }, [[{ name: 1 }]]);
 
@@ -270,6 +276,8 @@ export const SalesInvoice = tenantModel('SalesInvoice', 'salesInvoices', {
   idempotencyKey: String,
   template: { id: ObjectId, version: Number },
   costMinor: { type: Number, default: 0 },
+  /** Org-defined custom field values (validated against the customisation config). */
+  custom: { type: Object, default: undefined },
   createdBy: userRef,
   createdByName: String,
   voidedAt: Date,

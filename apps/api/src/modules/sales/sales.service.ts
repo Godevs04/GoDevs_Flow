@@ -38,6 +38,8 @@ export interface SaleInput {
   source?: { kind: string; id?: Types.ObjectId; number?: string };
   /** Internal callers (restaurant, job cards) price lines themselves. */
   trustedPrices?: boolean;
+  /** Org custom field values, already validated by the route. */
+  custom?: Record<string, unknown>;
 }
 
 export async function branchContext(ctx: Ctx, branchId: string, warehouseId?: string) {
@@ -249,6 +251,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
 
   const [inv] = await SalesInvoice.create([{
     template: template ? { id: template._id, version: template.version } : undefined,
+    ...(input.custom && Object.keys(input.custom).length ? { custom: input.custom } : {}),
     _id: invoiceId, number, kind: 'invoice', date, branchId: branch._id, warehouseId: warehouse._id, shiftId: shift?._id,
     customerId: customer?._id,
     customer: customer ? { name: customer.name, phone: customer.phone, gstin: customer.gstin, stateCode: buyerState, address: [customer.address?.line1, customer.address?.city].filter(Boolean).join(', ') } : undefined,

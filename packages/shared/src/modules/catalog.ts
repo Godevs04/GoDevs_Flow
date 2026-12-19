@@ -48,6 +48,9 @@ export const MODULE_CATALOG: ModuleDef[] = [
       { path: '/app/modules', label: 'Modules', icon: 'Blocks', permission: 'core.module.view' },
       { path: '/app/audit', label: 'Audit log', icon: 'ScrollText', permission: 'core.audit.view' },
       { path: '/app/settings', label: 'Organisation', icon: 'Settings2', permission: 'core.organization.view' },
+      { path: '/app/approvals', label: 'Approvals', icon: 'Inbox', permission: 'core.approval.view' },
+      { path: '/app/forms', label: 'Forms', icon: 'ClipboardPen', permission: 'core.form.view' },
+      { path: '/app/customization', label: 'Customisation', icon: 'Wand2', permission: 'core.customization.view' },
     ],
   },
   {

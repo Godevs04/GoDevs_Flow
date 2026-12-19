@@ -30,6 +30,7 @@ import { restaurantRouter } from './modules/restaurant/restaurant.routes';
 import { retailRouter } from './modules/retail/retail.routes';
 import { salesRouter } from './modules/sales/sales.routes';
 import { servicesRouter } from './modules/services/services.routes';
+import { customizationRouter } from './modules/customization/customization.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -75,6 +76,7 @@ export function createApp() {
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
     restaurantRouter, retailRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
   );
+  v1.use(customizationRouter);
   app.use('/api/v1', v1);
 
   app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));

@@ -11,7 +11,8 @@
     "./schemas": "./src/schemas/index.ts",
     "./billing": "./src/billing/index.ts",
     "./printing": "./src/printing/index.ts",
-    "./payroll": "./src/payroll/index.ts"
+    "./payroll": "./src/payroll/index.ts",
+    "./customization": "./src/customization/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

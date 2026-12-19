@@ -7,3 +7,4 @@ export * from './billing';
 export const PRODUCT_NAME = 'GoDevsFlow';
 export * from './printing';
 export * from './payroll';
+export * from './customization';

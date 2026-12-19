@@ -10,6 +10,8 @@ import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z
 import { requirePermission } from '../../middleware/auth';
 import { RegisterShift, SalesInvoice } from '../../models/business';
 import { createReturn, createSale, voidSale } from './sales.service';
+import { customFromBody } from '../customization/custom-fields';
+import { onSaleCreated, onSaleVoided } from '../customization/hooks';
 
 export const salesRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -33,8 +35,11 @@ export const saleSchema = z.object({
 salesRouter.post('/sales', requirePermission('pos.sale.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(saleSchema, req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
-  const inv = await inTransaction(async (session) => createSale(await ctxFrom(req, session), { ...input, idempotencyKey: key }));
+  const custom = await customFromBody(req, 'sales_invoice');
+  const replay = key ? await SalesInvoice.exists({ idempotencyKey: key }) : null;
+  const inv = await inTransaction(async (session) => createSale(await ctxFrom(req, session), { ...input, idempotencyKey: key, custom }));
   await audit(req, { action: 'invoice.created', entity: 'salesInvoice', entityId: inv._id, branchId: inv.branchId as Types.ObjectId, summary: `Invoice ${inv.number} for ₹${(inv.totalMinor / 100).toFixed(2)}` });
+  if (!replay) await onSaleCreated(req, inv);
   res.status(201).json(inv);
 });
 
@@ -84,6 +89,7 @@ salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (r
   if (!existing) throw notFound('Invoice');
   const inv = await inTransaction(async (session) => voidSale(await ctxFrom(req, session), id, input.reason));
   await audit(req, { action: 'invoice.voided', entity: 'salesInvoice', entityId: id, summary: `Invoice ${inv.number} voided: ${input.reason}` });
+  await onSaleVoided(req, inv, input.reason);
   res.json(inv);
 });
 

@@ -15,7 +15,9 @@ import type { Invoice } from '../shared';
 
 export interface Seller { name?: string; tradeName?: string; gstin?: string; phone?: string; email?: string; address?: Address; branchName?: string; logoUrl?: string }
 export interface PrintTemplate { templateId?: string; name?: string; version?: number; paper: Paper; settings: TemplateSettings }
-export interface PrintPayload { invoice: Invoice; template: PrintTemplate | null; seller: Seller; upiId?: string; terms?: string }
+/** Org custom fields resolved by the server (`ref` is `sales_invoice.<key>` or `customer.<key>`). */
+export interface PrintableCustomField { ref: string; label: string; value: string; printOnInvoice: boolean }
+export interface PrintPayload { invoice: Invoice; template: PrintTemplate | null; seller: Seller; upiId?: string; terms?: string; customFields?: PrintableCustomField[] }
 
 const FONT_STACK: Record<TemplateSettings['fontFamily'], string> = {
   Inter: "'Inter Variable', Inter, 'Helvetica Neue', Arial, sans-serif",
@@ -131,6 +133,15 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
       {inv.status === 'void' && <div style={{ fontWeight: 700, border: '0.3mm solid #000', display: 'inline-block', padding: '0 2mm', marginTop: '1mm' }}>VOID</div>}
     </div>
   );
+
+  // Custom fields: those flagged "print on invoices", plus any the template picks explicitly.
+  const picked = new Set(s.customFields?.keys ?? []);
+  const shownCustom = s.customFields?.show === false ? [] : (data.customFields ?? []).filter((f) => f.value && (f.printOnInvoice || picked.has(f.ref)));
+  const customBlock = shownCustom.length ? (
+    <div style={{ marginTop: '1.5mm', fontSize: '0.9em', display: 'grid', gridTemplateColumns: narrow ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: '0.5mm 4mm', textAlign: narrow ? 'center' : 'left' }}>
+      {shownCustom.map((f) => <div key={f.ref}><span style={{ fontWeight: 600 }}>{f.label}:</span> {f.value}</div>)}
+    </div>
+  ) : null;
 
   const c = s.customer;
   const pos = inv.placeOfSupply ?? inv.customer?.stateCode;
@@ -248,6 +259,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
         </>
       )}
       {narrow && customerBlock}
+      {customBlock}
       {inv.prescription?.rxNo && <div style={{ marginTop: '1.5mm', fontSize: '0.9em' }}>Rx {inv.prescription.rxNo}{inv.prescription.doctorName ? ` · Dr ${inv.prescription.doctorName}` : ''}{inv.prescription.patientName ? ` · ${inv.prescription.patientName}` : ''}</div>}
       {lineTable}
       {narrow ? (

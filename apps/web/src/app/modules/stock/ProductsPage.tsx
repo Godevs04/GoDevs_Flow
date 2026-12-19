@@ -1,3 +1,5 @@
+import { customPayload, useCustomFieldDefs } from '../customize/api';
+import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Archive, Barcode, Boxes, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
@@ -14,7 +16,7 @@ import {
 import { useBatches } from './common';
 
 export interface Category { _id: string; name: string; productCount?: number }
-export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string };
+export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown> };
 
 const KIND_LABEL: Record<string, string> = {
   standard: 'Stock item', service: 'Service', menu_item: 'Menu item', ingredient: 'Ingredient', raw_material: 'Raw material', finished_good: 'Finished good', semi_finished: 'Semi-finished', bundle: 'Bundle',
@@ -116,6 +118,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
   const activeModules = useTenant((s) => s.session?.activeModules ?? []);
   const [d, setD] = useState<Draft>(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const customDefs = useCustomFieldDefs('product');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const key = product === 'new' ? 'new' : product?._id ?? null;
   if (key !== loadedFor) {
@@ -133,6 +136,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         isWeighed: d.isWeighed ?? false, pluCode: d.isWeighed ? d.pluCode || null : null, warrantyMonths: d.warrantyMonths ?? null,
         menu: d.kind === 'menu_item' ? { station: d.menu?.station || undefined, foodType: d.menu?.foodType || undefined, modifiers: d.menu?.modifiers ?? [] } : null,
         drug: activeModules.includes('pharmacy') && d.drug?.genericName ? { genericName: d.drug.genericName, schedule: d.drug.schedule || undefined, manufacturer: d.drug.manufacturer || undefined } : null,
+        custom: customPayload(customDefs.data, d.custom),
       };
       return product === 'new' ? tenantApi.post<Product>('/products', body) : tenantApi.patch<Product>(`/products/${(product as Product)._id}`, body);
     },
@@ -216,6 +220,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
             )}</Field>
           </>
         )}
+        <CustomFieldsEditor entity="product" value={d.custom} onChange={(custom) => set({ custom })} errors={errors} />
         <button type="submit" hidden />
       </form>
     </Drawer>
@@ -294,6 +299,7 @@ export function ProductDetailPage() {
             </Panel>
           )}
         </div>
+        <div className="space-y-4">
         <Panel title="Pricing & tax">
           <Meta items={[
             ['Selling price', <b key="s">{money(p.salePriceMinor)} {p.priceIncludesTax ? <span className="font-normal text-ink-3">incl. GST</span> : <span className="font-normal text-ink-3">+ GST</span>}</b>],
@@ -309,6 +315,8 @@ export function ProductDetailPage() {
             ...(p.menu?.station ? [['Station', p.menu.station] as [string, React.ReactNode]] : []),
           ]} />
         </Panel>
+        <CustomFieldsPanel entity="product" values={p.custom} />
+        </div>
       </div>
       <ProductDrawer product={editing ? p : null} onClose={() => setEditing(false)} categories={cats.data?.items ?? []} />
       <VariantDialog open={variantOpen} onClose={() => setVariantOpen(false)} productId={p._id} />

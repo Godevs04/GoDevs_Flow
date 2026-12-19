@@ -8,8 +8,22 @@ import { branchScope } from '../../lib/list';
 import { objectId } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Branch, Organization } from '../../models';
-import { BusinessSettings, DOC_TYPES, DocumentTemplate, DocumentTemplateVersion, PrinterProfile, SalesInvoice } from '../../models/business';
+import { BusinessSettings, Customer, DOC_TYPES, DocumentTemplate, DocumentTemplateVersion, PrinterProfile, SalesInvoice } from '../../models/business';
+import { formatCustomValue } from '@godevsflow/shared/customization';
+import { customFieldDefs } from '../customization/custom-fields';
 import { receiptBytes } from './escpos';
+
+/** Custom field values available to invoice templates (invoice fields and the customer's fields). */
+async function printableCustomFields(inv: { custom?: unknown; customerId?: unknown }) {
+  const out: { ref: string; label: string; value: string; printOnInvoice: boolean }[] = [];
+  const add = (entity: 'sales_invoice' | 'customer', defs: Awaited<ReturnType<typeof customFieldDefs>>, values: unknown) => {
+    const v = (values ?? {}) as Record<string, unknown>;
+    for (const d of defs) if (v[d.key] !== undefined && v[d.key] !== null && v[d.key] !== '') out.push({ ref: `${entity}.${d.key}`, label: d.label, value: formatCustomValue(d, v[d.key]), printOnInvoice: d.printOnInvoice });
+  };
+  add('sales_invoice', await customFieldDefs('sales_invoice'), inv.custom);
+  if (inv.customerId) add('customer', await customFieldDefs('customer'), (await Customer.findById(inv.customerId, { custom: 1 }).lean())?.custom);
+  return out;
+}
 
 export const printingRouter = Router();
 
@@ -169,8 +183,9 @@ printingRouter.get('/print/sales/:id', requirePermission('pos.sale.view'), async
     if (t) tv = { templateId: t._id, name: t.name, version: t.version, paper: t.paper, settings: t.settings };
   }
   const [org, branch, settings] = await Promise.all([Organization.findById(req.auth!.organizationId).lean(), Branch.findById(inv.branchId).lean(), BusinessSettings.findOne({}).lean()]);
+  const customFields = await printableCustomFields(inv);
   res.json({
-    invoice: inv, template: tv,
+    invoice: inv, template: tv, customFields,
     seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: branch?.gstin ?? org?.gstin, phone: branch?.phone ?? org?.phone, email: org?.email, address: branch?.address ?? org?.address, branchName: branch?.name, logoUrl: org?.logoUrl },
     upiId: settings?.upiId, terms: settings?.invoiceTerms,
   });

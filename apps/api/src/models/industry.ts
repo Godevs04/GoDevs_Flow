@@ -213,6 +213,8 @@ export const Employee = tenantModel('Employee', 'employees', {
   documents: [{ _id: false, name: String, kind: String, note: String, addedAt: Date }],
   isCommissionEarner: { type: Boolean, default: false },
   commissionRate: { type: Number, default: 0 },
+  /** Org-defined custom field values (validated against the customisation config). */
+  custom: { type: Object, default: undefined },
 }, [[{ code: 1 }, { unique: true }], [{ status: 1, name: 1 }]]);
 
 export const Attendance = tenantModel('Attendance', 'attendance', {
