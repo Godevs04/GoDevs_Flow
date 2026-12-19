@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'education.*', 'real-estate.*'],
   },
   {
     key: 'branch_manager',
@@ -36,6 +36,8 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'services.job.view', 'services.job.create', 'services.job.edit', 'services.appointment.view', 'services.appointment.create', 'services.appointment.edit',
       'manufacturing.bom.view', 'manufacturing.workorder.view', 'manufacturing.workorder.create', 'manufacturing.workorder.edit', 'electronics.warranty.view',
       'hrm.attendance.view', 'hrm.attendance.create', 'hrm.leave.view', 'hrm.leave.approve', 'hrm.leave.reject', 'accounting.expense.view', 'accounting.expense.create',
+      'education.student.view', 'education.student.create', 'education.student.edit', 'education.batch.view', 'education.batch.manage', 'education.attendance.view', 'education.attendance.create', 'education.fee.view', 'education.fee.create', 'education.fee.approve', 'education.report.view',
+      'real-estate.project.view', 'real-estate.unit.view', 'real-estate.unit.edit', 'real-estate.lead.view', 'real-estate.lead.create', 'real-estate.lead.edit', 'real-estate.booking.view', 'real-estate.booking.create', 'real-estate.booking.edit', 'real-estate.receipt.view', 'real-estate.receipt.create', 'real-estate.report.view',
     ],
   },
   {
@@ -53,19 +55,19 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'accountant',
     name: 'Accountant',
     description: 'Maintains books, reviews ledgers and financial reports.',
-    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view'],
+    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view', 'education.fee.view', 'education.report.view', 'real-estate.booking.view', 'real-estate.receipt.view', 'real-estate.receipt.create', 'real-estate.commission.view', 'real-estate.report.view'],
   },
   {
     key: 'cashier',
     name: 'Cashier',
     description: 'Bills customers at the counter.',
-    permissions: ['pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'catalog.product.view', 'crm.customer.view', 'crm.customer.create', 'restaurant.table.view', 'restaurant.order.view', 'restaurant.order.create', 'restaurant.order.edit'],
+    permissions: ['pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'catalog.product.view', 'crm.customer.view', 'crm.customer.create', 'restaurant.table.view', 'restaurant.order.view', 'restaurant.order.create', 'restaurant.order.edit', 'education.student.view', 'education.fee.view', 'education.fee.create'],
   },
   {
     key: 'sales_executive',
     name: 'Sales Executive',
     description: 'Handles customers and sales documents.',
-    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'services.appointment.view', 'services.appointment.create'],
+    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'services.appointment.view', 'services.appointment.create', 'education.student.view', 'education.student.create', 'education.batch.view', 'real-estate.project.view', 'real-estate.unit.view', 'real-estate.unit.edit', 'real-estate.lead.view', 'real-estate.lead.create', 'real-estate.lead.edit', 'real-estate.booking.view', 'real-estate.booking.create'],
   },
   {
     key: 'purchase_manager',
@@ -118,5 +120,11 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view',
       'inventory.stock.view', 'inventory.valuation.view', 'pos.sale.view', 'pos.report.view', 'purchasing.order.view', 'purchasing.receipt.view', 'crm.customer.view',
     ],
+  },
+  {
+    key: 'faculty',
+    name: 'Faculty',
+    description: 'Teaches batches: views students and marks attendance.',
+    permissions: ['education.student.view', 'education.batch.view', 'education.attendance.view', 'education.attendance.create'],
   },
 ];

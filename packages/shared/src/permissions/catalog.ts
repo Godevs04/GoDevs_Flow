@@ -114,6 +114,22 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   wholesale: [
     { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },
   ],
+  education: [
+    { key: 'student', label: 'Students & admissions', actions: ['view', 'create', 'edit'] },
+    { key: 'batch', label: 'Courses & batches', actions: ['view', 'manage'] },
+    { key: 'attendance', label: 'Student attendance', actions: ['view', 'create'] },
+    { key: 'fee', label: 'Fee collection, concessions & dues', actions: ['view', 'create', 'approve'] },
+    { key: 'report', label: 'Education reports', actions: ['view'] },
+  ],
+  'real-estate': [
+    { key: 'project', label: 'Projects & units setup', actions: ['view', 'manage'] },
+    { key: 'unit', label: 'Unit inventory, holds & blocks', actions: ['view', 'edit'] },
+    { key: 'lead', label: 'Leads & site visits', actions: ['view', 'create', 'edit'] },
+    { key: 'booking', label: 'Bookings, demands & documents', actions: ['view', 'create', 'edit', 'void'] },
+    { key: 'receipt', label: 'Receipts against demands', actions: ['view', 'create'] },
+    { key: 'commission', label: 'Sales & channel partner commission', actions: ['view'], sensitive: true },
+    { key: 'report', label: 'Real estate collections reports', actions: ['view'] },
+  ],
 };
 
 export function permissionKey(moduleId: string, resource: string, action: Action): string {

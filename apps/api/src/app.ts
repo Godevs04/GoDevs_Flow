@@ -30,6 +30,8 @@ import { restaurantRouter } from './modules/restaurant/restaurant.routes';
 import { retailRouter } from './modules/retail/retail.routes';
 import { salesRouter } from './modules/sales/sales.routes';
 import { servicesRouter } from './modules/services/services.routes';
+import { educationRouter } from './modules/education/education.routes';
+import { realEstateRouter } from './modules/realestate/realestate.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -74,6 +76,7 @@ export function createApp() {
     authenticate, orgRouter, usersRouter, adminRouter,
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
     restaurantRouter, retailRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
+    educationRouter, realEstateRouter,
   );
   app.use('/api/v1', v1);
 

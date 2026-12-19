@@ -143,16 +143,16 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [],
   },
   {
-    id: 'education', name: 'Education', description: 'Students, courses, batches, fees and attendance.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['education'], implemented: false,
-    nav: [],
+    id: 'education', name: 'Education', description: 'Students, courses, batches, fees and attendance.', category: 'industry', version: '1.0.0', dependencies: ['crm'], industries: ['education'], implemented: true,
+    nav: [{ path: '/app/students', label: 'Students', icon: 'GraduationCap', permission: 'education.student.view' }, { path: '/app/class-batches', label: 'Batches & attendance', icon: 'CalendarDays', permission: 'education.batch.view' }, { path: '/app/fee-counter', label: 'Fee counter', icon: 'IndianRupee', permission: 'education.fee.create' }, { path: '/app/fee-dues', label: 'Dues & reports', icon: 'AlarmClock', permission: 'education.fee.view' }],
   },
   {
     id: 'logistics', name: 'Logistics', description: 'Shipments, vehicles, drivers, dispatch and freight billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['logistics'], implemented: false,
     nav: [],
   },
   {
-    id: 'real-estate', name: 'Real estate', description: 'Properties, units, leads, bookings and payment schedules.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['real-estate'], implemented: false,
-    nav: [],
+    id: 'real-estate', name: 'Real estate', description: 'Properties, units, leads, bookings and payment schedules.', category: 'industry', version: '1.0.0', dependencies: ['crm'], industries: ['real-estate'], implemented: true,
+    nav: [{ path: '/app/re-units', label: 'Unit inventory', icon: 'Building', permission: 'real-estate.unit.view' }, { path: '/app/re-leads', label: 'Leads', icon: 'SquareKanban', permission: 'real-estate.lead.view' }, { path: '/app/re-bookings', label: 'Bookings', icon: 'FilePen', permission: 'real-estate.booking.view' }, { path: '/app/re-collections', label: 'Collections', icon: 'HandCoins', permission: 'real-estate.report.view' }],
   },
   {
     id: 'agriculture', name: 'Agriculture', description: 'Crops, farm inputs, expenses, harvests and sales.', category: 'industry', version: '0.1.0', dependencies: ['inventory', 'purchasing'], industries: ['agriculture'], implemented: false,

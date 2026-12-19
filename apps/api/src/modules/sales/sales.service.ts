@@ -427,13 +427,14 @@ export async function voidSale(ctx: Ctx, invoiceId: Types.ObjectId, reason: stri
 }
 
 /** Collects money from a customer and settles their oldest open invoices first. */
-export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string }) {
+export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; invoiceIds?: Types.ObjectId[] }) {
   const { session } = ctx;
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!METHOD_ACCOUNT[input.method] || ['credit_note', 'loyalty'].includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how the customer paid');
   const customer = await Customer.findById(input.customerId, null, { session }).lean();
   if (!customer) throw notFound('Customer');
-  const open = await SalesInvoice.find({ customerId: customer._id, kind: 'invoice', balanceMinor: { $gt: 0 }, status: { $ne: 'void' } }, null, { session }).sort({ date: 1 }).lean();
+  // `invoiceIds` settles specific invoices (e.g. a real-estate demand note) instead of the oldest first.
+  const open = await SalesInvoice.find({ customerId: customer._id, kind: 'invoice', balanceMinor: { $gt: 0 }, status: { $ne: 'void' }, ...(input.invoiceIds ? { _id: { $in: input.invoiceIds } } : {}) }, null, { session }).sort({ date: 1 }).lean();
   let left = input.amountMinor;
   const allocations = [];
   for (const inv of open) {
@@ -445,7 +446,7 @@ export async function receivePayment(ctx: Ctx, input: { customerId: string; amou
     left -= take;
   }
   const number = await nextNumber(session, 'RCT', { fyStartMonth: ctx.settings.fyStartMonth });
-  const [rc] = await CustomerReceipt.create([{ number, customerId: customer._id, amountMinor: input.amountMinor, method: input.method, reference: input.reference, note: input.note, allocations, branchId: input.branchId, createdBy: ctx.userId }], { session });
+  const [rc] = await CustomerReceipt.create([{ number, date: new Date(), customerId: customer._id, amountMinor: input.amountMinor, method: input.method, reference: input.reference, note: input.note, allocations, branchId: input.branchId, createdBy: ctx.userId }], { session });
   // Any amount beyond open invoices is an advance and still credits the receivable (negative balance = advance).
   await postJournal(ctx, {
     memo: `Receipt ${number} from ${customer.name}`, source: { kind: 'customer_receipt', id: rc!._id, number }, postingKey: `receipt:${rc!._id}`,
