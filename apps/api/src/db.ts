@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { ALL_MODELS } from './models';
 import './models/business';
 import './models/industry';
+import './models/healthcare';
+import './models/salon';
 
 mongoose.set('strictQuery', true);
 // Never let Mongoose silently create indexes in production at runtime; `syncIndexes` runs via the migrate step.

@@ -114,6 +114,20 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   wholesale: [
     { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },
   ],
+  healthcare: [
+    { key: 'patient', label: 'Patient registration & demographics', actions: ['view', 'create', 'edit'] },
+    { key: 'appointment', label: 'Clinic appointments & token queue', actions: ['view', 'create', 'edit'] },
+    { key: 'doctor', label: 'Doctors, schedules & fees', actions: ['view', 'manage'] },
+    { key: 'record', label: 'Clinical records (vitals, diagnosis, prescriptions)', actions: ['view', 'edit'], sensitive: true },
+    { key: 'report', label: 'Clinic reports', actions: ['view'] },
+    { key: 'settings', label: 'Clinic billing settings', actions: ['configure'] },
+  ],
+  salon: [
+    { key: 'service', label: 'Service menu, durations & commission rates', actions: ['view', 'manage'] },
+    { key: 'package', label: 'Packages & memberships', actions: ['view', 'create', 'manage'] },
+    { key: 'client', label: 'Client history & preferences', actions: ['view', 'edit'] },
+    { key: 'commission', label: 'Stylist commission report', actions: ['view'], sensitive: true },
+  ],
 };
 
 export function permissionKey(moduleId: string, resource: string, action: Action): string {

@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure'],
   },
   {
     key: 'branch_manager',
@@ -36,6 +36,8 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'services.job.view', 'services.job.create', 'services.job.edit', 'services.appointment.view', 'services.appointment.create', 'services.appointment.edit',
       'manufacturing.bom.view', 'manufacturing.workorder.view', 'manufacturing.workorder.create', 'manufacturing.workorder.edit', 'electronics.warranty.view',
       'hrm.attendance.view', 'hrm.attendance.create', 'hrm.leave.view', 'hrm.leave.approve', 'hrm.leave.reject', 'accounting.expense.view', 'accounting.expense.create',
+      'salon.service.view', 'salon.package.view', 'salon.package.create', 'salon.client.view', 'salon.client.edit', 'salon.commission.view',
+      'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.report.view',
     ],
   },
   {
@@ -117,6 +119,30 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       ...view('core', 'organization', 'branch', 'warehouse', 'user', 'role', 'audit'),
       'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view',
       'inventory.stock.view', 'inventory.valuation.view', 'pos.sale.view', 'pos.report.view', 'purchasing.order.view', 'purchasing.receipt.view', 'crm.customer.view',
+    ],
+  },
+  {
+    key: 'clinic_reception',
+    name: 'Clinic Reception',
+    description: 'Registers patients, books doctors, runs the token queue and bills visits. Cannot open clinical records.',
+    permissions: [
+      'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view',
+      'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'pos.register.manage', 'crm.customer.view', 'crm.customer.create', 'catalog.product.view',
+    ],
+  },
+  {
+    key: 'doctor',
+    name: 'Doctor',
+    description: 'Sees the day queue and writes consultation records and prescriptions.',
+    permissions: ['healthcare.patient.view', 'healthcare.appointment.view', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.record.view', 'healthcare.record.edit', 'catalog.product.view'],
+  },
+  {
+    key: 'salon_front_desk',
+    name: 'Salon Front Desk',
+    description: 'Books stylists, checks clients out, sells packages and memberships.',
+    permissions: [
+      'services.appointment.view', 'services.appointment.create', 'services.appointment.edit', 'salon.service.view', 'salon.package.view', 'salon.package.create', 'salon.client.view', 'salon.client.edit',
+      'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'pos.register.manage', 'crm.customer.view', 'crm.customer.create', 'catalog.product.view',
     ],
   },
 ];

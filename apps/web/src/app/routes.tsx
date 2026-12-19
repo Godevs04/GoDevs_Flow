@@ -13,6 +13,8 @@ import { restaurantRoutes } from './modules/restaurant/routes';
 import { posRoutes } from './modules/sell/pos/routes';
 import { sellRoutes } from './modules/sell/routes';
 import { stockRoutes } from './modules/stock/routes';
+import { clinicRoutes } from './modules/clinic/routes';
+import { salonRoutes } from './modules/salon/routes';
 import { LoginPage, RegisterPage } from './auth-pages';
 import { AuditPage } from './pages/AuditPage';
 import { BranchesPage } from './pages/BranchesPage';
@@ -79,6 +81,7 @@ export const tenantRoutes: RouteObject[] = [
       ...peopleRoutes,
       ...restaurantRoutes,
       ...opsRoutes,
+      ...clinicRoutes, ...salonRoutes,
       { path: '*', element: <div className="py-16 text-center text-ink-3">This page does not exist or its module is not active.</div> },
       ],
      },
