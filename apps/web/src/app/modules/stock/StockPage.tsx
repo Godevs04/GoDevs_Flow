@@ -12,6 +12,8 @@ import { WarehouseSelect, type Warehouse } from './common';
 interface StockRow {
   _id: string; name: string; sku: string; unit: string; tracking: string; avgCostMinor?: number; reorderLevelMilli?: number; reorderQtyMilli?: number;
   qtyMilli: number; byWarehouse: Record<string, number>; valueMinor: number; low: boolean;
+  /** Held for open workshop jobs and online orders: on hand but not free to sell. */
+  reservedMilli?: number; availableMilli?: number;
 }
 interface StockResponse { items: StockRow[]; total: number; limit: number; summary: { items: number; valueMinor: number; low: number; out: number }; warehouses: Warehouse[] }
 
@@ -83,6 +85,11 @@ export function StockPage() {
                     {multi ? whs.map((w) => <Td key={w._id} align="right" className="text-ink-2">{qty(r.byWarehouse[w._id] ?? 0)}</Td>) : null}
                     <Td align="right">
                       <span className={out ? 'font-semibold text-danger' : r.low ? 'font-semibold text-warning' : 'font-semibold'}>{qty(r.qtyMilli, r.unit)}</span>
+                      {(r.reservedMilli ?? 0) > 0 && (
+                        <p className="text-2xs text-ink-3" title="Held for open workshop jobs or online orders; it cannot be sold at the counter">
+                          {qty(r.reservedMilli!)} held · {qty(r.availableMilli ?? r.qtyMilli - r.reservedMilli!)} free
+                        </p>
+                      )}
                       {level !== null && (
                         <div className="ml-auto mt-1 h-1 w-20 overflow-hidden rounded-full bg-sunken">
                           <div className={`h-full rounded-full ${out ? 'bg-danger' : r.low ? 'bg-warning' : 'bg-positive'}`} style={{ width: `${level * 100}%` }} />

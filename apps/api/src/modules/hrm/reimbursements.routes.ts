@@ -58,17 +58,21 @@ reimbursementsRouter.get('/reimbursements', requireAnyPermission(ANY), async (re
   if (typeof req.query.employeeId === 'string' && Types.ObjectId.isValid(req.query.employeeId)) filter.employeeId = new Types.ObjectId(req.query.employeeId);
   const mineOnly = req.query.scope === 'mine' || !seesOthers(req);
   const and: Record<string, unknown>[] = [];
-  if (mineOnly) filter.employeeUserId = req.auth!.userId;
+  // ObjectId (not the string id): the same filter feeds an aggregate below, which does not cast.
+  if (mineOnly) filter.employeeUserId = new Types.ObjectId(req.auth!.userId);
   else if (Object.keys(branchFilter(req)).length) and.push(branchFilter(req));
   if (and.length) filter.$and = and;
   const items = await Reimbursement.find(filter).sort({ createdAt: -1 }).limit(300).lean();
   const counts = await StoredDocument.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { entityType: 'reimbursement', entityId: { $in: items.map((i) => i._id) }, deletedAt: null } }, { $group: { _id: '$entityId', n: { $sum: 1 } } }]);
   const byId = new Map(counts.map((c) => [String(c._id), c.n]));
-  const summary = {
-    awaitingMinor: items.filter((i) => i.status === 'submitted').reduce((a, i) => a + i.amountMinor, 0),
-    approvedUnpaidMinor: items.filter((i) => i.status === 'approved').reduce((a, i) => a + (i.approvedMinor ?? i.amountMinor), 0),
-    paidMinor: items.filter((i) => i.status === 'paid').reduce((a, i) => a + (i.approvedMinor ?? i.amountMinor), 0),
-  };
+  // Totals cover every status in the same scope, not just the tab being viewed.
+  const { status: _tab, ...scopeFilter } = filter;
+  const sums = await Reimbursement.aggregate<{ _id: string; total: number }>([
+    { $match: scopeFilter },
+    { $group: { _id: '$status', total: { $sum: { $cond: [{ $eq: ['$status', 'submitted'] }, '$amountMinor', { $ifNull: ['$approvedMinor', '$amountMinor'] }] } } } },
+  ]);
+  const sumOf = (st: string) => sums.find((x) => x._id === st)?.total ?? 0;
+  const summary = { awaitingMinor: sumOf('submitted'), approvedUnpaidMinor: sumOf('approved'), paidMinor: sumOf('paid') };
   res.json({ items: items.map((i) => ({ ...i, bills: byId.get(String(i._id)) ?? 0 })), scope: mineOnly ? 'mine' : 'all', summary });
 });
 

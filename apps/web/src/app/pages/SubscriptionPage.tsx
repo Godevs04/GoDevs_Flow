@@ -10,6 +10,7 @@ import { InvoicePrintView, InvoiceStatusBadge, PaymentsList, REASON_LABEL, type 
 
 type Interval = 'monthly' | 'annual';
 
+const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 interface PlanOption { _id: string; code: string; name: string; description?: string; priceMonthlyMinor: number; priceAnnualMinor: number; setupFeeMinor?: number; includedModules: string[]; limits: { users: number; branches: number; warehouses: number } }
 
 interface Overview {
@@ -132,7 +133,7 @@ export function SubscriptionPage() {
                     </div>
                     <p className="mt-1 text-[20px] font-semibold tabular">{money(priceOf(p, iv))}<span className="text-[12px] font-normal text-ink-3"> /{iv === 'annual' ? 'year' : 'month'} + GST</span></p>
                     {p.description && <p className="text-[13px] text-ink-3">{p.description}</p>}
-                    <p className="mt-1 text-[12px] text-ink-3">{p.limits.users} users · {p.limits.branches} branches · {p.limits.warehouses} warehouses{p.setupFeeMinor ? ` · one-time setup ${money(p.setupFeeMinor)}` : ''}</p>
+                    <p className="mt-1 text-[12px] text-ink-3">{n(p.limits.users, 'user')} · {n(p.limits.branches, 'branch', 'branches')} · {n(p.limits.warehouses, 'warehouse')}{p.setupFeeMinor ? ` · one-time setup ${money(p.setupFeeMinor)}` : ''}</p>
                     {manage && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {subscribeMode && <Button size="sm" variant="primary" onClick={() => setChange({ plan: p, convert: true })}>Subscribe</Button>}
@@ -148,7 +149,7 @@ export function SubscriptionPage() {
 
           <Panel flush title="Invoices">
             {d.invoices.length === 0 ? (
-              <EmptyState icon={<ReceiptIndianRupee className="size-5" />} title="No invoices yet" body="Your free trial costs nothing. The first invoice is issued when you subscribe." />
+              <EmptyState icon={<ReceiptIndianRupee className="size-5" />} title="No invoices yet" body={sub?.status === 'trialing' ? 'Your free trial costs nothing. The first invoice is issued when you subscribe.' : 'Invoices appear here when TeamGoDevs bills your next renewal or a module you buy.'} />
             ) : (
               <Table>
                 <thead><tr><Th>Invoice</Th><Th>For</Th><Th>Issued</Th><Th>Due</Th><Th align="right">Total</Th><Th>Status</Th></tr></thead>

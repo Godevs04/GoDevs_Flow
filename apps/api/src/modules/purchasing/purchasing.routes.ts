@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { calculateDocument, stateCodeOf } from '@godevsflow/shared/billing';
+import { calculateDocument, stateCodeOf, wholeQtyError } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -98,6 +98,8 @@ async function buildPo(req: Request, input: z.infer<typeof poSchema>) {
     lines: input.lines.map((l, i) => {
       const p = products.get(l.productId);
       if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} not found`);
+      const whole = wholeQtyError(p, l.qtyMilli);
+      if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
       return { productId: p._id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, priceIncludesTax: false, ...calc.lines[i] };
     }),
     subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor, igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,

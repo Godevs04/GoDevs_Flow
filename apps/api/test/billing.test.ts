@@ -51,6 +51,21 @@ describe('POS billing', () => {
     });
   });
 
+  it('refuses fractions of counted goods but sells measured goods by weight', async () => {
+    const o = await businessOrg();
+    const saree = await product(o.token, { name: 'Silk saree', salePriceMinor: 500_000, taxRate: 500, priceIncludesTax: true, hsn: '5007' });
+    const rice = await product(o.token, { name: 'Ponni rice', unit: 'kg', salePriceMinor: 6_000, taxRate: 0, priceIncludesTax: true, hsn: '1006' });
+    await openingStock(o.token, o.warehouseId, [{ productId: saree._id, qtyMilli: 5_000, unitCostMinor: 300_000 }, { productId: rice._id, qtyMilli: 50_000, unitCostMinor: 4_000 }]);
+    const part = await api().post('/api/v1/sales').set(auth(o.token)).set('idempotency-key', 'frac-1')
+      .send({ branchId: o.branchId, lines: [{ productId: saree._id, qtyMilli: 200 }], payments: [{ method: 'cash', amountMinor: 100_000 }] });
+    expect(part.status).toBe(422);
+    expect(part.body.error.message).toMatch(/whole/);
+    expect(await stockOf(o.token, saree._id)).toBe(5_000);
+    const loose = await api().post('/api/v1/sales').set(auth(o.token)).set('idempotency-key', 'frac-2')
+      .send({ branchId: o.branchId, lines: [{ productId: rice._id, qtyMilli: 1_250 }], payments: [{ method: 'cash', amountMinor: 7_500 }] });
+    expect(loose.status).toBe(201);
+  });
+
   it('uses list price for cashiers and refuses discounts above their limit', async () => {
     const o = await businessOrg();
     const p = await product(o.token, { name: 'Saree', salePriceMinor: 500_000, taxRate: 500 });

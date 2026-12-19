@@ -279,7 +279,7 @@ describe('hotel: GST slabs, discounts, room inventory and staff by branch', () =
     expect(co.body.invoice.lines.find((l: { name: string }) => l.name.startsWith('Room 301')).taxRate).toBe(1200);
     const grc = await api().get(`${V}/hotel/reservations/${std.body._id}/registration-card`).set(auth(fo));
     expect(grc.status).toBe(200);
-    expect(grc.body.reservation.idProof.number).toBe('1111 2222 3333'); // front office may edit stays
+    expect(grc.body.reservation.idProof.number).toBe('•••• 3333'); // Aadhaar is never printed in full, even for front office
     expect(grc.body.gst).toMatchObject({ tariffMinor: 400_000, taxRate: 1200 });
     expect(grc.body.seller.name).toBeTruthy();
     const other = await businessOrg();

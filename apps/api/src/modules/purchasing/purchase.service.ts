@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { calculateDocument, stateCodeOf, type CalcLineInput } from '@godevsflow/shared/billing';
+import { calculateDocument, stateCodeOf, type CalcLineInput, wholeQtyError } from '@godevsflow/shared/billing';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { nextNumber } from '../../lib/sequence';
@@ -63,6 +63,8 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} not found`);
     if (p.tracking === 'batch' && !l.batchNo?.trim()) throw new AppError('VALIDATION_FAILED', `Enter the batch number for ${p.name}`, { fields: { [`lines.${i}.batchNo`]: 'Required' } });
     if (p.kind === 'medicine' && !l.expiryDate) throw new AppError('VALIDATION_FAILED', `Enter the expiry date for ${p.name}`, { fields: { [`lines.${i}.expiryDate`]: 'Required' } });
+    const whole = wholeQtyError(p, l.qtyMilli) ?? wholeQtyError(p, l.freeQtyMilli ?? 0);
+    if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
     if (p.tracking === 'serial' && (l.serialNos?.length ?? 0) * 1000 !== l.qtyMilli + (l.freeQtyMilli ?? 0)) throw new AppError('VALIDATION_FAILED', `Enter one serial number per unit of ${p.name}`, { fields: { [`lines.${i}.serialNos`]: 'Serial count must match quantity' } });
     return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, taxRate: l.taxRate ?? p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: false };
   });

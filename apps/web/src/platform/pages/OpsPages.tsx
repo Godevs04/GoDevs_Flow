@@ -208,7 +208,7 @@ export function DeploymentsPage() {
         actions={canEdit && <Button variant="primary" icon={<Plus className="size-4" />} disabled={!versions.length} title={versions.length ? undefined : 'Add a release first'} onClick={() => (setErrors({}), setDraft({ ...emptyDeployment, appVersion: releases.data?.latest ?? '' }), setAddOpen(true))}>Add deployment</Button>}
         meta={deployments.data?.latest && <Badge tone="brand">Latest release {deployments.data.latest}</Badge>}
       />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
         <Panel flush title="Deployments">
           {deployments.isLoading ? <TableSkeleton cols={6} /> : deployments.isError ? <ErrorState error={deployments.error} onRetry={() => deployments.refetch()} /> : deployments.data!.items.length === 0 ? (
             <EmptyState icon={<Server className="size-5" />} title="No dedicated deployments yet" body="Record each customer environment with its URL, region, version and a database host label." />

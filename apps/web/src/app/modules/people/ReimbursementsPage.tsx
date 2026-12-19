@@ -54,7 +54,7 @@ export function ReimbursementsPage() {
       )}
       {seeAll && list.data && (
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
-          <StatTile label="Awaiting approval (this list)" value={money(list.data.summary.awaitingMinor)} tone="warning" icon={<ReceiptText className="size-4" />} />
+          <StatTile label="Awaiting approval" value={money(list.data.summary.awaitingMinor)} tone="warning" icon={<ReceiptText className="size-4" />} />
           <StatTile label="Approved, not yet paid" value={money(list.data.summary.approvedUnpaidMinor)} tone="brand" icon={<HandCoins className="size-4" />} />
           <StatTile label="Paid" value={money(list.data.summary.paidMinor)} tone="accent" icon={<Wallet className="size-4" />} />
         </div>

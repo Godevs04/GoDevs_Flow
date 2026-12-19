@@ -119,7 +119,7 @@ export function ExitDetailPage() {
   const { id } = useParams();
   const can = useCan();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['exit', id], queryFn: () => tenantApi.get<{ exit: Exit; company: { name?: string; tradeName?: string; address?: string; branchName?: string } }>(`/exits/${id}`) });
+  const q = useQuery({ queryKey: ['exit', id], queryFn: () => tenantApi.get<{ exit: Exit; company: Company }>(`/exits/${id}`) });
   const [dialog, setDialog] = useState<'approve' | 'pay' | 'cancel' | null>(null);
   const done = () => { void qc.invalidateQueries({ queryKey: ['exit', id] }); void qc.invalidateQueries({ queryKey: ['exits'] }); void qc.invalidateQueries({ queryKey: ['employees'] }); setDialog(null); };
   if (q.isLoading) return <Panel><TableSkeleton rows={8} /></Panel>;
@@ -184,7 +184,12 @@ function ComputePanel({ exit: x, onDone }: { exit: Exit; onDone: () => void }) {
   );
 }
 
-function Statement({ exit: x, company }: { exit: Exit; company: { name?: string; tradeName?: string; address?: string; branchName?: string } }) {
+type CompanyAddress = { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string };
+type Company = { name?: string; tradeName?: string; address?: string | CompanyAddress; branchName?: string };
+/** The organisation's address arrives as a structured object; print it on one line. */
+const addressText = (a?: string | CompanyAddress) => (typeof a === 'string' ? a : [a?.line1, a?.line2, a?.city, a?.state, a?.postalCode].filter(Boolean).join(', '));
+
+function Statement({ exit: x, company }: { exit: Exit; company: Company }) {
   const earn = x.earnings, ded = x.deductions;
   const rows = Math.max(earn.length, ded.length);
   const svc = x.service;
@@ -193,7 +198,7 @@ function Statement({ exit: x, company }: { exit: Exit; company: { name?: string;
       <header className="flex items-start justify-between border-b-2 border-ink/80 pb-4">
         <div>
           <h1 className="text-[20px] font-bold">{company.name}</h1>
-          {company.address && <p className="text-[12px] text-ink-3">{company.address}</p>}
+          {addressText(company.address) && <p className="text-[12px] text-ink-3">{addressText(company.address)}</p>}
           <p className="mt-1 text-[13px] text-ink-2">Full and final settlement statement · {x.number}</p>
         </div>
         <Badge tone={TONE[x.status]} className="no-print">{STATUS_LABEL[x.status]}</Badge>

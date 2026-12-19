@@ -51,6 +51,13 @@ const ORGS = {
   },
   pharmacy: { email: 'owner@sanjeevani.demo', screens: [['home', '/app'], ['expiry', '/app/expiry'], ['pos', '/app/pos']] },
   electronics: { email: 'owner@sakthielectronics.demo', screens: [['jobs', '/app/jobs'], ['appointments', '/app/appointments'], ['warranty', '/app/warranty']] },
+  hr: { email: 'owner@kongu.demo', screens: [['reimbursements', '/app/reimbursements'], ['reviews', '/app/reviews'], ['exits', '/app/exits'], ['exit-detail', '/app/exits/:first(/exits)']] },
+  saas: { email: 'owner@annapoorna.demo', screens: [['subscription', '/app/subscription'], ['modules', '/app/modules'], ['recipes', '/app/recipes']] },
+  support: { email: 'owner@nilgirifresh.demo', screens: [['support-access', '/app/support-access']] },
+  serials: { email: 'owner@sakthielectronics.demo', screens: [['stock', '/app/stock'], ['adjustments', '/app/stock/adjustments'], ['transfers', '/app/stock/transfers']] },
+  numbering: { email: 'owner@cauverytraders.demo', screens: [['settings', '/app/settings'], ['print-designer', '/app/print-designer']] },
+  prints: { email: 'owner@shevaroyroadways.demo', screens: [['lorry-receipt', '/app/logistics/shipments/:first(/logistics/shipments)/print']] },
+  hotelPrints: { email: 'owner@nilaview.demo', screens: [['registration-card', '/app/stays/:first(/hotel/reservations?status=checked_in)/registration-card']] },
   wholesaleOps: { email: 'owner@cauverytraders.demo', screens: [['dispatch', '/app/dispatch'], ['approvals', '/app/approvals'], ['forms', '/app/forms'], ['customization', '/app/customization']] },
   hotel: { email: 'owner@nilaview.demo', screens: [['front-desk', '/app/front-desk'], ['room-chart', '/app/room-chart'], ['housekeeping', '/app/housekeeping'], ['rooms', '/app/rooms'], ['reports', '/app/hotel-reports']] },
   clinic: { email: 'owner@lotusclinic.demo', screens: [['reception', '/app/clinic/reception'], ['queue', '/app/clinic/queue'], ['patients', '/app/clinic/patients'], ['setup', '/app/clinic/setup'], ['reports', '/app/clinic/reports']] },
@@ -123,7 +130,7 @@ if (!only.length || only.includes('platform')) {
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
   await page.waitForURL(/platform-admin(?!\/login)/, { timeout: 20_000 });
-  for (const [name, path] of [['overview', '/platform-admin'], ['tenants', '/platform-admin/tenants'], ['plans', '/platform-admin/plans'], ['modules', '/platform-admin/modules']]) {
+  for (const [name, path] of [['overview', '/platform-admin'], ['tenants', '/platform-admin/tenants'], ['plans', '/platform-admin/plans'], ['modules', '/platform-admin/modules'], ['billing', '/platform-admin/billing'], ['support', '/platform-admin/support'], ['deployments', '/platform-admin/deployments']]) {
     await page.goto(`${WEB}${path}`);
     await page.waitForLoadState('networkidle').catch(() => {});
     await page.waitForTimeout(700);

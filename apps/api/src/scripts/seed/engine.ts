@@ -5,7 +5,7 @@
  * code paths a real business uses.
  */
 import { Types } from 'mongoose';
-import { calculateDocument } from '@godevsflow/shared/billing';
+import { calculateDocument, needsWholeQty } from '@godevsflow/shared/billing';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { hashPassword } from '../../lib/auth-tokens';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
@@ -282,15 +282,18 @@ function scheduleCommon(h: H) {
       warehouseId: target, reason: 'opening', note: 'Opening stock carried over from the previous billing system',
       lines: stockable.flatMap((p) => {
         const s = h.spec4.get(p._id)!;
-        const qty = units(Math.max(s.q?.[0] ?? 1, Math.round((s.open ?? 0) * share * 1000) / 1000));
+        const whole = needsWholeQty({ unit: p.unit, kind: p.kind });
+        const raw = (s.open ?? 0) * share;
+        const qty = units(Math.max(s.q?.[0] ?? 1, whole ? Math.round(raw) : Math.round(raw * 1000) / 1000));
         if (qty <= 0) return [];
         if (s.tracking !== 'batch') return [{ productId: p._id, qtyMilli: qty, unitCostMinor: rs(s.cost) }];
-        const near = Math.round(qty * 0.35);
+        // Counted goods split into whole units between the near-expiry and the fresh batch.
+        const near = whole ? Math.round((qty / 1000) * 0.35) * 1000 : Math.round(qty * 0.35);
         const code = (p.name as string).replace(/[^A-Z]/gi, '').slice(0, 3).toUpperCase();
         return [
           { productId: p._id, qtyMilli: near, unitCostMinor: rs(s.cost), batchNo: `${code}${r.int(2100, 2499)}A`, expiryDate: dayAt(r.int(12, 70), 0).toISOString().slice(0, 10) },
           { productId: p._id, qtyMilli: qty - near, unitCostMinor: rs(s.cost), batchNo: `${code}${r.int(2500, 2899)}B`, expiryDate: dayAt(Math.max(s.shelf ?? 365, 120), 0).toISOString().slice(0, 10) },
-        ];
+        ].filter((l) => l.qtyMilli > 0);
       }),
     }));
   }
@@ -323,7 +326,9 @@ function scheduleCommon(h: H) {
     const viaPo = i === 0 || i === 3;
     const lineBody = (batchDay: number) => lines.map((p) => {
       const ps = h.spec4.get(p._id)!;
-      const n = ps.tracking === 'serial' ? Math.max(2, Math.round((ps.open ?? 4) / 2)) : Math.max(1, Math.round((ps.open ?? 2) * 0.4 * 1000) / 1000);
+      const restock = (ps.open ?? 2) * 0.4;
+      // Counted goods are bought in whole units; measured ones (kg, ltr…) keep three decimals.
+      const n = ps.tracking === 'serial' ? Math.max(2, Math.round((ps.open ?? 4) / 2)) : needsWholeQty({ unit: p.unit, kind: p.kind }) ? Math.max(1, Math.round(restock)) : Math.max(1, Math.round(restock * 1000) / 1000);
       const out: Record<string, unknown> = { productId: p._id, qtyMilli: units(n), unitPriceMinor: rs(ps.cost) };
       if (ps.tracking === 'batch') Object.assign(out, { batchNo: `${(p.name as string).replace(/[^A-Z]/gi, '').slice(0, 3).toUpperCase()}${3000 + batchDay * -7 + i}`, expiryDate: dayAt(batchDay + Math.max(ps.shelf ?? 365, 90), 0).toISOString().slice(0, 10) });
       if (ps.tracking === 'serial') out.serialNos = Array.from({ length: n }, (_, k) => `${(ps.brand ?? 'SN').slice(0, 2).toUpperCase()}${spec.seed}${String(1000 + i * 50 + k + lines.indexOf(p) * 7)}${r.int(100, 999)}`);

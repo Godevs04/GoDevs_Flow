@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { calculateDocument, effectivePrice, stateCodeOf, type CalcLineInput, grossWithWastage } from '@godevsflow/shared/billing';
+import { calculateDocument, effectivePrice, stateCodeOf, type CalcLineInput, grossWithWastage, wholeQtyError } from '@godevsflow/shared/billing';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { nextNumber } from '../../lib/sequence';
@@ -132,6 +132,8 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
   const calcLines: CalcLineInput[] = input.lines.map((l, i) => {
     const p = byId.get(l.productId);
     if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} is not available`, { fields: { [`lines.${i}.productId`]: 'Item not found' } });
+    const whole = wholeQtyError(p, l.qtyMilli);
+    if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
     const listPrice = priceFor(p, customer?.priceTier);
     let price = listPrice;
     if (l.unitPriceMinor != null && l.unitPriceMinor !== listPrice) {

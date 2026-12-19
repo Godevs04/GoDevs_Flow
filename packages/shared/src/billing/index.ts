@@ -221,3 +221,24 @@ export function grossWithWastage(netMilli: number, wastageRate = 0): number {
   const r = Math.min(wastageRate, MAX_WASTAGE_RATE);
   return Math.ceil((netMilli * 10_000) / (10_000 - r));
 }
+
+// ------------------------------------------------------------------ whole-unit quantities
+
+/** Units that are measured (weight, volume, length, area, time) and may be sold or bought in fractions. */
+export const MEASURED_UNITS: readonly string[] = ['kg', 'g', 'gm', 'gram', 'ltr', 'l', 'ml', 'mtr', 'm', 'cm', 'mm', 'ft', 'cft', 'sqft', 'sqm', 'hr', 'hrs', 'min', 'day'];
+
+/**
+ * Goods counted in pieces, boxes, strips, bottles… cannot be bought or sold in fractions (0.2 of a saree).
+ * Services, menu items (half plates) and measured units are exempt. Internal consumption (recipes) is not
+ * a sale or purchase and may still use part of a counted item.
+ */
+export function needsWholeQty(p: { unit?: string | null; kind?: string | null }): boolean {
+  const kind = p.kind ?? 'standard';
+  if (kind === 'service' || kind === 'menu_item') return false;
+  return !MEASURED_UNITS.includes((p.unit ?? 'pcs').trim().toLowerCase());
+}
+
+/** Message for a fractional quantity of a counted item, or null when the quantity is fine. */
+export function wholeQtyError(p: { name: string; unit?: string | null; kind?: string | null }, qtyMilli: number): string | null {
+  return needsWholeQty(p) && qtyMilli % 1000 !== 0 ? `${p.name} is counted in whole ${p.unit ?? 'pcs'}; enter a whole number` : null;
+}

@@ -311,7 +311,8 @@ hotelRouter.get('/hotel/reservations/:id/registration-card', requirePermission('
     reservation: {
       _id: s._id, number: s.number, status: s.status, guest: s.guest, checkIn: s.checkIn, checkOut: s.checkOut, nights: s.nights, adults: s.adults, children: s.children, extraBeds: s.extraBeds,
       rateMinor: s.rateMinor, extraBedRateMinor: s.extraBedRateMinor, source: s.source, note: s.note, roomNumber: s.roomNumber, roomTypeName: s.roomTypeName, checkedInAt: s.checkedInAt,
-      idProof: s.idProof?.number ? { type: s.idProof.type, number: showId ? s.idProof.number : maskId(s.idProof.number) } : undefined,
+      // An Aadhaar number is never printed in full (UIDAI: show at most the last four digits); other IDs in full only with edit rights.
+      idProof: s.idProof?.number ? { type: s.idProof.type, number: showId && s.idProof.type !== 'aadhaar' ? s.idProof.number : maskId(s.idProof.number) } : undefined,
       deposits: s.deposits.map((d) => ({ number: d.number, amountMinor: d.amountMinor, method: d.method, at: d.at })), depositMinor: s.depositMinor, depositLeftMinor: depositLeft(s),
     },
     gst: { tariffMinor: tariff, taxRate: slabRate(settings.gstSlabs, tariff) ?? product?.taxRate ?? 0, sac: product?.hsn },

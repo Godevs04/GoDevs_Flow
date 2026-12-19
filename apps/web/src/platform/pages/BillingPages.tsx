@@ -47,6 +47,8 @@ const canOperate = (role?: string) => role === 'super_admin' || role === 'operat
 
 type Tab = 'invoices' | 'orders' | 'settings';
 
+const invoices = (count: number) => `${count} ${count === 1 ? 'invoice' : 'invoices'}`;
+
 export function BillingPage() {
   const [tab, setTab] = useState<Tab>('invoices');
   const role = usePlatform((s) => s.user?.role);
@@ -91,9 +93,9 @@ function InvoicesTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatTile label="Due (not yet overdue)" value={money(s?.due?.totalMinor ?? 0)} sub={`${s?.due?.count ?? 0} invoices`} tone="warning" />
-        <StatTile label="Overdue" value={money(s?.overdue?.totalMinor ?? 0)} sub={`${s?.overdue?.count ?? 0} invoices`} tone="danger" />
-        <StatTile label="Collected" value={money(s?.paid?.totalMinor ?? 0)} sub={`${s?.paid?.count ?? 0} invoices`} tone="accent" />
+        <StatTile label="Due (not yet overdue)" value={money(s?.due?.totalMinor ?? 0)} sub={invoices(s?.due?.count ?? 0)} tone="warning" />
+        <StatTile label="Overdue" value={money(s?.overdue?.totalMinor ?? 0)} sub={invoices(s?.overdue?.count ?? 0)} tone="danger" />
+        <StatTile label="Collected" value={money(s?.paid?.totalMinor ?? 0)} sub={invoices(s?.paid?.count ?? 0)} tone="accent" />
       </div>
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
