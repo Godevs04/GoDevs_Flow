@@ -14,6 +14,7 @@ import { tenantApi } from '../lib/api';
 import { daysUntil, initials } from '../lib/format';
 import { useTenant, type NavEntry } from '../lib/session';
 import { Kbd } from '../ui';
+import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -23,6 +24,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   Banknote, Armchair, LockKeyhole,
   ConciergeBell, CalendarRange, SprayCan, BedDouble, Gauge,
 };
+Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
 
 function NavIcon({ name, className }: { name: string; className?: string }) {
   const Icon = NAV_ICONS[name] ?? Circle;
@@ -36,6 +38,8 @@ const MODULE_GROUP: Record<string, string> = {
   hotel: 'Hotel',
 };
 const GROUP_ORDER = ['Sell', 'Restaurant', 'Hotel', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
+Object.assign(MODULE_GROUP, { healthcare: 'Clinic', salon: 'Salon' });
+GROUP_ORDER.splice(GROUP_ORDER.indexOf('Service desk') + 1, 0, 'Clinic', 'Salon');
 /** Screens that need the whole canvas (counter, kitchen, order taking). */
 const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order/];
 

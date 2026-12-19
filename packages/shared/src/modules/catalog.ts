@@ -127,12 +127,24 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [{ path: '/app/front-desk', label: 'Front desk', icon: 'ConciergeBell', permission: 'hotel.reservation.view' }, { path: '/app/room-chart', label: 'Room chart', icon: 'CalendarRange', permission: 'hotel.reservation.view' }, { path: '/app/housekeeping', label: 'Housekeeping', icon: 'SprayCan', permission: 'hotel.housekeeping.view' }, { path: '/app/rooms', label: 'Rooms & rates', icon: 'BedDouble', permission: 'hotel.room.view' }, { path: '/app/hotel-reports', label: 'Occupancy & ADR', icon: 'Gauge', permission: 'hotel.report.view' }],
   },
   {
-    id: 'healthcare', name: 'Clinics', description: 'Patients, appointments, doctor schedules and consultation billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['healthcare'], implemented: false,
-    nav: [],
+    id: 'healthcare', name: 'Clinics', description: 'Patients, appointments, doctor schedules, token queue, consultation records and billing. Not a certified EMR.', category: 'industry', version: '1.0.0', dependencies: ['crm', 'pos', 'hrm'], industries: ['healthcare'], implemented: true,
+    nav: [
+      { path: '/app/clinic/reception', label: 'Reception', icon: 'CalendarPlus', permission: 'healthcare.appointment.view' },
+      { path: '/app/clinic/queue', label: "Doctor's queue", icon: 'Stethoscope', permission: 'healthcare.record.view' },
+      { path: '/app/clinic/patients', label: 'Patients', icon: 'HeartPulse', permission: 'healthcare.patient.view' },
+      { path: '/app/clinic/setup', label: 'Doctors & fees', icon: 'Hospital', permission: 'healthcare.doctor.view' },
+      { path: '/app/clinic/reports', label: 'Clinic reports', icon: 'ChartColumn', permission: 'healthcare.report.view' },
+    ],
   },
   {
-    id: 'salon', name: 'Salon & spa', description: 'Appointments, staff, packages, memberships and commissions.', category: 'industry', version: '0.1.0', dependencies: ['services'], industries: ['salon'], implemented: false,
-    nav: [],
+    id: 'salon', name: 'Salon & spa', description: 'Stylist calendar, service menu, prepaid packages, memberships, visit billing and commissions.', category: 'industry', version: '1.0.0', dependencies: ['services', 'hrm'], industries: ['salon'], implemented: true,
+    nav: [
+      { path: '/app/salon/calendar', label: 'Stylist calendar', icon: 'CalendarDays', permission: 'services.appointment.view' },
+      { path: '/app/salon/services', label: 'Service menu', icon: 'Scissors', permission: 'salon.service.view' },
+      { path: '/app/salon/packages', label: 'Packages & memberships', icon: 'Ticket', permission: 'salon.package.view' },
+      { path: '/app/salon/clients', label: 'Client history', icon: 'UserRound', permission: 'salon.client.view' },
+      { path: '/app/salon/commissions', label: 'Commissions', icon: 'Percent', permission: 'salon.commission.view' },
+    ],
   },
   {
     id: 'automobile', name: 'Automobile workshop', description: 'Vehicles, job cards, parts, technicians and service history.', category: 'industry', version: '0.1.0', dependencies: ['services', 'inventory'], industries: ['automobile'], implemented: false,

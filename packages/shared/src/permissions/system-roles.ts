@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure'],
   },
   {
     key: 'branch_manager',
@@ -37,6 +37,8 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'manufacturing.bom.view', 'manufacturing.workorder.view', 'manufacturing.workorder.create', 'manufacturing.workorder.edit', 'electronics.warranty.view',
       'hrm.attendance.view', 'hrm.attendance.create', 'hrm.leave.view', 'hrm.leave.approve', 'hrm.leave.reject', 'accounting.expense.view', 'accounting.expense.create',
       'hotel.room.view', 'hotel.room.manage', 'hotel.reservation.view', 'hotel.reservation.create', 'hotel.reservation.edit', 'hotel.reservation.void', 'hotel.folio.view', 'hotel.folio.create', 'hotel.folio.void', 'hotel.folio.refund', 'hotel.housekeeping.view', 'hotel.housekeeping.edit', 'hotel.housekeeping.manage', 'hotel.report.view',
+      'salon.service.view', 'salon.package.view', 'salon.package.create', 'salon.client.view', 'salon.client.edit', 'salon.commission.view',
+      'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.report.view',
     ],
   },
   {
@@ -135,5 +137,29 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     name: 'Housekeeping Supervisor',
     description: 'Runs the housekeeping board: assigns rooms to staff and marks them clean or out of order.',
     permissions: ['hotel.room.view', 'hotel.housekeeping.view', 'hotel.housekeeping.edit', 'hotel.housekeeping.manage', 'hotel.reservation.view', 'hrm.employee.view'],
+  },
+  {
+    key: 'clinic_reception',
+    name: 'Clinic Reception',
+    description: 'Registers patients, books doctors, runs the token queue and bills visits. Cannot open clinical records.',
+    permissions: [
+      'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view',
+      'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'pos.register.manage', 'crm.customer.view', 'crm.customer.create', 'catalog.product.view',
+    ],
+  },
+  {
+    key: 'doctor',
+    name: 'Doctor',
+    description: 'Sees the day queue and writes consultation records and prescriptions.',
+    permissions: ['healthcare.patient.view', 'healthcare.appointment.view', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.record.view', 'healthcare.record.edit', 'catalog.product.view'],
+  },
+  {
+    key: 'salon_front_desk',
+    name: 'Salon Front Desk',
+    description: 'Books stylists, checks clients out, sells packages and memberships.',
+    permissions: [
+      'services.appointment.view', 'services.appointment.create', 'services.appointment.edit', 'salon.service.view', 'salon.package.view', 'salon.package.create', 'salon.client.view', 'salon.client.edit',
+      'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'pos.register.manage', 'crm.customer.view', 'crm.customer.create', 'catalog.product.view',
+    ],
   },
 ];
