@@ -6,20 +6,21 @@ import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
-import { branchScope, page, search } from '../../lib/list';
+import { branchOrOrgWide, branchScope, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Branch, Warehouse } from '../../models';
 import { Customer, Product, SalesInvoice, StockBalance } from '../../models/business';
-import { HotelReservation, HousekeepingLog, ID_PROOFS, Room, RoomNight, RoomTypeNight, RoomType } from '../../models/hotel';
+import { HotelReservation, HotelSettings, HousekeepingLog, ID_PROOFS, Room, RoomInventoryNight, RoomNight, RoomTypeNight, RoomType } from '../../models/hotel';
 import { DiningTable, Employee, RestaurantOrder } from '../../models/industry';
 import { quoteSale } from '../sales/sales.service';
 import { manualAudit, nightAuditRouter } from './night-audit';
 import {
-  addDays, businessDate, collectDeposit, DEPOSIT_METHODS, depositLeft, fmtNight, holdRoom, holdType, invoiceLines, isDay, linkRestaurantOrders, loadStay, logRoom, maskId,
-  nightCharges, nightsOf, planSettlement, refundDeposit, releaseRoom, releaseStay, releaseType, settleFolio, type ChargeDoc,
+  addDays, businessDate, collectDeposit, DEPOSIT_METHODS, depositLeft, fmtNight, holdRoom, holdType, hotelSettings, invoiceLines, isDay, linkRestaurantOrders, loadStay, logRoom, maskId,
+  nightCharges, nightsOf, planSettlement, refundDeposit, releaseRoom, releaseStay, releaseType, settleFolio, slabRate, snapshotRooms, type ChargeDoc,
 } from './hotel.service';
+import { sellerOf } from '../printing/seller';
 
 export const hotelRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : typeof req.query.branchId === 'string' ? req.query.branchId : undefined);
@@ -68,6 +69,29 @@ function stayedNights(s: { checkIn: string; checkOut: string }, today: string) {
   const end = today >= s.checkOut ? s.checkOut : today > s.checkIn ? today : addDays(s.checkIn, 1);
   return nightsOf(s.checkIn, end);
 }
+
+// ================================================================= settings
+
+hotelRouter.get('/hotel/settings', requirePermission('hotel.reservation.view'), async (_req, res) => {
+  res.json(await hotelSettings());
+});
+
+/** GST slab table for room nights (by tariff per night). An empty table means "use each room type's GST rate". */
+hotelRouter.put('/hotel/settings', requirePermission('hotel.room.manage'), async (req, res) => {
+  const input = parse(z.object({
+    gstSlabs: z.array(z.object({ upToMinor: minor.refine((v) => v > 0, 'Enter the upper limit').nullable(), taxRate: rate })).max(8),
+  }), req.body);
+  const limits = input.gstSlabs.map((x) => x.upToMinor);
+  if (input.gstSlabs.length) {
+    if (limits.filter((x) => x === null).length !== 1 || limits.at(-1) !== null) throw new AppError('VALIDATION_FAILED', 'The last slab must have no upper limit, and only the last', { fields: { gstSlabs: 'Last slab has no limit' } });
+    for (let i = 1; i < limits.length - 1; i++) if ((limits[i] as number) <= (limits[i - 1] as number)) throw new AppError('VALIDATION_FAILED', 'Upper limits must increase from slab to slab', { fields: { gstSlabs: 'Limits must increase' } });
+  }
+  const before = await hotelSettings();
+  await HotelSettings.updateOne({}, { $set: { gstSlabs: input.gstSlabs, updatedBy: req.auth!.userName } }, { upsert: true });
+  const fmt = (x: { upToMinor: number | null; taxRate: number }[]) => x.map((y) => `${y.upToMinor === null ? 'above' : `≤ ₹${(y.upToMinor / 100).toFixed(0)}`}: ${y.taxRate / 100}%`).join(', ') || 'room type rates';
+  await audit(req, { action: 'hotel.settings.gst', entity: 'hotelSettings', summary: `Room GST slabs: ${fmt(before.gstSlabs)} → ${fmt(input.gstSlabs)}` });
+  res.json(await hotelSettings());
+});
 
 // ================================================================= room types & rooms
 
@@ -170,7 +194,7 @@ hotelRouter.delete('/hotel/rooms/:id', requirePermission('hotel.room.manage'), a
 
 // ================================================================= availability, chart, front desk
 
-/** Free rooms of every type for each night of [from, to): rooms of the type minus reservations held. */
+/** Free rooms of every type for each night of [from, to): rooms in service (not out of order) minus reservations held. */
 async function availability(req: Request, branchId: string | undefined, from: string, to: string) {
   const scope = branchId ? { branchId: new Types.ObjectId(branchId) } : branchScope(req);
   const types = await RoomType.find({ ...scope, archivedAt: null }, roomTypeLite).sort({ rateMinor: 1 }).lean();
@@ -180,8 +204,10 @@ async function availability(req: Request, branchId: string | undefined, from: st
   return types.map((t) => {
     const c = counts.find((x) => String(x._id) === String(t._id));
     const rooms = c?.n ?? 0;
-    const free = Object.fromEntries(nights.map((n) => [n, rooms - (held.find((h) => String(h.roomTypeId) === String(t._id) && h.night === n)?.held ?? 0)]));
-    return { _id: t._id, name: t.name, code: t.code, rateMinor: t.rateMinor, maxOccupancy: t.maxOccupancy, rooms, outOfOrder: c?.ooo ?? 0, free, minFree: Math.min(...Object.values(free), rooms) };
+    // Out-of-order rooms cannot be sold: they reduce the type's capacity for every night shown.
+    const sellable = rooms - (c?.ooo ?? 0);
+    const free = Object.fromEntries(nights.map((n) => [n, Math.max(0, sellable - (held.find((h) => String(h.roomTypeId) === String(t._id) && h.night === n)?.held ?? 0))]));
+    return { _id: t._id, name: t.name, code: t.code, rateMinor: t.rateMinor, maxOccupancy: t.maxOccupancy, rooms, outOfOrder: c?.ooo ?? 0, sellable, free, minFree: Math.min(...Object.values(free), sellable) };
   });
 }
 
@@ -260,6 +286,35 @@ hotelRouter.get('/hotel/reservations/:id', requirePermission('hotel.reservation.
     reservation: { ...s, idProof: s.idProof?.number ? { type: s.idProof.type, number: showId ? s.idProof.number : maskId(s.idProof.number) } : undefined },
     roomType: type, room, customer, invoices, today,
     folio: { postedMinor: folioTotal(s.charges), pending, pendingMinor: pending.reduce((a, c) => a + c.amountMinor, 0), depositLeftMinor: depositLeft(s) },
+  });
+});
+
+/**
+ * Guest registration card (printed at check-in for the guest's signature): the stay, guest and ID
+ * proof (shown in full only to users who may edit reservations), room and tariff, advances taken.
+ */
+hotelRouter.get('/hotel/reservations/:id/registration-card', requirePermission('hotel.reservation.view'), async (req, res) => {
+  const s = await findStay(req, idParam(req, 'id', 'Reservation'));
+  const ctx = await ctxFrom(req);
+  const [{ seller, terms }, customer, type, room, settings] = await Promise.all([
+    sellerOf(req, s.branchId),
+    Customer.findById(s.customerId, { name: 1, phone: 1, email: 1, gstin: 1, address: 1 }).lean(),
+    RoomType.findById(s.roomTypeId, { name: 1, code: 1, maxOccupancy: 1, productId: 1 }).lean(),
+    s.roomId ? Room.findById(s.roomId, { number: 1, floor: 1 }).lean() : null,
+    hotelSettings(),
+  ]);
+  const product = type ? await Product.findById(type.productId, { taxRate: 1, hsn: 1 }).lean() : null;
+  const tariff = (s.rateMinor ?? 0) + (s.extraBeds ?? 0) * (s.extraBedRateMinor ?? 0);
+  const showId = ctx.can('hotel.reservation.edit');
+  res.json({
+    seller, terms, customer, roomType: type, room,
+    reservation: {
+      _id: s._id, number: s.number, status: s.status, guest: s.guest, checkIn: s.checkIn, checkOut: s.checkOut, nights: s.nights, adults: s.adults, children: s.children, extraBeds: s.extraBeds,
+      rateMinor: s.rateMinor, extraBedRateMinor: s.extraBedRateMinor, source: s.source, note: s.note, roomNumber: s.roomNumber, roomTypeName: s.roomTypeName, checkedInAt: s.checkedInAt,
+      idProof: s.idProof?.number ? { type: s.idProof.type, number: showId ? s.idProof.number : maskId(s.idProof.number) } : undefined,
+      deposits: s.deposits.map((d) => ({ number: d.number, amountMinor: d.amountMinor, method: d.method, at: d.at })), depositMinor: s.depositMinor, depositLeftMinor: depositLeft(s),
+    },
+    gst: { tariffMinor: tariff, taxRate: slabRate(settings.gstSlabs, tariff) ?? product?.taxRate ?? 0, sac: product?.hsn },
   });
 });
 
@@ -523,7 +578,8 @@ hotelRouter.post('/hotel/reservations/:id/restaurant-orders', requirePermission(
  */
 hotelRouter.post('/hotel/reservations/:id/check-out', requirePermission('hotel.reservation.edit'), requirePermission('pos.sale.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Reservation');
-  const input = parse(z.object({ payments, billDiscountMinor: minor.optional(), excessDeposit: refundChoice, preview: z.boolean().optional() }), req.body);
+  const input = parse(z.object({ payments, billDiscountMinor: minor.optional(), discountReason: optStr(120), excessDeposit: refundChoice, preview: z.boolean().optional() }), req.body);
+  if (input.billDiscountMinor && !input.preview && !input.discountReason) throw new AppError('VALIDATION_FAILED', 'Say why the bill is discounted', { fields: { discountReason: 'Required with a discount' } });
   const key = keyOf(req);
   if (key && !input.preview) {
     const prior = await SalesInvoice.findOne({ idempotencyKey: key }).lean();
@@ -535,7 +591,7 @@ hotelRouter.post('/hotel/reservations/:id/check-out', requirePermission('hotel.r
   if (input.preview) {
     const ctx = await ctxFrom(req);
     const all = [...s.charges, ...(await nightCharges(s, stayedNights(s, today)))] as ChargeDoc[];
-    const lines = invoiceLines(s, all);
+    const lines = invoiceLines(s, all, (await hotelSettings()).gstSlabs);
     if (!lines.length) { res.json({ totalMinor: 0, depositLeftMinor: depositLeft(s), applyMinor: 0, dueMinor: 0 }); return; }
     const q = await quoteSale(ctx, { branchId: String(s.branchId), customerId: String(s.customerId), lines, billDiscountMinor: input.billDiscountMinor, intraState: true });
     const plan = planSettlement(q.totalMinor, depositLeft(s), []);
@@ -553,7 +609,8 @@ hotelRouter.post('/hotel/reservations/:id/check-out', requirePermission('hotel.r
     const pending = await nightCharges(fresh, stayedNights(fresh, today), session);
     if (pending.length) await HotelReservation.updateOne({ _id: id }, { $push: { charges: { $each: pending.map((c) => ({ ...c, postedBy: req.auth!.userName, date: new Date() })) } } }, { session });
     const stay = (await loadStay(id, session))!;
-    const { invoice, plan } = await settleFolio(ctx, stay, { lines: invoiceLines(stay, stay.charges as ChargeDoc[]), payments: input.payments, billDiscountMinor: input.billDiscountMinor, idempotencyKey: key, notes: `Stay ${stay.number} · Room ${stay.roomNumber} · ${fmtNight(stay.checkIn)} – ${fmtNight(today > stay.checkOut ? stay.checkOut : today)}` });
+    const { gstSlabs } = await hotelSettings(session);
+    const { invoice, plan } = await settleFolio(ctx, stay, { lines: invoiceLines(stay, stay.charges as ChargeDoc[], gstSlabs), payments: input.payments, billDiscountMinor: input.billDiscountMinor, idempotencyKey: key, notes: `Stay ${stay.number} · Room ${stay.roomNumber} · ${fmtNight(stay.checkIn)} – ${fmtNight(today > stay.checkOut ? stay.checkOut : today)}${input.billDiscountMinor ? ` · Discount ₹${(input.billDiscountMinor / 100).toFixed(2)}: ${input.discountReason}` : ''}` });
     const r = await HotelReservation.updateOne({ _id: id, status: 'checked_in' }, {
       $set: { status: 'checked_out', checkedOutAt: new Date(), invoiceId: invoice._id, invoiceNumber: invoice.number, ...(today < stay.checkOut && today > stay.checkIn ? { checkOut: today, nights: nightsOf(stay.checkIn, today).length } : {}) },
       $inc: { depositAppliedMinor: plan.apply }, $push: { invoiceIds: invoice._id, history: { status: 'checked_out', at: new Date(), by: req.auth!.userName, note: `Invoice ${invoice.number}` } },
@@ -578,7 +635,7 @@ hotelRouter.post('/hotel/reservations/:id/check-out', requirePermission('hotel.r
     await linkRestaurantOrders(session, stay, invoice);
     return { invoice, change: plan.change, refunded };
   });
-  await audit(req, { action: 'hotel.checkout', entity: 'hotelReservation', entityId: id, summary: `${s.number}: ${s.guest?.name} checked out with invoice ${result.invoice.number} (₹${((result.invoice.totalMinor ?? 0) / 100).toFixed(2)})` });
+  await audit(req, { action: 'hotel.checkout', entity: 'hotelReservation', entityId: id, summary: `${s.number}: ${s.guest?.name} checked out with invoice ${result.invoice.number} (₹${((result.invoice.totalMinor ?? 0) / 100).toFixed(2)})${input.billDiscountMinor ? `, discount ₹${(input.billDiscountMinor / 100).toFixed(2)} (${input.discountReason})` : ''}` });
   res.status(201).json({ ...result, reservation: await loadStay(id) });
 });
 
@@ -600,7 +657,9 @@ hotelRouter.post('/hotel/reservations/:id/cancel', requirePermission('hotel.rese
   if (input.chargeMinor > 0 && !ctx0.can('pos.sale.create')) throw new AppError('FORBIDDEN', 'Billing a cancellation charge needs billing access', { permission: 'pos.sale.create' });
   const type = await RoomType.findById(s.roomTypeId, roomTypeLite).lean();
   const label = input.outcome === 'no_show' ? 'No-show charge' : 'Cancellation charge';
-  const lines = input.chargeMinor > 0 ? [{ productId: String(type!.productId), qtyMilli: 1000, unitPriceMinor: input.chargeMinor, name: `${label} — ${s.number} (${s.roomTypeName}, ${fmtNight(s.checkIn)})` }] : [];
+  // A retention charge takes the GST rate of the room tariff it stands in for.
+  const retentionRate = slabRate((await hotelSettings()).gstSlabs, (s.rateMinor ?? 0) + (s.extraBeds ?? 0) * (s.extraBedRateMinor ?? 0));
+  const lines = input.chargeMinor > 0 ? [{ productId: String(type!.productId), qtyMilli: 1000, unitPriceMinor: input.chargeMinor, name: `${label} — ${s.number} (${s.roomTypeName}, ${fmtNight(s.checkIn)})`, ...(retentionRate !== undefined ? { taxRate: retentionRate } : {}) }] : [];
   if (input.preview) {
     if (!lines.length) { res.json({ totalMinor: 0, depositLeftMinor: depositLeft(s), applyMinor: 0, dueMinor: 0, excessDepositMinor: depositLeft(s) }); return; }
     const q = await quoteSale(ctx0, { branchId: String(s.branchId), customerId: String(s.customerId), lines, intraState: true });
@@ -644,6 +703,8 @@ hotelRouter.post('/hotel/night-audit', requirePermission('hotel.folio.create', {
   const scope = input.branchId ? { branchId: new Types.ObjectId(input.branchId) } : branchScope(req);
   const branchIds = (await HotelReservation.distinct('branchId', { ...scope, status: 'checked_in', checkIn: { $lte: night }, checkOut: { $gt: night } })) as Types.ObjectId[];
   const { inHouse, posted } = await manualAudit(req, branchIds, night);
+  // Room inventory as it stands tonight (every branch with rooms), so the occupancy report keeps using it after rooms change.
+  await snapshotRooms((await Room.distinct('branchId', { ...scope, archivedAt: null })) as Types.ObjectId[], night);
   if (posted) await audit(req, { action: 'hotel.night_audit', entity: 'hotelReservation', summary: `Night audit ${night}: ${posted} room night(s) posted` });
   res.json({ night, inHouse, posted });
 });
@@ -653,6 +714,9 @@ hotelRouter.use(nightAuditRouter);
 
 // ================================================================= housekeeping
 
+/** Staff of the user's branches (or of `?branchId=`), plus staff not tied to a branch. */
+const staffScope = (req: Request) => branchOrOrgWide(req);
+
 hotelRouter.get('/hotel/housekeeping', requirePermission('hotel.housekeeping.view'), async (req, res) => {
   const today = businessDate();
   const scope = branchScope(req);
@@ -661,7 +725,7 @@ hotelRouter.get('/hotel/housekeeping', requirePermission('hotel.housekeeping.vie
     RoomType.find({ ...scope }, { name: 1, code: 1 }).lean(),
     HotelReservation.find({ ...scope, status: 'checked_in' }, { roomId: 1, guest: 1, checkOut: 1, adults: 1, children: 1 }).lean(),
     HotelReservation.find({ ...scope, status: 'booked', checkIn: today, roomId: { $ne: null } }, { roomId: 1, guest: 1 }).lean(),
-    Employee.find({ status: 'active' }, { name: 1, designation: 1, department: 1 }).sort({ name: 1 }).lean(),
+    Employee.find({ status: 'active', ...staffScope(req) }, { name: 1, designation: 1, department: 1, branchId: 1 }).sort({ name: 1 }).lean(),
     HousekeepingLog.find({ ...scope, at: { $gte: new Date(`${today}T00:00:00+05:30`) } }).sort({ at: -1 }).limit(60).lean(),
   ]);
   const tn = new Map(types.map((t) => [String(t._id), t]));
@@ -706,8 +770,8 @@ hotelRouter.post('/hotel/rooms/:id/assign', requirePermission('hotel.housekeepin
   const { employeeId, note } = parse(z.object({ employeeId: objectId.nullable(), note: optStr(200) }), req.body);
   const r = await Room.findOne({ _id: id, ...branchScope(req), archivedAt: null }).lean();
   if (!r) throw notFound('Room');
-  const e = employeeId ? await Employee.findOne({ _id: employeeId, status: 'active' }, { name: 1 }).lean() : null;
-  if (employeeId && !e) throw notFound('Staff member');
+  const e = employeeId ? await Employee.findOne({ _id: employeeId, status: 'active', $or: [{ branchId: r.branchId }, { branchId: null }] }, { name: 1 }).lean() : null;
+  if (employeeId && !e) throw new AppError('VALIDATION_FAILED', 'Choose a staff member of this hotel', { fields: { employeeId: 'Not at this branch' } });
   const out = await Room.findOneAndUpdate({ _id: id }, e ? { $set: { 'hk.assigneeId': e._id, 'hk.assigneeName': e.name, 'hk.assignedAt': new Date(), ...(note ? { 'hk.note': note } : {}) } } : { $unset: { 'hk.assigneeId': 1, 'hk.assigneeName': 1, 'hk.assignedAt': 1 } }, { returnDocument: 'after' }).lean();
   await logRoom(undefined, r, { from: r.status, to: r.status, action: 'assign', by: req.auth!.userName, assigneeName: e?.name ?? 'Unassigned', note });
   res.json(out);
@@ -717,7 +781,9 @@ hotelRouter.post('/hotel/rooms/:id/assign', requirePermission('hotel.housekeepin
 
 /**
  * Occupancy, ADR and RevPAR from posted room-night charges (GST-exclusive tariff actually charged).
- * Rooms available = rooms on the books today × nights (out-of-order history is not tracked).
+ * Rooms available on a night = rooms in service that night, from the night audit's room-inventory
+ * snapshot; nights without a snapshot use today's room count (less today's out-of-order rooms for
+ * today and future nights).
  */
 hotelRouter.get('/hotel/reports/occupancy', requirePermission('hotel.report.view'), async (req, res) => {
   const today = businessDate();
@@ -727,8 +793,10 @@ hotelRouter.get('/hotel/reports/occupancy', requirePermission('hotel.report.view
   if (nights.length > 366) throw new AppError('VALIDATION_FAILED', 'Choose at most a year');
   const scope = branchScope(req);
   const types = await RoomType.find({ ...scope, archivedAt: null }, { name: 1 }).lean();
-  const [rooms, rows, held] = await Promise.all([
+  const [rooms, ooo, snaps, rows, held] = await Promise.all([
     Room.countDocuments({ ...scope, archivedAt: null }),
+    Room.countDocuments({ ...scope, archivedAt: null, status: 'out_of_order' }),
+    RoomInventoryNight.find({ ...scope, night: { $gte: from, $lte: to } }, { branchId: 1, night: 1, rooms: 1, outOfOrder: 1 }).lean(),
     HotelReservation.aggregate([
       { $match: { ...scope, status: { $in: ['checked_in', 'checked_out'] }, checkIn: { $lte: to }, checkOut: { $gt: from } } },
       { $unwind: '$charges' },
@@ -737,23 +805,33 @@ hotelRouter.get('/hotel/reports/occupancy', requirePermission('hotel.report.view
     ]),
     RoomTypeNight.aggregate([{ $match: { roomTypeId: { $in: types.map((t) => t._id) }, night: { $gte: today, $lte: to } } }, { $group: { _id: '$night', held: { $sum: '$held' } } }]),
   ]);
+  // Per-branch room counts today, replaced night by night by what the night audit recorded.
+  const perBranch = await Room.aggregate<{ _id: Types.ObjectId; n: number; ooo: number }>([{ $match: { ...scope, archivedAt: null } }, { $group: { _id: '$branchId', n: { $sum: 1 }, ooo: { $sum: { $cond: [{ $eq: ['$status', 'out_of_order'] }, 1, 0] } } } }]);
+  const branchKeys = new Set([...perBranch.map((b) => String(b._id)), ...snaps.map((x) => String(x.branchId))]);
+  const availableOn = (n: string) => [...branchKeys].reduce((a, b) => {
+    const snap = snaps.find((x) => x.night === n && String(x.branchId) === b);
+    if (snap) return a + snap.rooms - (snap.outOfOrder ?? 0);
+    const cur = perBranch.find((x) => String(x._id) === b);
+    return a + (cur ? cur.n - (n >= today ? cur.ooo : 0) : 0);
+  }, 0);
   const days = nights.map((n) => {
     const r = rows.filter((x) => x._id.night === n);
     const sold = r.reduce((a, x) => a + x.sold, 0);
     const revenue = r.reduce((a, x) => a + x.revenue, 0);
     const onBooks = n >= today ? held.find((h) => h._id === n)?.held ?? 0 : undefined;
-    return { night: n, available: rooms, sold, revenueMinor: revenue, occupancyRate: rooms ? Math.round((sold * 10_000) / rooms) : 0, adrMinor: sold ? Math.round(revenue / sold) : 0, onBooks };
+    const avail = availableOn(n);
+    return { night: n, available: avail, recorded: snaps.some((x) => x.night === n), sold, revenueMinor: revenue, occupancyRate: avail ? Math.round((sold * 10_000) / avail) : 0, adrMinor: sold ? Math.round(revenue / sold) : 0, onBooks };
   });
   const sold = days.reduce((a, d) => a + d.sold, 0);
   const revenue = days.reduce((a, d) => a + d.revenueMinor, 0);
-  const available = rooms * nights.length;
+  const available = days.reduce((a, d) => a + d.available, 0);
   const byType = types.map((t) => {
     const r = rows.filter((x) => String(x._id.type) === String(t._id));
     const s = r.reduce((a, x) => a + x.sold, 0);
     const v = r.reduce((a, x) => a + x.revenue, 0);
     return { roomTypeId: t._id, name: t.name, sold: s, revenueMinor: v, adrMinor: s ? Math.round(v / s) : 0 };
   });
-  res.json({ from, to, rooms, totals: { available, sold, revenueMinor: revenue, occupancyRate: available ? Math.round((sold * 10_000) / available) : 0, adrMinor: sold ? Math.round(revenue / sold) : 0, revparMinor: available ? Math.round(revenue / available) : 0 }, days, byType });
+  res.json({ from, to, rooms, outOfOrder: ooo, totals: { available, sold, revenueMinor: revenue, occupancyRate: available ? Math.round((sold * 10_000) / available) : 0, adrMinor: sold ? Math.round(revenue / sold) : 0, revparMinor: available ? Math.round(revenue / available) : 0 }, days, byType });
 });
 
 void releaseStay;

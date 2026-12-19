@@ -8,6 +8,7 @@ import { cn } from '../../../lib/cn';
 import { dateTime, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Checkbox, Drawer, EmptyState, EntityPicker, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, SearchInput, Select, Skeleton, toast, useDebounced } from '../../../ui';
+import { ADVANCE_METHODS, type AdvanceMethod } from '../ops/advances';
 import { ESTIMATE, km, Plate, useTechnicians, useWorkshopSettings, type Vehicle, type WorkshopJob } from './shared';
 
 interface Card {
@@ -142,7 +143,9 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
   const navigate = useNavigate();
   const branchId = useTenant((s) => s.branchId);
   const settings = useWorkshopSettings();
-  const techs = useTechnicians();
+  const techs = useTechnicians(branchId);
+  const can = useCan();
+  const [advMethod, setAdvMethod] = useState<AdvanceMethod>('cash');
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [odo, setOdo] = useState('');
   const [fuel, setFuel] = useState('half');
@@ -160,7 +163,7 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
   const create = useMutation({
     mutationFn: () => tenantApi.post<WorkshopJob>('/workshop/jobs', {
       branchId, vehicleId: vehicle?._id, odometerKm: Number(odo.replace(/\D/g, '')) || 0, fuelLevel: fuel, complaints: complaints.map((c) => c.trim()).filter(Boolean),
-      inspection, technicianIds: techIds, priority, promisedAt: promised ? new Date(promised).toISOString() : undefined, advanceMinor: advance ?? 0,
+      inspection, technicianIds: techIds, priority, promisedAt: promised ? new Date(promised).toISOString() : undefined, advanceMinor: advance ?? 0, advanceMethod: advMethod,
     }),
     onSuccess: (j) => {
       toast.success(`${j.number} opened`);
@@ -223,7 +226,10 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
         </section>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Promised by" optional>{(p) => <Input {...p} type="datetime-local" value={promised} onChange={(e) => setPromised(e.target.value)} />}</Field>
-          <Field label="Advance noted" optional hint="Collect it on the final invoice">{(p) => <MoneyInput {...p} value={advance} onChange={setAdvance} />}</Field>
+          {can('pos.sale.create') && <>
+            <Field label="Advance received" optional hint="Posted as a receipt; adjusted on the invoice">{(p) => <MoneyInput {...p} value={advance} onChange={setAdvance} />}</Field>
+            {!!advance && <Field label="Advance paid by">{(p) => <Select {...p} value={advMethod} onChange={(e) => setAdvMethod(e.target.value as AdvanceMethod)}>{ADVANCE_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select>}</Field>}
+          </>}
         </div>
       </div>
     </Drawer>

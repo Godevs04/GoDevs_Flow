@@ -21,7 +21,7 @@ export const FleetVehicle = tenantModel('FleetVehicle', 'fleetVehicles', {
   permitExpiry: Date,
   status: { type: String, enum: ['available', 'on_trip', 'maintenance', 'inactive'], default: 'available' },
   notes: String,
-}, [[{ registrationNo: 1 }, { unique: true }], [{ status: 1 }]]);
+}, [[{ registrationNo: 1 }, { unique: true }], [{ status: 1 }], [{ branchId: 1 }]]);
 
 export const Driver = tenantModel('Driver', 'drivers', {
   name: { type: String, required: true },
@@ -32,7 +32,7 @@ export const Driver = tenantModel('Driver', 'drivers', {
   branchId: ObjectId,
   bataPerDayMinor: { type: Number, default: 0 },
   status: { type: String, enum: ['available', 'on_trip', 'off_duty', 'inactive'], default: 'available' },
-}, [[{ name: 1 }], [{ employeeId: 1 }]]);
+}, [[{ name: 1 }], [{ employeeId: 1 }], [{ branchId: 1 }]]);
 
 export const SHIPMENT_STATUS = ['booked', 'picked_up', 'in_transit', 'delivered', 'failed', 'returned', 'cancelled'] as const;
 export const FREIGHT_TERMS = ['paid', 'to_pay', 'billed'] as const;
@@ -97,6 +97,10 @@ export const Trip = tenantModel('Trip', 'trips', {
   expenses: [{ _id: false, expenseId: ObjectId, number: String, type: { type: String, enum: TRIP_EXPENSE_TYPES }, amountMinor: Number, method: String, date: Date, note: String, /** idempotency key of the request that recorded it */ key: String }],
   note: String,
   history: [{ _id: false, status: String, at: Date, by: String, note: String }],
+  /** Dispatched despite expired documents or overload, by someone allowed to override (with the reason). */
+  dispatchOverride: { _id: false, by: String, at: Date, reason: String, issues: [String] },
+  /** Driver bata posted automatically when the trip closed. */
+  bata: { _id: false, days: Number, ratePerDayMinor: Number, amountMinor: Number, expenseId: ObjectId },
   createdBy: userRef,
 }, [[{ number: 1 }, { unique: true }], [{ status: 1, plannedStart: -1 }], [{ vehicleId: 1, startedAt: -1 }]]);
 

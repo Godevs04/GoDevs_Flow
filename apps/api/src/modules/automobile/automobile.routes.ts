@@ -13,14 +13,17 @@ import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
-import { branchScope, page, search } from '../../lib/list';
+import { branchOrOrgWide, branchScope, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, qtyMilli } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Branch } from '../../models';
 import { FUELS, ServiceReminderLog, Vehicle, WorkshopSettings } from '../../models/automobile';
-import { Customer, Product, StockBalance } from '../../models/business';
+import { Customer, Product } from '../../models/business';
+import { StockReservation } from '../../models/ecommerce';
+import { endHolds, freeStock, reserve } from '../inventory/reservations.service';
 import { Employee, JobCard } from '../../models/industry';
+import { ADVANCE_METHODS, postAdvanceReceipt } from '../sales/advances.service';
 import { branchContext, quoteSale } from '../sales/sales.service';
 import { chargeableEstimate, workshopInvoiceLines, workshopSettings } from './workshop.service';
 
@@ -49,11 +52,31 @@ automobileRouter.put('/workshop/settings', requirePermission('automobile.reminde
   res.json(await workshopSettings());
 });
 
+/**
+ * Staff of the branch (and staff not tied to a branch), so a job is assigned to people who work there.
+ * `?branchId=` narrows to one branch; users limited to some branches see only theirs.
+ */
+const staffScope = (req: Request) => branchOrOrgWide(req);
+
 /** Names only, so service advisors can assign technicians without seeing HR records. */
 automobileRouter.get('/workshop/technicians', requirePermission('automobile.job.view'), async (req, res) => {
-  const items = await Employee.find({ status: { $in: ['active', 'on_notice'] }, ...(typeof req.query.department === 'string' ? { department: req.query.department } : {}) }, { name: 1, designation: 1, department: 1, branchId: 1 }).sort({ name: 1 }).lean();
+  const items = await Employee.find({ status: { $in: ['active', 'on_notice'] }, ...staffScope(req), ...(typeof req.query.department === 'string' ? { department: req.query.department } : {}) }, { name: 1, designation: 1, department: 1, branchId: 1 }).sort({ name: 1 }).lean();
   res.json({ items });
 });
+
+/** The register of the user's branches (vehicles registered without a branch are visible to all-branch users only). */
+const vehicleScope = (req: Request) => branchOrOrgWide(req);
+async function loadVehicle(req: Request, id: Types.ObjectId | string) {
+  const v = await Vehicle.findOne({ _id: id, ...vehicleScope(req) }).lean();
+  if (!v) throw notFound('Vehicle');
+  return v;
+}
+/** A new vehicle belongs to the chosen branch, or the user's own branch when they work at one. */
+function vehicleBranch(req: Request, chosen?: string) {
+  const a = req.auth!.branchAccess;
+  if (chosen && !a.all && !a.branchIds.includes(chosen)) throw new AppError('FORBIDDEN', 'You do not have access to this branch', { branchId: chosen });
+  return chosen ?? (a.all ? undefined : a.branchIds[0]);
+}
 
 // ---------------------------------------------------------------- vehicle register
 
@@ -84,7 +107,7 @@ async function ownerFor(input: { customerId?: string; customer?: { name?: string
 automobileRouter.get('/workshop/vehicles', requirePermission('automobile.vehicle.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
   const q = typeof req.query.q === 'string' ? req.query.q : '';
-  const filter: Record<string, unknown> = { archivedAt: null, ...search(req, ['registrationNo', 'make', 'model', 'customer.name', 'customer.phone', 'vin']) };
+  const filter: Record<string, unknown> = { archivedAt: null, ...vehicleScope(req), ...search(req, ['registrationNo', 'make', 'model', 'customer.name', 'customer.phone', 'vin']) };
   if (q && normReg(q).length >= 3) (filter.$or as object[] | undefined)?.push({ registrationNo: { $regex: normReg(q) } });
   if (typeof req.query.customerId === 'string' && Types.ObjectId.isValid(req.query.customerId)) filter.customerId = new Types.ObjectId(req.query.customerId);
   const [items, total] = await Promise.all([Vehicle.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(limit).lean(), Vehicle.countDocuments(filter)]);
@@ -100,13 +123,13 @@ automobileRouter.post('/workshop/vehicles', requirePermission('automobile.vehicl
   const c = await ownerFor(input);
   try {
     const [v] = await Vehicle.create([{
-      ...input, registrationNo: normReg(input.registrationNo), vin: input.vin?.toUpperCase(), engineNo: input.engineNo?.toUpperCase(), customerId: c._id, customer: { name: c.name, phone: c.phone },
+      ...input, branchId: vehicleBranch(req, input.branchId), registrationNo: normReg(input.registrationNo), vin: input.vin?.toUpperCase(), engineNo: input.engineNo?.toUpperCase(), customerId: c._id, customer: { name: c.name, phone: c.phone },
       insuranceExpiry: input.insuranceExpiry ? atNoon(input.insuranceExpiry) : undefined, nextServiceDate: input.nextServiceDate ? atNoon(input.nextServiceDate) : undefined, odometerAt: input.odometerKm ? new Date() : undefined,
     }]);
     await audit(req, { action: 'vehicle.created', entity: 'vehicle', entityId: v!._id, summary: `Vehicle ${v!.registrationNo} (${input.make} ${input.model}) for ${c.name}` });
     res.status(201).json(v);
   } catch (e) {
-    if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${normReg(input.registrationNo)} is already in the vehicle register`, { fields: { registrationNo: 'Already registered' } });
+    if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${normReg(input.registrationNo)} is already in the vehicle register${(await Vehicle.exists({ registrationNo: normReg(input.registrationNo), ...vehicleScope(req) })) ? '' : ' of another branch'}`, { fields: { registrationNo: 'Already registered' } });
     throw e;
   }
 });
@@ -114,8 +137,8 @@ automobileRouter.post('/workshop/vehicles', requirePermission('automobile.vehicl
 automobileRouter.patch('/workshop/vehicles/:id', requirePermission('automobile.vehicle.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Vehicle');
   const input = parsePatch(vehicleSchema.partial(), req.body);
-  const v = await Vehicle.findById(id).lean();
-  if (!v) throw notFound('Vehicle');
+  const v = await loadVehicle(req, id);
+  if (input.branchId) vehicleBranch(req, input.branchId);
   const set: Record<string, unknown> = { ...input };
   delete set.customer;
   if (input.registrationNo) set.registrationNo = normReg(input.registrationNo);
@@ -157,8 +180,7 @@ function activeWarranties(jobs: { _id: Types.ObjectId; number: string; invoiceNu
 }
 
 automobileRouter.get('/workshop/vehicles/:id', requirePermission('automobile.vehicle.view'), async (req, res) => {
-  const v = await Vehicle.findById(idParam(req, 'id', 'Vehicle')).lean();
-  if (!v) throw notFound('Vehicle');
+  const v = await loadVehicle(req, idParam(req, 'id', 'Vehicle'));
   const [jobs, reminders] = await Promise.all([
     JobCard.find({ vehicleId: v._id }, { number: 1, status: 1, createdAt: 1, odometerKm: 1, complaints: 1, complaint: 1, diagnosis: 1, parts: 1, labour: 1, estimateMinor: 1, invoiceId: 1, invoiceNumber: 1, technicians: 1, history: 1, insurance: 1, estimate: 1 }).sort({ createdAt: -1 }).limit(100).lean(),
     ServiceReminderLog.find({ vehicleId: v._id }).sort({ at: -1 }).limit(20).lean(),
@@ -175,7 +197,7 @@ automobileRouter.get('/workshop/vehicles/:id', requirePermission('automobile.veh
 automobileRouter.get('/workshop/reminders', requirePermission('automobile.reminder.view'), async (req, res) => {
   const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
   const horizon = new Date(Date.now() + days * 86_400_000);
-  const vehicles = await Vehicle.find({ archivedAt: null, $or: [{ nextServiceDate: { $ne: null } }, { nextServiceKm: { $ne: null } }] }).limit(2000).lean();
+  const vehicles = await Vehicle.find({ archivedAt: null, ...vehicleScope(req), $or: [{ nextServiceDate: { $ne: null } }, { nextServiceKm: { $ne: null } }] }).limit(2000).lean();
   const readings = await JobCard.aggregate<{ _id: Types.ObjectId; first: number; firstAt: Date; last: number; lastAt: Date }>([
     { $match: { vehicleId: { $in: vehicles.map((v) => v._id) }, odometerKm: { $gt: 0 } } }, { $sort: { createdAt: 1 } },
     { $group: { _id: '$vehicleId', first: { $first: '$odometerKm' }, firstAt: { $first: '$createdAt' }, last: { $last: '$odometerKm' }, lastAt: { $last: '$createdAt' } } },
@@ -205,8 +227,7 @@ automobileRouter.get('/workshop/reminders', requirePermission('automobile.remind
 automobileRouter.post('/workshop/vehicles/:id/reminders', requirePermission('automobile.reminder.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Vehicle');
   const input = parse(z.object({ channel: z.enum(['call', 'sms', 'whatsapp', 'email', 'visit']).default('call'), outcome: z.enum(['booked', 'call_back', 'not_reachable', 'declined', 'serviced_elsewhere']), note: optStr(300), followUpOn: dateOnly.optional() }), req.body);
-  const v = await Vehicle.findById(id).lean();
-  if (!v) throw notFound('Vehicle');
+  const v = await loadVehicle(req, id);
   const at = new Date();
   const [log] = await ServiceReminderLog.create([{ vehicleId: id, registrationNo: v.registrationNo, at, by: req.auth!.userName, channel: input.channel, outcome: input.outcome, note: input.note, followUpOn: input.followUpOn ? atNoon(input.followUpOn) : undefined }]);
   await Vehicle.updateOne({ _id: id }, { $set: { lastReminder: { at, by: req.auth!.userName, outcome: input.outcome, note: input.note } } });
@@ -220,10 +241,11 @@ const inspectionSchema = z.array(z.object({ item: z.string().trim().min(2).max(6
 const complaintsSchema = z.array(z.object({ text: z.string().trim().min(2).max(200), resolved: z.boolean().default(false) })).max(30);
 const insuranceSchema = z.object({ insurer: optStr(80), policyNo: optStr(40), claimNo: optStr(40), surveyor: optStr(80), approvedMinor: minor.optional(), status: z.enum(['intimated', 'surveyed', 'approved', 'settled', 'rejected']).optional() });
 
-async function technicianRefs(ids: string[]) {
+/** Technicians must work at the job's branch (or not be tied to a branch). */
+async function technicianRefs(ids: string[], branchId: Types.ObjectId | string) {
   if (!ids.length) return [];
-  const emps = await Employee.find({ _id: { $in: ids } }, { name: 1 }).lean();
-  if (emps.length !== new Set(ids).size) throw notFound('Technician');
+  const emps = await Employee.find({ _id: { $in: ids }, $or: [{ branchId }, { branchId: null }] }, { name: 1 }).lean();
+  if (emps.length !== new Set(ids).size) throw new AppError('VALIDATION_FAILED', 'Choose technicians who work at this branch', { fields: { technicianIds: 'Not at this branch' } });
   return emps.map((e) => ({ employeeId: e._id, name: e.name }));
 }
 
@@ -232,14 +254,17 @@ automobileRouter.post('/workshop/jobs', requirePermission('automobile.job.create
     branchId: objectId, vehicleId: objectId, odometerKm: kmInt, fuelLevel: z.enum(['empty', 'quarter', 'half', 'three_quarter', 'full']).optional(),
     complaints: z.array(z.string().trim().min(2).max(200)).min(1, 'Record at least one complaint').max(30), inspection: inspectionSchema.default([]),
     technicianIds: z.array(objectId).max(6).default([]), priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'), promisedAt: z.string().optional(),
-    advanceMinor: minor.default(0), insurance: insuranceSchema.optional(), notes: optStr(300),
+    /** Taken at intake as a customer receipt on account (cash unless `advanceMethod` says otherwise); applied at delivery. */
+    advanceMinor: minor.default(0), advanceMethod: z.enum(ADVANCE_METHODS).default('cash'), advanceReference: optStr(80),
+    insurance: insuranceSchema.optional(), notes: optStr(300),
   }), req.body);
-  const v = await Vehicle.findById(input.vehicleId).lean();
-  if (!v) throw notFound('Vehicle');
+  const v = await loadVehicle(req, input.vehicleId);
+  if (input.advanceMinor > 0 && !(await ctxFrom(req)).can('pos.sale.create')) throw new AppError('FORBIDDEN', 'Collecting an advance needs billing access', { permission: 'pos.sale.create' });
+  const key = req.get('idempotency-key')?.slice(0, 80);
   if (input.odometerKm < (v.odometerKm ?? 0)) throw new AppError('VALIDATION_FAILED', `Odometer is lower than the last recorded reading (${(v.odometerKm ?? 0).toLocaleString('en-IN')} km)`, { fields: { odometerKm: 'Lower than last reading' } });
   const open = await JobCard.findOne({ vehicleId: v._id, status: { $in: OPEN } }, { number: 1 }).lean();
   if (open) throw new AppError('CONFLICT', `${v.registrationNo} already has an open job (${open.number})`, { jobId: open._id });
-  const technicians = await technicianRefs(input.technicianIds);
+  const technicians = await technicianRefs(input.technicianIds, input.branchId);
   const branch = await Branch.findById(input.branchId, { code: 1 }).lean();
   if (!branch) throw notFound('Branch');
   const promised = input.promisedAt ? new Date(input.promisedAt) : undefined;
@@ -251,14 +276,20 @@ automobileRouter.post('/workshop/jobs', requirePermission('automobile.job.create
       asset: { kind: 'Vehicle', brand: v.make, model: [v.model, v.variant].filter(Boolean).join(' '), registrationNo: v.registrationNo, serialNo: v.vin ?? undefined, notes: input.notes },
       complaint: input.complaints.join('; '), complaints: input.complaints.map((text) => ({ text, resolved: false })), inspection: input.inspection,
       odometerKm: input.odometerKm, fuelLevel: input.fuelLevel, technicians, technician: technicians[0]?.name, priority: input.priority, promisedAt: promised && !isNaN(+promised) ? promised : undefined,
-      advanceMinor: input.advanceMinor, insurance: input.insurance, parts: [], labour: [], estimateMinor: 0,
+      advanceMinor: 0, insurance: input.insurance, parts: [], labour: [], estimateMinor: 0,
       estimate: { status: 'draft', revision: 1, log: [{ action: 'opened', at: new Date(), by: req.auth!.userName, amountMinor: 0 }] },
       history: [{ status: 'open', at: new Date(), by: req.auth!.userName, note: `Odometer ${input.odometerKm.toLocaleString('en-IN')} km` }], createdBy: req.auth!.userId,
     }], { session });
     await Vehicle.updateOne({ _id: v._id }, { $set: { odometerKm: input.odometerKm, odometerAt: new Date() } }, { session });
-    return x!;
+    if (input.advanceMinor > 0) {
+      const fresh = (await JobCard.findById(x!._id, null, { session }).lean())!;
+      const k = `intake:${key ?? x!._id}`;
+      const posted = await postAdvanceReceipt(ctx, fresh, 'job', { amountMinor: input.advanceMinor, method: input.advanceMethod, reference: input.advanceReference, key: k });
+      if (posted) await JobCard.updateOne({ _id: x!._id }, { $push: { advances: posted.entry }, $inc: { advanceMinor: input.advanceMinor } }, { session });
+    }
+    return (await JobCard.findById(x!._id, null, { session }).lean())!;
   });
-  await audit(req, { action: 'job.created', entity: 'jobCard', entityId: j._id, summary: `Workshop job ${j.number} for ${v.registrationNo} at ${input.odometerKm} km` });
+  await audit(req, { action: 'job.created', entity: 'jobCard', entityId: j._id, summary: `Workshop job ${j.number} for ${v.registrationNo} at ${input.odometerKm} km${input.advanceMinor ? `, advance ₹${(input.advanceMinor / 100).toFixed(2)} (${input.advanceMethod})` : ''}` });
   res.status(201).json(j);
 });
 
@@ -279,20 +310,21 @@ automobileRouter.get('/workshop/board', requirePermission('automobile.job.view')
   });
 });
 
-/** Stock at the branch's stock location, less what is already issued to other open jobs there and not yet billed. */
+/**
+ * Free stock at the branch's stock location for this job: on hand less everything reserved there
+ * (parts issued to open jobs, confirmed online orders), with this job's own holds added back.
+ */
 async function availability(branchId: Types.ObjectId, productIds: Types.ObjectId[], exceptJob?: Types.ObjectId) {
   if (!productIds.length) return new Map<string, number>();
   const ctx = { settings: {} } as never;
   const { warehouse } = await branchContext(ctx, String(branchId));
-  const [bal, held] = await Promise.all([
-    StockBalance.aggregate<{ _id: Types.ObjectId; q: number }>([{ $match: { warehouseId: warehouse._id, productId: { $in: productIds } } }, { $group: { _id: '$productId', q: { $sum: '$qtyMilli' } } }]),
-    JobCard.aggregate<{ _id: Types.ObjectId; q: number }>([
-      { $match: { branchId, status: { $in: OPEN }, ...(exceptJob ? { _id: { $ne: exceptJob } } : {}) } }, { $unwind: '$parts' },
-      { $match: { 'parts.issuedAt': { $ne: null }, 'parts.productId': { $in: productIds } } }, { $group: { _id: '$parts.productId', q: { $sum: '$parts.qtyMilli' } } },
-    ]),
+  const [free, own] = await Promise.all([
+    freeStock({}, warehouse._id, productIds),
+    exceptJob ? StockReservation.find({ orderId: exceptJob, status: 'active' }, { productId: 1, qtyMilli: 1 }).lean() : [],
   ]);
-  const heldBy = new Map(held.map((h) => [String(h._id), h.q]));
-  return new Map(productIds.map((id) => [String(id), (bal.find((b) => String(b._id) === String(id))?.q ?? 0) - (heldBy.get(String(id)) ?? 0)]));
+  const ownBy = new Map<string, number>();
+  for (const r of own) ownBy.set(String(r.productId), (ownBy.get(String(r.productId)) ?? 0) + r.qtyMilli);
+  return new Map(productIds.map((id) => [String(id), (free.get(String(id))?.free ?? 0) + (ownBy.get(String(id)) ?? 0)]));
 }
 
 async function loadJob(req: Request) {
@@ -351,13 +383,13 @@ automobileRouter.patch('/workshop/jobs/:id', requirePermission('automobile.job.e
   if (input.promisedAt) set.promisedAt = new Date(input.promisedAt);
   if (input.nextService) set.nextService = { dueDate: input.nextService.dueDate ? atNoon(input.nextService.dueDate) : undefined, dueKm: input.nextService.dueKm };
   if (input.technicianIds) {
-    const t = await technicianRefs(input.technicianIds);
+    const t = await technicianRefs(input.technicianIds, j.branchId);
     Object.assign(set, { technicians: t, technician: t[0]?.name });
   }
   const push: Record<string, unknown> = {};
   if (input.labour) {
     const techIds = [...new Set(input.labour.map((l) => l.technicianId).filter(Boolean) as string[])];
-    const techs = new Map((await technicianRefs(techIds)).map((t) => [String(t.employeeId), t.name]));
+    const techs = new Map((await technicianRefs(techIds, j.branchId)).map((t) => [String(t.employeeId), t.name]));
     const fallback = input.labour.some((l) => !l.productId) ? await labourProductId() : undefined;
     const labour = input.labour.map((l) => ({ ...l, productId: l.productId ?? fallback, technician: l.technicianId ? techs.get(l.technicianId) : undefined }));
     const newMinor = chargeableEstimate(j.parts, labour);
@@ -407,8 +439,8 @@ automobileRouter.delete('/workshop/jobs/:id/parts/:index', requirePermission('au
 
 /**
  * Issues a part from the stores to the job. Stock leaves the books when the job is delivered and
- * invoiced (the same moment the customer is charged), so issued-but-unbilled quantities are held
- * against availability for every other job at the branch.
+ * invoiced (the same moment the customer is charged); until then the issued quantity is a stock
+ * reservation, so no other job, the billing counter or any other sale can take it.
  */
 automobileRouter.post('/workshop/jobs/:id/parts/:index/issue', requirePermission('automobile.job.edit'), async (req, res) => {
   const j = await loadJob(req);
@@ -418,14 +450,15 @@ automobileRouter.post('/workshop/jobs/:id/parts/:index/issue', requirePermission
   if (!['in_progress', 'awaiting_parts'].includes(j.status)) throw new AppError('INVALID_STATE', j.estimate?.status !== 'approved' ? 'Parts are issued after the customer approves the estimate' : 'Start the repair before issuing parts');
   if (part.issuedAt) throw new AppError('INVALID_STATE', 'This part is already issued');
   if (j.estimate?.status !== 'approved') throw new AppError('INVALID_STATE', 'The revised estimate is waiting for the customer\'s approval');
-  const p = await Product.findById(part.productId, { name: 1, kind: 1, trackInventory: 1 }).lean();
-  if (p && p.kind !== 'service' && p.trackInventory !== false) {
-    const avail = (await availability(j.branchId, [p._id], j._id)).get(String(p._id)) ?? 0;
-    const alreadyHere = j.parts.filter((x, k) => k !== i && x.issuedAt && String(x.productId) === String(p._id)).reduce((a, x) => a + (x.qtyMilli ?? 0), 0);
-    if (avail - alreadyHere < (part.qtyMilli ?? 0)) throw new AppError('INSUFFICIENT_STOCK', `Only ${Math.max(0, (avail - alreadyHere) / 1000)} of ${p.name} free in stock`, { availableMilli: Math.max(0, avail - alreadyHere) });
-  }
-  const out = await JobCard.findOneAndUpdate({ _id: j._id, [`parts.${i}.productId`]: part.productId, [`parts.${i}.issuedAt`]: null }, { $set: { [`parts.${i}.issuedAt`]: new Date(), [`parts.${i}.issuedBy`]: req.auth!.userName } }, { returnDocument: 'after' }).lean();
-  if (!out) throw new AppError('CONFLICT', 'The job changed; reload');
+  const out = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const { warehouse } = await branchContext(ctx, String(j.branchId));
+    // The part is reserved at the branch's stock location: the counter and any other sale cannot sell it.
+    await reserve(ctx, { kind: 'job_card', holderId: j._id, label: `job ${j.number}`, warehouseId: warehouse._id, productId: part.productId as Types.ObjectId, qtyMilli: part.qtyMilli ?? 0, productName: part.name ?? undefined });
+    const x = await JobCard.findOneAndUpdate({ _id: j._id, [`parts.${i}.productId`]: part.productId, [`parts.${i}.issuedAt`]: null }, { $set: { [`parts.${i}.issuedAt`]: new Date(), [`parts.${i}.issuedBy`]: req.auth!.userName } }, { returnDocument: 'after', session }).lean();
+    if (!x) throw new AppError('CONFLICT', 'The job changed; reload');
+    return x;
+  });
   await audit(req, { action: 'job.part_issued', entity: 'jobCard', entityId: j._id, summary: `${j.number}: issued ${(part.qtyMilli ?? 0) / 1000} × ${part.name}` });
   res.json(out);
 });
@@ -437,8 +470,12 @@ automobileRouter.post('/workshop/jobs/:id/parts/:index/return', requirePermissio
   if (!part) throw notFound('Part line');
   if (!part.issuedAt) throw new AppError('INVALID_STATE', 'This part was not issued');
   if (['delivered', 'cancelled'].includes(j.status)) throw new AppError('INVALID_STATE', 'This job is closed');
-  const out = await JobCard.findOneAndUpdate({ _id: j._id, [`parts.${i}.issuedAt`]: part.issuedAt }, { $unset: { [`parts.${i}.issuedAt`]: 1, [`parts.${i}.issuedBy`]: 1 } }, { returnDocument: 'after' }).lean();
-  if (!out) throw new AppError('CONFLICT', 'The job changed; reload');
+  const out = await inTransaction(async (session) => {
+    const x = await JobCard.findOneAndUpdate({ _id: j._id, [`parts.${i}.issuedAt`]: part.issuedAt }, { $unset: { [`parts.${i}.issuedAt`]: 1, [`parts.${i}.issuedBy`]: 1 } }, { returnDocument: 'after', session }).lean();
+    if (!x) throw new AppError('CONFLICT', 'The job changed; reload');
+    await endHolds(await ctxFrom(req, session), j._id, 'released', { productId: part.productId as Types.ObjectId, qtyMilli: part.qtyMilli ?? undefined });
+    return x;
+  });
   await audit(req, { action: 'job.part_returned', entity: 'jobCard', entityId: j._id, summary: `${j.number}: returned ${part.name} to stores` });
   res.json(out);
 });

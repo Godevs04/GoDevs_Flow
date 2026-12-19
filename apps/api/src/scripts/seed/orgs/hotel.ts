@@ -105,6 +105,8 @@ async function hotelHistory(h: H) {
 
   // ---------------------------------------------------------------- set-up (as of 45 days ago)
   setClock(h.day(-45, 10));
+  // GST on room nights by the tariff per night (the product's starting slabs; the hotel confirms them with its adviser)
+  await owner.put('/hotel/settings', { gstSlabs: [{ upToMinor: rs(7_500), taxRate: 500 }, { upToMinor: null, taxRate: 1800 }] });
   const types = {
     DLX: await owner.post<Doc>('/hotel/room-types', { branchId, name: 'Deluxe Valley View', code: 'DLX', rateMinor: rs(3_800), extraBedRateMinor: rs(900), maxOccupancy: 2, maxExtraBeds: 1, taxRate: 500, description: 'Queen bed, valley-facing window, heater, tea maker' }),
     STE: await owner.post<Doc>('/hotel/room-types', { branchId, name: 'Heritage Suite', code: 'STE', rateMinor: rs(8_200), extraBedRateMinor: rs(1_400), maxOccupancy: 3, maxExtraBeds: 1, taxRate: 1800, description: 'Bedroom, sit-out with fireplace, bathtub, garden view' }),

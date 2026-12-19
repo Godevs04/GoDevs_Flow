@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, dateTime, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, SearchInput, Select, Table, TableSkeleton, Td, Th, Tr, qty, toast, useDebounced, type PartyLite } from '../../../ui';
 import { ESTIMATE, FUELS, km, Plate, STATUS_LABEL, type PartLine, type LabourLine, type Vehicle, type Warranty } from './shared';
 
@@ -28,7 +28,9 @@ export function VehiclesPage() {
   const dq = useDebounced(q);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Vehicle | 'new' | null>(null);
-  const list = useQuery({ queryKey: ['workshop', 'vehicles', dq, pageNo], queryFn: () => tenantApi.get<{ items: Vehicle[]; total: number; limit: number }>('/workshop/vehicles', { q: dq, page: pageNo, limit: 50 }) });
+  // Vehicles registered at this branch, plus older ones registered without a branch.
+  const branchId = useTenant((s) => s.branchId);
+  const list = useQuery({ queryKey: ['workshop', 'vehicles', branchId, dq, pageNo], queryFn: () => tenantApi.get<{ items: Vehicle[]; total: number; limit: number }>('/workshop/vehicles', { q: dq, page: pageNo, limit: 50, branchId: branchId ?? undefined }) });
   useEffect(() => setPage(1), [dq]);
   return (
     <>
@@ -142,6 +144,7 @@ function VehicleDrawer({ id, onClose, onEdit }: { id: string | null; onClose: ()
 }
 
 function VehicleForm({ vehicle, onClose, onSaved }: { vehicle: Vehicle | null; onClose: () => void; onSaved: (v: Vehicle) => void }) {
+  const branchId = useTenant((s) => s.branchId);
   const qc = useQueryClient();
   const [owner, setOwner] = useState<PartyLite | null>(vehicle ? { _id: vehicle.customerId, name: vehicle.customer.name, phone: vehicle.customer.phone } : null);
   const [f, setF] = useState({
@@ -158,7 +161,7 @@ function VehicleForm({ vehicle, onClose, onSaved }: { vehicle: Vehicle | null; o
         vin: f.vin || undefined, engineNo: f.engineNo || undefined, odometerKm: f.odometerKm ? Number(f.odometerKm.replace(/\D/g, '')) : undefined, insurer: f.insurer || undefined, insuranceExpiry: f.insuranceExpiry || undefined,
         customerId: owner?._id, customer: owner ? undefined : { name: f.name || undefined, phone: f.phone || undefined },
       };
-      return vehicle ? tenantApi.patch<Vehicle>(`/workshop/vehicles/${vehicle._id}`, body) : tenantApi.post<Vehicle>('/workshop/vehicles', body);
+      return vehicle ? tenantApi.patch<Vehicle>(`/workshop/vehicles/${vehicle._id}`, body) : tenantApi.post<Vehicle>('/workshop/vehicles', { ...body, branchId: branchId ?? undefined });
     },
     onSuccess: (v) => (toast.success(`${v.registrationNo} saved`), qc.invalidateQueries({ queryKey: ['workshop'] }), onSaved(v)),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),

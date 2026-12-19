@@ -1,17 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarClock, ExternalLink, Plus, Ruler, Scissors, Trash2 } from 'lucide-react';
+import { CalendarClock, ExternalLink, Plus, ReceiptIndianRupee, Ruler, Scissors, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
-import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
+import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type BillQuote, type PayRow } from '../restaurant/payments';
+import { ADVANCE_METHODS, AdvanceChoiceField, advanceLeft, CancelJobDialog, TakeAdvanceDialog, type AdvanceChoice, type AdvanceFields, type AdvanceMethod } from './advances';
 import { Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, PartyPicker, SearchInput, Select, Skeleton, Tabs, toast, useDebounced, type PartyLite } from '../../../ui';
 
 interface AltItem { garment: string; work: string; measurements?: Record<string, string>; chargeMinor: number }
-interface Alteration { _id: string; number: string; customer: { name: string; phone?: string }; kind: 'alteration' | 'stitching'; items: AltItem[]; tailor?: string; dueDate: string; status: string; chargeMinor: number; advanceMinor: number; note?: string; overdue: boolean; invoiceNumber?: string; history: { status: string; at: string; by: string }[] }
+interface Alteration extends AdvanceFields { _id: string; number: string; customer: { name: string; phone?: string }; kind: 'alteration' | 'stitching'; items: AltItem[]; tailor?: string; dueDate: string; status: string; chargeMinor: number; note?: string; overdue: boolean; invoiceNumber?: string; history: { status: string; at: string; by: string }[] }
 
 const COLS = [
   { id: 'received', label: 'Received', tone: 'from-sky-400/15', next: [{ s: 'in_progress', label: 'Start work' }] },
@@ -27,6 +28,7 @@ export function AlterationsPage() {
   const [view, setView] = useState<'board' | 'done'>('board');
   const [creating, setCreating] = useState(false);
   const [delivering, setDelivering] = useState<Alteration | null>(null);
+  const [acting, setActing] = useState<{ alt: Alteration; action: 'advance' | 'cancel' } | null>(null);
   const dq = useDebounced(q);
   const list = useQuery({
     queryKey: ['alterations', branchId, dq, view],
@@ -86,6 +88,8 @@ export function AlterationsPage() {
                           {can('retail.alteration.edit') && (
                             <div className="mt-2 flex gap-1.5">
                               {c.next.map((n) => <Button key={n.s} size="sm" variant={n.s === 'in_progress' && c.id === 'ready' ? 'ghost' : 'secondary'} className="flex-1" loading={move.isPending && move.variables?.id === a._id} onClick={() => (n.s === 'delivered' ? setDelivering(a) : move.mutate({ id: a._id, status: n.s }))}>{n.label}</Button>)}
+                              {can('pos.sale.create') && <Button size="sm" variant="ghost" aria-label={`Take advance for ${a.number}`} title="Take advance" icon={<ReceiptIndianRupee className="size-3.5" />} onClick={() => setActing({ alt: a, action: 'advance' })} />}
+                              <Button size="sm" variant="ghost" aria-label={`Cancel ${a.number}`} title="Cancel" icon={<X className="size-3.5" />} onClick={() => setActing({ alt: a, action: 'cancel' })} />
                             </div>
                           )}
                         </motion.article>
@@ -100,6 +104,8 @@ export function AlterationsPage() {
         )}
       <NewAlteration open={creating} onClose={() => setCreating(false)} branchId={branchId} />
       {delivering && <DeliverAlteration alt={delivering} onClose={() => setDelivering(null)} onDone={() => qc.invalidateQueries({ queryKey: ['alterations'] })} />}
+      {acting?.action === 'advance' && <TakeAdvanceDialog path={`/alterations/${acting.alt._id}/advances`} title={`Advance for ${acting.alt.number}`} onClose={() => setActing(null)} onDone={() => void qc.invalidateQueries({ queryKey: ['alterations'] })} />}
+      {acting?.action === 'cancel' && <CancelJobDialog path={`/alterations/${acting.alt._id}/status`} title={`Cancel ${acting.alt.number}`} item={acting.alt} onClose={() => setActing(null)} onDone={() => void qc.invalidateQueries({ queryKey: ['alterations'] })} />}
     </>
   );
 }
@@ -110,6 +116,9 @@ function AltRow({ a }: { a: Alteration }) {
       <span className="w-28 font-mono text-2xs text-ink-3">{a.number}</span>
       <span className="flex-1"><b className="font-medium">{a.customer.name}</b> · {a.items.map((i) => i.garment).join(', ')}</span>
       <span className="text-ink-3">{date(a.history[a.history.length - 1]?.at)}</span>
+      {a.cancelReason && <span className="max-w-[220px] truncate text-[12px] text-ink-3" title={a.cancelReason}>{a.cancelReason}</span>}
+      {!!a.advanceRefundedMinor && <Badge tone="warning">refunded {money(a.advanceRefundedMinor)}</Badge>}
+      {!!a.advanceKeptMinor && <Badge tone="info">credit {money(a.advanceKeptMinor)}</Badge>}
       <Badge tone={a.status === 'delivered' ? 'positive' : 'neutral'}>{a.status}</Badge>
       <span className="w-24 text-right tabular">{money(a.chargeMinor)}</span>
     </li>
@@ -127,6 +136,8 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
   const [tailor, setTailor] = useState('');
   const [due, setDue] = useState(tomorrow);
   const [advance, setAdvance] = useState<number | null>(null);
+  const [advMethod, setAdvMethod] = useState<AdvanceMethod>('cash');
+  const can = useCan();
   const [save, setSave] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const reset = () => (setCustomer(null), setItems([{ garment: '', work: '', chargeMinor: null, m: {} }]), setAdvance(null), setTailor(''), setErrors({}));
@@ -136,7 +147,7 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
   };
   const create = useMutation({
     mutationFn: () => tenantApi.post<{ number: string }>('/alterations', {
-      branchId, customerId: customer?._id, kind, tailor: tailor || undefined, dueDate: due, advanceMinor: advance ?? 0, saveMeasurements: save,
+      branchId, customerId: customer?._id, kind, tailor: tailor || undefined, dueDate: due, advanceMinor: advance ?? 0, advanceMethod: advMethod, saveMeasurements: save,
       items: items.map((i) => ({ garment: i.garment, work: i.work, chargeMinor: i.chargeMinor ?? 0, measurements: Object.fromEntries(Object.entries(i.m).filter(([k, v]) => k.trim() && v.trim())) })),
     }),
     onSuccess: (a) => (toast.success(`${a.number} booked`), qc.invalidateQueries({ queryKey: ['alterations'] }), reset(), onClose()),
@@ -153,7 +164,8 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
           <Field label="Type">{(f) => <Select {...f} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="alteration">Alteration</option><option value="stitching">Stitching (new garment)</option></Select>}</Field>
           <Field label="Due date" error={errors.dueDate}>{(f) => <Input {...f} type="date" value={due} onChange={(e) => setDue(e.target.value)} />}</Field>
           <Field label="Tailor" optional>{(f) => <Input {...f} value={tailor} onChange={(e) => setTailor(e.target.value)} />}</Field>
-          <Field label="Advance received" optional error={errors.advanceMinor}>{(f) => <MoneyInput {...f} value={advance} onChange={setAdvance} />}</Field>
+          {can('pos.sale.create') && <Field label="Advance received" optional hint="Posted as a receipt" error={errors.advanceMinor}>{(f) => <MoneyInput {...f} value={advance} onChange={setAdvance} />}</Field>}
+          {can('pos.sale.create') && !!advance && <Field label="Advance paid by">{(f) => <Select {...f} value={advMethod} onChange={(e) => setAdvMethod(e.target.value as AdvanceMethod)}>{ADVANCE_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select>}</Field>}
         </div>
         {items.map((it, i) => (
           <div key={i} className="rounded-[14px] border border-line bg-white/60 p-3">
@@ -185,13 +197,17 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
 /** Hands over the garment and bills the work; the amount comes from the server so GST and round-off are exact. */
 function DeliverAlteration({ alt, onClose, onDone }: { alt: Alteration; onClose: () => void; onDone: () => void }) {
   const quote = useBillQuote(`/alterations/${alt._id}/deliver`, {});
-  const due = Math.max(0, quote.data?.totalMinor ?? alt.chargeMinor);
+  const q = quote.data as (BillQuote & { applyMinor?: number; dueMinor?: number; excessAdvanceMinor?: number }) | undefined;
+  const due = Math.max(0, q?.dueMinor ?? q?.totalMinor ?? Math.max(0, alt.chargeMinor - advanceLeft(alt)));
+  const billed = q?.totalMinor ?? alt.chargeMinor;
+  const excess = q?.excessAdvanceMinor ?? 0;
+  const [excessAdvance, setExcessAdvance] = useState<AdvanceChoice>('keep');
   const [rows, setRows] = useState<PayRow[]>([{ method: 'cash', amountMinor: due }]);
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const [key] = useState(newKey);
   const [inv, setInv] = useState<{ _id?: string; number: string | null; totalMinor?: number; balanceMinor?: number } | null>(null);
   const deliver = useMutation({
-    mutationFn: () => tenantApi.post<{ _id?: string; number: string | null; totalMinor?: number; balanceMinor?: number }>(`/alterations/${alt._id}/deliver`, { payments: due ? toPayments(rows, due).payments : [] }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ _id?: string; number: string | null; totalMinor?: number; balanceMinor?: number }>(`/alterations/${alt._id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), toast.success(r.number ? `Invoice ${r.number} created` : `${alt.number} delivered`), onDone()),
     onError: toast.error,
   });
@@ -206,15 +222,17 @@ function DeliverAlteration({ alt, onClose, onDone }: { alt: Alteration; onClose:
   }
   return (
     <Dialog open onClose={onClose} wide title={`Deliver ${alt.number} to ${alt.customer.name}`}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={deliver.isPending} disabled={quote.isLoading} onClick={() => deliver.mutate()}>{due ? 'Deliver & create invoice' : 'Deliver'}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={deliver.isPending} disabled={quote.isLoading} onClick={() => deliver.mutate()}>{billed ? 'Deliver & create invoice' : 'Deliver'}</Button></>}>
       <div className="space-y-3">
         <div className="rounded-[12px] bg-sunken/70 p-3 text-[13px]">
           <ul className="mb-1 space-y-0.5">{alt.items.map((i, k) => <li key={k} className="flex justify-between gap-3"><span><b className="font-medium">{i.garment}</b> — <span className="text-ink-2">{i.work}</span></span><span className="tabular">{money(i.chargeMinor)}</span></li>)}</ul>
-          {!!alt.advanceMinor && <p className="text-[12px] text-accent">Advance of {money(alt.advanceMinor)} was taken at booking — include it in the amounts below so the invoice shows it as paid.</p>}
-          {!!due && <div className="mt-1 border-t border-line pt-1"><QuoteBreakup q={quote.data} /></div>}
+          {!!billed && <div className="mt-1 border-t border-line pt-1"><QuoteBreakup q={quote.data} /></div>}
+          {!!q?.applyMinor && <p className="mt-1 flex justify-between text-accent"><span>Advance adjusted</span><span className="tabular">− {money(q.applyMinor)}</span></p>}
+          {!!q?.applyMinor && <p className="flex justify-between font-semibold"><span>Balance to collect</span><span className="tabular">{money(due)}</span></p>}
           {!!due && <p className="mt-1 text-2xs text-ink-3">Anything not collected stays on the customer's account.</p>}
         </div>
         {!!due && <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />}
+        {excess > 0 && <AdvanceChoiceField label="Advance left over after the bill" amountMinor={excess} value={excessAdvance} onChange={setExcessAdvance} />}
       </div>
     </Dialog>
   );

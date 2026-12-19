@@ -85,7 +85,7 @@ async function boutiqueHistory(h: H) {
   for (const j of jobs) {
     let id = '';
     h.at(j.day === 0 ? h.today(0.5) : h.day(j.day, 12, 30), 'alteration', async () => {
-      const a = await store.post<Doc>('/alterations', { branchId, customerId: c(j.customer), kind: j.items[0]!.garment.includes('Pattu') ? 'stitching' : 'alteration', tailor: j.tailor, dueDate: h.day(j.due, 12).toISOString().slice(0, 10), advanceMinor: j.advance * 100, items: j.items.map((i) => ({ garment: i.garment, work: i.work, chargeMinor: i.charge * 100 })) });
+      const a = await store.post<Doc>('/alterations', { branchId, customerId: c(j.customer), kind: j.items[0]!.garment.includes('Pattu') ? 'stitching' : 'alteration', tailor: j.tailor, dueDate: h.day(j.due, 12).toISOString().slice(0, 10), advanceMinor: j.advance * 100, advanceMethod: j.advance >= 1_000 ? 'upi' : 'cash', items: j.items.map((i) => ({ garment: i.garment, work: i.work, chargeMinor: i.charge * 100 })) });
       id = a._id;
     });
     j.flow.forEach((status, k) => {
@@ -93,8 +93,10 @@ async function boutiqueHistory(h: H) {
       h.at(d >= 0 ? h.today(0.6 + k * 0.05) : h.day(d, 17, 15), 'alteration status', async () => {
         if (status !== 'delivered') return store.post(`/alterations/${id}/status`, { status, note: status === 'ready' ? 'Customer informed on WhatsApp' : undefined });
         // delivery is its own step that bills the work (as the Deliver dialog does: the full quoted total)
-        const q = await store.post<{ totalMinor: number }>(`/alterations/${id}/deliver`, { preview: true });
-        return store.post(`/alterations/${id}/deliver`, { payments: q.totalMinor > 0 ? [{ method: 'upi', amountMinor: q.totalMinor }] : [] });
+        // the advance (a receipt taken at the counter) is adjusted; the customer pays the balance
+        const q = await store.post<{ totalMinor: number; dueMinor?: number }>(`/alterations/${id}/deliver`, { preview: true });
+        const due = q.dueMinor ?? q.totalMinor;
+        return store.post(`/alterations/${id}/deliver`, { payments: due > 0 ? [{ method: 'upi', amountMinor: due }] : [], excessAdvance: 'cash' });
       });
     });
   }

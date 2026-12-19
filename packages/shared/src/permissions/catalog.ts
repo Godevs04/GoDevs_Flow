@@ -228,6 +228,11 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   }
 }
 
+// ---- Operations packs (workshop, hotel, logistics) — append-only additions -------------------
+/** Dispatching a trip despite expired vehicle documents / driver licence or an overloaded vehicle. */
+PERMISSION_RESOURCES.logistics = [...(PERMISSION_RESOURCES.logistics ?? []), { key: 'override', label: 'Dispatch overrides (expired documents, overload)', actions: ['approve'] }];
+// ---- end operations packs -------------------------------------------------------------------
+
 export function permissionKey(moduleId: string, resource: string, action: Action): string {
   return `${moduleId}.${resource}.${action}`;
 }

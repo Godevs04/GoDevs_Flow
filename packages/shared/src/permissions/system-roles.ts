@@ -263,3 +263,17 @@ const PACK_GAP_GRANTS: Record<string, string[]> = {
   cashier: ['education.student.create', 'education.batch.view'],
 };
 for (const role of SYSTEM_ROLES) role.permissions.push(...(PACK_GAP_GRANTS[role.key] ?? []));
+
+// ---- Operations packs (workshop, hotel, logistics) — append-only additions -------------------
+/**
+ * Counter staff open workshop and service jobs to deliver and bill them (view + deliver, which needs
+ * `pos.sale.create`); store managers record estimate approvals and move job stages; branch managers
+ * may dispatch a trip past expired documents or overload (with a reason).
+ */
+const OPERATIONS_PACK_GRANTS: Record<string, string[]> = {
+  cashier: ['automobile.job.view', 'automobile.estimate.view', 'services.job.view'],
+  store_manager: ['automobile.estimate.approve', 'services.job.view', 'services.job.edit'],
+  branch_manager: ['logistics.override.approve'],
+};
+for (const role of SYSTEM_ROLES) role.permissions.push(...(OPERATIONS_PACK_GRANTS[role.key] ?? []));
+// ---- end operations packs -------------------------------------------------------------------

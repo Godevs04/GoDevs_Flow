@@ -140,3 +140,28 @@ export const HousekeepingLog = tenantModel('HousekeepingLog', 'hotelHousekeeping
   by: String,
   at: { type: Date, default: () => new Date() },
 }, [[{ branchId: 1, at: -1 }], [{ roomId: 1, at: -1 }]]);
+
+/**
+ * Hotel settings (one per organisation). `gstSlabs` decides the GST rate of room nights from the tariff
+ * actually charged for the night (room + extra beds, before GST): the first slab whose `upToMinor` is at
+ * least the tariff applies; the last slab has no upper limit. An empty table means "use the GST rate set
+ * on the room type". The defaults are seeded in hotel.service.ts and are not law: the hotel must check
+ * them against the current GST notification and edit them in Rooms → GST slabs.
+ */
+export const HotelSettings = tenantModel('HotelSettings', 'hotelSettings', {
+  gstSlabs: { type: [{ _id: false, upToMinor: { type: Number, default: null }, taxRate: { type: Number, required: true } }], default: undefined },
+  updatedBy: String,
+}, [[{}, { unique: true }]]);
+
+/**
+ * Rooms on the books for one branch on one night, written by the night audit, so occupancy for past
+ * nights is measured against the rooms that existed (and were in service) then, not today's count.
+ */
+export const RoomInventoryNight = tenantModel('RoomInventoryNight', 'hotelRoomInventoryNights', {
+  branchId: { type: ObjectId, required: true },
+  night: { type: String, required: true },
+  rooms: { type: Number, required: true },
+  outOfOrder: { type: Number, default: 0 },
+  byType: [{ _id: false, roomTypeId: ObjectId, rooms: Number, outOfOrder: Number }],
+  at: { type: Date, default: () => new Date() },
+}, [[{ branchId: 1, night: 1 }, { unique: true }], [{ night: 1 }]]);

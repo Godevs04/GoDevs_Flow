@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, CircleCheck, Fuel, Plus, Route, Signature, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, CircleCheck, Fuel, Plus, Route, Signature, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { tenantApi } from '../../../lib/api';
@@ -11,7 +11,7 @@ import { newKey } from '../restaurant/payments';
 import { DispatchDialog } from './DispatchPage';
 import { kg, PodDialog, SHIP_LABEL, SHIP_TONE, TERMS_LABEL, TRIP_TONE, type Driver, type FleetVehicle, type Shipment, type Trip } from './shared';
 
-interface TripView { trip: Trip; shipments: Shipment[]; vehicle: FleetVehicle | null; driver: Driver | null; totals: { freightMinor: number; expenseMinor: number; profitMinor: number; weightGrams: number; km: number | null; loadPct: number | null } }
+interface TripView { trip: Trip & { dispatchOverride?: { by: string; at: string; reason: string; issues: string[] }; bata?: { days: number; ratePerDayMinor: number; amountMinor: number } }; checks?: string[]; shipments: Shipment[]; vehicle: FleetVehicle | null; driver: Driver | null; totals: { freightMinor: number; expenseMinor: number; profitMinor: number; weightGrams: number; km: number | null; loadPct: number | null } }
 const EXP_LABEL: Record<string, string> = { fuel: 'Fuel', toll: 'Toll & permit', bata: 'Driver bata', loading: 'Loading / unloading', repair: 'Repair on road', other: 'Other' };
 
 export function TripPage() {
@@ -28,7 +28,7 @@ export function TripPage() {
   const cancel = useMutation({ mutationFn: () => tenantApi.post(`/logistics/trips/${id}/cancel`, { reason: 'Trip called off' }), onSuccess: () => (toast.success('Trip cancelled'), refresh()), onError: toast.error });
   if (res.isLoading) return <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-24" /><Skeleton className="h-80" /></div>;
   if (res.isError) return <Panel><ErrorState error={res.error} onRetry={() => res.refetch()} /></Panel>;
-  const { trip: t, shipments, vehicle, driver, totals } = res.data!;
+  const { trip: t, shipments, vehicle, driver, totals, checks = [] } = res.data!;
   const edit = can('logistics.trip.edit');
   return (
     <>
@@ -41,6 +41,14 @@ export function TripPage() {
           {t.status !== 'cancelled' && can('logistics.expense.create') && <Button icon={<Fuel className="size-4" />} onClick={() => setExpense(true)}>Add expense</Button>}
           {t.status === 'dispatched' && edit && <Button variant="primary" icon={<CircleCheck className="size-4" />} onClick={() => setClosing(true)}>Close trip</Button>}
         </>} />
+      {checks.length > 0 && (
+        <div className="mb-3 rounded-[12px] border border-danger/30 bg-danger-soft/60 px-4 py-2.5 text-[12.5px] text-danger" role="alert">
+          <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="size-4" />Dispatch will be refused</p>
+          <ul className="list-disc pl-5">{checks.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      )}
+      {t.dispatchOverride && <p className="mb-3 rounded-[12px] bg-warning-soft px-4 py-2 text-[12.5px] text-warning">Dispatched by {t.dispatchOverride.by} despite: {t.dispatchOverride.issues.join('; ')}. Reason: {t.dispatchOverride.reason}</p>}
+      {t.bata && <p className="mb-3 rounded-[12px] bg-accent-soft/60 px-4 py-2 text-[12.5px]">Driver bata posted at close: {t.bata.days} day(s) × {money(t.bata.ratePerDayMinor)} = <b>{money(t.bata.amountMinor)}</b></p>}
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Freight on this trip" value={money(totals.freightMinor)} sub={`${shipments.length} consignments · before GST`} tone="brand" />
         <StatTile label="Trip expenses" value={money(totals.expenseMinor)} sub={`${t.expenses.filter((e) => e.status === 'posted').length} posted to the ledger`} tone="warning" />
@@ -139,7 +147,7 @@ function CloseTrip({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const run = Number(odo) - (trip.startOdometerKm ?? 0);
   return (
     <Dialog open onClose={onClose} title="Close trip" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!odo} loading={save.isPending} onClick={() => save.mutate()}>Close trip</Button></>}>
-      <p className="mb-3 text-[13px]">Every consignment must be delivered, failed or returned. The vehicle and driver become available again.</p>
+      <p className="mb-3 text-[13px]">Every consignment must be delivered, failed or returned. The vehicle and driver become available again. The driver's bata for the days on the road is posted as a trip expense (less any bata already recorded).</p>
       <Field label="Odometer on return (km)" hint={`Departed at ${(trip.startOdometerKm ?? 0).toLocaleString('en-IN')} km${odo && run > 0 ? ` · ${run.toLocaleString('en-IN')} km run` : ''}`}>{(p) => <Input {...p} inputMode="numeric" value={odo} onChange={(e) => setOdo(e.target.value.replace(/\D/g, ''))} />}</Field>
       <p className="mt-2 flex items-center gap-1 text-2xs text-ink-3">{trip.origin}<ArrowRight className="size-3" />{trip.destination}</p>
     </Dialog>

@@ -10,6 +10,7 @@ import { optStr, minor, objectId, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Batch, Category, PRODUCT_KINDS, Product, Recipe, Serial, StockBalance } from '../../models/business';
 import { Sequence } from '../../models';
+import { ReservedStock } from '../../models/ecommerce';
 import { customFromBody } from '../customization/custom-fields';
 
 export const catalogRouter = Router();
@@ -161,7 +162,9 @@ catalogRouter.get('/products/:id', requirePermission('catalog.product.view'), as
     product.kind === 'menu_item' ? Recipe.findOne({ productId: id }).lean() : null,
   ]);
   const serials = product.tracking === 'serial' ? await Serial.find({ productId: id, status: 'in_stock' }, { serialNo: 1, warehouseId: 1 }).limit(500).lean() : [];
-  res.json({ product, stock, batches, serials, variants, recipe });
+  // Units held for open workshop jobs / confirmed online orders, per stock location.
+  const reserved = await ReservedStock.find({ productId: id, qtyMilli: { $gt: 0 } }, { warehouseId: 1, qtyMilli: 1 }).lean();
+  res.json({ product, stock, reserved, batches, serials, variants, recipe });
 });
 
 catalogRouter.post('/products', requirePermission('catalog.product.create'), async (req, res) => {

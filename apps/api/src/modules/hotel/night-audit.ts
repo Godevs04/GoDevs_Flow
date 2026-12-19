@@ -22,7 +22,7 @@ import { requirePermission } from '../../middleware/auth';
 import { AuditLog, Branch, ModuleEntitlement, Organization } from '../../models';
 import { HotelReservation } from '../../models/hotel';
 import { NightAuditRun, NightAuditSchedule } from '../../models/jobs';
-import { addDays, businessDate, postNight, TZ, type Stay } from './hotel.service';
+import { addDays, businessDate, postNight, snapshotRooms, TZ, type Stay } from './hotel.service';
 
 export const nightAuditRouter = Router();
 
@@ -45,6 +45,7 @@ async function postBranchNight(branchId: Types.ObjectId, night: string, by: stri
   const stays = await HotelReservation.find({ branchId, status: 'checked_in', checkIn: { $lte: night }, checkOut: { $gt: night } }).lean();
   let posted = 0;
   for (const s of stays) if (await postNight(undefined, s as Stay, night, by)) posted++;
+  await snapshotRooms([branchId], night);
   return { inHouse: stays.length, posted };
 }
 

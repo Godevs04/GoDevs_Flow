@@ -14,7 +14,7 @@ import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
-import { branchScope, dateRange, page, search } from '../../lib/list';
+import { branchOrOrgWide, branchScope, dateRange, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, rate } from '../../lib/z';
 import { evaluate } from '@godevsflow/shared/permissions';
@@ -25,6 +25,7 @@ import { Employee } from '../../models/industry';
 import { Driver, FleetVehicle, FREIGHT_TERMS, LogisticsSettings, Shipment, TRIP_EXPENSE_TYPES, Trip } from '../../models/logistics';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { createSale, quoteSale } from '../sales/sales.service';
+import { sellerOf } from '../printing/seller';
 
 export const logisticsRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -89,8 +90,20 @@ const vehicleSchema = z.object({
 const vehicleDates = (v: { fitnessExpiry?: string; insuranceExpiry?: string; permitExpiry?: string }) =>
   Object.fromEntries((['fitnessExpiry', 'insuranceExpiry', 'permitExpiry'] as const).filter((k) => v[k]).map((k) => [k, atNoon(v[k]!)]));
 
+/**
+ * Fleet vehicles and drivers belong to a branch. Users limited to some branches see and use only
+ * theirs; records without a branch (older data) are visible to all-branch users only.
+ */
+const fleetScope = (req: Request) => branchOrOrgWide(req);
+function fleetBranch(req: Request, chosen?: string) {
+  const a = req.auth!.branchAccess;
+  if (chosen && !a.all && !a.branchIds.includes(chosen)) throw new AppError('FORBIDDEN', 'You do not have access to this branch', { branchId: chosen });
+  return chosen ?? (a.all ? undefined : a.branchIds[0]);
+}
+const usableAt = (doc: { branchId?: unknown }, branchId: string) => !doc.branchId || String(doc.branchId) === branchId;
+
 logisticsRouter.get('/logistics/vehicles', requirePermission('logistics.fleet.view'), async (req, res) => {
-  const filter: Record<string, unknown> = { ...search(req, ['registrationNo', 'make', 'model', 'ownerName']) };
+  const filter: Record<string, unknown> = { ...fleetScope(req), ...search(req, ['registrationNo', 'make', 'model', 'ownerName']) };
   if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
   const items = await FleetVehicle.find(filter).sort({ registrationNo: 1 }).limit(500).lean();
   const onTrip = await Trip.find({ vehicleId: { $in: items.map((v) => v._id) }, status: { $in: ['planned', 'dispatched'] } }, { vehicleId: 1, number: 1, status: 1, destination: 1 }).lean();
@@ -101,7 +114,7 @@ logisticsRouter.get('/logistics/vehicles', requirePermission('logistics.fleet.vi
 logisticsRouter.post('/logistics/vehicles', requirePermission('logistics.fleet.manage'), async (req, res) => {
   const input = parse(vehicleSchema, req.body);
   try {
-    const [v] = await FleetVehicle.create([{ ...input, ...vehicleDates(input), registrationNo: normReg(input.registrationNo) }]);
+    const [v] = await FleetVehicle.create([{ ...input, branchId: fleetBranch(req, input.branchId), ...vehicleDates(input), registrationNo: normReg(input.registrationNo) }]);
     await audit(req, { action: 'fleet.vehicle_created', entity: 'fleetVehicle', entityId: v!._id, summary: `Vehicle ${v!.registrationNo} added to the fleet` });
     res.status(201).json(v);
   } catch (e) {
@@ -113,8 +126,9 @@ logisticsRouter.post('/logistics/vehicles', requirePermission('logistics.fleet.m
 logisticsRouter.patch('/logistics/vehicles/:id', requirePermission('logistics.fleet.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Vehicle');
   const input = sent(parse(vehicleSchema.partial(), req.body), req.body);
-  const v = await FleetVehicle.findById(id).lean();
+  const v = await FleetVehicle.findOne({ _id: id, ...fleetScope(req) }).lean();
   if (!v) throw notFound('Vehicle');
+  if (input.branchId) fleetBranch(req, input.branchId);
   if (input.status && v.status === 'on_trip') throw new AppError('INVALID_STATE', 'This vehicle is on a trip; complete the trip first');
   const set: Record<string, unknown> = { ...input, ...vehicleDates(input) };
   if (input.registrationNo) set.registrationNo = normReg(input.registrationNo);
@@ -132,7 +146,7 @@ const driverSchema = z.object({
 });
 
 logisticsRouter.get('/logistics/drivers', requirePermission('logistics.fleet.view'), async (req, res) => {
-  const items = await Driver.find({ ...search(req, ['name', 'phone', 'licenseNo']) }).sort({ name: 1 }).limit(500).lean();
+  const items = await Driver.find({ ...fleetScope(req), ...search(req, ['name', 'phone', 'licenseNo']) }).sort({ name: 1 }).limit(500).lean();
   res.json({ items });
 });
 
@@ -149,7 +163,7 @@ logisticsRouter.post('/logistics/drivers', requirePermission('logistics.fleet.ma
     phone = phone ?? e.phone ?? undefined;
   }
   if (!name || name.length < 2) throw new AppError('VALIDATION_FAILED', 'Enter the driver name or choose an employee', { fields: { name: 'Required' } });
-  const [d] = await Driver.create([{ ...input, name, phone, licenseNo: input.licenseNo?.toUpperCase(), licenseExpiry: input.licenseExpiry ? atNoon(input.licenseExpiry) : undefined }]);
+  const [d] = await Driver.create([{ ...input, branchId: fleetBranch(req, input.branchId), name, phone, licenseNo: input.licenseNo?.toUpperCase(), licenseExpiry: input.licenseExpiry ? atNoon(input.licenseExpiry) : undefined }]);
   await audit(req, { action: 'fleet.driver_created', entity: 'driver', entityId: d!._id, summary: `Driver ${name} added` });
   res.status(201).json(d);
 });
@@ -157,8 +171,9 @@ logisticsRouter.post('/logistics/drivers', requirePermission('logistics.fleet.ma
 logisticsRouter.patch('/logistics/drivers/:id', requirePermission('logistics.fleet.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Driver');
   const input = sent(parse(driverSchema.partial(), req.body), req.body);
-  const d = await Driver.findById(id).lean();
+  const d = await Driver.findOne({ _id: id, ...fleetScope(req) }).lean();
   if (!d) throw notFound('Driver');
+  if (input.branchId) fleetBranch(req, input.branchId);
   if (input.status && d.status === 'on_trip') throw new AppError('INVALID_STATE', 'This driver is on a trip');
   const set: Record<string, unknown> = { ...input };
   if (input.licenseExpiry) set.licenseExpiry = atNoon(input.licenseExpiry);
@@ -241,6 +256,24 @@ logisticsRouter.get('/logistics/shipments/:id', requirePermission('logistics.shi
   if (!s) throw notFound('Shipment');
   const trip = s.tripId ? await Trip.findById(s.tripId, { number: 1, vehicleNo: 1, driverName: 1, status: 1, startedAt: 1 }).lean() : null;
   res.json({ shipment: s, trip });
+});
+
+/**
+ * Lorry receipt / consignment note for printing: consignor, consignee, goods, weights, freight terms
+ * and amount, the trip (vehicle, driver) once loaded, and the GTA tax settings printed on it.
+ */
+logisticsRouter.get('/logistics/shipments/:id/print', requirePermission('logistics.shipment.view'), async (req, res) => {
+  const s = await Shipment.findOne({ _id: idParam(req, 'id', 'Shipment'), ...branchScope(req) }).lean();
+  if (!s) throw notFound('Shipment');
+  const [{ seller, terms }, trip, settings] = await Promise.all([
+    sellerOf(req, s.branchId),
+    s.tripId ? Trip.findById(s.tripId, { number: 1, vehicleNo: 1, driverName: 1, status: 1, plannedStart: 1, startedAt: 1 }).lean() : null,
+    LogisticsSettings.findOne({}).lean(),
+  ]);
+  res.json({
+    seller, terms, shipment: s, trip,
+    tax: { sac: settings?.sac ?? '996511', freightTaxRate: settings?.freightTaxRate ?? 500, reverseCharge: settings?.reverseCharge ?? false, note: settings?.invoiceNote },
+  });
 });
 
 logisticsRouter.patch('/logistics/shipments/:id', requirePermission('logistics.shipment.edit'), async (req, res) => {
@@ -425,10 +458,12 @@ async function assignable(req: Request, ids: string[], session: ClientSession) {
 
 logisticsRouter.post('/logistics/trips', requirePermission('logistics.trip.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({ branchId: objectId, vehicleId: objectId, driverId: objectId, origin: z.string().trim().min(2).max(60), destination: z.string().trim().min(2).max(60), plannedStart: z.string().optional(), shipmentIds: z.array(objectId).max(200).default([]), note: optStr(300) }), req.body);
-  const [v, d, branch] = await Promise.all([FleetVehicle.findById(input.vehicleId).lean(), Driver.findById(input.driverId).lean(), Branch.findById(input.branchId, { code: 1 }).lean()]);
+  const [v, d, branch] = await Promise.all([FleetVehicle.findOne({ _id: input.vehicleId, ...fleetScope(req) }).lean(), Driver.findOne({ _id: input.driverId, ...fleetScope(req) }).lean(), Branch.findById(input.branchId, { code: 1 }).lean()]);
   if (!v) throw notFound('Vehicle');
   if (!d) throw notFound('Driver');
   if (!branch) throw notFound('Branch');
+  if (!usableAt(v, input.branchId)) throw new AppError('VALIDATION_FAILED', `${v.registrationNo} belongs to another branch`, { fields: { vehicleId: 'Another branch' } });
+  if (!usableAt(d, input.branchId)) throw new AppError('VALIDATION_FAILED', `${d.name} works at another branch`, { fields: { driverId: 'Another branch' } });
   if (['maintenance', 'inactive'].includes(v.status)) throw new AppError('INVALID_STATE', `${v.registrationNo} is ${v.status}`);
   if (d.status === 'inactive') throw new AppError('INVALID_STATE', `${d.name} is inactive`);
   const t = await inTransaction(async (session) => {
@@ -450,15 +485,16 @@ async function tripView(id: Types.ObjectId) {
   const [ships, expenses, vehicle, driver] = await Promise.all([
     Shipment.find({ tripId: t._id }).sort({ number: 1 }).lean(),
     Expense.find({ _id: { $in: t.expenses.map((e) => e.expenseId) } }, { status: 1, number: 1 }).lean(),
-    FleetVehicle.findById(t.vehicleId, { registrationNo: 1, type: 1, capacityKg: 1, odometerKm: 1, status: 1 }).lean(),
-    Driver.findById(t.driverId, { name: 1, phone: 1, licenseNo: 1, status: 1 }).lean(),
+    FleetVehicle.findById(t.vehicleId, { registrationNo: 1, type: 1, capacityKg: 1, odometerKm: 1, status: 1, fitnessExpiry: 1, insuranceExpiry: 1, permitExpiry: 1 }).lean(),
+    Driver.findById(t.driverId, { name: 1, phone: 1, licenseNo: 1, licenseExpiry: 1, status: 1, bataPerDayMinor: 1 }).lean(),
   ]);
   const status = new Map(expenses.map((e) => [String(e._id), e.status]));
   const exp = t.expenses.map((e) => ({ ...e, status: status.get(String(e.expenseId)) ?? 'posted' }));
   const freight = ships.filter((s) => s.status !== 'cancelled').reduce((a, s) => a + s.freightMinor + (s.otherChargesMinor ?? 0), 0);
   const cost = exp.filter((e) => e.status === 'posted').reduce((a, e) => a + (e.amountMinor ?? 0), 0);
   const weight = ships.reduce((a, s) => a + (s.chargedWeightGrams ?? 0), 0);
-  return { trip: { ...t, expenses: exp }, shipments: ships, vehicle, driver, totals: { freightMinor: freight, expenseMinor: cost, profitMinor: freight - cost, weightGrams: weight, km: t.endOdometerKm && t.startOdometerKm ? t.endOdometerKm - t.startOdometerKm : null, loadPct: vehicle?.capacityKg ? Math.round((weight / 1000 / vehicle.capacityKg) * 100) : null } };
+  const checks = t.status === 'planned' ? dispatchIssues(t, vehicle, driver, ships) : [];
+  return { trip: { ...t, expenses: exp }, shipments: ships, vehicle, driver, checks, totals: { freightMinor: freight, expenseMinor: cost, profitMinor: freight - cost, weightGrams: weight, km: t.endOdometerKm && t.startOdometerKm ? t.endOdometerKm - t.startOdometerKm : null, loadPct: vehicle?.capacityKg ? Math.round((weight / 1000 / vehicle.capacityKg) * 100) : null } };
 }
 
 async function loadTrip(req: Request) {
@@ -492,11 +528,57 @@ logisticsRouter.post('/logistics/trips/:id/shipments', requirePermission('logist
   res.json(await tripView(t._id));
 });
 
+const IST = 'Asia/Kolkata';
+const dayOf = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: IST });
+const fmtDay = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: IST });
+
+/**
+ * What stops a trip from leaving: the vehicle's fitness, insurance or permit, or the driver's licence,
+ * expired or expiring before the trip date; or a planned load above the vehicle's capacity.
+ */
+function dispatchIssues(
+  t: { plannedStart?: Date | null },
+  v: { registrationNo?: string | null; capacityKg?: number | null; fitnessExpiry?: Date | null; insuranceExpiry?: Date | null; permitExpiry?: Date | null } | null,
+  d: { name?: string | null; licenseExpiry?: Date | null } | null,
+  ships: { status?: string | null; weightGrams?: number | null }[],
+) {
+  const issues: string[] = [];
+  const now = new Date();
+  const tripDay = dayOf(t.plannedStart && +t.plannedStart > +now ? t.plannedStart : now);
+  const check = (label: string, at?: Date | null) => {
+    if (!at) return;
+    if (dayOf(at) < dayOf(now)) issues.push(`${label} expired on ${fmtDay(at)}`);
+    else if (dayOf(at) < tripDay) issues.push(`${label} expires on ${fmtDay(at)}, before the trip date`);
+  };
+  if (v) {
+    check(`Fitness certificate of ${v.registrationNo}`, v.fitnessExpiry);
+    check(`Insurance of ${v.registrationNo}`, v.insuranceExpiry);
+    check(`Permit of ${v.registrationNo}`, v.permitExpiry);
+  }
+  if (d) check(`Driving licence of ${d.name}`, d.licenseExpiry);
+  const loadKg = ships.filter((s) => s.status !== 'cancelled').reduce((a, s) => a + (s.weightGrams ?? 0), 0) / 1000;
+  if (v?.capacityKg && loadKg > v.capacityKg) issues.push(`Load of ${loadKg.toLocaleString('en-IN')} kg is more than the ${v.capacityKg.toLocaleString('en-IN')} kg capacity of ${v.registrationNo}`);
+  return issues;
+}
+
+/**
+ * Dispatches a planned trip. Expired or soon-expiring vehicle documents, an expired driving licence or
+ * an overloaded vehicle refuse dispatch; someone with `logistics.override.approve` may dispatch anyway
+ * with a reason, which is recorded on the trip and in the audit log.
+ */
 logisticsRouter.post('/logistics/trips/:id/dispatch', requirePermission('logistics.trip.edit'), async (req, res) => {
-  const input = parse(z.object({ startOdometerKm: kmInt.optional() }), req.body);
+  const input = parse(z.object({ startOdometerKm: kmInt.optional(), override: z.object({ reason: z.string().trim().min(5, 'Explain why the trip may leave anyway').max(300) }).optional() }), req.body);
   const t = await loadTrip(req);
   if (t.status !== 'planned') throw new AppError('INVALID_STATE', `A ${t.status} trip cannot be dispatched`);
   if (!t.shipmentIds.length) throw new AppError('VALIDATION_FAILED', 'Load at least one shipment before dispatch');
+  const [vehicleDocs, driverDoc, loaded] = await Promise.all([
+    FleetVehicle.findById(t.vehicleId, { registrationNo: 1, capacityKg: 1, fitnessExpiry: 1, insuranceExpiry: 1, permitExpiry: 1 }).lean(),
+    Driver.findById(t.driverId, { name: 1, licenseExpiry: 1 }).lean(),
+    Shipment.find({ tripId: t._id }, { status: 1, weightGrams: 1 }).lean(),
+  ]);
+  const issues = dispatchIssues(t, vehicleDocs, driverDoc, loaded);
+  if (issues.length && !input.override) throw new AppError('INVALID_STATE', `This trip cannot leave: ${issues.join('; ')}`, { issues, canOverride: evaluateCan(req, 'logistics.override.approve') });
+  if (issues.length && !evaluateCan(req, 'logistics.override.approve')) throw new AppError('FORBIDDEN', 'Only a manager allowed to override can dispatch this trip', { permission: 'logistics.override.approve', issues });
   const busy = await Trip.findOne({ _id: { $ne: t._id }, status: 'dispatched', $or: [{ vehicleId: t.vehicleId }, { driverId: t.driverId }] }, { number: 1, vehicleId: 1 }).lean();
   if (busy) throw new AppError('CONFLICT', `${String(busy.vehicleId) === String(t.vehicleId) ? t.vehicleNo : t.driverName} is still on trip ${busy.number}`);
   const v = await FleetVehicle.findById(t.vehicleId, { odometerKm: 1, status: 1 }).lean();
@@ -505,7 +587,8 @@ logisticsRouter.post('/logistics/trips/:id/dispatch', requirePermission('logisti
   if (v && start < (v.odometerKm ?? 0)) throw new AppError('VALIDATION_FAILED', `Odometer cannot be below ${v.odometerKm} km`, { fields: { startOdometerKm: 'Lower than last reading' } });
   const now = new Date();
   await inTransaction(async (session) => {
-    const r = await Trip.updateOne({ _id: t._id, status: 'planned' }, { $set: { status: 'dispatched', startedAt: now, startOdometerKm: start }, $push: { history: { status: 'dispatched', at: now, by: req.auth!.userName } } }, { session });
+    const override = issues.length && input.override ? { by: req.auth!.userName, at: now, reason: input.override.reason, issues } : undefined;
+    const r = await Trip.updateOne({ _id: t._id, status: 'planned' }, { $set: { status: 'dispatched', startedAt: now, startOdometerKm: start, ...(override ? { dispatchOverride: override } : {}) }, $push: { history: { status: 'dispatched', at: now, by: req.auth!.userName, ...(override ? { note: `Override: ${override.reason}` } : {}) } } }, { session });
     if (!r.modifiedCount) throw new AppError('CONFLICT', 'The trip changed; reload');
     const ships = await Shipment.find({ tripId: t._id, status: { $in: ['booked', 'picked_up'] } }, { status: 1 }, { session }).lean();
     for (const s of ships) {
@@ -516,25 +599,42 @@ logisticsRouter.post('/logistics/trips/:id/dispatch', requirePermission('logisti
     await Driver.updateOne({ _id: t.driverId }, { $set: { status: 'on_trip' } }, { session });
   });
   await audit(req, { action: 'trip.dispatched', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} dispatched (${t.vehicleNo}, ${t.driverName})` });
+  if (issues.length) await audit(req, { action: 'trip.dispatch_override', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} dispatched despite: ${issues.join('; ')}. Reason: ${input.override!.reason}` });
   res.json(await tripView(t._id));
 });
 
+/**
+ * Closes a dispatched trip. The driver's bata (per-day rate on the driver) for the days on the road is
+ * posted as a trip expense, less any bata already recorded on the trip by hand.
+ */
 logisticsRouter.post('/logistics/trips/:id/complete', requirePermission('logistics.trip.edit'), async (req, res) => {
-  const input = parse(z.object({ endOdometerKm: kmInt }), req.body);
+  const input = parse(z.object({ endOdometerKm: kmInt, bataMethod: z.enum(['cash', 'bank', 'upi']).default('cash') }), req.body);
   const t = await loadTrip(req);
   if (t.status !== 'dispatched') throw new AppError('INVALID_STATE', 'Only a dispatched trip can be completed');
   if (input.endOdometerKm < (t.startOdometerKm ?? 0)) throw new AppError('VALIDATION_FAILED', `Closing odometer is below the opening reading (${t.startOdometerKm} km)`, { fields: { endOdometerKm: 'Below opening reading' } });
   const pending = await Shipment.find({ tripId: t._id, status: { $in: ['picked_up', 'in_transit'] } }, { number: 1 }).lean();
   if (pending.length) throw new AppError('INVALID_STATE', `Record delivery or failure for ${pending.map((s) => s.number).join(', ')} first`);
   const now = new Date();
+  const driver = await Driver.findById(t.driverId, { bataPerDayMinor: 1, name: 1 }).lean();
+  const rate = driver?.bataPerDayMinor ?? 0;
+  const days = Math.max(1, Math.ceil((+now - +(t.startedAt ?? now)) / 86_400_000));
+  const recorded = t.expenses.filter((e) => e.type === 'bata').reduce((a, e) => a + (e.amountMinor ?? 0), 0);
+  const bataDue = Math.max(0, rate * days - recorded);
+  let bataExpense: { number: string } | null = null;
   await inTransaction(async (session) => {
     const r = await Trip.updateOne({ _id: t._id, status: 'dispatched' }, { $set: { status: 'completed', completedAt: now, endOdometerKm: input.endOdometerKm }, $push: { history: { status: 'completed', at: now, by: req.auth!.userName, note: `${input.endOdometerKm - (t.startOdometerKm ?? 0)} km` } } }, { session });
     if (!r.modifiedCount) throw new AppError('CONFLICT', 'The trip changed; reload');
+    if (bataDue > 0) {
+      const ctx = await ctxFrom(req, session);
+      const e = await recordTripExpense(req, ctx, t, { type: 'bata', amountMinor: bataDue, taxMinor: 0, method: input.bataMethod, note: `${days} day(s) × ${rupees(rate)}${recorded ? ` less ${rupees(recorded)} already paid` : ''}`, payee: t.driverName ?? undefined }, `bata:${t._id}`);
+      await Trip.updateOne({ _id: t._id }, { $set: { bata: { days, ratePerDayMinor: rate, amountMinor: bataDue, expenseId: e._id } } }, { session });
+      bataExpense = { number: String(e.number) };
+    }
     await FleetVehicle.updateOne({ _id: t.vehicleId, status: 'on_trip' }, { $set: { status: 'available', odometerKm: input.endOdometerKm } }, { session });
     await FleetVehicle.updateOne({ _id: t.vehicleId, odometerKm: { $lt: input.endOdometerKm } }, { $set: { odometerKm: input.endOdometerKm } }, { session });
     await Driver.updateOne({ _id: t.driverId, status: 'on_trip' }, { $set: { status: 'available' } }, { session });
   });
-  await audit(req, { action: 'trip.completed', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} completed` });
+  await audit(req, { action: 'trip.completed', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} completed${bataExpense ? `; driver bata ${rupees(bataDue)} for ${days} day(s) posted (${(bataExpense as { number: string }).number})` : ''}` });
   res.json(await tripView(t._id));
 });
 
@@ -566,6 +666,29 @@ async function expenseAccount(type: (typeof TRIP_EXPENSE_TYPES)[number], session
   return x!.toObject();
 }
 
+type TripDoc = NonNullable<Awaited<ReturnType<typeof loadTrip>>>;
+
+/** Records one trip expense as a posted expense (idempotent on `key`) and lists it on the trip. Runs inside the caller's transaction. */
+async function recordTripExpense(req: Request, ctx: Ctx, t: TripDoc, input: { type: (typeof TRIP_EXPENSE_TYPES)[number]; amountMinor: number; taxMinor: number; method: 'cash' | 'bank' | 'upi' | 'card' | 'other'; date?: string; payee?: string; reference?: string; note?: string }, key?: string) {
+  const session = ctx.session!;
+  if (key) {
+    const trip = await Trip.findById(t._id, { expenses: 1 }, { session }).lean();
+    const prior = trip?.expenses.find((e) => e.key === key);
+    if (prior) return (await Expense.findById(prior.expenseId, null, { session }).lean())!;
+  }
+  const account = await expenseAccount(input.type, session);
+  const date = input.date ? atNoon(input.date) : new Date();
+  const number = await nextNumber(session, 'EXP', { date, fyStartMonth: ctx.settings.fyStartMonth });
+  const label = `${input.type === 'bata' ? 'Driver bata' : input.type[0]!.toUpperCase() + input.type.slice(1)} — trip ${t.number} (${t.vehicleNo})`;
+  const [e] = await Expense.create([{ number, date, branchId: t.branchId, accountId: account._id, payee: input.payee ?? (input.type === 'bata' ? t.driverName : undefined), amountMinor: input.amountMinor, taxMinor: input.taxMinor, method: input.method, reference: input.reference, note: [label, input.note].filter(Boolean).join(': '), createdBy: req.auth!.userId }], { session });
+  await postJournal(ctx, {
+    date, memo: `Expense ${number} — ${label}`, source: { kind: 'expense', id: e!._id, number }, postingKey: `expense:${e!._id}`, branchId: t.branchId,
+    lines: [{ account: String(account.code), debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
+  });
+  await Trip.updateOne({ _id: t._id }, { $push: { expenses: { expenseId: e!._id, number, type: input.type, amountMinor: input.amountMinor, method: input.method, date, note: input.note, key } } }, { session });
+  return e!.toObject();
+}
+
 logisticsRouter.post('/logistics/trips/:id/expenses', requirePermission('logistics.expense.create'), async (req, res) => {
   const input = parse(z.object({
     type: z.enum(TRIP_EXPENSE_TYPES), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), taxMinor: minor.default(0), method: z.enum(['cash', 'bank', 'upi', 'card', 'other']),
@@ -575,25 +698,7 @@ logisticsRouter.post('/logistics/trips/:id/expenses', requirePermission('logisti
   const t = await loadTrip(req);
   if (t.status === 'cancelled') throw new AppError('INVALID_STATE', 'This trip is cancelled');
   const key = req.get('idempotency-key')?.slice(0, 80);
-  const out = await inTransaction(async (session) => {
-    if (key) {
-      const trip = await Trip.findById(t._id, { expenses: 1 }, { session }).lean();
-      const prior = trip?.expenses.find((e) => e.key === key);
-      if (prior) return (await Expense.findById(prior.expenseId, null, { session }).lean())!;
-    }
-    const ctx = await ctxFrom(req, session);
-    const account = await expenseAccount(input.type, session);
-    const date = input.date ? atNoon(input.date) : new Date();
-    const number = await nextNumber(session, 'EXP', { date, fyStartMonth: ctx.settings.fyStartMonth });
-    const label = `${input.type === 'bata' ? 'Driver bata' : input.type[0]!.toUpperCase() + input.type.slice(1)} — trip ${t.number} (${t.vehicleNo})`;
-    const [e] = await Expense.create([{ number, date, branchId: t.branchId, accountId: account._id, payee: input.payee ?? (input.type === 'bata' ? t.driverName : undefined), amountMinor: input.amountMinor, taxMinor: input.taxMinor, method: input.method, reference: input.reference, note: [label, input.note].filter(Boolean).join(': '), createdBy: req.auth!.userId }], { session });
-    await postJournal(ctx, {
-      date, memo: `Expense ${number} — ${label}`, source: { kind: 'expense', id: e!._id, number }, postingKey: `expense:${e!._id}`, branchId: t.branchId,
-      lines: [{ account: String(account.code), debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
-    });
-    await Trip.updateOne({ _id: t._id }, { $push: { expenses: { expenseId: e!._id, number, type: input.type, amountMinor: input.amountMinor, method: input.method, date, note: input.note, key } } }, { session });
-    return e!;
-  });
+  const out = await inTransaction(async (session) => recordTripExpense(req, await ctxFrom(req, session), t, input, key));
   await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: out._id, summary: `Trip ${t.number}: ${input.type} ${rupees(input.amountMinor)} (${out.number})` });
   res.status(201).json(out);
 });
@@ -612,7 +717,7 @@ logisticsRouter.get('/logistics/reports', requirePermission('logistics.report.vi
       { $group: { _id: '$status', n: { $sum: 1 }, weight: { $sum: '$chargedWeightGrams' }, freight: { $sum: { $add: ['$freightMinor', { $ifNull: ['$otherChargesMinor', 0] }] } }, packages: { $sum: '$packages' } } },
     ]),
     Trip.find({ ...scope, status: { $in: ['dispatched', 'completed'] }, startedAt: { $gte: from, $lte: to } }).sort({ startedAt: -1 }).lean(),
-    FleetVehicle.find({}, { registrationNo: 1, type: 1, capacityKg: 1, status: 1, ownership: 1 }).sort({ registrationNo: 1 }).lean(),
+    FleetVehicle.find({ ...fleetScope(req) }, { registrationNo: 1, type: 1, capacityKg: 1, status: 1, ownership: 1 }).sort({ registrationNo: 1 }).lean(),
   ]);
   const ships = await Shipment.find({ tripId: { $in: trips.map((t) => t._id) }, status: { $ne: 'cancelled' } }, { tripId: 1, freightMinor: 1, otherChargesMinor: 1, chargedWeightGrams: 1 }).lean();
   const voided = new Set((await Expense.find({ _id: { $in: trips.flatMap((t) => t.expenses.map((e) => e.expenseId)) }, status: 'void' }, { _id: 1 }).lean()).map((e) => String(e._id)));

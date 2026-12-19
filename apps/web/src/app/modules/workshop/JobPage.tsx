@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, CircleSlash, ExternalLink, MessageCircle, PackageCheck, PackageMinus, Plus, Send, ShieldCheck, Trash2, Truck, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Check, CircleSlash, ExternalLink, MessageCircle, PackageCheck, PackageMinus, Plus, Printer, ReceiptIndianRupee, Send, ShieldCheck, Trash2, Truck, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { tenantApi } from '../../../lib/api';
@@ -10,6 +10,7 @@ import {
   Badge, Button, Checkbox, Dialog, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Panel, ProductPicker, QtyInput, Select, Skeleton, qty, toast, type ProductLite,
 } from '../../../ui';
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type BillQuote, type PayRow } from '../restaurant/payments';
+import { AdvanceChoiceField, AdvanceSummary, CancelJobDialog, TakeAdvanceDialog, type AdvanceChoice } from '../ops/advances';
 import { InspectionRow } from './BoardPage';
 import { ESTIMATE, FLOW, km, Plate, STATUS_LABEL, useTechnicians, waLink, type LabourLine, type Vehicle, type Warranty, type WorkshopJob, type WorkshopSettings } from './shared';
 
@@ -25,6 +26,7 @@ export function WorkshopJobPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['workshop'] });
   const move = useMutation({ mutationFn: (status: string) => tenantApi.post(`/jobs/${id}/status`, { status }), onSuccess: (_d, s) => (toast.success(`Moved to ${STATUS_LABEL[s]}`), refresh()), onError: toast.error });
   const [deliver, setDeliver] = useState(false);
+  const [dialog, setDialog] = useState<'advance' | 'cancel' | null>(null);
   if (res.isLoading) return <div className="space-y-3"><Skeleton className="h-16" /><div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]"><Skeleton className="h-[520px]" /><Skeleton className="h-[520px]" /></div></div>;
   if (res.isError) return <Panel><ErrorState error={res.error} onRetry={() => res.refetch()} /></Panel>;
   const { job: j, vehicle: v, settings, stock, warranties } = res.data!;
@@ -38,9 +40,11 @@ export function WorkshopJobPage() {
     <>
       <Link to="/app/workshop" className="mb-2 inline-flex items-center gap-1 text-[12.5px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" />Workshop bays</Link>
       <PageHeader title={`${j.number}`} description={`${v.make} ${v.model}${v.variant ? ` ${v.variant}` : ''} · ${j.customer.name}${j.customer.phone ? ` · ${j.customer.phone}` : ''} · in at ${km(j.odometerKm)}, ${dateTime(j.createdAt)}`}
-        meta={<><Plate reg={v.registrationNo} /><Badge tone="brand">{STATUS_LABEL[j.status]}</Badge><Badge tone={est.tone}>{est.label}{j.estimate?.revision && j.estimate.revision > 1 ? ` · rev ${j.estimate.revision}` : ''}</Badge>{j.promisedAt && <Badge>Promised {dateTime(j.promisedAt)}</Badge>}{!!j.advanceMinor && <Badge tone="accent">Advance {money(j.advanceMinor)}</Badge>}</>}
+        meta={<><Plate reg={v.registrationNo} /><Badge tone="brand">{STATUS_LABEL[j.status]}</Badge><Badge tone={est.tone}>{est.label}{j.estimate?.revision && j.estimate.revision > 1 ? ` · rev ${j.estimate.revision}` : ''}</Badge>{j.promisedAt && <Badge>Promised {dateTime(j.promisedAt)}</Badge>}{!!j.advanceMinor && <Badge tone="accent">Advance {money(j.advanceMinor)}</Badge>}{j.cancelReason && <Badge tone="danger">Cancelled: {j.cancelReason}</Badge>}</>}
         actions={<>
-          {editable && FLOW[j.status]?.includes('cancelled') && <Button variant="danger" onClick={() => confirm(`Cancel ${j.number}?`) && move.mutate('cancelled')}>Cancel job</Button>}
+          <Link to={`/app/workshop/jobs/${j._id}/print`}><Button icon={<Printer className="size-4" />}>Print</Button></Link>
+          {!closed && can('pos.sale.create') && <Button icon={<ReceiptIndianRupee className="size-4" />} onClick={() => setDialog('advance')}>Take advance</Button>}
+          {editable && can('services.job.edit') && FLOW[j.status]?.includes('cancelled') && <Button variant="danger" onClick={() => setDialog('cancel')}>Cancel job</Button>}
           {editable && can('services.job.edit') && moves.map((s) => <Button key={s} loading={move.isPending && move.variables === s} onClick={() => move.mutate(s)}>{STATUS_LABEL[s]}</Button>)}
           {j.status === 'ready' && can('pos.sale.create') && <Button variant="primary" icon={<Truck className="size-4" />} onClick={() => setDeliver(true)}>Deliver & bill</Button>}
           {j.invoiceId && <Link to={`/app/sales/${j.invoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Invoice {j.invoiceNumber}</Button></Link>}
@@ -51,6 +55,7 @@ export function WorkshopJobPage() {
           <ApprovalPanel job={j} vehicle={v} quote={quote.data} onChange={refresh} />
         </div>
         <div className="space-y-4">
+          <AdvanceSummary item={j} />
           <IntakePanel job={j} editable={editable} onChange={refresh} />
           {!!warranties.length && (
             <Panel title={<span className="flex items-center gap-1.5"><ShieldCheck className="size-4 text-positive" />Warranty running on this vehicle</span>}>
@@ -66,12 +71,15 @@ export function WorkshopJobPage() {
         </div>
       </div>
       {deliver && <DeliverDialog job={j} onClose={() => setDeliver(false)} onDone={refresh} />}
+      {dialog === 'advance' && <TakeAdvanceDialog path={`/jobs/${j._id}/advances`} title={`Advance for ${j.number}`} onClose={() => setDialog(null)} onDone={refresh} />}
+      {dialog === 'cancel' && <CancelJobDialog path={`/jobs/${j._id}/status`} title={`Cancel ${j.number}`} item={j} onClose={() => setDialog(null)} onDone={refresh}
+        consequence={j.parts.some((p) => p.issuedAt) ? 'Issued parts go back to the stores; no labour or parts are billed.' : 'No labour or parts are billed.'} />}
     </>
   );
 }
 
 function EstimatePanel({ job: j, stock, editable, quote, settings, onChange }: { job: WorkshopJob; stock: Record<string, number>; editable: boolean; quote?: BillQuote; settings: WorkshopSettings; onChange: () => void }) {
-  const techs = useTechnicians();
+  const techs = useTechnicians(j.branchId);
   const [adding, setAdding] = useState<{ product: ProductLite | null; qty: number | null; claim: boolean }>({ product: null, qty: 1000, claim: false });
   const [labour, setLabour] = useState<LabourRow[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -221,7 +229,7 @@ function ApprovalPanel({ job: j, vehicle: v, quote, onChange }: { job: WorkshopJ
 }
 
 function IntakePanel({ job: j, editable, onChange }: { job: WorkshopJob; editable: boolean; onChange: () => void }) {
-  const techs = useTechnicians();
+  const techs = useTechnicians(j.branchId);
   const [f, setF] = useState(() => init(j));
   const [dirty, setDirty] = useState(false);
   useEffect(() => { setF(init(j)); setDirty(false); }, [j]);
@@ -281,13 +289,16 @@ function init(j: WorkshopJob) {
 
 function DeliverDialog({ job, onClose, onDone }: { job: WorkshopJob; onClose: () => void; onDone: () => void }) {
   const quote = useBillQuote(`/jobs/${job._id}/deliver`, {});
-  const due = Math.max(0, quote.data?.totalMinor ?? 0);
+  const q = quote.data as (BillQuote & { applyMinor?: number; dueMinor?: number; excessAdvanceMinor?: number }) | undefined;
+  const due = Math.max(0, q?.dueMinor ?? q?.totalMinor ?? 0);
+  const excess = q?.excessAdvanceMinor ?? 0;
+  const [excessAdvance, setExcessAdvance] = useState<AdvanceChoice>('keep');
   const [rows, setRows] = useState<PayRow[]>([{ method: 'upi', amountMinor: due }]);
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const [key] = useState(newKey);
   const [inv, setInv] = useState<{ _id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
   const deliver = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/jobs/${job._id}/deliver`, { payments: toPayments(rows, due).payments }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/jobs/${job._id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), toast.success(`Invoice ${r.number} created`), onDone()),
     onError: toast.error,
   });
@@ -304,10 +315,12 @@ function DeliverDialog({ job, onClose, onDone }: { job: WorkshopJob; onClose: ()
       <div className="space-y-3">
         <div className="rounded-[12px] bg-sunken/70 p-3">
           <QuoteBreakup q={quote.data} />
-          {!!job.advanceMinor && <p className="mt-1 text-[12px] text-accent">An advance of {money(job.advanceMinor)} was noted at intake — include it in the amounts below so the invoice shows it as paid.</p>}
+          {!!q?.applyMinor && <p className="mt-1 flex justify-between text-[13px] text-accent"><span>Advance adjusted ({(job.advances ?? []).map((a) => a.number).join(', ')})</span><span className="tabular">− {money(q.applyMinor)}</span></p>}
+          {!!q?.applyMinor && <p className="flex justify-between text-[14px] font-semibold"><span>Balance to collect</span><span className="tabular">{money(due)}</span></p>}
           <p className="mt-1 text-2xs text-ink-3">Warranty-claim lines are billed at zero; warranty given on parts and labour is printed on the invoice. Anything not collected stays on the customer's account.</p>
         </div>
-        <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />
+        {due > 0 ? <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} /> : <p className="text-[13px] text-positive">The advance covers the whole bill.</p>}
+        {excess > 0 && <AdvanceChoiceField label="Advance left over after the bill" amountMinor={excess} value={excessAdvance} onChange={setExcessAdvance} />}
         <p className="text-[12px] text-ink-3">{qty(job.parts.reduce((a, p) => a + p.qtyMilli, 0))} part unit(s) leave stock with this invoice.</p>
       </div>
     </Dialog>

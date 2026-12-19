@@ -9,7 +9,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { isDuplicateKey } from '../../lib/http';
 import { nextNumber } from '../../lib/sequence';
 import { CustomerReceipt, SalesInvoice } from '../../models/business';
-import { HotelReservation, HousekeepingLog, Room, RoomNight, RoomType, RoomTypeNight } from '../../models/hotel';
+import { HotelReservation, HotelSettings, HousekeepingLog, Room, RoomInventoryNight, RoomNight, RoomType, RoomTypeNight } from '../../models/hotel';
 import { RestaurantOrder } from '../../models/industry';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { createSale, quoteSale, type SaleLineInput } from '../sales/sales.service';
@@ -39,8 +39,9 @@ export const maskId = (n?: string | null) => (n ? `•••• ${n.slice(-4)}` 
 
 // ------------------------------------------------------------------ holds
 
+/** Sellable rooms of a type: rooms on the books that are not out of order. */
 async function capacityOf(roomTypeId: Types.ObjectId, session?: ClientSession) {
-  return Room.countDocuments({ roomTypeId, archivedAt: null }).session(session ?? null);
+  return Room.countDocuments({ roomTypeId, archivedAt: null, status: { $ne: 'out_of_order' } }).session(session ?? null);
 }
 
 /** Holds one room of the type for each night. Refuses when the type is sold out on any night. */
@@ -87,6 +88,52 @@ export async function releaseStay(session: ClientSession, stay: Stay, fromNight?
 
 export async function logRoom(session: ClientSession | undefined, room: { _id: Types.ObjectId; branchId: Types.ObjectId; number: string }, e: { from?: string | null; to?: string; action: 'status' | 'assign' | 'checkout' | 'checkin'; by?: string; note?: string; assigneeName?: string }) {
   await HousekeepingLog.create([{ branchId: room.branchId, roomId: room._id, roomNumber: room.number, from: e.from ?? undefined, to: e.to, action: e.action, by: e.by, note: e.note, assigneeName: e.assigneeName }], { session });
+}
+
+// ------------------------------------------------------------------ GST slabs
+
+export interface GstSlab { upToMinor: number | null; taxRate: number }
+
+/**
+ * Starting slab table for hotel accommodation, by the tariff charged per room per night (before GST).
+ * These mirror the rates notified with effect from 22 September 2025 (tariff up to ₹7,500: 5% without
+ * input tax credit; above ₹7,500: 18%). They are a convenience, not law built into the product: rates
+ * and thresholds change by notification, so the hotel must check them with its tax adviser and edit the
+ * table (Rooms → GST slabs). An empty table falls back to the GST rate set on each room type.
+ */
+export const DEFAULT_GST_SLABS: GstSlab[] = [
+  { upToMinor: 750_000, taxRate: 500 },
+  { upToMinor: null, taxRate: 1800 },
+];
+
+export async function hotelSettings(session?: ClientSession) {
+  const s = await HotelSettings.findOne({}, null, { session }).lean();
+  const slabs: GstSlab[] = s?.gstSlabs ? s.gstSlabs.map((x) => ({ upToMinor: x.upToMinor ?? null, taxRate: x.taxRate })) : DEFAULT_GST_SLABS;
+  return { gstSlabs: slabs, configured: Boolean(s?.gstSlabs), updatedBy: s?.updatedBy ?? undefined };
+}
+
+/** GST rate for a night's tariff; undefined when the table is empty (room type rate applies). */
+export function slabRate(slabs: GstSlab[], tariffMinor: number) {
+  if (!slabs.length) return undefined;
+  const sorted = [...slabs].sort((a, b) => (a.upToMinor ?? Infinity) - (b.upToMinor ?? Infinity));
+  return (sorted.find((x) => x.upToMinor === null || tariffMinor <= x.upToMinor) ?? sorted.at(-1)!).taxRate;
+}
+
+// ------------------------------------------------------------------ room inventory snapshots
+
+/** Records the rooms on the books (and out of order) for each branch on `night`; the night audit calls it. */
+export async function snapshotRooms(branchIds: Types.ObjectId[], night: string) {
+  for (const branchId of branchIds) {
+    const rows = await Room.aggregate<{ _id: Types.ObjectId; n: number; ooo: number }>([
+      { $match: { branchId, archivedAt: null } },
+      { $group: { _id: '$roomTypeId', n: { $sum: 1 }, ooo: { $sum: { $cond: [{ $eq: ['$status', 'out_of_order'] }, 1, 0] } } } },
+    ]);
+    const rooms = rows.reduce((a, r) => a + r.n, 0);
+    const outOfOrder = rows.reduce((a, r) => a + r.ooo, 0);
+    const snap = { rooms, outOfOrder, byType: rows.map((r) => ({ roomTypeId: r._id, rooms: r.n, outOfOrder: r.ooo })), at: new Date() };
+    // Tonight's audit records the rooms as they are now; a late audit of a past night keeps what was recorded then.
+    await RoomInventoryNight.updateOne({ branchId, night }, night >= businessDate() ? { $set: snap } : { $setOnInsert: snap }, { upsert: true });
+  }
 }
 
 // ------------------------------------------------------------------ deposits
@@ -175,14 +222,20 @@ export async function postNight(session: ClientSession | undefined, stay: Stay, 
 
 const active = (c: ChargeDoc) => !c.voidedAt;
 
-/** Folio charges grouped into invoice lines: room nights of the same rate become one line. */
-export function invoiceLines(stay: { roomNumber?: string | null; roomTypeName?: string | null }, charges: ChargeDoc[]): SaleLineInput[] {
+/**
+ * Folio charges grouped into invoice lines: room nights of the same rate (and GST rate) become one line.
+ * With a GST slab table, each night's room and extra-bed charges carry the rate of that night's tariff.
+ */
+export function invoiceLines(stay: { roomNumber?: string | null; roomTypeName?: string | null }, charges: ChargeDoc[], slabs: GstSlab[] = []): SaleLineInput[] {
   const lines: SaleLineInput[] = [];
-  const grouped = new Map<string, { c: ChargeDoc; qty: number; nights: string[] }>();
+  const grouped = new Map<string, { c: ChargeDoc; qty: number; nights: string[]; taxRate?: number }>();
+  const tariff = new Map<string, number>();
+  for (const c of charges.filter(active)) if ((c.kind === 'room' || c.kind === 'extra_bed') && c.night) tariff.set(c.night, (tariff.get(c.night) ?? 0) + c.amountMinor);
   for (const c of charges.filter(active)) {
     if (c.kind === 'room' || c.kind === 'extra_bed') {
-      const k = `${c.kind}:${c.productId}:${c.unitPriceMinor}`;
-      const g = grouped.get(k) ?? { c, qty: 0, nights: [] };
+      const taxRate = slabRate(slabs, c.night ? tariff.get(c.night) ?? c.unitPriceMinor : c.unitPriceMinor);
+      const k = `${c.kind}:${c.productId}:${c.unitPriceMinor}:${taxRate ?? ''}`;
+      const g = grouped.get(k) ?? { c, qty: 0, nights: [], taxRate };
       g.qty += c.qtyMilli;
       if (c.night) g.nights.push(c.night);
       grouped.set(k, g);
@@ -190,14 +243,14 @@ export function invoiceLines(stay: { roomNumber?: string | null; roomTypeName?: 
       lines.push({ productId: String(c.productId), qtyMilli: c.qtyMilli, unitPriceMinor: c.unitPriceMinor, name: c.name, note: c.note ?? undefined });
     }
   }
-  const rooms = [...grouped.values()].map(({ c, qty, nights }) => {
+  const rooms = [...grouped.values()].map(({ c, qty, nights, taxRate }) => {
     const sorted = nights.sort();
     const span = sorted.length ? (sorted.length === 1 ? fmtNight(sorted[0]!) : `${fmtNight(sorted[0]!)} – ${fmtNight(sorted.at(-1)!)}`) : '';
     const n = sorted.length;
     const name = c.kind === 'room'
       ? `Room ${stay.roomNumber ?? ''} · ${stay.roomTypeName ?? 'Room'} — ${n} night${n === 1 ? '' : 's'}${span ? ` (${span})` : ''}`
       : `Extra bed — ${n} night${n === 1 ? '' : 's'}${span ? ` (${span})` : ''}`;
-    return { productId: String(c.productId), qtyMilli: qty, unitPriceMinor: c.unitPriceMinor, name };
+    return { productId: String(c.productId), qtyMilli: qty, unitPriceMinor: c.unitPriceMinor, name, ...(taxRate !== undefined ? { taxRate } : {}) };
   });
   return [...rooms, ...lines];
 }

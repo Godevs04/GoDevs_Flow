@@ -96,10 +96,10 @@ async function logisticsHistory(h: H) {
   const trucks = new Map<string, { id: string; cap: number; driverId: string; lcv: boolean }>();
   for (const t of TRUCKS) {
     const v = await owner.post<Doc>('/logistics/vehicles', {
-      registrationNo: t.registrationNo, type: t.type, make: t.make, model: t.model, capacityKg: t.capacityKg, ownership: 'own', odometerKm: t.odometerKm,
+      registrationNo: t.registrationNo, type: t.type, make: t.make, model: t.model, capacityKg: t.capacityKg, ownership: 'own', odometerKm: t.odometerKm, branchId,
       fitnessExpiry: iso(h.day(r.int(15, 300), 12)), insuranceExpiry: iso(h.day(r.int(25, 330), 12)), permitExpiry: iso(h.day(r.int(40, 360), 12)),
     });
-    const d = await owner.post<Doc>('/logistics/drivers', { employeeId: h.employees.get(t.driver)!._id, licenseNo: `TN30 ${2005 + TRUCKS.indexOf(t)}${String(1_100_000 + TRUCKS.indexOf(t) * 3301)}`, licenseExpiry: iso(h.day(r.int(60, 900), 12)), bataPerDayMinor: t.type === 'lcv' ? 50_000 : 60_000 });
+    const d = await owner.post<Doc>('/logistics/drivers', { employeeId: h.employees.get(t.driver)!._id, licenseNo: `TN30 ${2005 + TRUCKS.indexOf(t)}${String(1_100_000 + TRUCKS.indexOf(t) * 3301)}`, licenseExpiry: iso(h.day(r.int(60, 900), 12)), branchId, bataPerDayMinor: t.type === 'lcv' ? 50_000 : 60_000 });
     trucks.set(String(v._id), { id: String(v._id), cap: t.capacityKg, driverId: String(d._id), lcv: t.type === 'lcv' });
   }
   const cust = (n: string) => h.customers.get(n)!._id;
@@ -179,10 +179,12 @@ async function logisticsHistory(h: H) {
     }
   }
 
-  // --- deliveries, failed attempts, trip completion and expenses (checked twice a day)
+  // --- deliveries, failed attempts, trip completion and expenses (deliveries twice a day; trucks
+  // that are back are closed in the morning and the evening, so only trucks really on the road show as out)
+  const TODAY_AT: Record<number, number> = { 8: 0.15, 11: 0.35, 16: 0.7, 19: 0.95 };
   for (let day = -29; day <= 0; day++) {
-    for (const [hour, phase] of [[11, 'deliver'], [16, 'deliver'], [19, 'close']] as const) {
-      const at = day === 0 ? h.today(hour === 11 ? 0.35 : hour === 16 ? 0.7 : 0.95) : h.day(day, hour, 15);
+    for (const [hour, phase] of [[8, 'close'], [11, 'deliver'], [16, 'deliver'], [19, 'close']] as const) {
+      const at = day === 0 ? h.today(TODAY_AT[hour]!) : h.day(day, hour, 15);
       if (!past(at)) continue;
       h.at(at, phase === 'deliver' ? 'deliveries' : 'close trips', async () => {
         const trips = (await ops.get<{ items: TripLite[] }>('/logistics/trips?status=dispatched&limit=100')).items;
@@ -206,15 +208,13 @@ async function logisticsHistory(h: H) {
             }
             continue;
           }
-          // close: everything handed over and the truck is back
-          if (view.shipments.some((x) => ['in_transit', 'picked_up'].includes(x.status)) || hoursOut < (km * 2) / 20) continue;
+          // close: everything handed over and the truck is back (about 32 km/h door to door, with stops)
+          if (view.shipments.some((x) => ['in_transit', 'picked_up'].includes(x.status)) || hoursOut < (km * 2) / 32) continue;
           const tolls = Math.round(km / 60) * 2 * 18_500;
           await ops.post(`/logistics/trips/${t._id}/expenses`, { type: 'toll', amountMinor: tolls, method: 'bank', payee: 'FASTag recharge', note: `Salem ⇄ ${t.destination}` });
-          const days = Math.max(1, Math.ceil(hoursOut / 24));
-          const bata = days * (trucks.get(String(t.vehicleId))?.lcv ? 50_000 : 60_000);
-          await ops.post(`/logistics/trips/${t._id}/expenses`, { type: 'bata', amountMinor: bata, method: 'cash', payee: 'Driver bata', note: `${days} day${days > 1 ? 's' : ''}` });
+          // driver bata (per-day rate on the driver) is posted by the system when the trip is closed
           if (r.chance(0.12)) await ops.post(`/logistics/trips/${t._id}/expenses`, { type: 'repair', amountMinor: r.int(8, 40) * 10_000, method: 'cash', payee: 'Roadside puncture shop', note: 'Tyre puncture on return' });
-          await ops.post(`/logistics/trips/${t._id}/complete`, { endOdometerKm: t.startOdometerKm + km * 2 + r.int(0, 35) });
+          await ops.post(`/logistics/trips/${t._id}/complete`, { endOdometerKm: t.startOdometerKm + km * 2 + r.int(0, 35), bataMethod: 'cash' });
         }
       });
     }

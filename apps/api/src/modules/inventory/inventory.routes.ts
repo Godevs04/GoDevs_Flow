@@ -10,6 +10,7 @@ import { minor, objectId, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { Batch, Product, Serial, StockAdjustment, StockBalance, StockCount, StockMovement, StockTransfer } from '../../models/business';
 import { Warehouse } from '../../models';
+import { reservedAt } from './reservations.service';
 import { cancelTransfer, createAdjustment, dispatchTransfer, postCount, receiveTransfer, saveCount, startCount } from './operations.service';
 
 export const inventoryRouter = Router();
@@ -39,9 +40,13 @@ inventoryRouter.get('/stock', requirePermission('inventory.stock.view'), async (
     e.byWarehouse[String(b._id.w)] = b.q;
     byP.set(String(b._id.p), e);
   }
+  // Held for open workshop jobs and confirmed online orders: on hand, but not free to sell.
+  const held = new Map<string, number>();
+  for (const r of await reservedAt({}, whIds, products.map((x) => x._id))) held.set(String(r.productId), (held.get(String(r.productId)) ?? 0) + (r.qtyMilli ?? 0));
   let rows = products.map((x) => {
     const s = byP.get(String(x._id)) ?? { total: 0, byWarehouse: {} };
-    return { ...x, qtyMilli: s.total, byWarehouse: s.byWarehouse, valueMinor: Math.round(((x.avgCostMinor ?? 0) * s.total) / 1000), low: (x.reorderLevelMilli ?? 0) > 0 && s.total <= (x.reorderLevelMilli ?? 0) };
+    const reservedMilli = held.get(String(x._id)) ?? 0;
+    return { ...x, qtyMilli: s.total, reservedMilli, availableMilli: s.total - reservedMilli, byWarehouse: s.byWarehouse, valueMinor: Math.round(((x.avgCostMinor ?? 0) * s.total) / 1000), low: (x.reorderLevelMilli ?? 0) > 0 && s.total <= (x.reorderLevelMilli ?? 0) };
   });
   if (req.query.filter === 'low') rows = rows.filter((r) => r.low);
   if (req.query.filter === 'out') rows = rows.filter((r) => r.qtyMilli <= 0);
