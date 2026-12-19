@@ -10,5 +10,7 @@ export default defineConfig({
     hookTimeout: 120_000,
     maxWorkers: 4,
     pool: 'forks',
+    // Business dates are computed in this zone whatever the machine's own zone is (see src/config.ts).
+    env: { TZ: 'Asia/Kolkata' },
   },
 });

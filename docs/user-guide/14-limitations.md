@@ -44,6 +44,10 @@ People only receive email or WhatsApp messages if their profile has an email add
 
 ## Known gaps
 
+- All business dates (today's sales, day totals, attendance days, due dates) use one time zone for the whole
+  installation, set by `BUSINESS_TIMEZONE` (default India Standard Time). The time zone on an organisation's
+  profile is not yet used for this.
+
 **Billing and invoices**
 - Invoices raised from a job card, hotel stay, online order, salon package, membership or visit, clinic visit,
   appointment, alteration or real-estate demand cannot be voided from **Sales**, because the record behind them has

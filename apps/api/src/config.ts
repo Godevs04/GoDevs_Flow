@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+/**
+ * Business dates ("today", a day's sales, month-to-date, attendance days, due dates) are worked out in one
+ * business time zone, not the server's. Cloud servers and CI runners run on UTC, where a sale at 1 am IST
+ * would otherwise land on the previous day. Set before anything reads the clock; Node applies a TZ change
+ * immediately. Override with BUSINESS_TIMEZONE (an IANA name).
+ */
+process.env.TZ = process.env.BUSINESS_TIMEZONE || 'Asia/Kolkata';
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4000),

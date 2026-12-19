@@ -14,7 +14,7 @@ RUN pnpm --filter @godevsflow/api build \
  && cp -r apps/api/dist /out/dist
 
 FROM node:22-bookworm-slim
-ENV NODE_ENV=production PORT=4000
+ENV NODE_ENV=production PORT=4000 BUSINESS_TIMEZONE=Asia/Kolkata
 WORKDIR /app
 COPY --from=build /out /app
 USER node
