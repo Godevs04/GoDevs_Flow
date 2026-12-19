@@ -10,6 +10,7 @@ import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z
 import { requirePermission } from '../../middleware/auth';
 import { RegisterShift, SalesInvoice } from '../../models/business';
 import { createReturn, createSale, voidSale } from './sales.service';
+import { dispatchRouter } from './dispatch.routes';
 import { quotationsRouter } from './quotations.routes';
 
 export const salesRouter = Router();
@@ -148,3 +149,5 @@ salesRouter.post('/registers/:id/close', requirePermission('pos.register.view'),
 
 // quotations (estimates) and their conversion to invoices
 salesRouter.use(quotationsRouter);
+// wholesale dispatch (delivery challans)
+salesRouter.use(dispatchRouter);

@@ -55,6 +55,7 @@ const settingsSchema = z.object({
   loyaltyPointsPer100: z.number().int().min(0).max(100).optional(),
   loyaltyPointValueMinor: z.number().int().min(0).max(10_000).optional(),
   fyStartMonth: z.number().int().min(1).max(12).optional(),
+  ewayBillThresholdMinor: z.number().int().min(0).max(1_000_000_000).optional(),
   upiId: z.string().trim().regex(/^[\w.-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,64}$/, 'Enter a UPI ID like shop@bank').optional().or(z.literal('')),
   invoiceTerms: z.string().max(1200).optional(),
 });

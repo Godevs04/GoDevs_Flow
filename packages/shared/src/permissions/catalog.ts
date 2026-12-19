@@ -116,6 +116,7 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   ],
   wholesale: [
     { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },
+    { key: 'dispatch', label: 'Dispatch & delivery challans', actions: ['view', 'create', 'manage'] },
   ],
 };
 

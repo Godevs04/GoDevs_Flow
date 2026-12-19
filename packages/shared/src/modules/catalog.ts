@@ -103,8 +103,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [],
   },
   {
-    id: 'wholesale', name: 'Wholesale & distribution', description: 'Wholesale price tier, credit limits, credit sales and outstanding tracking.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing', 'crm'], industries: ['wholesale'], implemented: true,
-    nav: [],
+    id: 'wholesale', name: 'Wholesale & distribution', description: 'Wholesale price tier, credit limits, credit sales, outstanding tracking, and dispatch with delivery challans, e-way bill check and proof of delivery.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing', 'crm'], industries: ['wholesale'], implemented: true,
+    nav: [{ path: '/app/dispatch', label: 'Dispatch', icon: 'Truck', permission: 'wholesale.dispatch.view' }],
   },
   {
     id: 'pharmacy', name: 'Pharmacy', description: 'Medicine details, batch and expiry control (FEFO), prescription register.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing'], industries: ['pharmacy'], implemented: true,

@@ -20,6 +20,8 @@ export const BusinessSettings = tenantModel('BusinessSettings', 'businessSetting
   /** Value of one loyalty point in paise when redeemed. */
   loyaltyPointValueMinor: { type: Number, default: 100 },
   fyStartMonth: { type: Number, default: 4 },
+  /** Consignment value above which a dispatch needs an e-way bill number (or a recorded exemption). */
+  ewayBillThresholdMinor: { type: Number, default: 5_000_000 },
   upiId: String,
   invoiceTerms: String,
   defaultTemplates: { type: Map, of: ObjectId, default: {} },
@@ -274,6 +276,8 @@ export const SalesInvoice = tenantModel('SalesInvoice', 'salesInvoices', {
   createdByName: String,
   voidedAt: Date,
   voidReason: String,
+  /** Dispatch progress for invoices delivered by the seller (wholesale). Absent = not yet looked at. */
+  dispatch: { state: { type: String, enum: ['pending', 'partial', 'complete', 'collected'] }, seq: { type: Number, default: 0 } },
 }, [
   [{ number: 1 }, { unique: true }],
   [{ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }],

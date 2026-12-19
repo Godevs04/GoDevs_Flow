@@ -27,7 +27,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     permissions: [
       ...view('core', 'organization', 'branch', 'warehouse', 'user'),
       'catalog.product.view', 'catalog.product.create', 'catalog.product.edit', 'inventory.stock.view', 'inventory.adjustment.view', 'inventory.adjustment.create', 'inventory.adjustment.approve',
-      'inventory.transfer.view', 'inventory.transfer.create', 'inventory.transfer.approve', 'inventory.count.view', 'inventory.count.create',
+      'inventory.transfer.view', 'inventory.transfer.create', 'inventory.transfer.approve', 'inventory.count.view', 'inventory.count.create', 'wholesale.dispatch.view', 'wholesale.dispatch.create', 'wholesale.dispatch.manage',
       'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.sale.void', 'pos.sale.refund', 'pos.discount.approve', 'pos.register.view', 'pos.register.manage', 'pos.report.view',
       'crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'crm.receipt.create',
       'purchasing.order.view', 'purchasing.order.create', 'purchasing.order.approve', 'purchasing.receipt.view', 'purchasing.receipt.create', 'purchasing.supplier.view',
@@ -65,7 +65,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'sales_executive',
     name: 'Sales Executive',
     description: 'Handles customers and sales documents.',
-    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.quotation.view', 'pos.quotation.create', 'pos.quotation.edit', 'pos.quotation.print', 'services.appointment.view', 'services.appointment.create'],
+    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.quotation.view', 'pos.quotation.create', 'pos.quotation.edit', 'pos.quotation.print', 'wholesale.dispatch.view', 'services.appointment.view', 'services.appointment.create'],
   },
   {
     key: 'purchase_manager',
@@ -83,7 +83,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'warehouse_manager',
     name: 'Warehouse Manager',
     description: 'Receives goods, moves stock and runs physical counts at assigned warehouses.',
-    permissions: ['inventory.stock.view', 'inventory.transfer.view', 'inventory.transfer.create', 'inventory.transfer.approve', 'inventory.count.view', 'inventory.count.create', 'inventory.adjustment.view', 'inventory.adjustment.create', 'purchasing.receipt.view', 'purchasing.receipt.create', 'purchasing.order.view', 'catalog.product.view', 'core.warehouse.view'],
+    permissions: ['inventory.stock.view', 'inventory.transfer.view', 'inventory.transfer.create', 'inventory.transfer.approve', 'inventory.count.view', 'inventory.count.create', 'inventory.adjustment.view', 'inventory.adjustment.create', 'purchasing.receipt.view', 'purchasing.receipt.create', 'purchasing.order.view', 'catalog.product.view', 'core.warehouse.view', 'wholesale.dispatch.view', 'wholesale.dispatch.create', 'wholesale.dispatch.manage'],
   },
   {
     key: 'hr_manager',

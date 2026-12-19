@@ -9,6 +9,7 @@ export interface Settings {
   loyaltyPointsPer100: number;
   loyaltyPointValueMinor: number;
   fyStartMonth: number;
+  ewayBillThresholdMinor: number;
   upiId?: string;
   invoiceTerms?: string;
 }
@@ -31,6 +32,7 @@ export async function loadSettings(session?: ClientSession): Promise<Settings> {
     loyaltyPointsPer100: s?.loyaltyPointsPer100 ?? 1,
     loyaltyPointValueMinor: s?.loyaltyPointValueMinor ?? 100,
     fyStartMonth: s?.fyStartMonth ?? 4,
+    ewayBillThresholdMinor: s?.ewayBillThresholdMinor ?? 5_000_000,
     upiId: s?.upiId ?? undefined,
     invoiceTerms: s?.invoiceTerms ?? undefined,
   };

@@ -74,7 +74,7 @@ export const cauvery: OrgSpec = {
     { day: -7, code: '6700', payee: 'Pandi Weighbridge', amount: 3_500, method: 'cash', note: 'Platform scale calibration' },
     { day: -2, code: '6900', payee: 'State Bank of India', amount: 590, method: 'bank', note: 'RTGS charges', tax: 90 },
   ],
-  extra: quotationHistory,
+  extra: (h: H) => { quotationHistory(h); dispatchHistory(h); },
 };
 
 type Doc = { _id: string; number: string; totalMinor: number };
@@ -119,5 +119,53 @@ function quotationHistory(h: H) {
         }
       });
     });
+  }
+}
+
+const VEHICLES = [['TN 59 AB 4471', 'Jeyakumar S', '9443255501'], ['TN 59 BX 0912', 'Murugan R', '9443255502']] as const;
+const RECEIVERS: Record<string, string> = {
+  'Sri Meenakshi Stores': 'Meenakshi Sundaram (owner)', 'Anbu Provisions': 'Anbu Selvan', 'Pandian Super Market': 'Ganesan (store keeper)',
+  'Hotel Aryaas Madurai': 'Ravi, stores in-charge', 'Velmurugan Traders': 'Velmurugan', 'Kerala Agencies, Kumily': 'Biju Thomas', 'Raja Mess': 'Raja',
+};
+
+/** Godown evenings: load the day's credit invoices, deliver yesterday's loads in the morning. */
+function dispatchHistory(h: H) {
+  const { r, owner } = h;
+  type Pending = { _id: string; number: string; totalMinor: number; ageDays: number; customer?: { name?: string } };
+  type Line = { lineIndex: number; remainingMilli: number };
+  for (let d = -30; d <= 0; d++) {
+    const evening = d === 0 ? h.today(0.97) : h.day(d, 18, 15);
+    h.at(evening, 'dispatch', async () => {
+      const { items } = await owner.get<{ items: Pending[] }>('/dispatch/pending?days=3');
+      for (const [k, inv] of items.entries()) {
+        if (d === 0 && k === 0) continue; // today's last bill waits for tomorrow's lorry
+        if (inv.totalMinor < 1_500_000 && r.chance(0.5)) {
+          await owner.post(`/dispatch/invoices/${inv._id}/collected`);
+          continue;
+        }
+        const view = await owner.get<{ lines: Line[] }>(`/dispatch/invoices/${inv._id}`);
+        const split = inv.totalMinor > 15_000_000 && r.chance(0.5);
+        const lines = view.lines.filter((l) => l.remainingMilli > 0).map((l) => ({ lineIndex: l.lineIndex, qtyMilli: split ? Math.max(1000, Math.floor(l.remainingMilli / 2000) * 1000) : l.remainingMilli }));
+        if (!lines.length) continue;
+        const [vehicleNo, driverName, driverPhone] = r.pick(VEHICLES);
+        const kerala = (inv.customer?.name ?? '').includes('Kerala');
+        const ch = await owner.post<{ _id: string; valueMinor: number }>('/dispatch', {
+          invoiceId: inv._id, lines, packages: lines.reduce((a, l) => a + Math.ceil(l.qtyMilli / 1000), 0),
+          ...(kerala ? { transporter: 'Sri Murugan Lorry Service', lrNumber: `SML/${r.int(4100, 4999)}` } : { vehicleNo, driverName, driverPhone }),
+        });
+        if (d === 0 && k === 1) continue; // prepared, loads in the morning
+        const eway = ch.valueMinor > 5_000_000 ? { ewayBillNo: `33${r.int(1000_0000, 9999_9999)}${r.int(10, 99)}` } : {};
+        await owner.post(`/dispatch/${ch._id}/dispatch`, eway);
+      }
+    });
+    if (d < 0) {
+      h.at(d + 1 === 0 ? h.today(0.25) : h.day(d + 1, 11, 40), 'delivery', async () => {
+        const { items } = await owner.get<{ items: { _id: string; customer?: { name?: string }; date: string }[] }>('/dispatch?status=dispatched&limit=100');
+        for (const [k, c] of items.entries()) {
+          if (d === -1 && k < 2) continue; // still on the road
+          await owner.post(`/dispatch/${c._id}/deliver`, { receivedBy: RECEIVERS[c.customer?.name ?? ''] ?? 'Counter staff', note: r.chance(0.1) ? 'One bag torn, replaced from van stock' : undefined });
+        }
+      });
+    }
   }
 }
