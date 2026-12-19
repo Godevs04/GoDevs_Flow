@@ -148,6 +148,7 @@ accountingRouter.post('/expenses', requirePermission('accounting.expense.create'
     return e!;
   });
   await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: exp._id, summary: `Expense ${exp.number} of ₹${(input.amountMinor / 100).toFixed(2)} (${account.name})` });
+  await (await import('../customization/hooks')).onExpenseCreated(req, exp, account.name);
   res.status(201).json(exp);
 });
 

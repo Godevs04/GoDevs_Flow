@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowLeftRight, BadgeCheck, BadgeIndianRupee, BarChart3, Blocks, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarOff, ChefHat, ChevronDown, Circle,
+  ArrowLeftRight, BadgeCheck, BadgeIndianRupee, BarChart3, Blocks, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarOff, ChefHat, ChevronDown, Circle, ClipboardPen, Inbox, Wand2,
   ClipboardCheck, ClipboardList, Contact, CookingPot, Factory, Handshake, Home, IdCard, Landmark, LayoutGrid, LineChart, LogOut, Menu, Network, Package, PackageCheck,
   Armchair, Banknote, LockKeyhole, Pill, Printer, Receipt, ReceiptIndianRupee, ScanBarcode, Scissors, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Truck, Users, Wallet, Wrench, X, type LucideIcon,
   FileText,
@@ -16,6 +16,7 @@ import { daysUntil, initials } from '../lib/format';
 import { useTenant, type NavEntry } from '../lib/session';
 import { Kbd } from '../ui';
 import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
+import { NotificationBell } from './modules/customize/NotificationBell';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -24,21 +25,22 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   CalendarCheck, CalendarOff, BadgeIndianRupee, LayoutGrid, ChefHat, CookingPot, Scissors, Pill, BadgeCheck, Network, Factory, Wrench, CalendarClock,
   Banknote, Armchair, LockKeyhole,
   ConciergeBell, CalendarRange, SprayCan, BedDouble, Gauge,
+  Inbox, ClipboardPen, Wand2,
 };
 Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
 
-function NavIcon({ name, className }: { name: string; className?: string }) {
+export function NavIcon({ name, className }: { name: string; className?: string }) {
   const Icon = NAV_ICONS[name] ?? Circle;
   return <Icon className={className} strokeWidth={1.75} aria-hidden />;
 }
 
 /** Sidebar groups follow how a business works, not how the code is split. */
-const MODULE_GROUP: Record<string, string> = {
+export const MODULE_GROUP: Record<string, string> = {
   pos: 'Sell', crm: 'Sell', restaurant: 'Restaurant', retail: 'Boutique', pharmacy: 'Pharmacy', electronics: 'Electronics', services: 'Service desk',
   catalog: 'Stock', inventory: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
   hotel: 'Hotel',
 };
-const GROUP_ORDER = ['Sell', 'Restaurant', 'Hotel', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
+export const GROUP_ORDER = ['Sell', 'Restaurant', 'Hotel', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
 Object.assign(MODULE_GROUP, { healthcare: 'Clinic', salon: 'Salon' });
 GROUP_ORDER.splice(GROUP_ORDER.indexOf('Service desk') + 1, 0, 'Clinic', 'Salon');
 // Projects, construction and agriculture packs.
@@ -217,7 +219,7 @@ export function AppShell() {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print flex h-14 shrink-0 items-center gap-3 border-b border-white/60 bg-white/55 px-4 backdrop-blur-xl">
+        <header className="no-print relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-white/60 bg-white/55 px-4 backdrop-blur-xl">
           <button className="rounded p-1.5 text-ink-2 hover:bg-sunken md:hidden" aria-label="Open navigation" onClick={() => setMobileNav(true)}>
             {mobileNav ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
@@ -237,7 +239,8 @@ export function AppShell() {
               </select>
             </label>
           )}
-          <div className="relative ml-auto">
+          <div className="ml-auto"><NotificationBell /></div>
+          <div className="relative">
             <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} className="flex items-center gap-2 rounded-control px-1.5 py-1 hover:bg-sunken">
               <span className="money-gradient flex size-8 items-center justify-center rounded-full text-[12px] font-semibold text-white shadow-sm">{initials(session.user.name)}</span>
               <span className="hidden text-left sm:block">

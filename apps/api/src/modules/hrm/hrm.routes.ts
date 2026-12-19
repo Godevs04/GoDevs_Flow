@@ -10,6 +10,8 @@ import { minor, objectId, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Attendance, Employee, Holiday, LEAVE_TYPES, LeaveRequest } from '../../models/industry';
 import { Sequence } from '../../models';
+import { customFromBody } from '../customization/custom-fields';
+import { leaveHold, onLeaveRequested } from '../customization/hooks';
 
 export const hrmRouter = Router();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,13 +60,14 @@ hrmRouter.get('/employees/:id', requirePermission('hrm.employee.view'), async (r
 
 hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (req, res) => {
   const input = parse(employeeSchema, req.body);
+  const custom = await customFromBody(req, 'employee');
   let code = input.code?.toUpperCase();
   if (!code) {
     const s = await Sequence.findOneAndUpdate({ key: 'employee-code' }, { $inc: { value: 1 } }, { upsert: true, returnDocument: 'after' });
     code = `EMP${String(s!.value).padStart(4, '0')}`;
   }
   try {
-    const [e] = await Employee.create([{ ...input, code, joinDate: new Date(input.joinDate), dob: input.dob ? new Date(input.dob) : undefined, leaveBalance: { casual: 12000, sick: 12000, earned: 0 } }]);
+    const [e] = await Employee.create([{ ...input, ...(custom && { custom }), code, joinDate: new Date(input.joinDate), dob: input.dob ? new Date(input.dob) : undefined, leaveBalance: { casual: 12000, sick: 12000, earned: 0 } }]);
     await audit(req, { action: 'employee.created', entity: 'employee', entityId: e!._id, summary: `Employee ${e!.name} (${code}) added` });
     res.status(201).json(e);
   } catch (err) {
@@ -81,6 +84,8 @@ hrmRouter.patch('/employees/:id', requirePermission('hrm.employee.edit'), async 
   const payFields = ['monthlyCtcMinor', 'bank', 'ids', 'tdsMonthlyMinor', 'pfApplicable', 'esiApplicable', 'ptApplicable', 'commissionRate'] as const;
   if (payFields.some((f) => f in input) && !evaluate(req.auth!, 'payroll.structure.manage').allowed) throw new AppError('FORBIDDEN', 'Only payroll managers can change pay details', { permission: 'payroll.structure.manage' });
   const set: Record<string, unknown> = { ...input };
+  const custom = await customFromBody(req, 'employee', before);
+  if (custom) set.custom = custom;
   if (input.joinDate) set.joinDate = new Date(input.joinDate);
   if (input.dob) set.dob = new Date(input.dob);
   if (input.code) set.code = input.code.toUpperCase();
@@ -180,6 +185,7 @@ hrmRouter.post('/leave', requirePermission('hrm.leave.create'), async (req, res)
   const days = leaveDays(input.from, input.to, input.halfDay);
   const [l] = await LeaveRequest.create([{ ...input, employeeName: e.name, daysMilli: days }]);
   await audit(req, { action: 'leave.requested', entity: 'leaveRequest', entityId: l!._id, summary: `${e.name}: ${days / 1000} day(s) ${input.type} leave from ${input.from}` });
+  await onLeaveRequested(req, l!);
   res.status(201).json(l);
 });
 
@@ -195,6 +201,10 @@ hrmRouter.post('/leave/:id/:decision', requirePermission('hrm.leave.view'), asyn
   const allowed = decision === 'cancel' ? ['pending', 'approved'] : ['pending'];
   if (!allowed.includes(l.status)) throw new AppError('INVALID_STATE', `This request is already ${l.status}`);
   const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'cancelled';
+  if (decision === 'approve') {
+    const hold = await leaveHold(req, l);
+    if (hold) throw hold;
+  }
   if (decision === 'approve' && l.type !== 'unpaid') {
     const r = await Employee.updateOne({ _id: l.employeeId, [`leaveBalance.${l.type}`]: { $gte: l.daysMilli } }, { $inc: { [`leaveBalance.${l.type}`]: -(l.daysMilli ?? 0) } });
     if (r.modifiedCount !== 1) throw new AppError('INVALID_STATE', `${l.employeeName} does not have enough ${l.type} leave. Approve it as unpaid instead.`);

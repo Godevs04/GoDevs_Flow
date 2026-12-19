@@ -1,4 +1,5 @@
 import type { Doc, H, OrgSpec } from '../types';
+import { vastraCustomization } from './customization';
 
 const M = (bust: number, waist: number, shoulder: number, sleeve: number, length: number) => ({ Bust: `${bust}`, Waist: `${waist}`, Shoulder: `${shoulder}`, 'Sleeve length': `${sleeve}`, 'Blouse length': `${length}` });
 
@@ -66,7 +67,7 @@ export const vastra: OrgSpec = {
     { day: -8, code: '6300', payee: 'Professional Couriers', amount: 2_450, method: 'upi', note: 'Saree dispatch to customers' },
     { day: -4, code: '6500', payee: 'Chennai Packaging Co', amount: 6_800, method: 'upi', note: 'Printed carry bags', tax: 1_037 },
   ],
-  extra: boutiqueHistory,
+  extra: async (h: H) => (await boutiqueHistory(h), vastraCustomization(h)),
 };
 
 async function boutiqueHistory(h: H) {
@@ -89,7 +90,12 @@ async function boutiqueHistory(h: H) {
     });
     j.flow.forEach((status, k) => {
       const d = Math.min(j.day + k + 1, j.due);
-      h.at(d >= 0 ? h.today(0.6 + k * 0.05) : h.day(d, 17, 15), 'alteration status', () => store.post(`/alterations/${id}/status`, { status, note: status === 'ready' ? 'Customer informed on WhatsApp' : undefined }));
+      h.at(d >= 0 ? h.today(0.6 + k * 0.05) : h.day(d, 17, 15), 'alteration status', async () => {
+        if (status !== 'delivered') return store.post(`/alterations/${id}/status`, { status, note: status === 'ready' ? 'Customer informed on WhatsApp' : undefined });
+        // delivery is its own step that bills the work (as the Deliver dialog does: the full quoted total)
+        const q = await store.post<{ totalMinor: number }>(`/alterations/${id}/deliver`, { preview: true });
+        return store.post(`/alterations/${id}/deliver`, { payments: q.totalMinor > 0 ? [{ method: 'upi', amountMinor: q.totalMinor }] : [] });
+      });
     });
   }
 }

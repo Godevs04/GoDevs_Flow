@@ -1,4 +1,5 @@
 import type { H, OrgSpec, ProductSpec } from '../types';
+import { cauveryCustomization } from './customization';
 
 const w = (name: string, cat: string, unit: string, price: number, wholesale: number, cost: number, gst: number, hsn: string, open: number, weight = 1): ProductSpec => ({ name, cat, unit, price, wholesale, cost, gst, hsn, open, w: weight, q: [1, 3], reorder: Math.round(open / 5), incl: false });
 
@@ -74,7 +75,7 @@ export const cauvery: OrgSpec = {
     { day: -7, code: '6700', payee: 'Pandi Weighbridge', amount: 3_500, method: 'cash', note: 'Platform scale calibration' },
     { day: -2, code: '6900', payee: 'State Bank of India', amount: 590, method: 'bank', note: 'RTGS charges', tax: 90 },
   ],
-  extra: (h: H) => { quotationHistory(h); dispatchHistory(h); },
+  extra: (h: H) => { quotationHistory(h); dispatchHistory(h); cauveryCustomization(h); },
 };
 
 type Doc = { _id: string; number: string; totalMinor: number };

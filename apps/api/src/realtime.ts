@@ -31,6 +31,8 @@ export function attachRealtime(server: HttpServer) {
   });
   io.on('connection', (socket) => {
     const orgId = socket.data.orgId as string;
+    // Personal room for in-app notifications (customisation engine).
+    void socket.join(`org:${orgId}:user:${String(socket.data.auth.userId)}`);
     socket.on('join', (payload: { branchId?: string; channel?: 'kitchen' | 'floor' }) => {
       const branchId = String(payload?.branchId ?? '');
       if (!Types.ObjectId.isValid(branchId)) return;
@@ -45,6 +47,11 @@ export function attachRealtime(server: HttpServer) {
 export function emit(orgId: Types.ObjectId | string, branchId: Types.ObjectId | string, channels: ('kitchen' | 'floor')[], event: string, payload: unknown) {
   if (!io) return;
   for (const c of channels) io.to(`org:${orgId}:${branchId}:${c}`).emit(event, payload);
+}
+
+/** Pushes an event to one user's sockets (notifications). */
+export function emitToUser(orgId: Types.ObjectId | string, userId: Types.ObjectId | string, event: string, payload: unknown) {
+  io?.to(`org:${orgId}:user:${userId}`).emit(event, payload);
 }
 
 export function closeRealtime() {

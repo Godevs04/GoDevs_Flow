@@ -18,6 +18,7 @@ export interface Invoice {
   status: 'paid' | 'partial' | 'unpaid' | 'void' | 'refunded' | 'store_credit'; originalInvoiceId?: string; originalNumber?: string;
   prescription?: { doctorName?: string; rxNo?: string; patientName?: string }; loyaltyEarned?: number; loyaltyRedeemed?: number; notes?: string;
   template?: { id?: string; version?: number }; createdByName?: string; voidedAt?: string; voidReason?: string; source?: { kind?: string; number?: string };
+  custom?: Record<string, unknown>;
 }
 
 export const STATUS_TONE: Record<string, Tone> = { paid: 'positive', partial: 'warning', unpaid: 'danger', void: 'neutral', refunded: 'info', store_credit: 'violet' };

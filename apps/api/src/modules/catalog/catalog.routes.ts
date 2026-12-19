@@ -10,6 +10,7 @@ import { optStr, minor, objectId, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Batch, Category, PRODUCT_KINDS, Product, Recipe, Serial, StockBalance } from '../../models/business';
 import { Sequence } from '../../models';
+import { customFromBody } from '../customization/custom-fields';
 
 export const catalogRouter = Router();
 
@@ -166,6 +167,8 @@ catalogRouter.get('/products/:id', requirePermission('catalog.product.view'), as
 catalogRouter.post('/products', requirePermission('catalog.product.create'), async (req, res) => {
   const input = parse(productSchema, req.body);
   const doc = normaliseProduct(input);
+  const custom = await customFromBody(req, 'product');
+  if (custom) (doc as Record<string, unknown>).custom = custom;
   doc.sku = input.sku?.toUpperCase() || (await nextSku(input.kind === 'service' ? 'SRV' : 'SKU'));
   if (!input.barcode && input.kind !== 'service' && !input.isWeighed) doc.barcode = await nextBarcode();
   try {
@@ -219,8 +222,9 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
     throw new AppError('FORBIDDEN', 'You cannot change prices', { permission: 'catalog.price.edit' });
   }
   const doc = normaliseProduct({ ...(before as unknown as z.infer<typeof productSchema>), ...input });
+  const custom = await customFromBody(req, 'product', before);
   try {
-    const p = await Product.findOneAndUpdate({ _id: id }, { $set: Object.fromEntries(Object.keys(input).map((k) => [k, doc[k]])) }, { returnDocument: 'after' }).lean();
+    const p = await Product.findOneAndUpdate({ _id: id }, { $set: { ...Object.fromEntries(Object.keys(input).map((k) => [k, doc[k]])), ...(custom && { custom }) } }, { returnDocument: 'after' }).lean();
     const changes = diff(before as unknown as Record<string, unknown>, p as unknown as Record<string, unknown>, ['name', 'salePriceMinor', 'mrpMinor', 'taxRate', 'hsn', 'tracking', 'reorderLevelMilli']);
     if (Object.keys(changes).length) await audit(req, { action: 'product.updated', entity: 'product', entityId: id, changes, summary: `Item ${p!.name} updated` });
     res.json(p);

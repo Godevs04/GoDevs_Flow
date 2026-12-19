@@ -8,6 +8,7 @@ import { tenantApi } from '../../lib/api';
 import { date, daysUntil, INDUSTRY_LABEL, money, relative } from '../../lib/format';
 import { useCan, useTenant } from '../../lib/session';
 import { Badge, BarChart, CountUp, ErrorState, Panel, ShareBar, Skeleton, StatTile, StatusDot, Tabs } from '../../ui';
+import { HomeDashboard } from '../modules/customize/dashboard';
 import type { AuditEvent, Branch, Organization, Paged, UserRow } from '../types';
 
 interface Step {
@@ -315,7 +316,7 @@ export function HomePage() {
         </div>
       </motion.section>
 
-      {can('pos.sale.view') && session.activeModules.includes('pos') && <BusinessPulse />}
+      <HomeDashboard pulse={can('pos.sale.view') && session.activeModules.includes('pos') ? <BusinessPulse /> : null} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">

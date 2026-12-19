@@ -10,6 +10,7 @@ import { minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Customer, CustomerReceipt, JournalEntry, SalesInvoice } from '../../models/business';
 import { receivePayment } from '../sales/sales.service';
+import { customFromBody } from '../customization/custom-fields';
 
 export const crmRouter = Router();
 
@@ -70,8 +71,9 @@ crmRouter.get('/customers/:id/statement', requirePermission('crm.customer.view')
 
 crmRouter.post('/customers', requirePermission('crm.customer.create'), async (req, res) => {
   const input = parse(customerSchema, req.body);
+  const custom = await customFromBody(req, 'customer');
   try {
-    const [c] = await Customer.create([withState(input)]);
+    const [c] = await Customer.create([{ ...withState(input), ...(custom && { custom }) }]);
     await audit(req, { action: 'customer.created', entity: 'customer', entityId: c!._id, summary: `Customer ${c!.name} added` });
     res.status(201).json(c);
   } catch (e) {
@@ -87,8 +89,9 @@ crmRouter.patch('/customers/:id', requirePermission('crm.customer.edit'), async 
   if (!before) throw notFound('Customer');
   if ('creditLimitMinor' in input && input.creditLimitMinor !== before.creditLimitMinor && !(await import('@godevsflow/shared/permissions')).evaluate(req.auth!, 'crm.customer.edit').allowed) throw new AppError('FORBIDDEN', 'Not allowed');
   const merged = withState({ ...before, ...input } as never) as { stateCode?: string };
+  const custom = await customFromBody(req, 'customer', before);
   try {
-    const c = await Customer.findOneAndUpdate({ _id: id }, { $set: { ...input, stateCode: merged.stateCode } }, { returnDocument: 'after' }).lean();
+    const c = await Customer.findOneAndUpdate({ _id: id }, { $set: { ...input, ...(custom && { custom }), stateCode: merged.stateCode } }, { returnDocument: 'after' }).lean();
     const changes = diff(before as never, c as never, ['name', 'phone', 'gstin', 'creditLimitMinor', 'priceTier']);
     if (Object.keys(changes).length) await audit(req, { action: 'customer.updated', entity: 'customer', entityId: id, changes, summary: `Customer ${c!.name} updated` });
     res.json(c);

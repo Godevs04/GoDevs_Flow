@@ -1,3 +1,4 @@
+import { CustomFieldsPanel } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Ban, IndianRupee, Printer, Receipt, ReceiptText, RotateCcw, ScanBarcode } from 'lucide-react';
@@ -199,6 +200,7 @@ export function SaleDetailPage() {
             ) : <p className="text-[13px] text-ink-3">Walk-in sale.</p>}
             {inv.template?.version && <p className="mt-3 text-2xs text-ink-3">Printed with layout version {inv.template.version}; reprints use the same version.</p>}
           </Panel>
+          <CustomFieldsPanel entity="sales_invoice" values={inv.custom} title="Bill details" />
         </div>
       </div>
       {dialog === 'return' && <ReturnDialog inv={inv} onClose={() => setDialog(null)} />}

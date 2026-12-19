@@ -37,6 +37,11 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'module', label: 'Modules', actions: ['view', 'configure'] },
     { key: 'subscription', label: 'Subscription', actions: ['view', 'manage'] },
     { key: 'audit', label: 'Audit log', actions: ['view', 'export'] },
+    { key: 'customization', label: 'No-code customisation (fields, forms, workflows, layouts)', actions: ['view', 'configure'] },
+    { key: 'approval', label: 'Workflow approvals inbox', actions: ['view', 'approve'] },
+    { key: 'form', label: 'Custom forms & submissions', actions: ['view', 'create', 'export'] },
+    { key: 'dashboard', label: 'Personal home dashboard', actions: ['configure'] },
+    { key: 'notification', label: 'Own notifications', actions: ['view'] },
   ],
   catalog: [
     { key: 'product', label: 'Products', actions: ['view', 'create', 'edit', 'delete', 'export'] },

@@ -1,3 +1,5 @@
+import { customPayload, useCustomFieldDefs } from '../customize/api';
+import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Archive, Contact, IndianRupee, Pencil, Plus, ShoppingBag, Wallet } from 'lucide-react';
@@ -18,6 +20,8 @@ export interface Customer {
   _id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; group?: string; priceTier: 'retail' | 'wholesale';
   creditLimitMinor: number; creditDays: number; loyaltyPoints: number; balanceMinor: number; notes?: string; measurements?: Record<string, string>;
   address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string }; createdAt?: string;
+  /** Org-defined custom field values (Customisation → Fields). */
+  custom?: Record<string, unknown>;
 }
 
 export function CustomersPage() {
@@ -85,6 +89,7 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
   const can = useCan();
   const [d, setD] = useState<Draft>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const customDefs = useCustomFieldDefs('customer');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const key = customer === 'new' ? 'new' : customer?._id ?? null;
   if (key !== loadedFor) {
@@ -98,7 +103,7 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
     mutationFn: () => {
       const body = {
         name: d.name ?? '', phone: d.phone ?? '', email: d.email ?? '', gstin: d.gstin ?? '', group: d.group || undefined, priceTier: d.priceTier,
-        creditLimitMinor: d.creditLimitMinor ?? 0, creditDays: d.creditDays ?? 0, notes: d.notes || undefined,
+        creditLimitMinor: d.creditLimitMinor ?? 0, creditDays: d.creditDays ?? 0, notes: d.notes || undefined, custom: customPayload(customDefs.data, d.custom),
         address: { line1: d.address?.line1 || undefined, line2: d.address?.line2 || undefined, city: d.address?.city || undefined, state: d.address?.state || undefined, postalCode: d.address?.postalCode || undefined },
       };
       return customer === 'new' ? tenantApi.post<Customer>('/customers', body) : tenantApi.patch<Customer>(`/customers/${(customer as Customer)._id}`, body);
@@ -139,6 +144,7 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
         <Field label="Credit limit" hint="0 = cash only" error={errors.creditLimitMinor}>{(f) => <MoneyInput {...f} disabled={!can('crm.customer.edit') && customer !== 'new'} value={d.creditLimitMinor} onChange={(v) => set({ creditLimitMinor: v ?? 0 })} />}</Field>
         <Field label="Credit days" error={errors.creditDays}>{(f) => <Input {...f} type="number" min={0} max={365} value={d.creditDays ?? 0} onChange={(e) => set({ creditDays: Number(e.target.value) || 0 })} />}</Field>
         <Field label="Notes" optional className="col-span-2">{(f) => <Input {...f} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />}</Field>
+        <CustomFieldsEditor entity="customer" value={d.custom} onChange={(custom) => set({ custom })} errors={errors} />
         <button type="submit" hidden />
       </form>
     </Drawer>
@@ -192,6 +198,7 @@ export function CustomerDetailPage() {
         </StatTile>
         <StatTile tone="neutral" label="Loyalty & store credit" value={`${c.loyaltyPoints.toLocaleString('en-IN')} pts`} sub={creditNotes.length ? `${money(creditNotes.reduce((a, n) => a + n.balanceMinor, 0))} store credit` : 'No store credit'} />
       </div>
+      <CustomFieldsPanel entity="customer" values={c.custom} className="mb-4 max-w-2xl" />
       <Panel flush>
         <div className="border-b border-line px-4 py-3">
           <Tabs value={tab} onChange={setTab} items={[

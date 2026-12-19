@@ -13,6 +13,8 @@ import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/
 import { requireClientHeader } from '../../middleware/security';
 import { Branch, Organization, Subscription, User } from '../../models';
 import { registerOrganization } from './onboarding.service';
+import { applyNavigation, type NavigationConfig } from '@godevsflow/shared/customization';
+import { getConfig } from '../customization/config.service';
 
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60_000;
@@ -45,7 +47,8 @@ export async function sessionPayload(auth: TenantAuth) {
     activeModules: auth.activeModules,
     branchAccess: auth.branchAccess,
     branches: branches.map((b) => ({ id: b._id, name: b.name, code: b.code, isDefault: b.isDefault })),
-    navigation: navigationFor(auth),
+    // Org navigation customisation only hides/reorders what the user may already open.
+    navigation: applyNavigation(navigationFor(auth), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
   };
 }
 

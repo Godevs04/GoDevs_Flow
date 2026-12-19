@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+import { useCustomFieldDefs } from '../../customize/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, Copy, FileText, History, Plus, Printer, RotateCcw, Save, Star, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
@@ -114,6 +116,8 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
     onError: (e) => (toast.error(e), setConfirmDelete(false)),
   });
 
+  const invFields = useCustomFieldDefs('sales_invoice');
+  const custFields = useCustomFieldDefs('customer');
   useEffect(() => {
     if (!printing) return;
     const done = () => setPrinting(false);
@@ -131,6 +135,12 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
   const seller = { name: org.data?.legalName ?? org.data?.name, tradeName: org.data?.name, gstin: org.data?.gstin, phone: org.data?.phone, email: org.data?.email, address: org.data?.address, logoUrl: org.data?.logoUrl };
   const sample = samplePayload(seller, biz.data?.upiId || 'yourshop@upi', t!.docType === 'credit_note' ? 'credit_note' : 'invoice');
   sample.terms = biz.data?.invoiceTerms;
+  const customDefs = [
+    ...(invFields.data ?? []).map((d) => ({ ...d, ref: `sales_invoice.${d.key}`, group: 'Bill' })),
+    ...(custFields.data ?? []).map((d) => ({ ...d, ref: `customer.${d.key}`, group: 'Customer' })),
+  ];
+  sample.customFields = customDefs.map((d) => ({ ref: d.ref, label: d.label, printOnInvoice: d.printOnInvoice, value: d.type === 'dropdown' || d.type === 'multiselect' ? d.options?.[0] ?? 'Sample' : d.type === 'checkbox' ? 'Yes' : d.type === 'number' ? '12' : d.type === 'date' ? new Date().toLocaleDateString('en-IN') : `Sample ${d.label.toLowerCase()}` }));
+  const cf = s.customFields ?? { show: true, keys: [] };
   const payload = source === 'real' && real.data ? real.data : sample;
   const tplForPreview = { paper: draft.paper, settings: s };
   const matchingProfile = profiles.find((p) => PROFILE_PAPER[p.kind] === draft.paper.preset && (p.kind !== 'custom' || p.widthMm === draft.paper.widthMm));
@@ -201,6 +211,17 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
           </Section>
           <Section title="Totals">
             <Toggles value={s.totals} onChange={(x) => setS({ totals: { ...s.totals, ...x } })} items={[['showTaxBreakup', 'GST rate-wise breakup'], ['showAmountInWords', 'Amount in words'], ['showSavings', '“You saved” vs MRP'], ['showPayments', 'Payments & change'], ['showLoyalty', 'Loyalty points']]} />
+          </Section>
+          <Section title="Custom fields">
+            {!customDefs.length ? <p className="text-[12.5px] text-ink-3">No custom fields on bills or customers yet. Add them under <Link to="/app/customization?tab=fields" className="text-brand hover:underline">Customisation → Fields</Link>.</p> : (
+              <>
+                <Checkbox label="Print custom fields" checked={cf.show} onChange={(e) => setS({ customFields: { ...cf, show: e.target.checked } })} />
+                {cf.show && customDefs.map((d) => (
+                  <Checkbox key={d.ref} label={`${d.group}: ${d.label}`} description={d.printOnInvoice ? 'Always printed — flagged in Customisation' : undefined} disabled={d.printOnInvoice}
+                    checked={d.printOnInvoice || cf.keys.includes(d.ref)} onChange={(e) => setS({ customFields: { ...cf, keys: e.target.checked ? [...cf.keys, d.ref] : cf.keys.filter((k) => k !== d.ref) } })} />
+                ))}
+              </>
+            )}
           </Section>
           <Section title="Footer">
             <Toggles value={s.footer} onChange={(x) => setS({ footer: { ...s.footer, ...x } })} items={[['showUpiQr', 'UPI payment QR'], ['showInvoiceBarcode', 'Bill number barcode'], ['showSignature', 'Signature block (A4/A5)']]} />

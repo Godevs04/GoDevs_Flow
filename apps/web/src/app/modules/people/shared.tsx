@@ -30,6 +30,7 @@ export interface Employee {
   documents?: { name: string; kind: string; note?: string; addedAt: string }[];
   isCommissionEarner?: boolean;
   commissionRate?: number;
+  custom?: Record<string, unknown>;
 }
 
 export type AttStatus = 'present' | 'absent' | 'half_day' | 'leave' | 'holiday' | 'week_off';

@@ -6,6 +6,7 @@ import { AppShell } from './AppShell';
 import { Gate } from './Gate';
 import { RouteError } from './RouteError';
 import { buyRoutes } from './modules/buy/routes';
+import { customizeRoutes } from './modules/customize/routes';
 import { moneyRoutes } from './modules/money/routes';
 import { opsRoutes } from './modules/ops/routes';
 import { projectRoutes } from './modules/projects/routes';
@@ -86,6 +87,7 @@ export const tenantRoutes: RouteObject[] = [
       ...hotelRoutes,
       ...clinicRoutes, ...salonRoutes,
       ...projectRoutes,
+      ...customizeRoutes,
       { path: '*', element: <div className="py-16 text-center text-ink-3">This page does not exist or its module is not active.</div> },
       ],
      },

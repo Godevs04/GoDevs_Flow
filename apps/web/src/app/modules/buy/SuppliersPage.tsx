@@ -1,3 +1,5 @@
+import { customPayload, useCustomFieldDefs } from '../customize/api';
+import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { ArrowLeft, ClipboardList, Handshake, IndianRupee, PackageCheck, Pencil, Phone, Plus, Wallet } from 'lucide-react';
@@ -15,6 +17,7 @@ import { statusLabel, statusTone } from '../stock/common';
 export interface Supplier {
   _id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; paymentTermsDays?: number; balanceMinor?: number; notes?: string;
   address?: { line1?: string; city?: string; state?: string; postalCode?: string };
+  custom?: Record<string, unknown>;
 }
 interface ReceiptRow { _id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierInvoiceNo?: string; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string }
 interface SupplierDetail {
@@ -76,6 +79,7 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
   const qc = useQueryClient();
   const [d, setD] = useState<Partial<Supplier>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const customDefs = useCustomFieldDefs('supplier');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const key = supplier === 'new' ? 'new' : supplier?._id ?? null;
   if (key !== loadedFor) {
@@ -87,7 +91,7 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
   const setAddr = (patch: Partial<NonNullable<Supplier['address']>>) => setD((x) => ({ ...x, address: { ...x.address, ...patch } }));
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: d.name, phone: d.phone || undefined, email: d.email ?? '', gstin: d.gstin ?? '', address: d.address, paymentTermsDays: d.paymentTermsDays ?? 0, notes: d.notes || undefined };
+      const body = { name: d.name, phone: d.phone || undefined, email: d.email ?? '', gstin: d.gstin ?? '', address: d.address, paymentTermsDays: d.paymentTermsDays ?? 0, notes: d.notes || undefined, custom: customPayload(customDefs.data, d.custom) };
       return supplier === 'new' ? tenantApi.post<Supplier>('/suppliers', body) : tenantApi.patch<Supplier>(`/suppliers/${(supplier as Supplier)._id}`, body);
     },
     onSuccess: (s) => {
@@ -117,6 +121,7 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
         )}</Field>
         <Field label="PIN code" optional>{(f) => <Input {...f} inputMode="numeric" maxLength={6} value={d.address?.postalCode ?? ''} onChange={(e) => setAddr({ postalCode: e.target.value })} />}</Field>
         <Field label="Notes" optional className="col-span-2">{(f) => <Input {...f} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} placeholder="Delivery days, rep name, bank details…" />}</Field>
+        <CustomFieldsEditor entity="supplier" value={d.custom} onChange={(custom) => set({ custom })} errors={errors} />
         <button type="submit" hidden />
       </form>
     </Drawer>
@@ -211,6 +216,7 @@ export function SupplierDetailPage() {
           </Table>
         ))}
       </Panel>
+      <CustomFieldsPanel entity="supplier" values={s.custom} className="mt-4 max-w-2xl" />
       {s.address?.line1 && <div className="mt-4 max-w-md"><Panel title="Address"><Meta items={[['Street', s.address.line1], ['City', s.address.city ?? '—'], ['State', s.address.state ?? '—'], ['PIN', s.address.postalCode ?? '—']]} /></Panel></div>}
       <SupplierDrawer supplier={editing ? s : null} onClose={() => setEditing(false)} />
       <PayDialog open={paying} onClose={() => setPaying(false)} supplier={s} openBills={open} />

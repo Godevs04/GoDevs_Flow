@@ -78,9 +78,19 @@ Kept in draft and invisible to customers: hotel, clinics, salon, automobile, con
 | Electronics/services | Job cards, warranty from serial, parts + labour invoice, appointments | ✅ — advance not posted as receipt 🟡 |
 | Manufacturing | BOM with scrap/operations, work orders, issue, output with rejects, WIP costing | ✅ |
 
-## Phase 5 — Customisation and marketplace ◻
-Form, workflow, dashboard and navigation builders · marketplace checkout · subscription invoices/renewal · dedicated deployment tooling · support access.
+## Phase 5 — Customisation and marketplace 🟡
+Marketplace checkout · subscription invoices/renewal · dedicated deployment tooling · support access.
 Plans, module catalogue with draft/publish gate, per-tenant module switches and plan limits exist from Phase 1.
+
+| No-code customisation (configuration only, never customer code) | Status | Evidence / notes |
+|---|---|---|
+| Custom fields on customer, supplier, product, employee, sales invoice (6 types, required, min/max, length, preset or ReDoS-checked regex, help text), validated on the API, shown in forms/detail views and on printed bills | ✅ | customization.test, shared customization.test |
+| Form builder with conditional fields, submissions, CSV export (formula-injection guarded) | ✅ | No file-upload fields: there is no document storage yet |
+| Workflows: fixed trigger catalogue → structured conditions → approval (blocks PO approve/receive), notify, assign, escalation (in-process 5-min worker) + approvals inbox | ✅ | Leave approval is a gate on the existing leave decision |
+| Dashboard per user / per role default / org default, widget catalogue on real report endpoints, drag-and-drop + keyboard reorder | ✅ | |
+| Navigation hide/reorder (cannot grant access; admin pages unhideable) | ✅ | |
+| Notification rules (in-app; email adapter logs without SMTP; WhatsApp blocked), bell with unread count over socket.io | ✅ | No SMTP transport yet |
+| Every configuration Zod-validated, versioned with history + rollback, audited | ✅ | |
 
 ## Phase 6 — Integrations and reporting 🟡
 | Item | Status |

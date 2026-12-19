@@ -1,3 +1,5 @@
+import { customPayload, useCustomFieldDefs } from '../../customize/api';
+import { CustomFieldsEditor } from '../../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -540,12 +542,15 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
   const [amounts, setAmounts] = useState<Record<string, number | null>>({});
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [rx, setRx] = useState({ doctorName: '', rxNo: '', patientName: '' });
+  const [custom, setCustom] = useState<Record<string, unknown>>({});
+  const customDefs = useCustomFieldDefs('sales_invoice');
   const [key, setKey] = useState(uid);
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
     if (open) {
       setAmounts({ cash: totalEstimate });
       setRefs({});
+      setCustom({});
       setKey(uid());
       setErrors({});
     }
@@ -574,6 +579,7 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
         tenderedMinor: cash || undefined,
         prescription: needsRx ? rx : undefined,
         notes: bill.note || undefined,
+        custom: customPayload(customDefs.data, custom),
       }, { 'idempotency-key': key });
     },
     onSuccess: (r) => onDone({ ...r, changeMinor: change }),
@@ -622,6 +628,7 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
               </div>
             </div>
           )}
+          <CustomFieldsEditor entity="sales_invoice" value={custom} onChange={setCustom} errors={errors} className="mt-3 grid" />
           <button type="submit" hidden />
         </form>
         <div className="glass-dark flex flex-col rounded-[14px] p-4 text-white">

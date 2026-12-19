@@ -13,6 +13,8 @@ import { requirePermission } from '../../middleware/auth';
 import { Product, PurchaseOrder, PurchaseReceipt, Supplier, SupplierPayment, JournalEntry } from '../../models/business';
 import { branchContext } from '../sales/sales.service';
 import { createPurchaseReturn, createReceipt, paySupplier } from './purchase.service';
+import { customFromBody } from '../customization/custom-fields';
+import { onPurchaseOrderSaved, purchaseOrderHold } from '../customization/hooks';
 
 export const purchasingRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -51,7 +53,8 @@ purchasingRouter.get('/suppliers/:id', requirePermission('purchasing.supplier.vi
 
 purchasingRouter.post('/suppliers', requirePermission('purchasing.supplier.create'), async (req, res) => {
   const input = parse(supplierSchema, req.body);
-  const [s] = await Supplier.create([{ ...input, stateCode: stateCodeOf(input.gstin) ?? stateCodeOf(input.address?.state) }]);
+  const custom = await customFromBody(req, 'supplier');
+  const [s] = await Supplier.create([{ ...input, ...(custom && { custom }), stateCode: stateCodeOf(input.gstin) ?? stateCodeOf(input.address?.state) }]);
   await audit(req, { action: 'supplier.created', entity: 'supplier', entityId: s!._id, summary: `Supplier ${s!.name} added` });
   res.status(201).json(s);
 });
@@ -62,7 +65,8 @@ purchasingRouter.patch('/suppliers/:id', requirePermission('purchasing.supplier.
   const before = await Supplier.findById(id).lean();
   if (!before) throw notFound('Supplier');
   const merged = { ...before, ...input };
-  const s = await Supplier.findOneAndUpdate({ _id: id }, { $set: { ...input, stateCode: stateCodeOf(merged.gstin) ?? stateCodeOf(merged.address?.state) } }, { returnDocument: 'after' }).lean();
+  const custom = await customFromBody(req, 'supplier', before);
+  const s = await Supplier.findOneAndUpdate({ _id: id }, { $set: { ...input, ...(custom && { custom }), stateCode: stateCodeOf(merged.gstin) ?? stateCodeOf(merged.address?.state) } }, { returnDocument: 'after' }).lean();
   const changes = diff(before as never, s as never, ['name', 'phone', 'gstin', 'paymentTermsDays']);
   if (Object.keys(changes).length) await audit(req, { action: 'supplier.updated', entity: 'supplier', entityId: id, changes, summary: `Supplier ${s!.name} updated` });
   res.json(s);
@@ -126,6 +130,7 @@ purchasingRouter.post('/purchase-orders', requirePermission('purchasing.order.cr
     return x!;
   });
   await audit(req, { action: 'purchase_order.created', entity: 'purchaseOrder', entityId: po._id, summary: `Purchase order ${po.number} for ₹${(doc.totalMinor / 100).toFixed(2)}` });
+  await onPurchaseOrderSaved(req, po, { created: true, submitted: input.submit });
   res.status(201).json(po);
 });
 
@@ -137,6 +142,7 @@ purchasingRouter.patch('/purchase-orders/:id', requirePermission('purchasing.ord
   const input = parse(poSchema, req.body);
   const doc = await buildPo(req, input);
   const po = await PurchaseOrder.findOneAndUpdate({ _id: id }, { $set: { ...doc, status: input.submit ? 'pending_approval' : 'draft' } }, { returnDocument: 'after' }).lean();
+  if (po) await onPurchaseOrderSaved(req, po, { created: false, submitted: input.submit });
   res.json(po);
 });
 
@@ -152,6 +158,10 @@ for (const action of ['approve', 'reject', 'cancel'] as const) purchasingRouter.
       if (!allowedFrom[action]!.includes(po.status)) throw new AppError('INVALID_STATE', `This order cannot be ${action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'cancelled'} now`);
       if (action === 'approve' && String(po.createdBy) === String(req.auth!.userId) && (po.totalMinor ?? 0) > 5_000_000 && !req.auth!.grants.includes('*')) {
         throw new AppError('FORBIDDEN', 'Orders above ₹50,000 need approval from someone other than the creator');
+      }
+      if (action === 'approve') {
+        const hold = await purchaseOrderHold(req, po);
+        if (hold) throw hold;
       }
       const status = action === 'approve' ? 'approved' : action === 'reject' ? 'draft' : 'cancelled';
       const updated = await PurchaseOrder.findOneAndUpdate({ _id: id, status: po.status }, { $set: { status, ...(action === 'approve' ? { approvedBy: req.auth!.userId, approvedAt: new Date() } : {}) } }, { returnDocument: 'after' }).lean();
