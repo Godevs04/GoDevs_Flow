@@ -5,6 +5,7 @@ import {
   ClipboardCheck, ClipboardList, Contact, CookingPot, Factory, Handshake, Home, IdCard, Landmark, LayoutGrid, LineChart, LogOut, Menu, Network, Package, PackageCheck,
   Pill, Printer, Receipt, ReceiptIndianRupee, ScanBarcode, Scissors, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Truck, Users, Wallet, Wrench, X, type LucideIcon,
 } from 'lucide-react';
+import { BellRing, Car, ChartNoAxesColumn, Container, PackagePlus, ReceiptText, Route, SquareKanban } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -18,6 +19,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   Home, Building2, Users, ShieldCheck, Blocks, ScrollText, Settings2, Package, Tags, Contact, Boxes, ArrowLeftRight, SlidersHorizontal, Truck, ClipboardCheck,
   Landmark, BookOpen, ReceiptIndianRupee, LineChart, ScanBarcode, Receipt, Wallet, BarChart3, Printer, Handshake, ClipboardList, PackageCheck, IdCard,
   CalendarCheck, CalendarOff, BadgeIndianRupee, LayoutGrid, ChefHat, CookingPot, Scissors, Pill, BadgeCheck, Network, Factory, Wrench, CalendarClock,
+  SquareKanban, Car, BellRing, PackagePlus, Route, ReceiptText, Container, ChartNoAxesColumn,
 };
 
 function NavIcon({ name, className }: { name: string; className?: string }) {
@@ -29,8 +31,10 @@ function NavIcon({ name, className }: { name: string; className?: string }) {
 const MODULE_GROUP: Record<string, string> = {
   pos: 'Sell', crm: 'Sell', restaurant: 'Restaurant', retail: 'Boutique', pharmacy: 'Pharmacy', electronics: 'Electronics', services: 'Service desk',
   catalog: 'Stock', inventory: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
+  automobile: 'Workshop', logistics: 'Transport',
 };
 const GROUP_ORDER = ['Sell', 'Restaurant', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
+GROUP_ORDER.splice(GROUP_ORDER.indexOf('Service desk'), 0, 'Workshop', 'Transport');
 /** Screens that need the whole canvas (counter, kitchen, order taking). */
 const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order/];
 

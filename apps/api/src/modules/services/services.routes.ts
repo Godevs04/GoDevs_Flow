@@ -13,6 +13,7 @@ import { Branch } from '../../models';
 import { Customer, Product, SalesInvoice, Serial } from '../../models/business';
 import { Appointment, Employee, JobCard } from '../../models/industry';
 import { createSale, quoteSale } from '../sales/sales.service';
+import { afterWorkshopDelivery, chargeableEstimate, warrantyNote, workshopInvoiceLines, workshopStatusGuard } from '../automobile/workshop.service';
 
 export const servicesRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -52,8 +53,8 @@ async function priceParts(parts: z.infer<typeof partSchema>[]) {
     return { productId: prod._id, name: prod.name, qtyMilli: p.qtyMilli, unitPriceMinor: p.unitPriceMinor ?? prod.salePriceMinor ?? 0 };
   });
 }
-const estimate = (parts: { qtyMilli?: number | null; unitPriceMinor?: number | null }[], labour: { hoursMilli?: number | null; unitPriceMinor?: number | null }[]) =>
-  parts.reduce((a, p) => a + Math.round(((p.unitPriceMinor ?? 0) * (p.qtyMilli ?? 0)) / 1000), 0) + labour.reduce((a, l) => a + Math.round(((l.unitPriceMinor ?? 0) * (l.hoursMilli ?? 0)) / 1000), 0);
+// Lines marked as a warranty claim (workshop jobs) are not charged.
+const estimate = (parts: { qtyMilli?: number | null; unitPriceMinor?: number | null; warrantyCovered?: boolean | null }[], labour: { hoursMilli?: number | null; unitPriceMinor?: number | null; warrantyCovered?: boolean | null }[]) => chargeableEstimate(parts, labour);
 
 servicesRouter.get('/jobs', requirePermission('services.job.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
@@ -114,6 +115,7 @@ servicesRouter.patch('/jobs/:id', requirePermission('services.job.edit'), async 
   const j = await JobCard.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!j) throw notFound('Job card');
   if (['delivered', 'cancelled'].includes(j.status)) throw new AppError('INVALID_STATE', 'This job is closed');
+  if (j.vehicleId && (input.parts || input.labour)) throw new AppError('INVALID_STATE', 'Edit parts and labour of a workshop job from the workshop screen, so the estimate approval stays valid');
   const set: Record<string, unknown> = { ...input };
   if (input.parts) set.parts = await priceParts(input.parts);
   if (input.promisedAt) set.promisedAt = new Date(input.promisedAt);
@@ -128,6 +130,7 @@ servicesRouter.post('/jobs/:id/status', requirePermission('services.job.edit'), 
   const j = await JobCard.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!j) throw notFound('Job card');
   if (!JOB_FLOW[j.status]?.includes(status)) throw new AppError('INVALID_STATE', `A ${j.status.replace('_', ' ')} job cannot move to ${status.replace('_', ' ')}`);
+  workshopStatusGuard(j, status);
   const out = await JobCard.findOneAndUpdate({ _id: id, status: j.status }, { $set: { status }, $push: { history: { status, at: new Date(), by: req.auth!.userName, note } } }, { returnDocument: 'after' }).lean();
   if (!out) throw new AppError('CONFLICT', 'The job changed; reload');
   await audit(req, { action: 'job.status', entity: 'jobCard', entityId: id, summary: `${j.number} → ${status.replace('_', ' ')}` });
@@ -140,6 +143,13 @@ servicesRouter.post('/jobs/:id/deliver', requirePermission('pos.sale.create'), a
   const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), billDiscountMinor: minor.optional(), preview: z.boolean().optional() }), req.body);
   const j = await JobCard.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!j) throw notFound('Job card');
+  // A retried delivery (same idempotency key) returns the invoice the first attempt created.
+  const retryKey = req.get('idempotency-key')?.slice(0, 80);
+  const prior = retryKey && !input.preview && j.invoiceId ? await SalesInvoice.findOne({ _id: j.invoiceId, idempotencyKey: retryKey }).lean() : null;
+  if (prior) {
+    res.status(201).json(prior);
+    return;
+  }
   if (j.status !== 'ready' && !input.preview) throw new AppError('INVALID_STATE', 'Mark the job ready before delivering');
   const labourProducts = await Product.find({ _id: { $in: j.labour.map((l) => l.productId).filter(Boolean) } }).lean();
   let labourFallback: { _id: Types.ObjectId } | null = labourProducts[0] ?? (await Product.findOne({ kind: 'service', status: 'active' }, { _id: 1 }).lean());
@@ -148,7 +158,7 @@ servicesRouter.post('/jobs/:id/deliver', requirePermission('pos.sale.create'), a
     labourFallback = { _id: p!._id };
   }
   const key = req.get('idempotency-key')?.slice(0, 80);
-  const jobLines = [
+  const jobLines = j.vehicleId ? workshopInvoiceLines(j, String(labourFallback?._id ?? '')) : [
     ...j.parts.map((p) => ({ productId: String(p.productId), qtyMilli: p.qtyMilli!, unitPriceMinor: j.warranty ? 0 : p.unitPriceMinor ?? 0 })),
     ...j.labour.map((l) => ({ productId: String(l.productId ?? labourFallback?._id ?? ''), qtyMilli: l.hoursMilli!, unitPriceMinor: l.unitPriceMinor ?? 0, name: l.name ?? undefined })),
   ];
@@ -163,10 +173,11 @@ servicesRouter.post('/jobs/:id/deliver', requirePermission('pos.sale.create'), a
     const payments = [...input.payments];
     const sale = await createSale(ctx, {
       branchId: String(j.branchId), customerId: j.customerId ? String(j.customerId) : undefined, lines, payments, billDiscountMinor: input.billDiscountMinor,
-      notes: `Job ${j.number}${j.asset?.registrationNo ? ` · ${j.asset.registrationNo}` : ''}${j.asset?.model ? ` · ${j.asset.model}` : ''}`,
+      notes: [`Job ${j.number}${j.asset?.registrationNo ? ` · ${j.asset.registrationNo}` : ''}${j.asset?.model ? ` · ${j.asset.model}` : ''}${j.odometerKm ? ` · ${j.odometerKm.toLocaleString('en-IN')} km` : ''}`, j.insurance?.claimNo ? `Insurance claim ${j.insurance.claimNo}${j.insurance.insurer ? ` (${j.insurance.insurer})` : ''}` : '', j.vehicleId ? warrantyNote(j) : ''].filter(Boolean).join('\n'),
       idempotencyKey: key, source: { kind: 'job_card', id: j._id, number: j.number }, trustedPrices: true,
     });
     await JobCard.updateOne({ _id: id, status: 'ready' }, { $set: { status: 'delivered', invoiceId: sale._id, invoiceNumber: sale.number }, $push: { history: { status: 'delivered', at: new Date(), by: req.auth!.userName, note: `Invoice ${sale.number}` } } }, { session });
+    await afterWorkshopDelivery(session, j);
     return sale;
   });
   await audit(req, { action: 'job.delivered', entity: 'jobCard', entityId: id, summary: `${j.number} delivered with invoice ${inv.number}` });

@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'automobile.*', 'logistics.*'],
   },
   {
     key: 'branch_manager',
@@ -36,6 +36,8 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'services.job.view', 'services.job.create', 'services.job.edit', 'services.appointment.view', 'services.appointment.create', 'services.appointment.edit',
       'manufacturing.bom.view', 'manufacturing.workorder.view', 'manufacturing.workorder.create', 'manufacturing.workorder.edit', 'electronics.warranty.view',
       'hrm.attendance.view', 'hrm.attendance.create', 'hrm.leave.view', 'hrm.leave.approve', 'hrm.leave.reject', 'accounting.expense.view', 'accounting.expense.create',
+      'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.vehicle.edit', 'automobile.job.view', 'automobile.job.create', 'automobile.job.edit', 'automobile.estimate.view', 'automobile.estimate.approve', 'automobile.reminder.view', 'automobile.reminder.manage',
+      'logistics.shipment.view', 'logistics.shipment.create', 'logistics.shipment.edit', 'logistics.shipment.void', 'logistics.trip.view', 'logistics.trip.create', 'logistics.trip.edit', 'logistics.expense.view', 'logistics.expense.create', 'logistics.fleet.view', 'logistics.fleet.manage', 'logistics.freight.create', 'logistics.report.view',
     ],
   },
   {
@@ -47,13 +49,14 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'inventory.transfer.view', 'inventory.transfer.create', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.sale.refund', 'pos.register.view', 'pos.register.manage', 'pos.report.view',
       'crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'crm.receipt.create', 'retail.alteration.view', 'retail.alteration.create', 'retail.alteration.edit',
       'pharmacy.batch.view', 'electronics.warranty.view',
+      'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.vehicle.edit', 'automobile.job.view', 'automobile.job.create', 'automobile.job.edit', 'automobile.estimate.view', 'automobile.reminder.view',
     ],
   },
   {
     key: 'accountant',
     name: 'Accountant',
     description: 'Maintains books, reviews ledgers and financial reports.',
-    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view'],
+    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view', 'logistics.shipment.view', 'logistics.trip.view', 'logistics.expense.view', 'logistics.freight.create', 'logistics.report.view'],
   },
   {
     key: 'cashier',
@@ -65,7 +68,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'sales_executive',
     name: 'Sales Executive',
     description: 'Handles customers and sales documents.',
-    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'services.appointment.view', 'services.appointment.create'],
+    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'services.appointment.view', 'services.appointment.create', 'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.job.view', 'automobile.job.create', 'automobile.estimate.view', 'automobile.reminder.view', 'automobile.reminder.manage', 'logistics.shipment.view', 'logistics.shipment.create'],
   },
   {
     key: 'purchase_manager',
@@ -117,6 +120,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       ...view('core', 'organization', 'branch', 'warehouse', 'user', 'role', 'audit'),
       'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view',
       'inventory.stock.view', 'inventory.valuation.view', 'pos.sale.view', 'pos.report.view', 'purchasing.order.view', 'purchasing.receipt.view', 'crm.customer.view',
+      'automobile.vehicle.view', 'automobile.job.view', 'automobile.estimate.view', 'automobile.reminder.view', 'logistics.shipment.view', 'logistics.trip.view', 'logistics.expense.view', 'logistics.fleet.view', 'logistics.report.view',
     ],
   },
 ];
