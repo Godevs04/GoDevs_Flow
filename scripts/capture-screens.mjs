@@ -51,6 +51,17 @@ const ORGS = {
   },
   pharmacy: { email: 'owner@sanjeevani.demo', screens: [['home', '/app'], ['expiry', '/app/expiry'], ['pos', '/app/pos']] },
   electronics: { email: 'owner@sakthielectronics.demo', screens: [['jobs', '/app/jobs'], ['appointments', '/app/appointments'], ['warranty', '/app/warranty']] },
+  wholesaleOps: { email: 'owner@cauverytraders.demo', screens: [['dispatch', '/app/dispatch'], ['approvals', '/app/approvals'], ['forms', '/app/forms'], ['customization', '/app/customization']] },
+  hotel: { email: 'owner@nilaview.demo', screens: [['front-desk', '/app/front-desk'], ['room-chart', '/app/room-chart'], ['housekeeping', '/app/housekeeping'], ['rooms', '/app/rooms'], ['reports', '/app/hotel-reports']] },
+  clinic: { email: 'owner@lotusclinic.demo', screens: [['reception', '/app/clinic/reception'], ['queue', '/app/clinic/queue'], ['patients', '/app/clinic/patients'], ['setup', '/app/clinic/setup'], ['reports', '/app/clinic/reports']] },
+  salon: { email: 'owner@mirrormane.demo', screens: [['calendar', '/app/salon/calendar'], ['services', '/app/salon/services'], ['packages', '/app/salon/packages'], ['clients', '/app/salon/clients'], ['commissions', '/app/salon/commissions']] },
+  construction: { email: 'owner@bhavani.demo', screens: [['projects', '/app/projects'], ['project-detail', '/app/projects/:first(/projects)'], ['timesheets', '/app/timesheets'], ['sites', '/app/construction/sites'], ['materials', '/app/construction/materials'], ['progress', '/app/construction/progress'], ['contractors', '/app/construction/contractors'], ['labour', '/app/construction/labour']] },
+  agriculture: { email: 'owner@thangam.demo', screens: [['crops', '/app/farm/crops'], ['inputs', '/app/farm/inputs'], ['harvests', '/app/farm/harvests'], ['pnl', '/app/farm/pnl']] },
+  workshop: { email: 'owner@velancarcare.demo', screens: [['board', '/app/workshop'], ['vehicles', '/app/workshop/vehicles'], ['reminders', '/app/workshop/reminders']] },
+  logistics: { email: 'owner@shevaroyroadways.demo', screens: [['shipments', '/app/logistics/shipments'], ['dispatch', '/app/logistics/dispatch'], ['billing', '/app/logistics/billing'], ['fleet', '/app/logistics/fleet'], ['reports', '/app/logistics/reports']] },
+  education: { email: 'owner@vetriacademy.demo', screens: [['students', '/app/students'], ['batches', '/app/class-batches'], ['fee-counter', '/app/fee-counter'], ['fee-dues', '/app/fee-dues']] },
+  realestate: { email: 'owner@kovaiprime.demo', screens: [['units', '/app/re-units'], ['leads', '/app/re-leads'], ['bookings', '/app/re-bookings'], ['collections', '/app/re-collections']] },
+  ecommerce: { email: 'owner@kanchi.demo', screens: [['orders', '/app/online-orders'], ['catalogue', '/app/online-catalogue'], ['coupons', '/app/coupons'], ['documents', '/app/documents']] },
 };
 
 async function apiLogin(email) {

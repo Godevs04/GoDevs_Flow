@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { api, auth, createPlatformUser, PASSWORD, registerOrg, useDatabase } from './helpers';
 
 useDatabase();
@@ -85,8 +84,10 @@ describe('plans and module catalogue', () => {
 
   it('cannot publish a module that is not implemented in this release', async () => {
     const p = await createPlatformUser();
-    // Any module still marked unimplemented in this build (industry packs are switched on as they ship).
-    const draft = MODULE_CATALOG.find((m) => !m.implemented)!.id;
+    // Every pack ships in this build, so record one as unbuilt (as an older release would) for the check.
+    const { ModuleDefinition } = await import('../src/models');
+    const draft = 'agriculture';
+    await ModuleDefinition.updateOne({ moduleId: draft }, { $set: { implemented: false, lifecycle: 'draft' } });
     const res = await api().patch(`/api/v1/platform/modules/${draft}`).set(auth(p)).send({ lifecycle: 'published' });
     expect(res.status).toBe(409);
     const price = await api().patch(`/api/v1/platform/modules/${draft}`).set(auth(p)).send({ priceMonthlyMinor: 49_900 });
