@@ -3,7 +3,7 @@ import { Types } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
-import { notFound } from '../../lib/errors';
+import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, dateRange, oid, page, search } from '../../lib/list';
 import { minor, objectId, optStr } from '../../lib/z';
@@ -88,6 +88,25 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
   res.json({ items, horizonDays: days });
 });
 
+/** Serial numbers of one item by state and location (for pickers and audits). */
+inventoryRouter.get('/stock/serials', requirePermission('inventory.stock.view'), async (req, res) => {
+  const productId = typeof req.query.productId === 'string' && Types.ObjectId.isValid(req.query.productId) ? new Types.ObjectId(req.query.productId) : null;
+  if (!productId) throw new AppError('VALIDATION_FAILED', 'Choose an item', { fields: { productId: 'Required' } });
+  const visible = (await visibleWarehouses(req)).map((w) => w._id);
+  const filter: Record<string, unknown> = { productId };
+  const wh = typeof req.query.warehouseId === 'string' && Types.ObjectId.isValid(req.query.warehouseId) ? new Types.ObjectId(req.query.warehouseId) : null;
+  if (wh) {
+    if (!visible.some((v) => String(v) === String(wh))) throw notFound('Stock location');
+    filter.warehouseId = wh;
+  } else filter.$or = [{ warehouseId: { $in: visible } }, { status: 'in_transit' }];
+  const statuses = typeof req.query.status === 'string' && req.query.status ? req.query.status.split(',') : ['in_stock'];
+  filter.status = { $in: statuses };
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().toUpperCase() : '';
+  if (q) filter.serialNo = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') };
+  const items = await Serial.find(filter, { serialNo: 1, status: 1, warehouseId: 1, movedBy: 1, costMinor: 1 }).sort({ serialNo: 1 }).limit(1000).lean();
+  res.json({ items });
+});
+
 inventoryRouter.get('/serials/:serialNo', requirePermission('inventory.stock.view'), async (req, res) => {
   const s = await Serial.findOne({ serialNo: String(req.params.serialNo).trim().toUpperCase() }).lean();
   if (!s) throw notFound('Serial number');
@@ -97,7 +116,8 @@ inventoryRouter.get('/serials/:serialNo', requirePermission('inventory.stock.vie
 
 // ---- adjustments
 
-const adjLine = z.object({ productId: objectId, qtyMilli: z.number().int().refine((v) => v !== 0, 'Cannot be zero'), batchId: objectId.optional(), batchNo: optStr(40), expiryDate: optStr(10), unitCostMinor: minor.optional() });
+const serialNosSchema = z.array(z.string().trim().min(1).max(60)).max(500).optional();
+const adjLine = z.object({ productId: objectId, qtyMilli: z.number().int().refine((v) => v !== 0, 'Cannot be zero'), batchId: objectId.optional(), batchNo: optStr(40), expiryDate: optStr(10), unitCostMinor: minor.optional(), serialNos: serialNosSchema });
 
 inventoryRouter.get('/stock/adjustments', requirePermission('inventory.adjustment.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
@@ -127,7 +147,7 @@ inventoryRouter.get('/stock/transfers', requirePermission('inventory.transfer.vi
 });
 
 inventoryRouter.post('/stock/transfers', requirePermission('inventory.transfer.create'), async (req, res) => {
-  const input = parse(z.object({ fromWarehouseId: objectId, toWarehouseId: objectId, note: optStr(300), lines: z.array(z.object({ productId: objectId, qtyMilli: z.number().int().positive(), batchId: objectId.optional() })).min(1).max(300) }), req.body);
+  const input = parse(z.object({ fromWarehouseId: objectId, toWarehouseId: objectId, note: optStr(300), lines: z.array(z.object({ productId: objectId, qtyMilli: z.number().int().positive(), batchId: objectId.optional(), serialNos: serialNosSchema })).min(1).max(300) }), req.body);
   const whs = await visibleWarehouses(req);
   if (!whs.some((w) => String(w._id) === input.fromWarehouseId)) throw notFound('Source location');
   const t = await inTransaction(async (session) => dispatchTransfer(await ctxFrom(req, session), input));

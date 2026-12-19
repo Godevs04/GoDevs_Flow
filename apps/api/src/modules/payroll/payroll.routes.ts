@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { computePayslip, daysInMonth, DEFAULT_COMPONENTS, DEFAULT_STATUTORY, type SalaryComponent, type StatutoryConfig } from '@godevsflow/shared/payroll';
+import { computePayslip, daysInMonth } from '@godevsflow/shared/payroll';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -8,20 +8,14 @@ import { idParam, inTransaction, parse } from '../../lib/http';
 import { minor, objectId, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Attendance, Employee, PayrollRun, PayrollSettings, Payslip, SalaryAdvance } from '../../models/industry';
+import { ExitSettlement, Reimbursement } from '../../models/hr';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
+import '../hrm/hr-common';
+import { paidDays, payrollSettings } from './payroll.service';
 
 export const payrollRouter = Router();
 
-async function settings() {
-  const s = await PayrollSettings.findOne({}).lean();
-  return {
-    components: (s?.components as SalaryComponent[] | undefined) ?? DEFAULT_COMPONENTS,
-    statutory: (s?.statutory as StatutoryConfig | undefined) ?? DEFAULT_STATUTORY,
-    daysBasis: (s?.daysBasis as 'calendar' | '30' | '26' | undefined) ?? 'calendar',
-    version: s?.version ?? 0,
-    saved: Boolean(s),
-  };
-}
+const settings = payrollSettings;
 
 const componentSchema = z.object({ code: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,15}$/, 'Use capitals, e.g. HRA'), name: z.string().trim().min(2).max(60), kind: z.enum(['earning', 'deduction']), calc: z.enum(['fixed', 'percent_of_basic', 'percent_of_ctc', 'balance']), amountMinor: minor.optional(), rate: rate.optional(), pfWage: z.boolean().optional(), prorate: z.boolean().optional() });
 const statutorySchema = z.object({
@@ -43,23 +37,6 @@ payrollRouter.put('/payroll/settings', requirePermission('payroll.structure.mana
   res.json(s);
 });
 
-/** Paid days for one employee in a month from attendance: absent and unpaid leave reduce pay; unmarked days count as present. */
-function paidDays(month: string, dim: number, basis: string, marks: { date: string; status: string; note?: string | null }[], join?: Date | null, exit?: Date | null) {
-  let lop = 0;
-  for (const m of marks) {
-    if (m.status === 'absent') lop += 1000;
-    else if (m.status === 'half_day' && !(m.note ?? '').includes('leave')) lop += 500;
-    else if ((m.status === 'leave' || m.status === 'half_day') && (m.note ?? '').includes('unpaid')) lop += m.status === 'half_day' ? 500 : 1000;
-  }
-  // Not yet joined / already left in this month
-  const first = new Date(`${month}-01T00:00:00`);
-  const last = new Date(first.getFullYear(), first.getMonth(), dim, 23, 59);
-  if (join && join > first) lop += Math.min(dim, Math.round((+join - +first) / 86_400_000)) * 1000;
-  if (exit && exit < last) lop += Math.min(dim, Math.round((+last - +exit) / 86_400_000)) * 1000;
-  const days = basis === 'calendar' ? dim : Number(basis);
-  return { days, paid: Math.max(0, days * 1000 - Math.round((lop * days) / dim)) };
-}
-
 payrollRouter.get('/payroll/runs', requirePermission('payroll.run.view'), async (_req, res) => {
   res.json({ items: await PayrollRun.find({}).sort({ period: -1 }).limit(36).lean(), settings: await settings() });
 });
@@ -80,21 +57,31 @@ payrollRouter.post('/payroll/runs', requirePermission('payroll.run.create'), asy
   const dim = daysInMonth(y, m);
   const monthStart = new Date(`${period}-01T00:00:00`);
   const monthEnd = new Date(y, m, 0, 23, 59, 59);
-  const employees = await Employee.find({ joinDate: { $lte: monthEnd }, $or: [{ exitDate: null }, { exitDate: { $gte: monthStart } }], monthlyCtcMinor: { $gt: 0 } }).lean();
+  // Employees whose last working day falls in or before this month are paid by their full and final settlement.
+  const settled = await ExitSettlement.distinct('employeeId', { status: { $in: ['notice', 'computed', 'approved', 'paid'] }, lastWorkingDay: { $lte: `${period}-31` } });
+  const employees = await Employee.find({ _id: { $nin: settled }, joinDate: { $lte: monthEnd }, $or: [{ exitDate: null }, { exitDate: { $gte: monthStart } }], monthlyCtcMinor: { $gt: 0 } }).lean();
   if (!employees.length) throw new AppError('VALIDATION_FAILED', 'No employees with a salary for this month. Set monthly CTC on employee profiles first.');
   const marks = await Attendance.find({ date: { $regex: `^${period}` } }, { employeeId: 1, date: 1, status: 1, note: 1 }).lean();
   const advances = await SalaryAdvance.find({ status: 'open' }).lean();
+  // Approved expense claims marked "pay with payroll" go into the next run as non-taxable lines.
+  const claims = await Reimbursement.find({ status: 'approved', payout: 'payroll', payrollRunId: null, exitId: null, employeeId: { $in: employees.map((e) => e._id) } }).sort({ number: 1 }).lean();
   const run = await inTransaction(async (session) => {
     const [r] = await PayrollRun.create([{ period, status: 'draft', settingsVersion: cfg.version, createdBy: req.auth!.userId }], { session });
-    let gross = 0, ded = 0, net = 0, er = 0;
+    let gross = 0, ded = 0, net = 0, er = 0, reimb = 0;
     for (const e of employees) {
       const pd = paidDays(period, dim, cfg.daysBasis, marks.filter((x) => String(x.employeeId) === String(e._id)), e.joinDate, e.exitDate);
       const adv = advances.filter((a) => String(a.employeeId) === String(e._id)).map((a) => ({ code: 'ADV', name: 'Advance recovery', kind: 'deduction' as const, amountMinor: Math.min(a.monthlyRecoveryMinor, a.amountMinor - (a.recoveredMinor ?? 0)) }));
-      const slip = computePayslip({ monthlyCtcMinor: e.monthlyCtcMinor ?? 0, components: cfg.components, statutory: cfg.statutory, daysInMonth: pd.days, paidDaysMilli: pd.paid, pfApplicable: e.pfApplicable ?? true, esiApplicable: e.esiApplicable ?? true, ptApplicable: e.ptApplicable ?? true, tdsMinor: e.tdsMonthlyMinor ?? 0, extras: adv });
-      await Payslip.create([{ runId: r!._id, period, employeeId: e._id, employee: { code: e.code, name: e.name, designation: e.designation, department: e.department, pan: e.ids?.pan, uan: e.ids?.uan, bankAccount: e.bank?.accountNo ? `••••${e.bank.accountNo.slice(-4)}` : undefined }, daysInMonth: pd.days, paidDaysMilli: pd.paid, lopDaysMilli: slip.lopDaysMilli, earnings: slip.earnings, deductions: slip.deductions, employer: slip.employer, grossMinor: slip.grossMinor, totalDeductionsMinor: slip.totalDeductionsMinor, netMinor: slip.netMinor }], { session });
-      gross += slip.grossMinor; ded += slip.totalDeductionsMinor; net += slip.netMinor; er += slip.employer.reduce((a, x) => a + x.amountMinor, 0);
+      const mine = claims.filter((c) => String(c.employeeId) === String(e._id));
+      const rmb = mine.map((c) => ({ code: 'RMB', name: `Reimbursement ${c.number} · ${c.category.replace('_', ' ')}`, kind: 'reimbursement' as const, amountMinor: c.approvedMinor ?? c.amountMinor }));
+      const slip = computePayslip({ monthlyCtcMinor: e.monthlyCtcMinor ?? 0, components: cfg.components, statutory: cfg.statutory, daysInMonth: pd.days, paidDaysMilli: pd.paid, pfApplicable: e.pfApplicable ?? true, esiApplicable: e.esiApplicable ?? true, ptApplicable: e.ptApplicable ?? true, tdsMinor: e.tdsMonthlyMinor ?? 0, extras: [...adv, ...rmb] });
+      await Payslip.create([{ runId: r!._id, period, employeeId: e._id, employee: { code: e.code, name: e.name, designation: e.designation, department: e.department, pan: e.ids?.pan, uan: e.ids?.uan, bankAccount: e.bank?.accountNo ? `••••${e.bank.accountNo.slice(-4)}` : undefined }, daysInMonth: pd.days, paidDaysMilli: pd.paid, lopDaysMilli: slip.lopDaysMilli, earnings: slip.earnings, deductions: slip.deductions, employer: slip.employer, reimbursements: slip.reimbursements, reimbursementMinor: slip.reimbursementMinor, grossMinor: slip.grossMinor, totalDeductionsMinor: slip.totalDeductionsMinor, netMinor: slip.netMinor }], { session });
+      if (mine.length) {
+        const r2 = await Reimbursement.updateMany({ _id: { $in: mine.map((c) => c._id) }, status: 'approved', payrollRunId: null, exitId: null }, { $set: { payrollRunId: r!._id, payrollPeriod: period } }, { session });
+        if (r2.modifiedCount !== mine.length) throw new AppError('CONFLICT', 'An expense claim changed while the run was being prepared; try again');
+      }
+      gross += slip.grossMinor; ded += slip.totalDeductionsMinor; net += slip.netMinor; er += slip.employer.reduce((a, x) => a + x.amountMinor, 0); reimb += slip.reimbursementMinor;
     }
-    await PayrollRun.updateOne({ _id: r!._id }, { $set: { employeeCount: employees.length, grossMinor: gross, deductionsMinor: ded, netMinor: net, employerMinor: er } }, { session });
+    await PayrollRun.updateOne({ _id: r!._id }, { $set: { employeeCount: employees.length, grossMinor: gross, deductionsMinor: ded, netMinor: net, employerMinor: er, reimbursementMinor: reimb } }, { session });
     return r!;
   });
   await audit(req, { action: 'payroll.run_created', entity: 'payrollRun', entityId: run._id, summary: `Payroll draft for ${period}: ${employees.length} employees` });
@@ -106,6 +93,7 @@ payrollRouter.delete('/payroll/runs/:id', requirePermission('payroll.run.create'
   const r = await PayrollRun.findOneAndUpdate({ _id: id, status: 'draft' }, { $set: { status: 'cancelled' } }).lean();
   if (!r) throw new AppError('INVALID_STATE', 'Only draft payroll can be discarded');
   await Payslip.deleteMany({ runId: id });
+  await Reimbursement.updateMany({ payrollRunId: id, status: 'approved' }, { $unset: { payrollRunId: 1, payrollPeriod: 1 } });
   await audit(req, { action: 'payroll.run_discarded', entity: 'payrollRun', entityId: id, summary: `Payroll draft for ${r.period} discarded` });
   res.status(204).end();
 });
@@ -124,7 +112,7 @@ payrollRouter.post('/payroll/runs/:id/approve', requirePermission('payroll.run.a
     await postJournal(ctx, {
       memo: `Payroll ${r.period}`, source: { kind: 'payroll_run', id: r._id, number: r.period }, postingKey: `payroll:${r._id}`,
       lines: [
-        { account: '6000', debit: r.grossMinor ?? 0 }, { account: '6010', debit: pfEr }, { account: '6020', debit: esiEr },
+        { account: '6000', debit: r.grossMinor ?? 0 }, { account: '6010', debit: pfEr }, { account: '6020', debit: esiEr }, { account: '6030', debit: r.reimbursementMinor ?? 0 },
         { account: '2310', credit: pf + pfEr }, { account: '2320', credit: esi + esiEr }, { account: '2330', credit: pt }, { account: '2340', credit: tds },
         { account: '1150', credit: adv }, { account: '4900', credit: otherDed }, { account: '2300', credit: r.netMinor ?? 0 },
       ],
@@ -152,6 +140,7 @@ payrollRouter.post('/payroll/runs/:id/pay', requirePermission('payroll.run.appro
     const r = await PayrollRun.findOneAndUpdate({ _id: id, status: 'approved' }, { $set: { status: 'paid', paidAt: new Date(), paidVia: method } }, { session, returnDocument: 'after' }).lean();
     if (!r) throw new AppError('INVALID_STATE', 'Approve the payroll before marking it paid');
     await postJournal(ctx, { memo: `Salaries paid for ${r.period}`, source: { kind: 'payroll_run', id: r._id, number: r.period }, postingKey: `payroll-paid:${r._id}`, lines: [{ account: '2300', debit: r.netMinor ?? 0 }, { account: METHOD_ACCOUNT[method]!, credit: r.netMinor ?? 0 }] });
+    await Reimbursement.updateMany({ payrollRunId: r._id, status: 'approved' }, { $set: { status: 'paid', paidAt: new Date(), paidVia: `payroll ${r.period}` } }, { session });
     return r;
   });
   await audit(req, { action: 'payroll.paid', entity: 'payrollRun', entityId: id, summary: `Salaries for ${run.period} paid by ${method}` });

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { useCan, useTenant } from '../../../lib/session';
-import { Select, type Tone } from '../../../ui';
+import { Input, Select, type Tone } from '../../../ui';
 
 export interface Warehouse { _id: string; name: string; code: string; branchId: string; type?: string }
 
@@ -80,3 +81,54 @@ export const statusLabel = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c)
 
 /** yyyy-mm-dd for <input type="date"> in local time. */
 export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// ---- serial numbers -----------------------------------------------------------------------------
+
+/** Splits typed or scanned serials (new line, comma or space separated), upper-cased and unique. */
+export const parseSerials = (text: string) => [...new Set(text.split(/[\s,;]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))];
+
+/**
+ * Pick specific units of a serial-tracked item that are in stock at a location. The quantity of the
+ * line is the number of serials ticked. Type in the filter box to narrow a long list.
+ */
+export function SerialPicker({ productId, warehouseId, value, onChange, label = 'Serial numbers to take out' }: { productId: string; warehouseId: string; value: string[]; onChange: (v: string[]) => void; label?: string }) {
+  const [q, setQ] = useState('');
+  const list = useQuery({ queryKey: ['stock-serials', productId, warehouseId], enabled: Boolean(productId && warehouseId), queryFn: () => tenantApi.get<{ items: { _id: string; serialNo: string }[] }>('/stock/serials', { productId, warehouseId, status: 'in_stock' }) });
+  const items = (list.data?.items ?? []).filter((s) => !q || s.serialNo.includes(q.trim().toUpperCase()));
+  const toggle = (sn: string) => onChange(value.includes(sn) ? value.filter((x) => x !== sn) : [...value, sn]);
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="text-[12.5px] font-medium text-ink-2">{label} <span className="font-normal text-ink-3">· {value.length} chosen</span></legend>
+      {!warehouseId ? <p className="text-[12px] text-ink-3">Choose the location first.</p> : list.isLoading ? <p className="text-[12px] text-ink-3">Loading serial numbers…</p> : list.isError ? <p role="alert" className="text-[12px] text-danger">Could not load serial numbers.</p> : !list.data?.items.length ? (
+        <p className="text-[12px] text-warning">No units of this item are in stock here.</p>
+      ) : (
+        <>
+          {list.data.items.length > 8 && <Input aria-label="Filter serial numbers" placeholder="Type or scan to filter" className="h-8 font-mono" value={q} onChange={(e) => setQ(e.target.value)} />}
+          <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+            {items.map((s) => {
+              const on = value.includes(s.serialNo);
+              return (
+                <button key={s._id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(s.serialNo)}
+                  className={`h-7 rounded-full border px-2.5 font-mono text-[12px] transition focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none ${on ? 'border-brand bg-brand text-white' : 'border-line-strong bg-solid text-ink-2 hover:border-brand/50'}`}>
+                  {s.serialNo}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+/** Type or scan the serial numbers of units coming into stock. */
+export function SerialEntry({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join('\n'));
+  return (
+    <label className="block space-y-1">
+      <span className="text-[12.5px] font-medium text-ink-2">Serial numbers coming in <span className="font-normal text-ink-3">· {value.length} entered (one per line or scan)</span></span>
+      <textarea rows={3} value={text} onChange={(e) => { setText(e.target.value); onChange(parseSerials(e.target.value)); }}
+        className="w-full rounded-control border border-line-strong bg-solid/90 px-3 py-2 font-mono text-[12.5px] focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" placeholder={'IMEI 1\nIMEI 2'} />
+    </label>
+  );
+}

@@ -196,3 +196,10 @@ const byId = new Map(MODULE_CATALOG.map((m) => [m.id, m]));
 export function getModule(id: string): ModuleDef | undefined {
   return byId.get(id);
 }
+
+// ---- HR completeness navigation (appended) ------------------------------------------------------
+getModule('hrm')?.nav.push(
+  { path: '/app/reimbursements', label: 'Reimbursements', icon: 'ReceiptText', permission: 'hrm.reimbursement.create' },
+  { path: '/app/reviews', label: 'Performance reviews', icon: 'Star', permission: 'hrm.review.view' },
+  { path: '/app/exits', label: 'Exits & settlement', icon: 'DoorOpen', permission: 'hrm.exit.view' },
+);

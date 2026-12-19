@@ -1,12 +1,14 @@
 import { setClock as clock } from '../clock';
+import { postRaw } from '../http';
 import type { Doc, H, OrgSpec, ProductSpec } from '../types';
+import { pdf } from './kanchi';
 
 const rm = (name: string, unit: string, cost: number, open: number, hsn: string, cat = 'Raw materials'): ProductSpec => ({ name, unit, cost, price: 0, gst: 18, hsn, kind: 'raw_material', cat, open, w: 0, reorder: Math.round(open / 4), incl: false });
 const fg = (name: string, price: number, cost: number, open: number, hsn: string): ProductSpec => ({ name, price, cost, gst: 18, hsn, kind: 'finished_good', cat: 'Finished goods', open, w: 1, q: [1, 4], incl: false, wholesale: Math.round(price * 0.96), reorder: 20 });
 
 export const kongu: OrgSpec = {
   key: 'kongu', seed: 505, name: 'Kongu Precision Components', legalName: 'Kongu Precision Components Private Limited', industry: 'manufacturing', plan: 'enterprise',
-  modules: ['pos', 'purchasing', 'accounting', 'hrm', 'payroll', 'manufacturing'],
+  modules: ['pos', 'purchasing', 'accounting', 'hrm', 'payroll', 'manufacturing', 'documents'],
   ownerEmail: 'owner@kongu.demo', ownerName: 'Balasubramaniam K', phone: '0421 2470 330', email: 'sales@kongu.demo', pan: 'AAJCK2468Q', gstin: '33AAJCK2468Q1Z1',
   address: { line1: 'SF 214, SIDCO Industrial Estate', line2: 'Mudalipalayam', city: 'Tiruppur', state: 'Tamil Nadu', postalCode: '641606' },
   upiId: 'konguprecision@okaxis', invoiceTerms: 'Payment within the agreed credit period by RTGS/NEFT. Material dispatched at buyer’s risk. Warranty against manufacturing defects for 12 months.',
@@ -64,7 +66,10 @@ export const kongu: OrgSpec = {
     { day: -9, code: '6500', payee: 'Tiruppur Industrial Gases', amount: 9_440, method: 'upi', note: 'Oxygen and argon cylinders', tax: 1_440 },
     { day: -3, code: '6500', payee: 'TUV assessor', amount: 23_600, method: 'bank', note: 'ISO 9001 surveillance audit', tax: 3_600 },
   ],
-  extra: manufacturingHistory,
+  extra: async (h) => {
+    await manufacturingHistory(h);
+    await konguPeople(h);
+  },
 };
 
 async function manufacturingHistory(h: H) {
@@ -138,3 +143,107 @@ function setClock(h: H, start: Date, hours: number) {
   clock(new Date(start.getTime() + hours * 3_600_000));
 }
 
+
+// ------------------------------------------------------------------ people: claims, reviews, an exit
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * HR beyond attendance and salary: an expense claim paid with last month's salary (and one waiting
+ * for approval), a half-year review cycle at different stages, and a maintenance technician who
+ * resigned, served notice and was settled in full and final.
+ */
+async function konguPeople(h: H) {
+  const { owner } = h;
+  const hr = h.user('hr@kongu.demo');
+  const prod = h.user('production@kongu.demo');
+  const emp = (n: string) => h.employees.get(n)!._id;
+  const users = await owner.get<{ items: { _id: string; email: string }[] }>('/users?pageSize=100');
+  const userId = (email: string) => users.items.find((u) => u.email === email)!._id;
+  const ownerId = userId(h.spec.ownerEmail);
+  // Staff who log in are linked to their employee records: they file their own claims and self reviews.
+  for (const [name, email] of [['Senthil Velan', 'production@kongu.demo'], ['Hari Prasad', 'hr@kongu.demo'], ['Nithya Krishnan', 'stores@kongu.demo']] as const) {
+    await owner.patch(`/employees/${emp(name)}`, { userId: userId(email) });
+  }
+
+  const today = h.day(0, 12);
+  const prevStart = new Date(today.getFullYear(), today.getMonth() - 1, 1, 12);
+  const at = (base: Date, days: number, hour: number, minute = 0) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, hour, minute);
+  const bill = (title: string, lines: string[]) => pdf(title, lines);
+
+  // 1. Supplier-visit travel, approved before month end and paid with the salary run on the 1st/2nd.
+  const tripDay = at(prevStart, 17, 9);
+  h.at(at(prevStart, 17, 19), 'expense claim', async () => {
+    const c = await prod.post<Doc>('/reimbursements', { category: 'travel', expenseDate: ymd(tripDay), description: 'Taxi to Coimbatore Foundry Works — casting quality review', amountMinor: 184_000, vendorName: 'Kovai Call Taxi' });
+    await postRaw(prod, `/documents?entityType=reimbursement&entityId=${c._id}&title=${encodeURIComponent('Taxi bill')}`, bill('Kovai Call Taxi — trip receipt', [`Date: ${ymd(tripDay)}`, 'Tiruppur SIDCO to Coimbatore Foundry Works and back', 'Distance: 112 km', 'Fare: Rs 1,840.00 (incl. tolls)']), 'application/pdf', 'taxi-receipt.pdf');
+    clock(at(prevStart, 19, 11, 20));
+    await owner.post(`/reimbursements/${c._id}/approve`, { payout: 'payroll' });
+  });
+  // 2. A fuel claim HR entered for a CNC operator, waiting for the owner's approval.
+  h.at(h.day(-2, 17, 40), 'expense claim', async () => {
+    const c = await hr.post<Doc>('/reimbursements', { employeeId: emp('Gowtham S'), category: 'fuel', expenseDate: ymd(h.day(-3, 12)), description: 'Two-wheeler fuel — urgent bearing pickup from Kovai Fasteners', amountMinor: 45_000, gstMinor: 0, vendorName: 'Indian Oil — Avinashi Road' });
+    await postRaw(hr, `/documents?entityType=reimbursement&entityId=${c._id}&title=${encodeURIComponent('Fuel bill')}`, bill('Indian Oil — fuel receipt', ['Petrol 4.21 L @ Rs 106.89', 'Amount: Rs 450.00']), 'application/pdf', 'fuel-bill.pdf');
+  });
+
+  // 3. Half-year review: HR launches it; the production manager reviews his team.
+  const from = new Date(today.getFullYear(), today.getMonth() - 5, 1, 12);
+  const to = new Date(today.getFullYear(), today.getMonth() + 1, 0, 12);
+  const mon = (d: Date) => d.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+  const rate = (rs: number[], note: string[]) => ['g1', 'g2', 'c1', 'c2', 'c3'].map((key, i) => ({ key, rating: rs[i], comment: note[i] || undefined }));
+  const reviewOf = async (api: typeof owner, name: string) => (await api.get<{ items: Doc[] }>('/reviews?scope=all')).items.find((r) => r.employeeName === name)!._id;
+  h.at(h.day(-14, 10), 'review cycle', async () => {
+    const cycle = await hr.post<Doc>('/reviews/cycles', {
+      name: `Half-year review ${mon(from)} – ${mon(to)}`, periodFrom: ymd(from), periodTo: ymd(to), selfDue: ymd(h.day(-5, 12)), managerDue: ymd(h.day(7, 12)),
+      items: [
+        { kind: 'goal', title: 'Deliver the monthly production plan on time', description: 'Dispatch dates met for OEM schedules', weight: 30 },
+        { kind: 'goal', title: 'Keep the rejection rate under 1.5%', description: 'Internal and customer rejections together', weight: 30 },
+        { kind: 'competency', title: 'Safety and 5S on the shop floor' },
+        { kind: 'competency', title: 'Teamwork and shift handover' },
+        { kind: 'competency', title: 'Ownership of problems' },
+      ],
+    });
+    await hr.post(`/reviews/cycles/${cycle._id}/assign`, { assignments: [
+      { employeeId: emp('Senthil Velan'), reviewerUserId: ownerId },
+      { employeeId: emp('Nithya Krishnan'), reviewerUserId: userId('production@kongu.demo') },
+      { employeeId: emp('Palanisamy R'), reviewerUserId: userId('production@kongu.demo') },
+      { employeeId: emp('Gowtham S'), reviewerUserId: userId('production@kongu.demo') },
+      { employeeId: emp('Vasanthi P'), reviewerUserId: userId('production@kongu.demo') },
+    ] });
+  });
+  h.at(h.day(-10, 17), 'self review', async () => {
+    const id = await reviewOf(hr, 'Senthil Velan');
+    await prod.put(`/reviews/${id}/self`, { submit: true, summary: 'Plan met in five of six months; October slipped by four days because of the casting delay.', ratings: rate([4, 3, 4, 4, 4], ['October missed by 4 days', 'Averaged 1.8%; down to 1.2% since the new fixture']) });
+  });
+  h.at(h.day(-6, 12), 'manager review', async () => {
+    const id = await reviewOf(owner, 'Senthil Velan');
+    await owner.put(`/reviews/${id}/manager`, { submit: true, overallRating: 4, summary: 'Dependable; took ownership of the rejection problem and fixed it. Needs to plan for supplier delays earlier.', ratings: rate([4, 4, 5, 4, 5], ['Agreed — the foundry delay was outside his control', 'Good recovery after the fixture change']) });
+  });
+  h.at(h.day(-3, 15), 'final rating', async () => {
+    await hr.post(`/reviews/${await reviewOf(hr, 'Senthil Velan')}/finalize`, { finalRating: 4, finalComment: 'Exceeds expectations. Eligible for the April increment band B.' });
+  });
+  h.at(h.day(-5, 16), 'manager review', async () => {
+    const id = await reviewOf(hr, 'Palanisamy R');
+    await prod.put(`/reviews/${id}/manager`, { submit: true, overallRating: 3, summary: 'Steady operator; first-off inspection discipline needs work.', ratings: rate([3, 3, 4, 3, 3], ['', 'Two batches of FC-100 reworked in September']) });
+  });
+  h.at(h.day(-2, 18), 'manager review draft', async () => {
+    const id = await reviewOf(hr, 'Gowtham S');
+    await prod.put(`/reviews/${id}/manager`, { submit: false, summary: 'Quick learner on the VMC.', ratings: rate([4, 3, 0, 0, 0], ['Covered night shift in August']).map((x) => (x.rating ? x : { key: x.key })) });
+  });
+
+  // 4. Exit: the maintenance technician resigns, serves 30 days' notice and is settled in full.
+  const leaver = emp('Suresh Babu');
+  const lwd = h.day(-6, 12);
+  const noticeDay = at(lwd, -29, 12);
+  h.leftOn.set(leaver, ymd(lwd));
+  h.at(at(noticeDay, 0, 16), 'resignation', async () => {
+    await hr.post('/exits', { employeeId: leaver, type: 'resignation', noticeDate: ymd(noticeDay), lastWorkingDay: ymd(lwd), reason: 'Moving to Coimbatore to join the family workshop' });
+  });
+  h.at(at(lwd, 1, 10, 30), 'full and final', async () => {
+    const exit = (await hr.get<{ items: Doc[] }>('/exits')).items.find((x) => String(x.employeeId) === leaver)!;
+    await hr.post(`/exits/${exit._id}/compute`, { adjustments: [{ name: 'Tool kit not returned', kind: 'deduction', amountMinor: 120_000 }] });
+    clock(at(lwd, 1, 16));
+    await owner.post(`/exits/${exit._id}/approve`);
+    clock(at(lwd, 2, 11));
+    await owner.post(`/exits/${exit._id}/pay`, { method: 'bank', reference: 'NEFT KPC-FNF-01' });
+  });
+}

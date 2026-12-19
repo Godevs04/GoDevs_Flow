@@ -15,7 +15,7 @@ import { days, monthLabel, shiftMonth, thisMonth, type Employee } from './shared
 
 interface Run { _id: string; period: string; status: 'draft' | 'approved' | 'paid' | 'cancelled'; employeeCount?: number; grossMinor?: number; deductionsMinor?: number; netMinor?: number; employerMinor?: number; settingsVersion?: number; approvedBy?: string; approvedAt?: string; paidAt?: string; paidVia?: string }
 type Line = { code: string; name: string; amountMinor: number };
-interface Payslip { _id: string; runId: string; period: string; employeeId: string; employee: { code: string; name: string; designation?: string; department?: string; pan?: string; uan?: string; bankAccount?: string }; daysInMonth: number; paidDaysMilli: number; lopDaysMilli: number; earnings: Line[]; deductions: Line[]; employer: Line[]; grossMinor: number; totalDeductionsMinor: number; netMinor: number }
+interface Payslip { _id: string; runId: string; period: string; employeeId: string; employee: { code: string; name: string; designation?: string; department?: string; pan?: string; uan?: string; bankAccount?: string }; daysInMonth: number; paidDaysMilli: number; lopDaysMilli: number; earnings: Line[]; deductions: Line[]; employer: Line[]; reimbursements?: Line[]; reimbursementMinor?: number; grossMinor: number; totalDeductionsMinor: number; netMinor: number }
 interface Component { code: string; name: string; kind: 'earning' | 'deduction'; calc: 'fixed' | 'percent_of_basic' | 'percent_of_ctc' | 'balance'; amountMinor?: number; rate?: number; pfWage?: boolean; prorate?: boolean }
 interface Statutory { pf: { enabled: boolean; employeeRate: number; employerRate: number; wageCeilingMinor: number | null; capAtCeiling: boolean }; esi: { enabled: boolean; employeeRate: number; employerRate: number; grossThresholdMinor: number }; pt: { enabled: boolean; slabs: { upToMinor: number | null; amountMinor: number }[] } }
 interface Settings { components: Component[]; statutory: Statutory; daysBasis: 'calendar' | '30' | '26'; version: number; saved: boolean }
@@ -245,6 +245,15 @@ export function PayslipPage() {
             </tr>
           </tbody>
         </table>
+        {!!p.reimbursements?.length && (
+          <table className="mt-3 w-full border border-line text-[13px]">
+            <thead className="bg-sunken/60 text-left"><tr><th className="px-3 py-2">Expense reimbursements (not taxable, not part of gross)</th><th className="px-3 py-2 text-right">Amount</th></tr></thead>
+            <tbody>
+              {p.reimbursements.map((r, i) => <tr key={i} className="border-t border-line/60"><td className="px-3 py-1.5">{r.name}</td><td className="px-3 py-1.5 text-right tabular">{money(r.amountMinor)}</td></tr>)}
+              <tr className="border-t-2 border-ink/40 font-semibold"><td className="px-3 py-2">Total reimbursements</td><td className="px-3 py-2 text-right tabular">{money(p.reimbursementMinor ?? 0)}</td></tr>
+            </tbody>
+          </table>
+        )}
         <div className="mt-4 flex items-center justify-between rounded-[12px] bg-brand-soft/60 px-4 py-3 print:bg-transparent print:border print:border-ink/40">
           <div><p className="text-[12px] font-semibold tracking-[0.06em] text-ink-3 uppercase">Net pay</p><p className="text-[13px] text-ink-2">{amountInWords(p.netMinor)}</p></div>
           <p className="text-[24px] font-bold tabular">{money(p.netMinor)}</p>

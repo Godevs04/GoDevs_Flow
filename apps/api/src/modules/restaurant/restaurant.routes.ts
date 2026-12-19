@@ -1,3 +1,4 @@
+import { grossWithWastage } from '@godevsflow/shared/billing';
 import { Router, type Request } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
@@ -9,8 +10,8 @@ import { branchScope } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { Branch } from '../../models';
-import { Product, Recipe } from '../../models/business';
+import { Branch, Warehouse } from '../../models';
+import { Product, Recipe, StockMovement } from '../../models/business';
 import { DiningTable, Floor, Reservation, RestaurantOrder } from '../../models/industry';
 import { emit } from '../../realtime';
 import { createSale, quoteSale, priceFor } from '../sales/sales.service';
@@ -397,10 +398,74 @@ restaurantRouter.get('/restaurant/food-cost', requirePermission('restaurant.reci
   const ing = new Map((await Product.find({ _id: { $in: recipes.flatMap((r) => r.ingredients.map((i) => i.productId)) } }, { name: 1, unit: 1, avgCostMinor: 1, purchasePriceMinor: 1 }).lean()).map((p) => [String(p._id), p]));
   const rows = menu.map((m) => {
     const r = recipes.find((x) => String(x.productId) === String(m._id));
-    const lines = (r?.ingredients ?? []).map((i) => { const p = ing.get(String(i.productId)); const unit = p?.avgCostMinor || p?.purchasePriceMinor || 0; return { productId: i.productId, name: p?.name, unit: p?.unit, qtyMilli: i.qtyMilli, costMinor: Math.round((unit * i.qtyMilli) / 1000) }; });
+    const lines = (r?.ingredients ?? []).map((i) => {
+      const p = ing.get(String(i.productId));
+      const unit = p?.avgCostMinor || p?.purchasePriceMinor || 0;
+      const gross = grossWithWastage(i.qtyMilli, i.wastageRate ?? 0);
+      return { productId: i.productId, name: p?.name, unit: p?.unit, qtyMilli: i.qtyMilli, wastageRate: i.wastageRate ?? 0, grossQtyMilli: gross, costMinor: Math.round((unit * gross) / 1000) };
+    });
     const cost = lines.reduce((a, l) => a + l.costMinor, 0);
     const net = m.priceIncludesTax ? Math.round(((m.salePriceMinor ?? 0) * 10_000) / (10_000 + (m.taxRate ?? 0))) : m.salePriceMinor ?? 0;
     return { _id: m._id, name: m.name, station: m.menu?.station, priceMinor: m.salePriceMinor, netPriceMinor: net, costMinor: cost, foodCostPct: net ? Math.round((cost * 1000) / net) / 10 : null, hasRecipe: Boolean(r), ingredients: lines };
   });
   res.json({ items: rows });
+});
+
+/**
+ * Theoretical vs actual ingredient usage for a period. Theoretical is what the recipes say the
+ * dishes sold should have used (including each line's expected wastage), net of voided bills.
+ * Actual adds what the kitchen recorded beyond that: wastage entries, stock-count differences and
+ * other adjustments of the same ingredients at the same locations. Variance = actual − theoretical.
+ */
+restaurantRouter.get('/restaurant/food-cost/variance', requirePermission('restaurant.recipe.view'), async (req, res) => {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const to = typeof req.query.to === 'string' && day.test(req.query.to) ? req.query.to : today;
+  const from = typeof req.query.from === 'string' && day.test(req.query.from) ? req.query.from : `${to.slice(0, 8)}01`;
+  if (from > to) throw new AppError('VALIDATION_FAILED', 'The start date is after the end date', { fields: { from: 'After end' } });
+  const range = { $gte: new Date(`${from}T00:00:00+05:30`), $lte: new Date(`${to}T23:59:59.999+05:30`) };
+  const scope = branchScope(req);
+  const whFilter: Record<string, unknown> = { ...scope };
+  if (typeof req.query.warehouseId === 'string' && Types.ObjectId.isValid(req.query.warehouseId)) whFilter._id = new Types.ObjectId(req.query.warehouseId);
+  const warehouses = await Warehouse.find(whFilter, { _id: 1 }).lean();
+  const whIds = warehouses.map((w) => w._id);
+  const recipes = await Recipe.find({}, { ingredients: 1 }).lean();
+  const ingIds = [...new Set(recipes.flatMap((r) => r.ingredients.map((i) => String(i.productId))))].map((id) => new Types.ObjectId(id));
+  const base = { productId: { $in: ingIds }, warehouseId: { $in: whIds }, date: range };
+
+  const recipeMoves = await StockMovement.find({ ...base, type: 'sale', reason: { $regex: '^Recipe: ' } }, { productId: 1, qtyMilli: 1, 'ref.id': 1, valueMinor: 1 }).lean();
+  const soldRefs = [...new Set(recipeMoves.map((m) => String(m.ref?.id)))].map((id) => new Types.ObjectId(id));
+  const voids = soldRefs.length ? await StockMovement.find({ ...base, type: 'sale_return', 'ref.kind': 'sales_invoice_void', 'ref.id': { $in: soldRefs } }, { productId: 1, qtyMilli: 1 }).lean() : [];
+  const losses = await StockMovement.find({ ...base, type: { $in: ['wastage', 'count', 'adjustment'] } }, { productId: 1, qtyMilli: 1, type: 1 }).lean();
+
+  const rows = new Map<string, { theoreticalMilli: number; wastageMilli: number; countMilli: number; adjustmentMilli: number }>();
+  const row = (id: unknown) => {
+    const k = String(id);
+    if (!rows.has(k)) rows.set(k, { theoreticalMilli: 0, wastageMilli: 0, countMilli: 0, adjustmentMilli: 0 });
+    return rows.get(k)!;
+  };
+  for (const m of recipeMoves) row(m.productId).theoreticalMilli += -m.qtyMilli;
+  for (const m of voids) row(m.productId).theoreticalMilli -= m.qtyMilli;
+  // Losses are recorded as negative movements; gains (count surplus) reduce actual usage.
+  for (const m of losses) {
+    const r = row(m.productId);
+    if (m.type === 'wastage') r.wastageMilli += -m.qtyMilli;
+    else if (m.type === 'count') r.countMilli += -m.qtyMilli;
+    else r.adjustmentMilli += -m.qtyMilli;
+  }
+  const products = new Map((await Product.find({ _id: { $in: [...rows.keys()].map((k) => new Types.ObjectId(k)) } }, { name: 1, unit: 1, avgCostMinor: 1, purchasePriceMinor: 1 }).lean()).map((p) => [String(p._id), p]));
+  const items = [...rows.entries()].map(([id, r]) => {
+    const p = products.get(id);
+    const unitCost = p?.avgCostMinor || p?.purchasePriceMinor || 0;
+    const actualMilli = r.theoreticalMilli + r.wastageMilli + r.countMilli + r.adjustmentMilli;
+    const varianceMilli = actualMilli - r.theoreticalMilli;
+    const val = (q: number) => Math.round((unitCost * q) / 1000);
+    return {
+      productId: id, name: p?.name ?? 'Removed item', unit: p?.unit, unitCostMinor: unitCost, ...r, actualMilli, varianceMilli,
+      theoreticalMinor: val(r.theoreticalMilli), actualMinor: val(actualMilli), varianceMinor: val(varianceMilli),
+      variancePct: r.theoreticalMilli ? Math.round((varianceMilli * 1000) / r.theoreticalMilli) / 10 : null,
+    };
+  }).filter((x) => x.theoreticalMilli || x.actualMilli).sort((a, b) => Math.abs(b.varianceMinor) - Math.abs(a.varianceMinor));
+  const totals = items.reduce((a, x) => ({ theoreticalMinor: a.theoreticalMinor + x.theoreticalMinor, actualMinor: a.actualMinor + x.actualMinor, varianceMinor: a.varianceMinor + x.varianceMinor }), { theoreticalMinor: 0, actualMinor: 0, varianceMinor: 0 });
+  res.json({ from, to, items, totals: { ...totals, variancePct: totals.theoreticalMinor ? Math.round((totals.varianceMinor * 1000) / totals.theoreticalMinor) / 10 : null } });
 });

@@ -356,7 +356,7 @@ const text = (s: string) => new Uint8Array(Buffer.from(s, 'utf8'));
 const csv = (rows: string[][]) => text(`${rows.map((r) => r.join(',')).join('\n')}\n`);
 
 /** A small, valid one-page PDF with plain text lines. */
-function pdf(title: string, lines: string[]): Uint8Array {
+export function pdf(title: string, lines: string[]): Uint8Array {
   const esc = (s: string) => s.replace(/[—–]/g, '-').replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, (c) => `\\${c}`);
   const body = ['BT', '/F1 16 Tf', '56 780 Td', `(${esc(title)}) Tj`, '/F1 11 Tf', '0 -30 Td', ...lines.flatMap((l) => [`(${esc(l)}) Tj`, '0 -18 Td']), 'ET'].join('\n');
   const objs = [

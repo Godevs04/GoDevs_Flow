@@ -139,8 +139,44 @@ export async function receiveSerials(ctx: Ctx, productId: Types.ObjectId, wareho
   for (const sn of clean) {
     const existing = await Serial.findOne({ productId, serialNo: sn }, null, { session: ctx.session }).lean();
     if (existing && existing.status === 'in_stock') throw new AppError('CONFLICT', `Serial ${sn} is already in stock`);
+    if (existing && existing.status === 'in_transit') throw new AppError('CONFLICT', `Serial ${sn} is on a stock transfer; receive or cancel the transfer first`);
     if (existing) await Serial.updateOne({ _id: existing._id }, { $set: { status: 'in_stock', warehouseId, costMinor }, $unset: { sale: 1 } }, { session: ctx.session });
     else await Serial.create([{ productId, serialNo: sn, warehouseId, costMinor, status: 'in_stock', purchase: purchase ? { ...purchase, date: new Date() } : undefined }], { session: ctx.session });
   }
   return clean;
+}
+
+/** Upper-cases and de-duplicates serial numbers; refuses repeats. */
+export function cleanSerials(serialNos: string[]) {
+  const clean = [...new Set(serialNos.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+  if (clean.length !== serialNos.length) throw new AppError('VALIDATION_FAILED', 'Serial numbers must be unique and not blank');
+  return clean;
+}
+
+/**
+ * Moves specific serials from one state/location to another, all or nothing. Every serial must
+ * currently match `from`; otherwise the whole operation is refused naming the first one that does not.
+ */
+export async function shiftSerials(
+  ctx: Ctx, productId: Types.ObjectId, serialNos: string[],
+  from: { status: string | string[]; warehouseId?: Types.ObjectId | null },
+  to: { status: string; warehouseId?: Types.ObjectId | null; movedBy?: { kind: string; id: Types.ObjectId; number: string; reason?: string } | null },
+  label: string,
+) {
+  const statuses = Array.isArray(from.status) ? from.status : [from.status];
+  const filter: Record<string, unknown> = { productId, serialNo: { $in: serialNos }, status: { $in: statuses } };
+  if (from.warehouseId) filter.warehouseId = from.warehouseId;
+  const found = await Serial.find(filter, { serialNo: 1 }, { session: ctx.session }).lean();
+  if (found.length !== serialNos.length) {
+    const have = new Set(found.map((f) => f.serialNo));
+    const missing = serialNos.find((s) => !have.has(s));
+    throw new AppError('INVALID_STATE', `Serial ${missing} is not ${label}`, { serialNo: missing });
+  }
+  const set: Record<string, unknown> = { status: to.status };
+  if (to.warehouseId !== undefined) set.warehouseId = to.warehouseId;
+  const update: Record<string, unknown> = { $set: set };
+  if (to.movedBy) set.movedBy = { ...to.movedBy, date: new Date() };
+  else if (to.movedBy === null) update.$unset = { movedBy: 1 };
+  const r = await Serial.updateMany({ ...filter, _id: { $in: found.map((f) => f._id) } }, update, { session: ctx.session });
+  if (r.modifiedCount !== serialNos.length) throw new AppError('CONFLICT', 'Serial numbers changed while saving; try again');
 }

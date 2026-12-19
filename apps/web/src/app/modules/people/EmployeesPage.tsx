@@ -107,6 +107,8 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
   const [d, setD] = useState<Draft>(blank());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const customDefs = useCustomFieldDefs('employee');
+  const canLink = can('core.user.view');
+  const users = useQuery({ queryKey: ['users', 'link-pick'], enabled: employee !== null && canLink, queryFn: () => tenantApi.get<{ items: { _id: string; name: string; email: string; status: string }[] }>('/users', { pageSize: 100 }) });
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const key = isNew ? 'new' : employee?._id ?? null;
   if (key !== loadedFor) {
@@ -122,7 +124,9 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
         department: d.department || undefined, designation: d.designation || undefined, branchId: d.branchId || undefined, employmentType: d.employmentType,
         address: d.address || undefined, emergencyContact: d.emergencyContact || undefined, weeklyOff: d.weeklyOff ?? [0], isCommissionEarner: d.isCommissionEarner ?? false,
         custom: customPayload(customDefs.data, d.custom),
+        noticePeriodDays: d.noticePeriodDays ?? (isNew ? undefined : null),
       };
+      if (canLink) body.userId = d.userId || (isNew ? undefined : null);
       if (editPay) Object.assign(body, {
         monthlyCtcMinor: d.monthlyCtcMinor ?? 0, pfApplicable: d.pfApplicable, esiApplicable: d.esiApplicable, ptApplicable: d.ptApplicable, tdsMonthlyMinor: d.tdsMonthlyMinor ?? 0,
         bank: { accountName: d.bank?.accountName || undefined, accountNo: d.bank?.accountNo ?? '', ifsc: d.bank?.ifsc ?? '' },
@@ -182,6 +186,17 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
             <Field label="Branch" optional>{(f) => (
               <Select {...f} value={d.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value || undefined })}>
                 <option value="">—</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </Select>
+            )}</Field>
+          )}
+          <Field label="Notice period (days)" optional hint="Blank = the settlement rules' default" error={errors.noticePeriodDays}>{(f) => (
+            <Input {...f} inputMode="numeric" value={d.noticePeriodDays == null ? '' : String(d.noticePeriodDays)} onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 3); set({ noticePeriodDays: v ? Number(v) : null }); }} />
+          )}</Field>
+          {canLink && (
+            <Field label="Login" optional hint="Lets this person submit expense claims and fill in their reviews" error={errors.userId}>{(f) => (
+              <Select {...f} value={d.userId ?? ''} onChange={(e) => set({ userId: e.target.value || null })}>
+                <option value="">Not linked</option>
+                {(users.data?.items ?? []).filter((u) => u.status === 'active' || u._id === d.userId).map((u) => <option key={u._id} value={u._id}>{u.name} · {u.email}</option>)}
               </Select>
             )}</Field>
           )}
@@ -264,7 +279,9 @@ export function EmployeeDetailPage() {
           </div>
           <div className="flex gap-2">
             {can('hrm.employee.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
-            {can('hrm.employee.delete') && e.status !== 'exited' && <Button variant="danger" icon={<LogOut className="size-4" />} onClick={() => setExiting(true)}>Exit</Button>}
+            {can('hrm.exit.create') && e.status !== 'exited' ? (
+              <Link to={`/app/exits?employee=${e._id}`} className="inline-flex h-9 items-center gap-1.5 rounded-control border border-danger/30 bg-danger-soft px-3 text-[13px] font-medium text-danger hover:bg-danger/10 focus-visible:ring-4 focus-visible:ring-danger/20 focus-visible:outline-none"><LogOut className="size-4" />Exit &amp; settlement</Link>
+            ) : can('hrm.employee.delete') && e.status !== 'exited' && <Button variant="danger" icon={<LogOut className="size-4" />} onClick={() => setExiting(true)}>Exit</Button>}
           </div>
         </div>
       </div>

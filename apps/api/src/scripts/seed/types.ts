@@ -24,7 +24,8 @@ export interface ProductSpec {
   drug?: { genericName: string; schedule?: 'OTC' | 'H' | 'H1' | 'G'; manufacturer?: string };
   menu?: { station: string; foodType: 'veg' | 'non_veg' | 'egg'; modifiers?: { name: string; price: number }[] };
   /** Recipe as [ingredient name, qty in units]. */
-  recipe?: [string, number][];
+  /** [ingredient, qty per plate, expected wastage % (trim, peel, bones) — consumed on top of the net qty] */
+  recipe?: [string, number, number?][];
   warranty?: number;
   brand?: string;
   offer?: number;
@@ -151,6 +152,8 @@ export interface H {
   today: (frac: number) => Date;
   pay: (lines: { productId: string; qtyMilli: number }[], method: 'cash' | 'upi' | 'card', tier?: string) => { method: string; amountMinor: number }[];
   stats: Record<string, number>;
+  /** Employee id → last working day (YYYY-MM-DD); attendance stops after it. */
+  leftOn: Map<string, string>;
 }
 
 export const rs = (rupees: number) => Math.round(rupees * 100);

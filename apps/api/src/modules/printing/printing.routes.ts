@@ -40,6 +40,9 @@ export async function ensureDefaultTemplates() {
     { name: 'A4 purchase order', docType: 'purchase_order', preset: 'A4', isDefault: true },
     { name: 'Kitchen ticket', docType: 'kot', preset: '80mm', isDefault: true },
     { name: 'A4 job card', docType: 'job_card', preset: 'A4', isDefault: true },
+    { name: 'A4 quotation', docType: 'quotation', preset: 'A4', isDefault: true },
+    { name: 'A4 delivery challan', docType: 'delivery_challan', preset: 'A4', isDefault: true },
+    { name: '80 mm payment receipt', docType: 'receipt', preset: '80mm', isDefault: true },
   ];
   for (const s of starters) {
     const paper = { preset: s.preset, orientation: 'portrait', marginMm: s.preset.endsWith('mm') ? 3 : 10 };
