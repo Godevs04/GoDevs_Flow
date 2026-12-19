@@ -1,6 +1,6 @@
 # GoDevsFlow — User Guide
 
-**Product:** GoDevsFlow by TeamGoDevs · **Edition:** Phase 2–4 build, December 2026
+**Product:** GoDevsFlow by TeamGoDevs · **Edition:** Phase 5–7 build, December 2026
 
 This guide shows how a business runs its day on GoDevsFlow: opening the counter, billing, receiving stock,
 running a kitchen, tracking tailoring and repair jobs, producing goods, paying staff and closing the books.
@@ -21,6 +21,14 @@ the running application, using the synthetic demo businesses that ship with the 
 | Production manager | [Manufacturing](09-manufacturing.md) |
 | Service desk / workshop | [Service and repairs](10-service-desk.md) |
 | HR or payroll | [People and payroll](11-people-payroll.md) |
+| Clinic reception or doctor; salon front desk | [Clinics, and salons & spas](15-clinic-and-salon.md) |
+| Hotel front office or housekeeping | [Hotel](16-hotel.md) |
+| Car workshop or transport company | [Workshop and transport](17-workshop-and-transport.md) |
+| Builder, project manager or farm manager | [Projects, construction and farms](18-projects-construction-farm.md) |
+| Coaching centre or real-estate developer | [Education and real estate](19-education-and-real-estate.md) |
+| Online seller | [Online store and documents](20-online-store-and-documents.md) |
+| Wholesale sales and godown staff | [Quotations and dispatch](21-wholesale-quotations-dispatch.md) |
+| Admin shaping the software to the business | [Customisation](22-customisation.md) |
 | TeamGoDevs platform operator | [Platform console](13-platform-console.md) |
 
 ## What a business can run on GoDevsFlow today
@@ -40,13 +48,29 @@ rules and automated tests:
   warehouse, cycle counts, reorder levels.
 - **Pharmacy:** batch-wise FEFO billing (earliest expiry first, expired batches refused), prescription capture for
   Schedule H / H1 / X medicines, and an expiry watch-list.
-- **Wholesale:** customer price tiers, credit limits, outstanding bills, receipts against invoices.
+- **Wholesale:** customer price tiers, credit limits, outstanding bills, receipts against invoices, quotations that
+  turn into GST invoices, and delivery challans with the e-way bill rule.
 - **Manufacturing:** bills of materials with scrap, work orders, material issue, output with QC, costing to WIP.
 - **Service / electronics:** job cards with warranty detection from the serial number sold, parts and labour,
   delivery with a GST invoice; appointments.
 - **Accounts:** double-entry ledger posted automatically from every bill, receipt, purchase, payroll run and
   stock adjustment; manual journals; expenses; trial balance, profit and loss, balance sheet, cash flow and GST
-  summary.
+  summary; bank reconciliation from the net-banking CSV; fixed assets with monthly depreciation; books lock and
+  year-end close.
+- **Hotel:** reservations, room chart, check-in and check-out, folio charges, housekeeping, night audit,
+  occupancy, ADR and RevPAR.
+- **Clinic and salon:** patient registration, doctor slots and walk-in tokens, consultation records under a separate
+  permission; stylist calendar, packages, memberships and commissions.
+- **Workshop and transport:** vehicle register, job cards with estimate approval, service reminders; lorry receipts,
+  trips, proof of delivery, freight billing and trip profit.
+- **Projects, construction and farms:** tasks, timesheets and budgets; site material requests, labour register,
+  daily progress and contractor bills with retention; crop cycles, farm inputs, harvests and crop profit.
+- **Education and real estate:** admissions, batch attendance, fee instalments and dues; unit inventory, lead
+  pipeline, bookings, demand notes and collections.
+- **Online store:** a public storefront, order board from confirmation to delivery, cash on delivery, returns,
+  coupons; and a document library attached to employees, suppliers and products.
+- **Customisation:** extra fields, custom forms, approval workflows, home dashboards and menu order, all without
+  code.
 - **People:** employees, daily attendance, leave with approval, monthly payroll from CTC with configurable PF / ESI
   / PT / TDS rules, payslips, and payroll posted to the ledger.
 

@@ -36,8 +36,8 @@ Status is updated at the end of every phase. ✅ done and tested · 🟡 partial
 | Exceptional, time-limited support access visible to the customer | ◻ | Planned with support tickets (Phase 5) |
 | Redis-backed rate limit store, BullMQ | ◻ | Needed with background jobs (Phase 6); in-memory limiter is single-instance only |
 
-## Phase 2 — Universal business foundation 🟡
-Tested by `apps/api/test/{billing,operations,tenancy,rbac}.test.ts` and `tests/e2e/daily-operations.spec.ts` (see `docs/16-qa-report-phase-2-4.md`).
+## Phase 2 — Universal business foundation ✅
+Tested by `apps/api/test/{billing,operations,tenancy,rbac,quotations,dispatch,patch}.test.ts` and `tests/e2e/daily-operations.spec.ts` (see `docs/16-qa-report-phase-2-4.md` and `docs/17-qa-report-phase-5-7.md`).
 
 | Item | Status | Note |
 |---|---|---|
@@ -51,7 +51,9 @@ Tested by `apps/api/test/{billing,operations,tenancy,rbac}.test.ts` and `tests/e
 | Invoice/print designer: 58/80 mm, A4/A5/custom, printer profiles, versioned templates snapshotted on documents, ESC/POS bytes | ✅ | Columns not reorderable; non-sales docs preview with sales sample 🟡 |
 | Purchasing: PO with approval, partial GRN with batches/serials, supplier bills and payments, purchase returns | ✅ | |
 | Payments: cash, UPI, card, bank, credit note | ✅ | Razorpay ⛔ |
-| Quotations / sales orders / delivery challans | ◻ | Model stub only |
+| Quotations: revisions, send/accept/decline, expiry, convert to GST invoice (idempotent), A4 print | ✅ | quotations.test |
+| Delivery challans / dispatch: split loads, e-way bill rule above a configurable value, transport, delivery proof, cancel, print | ✅ | dispatch.test. No separate sales-order document: quotation → invoice → challans |
+| Partial edits keep fields the client did not send (14 PATCH endpoints) | ✅ | patch.test (fails without the fix) |
 
 ## Phase 3 — Accounting and people 🟡
 | Item | Status | Note |
@@ -59,24 +61,36 @@ Tested by `apps/api/test/{billing,operations,tenancy,rbac}.test.ts` and `tests/e
 | Chart of accounts, automatic balanced postings from every document, manual journals, reversals | ✅ | |
 | Ledgers, trial balance, P&L, balance sheet, cash flow, GST summary | ✅ | Statement CSV is built in the browser |
 | Expenses with input GST | ✅ | |
-| Bank reconciliation, financial periods and closing entries, fixed assets/depreciation | ◻ | |
-| Employees (sensitive fields permission-gated), attendance, leave with approval | ✅ | Document uploads ◻ |
+| Bank reconciliation (CSV import with duplicate detection, auto-match, book bank-only items, reconciliation statement) | ✅ | books.test |
+| Books lock, year-end close to retained earnings, reopen with reversal | ✅ | books.test |
+| Fixed assets: SLM/WDV in integer paise, monthly depreciation with catch-up, disposal gain/loss | ✅ | books.test |
+| Employees (sensitive fields permission-gated), attendance, leave with approval | ✅ | File attachments via document management ✅ (documents.test) |
 | Payroll: CTC proration, LOP, configurable PF/ESI/PT/TDS, advances, approval → ledger, payslips | ✅ | |
 | Reimbursements, performance reviews, exit settlement | ◻ | |
 
-## Phase 4 — Industry packs 🟡
-Released (implemented, tested, publishable): **restaurant, retail/boutique, supermarket, wholesale, pharmacy, electronics, manufacturing, services**.
-Kept in draft and invisible to customers: hotel, clinics, salon, automobile, construction, education, logistics, real estate, agriculture, e-commerce.
+## Phase 4 — Industry packs ✅
+All 18 packs in the catalogue are implemented, tested and publishable, each with a seeded demo business (18 organisations in `pnpm db:seed:reset`). The API test for the publish gate now marks a pack as unbuilt for the duration of the check.
 
 | Pack | Daily workflow covered | Status |
 |---|---|---|
 | Restaurant | Floor, tables, reservations, takeaway/delivery tokens, KOT per station, live KDS (Socket.IO), move/merge, split bill, recipe deduction, food cost | ✅ (API + E2E) — recipe wastage % ◻ |
 | Boutique | Variants, alterations/stitching with measurements, deliver & bill (GST invoice) | ✅ — advance not posted as receipt 🟡 |
 | Supermarket | Batches/expiry, weighed items, DC → store transfers, counts, reorder | ✅ |
-| Wholesale | Price tiers, credit limits, outstanding, receipts | ✅ — challans/dispatch ◻ |
+| Wholesale | Price tiers, credit limits, outstanding, receipts, quotations, delivery challans with e-way bill rule | ✅ |
 | Pharmacy | FEFO, expired refused, Schedule H/H1/X prescription capture, expiry list, write-off | ✅ — per-item non-returnable flag ◻ |
 | Electronics/services | Job cards, warranty from serial, parts + labour invoice, appointments | ✅ — advance not posted as receipt 🟡 |
 | Manufacturing | BOM with scrap/operations, work orders, issue, output with rejects, WIP costing | ✅ |
+| Hotel | Room types/tariffs, reservations, room chart, check-in/out, folio charges, housekeeping, night audit, GST invoice, occupancy/ADR/RevPAR | ✅ (hotel.test) |
+| Clinic | Patients with MRN, doctor schedules, slot booking, walk-in tokens, queue, consultation records (separate permission, audited), billing | ✅ (healthcare.test) — not a certified EMR |
+| Salon & spa | Stylist calendar (no double booking), service menu, packages and memberships, client history, commissions | ✅ (salon.test) |
+| Automobile workshop | Vehicle register, job cards with estimate approval, parts + labour invoice, service reminders by date or projected km | ✅ (automobile.test) |
+| Construction | Sites, material requests → transfer/PO, site stock and consumption, labour register, daily progress, contractor work orders with RA bills and retention | ✅ (projects.test) |
+| Projects & tasks | Projects, kanban tasks, milestones, timesheets costed per person, budget vs actual, milestone billing | ✅ (projects.test) |
+| Agriculture | Plots, crop cycles, input application from farm stock, farm expenses, graded harvests, produce sales and procurement, crop P&L | ✅ (projects.test) |
+| Education | Admissions, batches, attendance register, fee plans and instalments, fee counter (tax invoice), dues ageing | ✅ (education.test) |
+| Logistics | LR booking, trips and dispatch board, POD, freight billing (single/consolidated), fleet and document expiry, trip profitability | ✅ (logistics.test) |
+| Real estate | Projects/blocks/units with holds, lead pipeline, bookings, demand notes by milestone, collections, commissions | ✅ (realestate.test) |
+| E-commerce | Public storefront, cart/checkout with server-priced coupons, orders board, stock reservation on confirm, invoice at shipping, COD/online (UTR), RTO and returns | ✅ (ecommerce.test) — Razorpay ⛔ |
 
 ## Phase 5 — Customisation and marketplace 🟡
 Marketplace checkout · subscription invoices/renewal · dedicated deployment tooling · support access.
@@ -85,7 +99,8 @@ Plans, module catalogue with draft/publish gate, per-tenant module switches and 
 | No-code customisation (configuration only, never customer code) | Status | Evidence / notes |
 |---|---|---|
 | Custom fields on customer, supplier, product, employee, sales invoice (6 types, required, min/max, length, preset or ReDoS-checked regex, help text), validated on the API, shown in forms/detail views and on printed bills | ✅ | customization.test, shared customization.test |
-| Form builder with conditional fields, submissions, CSV export (formula-injection guarded) | ✅ | No file-upload fields: there is no document storage yet |
+| Form builder with conditional fields, submissions, CSV export (formula-injection guarded) | ✅ | No file-upload field type yet |
+| Document management: folders, attachments on records, versions, signed 5-minute download links, soft delete | ✅ | documents.test; local disk storage (S3 adapter interface only) |
 | Workflows: fixed trigger catalogue → structured conditions → approval (blocks PO approve/receive), notify, assign, escalation (in-process 5-min worker) + approvals inbox | ✅ | Leave approval is a gate on the existing leave decision |
 | Dashboard per user / per role default / org default, widget catalogue on real report endpoints, drag-and-drop + keyboard reorder | ✅ | |
 | Navigation hide/reorder (cannot grant access; admin pages unhideable) | ✅ | |
@@ -105,11 +120,14 @@ Plans, module catalogue with draft/publish gate, per-tenant module switches and 
 ## Phase 7 — QA and production readiness 🟡
 | Item | Status |
 |---|---|
-| Unit + integration tests (shared 40, API 65) | ✅ run 19 Dec 2026 |
-| Browser E2E (20 tests incl. daily operations) | ✅ run 19 Dec 2026 |
-| Visual QA of every screen (62 screenshots inspected; defects fixed) | ✅ |
-| User guide (MD + PDF, 62 pages) and engineering pack (MD + PDF) | ✅ |
-| Load testing, dependency scanning in CI, backup/restore drill, Docker run | ◻ |
+| Unit + integration tests (shared 51, API 123 in 22 files) | ✅ run 19 Dec 2026 |
+| Browser E2E (20 tests incl. daily operations) | ✅ run 19 Dec 2026 against the 18-business seed |
+| Visual QA of every screen (117 screenshots across 18 businesses + platform; defects fixed) | ✅ |
+| User guide (MD + PDF, 22 chapters) and engineering pack (MD + PDF) | ✅ |
+| Load test (25 concurrent tills, gap-free numbering, no oversell, idempotency race) | ✅ measured, see QA report |
+| Backup / restore drill with checksum verification | ✅ measured |
+| Dependency scan (`pnpm audit --prod`) | ✅ clean |
+| Docker run | ⛔ no Docker on this machine |
 
 ## Blocked items
 | Item | Needed | Next step |

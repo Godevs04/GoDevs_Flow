@@ -51,3 +51,77 @@ to CSV.
 
 Credit bills raise the customer's receivable; **Receive payment** on a bill (or on the customer page) settles it.
 Supplier bills raise payables; pay them from the supplier page. Both pages show the running statement.
+
+## Bank reconciliation
+
+**Money → Bank reconciliation** ticks the bank statement off against what the books say went through the bank.
+Choose the bank account at the top; each tile shows the book balance and how many statement lines are still to
+match.
+
+![Bank reconciliation](screenshots/wholesale-bank-reconciliation.png)
+
+1. **Import statement.** Download the statement from net banking as CSV and paste it in, header row included.
+   Columns are recognised by name: *Date*, *Narration*, *Ref*, and either *Debit*/*Credit* or one signed *Amount*.
+   Dates may be DD/MM/YYYY or YYYY-MM-DD. Amounts are read as exact paise. Importing the same statement twice is
+   safe: lines already imported are recognised and skipped, and the result tells you how many were duplicates.
+2. **Auto-match.** Pairs a statement line with a book entry when the amount is identical, the dates are within
+   three days, and there is exactly one candidate on each side. Anything ambiguous is left for you.
+3. **Match by hand** the rest. A statement line can only be matched to a book entry that touches this bank account
+   and has exactly the same amount; one book entry can be matched to only one statement line.
+4. **Book it** for items that are on the statement but not yet in the books, such as bank charges or interest.
+   This posts a journal between the bank and the account you choose. Customer and supplier balances cannot be
+   booked this way: record a customer receipt or supplier payment instead, so the party's ledger stays right.
+5. **Ignore** lines that should never be matched, such as a reversed transfer. Matched or ignored lines can be
+   undone.
+
+The **reconciliation statement** at the top explains the difference: balance as per books, less deposits not yet in
+the bank, add payments not yet cleared, adjusted for bank items not in the books, gives the expected bank
+balance. Type the closing balance from the statement to see whether anything is still unexplained.
+
+Viewing needs *Accounts → Bank → View*; importing, matching and booking need *Manage* (booking also needs
+*Journals → Create*). Imports, auto-matches and bookings are written to the audit log.
+
+## Fixed assets and depreciation
+
+**Money → Fixed assets** is the asset register: equipment, furniture and vehicles with their cost, depreciation
+to date and current book value.
+
+![Fixed assets](screenshots/wholesale-fixed-assets.png)
+
+**Add asset** asks for the name, category, the fixed-asset account (default *1500 Fixed assets*), purchase date,
+date put to use, cost, salvage value and the method:
+
+- **SLM (straight line)** spreads cost less salvage evenly over the useful life in months. The last month takes
+  the rounding remainder, so the asset ends exactly at salvage.
+- **WDV (written-down value)** charges a twelfth of the annual rate on the opening book value each month.
+
+Neither method takes the book value below salvage. How the asset was paid for decides the posting: *paid now*
+(cash, bank, UPI or card) credits that account, *on credit* raises a payable to the supplier, and *already in the
+books* posts nothing, for assets you are bringing over from an older system.
+
+**Run depreciation** previews the charge for a month and posts one journal for every asset in use. An asset
+depreciates from the month it is put to use; if earlier months were missed, the run catches them up. A month can be
+posted only once, never for a future month, and never earlier than a month already posted.
+
+**Dispose** an asset by entering the date and what you got for it. The journal removes the cost and the
+accumulated depreciation, records the proceeds, and books the difference as a gain (*4910*) or a loss (*6960*).
+
+Viewing needs *Accounts → Fixed assets → View*; adding needs *Create*; depreciation runs and disposals need
+*Manage*.
+
+## Year end and locking the books
+
+**Money → Year end & locks** protects periods that have been filed or audited.
+
+![Year end and locks](screenshots/wholesale-year-end.png)
+
+**Books lock.** Choose *Lock through* a date and save. After that, no sale, purchase, expense or journal can be
+dated on or before it; the server refuses the posting and says which date the books are locked to. Voids and
+returns of older bills still work: they post with today's date. The lock date cannot be in the future.
+
+**Close a financial year** once it has ended. The preview shows the net profit or loss; closing posts a journal
+that clears every income and expense account into *3100 Retained earnings* and moves the lock to the year's last
+day. A year can be closed once. **Reopen** a closed year (latest first) with a reason: the closing journal is
+reversed, the lock moves back to the previous closed year, and the reason goes into the audit log.
+
+Both need *Accounts → Periods → Manage*.

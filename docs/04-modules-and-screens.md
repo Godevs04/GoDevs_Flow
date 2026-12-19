@@ -20,7 +20,7 @@ Rules: dependencies must be **activated** before a dependant can be activated; d
 
 ## Screen inventory
 
-Legend: ✅ built in Phase 1 · ◻ designed, later phase.
+Legend: ✅ built and tested (status as of 19 Dec 2026; the user guide shows each screen) · ◻ not built yet.
 
 ### Platform admin (`/platform-admin`)
 | Screen | Layout intent | Status |
@@ -45,13 +45,13 @@ Legend: ✅ built in Phase 1 · ◻ designed, later phase.
 | Modules | Catalogue grouped by category with dependency state, activate/deactivate | ✅ |
 | Organisation settings | Form (legal name, GSTIN, address, timezone) | ✅ |
 | Audit log | Event stream with actor/action filters | ✅ |
-| POS billing | Full-height split: item grid/search left, ticket right, keyboard-first | ◻ P2 |
-| Products, stock, transfers, adjustments, counts | Dense tables, stock chips | ◻ P2 |
-| Purchases (PO, GRN, bills) | Document editor pattern | ◻ P2 |
-| Invoice designer | Three-pane: fields tree / paper canvas at true mm scale / properties | ◻ P2 |
-| Accounting (CoA, journals, TB, P&L, BS) | Financial tables, right-aligned tabular numerals | ◻ P3 |
-| HRM (employees, attendance calendar, leave, payroll) | | ◻ P3 |
-| Restaurant floor, KOT, KDS | Table map canvas, kitchen queue columns | ◻ P4 |
-| Industry packs | per-pack | ◻ P4 |
-| Builders (forms, workflows, dashboards) | | ◻ P5 |
-| Reports | | ◻ P6 |
+| POS billing | Full-height split: item grid/search left, ticket right, keyboard-first | ✅ |
+| Products, stock, transfers, adjustments, counts | Dense tables, stock chips | ✅ |
+| Purchases (PO, GRN, bills) | Document editor pattern | ✅ |
+| Invoice designer | Three-pane: fields tree / paper canvas at true mm scale / properties | ✅ |
+| Accounting (CoA, journals, TB, P&L, BS) | Financial tables, right-aligned tabular numerals | ✅ |
+| HRM (employees, attendance calendar, leave, payroll) | | ✅ |
+| Restaurant floor, KOT, KDS | Table map canvas, kitchen queue columns | ✅ |
+| Industry packs | per-pack: all 18 packs (hotel room chart, clinic queue, salon calendar, workshop bays, dispatch board, unit grid, crop timeline, online orders board, …) | ✅ |
+| Builders (forms, workflows, dashboards) | | ✅ |
+| Reports | | ✅ |
