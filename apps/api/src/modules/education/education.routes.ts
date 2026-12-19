@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, rate } from '../../lib/z';
@@ -99,7 +99,7 @@ educationRouter.post('/education/courses', requirePermission('education.batch.ma
 
 educationRouter.patch('/education/courses/:id', requirePermission('education.batch.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Course');
-  const input = parse(courseSchema.omit({ code: true }).partial().extend({ status: z.enum(['active', 'archived']).optional() }), req.body);
+  const input = parsePatch(courseSchema.omit({ code: true }).partial().extend({ status: z.enum(['active', 'archived']).optional() }), req.body);
   const before = await Course.findById(id).lean();
   if (!before) throw notFound('Course');
   const merged = { feeMinor: input.feeMinor ?? before.feeMinor, gst: (input.gst ?? before.gst) as { mode: string; rate: number }, plan: (input.plan ?? before.plan) as { amountMinor: number }[] };
@@ -170,7 +170,7 @@ educationRouter.post('/education/batches', requirePermission('education.batch.ma
 
 educationRouter.patch('/education/batches/:id', requirePermission('education.batch.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Batch');
-  const input = parse(batchSchema.omit({ branchId: true, courseId: true, code: true }).partial(), req.body);
+  const input = parsePatch(batchSchema.omit({ branchId: true, courseId: true, code: true }).partial(), req.body);
   const b = await CourseBatch.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!b) throw notFound('Batch');
   if (input.capacity != null && input.capacity < (b.enrolledCount ?? 0)) throw new AppError('VALIDATION_FAILED', `${b.enrolledCount} students are enrolled; capacity cannot be lower`, { fields: { capacity: 'Below current strength' } });
@@ -351,7 +351,7 @@ educationRouter.post('/education/students', requirePermission('education.student
 
 educationRouter.patch('/education/students/:id', requirePermission('education.student.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Student');
-  const input = parse(studentSchema.omit({ branchId: true, customerId: true, enrol: true }).partial().extend({ status: z.enum(['active', 'completed', 'left']).optional() }), req.body);
+  const input = parsePatch(studentSchema.omit({ branchId: true, customerId: true, enrol: true }).partial().extend({ status: z.enum(['active', 'completed', 'left']).optional() }), req.body);
   const s = await Student.findOneAndUpdate({ _id: id, ...branchScope(req) }, { $set: { ...input, ...(input.dob ? { dob: atNoon(input.dob) } : {}) } }, { returnDocument: 'after' }).lean();
   if (!s) throw notFound('Student');
   await audit(req, { action: 'student.updated', entity: 'student', entityId: id, summary: `Student ${s.admissionNo} updated` });

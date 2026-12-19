@@ -10,7 +10,7 @@ import {
 } from '../../lib/auth-tokens';
 import { clientIp, diff, platformAudit } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { escapeRegex, idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { escapeRegex, idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { subscriptionStanding } from '../../lib/subscription';
 import { authenticatePlatform, requirePlatformRole } from '../../middleware/auth';
@@ -283,7 +283,7 @@ platformRouter.post('/plans', requirePlatformRole('super_admin'), async (req, re
 
 platformRouter.patch('/plans/:id', requirePlatformRole('super_admin'), async (req, res) => {
   const id = idParam(req, 'id', 'Plan');
-  const input = parse(planSchema.omit({ code: true }).partial(), req.body);
+  const input = parsePatch(planSchema.omit({ code: true }).partial(), req.body);
   if (input.includedModules) await assertModulesExist(input.includedModules);
   const p = await SubscriptionPlan.findById(id);
   if (!p) throw notFound('Plan');

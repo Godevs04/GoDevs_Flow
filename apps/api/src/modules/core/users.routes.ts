@@ -6,7 +6,7 @@ import {
 import { audit, diff } from '../../lib/audit';
 import { hashPassword, revokeAllForSubject } from '../../lib/auth-tokens';
 import { AppError, conflict, forbidden, notFound } from '../../lib/errors';
-import { escapeRegex, idParam, isDuplicateKey, parse } from '../../lib/http';
+import { escapeRegex, idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { requirePermission } from '../../middleware/auth';
 import { Branch, Organization, Role, Subscription, User } from '../../models';
 
@@ -140,7 +140,7 @@ usersRouter.post('/roles', requirePermission('core.role.manage'), async (req, re
 
 usersRouter.patch('/roles/:id', requirePermission('core.role.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Role');
-  const input = parse(roleSchema.partial(), req.body);
+  const input = parsePatch(roleSchema.partial(), req.body);
   const r = await Role.findOne({ _id: id, archivedAt: null });
   if (!r) throw notFound('Role');
   if (r.locked) throw conflict('The Owner role cannot be edited');

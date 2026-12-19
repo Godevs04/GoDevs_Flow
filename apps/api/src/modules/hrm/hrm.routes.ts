@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { audit, diff } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { page, search } from '../../lib/list';
 import { minor, objectId, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
@@ -78,7 +78,7 @@ hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (re
 
 hrmRouter.patch('/employees/:id', requirePermission('hrm.employee.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Employee');
-  const input = parse(employeeSchema.partial(), req.body);
+  const input = parsePatch(employeeSchema.partial(), req.body);
   const before = await Employee.findById(id).lean();
   if (!before) throw notFound('Employee');
   const payFields = ['monthlyCtcMinor', 'bank', 'ids', 'tdsMonthlyMinor', 'pfApplicable', 'esiApplicable', 'ptApplicable', 'commissionRate'] as const;

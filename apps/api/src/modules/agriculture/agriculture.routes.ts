@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, dateRange, oid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
@@ -93,7 +93,7 @@ agricultureRouter.post('/agriculture/plots', requirePermission('agriculture.plot
 });
 
 agricultureRouter.patch('/agriculture/plots/:id', requirePermission('agriculture.plot.manage'), async (req, res) => {
-  const input = parse(plotSchema.omit({ code: true, branchId: true }).partial().extend({ archived: z.boolean().optional() }), req.body);
+  const input = parsePatch(plotSchema.omit({ code: true, branchId: true }).partial().extend({ archived: z.boolean().optional() }), req.body);
   const { archived, ...rest } = input;
   const set: Record<string, unknown> = { ...rest };
   if (archived !== undefined) set.archivedAt = archived ? new Date() : null;

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, qtyMilli } from '../../lib/z';
@@ -113,7 +113,7 @@ automobileRouter.post('/workshop/vehicles', requirePermission('automobile.vehicl
 
 automobileRouter.patch('/workshop/vehicles/:id', requirePermission('automobile.vehicle.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Vehicle');
-  const input = parse(vehicleSchema.partial(), req.body);
+  const input = parsePatch(vehicleSchema.partial(), req.body);
   const v = await Vehicle.findById(id).lean();
   if (!v) throw notFound('Vehicle');
   const set: Record<string, unknown> = { ...input };

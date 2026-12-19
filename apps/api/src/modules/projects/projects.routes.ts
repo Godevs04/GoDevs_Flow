@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, dateRange, oid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr, PAY_METHOD } from '../../lib/z';
@@ -229,7 +229,7 @@ projectsRouter.post('/projects/:id/milestones', requirePermission('projects.proj
 
 projectsRouter.patch('/projects/:id/milestones/:mid', requirePermission('projects.project.edit'), async (req, res) => {
   const p = await loadProject(req, idParam(req, 'id', 'Project'));
-  const input = parse(milestoneSchema.partial(), req.body);
+  const input = parsePatch(milestoneSchema.partial(), req.body);
   const set: Record<string, unknown> = { ...input };
   if (input.dueDate) set.dueDate = new Date(`${input.dueDate}T00:00:00`);
   const m = await Milestone.findOneAndUpdate({ _id: idParam(req, 'mid', 'Milestone'), projectId: p._id, status: { $ne: 'billed' } }, { $set: set }, { returnDocument: 'after' }).lean();
@@ -334,7 +334,7 @@ async function loadTask(req: Request) {
 projectsRouter.patch('/tasks/:id', requirePermission('projects.task.edit'), async (req, res) => {
   const { t, p } = await loadTask(req);
   assertOpen(p);
-  const input = parse(taskSchema.omit({ status: true }).partial().extend({ priority: z.enum(['low', 'normal', 'high', 'urgent']).optional() }), req.body);
+  const input = parsePatch(taskSchema.omit({ status: true }).partial().extend({ priority: z.enum(['low', 'normal', 'high', 'urgent']).optional() }), req.body);
   const set: Record<string, unknown> = {};
   for (const k of ['title', 'description', 'priority', 'estimateHoursMilli', 'milestoneId'] as const) if (input[k] !== undefined) set[k] = input[k];
   if (input.dueDate) set.dueDate = new Date(`${input.dueDate}T00:00:00`);

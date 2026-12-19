@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { ean13 } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { idParam, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { oid, page, search } from '../../lib/list';
 import { optStr, minor, objectId, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
@@ -38,7 +38,7 @@ catalogRouter.post('/categories', requirePermission('catalog.category.manage'), 
 });
 
 catalogRouter.patch('/categories/:id', requirePermission('catalog.category.manage'), async (req, res) => {
-  const input = parse(categorySchema.partial(), req.body);
+  const input = parsePatch(categorySchema.partial(), req.body);
   const c = await Category.findOneAndUpdate({ _id: idParam(req, 'id', 'Category') }, { $set: input }, { returnDocument: 'after' }).lean();
   if (!c) throw notFound('Category');
   res.json(c);
@@ -211,7 +211,7 @@ catalogRouter.post('/products/:id/variants', requirePermission('catalog.product.
 
 catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Product');
-  const input = parse(productSchema.partial(), req.body);
+  const input = parsePatch(productSchema.partial(), req.body);
   const before = await Product.findById(id).lean();
   if (!before) throw notFound('Product');
   if (input.tracking && input.tracking !== before.tracking && (await StockBalance.exists({ productId: id, qtyMilli: { $ne: 0 } }))) {

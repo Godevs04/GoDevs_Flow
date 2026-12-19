@@ -5,7 +5,7 @@ import { calculateDocument, stateCodeOf } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, parse } from '../../lib/http';
+import { idParam, inTransaction, parse, parsePatch } from '../../lib/http';
 import { branchScope, dateRange, oid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr, qtyMilli, rate } from '../../lib/z';
@@ -61,7 +61,7 @@ purchasingRouter.post('/suppliers', requirePermission('purchasing.supplier.creat
 
 purchasingRouter.patch('/suppliers/:id', requirePermission('purchasing.supplier.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Supplier');
-  const input = parse(supplierSchema.partial(), req.body);
+  const input = parsePatch(supplierSchema.partial(), req.body);
   const before = await Supplier.findById(id).lean();
   if (!before) throw notFound('Supplier');
   const merged = { ...before, ...input };

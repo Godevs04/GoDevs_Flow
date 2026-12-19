@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
@@ -88,7 +88,7 @@ restaurantRouter.post('/restaurant/tables', requirePermission('restaurant.table.
 });
 
 restaurantRouter.patch('/restaurant/tables/:id', requirePermission('restaurant.table.manage'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(1).max(20), seats: z.number().int().min(1).max(40), shape: z.enum(['square', 'round', 'long']), x: z.number().int().min(0).max(40), y: z.number().int().min(0).max(40), floorId: objectId }).partial(), req.body);
+  const input = parsePatch(z.object({ name: z.string().trim().min(1).max(20), seats: z.number().int().min(1).max(40), shape: z.enum(['square', 'round', 'long']), x: z.number().int().min(0).max(40), y: z.number().int().min(0).max(40), floorId: objectId }).partial(), req.body);
   const t = await DiningTable.findOneAndUpdate({ _id: idParam(req, 'id', 'Table'), ...branchScope(req) }, { $set: input }, { returnDocument: 'after' }).lean();
   if (!t) throw notFound('Table');
   res.json(t);

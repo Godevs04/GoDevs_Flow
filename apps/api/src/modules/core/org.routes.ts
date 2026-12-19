@@ -3,7 +3,7 @@ import { Types } from 'mongoose';
 import { branchSchema, organizationUpdateSchema, warehouseSchema } from '@godevsflow/shared';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { idParam, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { requirePermission } from '../../middleware/auth';
 import { Branch, Organization, Subscription, Warehouse } from '../../models';
 
@@ -74,7 +74,7 @@ orgRouter.post('/branches', requirePermission('core.branch.create'), async (req,
 
 orgRouter.patch('/branches/:id', requirePermission('core.branch.edit', { branchFrom: (r) => String(r.params.id) }), async (req, res) => {
   const id = idParam(req, 'id', 'Branch');
-  const input = parse(branchSchema.partial(), req.body); // `archived` is handled separately below
+  const input = parsePatch(branchSchema.partial(), req.body); // `archived` is handled separately below
   const b = await Branch.findById(id);
   if (!b) throw notFound('Branch');
   const before = b.toObject();
@@ -125,7 +125,7 @@ orgRouter.patch('/warehouses/:id', requirePermission('core.warehouse.edit'), asy
   if (!w) throw notFound('Warehouse');
   const a = req.auth!.branchAccess;
   if (!a.all && !a.branchIds.includes(String(w.branchId))) throw notFound('Warehouse');
-  const input = parse(warehouseSchema.omit({ branchId: true }).partial(), req.body);
+  const input = parsePatch(warehouseSchema.omit({ branchId: true }).partial(), req.body);
   const before = w.toObject();
   w.set(input);
   if (req.body?.archived === true) w.archivedAt = new Date();

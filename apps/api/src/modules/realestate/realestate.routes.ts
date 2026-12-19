@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, rate } from '../../lib/z';
@@ -107,7 +107,7 @@ realEstateRouter.post('/re/projects', requirePermission('real-estate.project.man
 
 realEstateRouter.patch('/re/projects/:id', requirePermission('real-estate.project.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Project');
-  const input = parse(projectSchema.omit({ branchId: true, code: true }).partial(), req.body);
+  const input = parsePatch(projectSchema.omit({ branchId: true, code: true }).partial(), req.body);
   const before = await Project.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!before) throw notFound('Project');
   checkProject({ gst: (input.gst ?? before.gst) as { mode: string; rate: number }, milestones: (input.milestones ?? before.milestones) as { shareRate: number; key: string }[] });
@@ -215,7 +215,7 @@ realEstateRouter.post('/re/partners', requirePermission('real-estate.project.man
 });
 realEstateRouter.patch('/re/partners/:id', requirePermission('real-estate.project.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Channel partner');
-  const p = await ChannelPartner.findOneAndUpdate({ _id: id }, { $set: parse(partnerSchema.partial(), req.body) }, { returnDocument: 'after' }).lean();
+  const p = await ChannelPartner.findOneAndUpdate({ _id: id }, { $set: parsePatch(partnerSchema.partial(), req.body) }, { returnDocument: 'after' }).lean();
   if (!p) throw notFound('Channel partner');
   res.json(p);
 });
@@ -264,7 +264,7 @@ realEstateRouter.post('/re/leads', requirePermission('real-estate.lead.create', 
 
 realEstateRouter.patch('/re/leads/:id', requirePermission('real-estate.lead.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Lead');
-  const input = parse(leadSchema.omit({ branchId: true, note: true }).partial(), req.body);
+  const input = parsePatch(leadSchema.omit({ branchId: true, note: true }).partial(), req.body);
   const set: Record<string, unknown> = { ...input };
   if (input.assignedTo) set.assignedName = await employeeName(input.assignedTo);
   if (input.nextFollowUp) set.nextFollowUp = new Date(input.nextFollowUp);

@@ -3,6 +3,17 @@ import mongoose, { Types } from 'mongoose';
 import { z } from 'zod';
 import { AppError, notFound } from './errors';
 
+/**
+ * Parses a PATCH body: validates like `parse`, then keeps only the top-level fields the client sent.
+ * Zod 4 still applies `.default()` inside `.partial()`, so without this an edit that omits a field
+ * would silently reset it to its default (for example an employee's pay or a vehicle's capacity).
+ */
+export function parsePatch<T extends z.ZodType>(schema: T, input: unknown): Partial<z.infer<T>> {
+  const parsed = parse(schema, input) as Record<string, unknown>;
+  const sent = input && typeof input === 'object' ? new Set(Object.keys(input)) : new Set<string>();
+  return Object.fromEntries(Object.entries(parsed).filter(([k]) => sent.has(k))) as Partial<z.infer<T>>;
+}
+
 export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   const r = schema.safeParse(input);
   if (!r.success) {

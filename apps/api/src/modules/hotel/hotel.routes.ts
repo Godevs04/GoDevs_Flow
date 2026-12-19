@@ -5,7 +5,7 @@ import { stateCodeOf } from '@godevsflow/shared/billing';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
@@ -106,7 +106,7 @@ hotelRouter.post('/hotel/room-types', requirePermission('hotel.room.manage', { b
 
 hotelRouter.patch('/hotel/room-types/:id', requirePermission('hotel.room.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Room type');
-  const input = parse(typeSchema.omit({ branchId: true, code: true }).partial(), req.body);
+  const input = parsePatch(typeSchema.omit({ branchId: true, code: true }).partial(), req.body);
   const t = await RoomType.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!t) throw notFound('Room type');
   const prodSet: Record<string, unknown> = {};

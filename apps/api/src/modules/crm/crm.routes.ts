@@ -4,7 +4,7 @@ import { stateCodeOf } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { page, search } from '../../lib/list';
 import { minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
@@ -84,7 +84,7 @@ crmRouter.post('/customers', requirePermission('crm.customer.create'), async (re
 
 crmRouter.patch('/customers/:id', requirePermission('crm.customer.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
-  const input = parse(customerSchema.partial(), req.body);
+  const input = parsePatch(customerSchema.partial(), req.body);
   const before = await Customer.findById(id).lean();
   if (!before) throw notFound('Customer');
   if ('creditLimitMinor' in input && input.creditLimitMinor !== before.creditLimitMinor && !(await import('@godevsflow/shared/permissions')).evaluate(req.auth!, 'crm.customer.edit').allowed) throw new AppError('FORBIDDEN', 'Not allowed');
