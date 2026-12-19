@@ -33,6 +33,9 @@ import { servicesRouter } from './modules/services/services.routes';
 import { hotelRouter } from './modules/hotel/hotel.routes';
 import { healthcareRouter } from './modules/healthcare/healthcare.routes';
 import { salonRouter } from './modules/salon/salon.routes';
+import { projectsRouter } from './modules/projects/projects.routes';
+import { constructionRouter } from './modules/construction/construction.routes';
+import { agricultureRouter } from './modules/agriculture/agriculture.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -79,6 +82,7 @@ export function createApp() {
     restaurantRouter, retailRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
     hotelRouter,
     healthcareRouter, salonRouter,
+    projectsRouter, constructionRouter, agricultureRouter,
   );
   app.use('/api/v1', v1);
 

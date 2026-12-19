@@ -83,8 +83,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [{ path: '/app/payroll', label: 'Payroll', icon: 'BadgeIndianRupee', permission: 'payroll.run.view' }],
   },
   {
-    id: 'projects', name: 'Projects & tasks', description: 'Projects, tasks, milestones, budgets and timesheets.', category: 'operations', version: '0.1.0', dependencies: [], industries: ALL, implemented: false,
-    nav: [],
+    id: 'projects', name: 'Projects & tasks', description: 'Projects, tasks, milestones, budgets and timesheets.', category: 'operations', version: '1.0.0', dependencies: [], industries: ALL, implemented: true,
+    nav: [{ path: '/app/projects', label: 'Projects', icon: 'FolderKanban', permission: 'projects.project.view' }, { path: '/app/timesheets', label: 'Timesheets', icon: 'Timer', permission: 'projects.timesheet.view' }],
   },
   {
     id: 'documents', name: 'Documents', description: 'Attachments, versions and secure document sharing.', category: 'foundation', version: '0.1.0', dependencies: [], industries: ALL, implemented: false,
@@ -151,8 +151,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [],
   },
   {
-    id: 'construction', name: 'Construction', description: 'Projects, budgets, site inventory, contractors and progress.', category: 'industry', version: '0.1.0', dependencies: ['projects', 'inventory'], industries: ['construction'], implemented: false,
-    nav: [],
+    id: 'construction', name: 'Construction', description: 'Projects, budgets, site inventory, contractors and progress.', category: 'industry', version: '1.0.0', dependencies: ['projects', 'inventory'], industries: ['construction'], implemented: true,
+    nav: [{ path: '/app/construction/sites', label: 'Site dashboard', icon: 'HardHat', permission: 'construction.site.view' }, { path: '/app/construction/materials', label: 'Site materials', icon: 'PackageOpen', permission: 'construction.material.view' }, { path: '/app/construction/progress', label: 'Daily progress', icon: 'NotebookPen', permission: 'construction.dpr.view' }, { path: '/app/construction/contractors', label: 'Contractor bills', icon: 'FilePenLine', permission: 'construction.contract.view' }, { path: '/app/construction/labour', label: 'Labour register', icon: 'Hammer', permission: 'construction.labour.view' }],
   },
   {
     id: 'education', name: 'Education', description: 'Students, courses, batches, fees and attendance.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['education'], implemented: false,
@@ -167,8 +167,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [],
   },
   {
-    id: 'agriculture', name: 'Agriculture', description: 'Crops, farm inputs, expenses, harvests and sales.', category: 'industry', version: '0.1.0', dependencies: ['inventory', 'purchasing'], industries: ['agriculture'], implemented: false,
-    nav: [],
+    id: 'agriculture', name: 'Agriculture', description: 'Crops, farm inputs, expenses, harvests and sales.', category: 'industry', version: '1.0.0', dependencies: ['inventory', 'purchasing'], industries: ['agriculture'], implemented: true,
+    nav: [{ path: '/app/farm/crops', label: 'Plots & crops', icon: 'Sprout', permission: 'agriculture.cycle.view' }, { path: '/app/farm/inputs', label: 'Inputs & expenses', icon: 'Tractor', permission: 'agriculture.input.view' }, { path: '/app/farm/harvests', label: 'Harvest & sales', icon: 'Wheat', permission: 'agriculture.harvest.view' }, { path: '/app/farm/pnl', label: 'Crop P&L', icon: 'Scale', permission: 'agriculture.report.view' }],
   },
   {
     id: 'ecommerce', name: 'E-commerce', description: 'Online catalogue, cart, checkout, orders and inventory sync.', category: 'industry', version: '0.1.0', dependencies: ['catalog', 'inventory', 'crm'], industries: ['ecommerce'], implemented: false,

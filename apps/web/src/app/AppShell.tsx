@@ -7,6 +7,7 @@ import {
   FileText,
   ConciergeBell, CalendarRange, SprayCan, BedDouble, Gauge,
 } from 'lucide-react';
+import { FilePenLine, FolderKanban, Hammer, HardHat, NotebookPen, PackageOpen, Scale, Sprout, Timer, Tractor, Wheat } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -40,6 +41,10 @@ const MODULE_GROUP: Record<string, string> = {
 const GROUP_ORDER = ['Sell', 'Restaurant', 'Hotel', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
 Object.assign(MODULE_GROUP, { healthcare: 'Clinic', salon: 'Salon' });
 GROUP_ORDER.splice(GROUP_ORDER.indexOf('Service desk') + 1, 0, 'Clinic', 'Salon');
+// Projects, construction and agriculture packs.
+Object.assign(NAV_ICONS, { FolderKanban, Timer, HardHat, PackageOpen, NotebookPen, FilePenLine, Hammer, Sprout, Tractor, Wheat, Scale });
+Object.assign(MODULE_GROUP, { projects: 'Projects', construction: 'Site', agriculture: 'Farm' });
+GROUP_ORDER.splice(GROUP_ORDER.indexOf('Stock'), 0, 'Projects', 'Site', 'Farm');
 /** Screens that need the whole canvas (counter, kitchen, order taking). */
 const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order/];
 

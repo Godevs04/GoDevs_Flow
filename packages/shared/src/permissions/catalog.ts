@@ -139,6 +139,30 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'client', label: 'Client history & preferences', actions: ['view', 'edit'] },
     { key: 'commission', label: 'Stylist commission report', actions: ['view'], sensitive: true },
   ],
+  projects: [
+    { key: 'project', label: 'Projects & milestones', actions: ['view', 'create', 'edit'] },
+    { key: 'task', label: 'Tasks', actions: ['view', 'create', 'edit'] },
+    { key: 'timesheet', label: 'Timesheets', actions: ['view', 'create'] },
+    { key: 'cost', label: 'Project expenses, budget vs actual', actions: ['view', 'create'], sensitive: true },
+    { key: 'billing', label: 'Milestone billing', actions: ['create'] },
+  ],
+  construction: [
+    { key: 'site', label: 'Sites & project dashboard', actions: ['view', 'manage'] },
+    { key: 'material', label: 'Material requests & site consumption', actions: ['view', 'create', 'approve'] },
+    { key: 'contract', label: 'Contractor work orders & RA bills', actions: ['view', 'create', 'approve'] },
+    { key: 'payment', label: 'Contractor payments & retention release', actions: ['create'] },
+    { key: 'labour', label: 'Daily labour register', actions: ['view', 'create'] },
+    { key: 'dpr', label: 'Daily progress reports', actions: ['view', 'create'] },
+  ],
+  agriculture: [
+    { key: 'plot', label: 'Farms, plots & equipment', actions: ['view', 'manage'] },
+    { key: 'cycle', label: 'Crop cycles', actions: ['view', 'create', 'edit'] },
+    { key: 'input', label: 'Input application & farm expenses', actions: ['view', 'create'] },
+    { key: 'harvest', label: 'Harvests', actions: ['view', 'create'] },
+    { key: 'sale', label: 'Produce sales', actions: ['create'] },
+    { key: 'procurement', label: 'Procurement from farmers', actions: ['create'] },
+    { key: 'report', label: 'Crop-cycle profit & loss', actions: ['view'], sensitive: true },
+  ],
 };
 
 export function permissionKey(moduleId: string, resource: string, action: Action): string {
