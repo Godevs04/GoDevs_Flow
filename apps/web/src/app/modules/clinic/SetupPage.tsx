@@ -92,7 +92,7 @@ function DoctorDrawer({ state, onClose, branchId }: { state: Doctor | 'new' | nu
       const body = { branchId, specialty: f.specialty || undefined, qualification: f.qualification || undefined, registrationNo: f.registrationNo || undefined, consultationFeeMinor: fee ?? 0, followUpFeeMinor: fuFee ?? undefined, followUpDays: Number(f.followUpDays) || 0, slotMinutes: Number(f.slotMinutes) || 15, schedule: sched, userId: f.userId || undefined, active: f.active };
       return editing ? tenantApi.patch(`/clinic/doctors/${editing._id}`, body) : tenantApi.post('/clinic/doctors', { ...body, employeeId: emp?._id });
     },
-    onSuccess: () => { toast.success('Doctor saved'); qc.invalidateQueries({ queryKey: ['clinic-doctors'] }); qc.invalidateQueries({ queryKey: ['clinic-day'] }); onClose(); },
+    onSuccess: () => { toast.success('Doctor saved'); void qc.invalidateQueries({ queryKey: ['clinic-doctors'] }); void qc.invalidateQueries({ queryKey: ['clinic-day'] }); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -141,7 +141,7 @@ function Services({ canAdd }: { canAdd: boolean }) {
   const [price, setPrice] = useState<number | null>(null);
   const add = useMutation({
     mutationFn: () => tenantApi.post('/clinic/services', { name: f.name, type: f.type, taxRate: Number(f.taxRate), sac: f.sac, priceMinor: price ?? 0 }),
-    onSuccess: () => { toast.success('Added'); setF({ ...f, name: '' }); setPrice(null); qc.invalidateQueries({ queryKey: ['clinic-services'] }); },
+    onSuccess: () => { toast.success('Added'); setF({ ...f, name: '' }); setPrice(null); void qc.invalidateQueries({ queryKey: ['clinic-services'] }); },
     onError: toast.error,
   });
   const TYPE: Record<string, string> = { lab: 'Lab test', procedure: 'Procedure', other: 'Other' };
@@ -180,7 +180,7 @@ function Billing({ canEdit }: { canEdit: boolean }) {
   useEffect(() => { if (r.data) setF({ rate: String(r.data.settings.consultationTaxRate ?? 0), sac: r.data.settings.consultationSac ?? '9993', slot: String(r.data.settings.defaultSlotMinutes ?? 15) }); }, [r.data]);
   const save = useMutation({
     mutationFn: () => tenantApi.put('/clinic/settings', { consultationTaxRate: Number(f.rate), consultationSac: f.sac, defaultSlotMinutes: Number(f.slot) }),
-    onSuccess: () => { toast.success('Saved. New bills use these settings.'); qc.invalidateQueries({ queryKey: ['clinic-settings'] }); },
+    onSuccess: () => { toast.success('Saved. New bills use these settings.'); void qc.invalidateQueries({ queryKey: ['clinic-settings'] }); },
     onError: toast.error,
   });
   if (r.isLoading) return <Skeleton className="h-64 rounded-panel" />;

@@ -59,7 +59,7 @@ export function FrontDeskPage() {
 
 function QuickLink({ to, label }: { to: string; label: string }) {
   const navigate = useNavigate();
-  return <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); navigate(to); }}>{label}</Button>;
+  return <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); void navigate(to); }}>{label}</Button>;
 }
 
 function Lane({ title, icon, rows, empty, action }: { title: string; icon: ReactNode; rows: Stay[]; empty: string; action?: (s: Stay) => ReactNode }) {
@@ -135,7 +135,7 @@ function NightAudit({ open, onClose }: { open: boolean; onClose: () => void }) {
   const branchId = useTenant((s) => s.branchId);
   const run = useMutation({
     mutationFn: () => tenantApi.post<{ night: string; inHouse: number; posted: number }>('/hotel/night-audit', { branchId }),
-    onSuccess: (r) => { toast.success(r.posted ? `${r.posted} room night${r.posted === 1 ? '' : 's'} posted for ${fmtDay(r.night)}` : `Tonight is already posted for all ${r.inHouse} in-house guests`); qc.invalidateQueries({ queryKey: ['hotel'] }); onClose(); },
+    onSuccess: (r) => { toast.success(r.posted ? `${r.posted} room night${r.posted === 1 ? '' : 's'} posted for ${fmtDay(r.night)}` : `Tonight is already posted for all ${r.inHouse} in-house guests`); void qc.invalidateQueries({ queryKey: ['hotel'] }); onClose(); },
     onError: toast.error,
   });
   return (

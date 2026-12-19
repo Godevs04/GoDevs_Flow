@@ -123,10 +123,10 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
     const ci = COLS.findIndex((c) => c.id === t.status);
     const col = byCol(t.status);
     const pos = col.findIndex((x) => x._id === t._id);
-    if (e.key === 'ArrowRight' && ci < COLS.length - 1) (e.preventDefault(), moveTo(t._id, COLS[ci + 1]!.id, byCol(COLS[ci + 1]!.id).length));
-    if (e.key === 'ArrowLeft' && ci > 0) (e.preventDefault(), moveTo(t._id, COLS[ci - 1]!.id, byCol(COLS[ci - 1]!.id).length));
-    if (e.key === 'ArrowUp' && pos > 0) (e.preventDefault(), moveTo(t._id, t.status, pos - 1));
-    if (e.key === 'ArrowDown' && pos < col.length - 1) (e.preventDefault(), moveTo(t._id, t.status, pos + 1));
+    if (e.key === 'ArrowRight' && ci < COLS.length - 1) { e.preventDefault(); moveTo(t._id, COLS[ci + 1]!.id, byCol(COLS[ci + 1]!.id).length); }
+    if (e.key === 'ArrowLeft' && ci > 0) { e.preventDefault(); moveTo(t._id, COLS[ci - 1]!.id, byCol(COLS[ci - 1]!.id).length); }
+    if (e.key === 'ArrowUp' && pos > 0) { e.preventDefault(); moveTo(t._id, t.status, pos - 1); }
+    if (e.key === 'ArrowDown' && pos < col.length - 1) { e.preventDefault(); moveTo(t._id, t.status, pos + 1); }
   };
   const dropIndex = (e: DragEvent, c: Col) => {
     const cards = byCol(c).filter((x) => x._id !== dragId);

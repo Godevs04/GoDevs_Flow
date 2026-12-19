@@ -53,7 +53,7 @@ function Runs() {
   const q = useQuery({ queryKey: ['payroll-runs'], queryFn: () => tenantApi.get<{ items: Run[]; settings: Settings }>('/payroll/runs') });
   const create = useMutation({
     mutationFn: () => tenantApi.post<Run>('/payroll/runs', { period }),
-    onSuccess: (r) => { toast.success(`Draft payroll for ${monthLabel(r.period)} ready to review`); qc.invalidateQueries({ queryKey: ['payroll-runs'] }); navigate(`/app/payroll/runs/${r._id}`); },
+    onSuccess: (r) => { toast.success(`Draft payroll for ${monthLabel(r.period)} ready to review`); void qc.invalidateQueries({ queryKey: ['payroll-runs'] }); void navigate(`/app/payroll/runs/${r._id}`); },
     onError: toast.error,
   });
   const runs = (q.data?.items ?? []).filter((r) => r.status !== 'cancelled');
@@ -121,7 +121,7 @@ export function PayrollRunPage() {
       toast.success(a === 'approve' ? 'Payroll approved and booked to accounts' : a === 'pay' ? 'Salaries marked paid' : 'Draft discarded');
       ['payroll-runs', 'payroll-run', 'payroll-advances', 'accounts', 'journals', 'financials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       setConfirm(null);
-      if (a === 'discard') navigate('/app/payroll');
+      if (a === 'discard') void navigate('/app/payroll');
     },
     onError: (e) => { toast.error(e); setConfirm(null); },
   });
@@ -341,7 +341,7 @@ function Rules() {
   const s = draft ?? q.data ?? null;
   const save = useMutation({
     mutationFn: () => tenantApi.put<Settings>('/payroll/settings', { components: s!.components, statutory: s!.statutory, daysBasis: s!.daysBasis }),
-    onSuccess: (r) => { toast.success(`Salary rules saved as version ${r.version}`); setDraft(null); qc.invalidateQueries({ queryKey: ['payroll-settings'] }); qc.invalidateQueries({ queryKey: ['payroll-runs'] }); },
+    onSuccess: (r) => { toast.success(`Salary rules saved as version ${r.version}`); setDraft(null); void qc.invalidateQueries({ queryKey: ['payroll-settings'] }); void qc.invalidateQueries({ queryKey: ['payroll-runs'] }); },
     onError: toast.error,
   });
   if (q.isLoading) return <Panel><TableSkeleton rows={6} /></Panel>;

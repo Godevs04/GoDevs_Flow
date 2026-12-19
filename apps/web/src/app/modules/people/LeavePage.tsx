@@ -81,7 +81,7 @@ export function LeavePage() {
         </div>
       )}
       <ApplyDrawer open={applying} onClose={() => setApplying(false)} employees={balances} />
-      <DecideDialog value={deciding} onClose={() => setDeciding(null)} onDone={() => { qc.invalidateQueries({ queryKey: ['leave'] }); qc.invalidateQueries({ queryKey: ['attendance'] }); qc.invalidateQueries({ queryKey: ['employee'] }); }} />
+      <DecideDialog value={deciding} onClose={() => setDeciding(null)} onDone={() => { void qc.invalidateQueries({ queryKey: ['leave'] }); void qc.invalidateQueries({ queryKey: ['attendance'] }); void qc.invalidateQueries({ queryKey: ['employee'] }); }} />
     </>
   );
 }
@@ -94,7 +94,7 @@ function ApplyDrawer({ open, onClose, employees }: { open: boolean; onClose: () 
   const emp = employees.find((e) => e._id === d.employeeId);
   const save = useMutation({
     mutationFn: () => tenantApi.post<LeaveRequest>('/leave', { ...d, to: d.halfDay ? d.from : d.to }),
-    onSuccess: (l) => { toast.success(`${days(l.daysMilli)} day(s) requested for ${l.employeeName}`); qc.invalidateQueries({ queryKey: ['leave'] }); setD(blank); setErrors({}); onClose(); },
+    onSuccess: (l) => { toast.success(`${days(l.daysMilli)} day(s) requested for ${l.employeeName}`); void qc.invalidateQueries({ queryKey: ['leave'] }); setD(blank); setErrors({}); onClose(); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   return (
@@ -153,12 +153,12 @@ function Holidays() {
   const q = useQuery({ queryKey: ['holidays', year], queryFn: () => tenantApi.get<{ items: Holiday[] }>('/holidays', { year }) });
   const add = useMutation({
     mutationFn: () => tenantApi.post<Holiday>('/holidays', d),
-    onSuccess: (h) => { toast.success(`${h.name} added`); qc.invalidateQueries({ queryKey: ['holidays'] }); qc.invalidateQueries({ queryKey: ['attendance'] }); setD({ date: '', name: '', optional: false }); setErrors({}); setAdding(false); },
+    onSuccess: (h) => { toast.success(`${h.name} added`); void qc.invalidateQueries({ queryKey: ['holidays'] }); void qc.invalidateQueries({ queryKey: ['attendance'] }); setD({ date: '', name: '', optional: false }); setErrors({}); setAdding(false); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   const del = useMutation({
     mutationFn: (id: string) => tenantApi.del(`/holidays/${id}`),
-    onSuccess: () => { toast.success('Holiday removed'); qc.invalidateQueries({ queryKey: ['holidays'] }); },
+    onSuccess: () => { toast.success('Holiday removed'); void qc.invalidateQueries({ queryKey: ['holidays'] }); },
     onError: toast.error,
   });
   const today = todayISO();

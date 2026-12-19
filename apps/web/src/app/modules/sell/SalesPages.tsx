@@ -224,10 +224,10 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
     mutationFn: () => tenantApi.post<Invoice>(`/sales/${inv._id}/return`, { lines, refundMethod: method, reason, restock }, { 'idempotency-key': idemKey }),
     onSuccess: (cn) => {
       toast.success(`Credit note ${cn.number} for ${money(cn.totalMinor)} issued`);
-      qc.invalidateQueries({ queryKey: ['sales'] });
-      qc.invalidateQueries({ queryKey: ['sale'] });
-      qc.invalidateQueries({ queryKey: ['products'] });
-      navigate(`/app/sales/${cn._id}`);
+      void qc.invalidateQueries({ queryKey: ['sales'] });
+      void qc.invalidateQueries({ queryKey: ['sale'] });
+      void qc.invalidateQueries({ queryKey: ['products'] });
+      void navigate(`/app/sales/${cn._id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
@@ -298,7 +298,7 @@ export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor,
     mutationFn: () => tenantApi.post<{ number: string; allocations?: { number: string }[] }>(`/customers/${customerId}/receipts`, { amountMinor: amount ?? 0, method, reference: reference || undefined, branchId: branchId ?? undefined }),
     onSuccess: (r) => {
       toast.success(`Receipt ${r.number} saved${r.allocations?.length ? ` — settled ${r.allocations.map((a) => a.number).join(', ')}` : ''}`);
-      for (const k of ['sale', 'sales', 'customer', 'customers', 'customer-statement']) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['sale', 'sales', 'customer', 'customers', 'customer-statement']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),

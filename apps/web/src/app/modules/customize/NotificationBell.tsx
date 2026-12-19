@@ -20,10 +20,10 @@ function useLiveNotifications(enabled: boolean) {
     void (async () => {
       const token = await ensureAccessToken('tenant');
       if (cancelled || !token) return;
-      socket = io({ path: '/api/v1/realtime', auth: async (send) => send({ token: (await ensureAccessToken('tenant')) ?? '' }), transports: ['websocket', 'polling'] });
+      socket = io({ path: '/api/v1/realtime', auth: (send) => { void ensureAccessToken('tenant').then((token) => send({ token: token ?? '' })); }, transports: ['websocket', 'polling'] });
       socket.on('notification', (n: NotificationItem) => {
-        qc.invalidateQueries({ queryKey: ['notifications'] });
-        qc.invalidateQueries({ queryKey: ['approvals'] });
+        void qc.invalidateQueries({ queryKey: ['notifications'] });
+        void qc.invalidateQueries({ queryKey: ['approvals'] });
         if (n?.title) toast.success(n.title);
       });
     })();
@@ -75,7 +75,7 @@ export function NotificationBell() {
               <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
                 {items.map((n) => (
                   <li key={n._id}>
-                    <button onClick={() => { if (!n.readAt) readOne.mutate(n._id); setOpen(false); if (n.link) navigate(n.link); }}
+                    <button onClick={() => { if (!n.readAt) readOne.mutate(n._id); setOpen(false); if (n.link) void navigate(n.link); }}
                       className={clsx('flex w-full gap-2.5 px-3.5 py-2.5 text-left hover:bg-sunken/70', !n.readAt && 'bg-brand-soft/35')}>
                       <span className={clsx('mt-1.5 size-2 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-brand')} aria-label={n.readAt ? undefined : 'Unread'} />
                       <span className="min-w-0 flex-1">

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { Types } from 'mongoose';
+import { type Types } from 'mongoose';
 import { z } from 'zod';
 import { ean13 } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';

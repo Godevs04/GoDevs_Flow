@@ -22,8 +22,8 @@ export function LogoPanel() {
     mutationFn: (logoUrl: string | null) => tenantApi.put<{ logoUrl: string | null }>('/settings/logo', { logoUrl }),
     onSuccess: (r) => {
       toast.success(r.logoUrl ? 'Logo updated — it prints on new and reprinted invoices' : 'Logo removed');
-      qc.invalidateQueries({ queryKey: ['organization'] });
-      qc.invalidateQueries({ queryKey: ['print-sale'] });
+      void qc.invalidateQueries({ queryKey: ['organization'] });
+      void qc.invalidateQueries({ queryKey: ['print-sale'] });
     },
     onError: toast.error,
   });

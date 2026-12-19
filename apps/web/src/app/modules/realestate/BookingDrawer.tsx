@@ -52,11 +52,11 @@ export function BookingDrawer({ open, onClose, unit, project, lead }: { open: bo
     }, { 'Idempotency-Key': key }),
     onSuccess: (b) => {
       toast.success(`Booking ${b.number} created`);
-      for (const k of ['re-units', 're-projects', 're-leads', 're-bookings']) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['re-units', 're-projects', 're-leads', 're-bookings']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
-      navigate(`/app/re-bookings/${b._id}`);
+      void navigate(`/app/re-bookings/${b._id}`);
     },
-    onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); if (e instanceof ApiError && e.code === 'CONFLICT') qc.invalidateQueries({ queryKey: ['re-units'] }); },
+    onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); if (e instanceof ApiError && e.code === 'CONFLICT') void qc.invalidateQueries({ queryKey: ['re-units'] }); },
   });
   const paid = rows.reduce((a, r) => a + (r.amountMinor ?? 0), 0);
   const valid = !!unit && name.trim().length >= 2 && /^[+\d][\d\s-]{6,15}$/.test(phone.trim()) && (bookingAmount ?? 0) > 0 && !!quote.data && !quote.isError && paid <= total;

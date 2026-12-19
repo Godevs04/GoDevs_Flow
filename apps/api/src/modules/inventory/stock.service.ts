@@ -1,7 +1,7 @@
-import { Types } from 'mongoose';
+import { type Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
-import { Batch, Product, Serial, StockBalance, StockMovement, MOVEMENT_TYPES } from '../../models/business';
+import { Batch, Product, Serial, StockBalance, StockMovement, type MOVEMENT_TYPES } from '../../models/business';
 import { Warehouse } from '../../models';
 
 type MovementType = (typeof MOVEMENT_TYPES)[number];

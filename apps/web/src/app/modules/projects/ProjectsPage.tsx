@@ -77,8 +77,8 @@ export function NewProject({ open, onClose, branchId, onCreated, construction }:
     }),
     onSuccess: (p) => {
       toast.success(`${p.code} created`);
-      qc.invalidateQueries({ queryKey: ['projects'] });
-      qc.invalidateQueries({ queryKey: ['construction'] });
+      void qc.invalidateQueries({ queryKey: ['projects'] });
+      void qc.invalidateQueries({ queryKey: ['construction'] });
       setF(blank); setCustomer(null); setErrors({});
       onClose();
       onCreated(p._id);

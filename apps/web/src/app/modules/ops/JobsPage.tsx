@@ -135,7 +135,7 @@ function NewJob({ open, onClose, branchId, onCreated }: { open: boolean; onClose
     }),
     onSuccess: (j) => {
       toast.success(`${j.number} opened${j.warranty ? ' — under warranty' : ''}`);
-      qc.invalidateQueries({ queryKey: ['jobs'] });
+      void qc.invalidateQueries({ queryKey: ['jobs'] });
       setF(blank); setCustomer(null); setErrors({});
       onClose();
       onCreated(j._id);

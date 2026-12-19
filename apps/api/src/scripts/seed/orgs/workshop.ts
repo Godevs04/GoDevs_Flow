@@ -157,7 +157,7 @@ async function workshopHistory(h: H) {
   // a comeback under warranty: brake pads replaced earlier squeal again
   const firstBrake = visits.find((x) => x.tpl.key === 'brakes' && x.day <= -14);
   const comeback = firstBrake ? Math.min(firstBrake.day + 10, -3) : 0;
-  if (firstBrake && !visits.some((x) => x !== firstBrake && x.v === firstBrake.v && x.day >= comeback - 4 && x.day <= comeback + 1)) visits.push({ v: firstBrake.v, day: comeback, tpl: { ...TEMPLATES[1]!, complaints: ['Brake squeal is back after the last service'], diagnosis: 'Pad set from last visit glazed — replaced under warranty', parts: [['Front brake pad set', 1]] }, seq: seq++, claim: true });
+  if (firstBrake && !visits.some((x) => x !== firstBrake && x.v === firstBrake.v && x.day >= comeback - 4 && x.day <= comeback + 1)) visits.push({ v: firstBrake.v, day: comeback, tpl: { ...TEMPLATES[1]!, complaints: ['Brake squeal is back after the last service'], diagnosis: 'Pad set from last visit glazed — replaced under warranty', parts: [['Front brake pad set', 1]] }, seq, claim: true });
 
   for (const [i, v] of VEHICLES.entries()) {
     const due = visiting.has(i) ? undefined : h.day(r.int(-12, 50), 12).toISOString().slice(0, 10);

@@ -33,6 +33,7 @@ test('boutique cashier bills two items for cash and prints the receipt', async (
   await expect(page.getByText('Tax Invoice').first()).toBeVisible();
   await expect(page.getByText(/In words:/).first()).toBeVisible();
   await shot(page, 'ops-03-receipt');
+  expect(consoleErrors).toEqual([]);
 });
 
 test('restaurant: seat a table, send KOT, kitchen marks ready live, bill settles and frees the table', async ({ page, browser, consoleErrors }) => {
@@ -77,6 +78,7 @@ test('restaurant: seat a table, send KOT, kitchen marks ready live, bill settles
   await page.getByRole('button', { name: 'Back to floor' }).click();
   await page.waitForURL(/\/app\/restaurant$/);
   await expect(page.getByRole('button', { name: `Table ${tableName}, Free` })).toBeVisible();
+  expect(consoleErrors).toEqual([]);
 });
 
 test('pharmacy refuses a Schedule H sale without a prescription, then records it', async ({ page, consoleErrors }) => {
@@ -94,6 +96,7 @@ test('pharmacy refuses a Schedule H sale without a prescription, then records it
   await pay.getByLabel('Rx number').fill('RX-2026-1219');
   await pay.getByRole('button', { name: 'Complete sale' }).click();
   await expect(page.getByRole('alertdialog', { name: 'Sale saved' })).toBeVisible();
+  expect(consoleErrors).toEqual([]);
 });
 
 test('supermarket receives a batch from a supplier and the stock ledger shows it', async ({ page, consoleErrors }) => {
@@ -113,4 +116,5 @@ test('supermarket receives a batch from a supplier and the stock ledger shows it
   await expect(page.getByText('Sambar powder')).toBeVisible();
   await page.goto('/app/stock/movements');
   await expect(page.getByText('Sambar powder').first()).toBeVisible();
+  expect(consoleErrors).toEqual([]);
 });

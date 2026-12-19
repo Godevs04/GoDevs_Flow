@@ -5,7 +5,7 @@ import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { evaluate } from '@godevsflow/shared/permissions';
 import {
   CHANNELS, CONFIG_KINDS, CUSTOM_ENTITY_KEYS, CUSTOM_FIELD_ENTITIES, dashboardConfigSchema, DEFAULT_DASHBOARD, eventLabel, FIELD_TYPES, FORM_FIELD_TYPES, NOTIFICATION_EVENTS,
-  PATTERN_PRESETS, PERIODS, TRIGGERS, UNHIDEABLE_PATHS, validateFormSubmission, visibleFormFields, WIDGET_CATALOG, type ConfigKind, type CustomEntity, type DashboardConfig,
+  PATTERN_PRESETS, PERIODS, TRIGGERS, UNHIDEABLE_PATHS, validateFormSubmission, WIDGET_CATALOG, type ConfigKind, type CustomEntity, type DashboardConfig,
   type FormConfig, type NavigationConfig, type Period, type WidgetType,
 } from '@godevsflow/shared/customization';
 import { audit } from '../../lib/audit';

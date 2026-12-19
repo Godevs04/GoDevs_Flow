@@ -45,7 +45,7 @@ function DayView() {
       date: day,
       entries: dirty.map((id) => ({ employeeId: id, status: edits[id]!.status, checkIn: edits[id]!.checkIn || undefined, checkOut: edits[id]!.checkOut || undefined })),
     }),
-    onSuccess: (r) => { toast.success(`Saved ${r.saved} for ${date(day)}`); setEdits({}); qc.invalidateQueries({ queryKey: ['attendance'] }); },
+    onSuccess: (r) => { toast.success(`Saved ${r.saved} for ${date(day)}`); setEdits({}); void qc.invalidateQueries({ queryKey: ['attendance'] }); },
     onError: toast.error,
   });
   const markAll = () => {

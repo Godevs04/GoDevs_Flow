@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
+import { type z } from 'zod';
 import { organizationUpdateSchema } from '@godevsflow/shared/schemas';
 import { refresh, tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';

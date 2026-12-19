@@ -91,7 +91,7 @@ export function BookingDetailPage() {
   const [demandFor, setDemandFor] = useState<ScheduleRow | null>(null);
   const [agreement, setAgreement] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['re-booking', id] }); qc.invalidateQueries({ queryKey: ['re-bookings'] }); qc.invalidateQueries({ queryKey: ['re-units'] }); };
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['re-booking', id] }); void qc.invalidateQueries({ queryKey: ['re-bookings'] }); void qc.invalidateQueries({ queryKey: ['re-units'] }); };
   const doc = useMutation({ mutationFn: (v: { key: string; status: string }) => tenantApi.post(`/re/bookings/${id}/documents`, v), onSuccess: refresh, onError: (e) => toast.error(e) });
   if (q.isLoading) return <div className="space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-32" /><Skeleton className="h-80" /></div>;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;

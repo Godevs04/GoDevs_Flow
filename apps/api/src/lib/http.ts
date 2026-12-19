@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 import mongoose, { Types } from 'mongoose';
-import { z } from 'zod';
+import { type z } from 'zod';
 import { AppError, notFound } from './errors';
 
 /**

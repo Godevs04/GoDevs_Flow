@@ -14,9 +14,9 @@ import { StockBalance } from '../../models/business';
 import { registerOrganization } from '../../modules/core/onboarding.service';
 import { realNow, setClock } from './clock';
 import { scheduleBooks } from './books';
-import { Api, login, SeedHttpError } from './http';
+import { type Api, login, SeedHttpError } from './http';
 import { rng } from './rng';
-import { rs, units, type Doc, type H, type OrgSpec, type ProductSpec } from './types';
+import { rs, units, type Doc, type H, type OrgSpec } from './types';
 
 const SCHEDULED = new Set(['H', 'H1', 'X']);
 const DOCTORS = ['Dr. R. Lakshmi', 'Dr. S. Karthikeyan', 'Dr. Anitha Mohan', 'Dr. P. Venkatraman', 'Dr. Farida Begum'];
@@ -166,7 +166,7 @@ export async function seedOrganisation(spec: OrgSpec, password: string) {
         stats.skippedForStock = (stats.skippedForStock ?? 0) + 1;
         continue;
       }
-      throw new Error(`${spec.name}: event "${e.label}" at ${new Date(e.at).toISOString()} failed: ${(err as Error).message}`);
+      throw new Error(`${spec.name}: event "${e.label}" at ${new Date(e.at).toISOString()} failed: ${(err as Error).message}`, { cause: err });
     }
   }
   setClock(null);

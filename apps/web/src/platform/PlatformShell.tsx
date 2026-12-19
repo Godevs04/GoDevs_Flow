@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { Blocks, Building2, CreditCard, Gauge, LogOut, ScrollText } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { NavLink, Outlet, useNavigate } from 'react-router';
-import { z } from 'zod';
+import { type z } from 'zod';
 import { platformLoginSchema } from '@godevsflow/shared/schemas';
 import { ApiError, platformApi } from '../lib/api';
 import { initials } from '../lib/format';
@@ -31,7 +31,7 @@ export function PlatformShell() {
     await platformApi.post('/auth/logout').catch(() => undefined);
     qc.clear();
     setUser(null, null);
-    navigate('/platform-admin/login', { replace: true });
+    void navigate('/platform-admin/login', { replace: true });
   };
   return (
     <div className="flex h-screen overflow-hidden">
@@ -96,7 +96,7 @@ export function PlatformLoginPage() {
     try {
       const res = await platformApi.post<{ accessToken: string; user: PlatformUser }>('/auth/login', v);
       setUser(res.accessToken, res.user);
-      navigate('/platform-admin', { replace: true });
+      void navigate('/platform-admin', { replace: true });
     } catch (e) {
       setError('root', { message: e instanceof ApiError ? e.message : 'Sign-in failed' });
     }

@@ -257,7 +257,7 @@ function parseStatement(text: string) {
   const lines: { date: string; description: string; reference?: string; amountMinor: number }[] = [];
   rows.slice(hasHeader ? 1 : 0).forEach((r, i) => {
     const d = toDate(r[col.date] ?? '');
-    let amt: number | null = null;
+    let amt: number | null;
     if (col.amount >= 0) amt = toPaise(r[col.amount] ?? '');
     else { const cr = toPaise(r[col.credit] ?? ''); const dr = toPaise(r[col.debit] ?? ''); amt = cr == null || dr == null ? null : cr - dr; }
     if (!d || amt == null) { errors.push(`Row ${i + 1}: could not read the date or amount`); return; }

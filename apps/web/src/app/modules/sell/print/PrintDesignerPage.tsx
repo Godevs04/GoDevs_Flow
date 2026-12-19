@@ -33,7 +33,7 @@ export function PrintDesignerPage() {
   const list = useQuery({ queryKey: ['print-templates', 'all'], queryFn: () => tenantApi.get<{ items: Template[]; profiles: Profile[] }>('/print/templates') });
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const items = list.data?.items ?? [];
+  const items = useMemo(() => list.data?.items ?? [], [list.data]);
   useEffect(() => {
     if (!selected && items.length) setSelected((items.find((t) => t.docType === 'sales_invoice' && t.isDefault) ?? items[0]!)._id);
   }, [items, selected]);
@@ -75,7 +75,7 @@ export function PrintDesignerPage() {
           {selected ? <Editor key={selected} id={selected} profiles={list.data?.profiles ?? []} editable={editable} onDeleted={() => setSelected(null)} /> : <Panel><EmptyState title="Pick a layout" /></Panel>}
         </div>
       )}
-      {creating && <NewTemplateDialog onClose={() => setCreating(false)} onCreated={(t) => { qc.invalidateQueries({ queryKey: ['print-templates'] }); setSelected(t._id); setCreating(false); }} />}
+      {creating && <NewTemplateDialog onClose={() => setCreating(false)} onCreated={(t) => { void qc.invalidateQueries({ queryKey: ['print-templates'] }); setSelected(t._id); setCreating(false); }} />}
     </>
   );
 }
@@ -105,8 +105,8 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
     onSuccess: (saved) => {
       toast.success(`Saved as version ${saved.version}. New bills use it; earlier bills keep theirs.`);
       setDraft(draftOf(saved));
-      qc.invalidateQueries({ queryKey: ['print-templates'] });
-      qc.invalidateQueries({ queryKey: ['print-template', id] });
+      void qc.invalidateQueries({ queryKey: ['print-templates'] });
+      void qc.invalidateQueries({ queryKey: ['print-template', id] });
     },
     onError: toast.error,
   });

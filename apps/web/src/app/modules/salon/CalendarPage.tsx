@@ -38,7 +38,7 @@ export function SalonCalendarPage() {
   const isToday = day === isoDay(new Date());
   const nowX = ((new Date(now).getHours() + new Date(now).getMinutes() / 60) - DAY_START) * HOUR_W;
   useEffect(() => { if (isToday && scroller.current) scroller.current.scrollLeft = Math.max(0, nowX - 260); }, [isToday, r.data, nowX]);
-  const items = r.data?.items ?? [];
+  const items = useMemo(() => r.data?.items ?? [], [r.data]);
   const active = items.filter((a) => !['cancelled', 'no_show'].includes(a.status));
   const lanes = useMemo(() => (r.data?.staff ?? []).map((s) => ({ ...s, items: items.filter((a) => a.staffId === s._id) })), [r.data, items]);
   const unassigned = items.filter((a) => !a.staffId || !(r.data?.staff ?? []).some((s) => s._id === a.staffId));
@@ -125,12 +125,12 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
   const [when, setWhen] = useState({ day, time: '10:00' });
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => { if (state) (setStaffId(state.staffId ?? staff[0]?._id ?? ''), setWhen({ day, time: state.time ?? '10:00' }), setErrors({})); }, [state, day, staff]);
+  useEffect(() => { if (state) { setStaffId(state.staffId ?? staff[0]?._id ?? ''); setWhen({ day, time: state.time ?? '10:00' }); setErrors({}); } }, [state, day, staff]);
   const chosen = picked.map((id) => services.data?.items.find((s) => s._id === id)).filter(Boolean) as NonNullable<typeof services.data>['items'];
   const minutes = chosen.reduce((a, s) => a + s.minutes, 0);
   const book = useMutation({
     mutationFn: () => tenantApi.post('/salon/appointments', { branchId, customerId: customer?._id, customer: customer ? undefined : { name: name || undefined, phone: phone || undefined }, serviceIds: picked, staffId, start: new Date(`${when.day}T${when.time}:00`).toISOString(), note: note || undefined }),
-    onSuccess: () => { toast.success('Booked'); qc.invalidateQueries({ queryKey: ['salon-calendar'] }); setCustomer(null); setName(''); setPhone(''); setPicked([]); setNote(''); onClose(); },
+    onSuccess: () => { toast.success('Booked'); void qc.invalidateQueries({ queryKey: ['salon-calendar'] }); setCustomer(null); setName(''); setPhone(''); setPicked([]); setNote(''); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); if (e instanceof ApiError && e.code === 'CONFLICT') setErrors({ staffId: e.message }); toast.error(e); },
   });
   return (
@@ -237,7 +237,7 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const bill = useMutation({
     mutationFn: () => { const p = toPayments(rows); return tenantApi.post<{ _id: string; number: string; totalMinor: number }>('/salon/checkout', { ...body, payments: p.payments, tenderedMinor: p.tenderedMinor }, { 'idempotency-key': key }); },
-    onSuccess: (r) => { setInv(r); toast.success(`Invoice ${r.number}`); qc.invalidateQueries({ queryKey: ['salon-calendar'] }); qc.invalidateQueries({ queryKey: ['salon-client'] }); qc.invalidateQueries({ queryKey: ['salon-packages'] }); },
+    onSuccess: (r) => { setInv(r); toast.success(`Invoice ${r.number}`); void qc.invalidateQueries({ queryKey: ['salon-calendar'] }); void qc.invalidateQueries({ queryKey: ['salon-client'] }); void qc.invalidateQueries({ queryKey: ['salon-packages'] }); },
     onError: toast.error,
   });
   const pkgsFor = (productId: string) => (client.data?.packages ?? []).filter((p) => p.status === 'active' && !p.expired && p.items.some((i) => i.serviceId === productId && i.used < i.sessions));

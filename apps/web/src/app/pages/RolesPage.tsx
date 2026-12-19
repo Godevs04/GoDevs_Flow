@@ -102,7 +102,7 @@ function NewRoleDrawer({ open, onClose, onCreated }: { open: boolean; onClose: (
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string>();
   useEffect(() => {
-    if (open) (setName(''), setDescription(''), setError(undefined));
+    if (open) { setName(''); setDescription(''); setError(undefined); }
   }, [open]);
   const create = useMutation({
     mutationFn: () => tenantApi.post<Role>('/roles', { name, description, permissions: [] }),

@@ -59,7 +59,7 @@ export function ConsultationPage() {
     setFollowUp(rec?.followUpOn ?? '');
   }, [r.data, loadedFor]);
 
-  const start = useMutation({ mutationFn: () => tenantApi.post(`/clinic/visits/${id}/consult`), onSuccess: () => { setLoadedFor(''); qc.invalidateQueries({ queryKey: ['clinic-record', id] }); }, onError: toast.error });
+  const start = useMutation({ mutationFn: () => tenantApi.post(`/clinic/visits/${id}/consult`), onSuccess: () => { setLoadedFor(''); void qc.invalidateQueries({ queryKey: ['clinic-record', id] }); }, onError: toast.error });
   const save = useMutation({
     mutationFn: (finalise: boolean) => tenantApi.put<{ visit: Visit; record: Record_ }>(`/clinic/visits/${id}/record`, {
       vitals: fromText(vitals), ...Object.fromEntries(TEXT.map((k) => [k, text[k] || undefined])), followUpOn: followUp || null,
@@ -69,13 +69,13 @@ export function ConsultationPage() {
     onSuccess: (out, finalise) => {
       setErrors({});
       qc.setQueryData(['clinic-record', id], out);
-      qc.invalidateQueries({ queryKey: ['clinic-queue'] });
+      void qc.invalidateQueries({ queryKey: ['clinic-queue'] });
       toast.success(finalise ? 'Consultation completed' : 'Saved');
-      if (finalise) { setConfirm(false); navigate('/app/clinic/queue'); }
+      if (finalise) { setConfirm(false); void navigate('/app/clinic/queue'); }
     },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); setConfirm(false); },
   });
-  const addNote = useMutation({ mutationFn: () => tenantApi.post(`/clinic/visits/${id}/record/addenda`, { text: addendum }), onSuccess: () => { setAddendum(''); setLoadedFor(''); qc.invalidateQueries({ queryKey: ['clinic-record', id] }); toast.success('Addendum added'); }, onError: toast.error });
+  const addNote = useMutation({ mutationFn: () => tenantApi.post(`/clinic/visits/${id}/record/addenda`, { text: addendum }), onSuccess: () => { setAddendum(''); setLoadedFor(''); void qc.invalidateQueries({ queryKey: ['clinic-record', id] }); toast.success('Addendum added'); }, onError: toast.error });
 
   if (r.isLoading) return <Skeleton className="h-[600px] rounded-panel" />;
   if (r.isError) return <Panel><ErrorState error={r.error} onRetry={() => r.refetch()} /></Panel>;

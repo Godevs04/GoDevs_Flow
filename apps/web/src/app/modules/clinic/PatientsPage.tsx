@@ -81,8 +81,8 @@ export function PatientDrawer({ open, onClose, initial, onSaved, seedName }: { o
     },
     onSuccess: (p) => {
       toast.success(initial ? 'Patient updated' : `Registered ${p.mrn}`);
-      qc.invalidateQueries({ queryKey: ['clinic-patients'] });
-      qc.invalidateQueries({ queryKey: ['clinic-patient'] });
+      void qc.invalidateQueries({ queryKey: ['clinic-patients'] });
+      void qc.invalidateQueries({ queryKey: ['clinic-patient'] });
       onSaved?.(p);
       onClose();
     },

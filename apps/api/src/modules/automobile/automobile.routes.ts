@@ -363,7 +363,7 @@ automobileRouter.patch('/workshop/jobs/:id', requirePermission('automobile.job.e
     const newMinor = chargeableEstimate(j.parts, labour);
     Object.assign(set, { labour, estimateMinor: newMinor });
     const ch = estimateAfterChange(j, newMinor, req.auth!.userName);
-    if (ch.set) (Object.assign(set, ch.set), (push['estimate.log'] = ch.log));
+    if (ch.set) { Object.assign(set, ch.set); push['estimate.log'] = ch.log; }
   }
   const out = await JobCard.findOneAndUpdate({ _id: j._id, status: j.status }, { $set: set, ...(Object.keys(push).length ? { $push: push } : {}) }, { returnDocument: 'after' }).lean();
   if (!out) throw new AppError('CONFLICT', 'The job changed; reload');
@@ -466,7 +466,10 @@ automobileRouter.post('/workshop/jobs/:id/estimate', (req, res, next) => require
   if (input.action === 'revise') set['estimate.revision'] = (j.estimate?.revision ?? 1) + 1;
   const push: Record<string, unknown> = { 'estimate.log': { action: input.action, at: now, by: input.decidedBy ? `${input.decidedBy} (recorded by ${req.auth!.userName})` : req.auth!.userName, amountMinor: j.estimateMinor, note: input.note } };
   // Sending the estimate means the vehicle is diagnosed.
-  if (input.action === 'send' && j.status === 'open') Object.assign(set, { status: 'diagnosed' }), (push.history = { status: 'diagnosed', at: now, by: req.auth!.userName, note: 'Estimate sent to customer' });
+  if (input.action === 'send' && j.status === 'open') {
+    Object.assign(set, { status: 'diagnosed' });
+    push.history = { status: 'diagnosed', at: now, by: req.auth!.userName, note: 'Estimate sent to customer' };
+  }
   const out = await JobCard.findOneAndUpdate({ _id: j._id, 'estimate.status': j.estimate?.status ?? null, status: j.status }, { $set: set, $push: push }, { returnDocument: 'after' }).lean();
   if (!out) throw new AppError('CONFLICT', 'The job changed; reload');
   await audit(req, { action: `estimate.${input.action}`, entity: 'jobCard', entityId: j._id, summary: `${j.number} estimate ${to} at ₹${(j.estimateMinor / 100).toFixed(2)}${input.decidedBy ? ` by ${input.decidedBy}` : ''}` });

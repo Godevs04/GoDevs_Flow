@@ -86,7 +86,7 @@ export function LoginPage() {
     try {
       const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/login', values);
       setSession(res.accessToken, res.session);
-      navigate('/app', { replace: true });
+      void navigate('/app', { replace: true });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'CONFLICT' && Array.isArray(e.details?.organizations)) {
         setOrgChoices(e.details.organizations as { name: string; slug: string }[]);
@@ -169,7 +169,7 @@ export function RegisterPage() {
     try {
       const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { organization: business, owner });
       setSession(res.accessToken, res.session);
-      navigate('/app', { replace: true });
+      void navigate('/app', { replace: true });
     } catch (e) {
       const handled = applyServerErrors(e, oForm.setError, { 'owner.name': 'name', 'owner.email': 'email', 'owner.password': 'password' });
       if (handled && e instanceof ApiError && Object.keys(e.details?.fields ?? {}).some((k) => k.startsWith('organization.'))) setStep(1);

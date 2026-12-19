@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { Types } from 'mongoose';
+import { type Types } from 'mongoose';
 import { can, loginSchema, MODULE_CATALOG, registerSchema } from '@godevsflow/shared';
 import {
   clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeByRawToken, rotateSession,

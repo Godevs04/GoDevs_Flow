@@ -49,8 +49,8 @@ export function useReorder<T>(items: readonly T[], onChange: (next: T[]) => void
   const grip = (i: number, label: string) => (
     <button type="button" aria-label={`Reorder ${label}. Use arrow keys to move.`} title="Drag, or focus and press ↑/↓"
       onKeyDown={(e) => {
-        if (e.key === 'ArrowUp' && i > 0) (e.preventDefault(), onChange(move(items, i, i - 1)), requestAnimationFrame(() => focusGrip(e.currentTarget, -1)));
-        if (e.key === 'ArrowDown' && i < items.length - 1) (e.preventDefault(), onChange(move(items, i, i + 1)), requestAnimationFrame(() => focusGrip(e.currentTarget, 1)));
+        if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); onChange(move(items, i, i - 1)); requestAnimationFrame(() => focusGrip(e.currentTarget, -1)); }
+        if (e.key === 'ArrowDown' && i < items.length - 1) { e.preventDefault(); onChange(move(items, i, i + 1)); requestAnimationFrame(() => focusGrip(e.currentTarget, 1)); }
       }}
       className="cursor-grab rounded p-1 text-ink-3 hover:bg-sunken hover:text-ink focus-visible:bg-brand-soft active:cursor-grabbing">
       <GripVertical className="size-4" />
@@ -117,9 +117,9 @@ export function HistoryDrawer<T>({ kind, configKey, open, onClose, describe, tit
     mutationFn: (version: number) => tenantApi.post<{ version: number }>(`/customization/${kind}/${configKey}/rollback`, { version }),
     onSuccess: (r, v) => {
       toast.success(`Rolled back to v${v} — saved as v${r.version}`);
-      qc.invalidateQueries({ queryKey: ['customization'] });
-      qc.invalidateQueries({ queryKey: ['customization-versions', kind, configKey] });
-      qc.invalidateQueries({ queryKey: ['custom-fields'] });
+      void qc.invalidateQueries({ queryKey: ['customization'] });
+      void qc.invalidateQueries({ queryKey: ['customization-versions', kind, configKey] });
+      void qc.invalidateQueries({ queryKey: ['custom-fields'] });
       setSelected(null);
     },
     onError: (e) => toast.error(e),

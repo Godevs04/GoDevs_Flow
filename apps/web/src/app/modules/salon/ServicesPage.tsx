@@ -61,7 +61,7 @@ function ServiceDialog({ state, onClose }: { state: SalonService | 'new' | null;
     mutationFn: () => s
       ? tenantApi.patch(`/salon/services/${s._id}`, { priceMinor: price ?? 0, minutes: Number(f.minutes), taxRate: Number(f.taxRate), commissionRate: commission })
       : tenantApi.post('/salon/services', { name: f.name, priceMinor: price ?? 0, minutes: Number(f.minutes), taxRate: Number(f.taxRate), sac: f.sac, commissionRate: commission ?? undefined }),
-    onSuccess: () => { toast.success('Saved'); qc.invalidateQueries({ queryKey: ['salon-services'] }); onClose(); },
+    onSuccess: () => { toast.success('Saved'); void qc.invalidateQueries({ queryKey: ['salon-services'] }); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   if (!state) return null;

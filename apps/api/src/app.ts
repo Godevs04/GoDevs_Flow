@@ -102,7 +102,7 @@ export function createApp() {
 
   app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     const requestId = req.id as string | undefined;
     if (err instanceof AppError) {

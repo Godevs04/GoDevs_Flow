@@ -412,7 +412,7 @@ function CancelDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   const q = preview.data as (BillQuote & { applyMinor: number; dueMinor: number; excessDepositMinor: number }) | undefined;
   const go = useMutation({
     mutationFn: () => tenantApi.post(`/hotel/reservations/${r._id}/cancel`, { outcome, reason, chargeMinor: charge ?? 0, excessDeposit: excess, payments: toPayments(rows).payments }, { 'idempotency-key': key }),
-    onSuccess: () => { toast.success(outcome === 'no_show' ? 'Marked as no-show' : 'Reservation cancelled'); refresh(); onClose(); navigate('/app/front-desk'); },
+    onSuccess: () => { toast.success(outcome === 'no_show' ? 'Marked as no-show' : 'Reservation cancelled'); void refresh(); onClose(); void navigate('/app/front-desk'); },
     onError: toast.error,
   });
   return (

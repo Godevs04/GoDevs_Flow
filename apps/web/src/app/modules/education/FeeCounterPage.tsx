@@ -48,9 +48,9 @@ function StudentFinder({ selected, onPick }: { selected: string | null; onPick: 
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
           <input ref={input} autoFocus value={q} onChange={(e) => (setQ(e.target.value), setActive(0))} placeholder="Student, adm. no or phone" aria-label="Find student"
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(a + 1, items.length - 1)));
-              if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
-              if (e.key === 'Enter' && items[active]) (e.preventDefault(), onPick(items[active]._id));
+              if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, items.length - 1)); }
+              if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+              if (e.key === 'Enter' && items[active]) { e.preventDefault(); onPick(items[active]._id); }
             }}
             className="h-10 w-full rounded-control border border-line-strong bg-solid/90 pr-12 pl-9 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />
           <span className="absolute top-1/2 right-2 -translate-y-1/2"><Kbd>F2</Kbd></span>
@@ -113,9 +113,9 @@ function Collect({ studentId }: { studentId: string }) {
       toast.success(`Receipt ${inv.number} — ${money(inv.totalMinor)}`);
       setKey(newKey());
       setRows([{ method: 'cash', amountMinor: null }]);
-      qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
-      qc.invalidateQueries({ queryKey: ['edu-students'] });
-      qc.invalidateQueries({ queryKey: ['edu-dues'] });
+      void qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
+      void qc.invalidateQueries({ queryKey: ['edu-students'] });
+      void qc.invalidateQueries({ queryKey: ['edu-dues'] });
     },
     onError: (e) => toast.error(e),
   });

@@ -6,7 +6,7 @@
  * Shipment flow: booked → picked_up → in_transit → delivered (POD) | failed → booked (re-attempt) | returned.
  * Booked shipments can be cancelled while not invoiced. Trip flow: planned → dispatched → completed; planned → cancelled.
  */
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { ClientSession } from 'mongoose';
 import { Types } from 'mongoose';
 import { z } from 'zod';
@@ -322,7 +322,7 @@ function checkBillable(list: ShipmentDoc[], customerId: string) {
   }
 }
 
-async function billShipments(req: Request, list: ShipmentDoc[], customerId: string, body: { payments: z.infer<typeof payments>; preview?: boolean; billDiscountMinor?: number }, res: import('express').Response) {
+async function billShipments(req: Request, list: ShipmentDoc[], customerId: string, body: { payments: z.infer<typeof payments>; preview?: boolean; billDiscountMinor?: number }, res: Response) {
   const branchId = String(list[0]!.branchId);
   if (list.some((s) => String(s.branchId) !== branchId)) throw new AppError('VALIDATION_FAILED', 'Bill shipments of one branch at a time');
   if (body.preview) {
@@ -354,7 +354,7 @@ async function billShipments(req: Request, list: ShipmentDoc[], customerId: stri
 }
 
 /** A retried request (same idempotency key) gets the invoice the first attempt created. */
-async function replayed(req: Request, res: import('express').Response) {
+async function replayed(req: Request, res: Response) {
   const key = req.get('idempotency-key')?.slice(0, 80);
   if (!key || req.body?.preview) return false;
   const prior = await SalesInvoice.findOne({ idempotencyKey: key }).lean();

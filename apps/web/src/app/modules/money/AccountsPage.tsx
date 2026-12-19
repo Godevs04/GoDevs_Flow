@@ -18,7 +18,7 @@ export function AccountsPage() {
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const list = useQuery({ queryKey: ['accounts'], queryFn: () => tenantApi.get<{ items: Account[] }>('/accounts') });
-  const items = list.data?.items ?? [];
+  const items = useMemo(() => list.data?.items ?? [], [list.data]);
   const groups = useMemo(() => {
     const s = q.trim().toLowerCase();
     const f = s ? items.filter((a) => a.name.toLowerCase().includes(s) || a.code.includes(s)) : items;
@@ -97,7 +97,7 @@ function NewAccountDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
     mutationFn: () => tenantApi.post<Account>('/accounts', d),
-    onSuccess: (a) => { toast.success(`${a.code} ${a.name} added`); qc.invalidateQueries({ queryKey: ['accounts'] }); setD({ code: '', name: '', type: 'expense' }); onClose(); },
+    onSuccess: (a) => { toast.success(`${a.code} ${a.name} added`); void qc.invalidateQueries({ queryKey: ['accounts'] }); setD({ code: '', name: '', type: 'expense' }); onClose(); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   return (

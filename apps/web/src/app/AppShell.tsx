@@ -102,7 +102,7 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
   }, [open]);
   if (!open) return null;
   const go = (path: string) => {
-    navigate(path);
+    void navigate(path);
     onClose();
   };
   return (
@@ -119,8 +119,8 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
               setActive(0);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(a + 1, results.length - 1)));
-              if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
+              if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
+              if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
               if (e.key === 'Enter' && results[active]) go(results[active].path);
             }}
             placeholder="Go to…"
@@ -185,7 +185,7 @@ export function AppShell() {
     await tenantApi.post('/auth/logout').catch(() => undefined);
     qc.clear();
     setSession(null, null);
-    navigate('/login', { replace: true });
+    void navigate('/login', { replace: true });
   };
 
   const sidebar = (

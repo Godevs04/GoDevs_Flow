@@ -3,7 +3,7 @@
  * customer receipts, night audit postings and settling a folio into one GST invoice.
  */
 import type { ClientSession } from 'mongoose';
-import { Types } from 'mongoose';
+import { type Types } from 'mongoose';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { isDuplicateKey } from '../../lib/http';

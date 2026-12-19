@@ -33,7 +33,6 @@ export const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() +
 const at = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00`);
 const weekdayOf = (day: string) => new Date(`${day}T12:00:00`).getDay();
 const dayParam = (v: unknown) => (typeof v === 'string' && DAY.test(v) ? v : localDay(new Date()));
-const ACTIVE = ['booked', 'arrived', 'in_consultation', 'completed'];
 
 type DoctorDoc = { _id: Types.ObjectId; slotMinutes?: number | null; schedule: { weekday?: number | null; start?: string | null; end?: string | null }[] };
 

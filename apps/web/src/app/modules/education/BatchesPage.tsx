@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CheckCheck, ChevronLeft, ChevronRight, Layers, Plus, Save, Users } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, dateTime, money } from '../../../lib/format';
@@ -100,9 +100,9 @@ function MarkAttendance({ batch }: { batch: Batch }) {
     mutationFn: () => tenantApi.put(`/education/batches/${batch._id}/attendance`, { date: day, topic: topic || undefined, marks: students.map((s) => ({ studentId: s.studentId, status: marks[s.studentId] ?? 'present' })) }),
     onSuccess: () => {
       toast.success(`Attendance saved for ${date(day)}`);
-      qc.invalidateQueries({ queryKey: ['edu-attendance', batch._id] });
-      qc.invalidateQueries({ queryKey: ['edu-register', batch._id] });
-      qc.invalidateQueries({ queryKey: ['edu-batches'] });
+      void qc.invalidateQueries({ queryKey: ['edu-attendance', batch._id] });
+      void qc.invalidateQueries({ queryKey: ['edu-register', batch._id] });
+      void qc.invalidateQueries({ queryKey: ['edu-batches'] });
     },
     onError: (e) => toast.error(e),
   });
@@ -256,7 +256,7 @@ function BatchDrawer({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const m = useMutation({
     mutationFn: () => tenantApi.post('/education/batches', { branchId, courseId: f.courseId, code: f.code, name: f.name, startTime: f.startTime || undefined, endTime: f.endTime || undefined, room: f.room || undefined, capacity: Number(f.capacity), startDate: f.startDate || undefined, days, facultyIds: faculty }),
-    onSuccess: () => { toast.success('Batch created'); qc.invalidateQueries({ queryKey: ['edu-batches'] }); setF(blank); setFaculty([]); setErrors({}); onClose(); },
+    onSuccess: () => { toast.success('Batch created'); void qc.invalidateQueries({ queryKey: ['edu-batches'] }); setF(blank); setFaculty([]); setErrors({}); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -320,7 +320,7 @@ function CoursesDrawer({ open, onClose }: { open: boolean; onClose: () => void }
       const body = { name: f.name, durationMonths: f.durationMonths ? Number(f.durationMonths) : undefined, feeMinor: f.feeMinor, gst: { mode: f.mode, rate: f.mode === 'taxable' ? rateBp : 0, sac: f.sac || undefined }, plan: plan.map((p) => ({ label: p.label, dueAfterDays: Number(p.dueAfterDays || 0), amountMinor: p.amountMinor ?? 0 })) };
       return edit === 'new' ? tenantApi.post('/education/courses', { ...body, code: f.code }) : tenantApi.patch(`/education/courses/${(edit as Course)._id}`, body);
     },
-    onSuccess: () => { toast.success('Course saved'); qc.invalidateQueries({ queryKey: ['edu-courses'] }); setEdit(null); },
+    onSuccess: () => { toast.success('Course saved'); void qc.invalidateQueries({ queryKey: ['edu-courses'] }); setEdit(null); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   const archive = useMutation({

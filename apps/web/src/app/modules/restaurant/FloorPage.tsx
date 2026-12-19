@@ -52,7 +52,7 @@ export function FloorPage() {
   const openAmount = (data?.tables ?? []).reduce((a, t) => a + (t.order?.amountMinor ?? 0), 0) + (data?.takeaway ?? []).reduce((a, t) => a + t.amountMinor, 0);
 
   const openTable = (t: TableRow) => {
-    if (t.order) navigate(`/app/restaurant/order/${t.order._id}`);
+    if (t.order) void navigate(`/app/restaurant/order/${t.order._id}`);
     else if (can('restaurant.order.create')) setNewOrder({ type: 'dine_in', table: t });
   };
 
@@ -196,11 +196,11 @@ function NewOrderDialog({ state, onClose, branchId }: { state: { type: 'dine_in'
       customer: name || phone || address ? { name: name || undefined, phone: phone || undefined, address: address || undefined } : undefined,
     }),
     onSuccess: (o) => {
-      qc.invalidateQueries({ queryKey: ['restaurant-floor'] });
+      void qc.invalidateQueries({ queryKey: ['restaurant-floor'] });
       if (o.token) toast.success(`Token ${o.token}`);
       onClose();
       setName(''); setPhone(''); setAddress(''); setErrors({});
-      navigate(`/app/restaurant/order/${o._id}`);
+      void navigate(`/app/restaurant/order/${o._id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });

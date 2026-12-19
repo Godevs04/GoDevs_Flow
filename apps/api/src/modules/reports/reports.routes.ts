@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { Types } from 'mongoose';
+import { type Types } from 'mongoose';
 import { requirePermission } from '../../middleware/auth';
 import { branchScope } from '../../lib/list';
 import { Customer, Product, PurchaseReceipt, SalesInvoice, StockBalance, Expense, RegisterShift } from '../../models/business';

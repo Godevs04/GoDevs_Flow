@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { dateTime } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
-import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Pager, Panel, ProductPicker, QtyInput, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast, type ProductLite } from '../../../ui';
+import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Pager, Panel, ProductPicker, QtyInput, TableSkeleton, Tabs, qty, toast, type ProductLite } from '../../../ui';
 import { BatchSelect, WarehouseSelect, statusLabel, statusTone, useDefaultWarehouse, useWarehouses } from './common';
 
 interface Transfer {
@@ -109,7 +109,7 @@ function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void 
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
-    if (open) (setLines([newLine()]), setNote(''), setErrors({}), setTo(''));
+    if (open) { setLines([newLine()]); setNote(''); setErrors({}); setTo(''); }
   }, [open]);
   useEffect(() => {
     if (!from && def) setFrom(def._id);

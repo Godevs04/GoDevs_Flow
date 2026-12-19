@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { Building2, MapPin, Pencil, Plus, Warehouse as WarehouseIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
+import { type z } from 'zod';
 import { branchSchema, warehouseSchema, WAREHOUSE_TYPES } from '@godevsflow/shared/schemas';
 import { tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';

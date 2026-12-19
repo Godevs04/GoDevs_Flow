@@ -156,10 +156,10 @@ export function PosPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (payOpen || serialAsk) return;
-      if (e.key === 'F2') (e.preventDefault(), scanRef.current?.focus());
-      if (e.key === 'F9' && bill.lines.length) (e.preventDefault(), setPayOpen(true));
-      if (e.key === 'F4') (e.preventDefault(), done ? newBill() : bill.lines.length ? hold() : undefined);
-      if (done && e.key === 'Enter') (e.preventDefault(), newBill());
+      if (e.key === 'F2') { e.preventDefault(); scanRef.current?.focus(); }
+      if (e.key === 'F9' && bill.lines.length) { e.preventDefault(); setPayOpen(true); }
+      if (e.key === 'F4') { e.preventDefault(); if (done) newBill(); else if (bill.lines.length) hold(); }
+      if (done && e.key === 'Enter') { e.preventDefault(); newBill(); }
       if (selected && document.activeElement === document.body) {
         const l = bill.lines.find((x) => x.key === selected);
         if (!l) return;
@@ -306,9 +306,9 @@ export function PosPage() {
         onDone={(r) => {
           setPayOpen(false);
           setDone(r);
-          qc.invalidateQueries({ queryKey: ['products'] });
-          qc.invalidateQueries({ queryKey: ['sales'] });
-          qc.invalidateQueries({ queryKey: ['dashboard'] });
+          void qc.invalidateQueries({ queryKey: ['products'] });
+          void qc.invalidateQueries({ queryKey: ['sales'] });
+          void qc.invalidateQueries({ queryKey: ['dashboard'] });
         }} />
       <DoneDialog result={done} onNew={newBill} />
       <SerialDialog product={serialAsk} onClose={() => setSerialAsk(null)} onAdd={(p, s) => (addProduct(p, { serialNo: s }), setSerialAsk(null))} />
@@ -396,9 +396,9 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
         <ScanBarcode className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-brand" />
         <input ref={inputRef} value={q} onChange={(e) => (setQ(e.target.value), setActive(0))} aria-label="Scan or search items" placeholder="Scan barcode, or type item name / SKU…"
           onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(a + 1, items.length - 1)));
-            if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
-            if (e.key === 'Enter') (e.preventDefault(), void submit());
+            if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, items.length - 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+            if (e.key === 'Enter') { e.preventDefault(); void submit(); }
             if (e.key === 'Escape') setQ('');
           }}
           className="h-12 w-full rounded-[14px] border border-brand/25 bg-solid/95 pr-24 pl-12 text-[15px] shadow-[0_6px_20px_-12px_rgb(81_70_229/0.6)] placeholder:text-ink-3 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />

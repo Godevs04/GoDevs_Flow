@@ -290,9 +290,9 @@ export function EntityPicker<T extends { _id: string }>({ path, value, onChange,
         <input id={id} autoFocus={open} value={q} placeholder={placeholder} role="combobox" aria-expanded={open} aria-autocomplete="list"
           onFocus={() => setOpen(true)} onChange={(e) => (setQ(e.target.value), setActive(0), setOpen(true))}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(a + 1, items.length - 1)));
-            if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
-            if (e.key === 'Enter' && items[active]) (e.preventDefault(), pick(items[active]));
+            if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, items.length - 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+            if (e.key === 'Enter' && items[active]) { e.preventDefault(); pick(items[active]); }
             if (e.key === 'Escape') setOpen(false);
           }}
           className={cn(inputBase, invalid && 'border-danger')} />

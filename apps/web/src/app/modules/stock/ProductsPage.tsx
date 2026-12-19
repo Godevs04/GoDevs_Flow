@@ -142,8 +142,8 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
     },
     onSuccess: (p) => {
       toast.success(product === 'new' ? `${p.name} added` : 'Item updated');
-      qc.invalidateQueries({ queryKey: ['products'] });
-      qc.invalidateQueries({ queryKey: ['product', p._id] });
+      void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: ['product', p._id] });
       onClose();
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),

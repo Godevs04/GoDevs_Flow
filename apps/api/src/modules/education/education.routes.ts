@@ -10,7 +10,7 @@
  * are not booked as receivables; concessions therefore only lower the plan.
  */
 import { Router, type Request } from 'express';
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -32,11 +32,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const atNoon = (day: string) => new Date(`${day}T12:00:00`);
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
-
-function assertBranch(req: Request, branchId: unknown) {
-  const a = req.auth!.branchAccess;
-  if (!a.all && !a.branchIds.includes(String(branchId))) throw new AppError('FORBIDDEN', 'You do not have access to this branch', { branchId: String(branchId) });
-}
 
 // ---------------------------------------------------------------- courses
 
@@ -248,7 +243,7 @@ const planSchema = z.discriminatedUnion('kind', [
 const enrolSchema = z.object({ batchId: objectId, plan: planSchema.prefault({ kind: 'course' }) });
 
 /** Enrols inside the caller's transaction. Capacity is enforced by a conditional increment on the batch. */
-async function enrol(session: import('mongoose').ClientSession, req: Request, student: { _id: Types.ObjectId; name: string; admissionNo: string; customerId: Types.ObjectId; branchId: Types.ObjectId }, input: z.infer<typeof enrolSchema>) {
+async function enrol(session: ClientSession, req: Request, student: { _id: Types.ObjectId; name: string; admissionNo: string; customerId: Types.ObjectId; branchId: Types.ObjectId }, input: z.infer<typeof enrolSchema>) {
   const batch = await CourseBatch.findOne({ _id: input.batchId, ...branchScope(req) }, null, { session }).lean();
   if (!batch) throw notFound('Batch');
   if (!['upcoming', 'running'].includes(batch.status)) throw new AppError('INVALID_STATE', `CourseBatch ${batch.name} is ${batch.status}; it is not taking students`);

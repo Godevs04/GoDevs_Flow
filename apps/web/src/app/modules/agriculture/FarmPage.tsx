@@ -23,7 +23,7 @@ export function FarmPage() {
   const [cycleFor, setCycleFor] = useState<Plot | null | 'any'>(null);
   const [open, setOpen] = useState<Cycle | null>(null);
   const plots = farm.data?.plots ?? [];
-  const cycles = farm.data?.cycles ?? [];
+  const cycles = useMemo(() => farm.data?.cycles ?? [], [farm.data]);
   const totalArea = plots.reduce((a, p) => a + p.areaMilliAcres, 0);
   const sown = cycles.filter((c) => ['planned', 'growing', 'harvesting'].includes(c.status)).reduce((a, c) => a + c.areaMilliAcres, 0);
   // Timeline window: from 30 days before the earliest open sowing to 30 days after the latest expected harvest, at least 12 months.

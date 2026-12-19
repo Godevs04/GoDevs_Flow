@@ -93,7 +93,7 @@ function Preferences({ id, profile }: { id: string; profile: Client['profile'] }
   useEffect(() => setF({ preferredStaffId: profile?.preferredStaffId ?? '', hairType: profile?.hairType ?? '', skinType: profile?.skinType ?? '', preferences: profile?.preferences ?? '', sensitivities: profile?.sensitivities ?? '' }), [profile]);
   const save = useMutation({
     mutationFn: () => tenantApi.put(`/salon/clients/${id}/profile`, { preferredStaffId: f.preferredStaffId || null, hairType: f.hairType || undefined, skinType: f.skinType || undefined, preferences: f.preferences || undefined, sensitivities: f.sensitivities || undefined }),
-    onSuccess: () => { toast.success('Preferences saved'); qc.invalidateQueries({ queryKey: ['salon-client', id] }); },
+    onSuccess: () => { toast.success('Preferences saved'); void qc.invalidateQueries({ queryKey: ['salon-client', id] }); },
     onError: toast.error,
   });
   const edit = can('salon.client.edit');

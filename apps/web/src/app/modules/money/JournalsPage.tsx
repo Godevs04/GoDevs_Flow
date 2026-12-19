@@ -137,10 +137,10 @@ function JournalEditor({ open, onClose, accounts }: { open: boolean; onClose: ()
     }),
     onSuccess: (j) => {
       toast.success(`Journal ${j.number} posted`);
-      qc.invalidateQueries({ queryKey: ['journals'] });
-      qc.invalidateQueries({ queryKey: ['accounts'] });
-      qc.invalidateQueries({ queryKey: ['ledger'] });
-      qc.invalidateQueries({ queryKey: ['financials'] });
+      void qc.invalidateQueries({ queryKey: ['journals'] });
+      void qc.invalidateQueries({ queryKey: ['accounts'] });
+      void qc.invalidateQueries({ queryKey: ['ledger'] });
+      void qc.invalidateQueries({ queryKey: ['financials'] });
       setD({ date: todayISO(), memo: '' });
       setLines([blankLine(), blankLine()]);
       setErrors({});

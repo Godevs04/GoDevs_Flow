@@ -108,12 +108,12 @@ function Plans() {
   const toggle = useMutation({ mutationFn: (p: PkgPlan) => tenantApi.patch(`/salon/package-plans/${p._id}`, { active: !p.active }), onSuccess: () => qc.invalidateQueries({ queryKey: ['salon-package-plans'] }), onError: toast.error });
   const addPkg = useMutation({
     mutationFn: () => tenantApi.post('/salon/package-plans', { name: pkgForm.name, priceMinor: pkgPrice ?? 0, validityDays: Number(pkgForm.validity), items: pkgForm.items.filter((i) => i.serviceId).map((i) => ({ serviceId: i.serviceId, sessions: Number(i.sessions) })) }),
-    onSuccess: () => { toast.success('Package plan added'); setPkgForm({ name: '', validity: '180', items: [{ serviceId: '', sessions: '5' }] }); setPkgPrice(null); qc.invalidateQueries({ queryKey: ['salon-package-plans'] }); },
+    onSuccess: () => { toast.success('Package plan added'); setPkgForm({ name: '', validity: '180', items: [{ serviceId: '', sessions: '5' }] }); setPkgPrice(null); void qc.invalidateQueries({ queryKey: ['salon-package-plans'] }); },
     onError: toast.error,
   });
   const addMem = useMutation({
     mutationFn: () => tenantApi.post('/salon/membership-plans', { name: memForm.name, feeMinor: fee ?? 0, discountRate: Math.round(Number(memForm.discount) * 100), appliesTo: memForm.appliesTo, validityDays: Number(memForm.validity) }),
-    onSuccess: () => { toast.success('Membership plan added'); setMemForm({ name: '', discount: '10', appliesTo: 'services', validity: '365' }); setFee(null); qc.invalidateQueries({ queryKey: ['salon-membership-plans'] }); },
+    onSuccess: () => { toast.success('Membership plan added'); setMemForm({ name: '', discount: '10', appliesTo: 'services', validity: '365' }); setFee(null); void qc.invalidateQueries({ queryKey: ['salon-membership-plans'] }); },
     onError: toast.error,
   });
   const listValue = (p: PkgPlan) => p.items.reduce((a, i) => a + i.sessions * (services.data?.items.find((s) => s._id === i.serviceId)?.salePriceMinor ?? 0), 0);
@@ -187,7 +187,7 @@ function SellDialog({ kind, onClose }: { kind: 'package' | 'membership' | null; 
   const [key, setKey] = useState(newKey);
   const [done, setDone] = useState<{ number: string; invoiceId: string; invoiceNumber: string } | null>(null);
   const plans = useQuery({ queryKey: [kind === 'package' ? 'salon-package-plans' : 'salon-membership-plans'], queryFn: () => tenantApi.get<{ items: (PkgPlan | MemPlan)[] }>(kind === 'package' ? '/salon/package-plans' : '/salon/membership-plans'), enabled: Boolean(kind) });
-  useEffect(() => { if (kind) (setCustomer(null), setPlanId(''), setDone(null), setKey(newKey()), setRows([{ method: 'upi', amountMinor: 0 }])); }, [kind]);
+  useEffect(() => { if (kind) { setCustomer(null); setPlanId(''); setDone(null); setKey(newKey()); setRows([{ method: 'upi', amountMinor: 0 }]); } }, [kind]);
   const path = kind === 'package' ? '/salon/packages' : '/salon/memberships';
   const body = useMemo(() => ({ branchId, planId, customerId: customer?._id }), [branchId, planId, customer]);
   const quote = useBillQuote(path, body, Boolean(kind && planId && customer && !done));
@@ -195,7 +195,7 @@ function SellDialog({ kind, onClose }: { kind: 'package' | 'membership' | null; 
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const sell = useMutation({
     mutationFn: () => { const p = toPayments(rows); return tenantApi.post<{ number: string; invoiceId: string; invoiceNumber: string }>(path, { ...body, payments: p.payments, tenderedMinor: p.tenderedMinor }, { 'idempotency-key': key }); },
-    onSuccess: (r) => { setDone(r); toast.success(`${r.number} sold`); qc.invalidateQueries({ queryKey: ['salon-packages'] }); qc.invalidateQueries({ queryKey: ['salon-members'] }); qc.invalidateQueries({ queryKey: ['salon-client'] }); },
+    onSuccess: (r) => { setDone(r); toast.success(`${r.number} sold`); void qc.invalidateQueries({ queryKey: ['salon-packages'] }); void qc.invalidateQueries({ queryKey: ['salon-members'] }); void qc.invalidateQueries({ queryKey: ['salon-client'] }); },
     onError: toast.error,
   });
   if (!kind) return null;

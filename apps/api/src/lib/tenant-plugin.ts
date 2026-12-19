@@ -1,4 +1,4 @@
-import { Schema, Types, type Query, type Aggregate } from 'mongoose';
+import { Schema, type Types, type Query, type Aggregate } from 'mongoose';
 import { currentTenant, isBypassed } from './tenant-context';
 
 /**

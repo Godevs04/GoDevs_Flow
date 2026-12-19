@@ -279,9 +279,9 @@ function WorkOrderDrawer({ id, onClose }: { id: string | null; onClose: () => vo
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) => tenantApi.post(`/work-orders/${id}/${path}`, body ?? {}),
     onSuccess: (_d, v) => {
-      refresh();
+      void refresh();
       toast.success({ release: 'Released to the floor', issue: 'Material issued from stock', produce: 'Output recorded', cancel: 'Work order cancelled' }[v.path.split('/')[0]!] ?? 'Updated');
-      if (v.path === 'produce') (setGood(null), setRejected(null), setNote(''), setComplete(false));
+      if (v.path === 'produce') { setGood(null); setRejected(null); setNote(''); setComplete(false); }
       if (v.path === 'cancel') setConfirmCancel(false);
     },
     onError: toast.error,

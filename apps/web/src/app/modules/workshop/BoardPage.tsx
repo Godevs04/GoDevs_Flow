@@ -164,10 +164,10 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
     }),
     onSuccess: (j) => {
       toast.success(`${j.number} opened`);
-      qc.invalidateQueries({ queryKey: ['workshop'] });
+      void qc.invalidateQueries({ queryKey: ['workshop'] });
       reset();
       onClose();
-      navigate(`/app/workshop/jobs/${j._id}`);
+      void navigate(`/app/workshop/jobs/${j._id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),
   });

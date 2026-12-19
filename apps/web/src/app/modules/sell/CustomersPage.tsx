@@ -110,8 +110,8 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
     },
     onSuccess: (c) => {
       toast.success(customer === 'new' ? `${c.name} added` : 'Customer updated');
-      qc.invalidateQueries({ queryKey: ['customers'] });
-      qc.invalidateQueries({ queryKey: ['customer', c._id] });
+      void qc.invalidateQueries({ queryKey: ['customers'] });
+      void qc.invalidateQueries({ queryKey: ['customer', c._id] });
       onSaved?.(c);
       onClose();
     },

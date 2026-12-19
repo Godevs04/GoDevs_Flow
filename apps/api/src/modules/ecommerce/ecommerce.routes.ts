@@ -1,6 +1,6 @@
 /** E-commerce back office: storefront settings, online catalogue, coupons and online order fulfilment. */
 import { Router, type Request } from 'express';
-import { Types } from 'mongoose';
+import { type ClientSession, type Types } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -216,7 +216,7 @@ ecommerceRouter.get('/online-orders/:id', requirePermission('ecommerce.order.vie
 });
 
 /** Moves an order from one status to another inside the caller's transaction; a concurrent change aborts with CONFLICT. */
-async function transition(ctx: { session?: import('mongoose').ClientSession }, req: Request, id: Types.ObjectId, from: string[], to: string, set: Record<string, unknown> = {}, note?: string) {
+async function transition(ctx: { session?: ClientSession }, req: Request, id: Types.ObjectId, from: string[], to: string, set: Record<string, unknown> = {}, note?: string) {
   const r = await OnlineOrder.updateOne({ _id: id, status: { $in: from } }, { $set: { status: to, ...set }, $push: { history: { status: to, at: new Date(), by: req.auth!.userName, note } } }, { session: ctx.session });
   if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This order changed; reload');
 }

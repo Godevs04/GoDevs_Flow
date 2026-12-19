@@ -132,9 +132,9 @@ export function PurchaseOrderEditorPage() {
     },
     onSuccess: (o, submit) => {
       toast.success(`${o.number} ${submit ? 'sent for approval' : 'saved as draft'}`);
-      qc.invalidateQueries({ queryKey: ['purchase-orders'] });
-      qc.invalidateQueries({ queryKey: ['purchase-order', o._id] });
-      navigate(`/app/purchase-orders/${o._id}`, { replace: true });
+      void qc.invalidateQueries({ queryKey: ['purchase-orders'] });
+      void qc.invalidateQueries({ queryKey: ['purchase-order', o._id] });
+      void navigate(`/app/purchase-orders/${o._id}`, { replace: true });
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -188,7 +188,7 @@ export function PurchaseOrderDetailPage() {
     onSuccess: (o, a) => {
       toast.success(a === 'approve' ? `${o.number} approved` : a === 'reject' ? `${o.number} sent back to draft` : `${o.number} cancelled`);
       qc.setQueryData(['purchase-order', id], o);
-      qc.invalidateQueries({ queryKey: ['purchase-orders'] });
+      void qc.invalidateQueries({ queryKey: ['purchase-orders'] });
       setActing(null);
     },
     onError: (e) => (toast.error(e), setActing(null)),

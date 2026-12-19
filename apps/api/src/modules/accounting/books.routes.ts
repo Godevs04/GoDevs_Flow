@@ -213,7 +213,7 @@ booksRouter.post('/bank/:accountId/import', requirePermission('accounting.bank.m
       importBatch: batch, importedBy: req.auth!.userId, fingerprint: createHash('sha256').update(`${base}|${n}`).digest('hex'),
     };
   });
-  let imported = 0;
+  let imported: number;
   try {
     const r = await BankStatementLine.insertMany(docs, { ordered: false });
     imported = r.length;

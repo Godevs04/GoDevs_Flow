@@ -91,9 +91,9 @@ export function OrderPage() {
   kotRef.current = kot.mutate;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'F2' || (e.key === '/' && document.activeElement?.tagName !== 'INPUT')) (e.preventDefault(), searchRef.current?.focus());
-      if (e.key === 'F8' && open) (e.preventDefault(), kotRef.current());
-      if (e.key === 'F9' && open) (e.preventDefault(), setBillOpen(true));
+      if (e.key === 'F2' || (e.key === '/' && document.activeElement?.tagName !== 'INPUT')) { e.preventDefault(); searchRef.current?.focus(); }
+      if (e.key === 'F8' && open) { e.preventDefault(); kotRef.current(); }
+      if (e.key === 'F9' && open) { e.preventDefault(); setBillOpen(true); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -117,7 +117,7 @@ export function OrderPage() {
           <div className="relative min-w-[220px] flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
             <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search dish — Enter adds the first match (F2)" aria-label="Search menu"
-              onKeyDown={(e) => { if (e.key === 'Enter' && items[0]) (pick(items[0]), setQ('')); if (e.key === 'Escape') setQ(''); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && items[0]) { pick(items[0]); setQ(''); } if (e.key === 'Escape') setQ(''); }}
               className="h-10 w-full rounded-control border border-line-strong bg-solid/90 pr-3 pl-9 text-[14px] focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />
           </div>
         </div>

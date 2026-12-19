@@ -107,7 +107,7 @@ function Entry({ defaultPerson, initialProject, canCost }: { defaultPerson: stri
   const tasks = useQuery({ queryKey: ['tasks', f.projectId], queryFn: () => tenantApi.get<{ items: { _id: string; number: string; title: string; status: string }[] }>(`/projects/${f.projectId}/tasks`), enabled: Boolean(f.projectId) });
   const save = useMutation({
     mutationFn: () => tenantApi.post('/timesheets', { projectId: f.projectId, taskId: f.taskId || undefined, person: toPerson(person), date: f.date, hoursMilli: f.hours ?? 0, costRateMinor: canCost && f.rate != null ? f.rate : undefined, note: f.note || undefined }),
-    onSuccess: () => { toast.success('Time booked'); setF({ ...f, hours: null, note: '' }); setErrors({}); qc.invalidateQueries({ queryKey: ['timesheets'] }); qc.invalidateQueries({ queryKey: ['tasks'] }); },
+    onSuccess: () => { toast.success('Time booked'); setF({ ...f, hours: null, note: '' }); setErrors({}); void qc.invalidateQueries({ queryKey: ['timesheets'] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
   return (

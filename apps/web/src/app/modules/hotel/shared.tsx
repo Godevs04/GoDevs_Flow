@@ -111,10 +111,10 @@ export function BookingDrawer({ preset, onClose }: { preset: BookingPreset | nul
     },
     onSuccess: (s) => {
       toast.success(`Reservation ${s.number} saved`);
-      qc.invalidateQueries({ queryKey: ['hotel'] });
+      void qc.invalidateQueries({ queryKey: ['hotel'] });
       setGuest(null); setName(''); setPhone(''); setGstin(''); setDeposit(null); setDepRef('');
       onClose();
-      if (preset?.walkIn) navigate(`/app/stays/${s._id}?checkin=1`);
+      if (preset?.walkIn) void navigate(`/app/stays/${s._id}?checkin=1`);
     },
     onError: (e) => {
       if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields as Record<string, string>);

@@ -16,7 +16,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { Types } from 'mongoose';
+import { type Types } from 'mongoose';
 import { z } from 'zod';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
 import { config } from '../../config';

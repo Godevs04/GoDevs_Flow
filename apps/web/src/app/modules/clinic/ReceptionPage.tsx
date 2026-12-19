@@ -25,7 +25,7 @@ export function ReceptionPage() {
   const today = isoDay(new Date());
   const r = useQuery({ queryKey: ['clinic-day', branchId, day], queryFn: () => tenantApi.get<{ lanes: Lane[]; visits: Visit[] }>('/clinic/day', { branchId: branchId ?? undefined, day }), refetchInterval: 30_000 });
   const shift = (n: number) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); setDay(isoDay(d)); };
-  const visits = r.data?.visits ?? [];
+  const visits = useMemo(() => r.data?.visits ?? [], [r.data]);
   const byId = useMemo(() => new Map(visits.map((v) => [v._id, v])), [visits]);
   const count = (s: Visit['status'][]) => visits.filter((v) => s.includes(v.status)).length;
   const waiting = visits.filter((v) => v.status === 'arrived' || v.status === 'in_consultation').sort((a, b) => (a.token ?? 0) - (b.token ?? 0));
@@ -142,11 +142,11 @@ function BookDialog({ state, onClose, branchId }: { state: { doctor: Doctor; sta
   const [patient, setPatient] = useState<Patient | null>(null);
   const [purpose, setPurpose] = useState('');
   const [registering, setRegistering] = useState<string | null>(null);
-  useEffect(() => { if (state) (setPatient(null), setPurpose('')); }, [state]);
+  useEffect(() => { if (state) { setPatient(null); setPurpose(''); } }, [state]);
   const book = useMutation({
     mutationFn: () => tenantApi.post<Visit>('/clinic/appointments', { branchId, patientId: patient!._id, doctorId: state!.doctor._id, start: state!.start, purpose: purpose || undefined }),
-    onSuccess: (v) => { toast.success(`Booked ${v.patient.name} at ${hhmm(v.start)}`); qc.invalidateQueries({ queryKey: ['clinic-day'] }); onClose(); },
-    onError: (e) => { toast.error(e); if (e instanceof ApiError && e.code === 'CONFLICT') qc.invalidateQueries({ queryKey: ['clinic-day'] }); },
+    onSuccess: (v) => { toast.success(`Booked ${v.patient.name} at ${hhmm(v.start)}`); void qc.invalidateQueries({ queryKey: ['clinic-day'] }); onClose(); },
+    onError: (e) => { toast.error(e); if (e instanceof ApiError && e.code === 'CONFLICT') void qc.invalidateQueries({ queryKey: ['clinic-day'] }); },
   });
   if (!state) return null;
   return (
@@ -172,10 +172,10 @@ function WalkInDrawer({ open, onClose, branchId, doctors }: { open: boolean; onC
   const [purpose, setPurpose] = useState('');
   const [registering, setRegistering] = useState<string | null>(null);
   const [issued, setIssued] = useState<Visit | null>(null);
-  useEffect(() => { if (open) (setPatient(null), setPurpose(''), setIssued(null), setDoctorId((d) => d || doctors[0]?._id || '')); }, [open, doctors]);
+  useEffect(() => { if (open) { setPatient(null); setPurpose(''); setIssued(null); setDoctorId((d) => d || doctors[0]?._id || ''); } }, [open, doctors]);
   const add = useMutation({
     mutationFn: () => tenantApi.post<Visit>('/clinic/walk-ins', { branchId, patientId: patient!._id, doctorId, purpose: purpose || undefined }),
-    onSuccess: (v) => { setIssued(v); qc.invalidateQueries({ queryKey: ['clinic-day'] }); },
+    onSuccess: (v) => { setIssued(v); void qc.invalidateQueries({ queryKey: ['clinic-day'] }); },
     onError: toast.error,
   });
   return (

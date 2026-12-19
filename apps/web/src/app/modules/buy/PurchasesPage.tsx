@@ -158,7 +158,7 @@ export function NewPurchasePage() {
     onSuccess: (r) => {
       toast.success(`${r.number} posted — ${money(r.totalMinor)}`);
       ['purchases', 'purchase-orders', 'purchase-order', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-      navigate(`/app/purchases/${r._id}`, { replace: true });
+      void navigate(`/app/purchases/${r._id}`, { replace: true });
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -330,7 +330,7 @@ function ReturnDialog({ open, onClose, receipt }: { open: boolean; onClose: () =
       toast.success(`Debit note ${dn.number} posted`);
       ['purchases', 'purchase', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
-      navigate(`/app/purchases/${dn._id}`);
+      void navigate(`/app/purchases/${dn._id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });

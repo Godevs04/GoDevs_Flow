@@ -125,7 +125,7 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
   const [when, setWhen] = useState({ day, time: '10:00' });
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => { if (state) (setStaffId(state.staffId ?? ''), setWhen({ day, time: state.time ?? '10:00' }), setErrors({})); }, [state, day]);
+  useEffect(() => { if (state) { setStaffId(state.staffId ?? ''); setWhen({ day, time: state.time ?? '10:00' }); setErrors({}); } }, [state, day]);
   const minutes = services.reduce((a, s) => a + s.minutes, 0);
   const book = useMutation({
     mutationFn: () => tenantApi.post('/appointments', {
@@ -134,7 +134,7 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
     }),
     onSuccess: () => {
       toast.success('Appointment booked');
-      qc.invalidateQueries({ queryKey: ['appointments'] });
+      void qc.invalidateQueries({ queryKey: ['appointments'] });
       setCustomer(null); setName(''); setPhone(''); setServices([]); setNote('');
       onClose();
     },

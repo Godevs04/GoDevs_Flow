@@ -173,13 +173,14 @@ function rawUpload(req: Request, res: Response, next: NextFunction) {
 
 function fileFromRequest(req: Request) {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new AppError('VALIDATION_FAILED', 'Choose a file to upload');
-  let name = '';
+  let name: string;
   try {
     name = decodeURIComponent(req.get('x-file-name') ?? '');
   } catch {
     name = '';
   }
-  name = name.replace(/[\u0000-\u001f\\/]/g, '').trim().slice(0, 160);
+  // Drop control characters and path separators.
+  name = [...name].filter((ch) => ch.charCodeAt(0) >= 0x20 && ch !== '/' && ch !== '\\').join('').trim().slice(0, 160);
   if (!name) throw new AppError('VALIDATION_FAILED', 'The file needs a name');
   const declared = (req.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   const kind = sniff(req.body as Buffer, declared, name);

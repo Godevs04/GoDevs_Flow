@@ -155,12 +155,12 @@ function LoadDrawer({ invoiceId, onClose, onCreated }: { invoiceId: string; onCl
       }
       return ch;
     },
-    onSuccess: (ch) => { toast.success(`Challan ${ch.number} prepared`); refresh(qc); onCreated(ch._id); },
+    onSuccess: (ch) => { toast.success(`Challan ${ch.number} prepared`); void refresh(qc); onCreated(ch._id); },
     onError: (e) => { const f = fieldErrors(e); if (f) setErrors(f); toast.error(e); },
   });
   const collected = useMutation({
     mutationFn: () => tenantApi.post(`/dispatch/invoices/${invoiceId}/collected`),
-    onSuccess: () => { toast.success('Marked as collected at the counter'); refresh(qc); onClose(); },
+    onSuccess: () => { toast.success('Marked as collected at the counter'); void refresh(qc); onClose(); },
     onError: toast.error,
   });
   const nothingLeft = v.data && v.data.lines.every((l) => l.remainingMilli === 0);
@@ -213,7 +213,7 @@ function ChallanDrawer({ id, onClose }: { id: string | null; onClose: () => void
   useEffect(() => { if (x) setT({ vehicleNo: x.vehicleNo, transporter: x.transporter, driverName: x.driverName, driverPhone: x.driverPhone, ewayBillNo: x.ewayBillNo, lrNumber: x.lrNumber, ewayExemptReason: x.ewayExemptReason }); }, [x]);
   const act = useMutation({
     mutationFn: () => mode === 'send' ? tenantApi.post<Challan>(`/dispatch/${id}/dispatch`, t) : mode === 'deliver' ? tenantApi.post<Challan>(`/dispatch/${id}/deliver`, { receivedBy: who, note: note || undefined }) : tenantApi.post<Challan>(`/dispatch/${id}/cancel`, { reason: note }),
-    onSuccess: (r) => { toast.success(`${r.number}: ${STATUS[r.status].label.toLowerCase()}`); refresh(qc); setMode(null); setWho(''); setNote(''); setErrors({}); },
+    onSuccess: (r) => { toast.success(`${r.number}: ${STATUS[r.status].label.toLowerCase()}`); void refresh(qc); setMode(null); setWho(''); setNote(''); setErrors({}); },
     onError: (e) => { const f = fieldErrors(e); if (f) setErrors(f); toast.error(e); },
   });
   const steps: { key: CStatus; label: string; at?: string }[] = x ? [

@@ -130,8 +130,8 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
     },
     onSuccess: (e) => {
       toast.success(isNew ? `${e.name} added as ${e.code}` : 'Employee updated');
-      qc.invalidateQueries({ queryKey: ['employees'] });
-      qc.invalidateQueries({ queryKey: ['employee', e._id] });
+      void qc.invalidateQueries({ queryKey: ['employees'] });
+      void qc.invalidateQueries({ queryKey: ['employee', e._id] });
       onClose();
     },
     onError: (e) => {
@@ -347,7 +347,7 @@ function ExitDialog({ employee, onClose }: { employee: Employee | null; onClose:
   const [d, setD] = useState({ exitDate: todayISO(), reason: '', notice: true });
   const m = useMutation({
     mutationFn: () => tenantApi.post<Employee>(`/employees/${employee!._id}/exit`, d),
-    onSuccess: (e) => { toast.success(d.notice ? `${e.name} is now on notice` : `${e.name} marked as exited`); qc.invalidateQueries({ queryKey: ['employee'] }); qc.invalidateQueries({ queryKey: ['employees'] }); onClose(); },
+    onSuccess: (e) => { toast.success(d.notice ? `${e.name} is now on notice` : `${e.name} marked as exited`); void qc.invalidateQueries({ queryKey: ['employee'] }); void qc.invalidateQueries({ queryKey: ['employees'] }); onClose(); },
     onError: toast.error,
   });
   return (
@@ -368,7 +368,7 @@ function DocumentDialog({ open, onClose, employeeId }: { open: boolean; onClose:
   const [d, setD] = useState({ name: '', kind: 'id_proof', note: '' });
   const m = useMutation({
     mutationFn: () => tenantApi.post(`/employees/${employeeId}/documents`, { ...d, note: d.note || undefined }),
-    onSuccess: () => { toast.success('Document recorded'); qc.invalidateQueries({ queryKey: ['employee', employeeId] }); setD({ name: '', kind: 'id_proof', note: '' }); onClose(); },
+    onSuccess: () => { toast.success('Document recorded'); void qc.invalidateQueries({ queryKey: ['employee', employeeId] }); setD({ name: '', kind: 'id_proof', note: '' }); onClose(); },
     onError: toast.error,
   });
   return (

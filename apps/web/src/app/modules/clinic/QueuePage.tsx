@@ -27,7 +27,7 @@ export function QueuePage() {
   const visits = useQuery({ queryKey: ['clinic-queue', doctorId, day], queryFn: () => tenantApi.get<{ items: Visit[] }>('/clinic/visits', { doctorId, day }), enabled: Boolean(doctorId), refetchInterval: 20_000 });
   const start = useMutation({
     mutationFn: (id: string) => tenantApi.post(`/clinic/visits/${id}/consult`),
-    onSuccess: (_r, id) => { qc.invalidateQueries({ queryKey: ['clinic-queue'] }); navigate(`/app/clinic/visits/${id}`); },
+    onSuccess: (_r, id) => { void qc.invalidateQueries({ queryKey: ['clinic-queue'] }); void navigate(`/app/clinic/visits/${id}`); },
     onError: toast.error,
   });
   const items = visits.data?.items ?? [];

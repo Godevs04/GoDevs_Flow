@@ -162,7 +162,7 @@ function ConcessionDialog({ enrolment: e, onClose, studentId }: { enrolment: Enr
     mutationFn: () => tenantApi.post(`/education/enrolments/${e!._id}/concession`, { kind, amountMinor: amount, reason }),
     onSuccess: () => {
       toast.success(`${kind === 'scholarship' ? 'Scholarship' : 'Concession'} applied`);
-      qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
+      void qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
       setAmount(null); setReason(''); onClose();
     },
     onError: (err) => toast.error(err),
@@ -187,8 +187,8 @@ function DropDialog({ enrolment: e, onClose, studentId }: { enrolment: Enrolment
     mutationFn: () => tenantApi.post(`/education/enrolments/${e!._id}/drop`, { reason }),
     onSuccess: () => {
       toast.success('Marked as left; the seat is free again');
-      qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
-      qc.invalidateQueries({ queryKey: ['edu-batches'] });
+      void qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
+      void qc.invalidateQueries({ queryKey: ['edu-batches'] });
       setReason(''); onClose();
     },
     onError: (err) => toast.error(err),
@@ -211,8 +211,8 @@ function EnrolDialog({ open, onClose, student, exclude }: { open: boolean; onClo
     mutationFn: () => tenantApi.post('/education/enrolments', { studentId: student._id, batchId, plan: { kind: plan } }),
     onSuccess: () => {
       toast.success('Enrolled');
-      qc.invalidateQueries({ queryKey: ['edu-student', student._id] });
-      qc.invalidateQueries({ queryKey: ['edu-batches'] });
+      void qc.invalidateQueries({ queryKey: ['edu-student', student._id] });
+      void qc.invalidateQueries({ queryKey: ['edu-batches'] });
       setBatchId(''); onClose();
     },
     onError: (err) => toast.error(err),

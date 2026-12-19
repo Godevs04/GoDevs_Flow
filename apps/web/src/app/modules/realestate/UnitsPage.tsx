@@ -43,7 +43,7 @@ function ProjectInventory({ project }: { project: Project }) {
   const q = useQuery({ queryKey: ['re-units', project._id], queryFn: () => tenantApi.get<{ items: Unit[] }>('/re/units', { projectId: project._id }), refetchInterval: 60_000 });
   const [selected, setSelected] = useState<Unit | null>(null);
   const [typeFilter, setTypeFilter] = useState('');
-  const units = q.data?.items ?? [];
+  const units = useMemo(() => q.data?.items ?? [], [q.data]);
   const types = [...new Set(units.map((u) => u.type))].sort();
   const counts = units.reduce((a, u) => ((a[u.status] = (a[u.status] ?? 0) + 1), a), {} as Record<UnitStatus, number>);
   const blocks = useMemo(() => {
@@ -117,8 +117,8 @@ function UnitDrawer({ unit, project, onClose }: { unit: Unit | null; project: Pr
   const [holdName, setHoldName] = useState('');
   const [hours, setHours] = useState('48');
   const [reason, setReason] = useState('');
-  const done = (msg: string) => () => { toast.success(msg); qc.invalidateQueries({ queryKey: ['re-units'] }); qc.invalidateQueries({ queryKey: ['re-projects'] }); setDialog(null); setHoldName(''); setReason(''); };
-  const fail = (e: unknown) => { toast.error(e); qc.invalidateQueries({ queryKey: ['re-units'] }); };
+  const done = (msg: string) => () => { toast.success(msg); void qc.invalidateQueries({ queryKey: ['re-units'] }); void qc.invalidateQueries({ queryKey: ['re-projects'] }); setDialog(null); setHoldName(''); setReason(''); };
+  const fail = (e: unknown) => { toast.error(e); void qc.invalidateQueries({ queryKey: ['re-units'] }); };
   const hold = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!._id}/hold`, { name: holdName, hours: Number(hours) }), onSuccess: done('Unit on hold'), onError: fail });
   const release = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!._id}/release`), onSuccess: done('Hold released'), onError: fail });
   const block = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!._id}/block`, { reason }), onSuccess: done('Unit blocked'), onError: fail });
@@ -188,7 +188,7 @@ function ProjectDrawer({ open, onClose }: { open: boolean; onClose: () => void }
       blocks: f.blocks.split(',').map((s) => s.trim()).filter(Boolean), gst: { mode: f.mode, rate: f.mode === 'taxable' ? Math.round(Number(f.rate || 0) * 100) : 0, sac: f.sac || undefined },
       defaultBookingAmountMinor: booking ?? 0, milestones: ms.map((x, i) => ({ key: x.key, label: x.label, shareRate: shareBp[i] })),
     }),
-    onSuccess: () => { toast.success('Project created — now add its units'); qc.invalidateQueries({ queryKey: ['re-projects'] }); setF(blank); onClose(); },
+    onSuccess: () => { toast.success('Project created — now add its units'); void qc.invalidateQueries({ queryKey: ['re-projects'] }); setF(blank); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   return (
@@ -238,7 +238,7 @@ function AddUnitsDrawer({ open, onClose, project }: { open: boolean; onClose: ()
   const n = Math.max(0, (Number(f.toFloor) - Number(f.fromFloor) + 1) * Number(f.perFloor || 0));
   const m = useMutation({
     mutationFn: () => tenantApi.post<{ created: number }>(`/re/projects/${project._id}/units`, { block: f.block, fromFloor: Number(f.fromFloor), toFloor: Number(f.toFloor), perFloor: Number(f.perFloor), startNo: Number(f.startNo || 1), type: f.type, facing: f.facing || undefined, carpetSqft: Number(f.carpetSqft), superSqft: Number(f.superSqft), ratePerSqftMinor: rate, floorRiseMinor: rise ?? 0 }),
-    onSuccess: (r) => { toast.success(`${r.created} units added`); qc.invalidateQueries({ queryKey: ['re-units'] }); qc.invalidateQueries({ queryKey: ['re-projects'] }); setErrors({}); onClose(); },
+    onSuccess: (r) => { toast.success(`${r.created} units added`); void qc.invalidateQueries({ queryKey: ['re-units'] }); void qc.invalidateQueries({ queryKey: ['re-projects'] }); setErrors({}); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   return (

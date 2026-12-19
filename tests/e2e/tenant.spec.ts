@@ -1,4 +1,4 @@
-import { expect, PASSWORD, shot, tenantLogin, test } from './fixtures';
+import { archiveTestBranches, expect, PASSWORD, shot, tenantLogin, test } from './fixtures';
 
 const stamp = Date.now().toString(36).slice(-5).toUpperCase();
 
@@ -28,6 +28,8 @@ test('owner home shows live business numbers; the setup checklist hides once set
 });
 
 test('branch and stock location can be created', async ({ page, consoleErrors }) => {
+  // Branches from earlier runs would otherwise use up the plan's branch limit.
+  await archiveTestBranches('owner@vastra.demo', 'Anna Nagar ');
   await tenantLogin(page, 'owner@vastra.demo');
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Branches & warehouses', exact: true }).click();
   await page.getByRole('button', { name: 'New branch' }).click();
@@ -52,6 +54,7 @@ test('branch and stock location can be created', async ({ page, consoleErrors })
   await expect(page.getByRole('cell', { name: 'Display floor' })).toBeVisible();
   await shot(page, '04-branches');
   expect(consoleErrors).toEqual([]);
+  await archiveTestBranches('owner@vastra.demo', `Anna Nagar ${stamp}`);
 });
 
 test('custom role with permission matrix, assigned to a branch-scoped user', async ({ page, consoleErrors }) => {

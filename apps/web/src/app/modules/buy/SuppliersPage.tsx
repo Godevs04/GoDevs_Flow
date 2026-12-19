@@ -97,8 +97,8 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
     },
     onSuccess: (s) => {
       toast.success(supplier === 'new' ? `${s.name} added` : 'Supplier updated');
-      qc.invalidateQueries({ queryKey: ['suppliers'] });
-      qc.invalidateQueries({ queryKey: ['supplier', s._id] });
+      void qc.invalidateQueries({ queryKey: ['suppliers'] });
+      void qc.invalidateQueries({ queryKey: ['supplier', s._id] });
       onCreated?.(s);
       onClose();
     },
@@ -235,7 +235,7 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) (setAmount(supplier.balanceMinor ?? null), setReference(''), setErrors({}));
+    if (open) { setAmount(supplier.balanceMinor ?? null); setReference(''); setErrors({}); }
   }
   // Preview of FIFO allocation (oldest bill first) — the server performs the real allocation.
   const sorted = [...openBills].sort((a, b) => +new Date(a.date) - +new Date(b.date));

@@ -52,9 +52,9 @@ export function useSaveConfig<T>(kind: ConfigKind) {
   return useMutation({
     mutationFn: (v: { key: string; data: T; expectedVersion?: number; note?: string }) => tenantApi.put<ConfigDoc<T>>(`/customization/${kind}/${v.key}`, { data: v.data, expectedVersion: v.expectedVersion, note: v.note || undefined }),
     onSuccess: (_d, v) => {
-      qc.invalidateQueries({ queryKey: ['customization', kind] });
-      qc.invalidateQueries({ queryKey: ['customization-versions', kind, v.key] });
-      if (kind === 'fields') qc.invalidateQueries({ queryKey: ['custom-fields', v.key] });
+      void qc.invalidateQueries({ queryKey: ['customization', kind] });
+      void qc.invalidateQueries({ queryKey: ['customization-versions', kind, v.key] });
+      if (kind === 'fields') void qc.invalidateQueries({ queryKey: ['custom-fields', v.key] });
     },
   });
 }

@@ -123,7 +123,7 @@ function MyShift({ shiftId }: { shiftId: string }) {
         </Panel>
       )}
       {cash && <CashDialog kind={cash} shiftId={shiftId} onClose={() => setCash(null)} />}
-      {closing && <CloseDialog shift={shift} expected={expectedCashMinor} onClose={() => setClosing(false)} onDone={() => { qc.invalidateQueries({ queryKey: ['registers'] }); setClosing(false); }} />}
+      {closing && <CloseDialog shift={shift} expected={expectedCashMinor} onClose={() => setClosing(false)} onDone={() => { void qc.invalidateQueries({ queryKey: ['registers'] }); setClosing(false); }} />}
     </div>
   );
 }

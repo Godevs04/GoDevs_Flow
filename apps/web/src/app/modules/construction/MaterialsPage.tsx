@@ -177,7 +177,7 @@ function Fulfil({ mr, via, onClose, onDone }: { mr: Mr; via: 'transfer' | 'purch
       : { via, supplierId: supplier?._id, expectedDate: expected || undefined, lines: lines.filter((l) => l.take).map((l, i) => ({ productId: l.productId, qtyMilli: l.take, unitPriceMinor: l.price ?? prices[i] ?? 0 })) }, { 'idempotency-key': key }),
     onSuccess: (r) => {
       toast.success(via === 'transfer' ? `Transfer ${r.document.number ?? ''} dispatched to site` : `Purchase order ${r.document.number ?? ''} raised${r.document.status === 'pending_approval' ? ' — awaiting PO approval' : ''}`);
-      qc.invalidateQueries({ queryKey: ['construction'] });
+      void qc.invalidateQueries({ queryKey: ['construction'] });
       onClose(); onDone();
     },
     onError: (e) => toast.error(e instanceof ApiError ? e : (e as Error)),

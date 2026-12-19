@@ -5,6 +5,7 @@
  * the invoice already did both.
  */
 import { Router, type Request } from 'express';
+import type { ClientSession } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -19,7 +20,7 @@ import { Product, SalesInvoice } from '../../models/business';
 import { DeliveryChallan } from '../../models/dispatch';
 
 export const dispatchRouter = Router();
-type Session = import('mongoose').ClientSession | undefined;
+type Session = ClientSession | undefined;
 const LIVE = ['prepared', 'dispatched', 'delivered'];
 const VEHICLE = /^[A-Z]{2}[ -]?\d{1,2}[ -]?[A-Z]{0,3}[ -]?\d{1,4}$/;
 

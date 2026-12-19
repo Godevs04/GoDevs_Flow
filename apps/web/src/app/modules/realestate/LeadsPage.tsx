@@ -130,7 +130,7 @@ function NewLeadDrawer({ open, onClose, data, projects }: { open: boolean; onClo
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const m = useMutation({
     mutationFn: () => tenantApi.post('/re/leads', { branchId, name: f.name, phone: f.phone || undefined, email: f.email || undefined, source: f.source, channelPartnerId: f.channelPartnerId || undefined, assignedTo: f.assignedTo || undefined, projectId: f.projectId || undefined, requirement: f.requirement || undefined, budgetMinor: budget ?? undefined, nextFollowUp: f.nextFollowUp ? new Date(f.nextFollowUp).toISOString() : undefined, note: f.note || undefined }),
-    onSuccess: () => { toast.success('Lead added'); qc.invalidateQueries({ queryKey: ['re-leads'] }); setF(blank); setBudget(null); setErrors({}); onClose(); },
+    onSuccess: () => { toast.success('Lead added'); void qc.invalidateQueries({ queryKey: ['re-leads'] }); setF(blank); setBudget(null); setErrors({}); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   return (
@@ -161,9 +161,9 @@ function LeadDrawer({ lead, onClose, data, projects }: { lead: Lead | null; onCl
   const [bookUnit, setBookUnit] = useState<Unit | null>(null);
   const [pickProject, setPickProject] = useState('');
   const refresh = () => qc.invalidateQueries({ queryKey: ['re-leads'] });
-  const schedule = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!._id}/visits`, { scheduledAt: new Date(visitAt).toISOString() }), onSuccess: () => { toast.success('Site visit scheduled'); setVisitAt(''); refresh(); }, onError: (e) => toast.error(e) });
-  const record = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!._id}/visits/${outcome!.id}`, { status: outcome!.status, feedback: feedback || undefined }), onSuccess: () => { toast.success('Visit recorded'); setOutcome(null); setFeedback(''); refresh(); }, onError: (e) => toast.error(e) });
-  const assign = useMutation({ mutationFn: (assignedTo: string) => tenantApi.patch(`/re/leads/${lead!._id}`, { assignedTo }), onSuccess: () => { toast.success('Reassigned'); refresh(); }, onError: (e) => toast.error(e) });
+  const schedule = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!._id}/visits`, { scheduledAt: new Date(visitAt).toISOString() }), onSuccess: () => { toast.success('Site visit scheduled'); setVisitAt(''); void refresh(); }, onError: (e) => toast.error(e) });
+  const record = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!._id}/visits/${outcome!.id}`, { status: outcome!.status, feedback: feedback || undefined }), onSuccess: () => { toast.success('Visit recorded'); setOutcome(null); setFeedback(''); void refresh(); }, onError: (e) => toast.error(e) });
+  const assign = useMutation({ mutationFn: (assignedTo: string) => tenantApi.patch(`/re/leads/${lead!._id}`, { assignedTo }), onSuccess: () => { toast.success('Reassigned'); void refresh(); }, onError: (e) => toast.error(e) });
   const projectForBooking = projects.find((p) => p._id === (pickProject || lead?.projectId)) ?? null;
   const units = useQuery({ queryKey: ['re-units', projectForBooking?._id, 'bookable'], queryFn: () => tenantApi.get<{ items: Unit[] }>('/re/units', { projectId: projectForBooking!._id, status: 'available,hold' }), enabled: !!lead && !!projectForBooking && can('real-estate.booking.create') && lead.stage !== 'booked' && lead.stage !== 'lost' });
   if (!lead) return null;

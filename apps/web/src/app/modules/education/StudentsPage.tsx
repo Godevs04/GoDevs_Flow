@@ -107,11 +107,11 @@ export function AdmissionDrawer({ open, onClose, batches }: { open: boolean; onC
     }),
     onSuccess: (r) => {
       toast.success(`${r.student.name} admitted — ${r.student.admissionNo}`);
-      qc.invalidateQueries({ queryKey: ['edu-students'] });
-      qc.invalidateQueries({ queryKey: ['edu-batches'] });
+      void qc.invalidateQueries({ queryKey: ['edu-students'] });
+      void qc.invalidateQueries({ queryKey: ['edu-batches'] });
       setF(blank); setBatchId(''); setPlan('course'); setCustom([]); setErrors({});
       onClose();
-      navigate(r.enrolment ? `/app/fee-counter?student=${r.student._id}` : `/app/students/${r.student._id}`);
+      void navigate(r.enrolment ? `/app/fee-counter?student=${r.student._id}` : `/app/students/${r.student._id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields as Record<string, string>) : undefined, toast.error(e)),
   });
