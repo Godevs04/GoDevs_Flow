@@ -64,3 +64,16 @@ export async function login(email: string, password: string, restore: Date | nul
   if (!res.ok) throw new Error(`login ${email} failed: ${JSON.stringify(json)}`);
   return new Api(json.accessToken, email);
 }
+
+/** Raw-body upload (documents) as `api`: file name in a header, metadata in the query string. */
+export async function postRaw<T = any>(api: Api, path: string, data: Uint8Array, mime: string, fileName: string): Promise<T> {
+  const res = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${api.token}`, 'x-gdf-client': 'web', 'content-type': mime, 'x-file-name': encodeURIComponent(fileName) },
+    body: data as Uint8Array<ArrayBuffer>,
+  });
+  const text = await res.text();
+  const json = text ? JSON.parse(text) : undefined;
+  if (!res.ok) throw new SeedHttpError(res.status, json, `POST ${path}`);
+  return json as T;
+}

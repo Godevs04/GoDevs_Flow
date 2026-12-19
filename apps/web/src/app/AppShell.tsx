@@ -4,6 +4,7 @@ import {
   ArrowLeftRight, BadgeCheck, BadgeIndianRupee, BarChart3, Blocks, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarOff, ChefHat, ChevronDown, Circle,
   ClipboardCheck, ClipboardList, Contact, CookingPot, Factory, Handshake, Home, IdCard, Landmark, LayoutGrid, LineChart, LogOut, Menu, Network, Package, PackageCheck,
   Pill, Printer, Receipt, ReceiptIndianRupee, ScanBarcode, Scissors, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Truck, Users, Wallet, Wrench, X, type LucideIcon,
+  ShoppingBag, Globe, TicketPercent, FolderOpen,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -18,6 +19,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   Home, Building2, Users, ShieldCheck, Blocks, ScrollText, Settings2, Package, Tags, Contact, Boxes, ArrowLeftRight, SlidersHorizontal, Truck, ClipboardCheck,
   Landmark, BookOpen, ReceiptIndianRupee, LineChart, ScanBarcode, Receipt, Wallet, BarChart3, Printer, Handshake, ClipboardList, PackageCheck, IdCard,
   CalendarCheck, CalendarOff, BadgeIndianRupee, LayoutGrid, ChefHat, CookingPot, Scissors, Pill, BadgeCheck, Network, Factory, Wrench, CalendarClock,
+  ShoppingBag, Globe, TicketPercent, FolderOpen,
 };
 
 function NavIcon({ name, className }: { name: string; className?: string }) {
@@ -29,8 +31,9 @@ function NavIcon({ name, className }: { name: string; className?: string }) {
 const MODULE_GROUP: Record<string, string> = {
   pos: 'Sell', crm: 'Sell', restaurant: 'Restaurant', retail: 'Boutique', pharmacy: 'Pharmacy', electronics: 'Electronics', services: 'Service desk',
   catalog: 'Stock', inventory: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
+  ecommerce: 'Online store', documents: 'Administration',
 };
-const GROUP_ORDER = ['Sell', 'Restaurant', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
+const GROUP_ORDER = ['Sell', 'Online store', 'Restaurant', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
 /** Screens that need the whole canvas (counter, kitchen, order taking). */
 const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order/];
 

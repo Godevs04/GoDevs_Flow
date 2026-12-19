@@ -30,6 +30,9 @@ import { restaurantRouter } from './modules/restaurant/restaurant.routes';
 import { retailRouter } from './modules/retail/retail.routes';
 import { salesRouter } from './modules/sales/sales.routes';
 import { servicesRouter } from './modules/services/services.routes';
+import { documentFilesRouter, documentsRouter } from './modules/documents/documents.routes';
+import { ecommerceRouter } from './modules/ecommerce/ecommerce.routes';
+import { storefrontRouter } from './modules/ecommerce/storefront.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -69,11 +72,14 @@ export function createApp() {
   v1.use('/auth/login', authLimiter);
   v1.use('/auth/register', authLimiter);
   v1.use('/auth', authRouter);
+  // Session-less routes with their own tenant resolution: public storefront (by slug) and signed document links.
+  v1.use(storefrontRouter, documentFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
   v1.use(
     authenticate, orgRouter, usersRouter, adminRouter,
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
     restaurantRouter, retailRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
+    ecommerceRouter, documentsRouter,
   );
   app.use('/api/v1', v1);
 
