@@ -248,3 +248,23 @@ const ECOMMERCE_DOCUMENTS_GRANTS: Record<string, string[]> = {
   auditor: ['ecommerce.order.view', 'ecommerce.listing.view', 'ecommerce.coupon.view', 'documents.document.view'],
 };
 for (const role of SYSTEM_ROLES) role.permissions.push(...(ECOMMERCE_DOCUMENTS_GRANTS[role.key] ?? []));
+
+/** HR completeness (reimbursements, reviews, exits): grants for the predefined roles, plus a self-service role. */
+const HR_COMPLETENESS_GRANTS: Record<string, string[]> = {
+  branch_manager: ['hrm.reimbursement.view', 'hrm.reimbursement.create', 'hrm.reimbursement.approve', 'hrm.reimbursement.reject', 'hrm.review.view'],
+  store_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
+  accountant: ['hrm.reimbursement.view', 'hrm.reimbursement.create', 'hrm.reimbursement.manage', 'hrm.exit.view'],
+  payroll_executive: ['hrm.reimbursement.view', 'hrm.exit.view', 'hrm.exit.create'],
+  restaurant_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
+  kitchen_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
+  inventory_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
+  warehouse_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
+  purchase_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
+  sales_executive: ['hrm.reimbursement.create', 'hrm.review.view'],
+};
+for (const role of SYSTEM_ROLES) role.permissions.push(...(HR_COMPLETENESS_GRANTS[role.key] ?? []));
+SYSTEM_ROLES.push({
+  key: 'employee_self_service', name: 'Employee self-service',
+  description: 'For any staff member linked to an employee record: submit expense claims with the bill, and fill in their own performance reviews.',
+  permissions: ['hrm.reimbursement.create', 'hrm.review.view', 'documents.document.view', 'documents.document.create', 'core.notification.view', 'core.dashboard.configure'],
+});

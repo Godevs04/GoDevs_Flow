@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountInWords, calculateDocument, ean13, financialYear, parseWeighedBarcode, stateCodeOf } from '../src/billing';
+import { amountInWords, calculateDocument, ean13, financialYear, grossWithWastage, parseWeighedBarcode, stateCodeOf } from '../src/billing';
 
 describe('calculateDocument', () => {
   it('splits intra-state GST into equal CGST and SGST on exclusive prices', () => {
@@ -64,5 +64,14 @@ describe('helpers', () => {
     expect(stateCodeOf('29ABCDE1234F1Z5')).toBe('29');
     expect(ean13('400638133393')).toBe('4006381333931');
     expect(parseWeighedBarcode('2001234012507')).toEqual({ itemCode: '001234', qtyMilli: 1250 });
+  });
+});
+
+describe('recipe wastage', () => {
+  it('grosses up the net quantity by the expected wastage share', () => {
+    expect(grossWithWastage(200, 0)).toBe(200);
+    expect(grossWithWastage(200, 2000)).toBe(250); // 20% peel: 250 g raw gives 200 g
+    expect(grossWithWastage(100, 3300)).toBe(150); // 149.25 rounds up
+    expect(grossWithWastage(100, 9999)).toBe(1000); // capped at 90%
   });
 });

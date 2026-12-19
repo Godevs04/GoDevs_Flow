@@ -9,9 +9,13 @@ import { page, search } from '../../lib/list';
 import { minor, objectId, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Attendance, Employee, Holiday, LEAVE_TYPES, LeaveRequest } from '../../models/industry';
-import { Sequence } from '../../models';
+import { Sequence, User } from '../../models';
 import { customFromBody } from '../customization/custom-fields';
 import { leaveHold, onLeaveRequested } from '../customization/hooks';
+import { ExitSettlement } from '../../models/hr';
+import { exitsRouter } from './exits.routes';
+import { reimbursementsRouter } from './reimbursements.routes';
+import { reviewsRouter } from './reviews.routes';
 
 export const hrmRouter = Router();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,7 +42,18 @@ const employeeSchema = z.object({
   address: optStr(300), emergencyContact: optStr(120),
   weeklyOff: z.array(z.number().int().min(0).max(6)).max(3).default([0]),
   isCommissionEarner: z.boolean().default(false), commissionRate: rate.default(0),
+  /** The staff login of this employee (for self-service claims and reviews); null unlinks. */
+  userId: objectId.nullable().optional(),
+  noticePeriodDays: z.number().int().min(0).max(365).nullable().optional(),
 });
+
+/** A login can belong to one employee only, and must be a user of this organisation. */
+async function checkUserLink(userId: string | null | undefined, employeeId?: Types.ObjectId) {
+  if (!userId) return;
+  if (!(await User.exists({ _id: userId }))) throw new AppError('VALIDATION_FAILED', 'Choose a user of this organisation', { fields: { userId: 'Not found' } });
+  const other = await Employee.findOne({ userId, ...(employeeId ? { _id: { $ne: employeeId } } : {}), status: { $ne: 'exited' } }, { name: 1 }).lean();
+  if (other) throw new AppError('CONFLICT', `This login is already linked to ${other.name}`, { fields: { userId: 'Already linked' } });
+}
 
 hrmRouter.get('/employees', requirePermission('hrm.employee.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req, 500);
@@ -60,6 +75,7 @@ hrmRouter.get('/employees/:id', requirePermission('hrm.employee.view'), async (r
 
 hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (req, res) => {
   const input = parse(employeeSchema, req.body);
+  await checkUserLink(input.userId);
   const custom = await customFromBody(req, 'employee');
   let code = input.code?.toUpperCase();
   if (!code) {
@@ -67,7 +83,7 @@ hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (re
     code = `EMP${String(s!.value).padStart(4, '0')}`;
   }
   try {
-    const [e] = await Employee.create([{ ...input, ...(custom && { custom }), code, joinDate: new Date(input.joinDate), dob: input.dob ? new Date(input.dob) : undefined, leaveBalance: { casual: 12000, sick: 12000, earned: 0 } }]);
+    const [e] = await Employee.create([{ ...input, userId: input.userId ?? undefined, noticePeriodDays: input.noticePeriodDays ?? undefined, ...(custom && { custom }), code, joinDate: new Date(input.joinDate), dob: input.dob ? new Date(input.dob) : undefined, leaveBalance: { casual: 12000, sick: 12000, earned: 0 } }]);
     await audit(req, { action: 'employee.created', entity: 'employee', entityId: e!._id, summary: `Employee ${e!.name} (${code}) added` });
     res.status(201).json(e);
   } catch (err) {
@@ -83,14 +99,17 @@ hrmRouter.patch('/employees/:id', requirePermission('hrm.employee.edit'), async 
   if (!before) throw notFound('Employee');
   const payFields = ['monthlyCtcMinor', 'bank', 'ids', 'tdsMonthlyMinor', 'pfApplicable', 'esiApplicable', 'ptApplicable', 'commissionRate'] as const;
   if (payFields.some((f) => f in input) && !evaluate(req.auth!, 'payroll.structure.manage').allowed) throw new AppError('FORBIDDEN', 'Only payroll managers can change pay details', { permission: 'payroll.structure.manage' });
+  if ('userId' in input) await checkUserLink(input.userId, id);
   const set: Record<string, unknown> = { ...input };
+  const unset: Record<string, 1> = {};
+  for (const k of ['userId', 'noticePeriodDays'] as const) if (k in input && input[k] == null) { delete set[k]; unset[k] = 1; }
   const custom = await customFromBody(req, 'employee', before);
   if (custom) set.custom = custom;
   if (input.joinDate) set.joinDate = new Date(input.joinDate);
   if (input.dob) set.dob = new Date(input.dob);
   if (input.code) set.code = input.code.toUpperCase();
-  const e = await Employee.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' }).lean();
-  const changes = diff(before as never, e as never, ['name', 'designation', 'department', 'branchId', 'monthlyCtcMinor', 'employmentType']);
+  const e = await Employee.findOneAndUpdate({ _id: id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { returnDocument: 'after' }).lean();
+  const changes = diff(before as never, e as never, ['name', 'designation', 'department', 'branchId', 'monthlyCtcMinor', 'employmentType', 'userId']);
   if (Object.keys(changes).length) await audit(req, { action: 'monthlyCtcMinor' in changes ? 'payroll.salary_changed' : 'employee.updated', entity: 'employee', entityId: id, changes, summary: `Employee ${e!.name} updated` });
   res.json(e);
 });
@@ -98,6 +117,8 @@ hrmRouter.patch('/employees/:id', requirePermission('hrm.employee.edit'), async 
 hrmRouter.post('/employees/:id/exit', requirePermission('hrm.employee.delete'), async (req, res) => {
   const id = idParam(req, 'id', 'Employee');
   const input = parse(z.object({ exitDate: z.string().regex(DAY), reason: z.string().trim().min(3).max(300), notice: z.boolean().default(false) }), req.body);
+  // When a full-and-final settlement is under way, it alone decides when the employee has exited.
+  if (await ExitSettlement.exists({ employeeId: id, status: { $in: ['notice', 'computed', 'approved'] } })) throw new AppError('CONFLICT', 'A full and final settlement is in progress for this employee; finish it under Exits');
   const e = await Employee.findOneAndUpdate({ _id: id, status: { $ne: 'exited' } }, { $set: { status: input.notice ? 'on_notice' : 'exited', exitDate: new Date(input.exitDate), exitReason: input.reason } }, { returnDocument: 'after' }).lean();
   if (!e) throw new AppError('INVALID_STATE', 'This employee has already exited');
   await audit(req, { action: 'employee.exit', entity: 'employee', entityId: id, summary: `${e.name} ${input.notice ? 'on notice' : 'exited'} from ${input.exitDate}: ${input.reason}` });
@@ -152,6 +173,8 @@ hrmRouter.post('/attendance', requirePermission('hrm.attendance.create'), async 
     entries: z.array(z.object({ employeeId: objectId, status: z.enum(['present', 'absent', 'half_day', 'leave', 'holiday', 'week_off']), checkIn: z.string().regex(/^\d{2}:\d{2}$/).optional(), checkOut: z.string().regex(/^\d{2}:\d{2}$/).optional(), overtimeMinutes: z.number().int().min(0).max(960).default(0), note: optStr(140) })).min(1).max(1000),
   }), req.body);
   if (input.date > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) throw new AppError('VALIDATION_FAILED', 'Attendance cannot be marked for future dates');
+  const left = await Employee.find({ _id: { $in: input.entries.map((e) => new Types.ObjectId(e.employeeId)) }, status: 'exited', exitDate: { $lt: new Date(`${input.date}T00:00:00Z`) } }, { name: 1 }).lean();
+  if (left.length) throw new AppError('VALIDATION_FAILED', `${left.map((x) => x.name).join(', ')} left before ${input.date}; attendance cannot be marked after the last working day`);
   const existing = await Attendance.countDocuments({ date: input.date, employeeId: { $in: input.entries.map((e) => new Types.ObjectId(e.employeeId)) } });
   if (existing && !evaluate(req.auth!, 'hrm.attendance.edit').allowed) throw new AppError('FORBIDDEN', 'Attendance for this day is already marked; editing needs permission', { permission: 'hrm.attendance.edit' });
   for (const e of input.entries) await Attendance.updateOne({ employeeId: new Types.ObjectId(e.employeeId), date: input.date }, { $set: { status: e.status, checkIn: e.checkIn, checkOut: e.checkOut, overtimeMinutes: e.overtimeMinutes, note: e.note, markedBy: req.auth!.userName } }, { upsert: true });
@@ -244,3 +267,6 @@ hrmRouter.delete('/holidays/:id', requirePermission('hrm.holiday.manage'), async
   await Holiday.deleteOne({ _id: idParam(req, 'id', 'Holiday') });
   res.status(204).end();
 });
+
+// ---------------------------------------------------------------- reimbursements, reviews, exits
+hrmRouter.use(reimbursementsRouter, reviewsRouter, exitsRouter);

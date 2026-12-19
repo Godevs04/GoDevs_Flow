@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { type Types } from 'mongoose';
 import { z } from 'zod';
-import { ean13 } from '@godevsflow/shared/billing';
+import { ean13, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
@@ -245,7 +245,7 @@ catalogRouter.post('/products/:id/archive', requirePermission('catalog.product.d
 
 catalogRouter.put('/products/:id/recipe', requirePermission('restaurant.recipe.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Product');
-  const input = parse(z.object({ ingredients: z.array(z.object({ productId: objectId, qtyMilli: z.number().int().positive() })).max(60), note: optStr(500) }), req.body);
+  const input = parse(z.object({ ingredients: z.array(z.object({ productId: objectId, qtyMilli: z.number().int().positive(), wastageRate: z.number().int().min(0).max(MAX_WASTAGE_RATE, 'Expected wastage can be at most 90%').default(0) })).max(60), note: optStr(500) }), req.body);
   const p = await Product.findById(id).lean();
   if (!p || p.kind !== 'menu_item') throw new AppError('VALIDATION_FAILED', 'Recipes belong to menu items');
   if (input.ingredients.some((i) => i.productId === String(id))) throw new AppError('VALIDATION_FAILED', 'An item cannot be its own ingredient');

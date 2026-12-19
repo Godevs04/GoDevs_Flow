@@ -210,6 +210,16 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   ],
 };
 
+// ---- HR completeness: reimbursements, performance reviews, exit settlement (appended) ----------
+PERMISSION_RESOURCES.hrm = [
+  ...(PERMISSION_RESOURCES.hrm ?? []),
+  /** create = own claims (linked employee); manage = claims for anyone, see all, pay directly. */
+  { key: 'reimbursement', label: 'Expense reimbursements', actions: ['view', 'create', 'approve', 'reject', 'manage'] },
+  /** view = own and assigned reviews only; manage = cycles, assignments, every review, final rating. */
+  { key: 'review', label: 'Performance reviews', actions: ['view', 'manage'], sensitive: true },
+  { key: 'exit', label: 'Exits & full-and-final settlement', actions: ['view', 'create', 'approve'], sensitive: true },
+];
+
 export function permissionKey(moduleId: string, resource: string, action: Action): string {
   return `${moduleId}.${resource}.${action}`;
 }

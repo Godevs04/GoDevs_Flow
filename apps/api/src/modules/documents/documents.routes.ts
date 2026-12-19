@@ -26,6 +26,7 @@ import { Customer, Product, SalesInvoice, Supplier } from '../../models/business
 import { DOC_ENTITY_TYPES, DocFolder, StoredDocument } from '../../models/documents';
 import { OnlineOrder } from '../../models/ecommerce';
 import { Employee } from '../../models/industry';
+import { Reimbursement } from '../../models/hr';
 import { sniff, MAX_UPLOAD_BYTES } from './sniff';
 import { newStorageKey, sha256, storage } from './storage';
 
@@ -42,13 +43,24 @@ const branchOk = (req: Request, branchId?: unknown) => {
 };
 
 /** Who may see attachments of each record type, and how the parent record is found (inside the tenant). */
-const ENTITIES: Record<Exclude<EntityType, 'general'>, { permission: string; load: (id: Types.ObjectId) => Promise<{ label: string; branchId?: unknown } | null> }> = {
+const ENTITIES: Record<Exclude<EntityType, 'general'>, { permission: string; load: (id: Types.ObjectId, req: Request) => Promise<{ label: string; branchId?: unknown } | null> }> = {
   invoice: { permission: 'pos.sale.view', load: async (id) => { const x = await SalesInvoice.findById(id, { number: 1, branchId: 1 }).lean(); return x && { label: x.number, branchId: x.branchId }; } },
   supplier: { permission: 'purchasing.supplier.view', load: async (id) => { const x = await Supplier.findById(id, { name: 1 }).lean(); return x && { label: x.name }; } },
   employee: { permission: 'hrm.employee.view', load: async (id) => { const x = await Employee.findById(id, { name: 1, code: 1, branchId: 1 }).lean(); return x && { label: `${x.name} (${x.code})`, branchId: x.branchId }; } },
   product: { permission: 'catalog.product.view', load: async (id) => { const x = await Product.findById(id, { name: 1 }).lean(); return x && { label: x.name }; } },
   customer: { permission: 'crm.customer.view', load: async (id) => { const x = await Customer.findById(id, { name: 1 }).lean(); return x && { label: x.name }; } },
   online_order: { permission: 'ecommerce.order.view', load: async (id) => { const x = await OnlineOrder.findById(id, { number: 1, branchId: 1 }).lean(); return x && { label: x.number, branchId: x.branchId }; } },
+  // Expense claim bills: the claimant sees their own; reviewers, approvers and HR see their branches' claims.
+  reimbursement: {
+    permission: 'hrm.reimbursement.create',
+    load: async (id, req) => {
+      const x = await Reimbursement.findById(id, { number: 1, branchId: 1, employeeUserId: 1, employeeName: 1 }).lean();
+      if (!x) return null;
+      const mine = x.employeeUserId && String(x.employeeUserId) === String(req.auth!.userId);
+      const others = ['hrm.reimbursement.view', 'hrm.reimbursement.approve', 'hrm.reimbursement.manage'].some((p) => evaluate(req.auth!, p).allowed);
+      return mine || others ? { label: `${x.number} · ${x.employeeName ?? ''}`.trim(), branchId: x.branchId } : null;
+    },
+  },
   project: {
     permission: 'projects.project.view',
     load: async (id) => {
@@ -62,13 +74,15 @@ const ENTITIES: Record<Exclude<EntityType, 'general'>, { permission: string; loa
 };
 
 const canEntity = (req: Request, t: EntityType) => t === 'general' || evaluate(req.auth!, ENTITIES[t].permission).allowed;
+/** Listing a whole record type (no parent named): claim bills only for people who see everyone's claims. */
+const canBrowse = (req: Request, t: EntityType) => canEntity(req, t) && (t !== 'reimbursement' || ['hrm.reimbursement.view', 'hrm.reimbursement.manage'].some((p) => evaluate(req.auth!, p).allowed));
 
 /** Throws unless the caller may see the parent record. Missing and forbidden look the same (no oracle). */
 async function parentAccess(req: Request, t: EntityType, id: Types.ObjectId | null | undefined) {
   if (t === 'general') return { label: undefined, branchId: undefined };
   if (!id) throw new AppError('VALIDATION_FAILED', 'Choose the record to attach to', { fields: { entityId: 'Required' } });
   if (!canEntity(req, t)) throw new AppError('FORBIDDEN', 'You cannot view the record this document belongs to', { permission: ENTITIES[t].permission });
-  const parent = await ENTITIES[t].load(id);
+  const parent = await ENTITIES[t].load(id, req);
   if (!parent || !branchOk(req, parent.branchId)) throw notFound('Record');
   return parent;
 }
@@ -126,14 +140,14 @@ documentsRouter.patch('/documents/folders/:id', requirePermission('documents.fol
 
 documentsRouter.get('/documents', requirePermission('documents.document.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req, 200);
-  const allowed = DOC_ENTITY_TYPES.filter((t) => canEntity(req, t));
+  const allowed = DOC_ENTITY_TYPES.filter((t) => canBrowse(req, t));
   const filter: Record<string, unknown> = { deletedAt: null, entityType: { $in: allowed } };
   const t = typeof req.query.entityType === 'string' ? req.query.entityType : '';
   if (t) {
     if (!(DOC_ENTITY_TYPES as readonly string[]).includes(t)) throw new AppError('VALIDATION_FAILED', 'Unknown record type');
     const eid = oid(req.query.entityId);
     if (eid) await parentAccess(req, t as EntityType, eid);
-    else if (!canEntity(req, t as EntityType)) throw new AppError('FORBIDDEN', 'You cannot view these records', { permission: t === 'general' ? undefined : ENTITIES[t as Exclude<EntityType, 'general'>].permission });
+    else if (!canBrowse(req, t as EntityType)) throw new AppError('FORBIDDEN', 'You cannot view these records', { permission: t === 'general' ? undefined : ENTITIES[t as Exclude<EntityType, 'general'>].permission });
     filter.entityType = t;
     if (eid) filter.entityId = eid;
   }

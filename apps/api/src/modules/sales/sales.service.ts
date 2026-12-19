@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { calculateDocument, effectivePrice, stateCodeOf, type CalcLineInput } from '@godevsflow/shared/billing';
+import { calculateDocument, effectivePrice, stateCodeOf, type CalcLineInput, grossWithWastage } from '@godevsflow/shared/billing';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { nextNumber } from '../../lib/sequence';
@@ -214,7 +214,8 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
         for (const ing of recipe.ingredients) {
           const ip = ings.get(String(ing.productId));
           if (!ip || ip.trackInventory === false) continue;
-          const q = Math.round((ing.qtyMilli * l.qtyMilli) / 1000);
+          // Net quantity per portion × portions, grossed up for the expected preparation wastage.
+          const q = grossWithWastage(Math.round((ing.qtyMilli * l.qtyMilli) / 1000), ing.wastageRate ?? 0);
           if (q <= 0) continue;
           await moveStock(ctx, { productId: ip._id, warehouseId: warehouse._id, branchId: branch._id, qtyMilli: -q, type: 'sale', unitCostMinor: ip.avgCostMinor ?? 0, ref, reason: `Recipe: ${p.name}`, productName: ip.name, allowNegative: ctx.settings.negativeStock === 'allow' });
           lineDoc.costMinor += Math.round(((ip.avgCostMinor ?? 0) * q) / 1000);

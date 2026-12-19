@@ -235,6 +235,8 @@ export const Employee = tenantModel('Employee', 'employees', {
   documents: [{ _id: false, name: String, kind: String, note: String, addedAt: Date }],
   isCommissionEarner: { type: Boolean, default: false },
   commissionRate: { type: Number, default: 0 },
+  /** Notice period in days from the appointment letter (blank = the settlement rules' default). */
+  noticePeriodDays: Number,
   /** Org-defined custom field values (validated against the customisation config). */
   custom: { type: Object, default: undefined },
 }, [[{ code: 1 }, { unique: true }], [{ status: 1, name: 1 }]]);
@@ -292,6 +294,7 @@ export const PayrollRun = tenantModel('PayrollRun', 'payrollRuns', {
   deductionsMinor: Number,
   netMinor: Number,
   employerMinor: Number,
+  reimbursementMinor: { type: Number, default: 0 },
   settingsVersion: Number,
   approvedBy: String,
   approvedAt: Date,
@@ -311,6 +314,9 @@ export const Payslip = tenantModel('Payslip', 'payslips', {
   earnings: [{ _id: false, code: String, name: String, amountMinor: Number }],
   deductions: [{ _id: false, code: String, name: String, amountMinor: Number }],
   employer: [{ _id: false, code: String, name: String, amountMinor: Number }],
+  /** Approved expense claims paid with this salary (not wages: outside gross, PF, ESI and PT). */
+  reimbursements: [{ _id: false, code: String, name: String, amountMinor: Number }],
+  reimbursementMinor: { type: Number, default: 0 },
   grossMinor: Number,
   totalDeductionsMinor: Number,
   netMinor: Number,

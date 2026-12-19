@@ -135,8 +135,11 @@ export const Batch = tenantModel('Batch', 'batches', {
 export const Serial = tenantModel('Serial', 'serials', {
   productId: { type: ObjectId, ref: 'Product', required: true },
   serialNo: { type: String, required: true },
-  status: { type: String, enum: ['in_stock', 'sold', 'returned_to_supplier'], default: 'in_stock' },
+  // in_transit: dispatched on a stock transfer, not yet received; damaged / written_off: taken out by a stock adjustment.
+  status: { type: String, enum: ['in_stock', 'sold', 'returned_to_supplier', 'in_transit', 'damaged', 'written_off'], default: 'in_stock' },
   warehouseId: { type: ObjectId, ref: 'Warehouse' },
+  /** The transfer carrying it (in_transit) or the adjustment that took it out (damaged / written_off). */
+  movedBy: { kind: String, id: ObjectId, number: String, date: Date, reason: String },
   costMinor: Number,
   purchase: { receiptId: ObjectId, number: String, date: Date, supplierName: String },
   sale: { invoiceId: ObjectId, number: String, date: Date, customerName: String, customerPhone: String },
@@ -465,7 +468,7 @@ export const Expense = tenantModel('Expense', 'expenses', {
 
 // ------------------------------------------------------------------ printing
 
-export const DOC_TYPES = ['sales_invoice', 'credit_note', 'receipt', 'kot', 'purchase_order', 'quotation', 'payslip', 'job_card'] as const;
+export const DOC_TYPES = ['sales_invoice', 'credit_note', 'receipt', 'kot', 'purchase_order', 'quotation', 'payslip', 'job_card', 'delivery_challan'] as const;
 
 export const DocumentTemplate = tenantModel('DocumentTemplate', 'documentTemplates', {
   name: { type: String, required: true },
@@ -511,6 +514,8 @@ export const PrinterProfile = tenantModel('PrinterProfile', 'printerProfiles', {
 /** Ingredients consumed per 1 unit of a menu item. Billing a menu item deducts these instead of the item. */
 export const Recipe = tenantModel('Recipe', 'recipes', {
   productId: { type: ObjectId, ref: 'Product', required: true },
-  ingredients: [{ _id: false, productId: { type: ObjectId, ref: 'Product', required: true }, qtyMilli: { type: Number, required: true } }],
+  // qtyMilli is the net quantity that goes into one portion; wastageRate (RATE_SCALE, 2000 = 20%) is the expected
+  // loss in preparation, so stock is consumed at grossWithWastage(qtyMilli, wastageRate).
+  ingredients: [{ _id: false, productId: { type: ObjectId, ref: 'Product', required: true }, qtyMilli: { type: Number, required: true }, wastageRate: { type: Number, default: 0 } }],
   note: String,
 }, [[{ productId: 1 }, { unique: true }]]);

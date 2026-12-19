@@ -19,6 +19,32 @@ export const FONT_FAMILIES = ['Inter', 'Source Serif', 'IBM Plex Mono', 'Noto Sa
 
 export const COLUMN_KEYS = ['sno', 'sku', 'hsn', 'qty', 'unit', 'mrp', 'rate', 'discount', 'taxRate', 'taxAmount', 'amount'] as const;
 
+/**
+ * Item-table columns that can be reordered. `item` (the name, always printed) is placed like any
+ * other column; SKU prints under the item name and the unit next to the quantity, so they follow those.
+ */
+export const ORDERABLE_COLUMNS = ['sno', 'item', 'hsn', 'qty', 'mrp', 'rate', 'discount', 'taxRate', 'taxAmount', 'amount'] as const;
+export type OrderableColumn = (typeof ORDERABLE_COLUMNS)[number];
+
+/** Keeps a saved order valid: drops unknown and repeated keys and appends any column missing from it. */
+export function normalizeColumnOrder(order: readonly string[] | undefined | null): OrderableColumn[] {
+  const known = new Set<string>(ORDERABLE_COLUMNS);
+  const out: OrderableColumn[] = [];
+  for (const k of order ?? []) if (known.has(k) && !out.includes(k as OrderableColumn)) out.push(k as OrderableColumn);
+  for (const k of ORDERABLE_COLUMNS) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
+/** Moves one column up (-1) or down (+1); returns a new array. */
+export function moveColumn(order: readonly OrderableColumn[], key: OrderableColumn, by: -1 | 1): OrderableColumn[] {
+  const list = normalizeColumnOrder(order);
+  const i = list.indexOf(key);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= list.length) return list;
+  [list[i], list[j]] = [list[j]!, list[i]!];
+  return list;
+}
+
 export const templateSettingsSchema = z.object({
   fontFamily: z.enum(FONT_FAMILIES).default('Inter'),
   baseFontPt: z.number().min(6).max(14).default(9),
@@ -53,6 +79,8 @@ export const templateSettingsSchema = z.object({
     note: z.string().max(200).default('Thank you. Visit again.'),
   }).default({ showUpiQr: true, showInvoiceBarcode: false, showSignature: true, terms: '', note: 'Thank you. Visit again.' }),
   /** Org custom fields printed under the customer block. `keys` empty = fields flagged "print on invoice". Refs look like `sales_invoice.po_ref`. */
+  /** Left-to-right order of the item table columns (saved with each template version). */
+  columnOrder: z.array(z.string().max(20)).max(30).default([...ORDERABLE_COLUMNS]).transform((v) => normalizeColumnOrder(v)),
   customFields: z.object({ show: z.boolean().default(true), keys: z.array(z.string().regex(/^(sales_invoice|customer)\.[a-z][a-z0-9_]{1,39}$/)).max(20).default([]) }).default({ show: true, keys: [] }),
   border: z.enum(['none', 'lines', 'grid']).default('lines'),
   paddingMm: z.number().min(0).max(20).default(0),
@@ -79,6 +107,12 @@ export function pageSize(p: Paper): { widthMm: number; heightMm: number | null; 
   return { widthMm: w, heightMm: h, thermal: preset.thermal };
 }
 
+/** Default printed title for each document type. */
+export const DOC_TITLES: Record<string, string> = {
+  sales_invoice: 'Tax Invoice', credit_note: 'Credit Note', purchase_order: 'Purchase Order', quotation: 'Quotation',
+  delivery_challan: 'Delivery Challan', receipt: 'Payment Receipt', kot: 'KOT', job_card: 'Job Card', payslip: 'Payslip',
+};
+
 /** Sensible starting templates per paper; thermal drops columns that cannot fit. */
 export function defaultSettings(preset: PaperPreset, docType = 'sales_invoice'): TemplateSettings {
   const base = templateSettingsSchema.parse({});
@@ -86,7 +120,10 @@ export function defaultSettings(preset: PaperPreset, docType = 'sales_invoice'):
   if (docType === 'kot') {
     return { ...base, baseFontPt: 11, header: { ...base.header, title: 'KOT', showLogo: false, showAddress: false, showGstin: false, showPhone: false, align: 'center' }, customer: { ...base.customer, show: false }, columns: Object.fromEntries(COLUMN_KEYS.map((k) => [k, k === 'qty'])) as TemplateSettings['columns'], totals: { showTaxBreakup: false, showAmountInWords: false, showSavings: false, showPayments: false, showLoyalty: false }, footer: { ...base.footer, showUpiQr: false, showSignature: false, note: '' } };
   }
-  if (!thermal) return { ...base, header: { ...base.header, title: docType === 'credit_note' ? 'Credit Note' : docType === 'purchase_order' ? 'Purchase Order' : docType === 'quotation' ? 'Quotation' : 'Tax Invoice' } };
+  const title = DOC_TITLES[docType] ?? 'Tax Invoice';
+  if (docType === 'delivery_challan') return { ...base, header: { ...base.header, title }, columns: { ...base.columns, rate: false, discount: false, taxRate: false, unit: true }, totals: { ...base.totals, showTaxBreakup: false, showSavings: false, showPayments: false, showLoyalty: false }, footer: { ...base.footer, showUpiQr: false, note: '' } };
+  if (!thermal) return { ...base, header: { ...base.header, title } };
+  if (docType === 'receipt') return { ...base, baseFontPt: preset === '58mm' ? 8 : 9, border: 'none', header: { ...base.header, title, align: 'center', logoHeightMm: 10 }, footer: { ...base.footer, showUpiQr: false, showSignature: false } };
   return {
     ...base,
     baseFontPt: preset === '58mm' ? 8 : 9,

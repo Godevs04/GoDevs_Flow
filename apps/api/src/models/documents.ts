@@ -6,7 +6,7 @@ import { ObjectId, tenantModel } from './tenant-model';
 
 const userRef = { type: ObjectId, ref: 'User' };
 
-export const DOC_ENTITY_TYPES = ['general', 'invoice', 'supplier', 'employee', 'product', 'customer', 'project', 'online_order'] as const;
+export const DOC_ENTITY_TYPES = ['general', 'invoice', 'supplier', 'employee', 'product', 'customer', 'project', 'online_order', 'reimbursement'] as const;
 
 export const DocFolder = tenantModel('DocFolder', 'docFolders', {
   name: { type: String, required: true, trim: true },

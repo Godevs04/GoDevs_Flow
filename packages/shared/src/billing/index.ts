@@ -205,3 +205,19 @@ export function effectivePrice(
   if (tier === 'wholesale' && p.wholesalePriceMinor) return p.wholesalePriceMinor;
   return p.salePriceMinor ?? 0;
 }
+
+// ---- Recipe wastage (restaurant) ---------------------------------------------------------------
+
+/** Highest expected wastage a recipe line may carry: 90% (RATE_SCALE units). */
+export const MAX_WASTAGE_RATE = 9000;
+
+/**
+ * Quantity to take from stock so that `netMilli` is left after the expected wastage
+ * (peel, trim, bones, spillage). Wastage is a share of the gross quantity, so
+ * gross = net ÷ (1 − wastage), rounded up to the next milli-unit. 2000 = 20%.
+ */
+export function grossWithWastage(netMilli: number, wastageRate = 0): number {
+  if (!wastageRate || wastageRate <= 0) return netMilli;
+  const r = Math.min(wastageRate, MAX_WASTAGE_RATE);
+  return Math.ceil((netMilli * 10_000) / (10_000 - r));
+}
