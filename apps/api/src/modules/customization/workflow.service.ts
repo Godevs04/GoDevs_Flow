@@ -254,17 +254,7 @@ export async function runEscalations(now = new Date()) {
   return escalated;
 }
 
-let timer: NodeJS.Timeout | null = null;
-/** In-process interval worker (no Redis/BullMQ in this deployment). */
-export function startWorkflowWorker(everyMs = 5 * 60_000) {
-  if (timer) return;
-  timer = setInterval(() => void runEscalations().catch((err) => logger.error({ err }, 'escalation run failed')), everyMs);
-  timer.unref();
-}
-export function stopWorkflowWorker() {
-  if (timer) clearInterval(timer);
-  timer = null;
-}
+// Escalations run on the job scheduler (`workflow.escalations`, every 5 minutes): see modules/jobs/schedules.ts.
 
 export type { Recipient };
 export { recipientNames };

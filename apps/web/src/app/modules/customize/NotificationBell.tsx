@@ -81,7 +81,7 @@ export function NotificationBell() {
                       <span className="min-w-0 flex-1">
                         <span className={clsx('block text-[13px]', !n.readAt && 'font-semibold')}>{n.title}</span>
                         {n.body && <span className="block text-[12px] text-ink-3">{n.body}</span>}
-                        <span className="block text-2xs text-ink-3">{relative(n.createdAt)}{n.deliveries?.some((d) => d.channel === 'email') ? ' · also emailed' : ''}</span>
+                        <span className="block text-2xs text-ink-3">{relative(n.createdAt)}{deliveryNote(n.deliveries)}</span>
                       </span>
                     </button>
                   </li>
@@ -93,4 +93,11 @@ export function NotificationBell() {
       )}
     </div>
   );
+}
+
+const DELIVERY_LABEL: Record<string, string> = { sent: 'sent', queued: 'sending', retrying: 'retrying', failed: 'failed', skipped: 'not sent' };
+
+/** " · email sent · WhatsApp not sent" — the honest state of outside deliveries. */
+function deliveryNote(deliveries?: { channel: string; status: string }[]) {
+  return (deliveries ?? []).filter((d) => d.channel !== 'in_app').map((d) => ` · ${d.channel === 'whatsapp' ? 'WhatsApp' : d.channel} ${DELIVERY_LABEL[d.status] ?? d.status}`).join('');
 }

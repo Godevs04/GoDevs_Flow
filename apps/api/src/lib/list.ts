@@ -1,5 +1,12 @@
 import type { Request } from 'express';
 import { Types } from 'mongoose';
+import type { TenantAuth } from '../middleware/auth';
+
+/** What branch scoping needs from a request; background jobs pass the same shape without one. */
+export interface ScopeSource {
+  auth?: TenantAuth;
+  query: Record<string, unknown>;
+}
 import { escapeRegex } from './http';
 
 export function page(req: Request, max = 200) {
@@ -17,7 +24,7 @@ export function search(req: Request, fields: string[]) {
 }
 
 /** Restricts branch-owned records to the branches the user may access. */
-export function branchScope(req: Request, field = 'branchId') {
+export function branchScope(req: ScopeSource, field = 'branchId') {
   const a = req.auth!.branchAccess;
   const requested = typeof req.query.branchId === 'string' && Types.ObjectId.isValid(req.query.branchId) ? req.query.branchId : undefined;
   if (requested) {

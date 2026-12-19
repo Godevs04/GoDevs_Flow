@@ -1,13 +1,14 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { BarChart3, Download } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { date, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
-import { BarChart, Button, EmptyState, ErrorState, Input, PageHeader, Panel, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast } from '../../../ui';
+import { BarChart, Button, EmptyState, ErrorState, Input, PageHeader, Panel, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, qty } from '../../../ui';
 import { tenantApi } from '../../../lib/api';
-import { daysAgo, downloadFile, monthStart, today } from './shared';
+import { ExportButton } from '../jobs/ExportButton';
+import { daysAgo, monthStart, today } from './shared';
 
 interface Column { key: string; label: string; money?: boolean; qty?: boolean }
 interface ReportData { columns: Column[]; rows: Record<string, unknown>[]; totals?: { taxable: number; tax: number; total: number }; totalMinor?: number }
@@ -52,7 +53,6 @@ export function ReportsPage() {
   const [branchId, setBranchId] = useState('');
   const query = report?.dated ? { from, to, branchId: branchId || undefined } : { branchId: branchId || undefined };
   const data = useQuery({ queryKey: ['report', key, query], queryFn: () => tenantApi.get<ReportData>(`/reports/${key}`, query), enabled: !!key, placeholderData: (p) => p });
-  const exportCsv = useMutation({ mutationFn: () => downloadFile(`/reports/${key}`, { ...query, format: 'csv' }, `${key}.csv`), onError: toast.error });
   const canExport = can('pos.report.export') || can('accounting.report.export');
 
   if (!report) return <><PageHeader title="Reports" /><Panel><EmptyState icon={<BarChart3 className="size-6" />} title="No reports for your role" body="Ask your admin for report access." /></Panel></>;
@@ -65,7 +65,7 @@ export function ReportsPage() {
   return (
     <>
       <PageHeader title="Reports" description="Built from your actual bills, purchases and stock — nothing estimated."
-        actions={canExport && <Button icon={<Download className="size-4" />} loading={exportCsv.isPending} disabled={!rows.length} onClick={() => exportCsv.mutate()}>Export CSV</Button>} />
+        actions={canExport && <ExportButton kind={`report:${report.key}`} params={{ from: report.dated ? from : undefined, to: report.dated ? to : undefined, branchId: branchId || undefined }} disabled={!rows.length} />} />
       <div className="mb-4 overflow-x-auto pb-1">
         <Tabs value={key!} onChange={(v) => setParams({ r: v }, { replace: true })} items={available.map((r) => ({ value: r.key, label: r.label }))} />
       </div>

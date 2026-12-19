@@ -1,15 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDownRight, ArrowUpRight, Scale } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { EmptyState, ErrorState, PageHeader, Panel, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, qty } from '../../../ui';
-import { Amt, BalancedSeal, ExportBar, PeriodPicker, SectionRow, TYPE_LABEL, TotalRow, downloadCsv, periodRange, rupees, sumMinor, type PeriodKey } from './shared';
+import { ExportButton } from '../jobs/ExportButton';
+import { Amt, BalancedSeal, ExportBar, PeriodPicker, SectionRow, TYPE_LABEL, TotalRow, periodRange, sumMinor, type PeriodKey } from './shared';
 
 type Tab = 'tb' | 'pl' | 'bs' | 'cf' | 'gst';
 const TAB_LABEL: Record<Tab, string> = { tb: 'Trial balance', pl: 'Profit & loss', bs: 'Balance sheet', cf: 'Cash flow', gst: 'GST summary' };
+/** Server statement behind each tab (the CSV is built on the server from the same numbers). */
+const TAB_KIND: Record<Tab, string> = { tb: 'trial-balance', pl: 'profit-loss', bs: 'balance-sheet', cf: 'cash-flow', gst: 'gst' };
 
 export function FinancialsPage() {
   const can = useCan();
@@ -18,39 +21,30 @@ export function FinancialsPage() {
   const [period, setPeriod] = useState<{ key: PeriodKey; from: string; to: string }>({ key: 'this_month', ...periodRange('this_month') });
   const pointInTime = tab === 'tb' || tab === 'bs';
   const canExport = can('accounting.report.export');
-  const [csv, setCsv] = useState<(() => void) | undefined>(undefined);
+  const exportButton = canExport ? <ExportButton size="sm" label="CSV" kind={`statement:${TAB_KIND[tab]}`} params={pointInTime ? { to: period.to } : { from: period.from, to: period.to }} /> : undefined;
 
   return (
     <>
-      <PageHeader title="Financial statements" description="Built straight from posted journals — nothing is typed in twice." actions={<ExportBar canExport={canExport} onCsv={csv} />} />
+      <PageHeader title="Financial statements" description="Built straight from posted journals — nothing is typed in twice." actions={<ExportBar>{exportButton}</ExportBar>} />
       <div className="no-print mb-4 flex flex-wrap items-center gap-3">
-        <Tabs value={tab} onChange={(t) => { setTab(t); setCsv(undefined); }} items={(Object.keys(TAB_LABEL) as Tab[]).map((k) => ({ value: k, label: TAB_LABEL[k] }))} />
+        <Tabs value={tab} onChange={setTab} items={(Object.keys(TAB_LABEL) as Tab[]).map((k) => ({ value: k, label: TAB_LABEL[k] }))} />
         <div className="ml-auto"><PeriodPicker value={period} onChange={setPeriod} asOf={pointInTime} /></div>
       </div>
       <div className="mb-3 hidden print:block">
         <p className="text-[18px] font-semibold">{org}</p>
         <p className="text-[13px]">{TAB_LABEL[tab]} · {pointInTime ? `as at ${date(period.to)}` : `${date(period.from)} – ${date(period.to)}`}</p>
       </div>
-      {tab === 'tb' && <TrialBalance to={period.to} setCsv={setCsv} />}
-      {tab === 'pl' && <ProfitLoss from={period.from} to={period.to} setCsv={setCsv} />}
-      {tab === 'bs' && <BalanceSheet to={period.to} setCsv={setCsv} />}
-      {tab === 'cf' && <CashFlow from={period.from} to={period.to} setCsv={setCsv} />}
-      {tab === 'gst' && <GstSummary from={period.from} to={period.to} setCsv={setCsv} />}
+      {tab === 'tb' && <TrialBalance to={period.to} />}
+      {tab === 'pl' && <ProfitLoss from={period.from} to={period.to} />}
+      {tab === 'bs' && <BalanceSheet to={period.to} />}
+      {tab === 'cf' && <CashFlow from={period.from} to={period.to} />}
+      {tab === 'gst' && <GstSummary from={period.from} to={period.to} />}
     </>
   );
 }
 
-type SetCsv = (fn: (() => void) | undefined) => void;
-
-function useStatement<T>(kind: string, query: Record<string, string>, setCsv: SetCsv, toCsv: (d: T) => (string | number)[][], filename: string) {
-  const q = useQuery({ queryKey: ['financials', kind, query], queryFn: () => tenantApi.get<T>(`/financials/${kind}`, query), placeholderData: (p) => p });
-  const data = q.data;
-  // Register the export action for the loaded data.
-  useEffect(() => {
-    if (data) setCsv(() => () => downloadCsv(filename, toCsv(data)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, filename]);
-  return q;
+function useStatement<T>(kind: string, query: Record<string, string>) {
+  return useQuery({ queryKey: ['financials', kind, query], queryFn: () => tenantApi.get<T>(`/financials/${kind}`, query), placeholderData: (p) => p });
 }
 
 function Loading({ q, children }: { q: { isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown }; children: () => ReactNode }) {
@@ -67,8 +61,8 @@ const AccountLink = ({ id, code, name }: { id: string; code: string; name: strin
 
 interface TB { asOf: string; rows: { code: string; name: string; type: keyof typeof TYPE_LABEL; accountId: string; debitMinor: number; creditMinor: number }[]; totals: { debitMinor: number; creditMinor: number; balanced: boolean } }
 
-function TrialBalance({ to, setCsv }: { to: string; setCsv: SetCsv }) {
-  const q = useStatement<TB>('trial-balance', { to }, setCsv, (d) => [['Code', 'Account', 'Type', 'Debit', 'Credit'], ...d.rows.map((r) => [r.code, r.name, r.type, r.debitMinor ? rupees(r.debitMinor) : '', r.creditMinor ? rupees(r.creditMinor) : '']), ['', 'Total', '', rupees(d.totals.debitMinor), rupees(d.totals.creditMinor)]], `trial-balance-${to}.csv`);
+function TrialBalance({ to }: { to: string }) {
+  const q = useStatement<TB>('trial-balance', { to });
   return (
     <Loading q={q}>{() => {
       const d = q.data!;
@@ -104,13 +98,8 @@ function Lines({ rows }: { rows: PlLine[] }) {
   return <>{rows.map((r) => <Tr key={r.accountId}><Td className="pl-8"><AccountLink id={r.accountId} code={r.code} name={r.name} /></Td><Td align="right"><Amt v={r.amountMinor} /></Td></Tr>)}</>;
 }
 
-function ProfitLoss({ from, to, setCsv }: { from: string; to: string; setCsv: SetCsv }) {
-  const q = useStatement<PL>('profit-loss', { from, to }, setCsv, (d) => [
-    ['Section', 'Code', 'Account', 'Amount'],
-    ...d.income.map((r) => ['Income', r.code, r.name, rupees(r.amountMinor)]), ['', '', 'Revenue', rupees(d.revenueMinor)],
-    ...d.cogs.map((r) => ['Cost of sales', r.code, r.name, rupees(r.amountMinor)]), ['', '', 'Gross profit', rupees(d.grossProfitMinor)],
-    ...d.expenses.map((r) => ['Expenses', r.code, r.name, rupees(r.amountMinor)]), ['', '', 'Net profit', rupees(d.netProfitMinor)],
-  ], `profit-loss-${from}-${to}.csv`);
+function ProfitLoss({ from, to }: { from: string; to: string }) {
+  const q = useStatement<PL>('profit-loss', { from, to });
   return (
     <Loading q={q}>{() => {
       const d = q.data!;
@@ -147,14 +136,8 @@ function ProfitLoss({ from, to, setCsv }: { from: string; to: string; setCsv: Se
 
 interface BS { asOf: string; assets: PlLine[]; liabilities: PlLine[]; equity: PlLine[]; currentProfitMinor: number; totalAssetsMinor: number; totalLiabilitiesEquityMinor: number; balanced: boolean }
 
-function BalanceSheet({ to, setCsv }: { to: string; setCsv: SetCsv }) {
-  const q = useStatement<BS>('balance-sheet', { to }, setCsv, (d) => [
-    ['Section', 'Code', 'Account', 'Amount'],
-    ...d.assets.map((r) => ['Assets', r.code, r.name, rupees(r.amountMinor)]), ['', '', 'Total assets', rupees(d.totalAssetsMinor)],
-    ...d.liabilities.map((r) => ['Liabilities', r.code, r.name, rupees(r.amountMinor)]),
-    ...d.equity.map((r) => ['Equity', r.code, r.name, rupees(r.amountMinor)]), ['Equity', '', 'Profit to date', rupees(d.currentProfitMinor)],
-    ['', '', 'Total liabilities & equity', rupees(d.totalLiabilitiesEquityMinor)],
-  ], `balance-sheet-${to}.csv`);
+function BalanceSheet({ to }: { to: string }) {
+  const q = useStatement<BS>('balance-sheet', { to });
   return (
     <Loading q={q}>{() => {
       const d = q.data!;
@@ -186,11 +169,8 @@ function BalanceSheet({ to, setCsv }: { to: string; setCsv: SetCsv }) {
 
 interface CF { from: string; to: string; openingMinor: number; items: { kind: string; label: string; inflowMinor: number; outflowMinor: number; netMinor: number }[]; netMinor: number; closingMinor: number }
 
-function CashFlow({ from, to, setCsv }: { from: string; to: string; setCsv: SetCsv }) {
-  const q = useStatement<CF>('cash-flow', { from, to }, setCsv, (d) => [
-    ['Activity', 'Inflow', 'Outflow', 'Net'], ['Opening cash & bank', '', '', rupees(d.openingMinor)],
-    ...d.items.map((r) => [r.label, rupees(r.inflowMinor), rupees(r.outflowMinor), rupees(r.netMinor)]), ['Net change', '', '', rupees(d.netMinor)], ['Closing cash & bank', '', '', rupees(d.closingMinor)],
-  ], `cash-flow-${from}-${to}.csv`);
+function CashFlow({ from, to }: { from: string; to: string }) {
+  const q = useStatement<CF>('cash-flow', { from, to });
   return (
     <Loading q={q}>{() => {
       const d = q.data!;
@@ -252,15 +232,8 @@ function GstTable({ rows, negKind, showB2b }: { rows: GstRow[]; negKind: string;
   );
 }
 
-function GstSummary({ from, to, setCsv }: { from: string; to: string; setCsv: SetCsv }) {
-  const q = useStatement<GST>('gst', { from, to }, setCsv, (d) => [
-    ['Section', 'Rate %', 'Type', 'Taxable', 'CGST', 'SGST', 'IGST', 'Cess'],
-    ...d.outward.map((r) => ['Outward', String(r._id.rate / 100), `${r._id.kind} ${r._id.b2b ?? ''}`, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
-    ...d.inward.map((r) => ['Inward', String(r._id.rate / 100), r._id.kind, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
-    [], ['HSN', 'Rate %', 'Qty', 'Taxable', 'Tax'],
-    ...d.hsn.map((h) => [h._id.hsn || '(none)', String(h._id.rate / 100), String(h.qtyMilli / 1000), rupees(h.taxable), rupees(h.tax)]),
-    [], ['Output tax', rupees(d.outputTaxMinor)], ['Input tax credit', rupees(d.inputTaxMinor)], ['Net payable', rupees(d.netPayableMinor)],
-  ], `gst-summary-${from}-${to}.csv`);
+function GstSummary({ from, to }: { from: string; to: string }) {
+  const q = useStatement<GST>('gst', { from, to });
   return (
     <Loading q={q}>{() => {
       const d = q.data!;

@@ -7,7 +7,7 @@ import { tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
-import { Badge, Button, Dialog, EmptyState, ErrorState, PageHeader, Pager, Panel, SearchInput, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, toast, useDebounced } from '../../../ui';
+import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Input, PageHeader, Pager, Panel, SearchInput, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, toast, useDebounced } from '../../../ui';
 import { BookingDrawer, fmtDay, StayBadge, STAY_STATUS, type BookingPreset, type Stay, type StayStatus } from './shared';
 
 interface Desk { today: string; arrivals: Stay[]; departures: Stay[]; inHouse: Stay[]; departedToday: Stay[]; rooms: Record<string, number> & { total: number }; occupancyRate: number }
@@ -135,13 +135,67 @@ function NightAudit({ open, onClose }: { open: boolean; onClose: () => void }) {
   const branchId = useTenant((s) => s.branchId);
   const run = useMutation({
     mutationFn: () => tenantApi.post<{ night: string; inHouse: number; posted: number }>('/hotel/night-audit', { branchId }),
-    onSuccess: (r) => { toast.success(r.posted ? `${r.posted} room night${r.posted === 1 ? '' : 's'} posted for ${fmtDay(r.night)}` : `Tonight is already posted for all ${r.inHouse} in-house guests`); qc.invalidateQueries({ queryKey: ['hotel'] }); onClose(); },
+    onSuccess: (r) => { toast.success(r.posted ? `${r.posted} room night${r.posted === 1 ? '' : 's'} posted for ${fmtDay(r.night)}` : `Tonight is already posted for all ${r.inHouse} in-house guests`); void qc.invalidateQueries({ queryKey: ['hotel'] }); onClose(); },
     onError: toast.error,
   });
   return (
     <Dialog open={open} onClose={onClose} title="Run the night audit"
       footer={<><Button onClick={onClose}>Not now</Button><Button variant="primary" loading={run.isPending} onClick={() => run.mutate()}>Post tonight's room charges</Button></>}>
       <p className="text-[13px]">Posts tonight's room tariff (and any extra beds) to every in-house guest's folio. Each night is posted once, so running it again is harmless. Nights not posted are added automatically at check-out.</p>
+      {open && branchId && <AutoAudit branchId={branchId} />}
     </Dialog>
+  );
+}
+
+interface AuditSchedule {
+  timeZone: string;
+  items: { branchId: string; branchName: string; enabled: boolean; localTime: string; updatedByName: string | null }[];
+  runs: { _id: string; branchId: string; night: string; trigger: 'schedule' | 'manual'; status: 'running' | 'done' | 'failed'; posted: number; inHouse: number; byName?: string; error: string | null }[];
+}
+
+/** Automatic night audit for the current branch: on/off, local time, and the last few runs. */
+function AutoAudit({ branchId }: { branchId: string }) {
+  const can = useCan();
+  const qc = useQueryClient();
+  const editable = can('hotel.room.manage');
+  const q = useQuery({ queryKey: ['hotel', 'night-audit-schedule', branchId], queryFn: () => tenantApi.get<AuditSchedule>('/hotel/night-audit/schedule', { branchId }) });
+  const item = q.data?.items.find((i) => i.branchId === branchId);
+  const [draft, setDraft] = useState<{ enabled: boolean; localTime: string } | null>(null);
+  const value = draft ?? (item ? { enabled: item.enabled, localTime: item.localTime } : null);
+  const save = useMutation({
+    mutationFn: (v: { enabled: boolean; localTime: string }) => tenantApi.put('/hotel/night-audit/schedule', { branchId, ...v }),
+    onSuccess: (_r, v) => { toast.success(v.enabled ? `Night audit will run by itself at ${v.localTime} every day` : 'Automatic night audit turned off'); setDraft(null); void qc.invalidateQueries({ queryKey: ['hotel', 'night-audit-schedule'] }); },
+    onError: toast.error,
+  });
+  const runs = (q.data?.runs ?? []).filter((r) => r.branchId === branchId).slice(0, 4);
+  return (
+    <section aria-label="Automatic night audit" className="mt-4 rounded-[12px] border border-line bg-sunken/40 p-3.5">
+      <h3 className="mb-2 text-[13px] font-semibold">Automatic night audit</h3>
+      {q.isLoading ? <Skeleton className="h-16 w-full" /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : value && (
+        <>
+          <div className="flex flex-wrap items-end gap-3">
+            <Checkbox label="Run it for me every day" description="Before 12:00 it posts the previous night; from 12:00 it posts that night." checked={value.enabled} disabled={!editable} onChange={(e) => setDraft({ ...value, enabled: e.target.checked })} />
+            <label className="flex flex-col gap-1 text-[12px] text-ink-3">
+              Time ({q.data!.timeZone === 'Asia/Kolkata' ? 'IST' : q.data!.timeZone})
+              <Input type="time" aria-label="Night audit time" className="w-32" value={value.localTime} disabled={!editable} onChange={(e) => setDraft({ ...value, localTime: e.target.value })} />
+            </label>
+            {editable && <Button size="sm" variant="primary" disabled={!draft} loading={save.isPending} onClick={() => save.mutate(value)}>Save</Button>}
+          </div>
+          {!editable && <p className="mt-2 text-[12px] text-ink-3">Only managers who can change rooms and rates can change this.</p>}
+          {runs.length > 0 && (
+            <ul className="mt-3 space-y-1 text-[12.5px]" aria-label="Recent night audits">
+              {runs.map((r) => (
+                <li key={r._id} className="flex items-center gap-2">
+                  <Badge tone={r.status === 'done' ? 'positive' : r.status === 'failed' ? 'danger' : 'info'}>{r.status}</Badge>
+                  <span>{fmtDay(r.night)}</span>
+                  <span className="text-ink-3">{r.posted} posted · {r.inHouse} in house · {r.trigger === 'schedule' ? 'automatic' : `by ${r.byName ?? 'staff'}`}</span>
+                  {r.error && <span className="text-danger">{r.error}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
   );
 }

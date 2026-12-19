@@ -5,7 +5,7 @@ import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { evaluate } from '@godevsflow/shared/permissions';
 import {
   CHANNELS, CONFIG_KINDS, CUSTOM_ENTITY_KEYS, CUSTOM_FIELD_ENTITIES, dashboardConfigSchema, DEFAULT_DASHBOARD, eventLabel, FIELD_TYPES, FORM_FIELD_TYPES, NOTIFICATION_EVENTS,
-  PATTERN_PRESETS, PERIODS, TRIGGERS, UNHIDEABLE_PATHS, validateFormSubmission, visibleFormFields, WIDGET_CATALOG, type ConfigKind, type CustomEntity, type DashboardConfig,
+  PATTERN_PRESETS, PERIODS, TRIGGERS, UNHIDEABLE_PATHS, validateFormSubmission, WIDGET_CATALOG, type ConfigKind, type CustomEntity, type DashboardConfig,
   type FormConfig, type NavigationConfig, type Period, type WidgetType,
 } from '@godevsflow/shared/customization';
 import { audit } from '../../lib/audit';
@@ -20,7 +20,7 @@ import { Account, Customer, Expense, Product, PurchaseReceipt, SalesInvoice, Sto
 import { CustomConfig, CustomConfigVersion, FormSubmission, Notification, UserDashboard, WorkflowRun, WorkflowTask } from '../../models/customization';
 import { archiveConfig, getConfig, history, KIND_LABEL, rollbackConfig, saveConfig } from './config.service';
 import { customFieldDefs } from './custom-fields';
-import { notifyByRules } from './notify.service';
+import { channelStatus, notifyByRules } from './notify.service';
 import { canDecide, completeTask, decide } from './workflow.service';
 
 export const customizationRouter = Router();
@@ -59,7 +59,8 @@ customizationRouter.get('/customization/catalog', requirePermission('core.custom
     triggers: Object.entries(TRIGGERS).map(([key, t]) => ({ key, ...t, active: req.auth!.activeModules.includes(t.module) })),
     widgets: Object.entries(WIDGET_CATALOG).map(([key, w]) => ({ key, ...w })),
     periods: PERIODS,
-    channels: CHANNELS,
+    // `configured`: whether the server has a provider for the channel (jobs & delivery package)
+    channels: Object.fromEntries(Object.entries(CHANNELS).map(([k, c]) => [k, { ...c, configured: channelStatus()[k as keyof typeof CHANNELS] }])),
     events: NOTIFICATION_EVENTS.map((e) => ({ key: e, label: eventLabel(e) })),
     navigation: navCatalog(req),
     roles: roles.map((r) => ({ _id: r._id, name: r.name, key: r.key })),

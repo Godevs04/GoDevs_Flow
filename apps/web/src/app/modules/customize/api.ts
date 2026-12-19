@@ -32,7 +32,8 @@ export interface Catalog {
   triggers: { key: string; label: string; module: string; entity: string; blockable: boolean; fields: TriggerField[]; active: boolean }[];
   widgets: { key: string; label: string; description: string; permission: string; module: string; filters: string[]; size: string }[];
   periods: Record<string, string>;
-  channels: Record<string, { label: string; available: boolean }>;
+  /** `configured`: the server has a provider for this channel; otherwise deliveries are logged as skipped. */
+  channels: Record<string, { label: string; available: boolean; configured?: boolean }>;
   events: { key: string; label: string }[];
   navigation: { path: string; label: string; icon: string; permission: string; moduleId: string; locked: boolean }[];
   roles: { _id: string; name: string; key: string }[];

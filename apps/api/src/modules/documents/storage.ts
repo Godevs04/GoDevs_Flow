@@ -1,13 +1,15 @@
 /**
- * Document storage behind a small adapter interface. Local disk today; an S3 adapter implements the
- * same three calls later. Keys are generated here (tenant id + random 128-bit name, no extension and
+ * Document storage behind a small adapter interface: local disk (default) or S3-compatible object
+ * storage (`DOCUMENT_STORAGE=s3`: AWS S3, MinIO, Cloudflare R2, DigitalOcean Spaces…). Keys are generated here (tenant id + random 128-bit name, no extension and
  * no user input), so a filename can never steer the path, and files live outside any static folder.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { config } from '../../config';
 
 export interface StorageAdapter {
   readonly kind: string;
@@ -47,13 +49,65 @@ class LocalDiskStorage implements StorageAdapter {
   }
 }
 
+/** The part of the S3 client this adapter uses (lets tests pass a fake). */
+export interface S3Like {
+  send(command: PutObjectCommand | GetObjectCommand | HeadObjectCommand): Promise<unknown>;
+}
+
+/** S3-compatible storage: private objects under random 128-bit keys, read back as streams (enable default bucket encryption). */
+class S3Storage implements StorageAdapter {
+  readonly kind = 's3';
+  constructor(private readonly client: S3Like, private readonly bucket: string, private readonly prefix = '') {}
+  private key(key: string) {
+    if (!KEY_RE.test(key)) throw new Error('Invalid storage key');
+    return `${this.prefix}${key}`;
+  }
+  async put(key: string, data: Buffer) {
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: this.key(key), Body: data, ContentLength: data.length, ContentType: 'application/octet-stream' }));
+  }
+  async open(key: string) {
+    const out = (await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.key(key) }))) as { Body?: unknown };
+    const body = out.Body;
+    if (body instanceof Readable) return body;
+    if (body && typeof (body as { transformToByteArray?: unknown }).transformToByteArray === 'function') {
+      return Readable.from(Buffer.from(await (body as { transformToByteArray: () => Promise<Uint8Array> }).transformToByteArray()));
+    }
+    throw new Error('Storage returned no data');
+  }
+  async exists(key: string) {
+    try {
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: this.key(key) }));
+      return true;
+    } catch (err) {
+      const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (e.name === 'NotFound' || e.name === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404) return false;
+      throw err;
+    }
+  }
+}
+
+function s3FromEnv(): StorageAdapter {
+  if (!config.S3_BUCKET) throw new Error('DOCUMENT_STORAGE=s3 needs S3_BUCKET');
+  const client = new S3Client({
+    region: config.S3_REGION,
+    endpoint: config.S3_ENDPOINT,
+    forcePathStyle: config.S3_FORCE_PATH_STYLE === '1',
+    // Without explicit keys the SDK's default chain applies (instance/task role, env, profile).
+    credentials: config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY ? { accessKeyId: config.S3_ACCESS_KEY_ID, secretAccessKey: config.S3_SECRET_ACCESS_KEY } : undefined,
+  });
+  return new S3Storage(client, config.S3_BUCKET);
+}
+
 let adapter: StorageAdapter | null = null;
 
-/** `DOCUMENT_STORAGE_DIR` overrides the default `<repo>/.data/documents` (git-ignored, never served statically). */
+/**
+ * The configured adapter. `DOCUMENT_STORAGE=s3` selects S3; otherwise local disk, where
+ * `DOCUMENT_STORAGE_DIR` overrides the default `<repo>/.data/documents` (git-ignored, never served statically).
+ */
 export function storage(): StorageAdapter {
   if (!adapter) {
-    const root = resolve(process.env.DOCUMENT_STORAGE_DIR || join(process.cwd(), '..', '..', '.data', 'documents'));
-    adapter = new LocalDiskStorage(root);
+    if (config.DOCUMENT_STORAGE === 's3') adapter = s3FromEnv();
+    else adapter = new LocalDiskStorage(resolve(process.env.DOCUMENT_STORAGE_DIR || join(process.cwd(), '..', '..', '.data', 'documents')));
   }
   return adapter;
 }
@@ -62,4 +116,4 @@ export function storage(): StorageAdapter {
 export function useStorage(a: StorageAdapter | null) {
   adapter = a;
 }
-export { LocalDiskStorage };
+export { LocalDiskStorage, S3Storage };

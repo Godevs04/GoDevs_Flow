@@ -15,9 +15,10 @@ import { Customer, Product, SalesInvoice, StockBalance } from '../../models/busi
 import { HotelReservation, HousekeepingLog, ID_PROOFS, Room, RoomNight, RoomTypeNight, RoomType } from '../../models/hotel';
 import { DiningTable, Employee, RestaurantOrder } from '../../models/industry';
 import { quoteSale } from '../sales/sales.service';
+import { manualAudit, nightAuditRouter } from './night-audit';
 import {
   addDays, businessDate, collectDeposit, DEPOSIT_METHODS, depositLeft, fmtNight, holdRoom, holdType, invoiceLines, isDay, linkRestaurantOrders, loadStay, logRoom, maskId,
-  nightCharges, nightsOf, planSettlement, postNight, refundDeposit, releaseRoom, releaseStay, releaseType, settleFolio, type ChargeDoc, type Stay,
+  nightCharges, nightsOf, planSettlement, refundDeposit, releaseRoom, releaseStay, releaseType, settleFolio, type ChargeDoc,
 } from './hotel.service';
 
 export const hotelRouter = Router();
@@ -639,13 +640,16 @@ hotelRouter.post('/hotel/night-audit', requirePermission('hotel.folio.create', {
   const input = parse(z.object({ branchId: objectId.optional(), night: day.optional() }), req.body);
   const night = input.night ?? businessDate();
   if (night > businessDate()) throw new AppError('VALIDATION_FAILED', 'Future nights cannot be posted');
+  // one run record per branch per business date (jobs package: night-audit.ts)
   const scope = input.branchId ? { branchId: new Types.ObjectId(input.branchId) } : branchScope(req);
-  const stays = await HotelReservation.find({ ...scope, status: 'checked_in', checkIn: { $lte: night }, checkOut: { $gt: night } }).lean();
-  let posted = 0;
-  for (const s of stays) if (await postNight(undefined, s as Stay, night, `Night audit (${req.auth!.userName})`)) posted++;
+  const branchIds = (await HotelReservation.distinct('branchId', { ...scope, status: 'checked_in', checkIn: { $lte: night }, checkOut: { $gt: night } })) as Types.ObjectId[];
+  const { inHouse, posted } = await manualAudit(req, branchIds, night);
   if (posted) await audit(req, { action: 'hotel.night_audit', entity: 'hotelReservation', summary: `Night audit ${night}: ${posted} room night(s) posted` });
-  res.json({ night, inHouse: stays.length, posted });
+  res.json({ night, inHouse, posted });
 });
+
+// automatic night-audit schedule per branch (jobs package)
+hotelRouter.use(nightAuditRouter);
 
 // ================================================================= housekeeping
 

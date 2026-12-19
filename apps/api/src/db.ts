@@ -11,6 +11,8 @@ import './models/salon';
 import './models/customization';
 import './models/education';
 import './models/realestate';
+// --- jobs package ---
+import './models/jobs';
 
 mongoose.set('strictQuery', true);
 // Never let Mongoose silently create indexes in production at runtime; `syncIndexes` runs via the migrate step.
