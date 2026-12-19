@@ -88,7 +88,14 @@ export const Notification = tenantModel('Notification', 'notifications', {
   body: String,
   link: String,
   readAt: Date,
-  deliveries: [{ _id: false, channel: String, status: String, to: String }],
+  /**
+   * One entry per channel. status: delivered (in-app) | queued | retrying | sent | failed | skipped.
+   * `log` keeps every attempt (time, outcome, provider id or error) for the delivery log.
+   */
+  deliveries: [{
+    _id: false, channel: String, status: String, to: String, detail: String, attempts: Number, providerId: String, updatedAt: Date,
+    log: [{ _id: false, at: Date, status: String, detail: String }],
+  }],
 }, [[{ userId: 1, createdAt: -1 }], [{ userId: 1, readAt: 1 }]]);
 
 /** Log of workflow evaluations, for the builder's "recent runs" view. */

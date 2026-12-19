@@ -36,3 +36,11 @@ export function currentTenant(): TenantContext | undefined {
 export function isBypassed(): boolean {
   return Boolean(als.getStore()?.bypass);
 }
+
+/**
+ * Runs `fn` with no tenant context and no bypass, as a fresh job would on another instance.
+ * Used by the in-process job runner so a job never inherits the tenant of the request that queued it.
+ */
+export function outsideContext<T>(fn: () => T): T {
+  return als.exit(fn);
+}

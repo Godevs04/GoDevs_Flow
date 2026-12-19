@@ -50,7 +50,7 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
             <tr className="text-left text-[11.5px] tracking-[0.04em] text-ink-3 uppercase">
               <th className="px-4 py-2 font-semibold">Event</th>
               {(Object.keys(catalog.channels) as (keyof Catalog['channels'])[]).map((c) => (
-                <th key={c} className="w-24 px-2 py-2 text-center font-semibold">{catalog.channels[c]!.label}{!catalog.channels[c]!.available && <span className="block text-2xs font-normal normal-case">not available yet</span>}</th>
+                <th key={c} className="w-24 px-2 py-2 text-center font-semibold">{catalog.channels[c]!.label}{!catalog.channels[c]!.available ? <span className="block text-2xs font-normal normal-case">not available yet</span> : catalog.channels[c]!.configured === false && <span className="block text-2xs font-normal text-warning normal-case">not set up</span>}</th>
               ))}
               <th className="px-3 py-2 font-semibold">Who is told</th>
             </tr>
@@ -76,7 +76,7 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
                       return (
                         <td key={c} className="px-2 py-2.5 text-center">
                           <input type="checkbox" className="size-4 accent-brand disabled:opacity-30" aria-label={`${c} for ${ev}`} disabled={!editable || !avail || !r?.recipients.length} checked={on}
-                            title={avail ? undefined : 'WhatsApp needs a provider account — blocked for now'}
+                            title={avail ? (catalog.channels[c]!.configured === false ? 'No provider is configured on the server; deliveries will be logged as skipped' : undefined) : 'Not available'}
                             onChange={(e) => upsert(ev as Rule['event'], { channels: e.target.checked ? [...(r?.channels ?? []), c] : (r?.channels ?? []).filter((x) => x !== c) })} />
                         </td>
                       );
@@ -111,7 +111,7 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
           ))}
         </table>
         <p className="px-4 py-3 text-[12px] text-ink-3">
-          In-app notifications appear under the bell instantly. Email is sent through the configured mail transport; without one (development), each email is written to the server log and marked <Badge>logged</Badge>. WhatsApp is blocked until a provider account is set up.
+          In-app notifications appear under the bell instantly. Email (SMTP) and WhatsApp (an approved Meta template) are sent in the background and retried if the provider is briefly unavailable. A channel marked <span className="text-warning">not set up</span> has no provider configured on the server: its deliveries are recorded as <Badge>skipped</Badge> and nothing is sent. People need an email address or a mobile number on their user profile to receive these.
         </p>
       </div>
       <SaveBar version={saved?.version} updatedAt={saved?.updatedAt} updatedByName={saved?.updatedByName} dirty={dirty} saving={save.isPending} onSave={onSave} onDiscard={() => (setRules(initial), setErrors({}))} onHistory={() => setHistory(true)} />

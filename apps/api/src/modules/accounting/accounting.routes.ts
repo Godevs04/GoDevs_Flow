@@ -11,6 +11,7 @@ import { dateStr, minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Account, ACCOUNT_TYPES, Expense, JournalEntry } from '../../models/business';
 import { booksRouter } from './books.routes';
+import { buildStatement, STATEMENT_KINDS } from './statements';
 import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal, reverseJournal, reverseSource } from './ledger.service';
 
 export const accountingRouter = Router();
@@ -161,96 +162,13 @@ accountingRouter.post('/expenses/:id/void', requirePermission('accounting.expens
   res.json(e);
 });
 
-// ---- statements
+// ---- statements (built in statements.ts, shared with background CSV exports)
 
-accountingRouter.get('/financials/trial-balance', requirePermission('accounting.report.view'), async (req, res) => {
-  const t = until(req.query.to as string);
-  await ensureChartOfAccounts();
-  const accounts = await Account.find({}).sort({ code: 1 }).lean();
-  const bal = new Map((await balances({ date: { $lte: t } })).map((b) => [String(b._id), b]));
-  const rows = accounts.map((a) => {
-    const b = bal.get(String(a._id));
-    const net = (b?.dr ?? 0) - (b?.cr ?? 0);
-    return { code: a.code, name: a.name, type: a.type, accountId: a._id, debitMinor: net > 0 ? net : 0, creditMinor: net < 0 ? -net : 0 };
-  }).filter((r) => r.debitMinor || r.creditMinor);
-  const dr = rows.reduce((a, r) => a + r.debitMinor, 0);
-  const cr = rows.reduce((a, r) => a + r.creditMinor, 0);
-  res.json({ asOf: t, rows, totals: { debitMinor: dr, creditMinor: cr, balanced: dr === cr } });
-});
-
-accountingRouter.get('/financials/profit-loss', requirePermission('accounting.report.view'), async (req, res) => {
-  const f = from(req.query.from as string) ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const t = until(req.query.to as string);
-  const accounts = await Account.find({ type: { $in: ['income', 'expense'] } }).sort({ code: 1 }).lean();
-  const bal = new Map((await balances({ date: { $gte: f, $lte: t }, 'source.kind': { $ne: 'year_close' } })).map((b) => [String(b._id), b]));
-  const line = (a: (typeof accounts)[number]) => { const b = bal.get(String(a._id)); const net = (b?.cr ?? 0) - (b?.dr ?? 0); return { code: a.code, name: a.name, subtype: a.subtype, accountId: a._id, amountMinor: a.type === 'income' ? net : -net }; };
-  const income = accounts.filter((a) => a.type === 'income').map(line).filter((l) => l.amountMinor);
-  const cogs = accounts.filter((a) => a.type === 'expense' && a.subtype === 'cogs').map(line).filter((l) => l.amountMinor);
-  const expenses = accounts.filter((a) => a.type === 'expense' && a.subtype !== 'cogs').map(line).filter((l) => l.amountMinor);
-  const sum = (x: { amountMinor: number }[]) => x.reduce((a, l) => a + l.amountMinor, 0);
-  const revenue = sum(income);
-  const gross = revenue - sum(cogs);
-  res.json({ from: f, to: t, income, cogs, expenses, revenueMinor: revenue, grossProfitMinor: gross, netProfitMinor: gross - sum(expenses) });
-});
-
-accountingRouter.get('/financials/balance-sheet', requirePermission('accounting.report.view'), async (req, res) => {
-  const t = until(req.query.to as string);
-  const accounts = await Account.find({}).sort({ code: 1 }).lean();
-  const bal = new Map((await balances({ date: { $lte: t } })).map((b) => [String(b._id), b]));
-  const amount = (a: (typeof accounts)[number]) => { const b = bal.get(String(a._id)); const net = (b?.dr ?? 0) - (b?.cr ?? 0); return a.type === 'asset' || a.type === 'expense' ? net : -net; };
-  const pick = (type: string) => accounts.filter((a) => a.type === type).map((a) => ({ code: a.code, name: a.name, accountId: a._id, amountMinor: amount(a) })).filter((x) => x.amountMinor);
-  const assets = pick('asset');
-  const liabilities = pick('liability');
-  const equity = pick('equity');
-  const profit = accounts.filter((a) => a.type === 'income').reduce((s, a) => s + amount(a), 0) - accounts.filter((a) => a.type === 'expense').reduce((s, a) => s + amount(a), 0);
-  const sum = (x: { amountMinor: number }[]) => x.reduce((a, l) => a + l.amountMinor, 0);
-  const totalAssets = sum(assets);
-  const totalLe = sum(liabilities) + sum(equity) + profit;
-  res.json({ asOf: t, assets, liabilities, equity, currentProfitMinor: profit, totalAssetsMinor: totalAssets, totalLiabilitiesEquityMinor: totalLe, balanced: totalAssets === totalLe });
-});
-
-/** Direct-method cash flow from movements in cash and bank accounts, grouped by source document kind. */
-accountingRouter.get('/financials/cash-flow', requirePermission('accounting.report.view'), async (req, res) => {
-  const f = from(req.query.from as string) ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const t = until(req.query.to as string);
-  const cashAccounts = await Account.find({ subtype: { $in: ['cash', 'bank'] } }, { _id: 1 }).lean();
-  const ids = cashAccounts.map((a) => a._id);
-  const [opening] = await JournalEntry.aggregate([{ $match: { date: { $lt: f } } }, { $unwind: '$lines' }, { $match: { 'lines.accountId': { $in: ids } } }, { $group: { _id: null, n: { $sum: { $subtract: ['$lines.debitMinor', '$lines.creditMinor'] } } } }]);
-  const rows = await JournalEntry.aggregate<{ _id: string; inflow: number; outflow: number }>([
-    { $match: { date: { $gte: f, $lte: t } } }, { $unwind: '$lines' }, { $match: { 'lines.accountId': { $in: ids } } },
-    { $group: { _id: { $ifNull: ['$source.kind', 'manual'] }, inflow: { $sum: '$lines.debitMinor' }, outflow: { $sum: '$lines.creditMinor' } } },
-  ]);
-  const LABEL: Record<string, string> = { sales_invoice: 'Collections from sales', credit_note: 'Refunds to customers', customer_receipt: 'Receipts from customers', purchase_receipt: 'Paid on purchases', supplier_payment: 'Payments to suppliers', expense: 'Expenses', payroll_run: 'Salaries paid', manual: 'Manual journals', sales_invoice_void: 'Voided sales' };
-  const items = rows.map((r) => ({ kind: r._id, label: LABEL[r._id] ?? r._id, inflowMinor: r.inflow, outflowMinor: r.outflow, netMinor: r.inflow - r.outflow })).sort((a, b) => b.netMinor - a.netMinor);
-  const net = items.reduce((a, r) => a + r.netMinor, 0);
-  res.json({ from: f, to: t, openingMinor: opening?.n ?? 0, items, netMinor: net, closingMinor: (opening?.n ?? 0) + net });
-});
-
-/** GST summary for returns: outward supplies by rate (GSTR-1 style), inward tax credit, net payable. */
-accountingRouter.get('/financials/gst', requirePermission('accounting.report.view'), async (req, res) => {
-  const f = from(req.query.from as string) ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const t = until(req.query.to as string);
-  const { SalesInvoice, PurchaseReceipt } = await import('../../models/business');
-  const outward = await SalesInvoice.aggregate([
-    { $match: { date: { $gte: f, $lte: t }, status: { $ne: 'void' } } }, { $unwind: '$taxSummary' },
-    { $group: { _id: { rate: '$taxSummary.taxRate', kind: '$kind', b2b: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$customer.gstin', ''] } }, 0] }, 'B2B', 'B2C'] } }, taxable: { $sum: '$taxSummary.taxableMinor' }, cgst: { $sum: '$taxSummary.cgstMinor' }, sgst: { $sum: '$taxSummary.sgstMinor' }, igst: { $sum: '$taxSummary.igstMinor' }, cess: { $sum: '$taxSummary.cessMinor' } } },
-    { $sort: { '_id.rate': 1 } },
-  ]);
-  const inward = await PurchaseReceipt.aggregate([
-    { $match: { date: { $gte: f, $lte: t }, status: 'posted' } }, { $unwind: '$taxSummary' },
-    { $group: { _id: { rate: '$taxSummary.taxRate', kind: '$kind' }, taxable: { $sum: '$taxSummary.taxableMinor' }, cgst: { $sum: '$taxSummary.cgstMinor' }, sgst: { $sum: '$taxSummary.sgstMinor' }, igst: { $sum: '$taxSummary.igstMinor' }, cess: { $sum: '$taxSummary.cessMinor' } } },
-    { $sort: { '_id.rate': 1 } },
-  ]);
-  const hsn = await SalesInvoice.aggregate([
-    { $match: { date: { $gte: f, $lte: t }, status: { $ne: 'void' } } }, { $unwind: '$lines' },
-    { $group: { _id: { hsn: { $ifNull: ['$lines.hsn', ''] }, rate: '$lines.taxRate' }, qtyMilli: { $sum: { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: ['$lines.qtyMilli', -1] }, '$lines.qtyMilli'] } }, taxable: { $sum: { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: ['$lines.taxableMinor', -1] }, '$lines.taxableMinor'] } }, tax: { $sum: { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: [{ $add: ['$lines.cgstMinor', '$lines.sgstMinor', '$lines.igstMinor', '$lines.cessMinor'] }, -1] }, { $add: ['$lines.cgstMinor', '$lines.sgstMinor', '$lines.igstMinor', '$lines.cessMinor'] }] } } } },
-    { $sort: { '_id.hsn': 1 } },
-  ]);
-  const signed = (rows: { _id: { kind: string }; cgst: number; sgst: number; igst: number; cess: number }[], neg: string) => rows.reduce((a, r) => a + (r._id.kind === neg ? -1 : 1) * (r.cgst + r.sgst + r.igst + r.cess), 0);
-  const outputTax = signed(outward, 'credit_note');
-  const inputTax = signed(inward, 'return');
-  res.json({ from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, netPayableMinor: outputTax - inputTax });
-});
+for (const kind of STATEMENT_KINDS) {
+  accountingRouter.get(`/financials/${kind}`, requirePermission('accounting.report.view'), async (req, res) => {
+    res.json(await buildStatement(kind, { from: req.query.from as string | undefined, to: req.query.to as string | undefined }));
+  });
+}
 
 // period locks, year-end close, bank reconciliation, fixed assets
 accountingRouter.use(booksRouter);

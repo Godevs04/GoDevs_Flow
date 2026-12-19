@@ -131,9 +131,11 @@ export const rupees = (minor: number) => {
   return `${neg ? '-' : ''}${s.slice(0, -2)}.${s.slice(-2)}`;
 };
 
-export function ExportBar({ onCsv, canExport }: { onCsv?: () => void; canExport: boolean }) {
+/** Export + print actions. `children` takes a server-side export button (e.g. ExportButton). */
+export function ExportBar({ onCsv, canExport, children }: { onCsv?: () => void; canExport?: boolean; children?: ReactNode }) {
   return (
     <div className="no-print flex gap-2">
+      {children}
       {onCsv && canExport && <Button size="sm" icon={<Download className="size-3.5" />} onClick={onCsv}>CSV</Button>}
       <Button size="sm" icon={<Printer className="size-3.5" />} onClick={() => window.print()}>Print</Button>
     </div>

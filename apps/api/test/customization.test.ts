@@ -210,7 +210,8 @@ describe('workflows', () => {
     const big = bell.filter((n: { title: string }) => n.title.startsWith('Big bill'));
     expect(big).toHaveLength(1);
     expect(big[0].title).toBe('Big bill ₹29,500.00 for Karthik');
-    expect(big[0].deliveries).toEqual(expect.arrayContaining([expect.objectContaining({ channel: 'email', status: 'logged' })]));
+    // no SMTP configured in tests: the email is recorded as skipped, honestly, not as sent
+    expect(big[0].deliveries).toEqual(expect.arrayContaining([expect.objectContaining({ channel: 'email', status: 'skipped', detail: 'not configured' })]));
     expect(bell.some((n: { title: string }) => n.title === 'Reorder Television 43": 2 left')).toBe(true);
     const tasks = await api().get('/api/v1/approvals?box=tasks').set(auth(bm.token));
     expect(tasks.body.items).toHaveLength(1);

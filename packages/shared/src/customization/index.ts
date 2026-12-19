@@ -414,7 +414,7 @@ export type Recipient = z.infer<typeof recipientSchema>;
 
 export const workflowActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('require_approval'), approver: recipientSchema, note: z.string().trim().max(200).optional() }),
-  z.object({ type: z.literal('notify'), to: z.array(recipientSchema).min(1).max(10), message: z.string().trim().min(1).max(300), channels: z.array(z.enum(['in_app', 'email'])).min(1).default(['in_app']) }),
+  z.object({ type: z.literal('notify'), to: z.array(recipientSchema).min(1).max(10), message: z.string().trim().min(1).max(300), channels: z.array(z.enum(['in_app', 'email', 'whatsapp'])).min(1).default(['in_app']) }),
   z.object({ type: z.literal('assign'), to: recipientSchema.refine((r) => r.kind === 'user', 'Assign to a person'), note: z.string().trim().max(200).optional() }),
   z.object({ type: z.literal('escalate'), afterHours: z.number().int().min(1).max(720), to: recipientSchema }),
 ]);
@@ -544,8 +544,11 @@ export type NotificationEvent = TriggerKey | keyof typeof SYSTEM_EVENTS;
 export const NOTIFICATION_EVENTS = [...TRIGGER_KEYS, ...(Object.keys(SYSTEM_EVENTS) as (keyof typeof SYSTEM_EVENTS)[])] as NotificationEvent[];
 export const eventLabel = (e: string) => (e in TRIGGERS ? TRIGGERS[e as TriggerKey].label : (SYSTEM_EVENTS as Record<string, string>)[e] ?? e);
 
-/** WhatsApp is listed so the matrix is honest about it, but blocked until a provider account exists. */
-export const CHANNELS = { in_app: { label: 'In-app', available: true }, email: { label: 'Email', available: true }, whatsapp: { label: 'WhatsApp', available: false } } as const;
+/**
+ * Delivery channels. Email (SMTP) and WhatsApp (Meta Cloud API template messages) are sent by the
+ * server when their provider is configured; otherwise each delivery is logged as skipped.
+ */
+export const CHANNELS = { in_app: { label: 'In-app', available: true }, email: { label: 'Email', available: true }, whatsapp: { label: 'WhatsApp', available: true } } as const;
 export type Channel = keyof typeof CHANNELS;
 
 export const notificationRuleSchema = z.object({
@@ -553,8 +556,6 @@ export const notificationRuleSchema = z.object({
   enabled: z.boolean().default(true),
   channels: z.array(z.enum(['in_app', 'email', 'whatsapp'])).min(1, 'Choose a channel').max(3),
   recipients: z.array(recipientSchema).min(1, 'Choose who is told').max(20),
-}).superRefine((r, ctx) => {
-  if (r.channels.includes('whatsapp')) ctx.addIssue({ code: 'custom', message: 'WhatsApp is not available yet (needs a provider account)', path: ['channels'] });
 });
 export const notificationsConfigSchema = z.object({ rules: z.array(notificationRuleSchema).max(60) });
 export type NotificationsConfig = z.infer<typeof notificationsConfigSchema>;

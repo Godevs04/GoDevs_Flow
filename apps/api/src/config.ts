@@ -16,6 +16,34 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
   /** Requests per minute per client IP across the API (raise for many tills behind one office NAT). */
   API_RATE_LIMIT: z.coerce.number().int().min(60).default(600),
+
+  // ---- background jobs, delivery adapters, storage (jobs & multi-instance package) ----
+  /** Redis for BullMQ queues and shared rate limits. Unset = jobs run in-process (single instance). */
+  REDIS_URL: z.string().url().optional(),
+  /** Set to 0 on API-only replicas that should enqueue but not process jobs or schedules. */
+  JOBS_WORKER: z.enum(['0', '1']).default('1'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
+  /** 1 = implicit TLS (port 465); otherwise STARTTLS is used when the server offers it. */
+  SMTP_SECURE: z.enum(['0', '1']).default('0'),
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_TEMPLATE: z.string().default('gdf_notification'),
+  WHATSAPP_TEMPLATE_LANG: z.string().default('en'),
+  WHATSAPP_API_BASE: z.string().url().default('https://graph.facebook.com/v21.0'),
+  /** Public web address used in links inside emails and WhatsApp messages. */
+  APP_PUBLIC_URL: z.string().url().optional(),
+  DOCUMENT_STORAGE: z.enum(['local', 's3']).default('local'),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().default('ap-south-1'),
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** 1 for MinIO and most S3-compatible stores that need path-style URLs. */
+  S3_FORCE_PATH_STYLE: z.enum(['0', '1']).default('0'),
 });
 
 // Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".

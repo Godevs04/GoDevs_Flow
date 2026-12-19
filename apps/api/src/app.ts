@@ -44,6 +44,10 @@ import { realEstateRouter } from './modules/realestate/realestate.routes';
 import { documentFilesRouter, documentsRouter } from './modules/documents/documents.routes';
 import { ecommerceRouter } from './modules/ecommerce/ecommerce.routes';
 import { storefrontRouter } from './modules/ecommerce/storefront.routes';
+// --- background jobs, exports & health (jobs package) ---
+import { jobFilesRouter, jobsRouter } from './modules/jobs/jobs.routes';
+import { jobsMode } from './lib/jobs/queue';
+import { redisStatus } from './lib/redis';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -77,6 +81,14 @@ export function createApp() {
     res.status(ok ? 200 : 503).json({ status: ok ? 'ready' : 'unavailable' });
   });
 
+  // --- jobs package: dependency health for load balancers and monitoring ---
+  app.get('/health', async (_req, res) => {
+    const mongo = mongoose.connection.readyState === 1 && (await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false)) ? 'up' : 'down';
+    const redis = await redisStatus();
+    const ok = mongo === 'up' && redis !== 'down';
+    res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'degraded', mongo, redis, jobs: jobsMode() });
+  });
+
   const v1 = express.Router();
   v1.use(apiLimiter);
   v1.use('/platform', platformRouter);
@@ -85,6 +97,8 @@ export function createApp() {
   v1.use('/auth', authRouter);
   // Session-less routes with their own tenant resolution: public storefront (by slug) and signed document links.
   v1.use(storefrontRouter, documentFilesRouter);
+  // --- jobs package: signed export downloads (session-less, before `authenticate`) ---
+  v1.use(jobFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
   v1.use(
     authenticate, orgRouter, usersRouter, adminRouter,
@@ -98,6 +112,8 @@ export function createApp() {
     ecommerceRouter, documentsRouter,
   );
   v1.use(customizationRouter);
+  // --- jobs package: background exports and job runs (after `authenticate`) ---
+  v1.use(jobsRouter);
   app.use('/api/v1', v1);
 
   app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));

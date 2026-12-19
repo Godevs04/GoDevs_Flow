@@ -1,7 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, type Store } from 'express-rate-limit';
+import { RedisStore, type RedisReply } from 'rate-limit-redis';
 import { config } from '../config';
 import { AppError } from '../lib/errors';
+import { redis } from '../lib/redis';
 
 /**
  * CSRF defence for cookie-authenticated endpoints (refresh/logout). Cookies are SameSite=Strict;
@@ -17,8 +19,21 @@ const limiterHandler = () => {
   throw new AppError('RATE_LIMITED', 'Too many requests. Slow down and try again shortly.');
 };
 
-/** Strict limiter for credential endpoints. In-memory store; switch to Redis store for multi-instance. */
+/**
+ * Counter store: Redis when REDIS_URL is set, so every API instance shares one count per client;
+ * in-memory otherwise (single instance). If Redis is unreachable the request is allowed rather
+ * than failing the whole API (`passOnStoreError`).
+ */
+function store(prefix: string): Store | undefined {
+  const r = redis();
+  if (!r) return undefined;
+  return new RedisStore({ prefix: `gdf:rl:${prefix}:`, sendCommand: (command: string, ...args: string[]) => r.call(command, ...args) as Promise<RedisReply> });
+}
+
+/** Strict limiter for credential endpoints. */
 export const authLimiter = rateLimit({
+  store: store('auth'),
+  passOnStoreError: true,
   windowMs: 15 * 60_000,
   limit: config.isTest ? 10_000 : config.AUTH_RATE_LIMIT,
   standardHeaders: 'draft-8',
@@ -27,6 +42,8 @@ export const authLimiter = rateLimit({
 });
 
 export const apiLimiter = rateLimit({
+  store: store('api'),
+  passOnStoreError: true,
   windowMs: 60_000,
   limit: config.isTest ? 100_000 : config.API_RATE_LIMIT,
   standardHeaders: 'draft-8',
