@@ -1,6 +1,6 @@
 /** E-commerce back office: storefront settings, online catalogue, coupons and online order fulfilment. */
 import { Router, type Request } from 'express';
-import { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -11,10 +11,11 @@ import { withoutTenant } from '../../lib/tenant-context';
 import { minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Branch, Warehouse } from '../../models';
-import { Category, Product, SalesInvoice } from '../../models/business';
-import { Coupon, OnlineListing, OnlineOrder, StockReservation, Storefront } from '../../models/ecommerce';
+import { Category, CustomerReceipt, Product, SalesInvoice, Serial } from '../../models/business';
+import { Coupon, CouponUse, OnlineListing, OnlineOrder, StockReservation, Storefront } from '../../models/ecommerce';
+import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { createReturn, createSale, receivePayment } from '../sales/sales.service';
-import { SLUG_RE, availability, endReservations, fulfilmentCtx, loadStore, randomToken, reserveStock, shippingService, variantLabel } from './ecommerce.service';
+import { SLUG_RE, availability, endReservations, fulfilmentCtx, keepHolds, loadStore, randomToken, reserveStock, shippingService, sweepHoldsLazily, variantLabel } from './ecommerce.service';
 
 export const ecommerceRouter = Router();
 
@@ -111,7 +112,6 @@ ecommerceRouter.put('/online-listings/:productId', requirePermission('ecommerce.
   if (!product) throw notFound('Product');
   if (product.variantGroupId && String(product.variantGroupId) !== String(product._id)) throw new AppError('VALIDATION_FAILED', 'Publish the parent item; variants are listed under it');
   if (!SELLABLE.includes(product.kind ?? 'standard')) throw new AppError('VALIDATION_FAILED', 'Only stocked goods can be sold online');
-  if (product.tracking === 'serial') throw new AppError('VALIDATION_FAILED', 'Serial-numbered items cannot be sold online yet: the serial is chosen at billing');
   const kids = await Product.find({ variantGroupId: productId, _id: { $ne: productId }, status: 'active' }, { attributes: 1, tracking: 1 }).lean();
   const units = kids.length ? kids : [product];
   const existing = await OnlineListing.findOne({ productId }).lean();
@@ -185,6 +185,7 @@ ecommerceRouter.patch('/coupons/:id', requirePermission('ecommerce.coupon.manage
 // ------------------------------------------------------------------ online orders
 
 ecommerceRouter.get('/online-orders', requirePermission('ecommerce.order.view'), async (req, res) => {
+  await sweepHoldsLazily(req.auth!.organizationId as Types.ObjectId);
   const { limit, skip, page: p } = page(req, 300);
   const scope = branchScope(req);
   const filter: Record<string, unknown> = { ...scope, ...search(req, ['number', 'customer.name', 'customer.phone', 'invoiceNumber', 'courier.awb']) };
@@ -212,11 +213,18 @@ ecommerceRouter.get('/online-orders/:id', requirePermission('ecommerce.order.vie
     SalesInvoice.find({ originalInvoiceId: o.invoiceId ?? null, kind: 'credit_note' }, { number: 1, totalMinor: 1, date: 1, status: 1 }).lean(),
   ]);
   const branch = await Branch.findById(o.branchId, { name: 1 }).lean();
-  res.json({ order: o, reservations, invoice, creditNotes: o.invoiceId ? creditNotes : [], branchName: branch?.name });
+  // Serial-tracked lines: the serials in stock at the online warehouse, to choose from when packing.
+  const serialProducts = o.status === 'confirmed' ? await Product.find({ _id: { $in: o.lines.map((l) => l.productId) }, tracking: 'serial' }, { _id: 1 }).lean() : [];
+  const serialChoices: Record<number, string[]> = {};
+  for (const [i, l] of o.lines.entries()) {
+    if (!serialProducts.some((p) => String(p._id) === String(l.productId))) continue;
+    serialChoices[i] = (await Serial.find({ productId: l.productId, warehouseId: o.warehouseId, status: 'in_stock' }, { serialNo: 1 }).sort({ serialNo: 1 }).limit(200).lean()).map((x) => x.serialNo);
+  }
+  res.json({ order: o, reservations, invoice, creditNotes: o.invoiceId ? creditNotes : [], branchName: branch?.name, serialChoices });
 });
 
 /** Moves an order from one status to another inside the caller's transaction; a concurrent change aborts with CONFLICT. */
-async function transition(ctx: { session?: import('mongoose').ClientSession }, req: Request, id: Types.ObjectId, from: string[], to: string, set: Record<string, unknown> = {}, note?: string) {
+async function transition(ctx: { session?: ClientSession }, req: Request, id: Types.ObjectId, from: string[], to: string, set: Record<string, unknown> = {}, note?: string) {
   const r = await OnlineOrder.updateOne({ _id: id, status: { $in: from } }, { $set: { status: to, ...set }, $push: { history: { status: to, at: new Date(), by: req.auth!.userName, note } } }, { session: ctx.session });
   if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This order changed; reload');
 }
@@ -229,19 +237,39 @@ function expect(o: { status: string }, allowed: string[], action: string) {
 ecommerceRouter.post('/online-orders/:id/confirm', requirePermission('ecommerce.order.edit'), async (req, res) => {
   const o = await loadOrder(req);
   expect(o, ['new'], 'confirmed');
+  await sweepHoldsLazily(req.auth!.organizationId as Types.ObjectId);
   await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
-    await reserveStock(ctx, { _id: o._id, warehouseId: o.warehouseId as Types.ObjectId, lines: o.lines as never });
+    // The checkout hold becomes lasting; an order whose hold lapsed (or a legacy order) takes a new one.
+    if (!(await keepHolds(ctx, o._id))) await reserveStock(ctx, { _id: o._id, warehouseId: o.warehouseId as Types.ObjectId, lines: o.lines as never });
     await transition(ctx, req, o._id, ['new'], 'confirmed', { reserved: true, confirmedBy: req.auth!.userId });
   });
   await audit(req, { action: 'online_order.confirmed', entity: 'onlineOrder', entityId: o._id, branchId: o.branchId as Types.ObjectId, summary: `${o.number} confirmed; stock reserved` });
   res.json(await OnlineOrder.findById(o._id).lean());
 });
 
+/** Packing. Serial-tracked items need their serial numbers chosen here (from stock in the online warehouse). */
 ecommerceRouter.post('/online-orders/:id/pack', requirePermission('ecommerce.order.edit'), async (req, res) => {
+  const input = parse(z.object({ serials: z.array(z.object({ index: z.number().int().min(0).max(200), serialNos: z.array(z.string().trim().min(1).max(40)).min(1).max(MAX_SERIAL_UNITS) }).strict()).max(50).default([]) }).strict(), req.body ?? {});
   const o = await loadOrder(req);
   expect(o, ['confirmed'], 'packed');
-  await transition({}, req, o._id, ['confirmed'], 'packed');
+  const products = new Map((await Product.find({ _id: { $in: o.lines.map((l) => l.productId) } }, { tracking: 1, name: 1 }).lean()).map((p) => [String(p._id), p]));
+  const chosen = new Map(input.serials.map((x) => [x.index, [...new Set(x.serialNos.map((n) => n.toUpperCase()))]]));
+  const set: Record<string, unknown> = {};
+  for (const [i, l] of o.lines.entries()) {
+    const p = products.get(String(l.productId));
+    if (p?.tracking !== 'serial') { if (chosen.has(i)) throw new AppError('VALIDATION_FAILED', `${l.name} is not serial-tracked`, { fields: { [`serials.${i}`]: 'Not serial-tracked' } }); continue; }
+    const units = (l.qtyMilli ?? 0) / 1000;
+    const sns = chosen.get(i) ?? [];
+    if (sns.length !== units) throw new AppError('VALIDATION_FAILED', `Choose ${units} serial number${units === 1 ? '' : 's'} for ${l.name}`, { fields: { [`serials.${i}`]: `${units} serial number(s) needed` } });
+    const found = await Serial.find({ productId: l.productId, serialNo: { $in: sns }, status: 'in_stock', warehouseId: o.warehouseId }, { serialNo: 1 }).lean();
+    const missing = sns.filter((n) => !found.some((f) => f.serialNo === n));
+    if (missing.length) throw new AppError('VALIDATION_FAILED', `Not in stock in the online warehouse: ${missing.join(', ')}`, { fields: { [`serials.${i}`]: 'Serial not in stock' } });
+    set[`lines.${i}.serialNos`] = sns;
+  }
+  const all = [...chosen.values()].flat();
+  if (new Set(all).size !== all.length) throw new AppError('VALIDATION_FAILED', 'A serial number is chosen twice');
+  await transition({}, req, o._id, ['confirmed'], 'packed', set);
   await audit(req, { action: 'online_order.packed', entity: 'onlineOrder', entityId: o._id, summary: `${o.number} packed` });
   res.json(await OnlineOrder.findById(o._id).lean());
 });
@@ -259,13 +287,26 @@ ecommerceRouter.post('/online-orders/:id/ship', requirePermission('ecommerce.ord
   const inv = await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
     await endReservations(ctx, o._id, 'consumed');
-    const lines = o.lines.map((l) => ({ productId: String(l.productId), qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountMinor: l.discountMinor || undefined, name: `${l.name}`.slice(0, 160) }));
+    const lines: { productId: string; qtyMilli: number; unitPriceMinor: number; discountMinor?: number; name: string; serialNos?: string[] }[] = o.lines.map((l) => ({ productId: String(l.productId), qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountMinor: l.discountMinor || undefined, name: `${l.name}`.slice(0, 160), serialNos: l.serialNos?.length ? l.serialNos : undefined }));
     if (o.shippingMinor) lines.push({ productId: String(await shippingService(ctx)), qtyMilli: 1000, unitPriceMinor: o.shippingMinor, discountMinor: undefined, name: 'Shipping & handling' });
-    const payments = o.paymentStatus === 'paid' && o.payment?.amountMinor ? [{ method: o.payment.method ?? 'upi', amountMinor: o.payment.amountMinor, reference: o.payment.reference ?? undefined }] : [];
-    const sale = await createSale(fulfilmentCtx(ctx), {
+    // A payment confirmed with a receipt (advance) settles the invoice from that receipt; older orders
+    // confirmed before receipts existed carry the payment on the invoice itself.
+    const advance = o.paymentStatus === 'paid' && o.payment?.receiptId ? await CustomerReceipt.findById(o.payment.receiptId, null, { session }).lean() : null;
+    const payments = o.paymentStatus === 'paid' && o.payment?.amountMinor && !advance ? [{ method: o.payment.method ?? 'upi', amountMinor: o.payment.amountMinor, reference: o.payment.reference ?? undefined }] : [];
+    let sale = await createSale(fulfilmentCtx(ctx), {
       branchId: String(o.branchId), warehouseId: String(o.warehouseId), customerId: String(o.customerId), lines, payments,
       notes: `Online order ${o.number} · ${input.courierName} AWB ${input.awb}`, idempotencyKey: key, source: { kind: 'online_order', id: o._id, number: o.number }, trustedPrices: true,
     });
+    if (advance) {
+      const used = (advance.allocations ?? []).reduce((a, x) => a + (x.amountMinor ?? 0), 0);
+      const apply = Math.min((advance.amountMinor ?? 0) - used, sale.balanceMinor ?? 0);
+      if (apply > 0) {
+        const after = (sale.balanceMinor ?? 0) - apply;
+        await SalesInvoice.updateOne({ _id: sale._id }, { $inc: { balanceMinor: -apply, paidMinor: apply }, $set: { status: after === 0 ? 'paid' : 'partial' } }, { session });
+        await CustomerReceipt.updateOne({ _id: advance._id }, { $push: { allocations: { invoiceId: sale._id, number: sale.number, amountMinor: apply } } }, { session });
+        sale = (await SalesInvoice.findById(sale._id, null, { session }).lean())!;
+      }
+    }
     await transition(ctx, req, o._id, ['packed'], 'shipped', { reserved: false, invoiceId: sale._id, invoiceNumber: sale.number, courier: { name: input.courierName, awb: input.awb.toUpperCase(), trackingUrl: input.trackingUrl } }, `${input.courierName} ${input.awb.toUpperCase()}`);
     return sale;
   });
@@ -299,7 +340,10 @@ ecommerceRouter.post('/online-orders/:id/cancel', requirePermission('ecommerce.o
   await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
     await endReservations(ctx, o._id, 'released');
-    if (o.couponId) await Coupon.updateOne({ _id: o.couponId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
+    if (o.couponId) {
+      await Coupon.updateOne({ _id: o.couponId, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
+      if (o.customer?.phone) await CouponUse.updateOne({ couponId: o.couponId, phone: o.customer.phone, count: { $gt: 0 } }, { $inc: { count: -1 } }, { session });
+    }
     const pay = o.paymentStatus === 'paid' ? 'refund_pending' : o.paymentMethod === 'cod' || o.paymentStatus === 'pending' ? 'not_applicable' : o.paymentStatus;
     await transition(ctx, req, o._id, ['new', 'confirmed', 'packed'], 'cancelled', { reserved: false, cancelReason: reason, paymentStatus: pay }, reason);
   });
@@ -308,6 +352,7 @@ ecommerceRouter.post('/online-orders/:id/cancel', requirePermission('ecommerce.o
 });
 
 const REFUND = z.enum(['cash', 'upi', 'card', 'bank', 'store_credit']);
+const MAX_SERIAL_UNITS = 20;
 
 /** Parcel came back undelivered: everything (goods and shipping) is credited and the goods go back on the shelf. */
 ecommerceRouter.post('/online-orders/:id/rto', requirePermission('ecommerce.order.refund'), async (req, res) => {
@@ -322,7 +367,7 @@ ecommerceRouter.post('/online-orders/:id/rto', requirePermission('ecommerce.orde
     const lines = inv.lines.map((l, index) => ({ index, qtyMilli: (l.qtyMilli ?? 0) - (l.returnedQtyMilli ?? 0) })).filter((l) => l.qtyMilli > 0);
     const unpaid = (inv.balanceMinor ?? 0) >= inv.totalMinor;
     if (!unpaid && !input.refundMethod) throw new AppError('VALIDATION_FAILED', 'This order was paid. Choose how the refund is given.', { fields: { refundMethod: 'Required' } });
-    const c = await createReturn(ctx, inv._id, { lines, refundMethod: unpaid ? 'adjust_balance' : input.refundMethod!, reason: `RTO ${o.number}: ${input.reason}`, restock: true, idempotencyKey: key });
+    const c = await createReturn(ctx, inv._id, { lines, refundMethod: unpaid ? 'adjust_balance' : input.refundMethod!, reason: `RTO ${o.number}: ${input.reason}`, restock: true, idempotencyKey: key, allowNonReturnable: true });
     await transition(ctx, req, o._id, ['shipped'], 'rto', { paymentStatus: unpaid ? 'not_applicable' : 'refunded' }, input.reason);
     await OnlineOrder.updateOne({ _id: o._id }, { $push: { creditNotes: { id: c._id, number: c.number, totalMinor: c.totalMinor, kind: 'rto', at: new Date() } } }, { session });
     return c;
@@ -363,20 +408,40 @@ ecommerceRouter.post('/online-orders/:id/payment', requirePermission('ecommerce.
   const o = await loadOrder(req);
   if (o.paymentMethod !== 'online' || o.paymentStatus !== 'pending') throw new AppError('INVALID_STATE', 'This order has no pending online payment');
   if (['cancelled', 'rto', 'returned'].includes(o.status)) throw new AppError('INVALID_STATE', 'This order is closed');
-  const r = await OnlineOrder.updateOne({ _id: o._id, paymentStatus: 'pending' }, { $set: { paymentStatus: 'paid', payment: { gateway: 'manual', method: input.method, reference: input.reference, amountMinor: o.totalMinor, at: new Date(), by: req.auth!.userName } }, $push: { history: { status: o.status, at: new Date(), by: req.auth!.userName, note: `Payment confirmed: ${input.method.toUpperCase()} ${input.reference}` } } });
-  if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This order changed; reload');
-  await audit(req, { action: 'online_order.payment_confirmed', entity: 'onlineOrder', entityId: o._id, summary: `${o.number}: ₹${((o.totalMinor ?? 0) / 100).toFixed(2)} by ${input.method} ${input.reference}` });
+  // The money is in the bank now: a customer receipt (an advance against the coming invoice) is posted,
+  // so a refund after cancellation has a ledger entry to reverse. The stock hold stops lapsing.
+  const rc = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const receipt = await receivePayment(ctx, { customerId: String(o.customerId), amountMinor: o.totalMinor ?? 0, method: input.method, reference: input.reference, note: `Advance for online order ${o.number}`, branchId: String(o.branchId), invoiceIds: [] });
+    const r = await OnlineOrder.updateOne({ _id: o._id, paymentStatus: 'pending' }, { $set: { paymentStatus: 'paid', payment: { gateway: 'manual', method: input.method, reference: input.reference, amountMinor: o.totalMinor, at: new Date(), by: req.auth!.userName, receiptId: receipt._id, receiptNumber: receipt.number } }, $push: { history: { status: o.status, at: new Date(), by: req.auth!.userName, note: `Payment confirmed: ${input.method.toUpperCase()} ${input.reference} (receipt ${receipt.number})` } } }, { session });
+    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This order changed; reload');
+    await keepHolds(ctx, o._id);
+    return receipt;
+  });
+  await audit(req, { action: 'online_order.payment_confirmed', entity: 'onlineOrder', entityId: o._id, summary: `${o.number}: ₹${((o.totalMinor ?? 0) / 100).toFixed(2)} by ${input.method} ${input.reference}; receipt ${rc.number}` });
   res.json(await OnlineOrder.findById(o._id).lean());
 });
 
-/** Records that a prepaid order cancelled before dispatch was refunded (no invoice existed, so nothing posts to the ledger). */
+/**
+ * Refund of a prepaid order cancelled before dispatch. When the payment was receipted, the refund is
+ * posted against it (Dr receivable for the customer, Cr the bank/UPI account), which clears the advance
+ * and keeps the books balanced. Orders paid before receipts were posted record the refund only.
+ */
 ecommerceRouter.post('/online-orders/:id/refund-payment', requirePermission('ecommerce.order.refund'), async (req, res) => {
   const input = parse(z.object({ method: z.enum(['upi', 'card', 'bank']), reference: z.string().trim().min(4).max(80) }).strict(), req.body);
   const o = await loadOrder(req);
   if (o.status !== 'cancelled' || o.paymentStatus !== 'refund_pending') throw new AppError('INVALID_STATE', 'No refund is due on this order');
-  const r = await OnlineOrder.updateOne({ _id: o._id, paymentStatus: 'refund_pending' }, { $set: { paymentStatus: 'refunded' }, $push: { history: { status: 'cancelled', at: new Date(), by: req.auth!.userName, note: `Refunded: ${input.method.toUpperCase()} ${input.reference}` } } });
-  if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This order changed; reload');
-  await audit(req, { action: 'online_order.refunded', entity: 'onlineOrder', entityId: o._id, summary: `${o.number}: refunded ₹${((o.totalMinor ?? 0) / 100).toFixed(2)} by ${input.method} ${input.reference}` });
+  const amount = o.payment?.amountMinor ?? o.totalMinor ?? 0;
+  await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const je = o.payment?.receiptId ? await postJournal(ctx, {
+      memo: `Refund for cancelled online order ${o.number}`, source: { kind: 'online_order_refund', id: o._id, number: o.number }, postingKey: `online-refund:${o._id}`, branchId: o.branchId as Types.ObjectId,
+      lines: [{ account: '1100', debit: amount, party: { type: 'customer', id: o.customerId as Types.ObjectId } }, { account: METHOD_ACCOUNT[input.method]!, credit: amount, note: `${input.method} ${input.reference}` }],
+    }) : null;
+    const r = await OnlineOrder.updateOne({ _id: o._id, paymentStatus: 'refund_pending' }, { $set: { paymentStatus: 'refunded', refund: { method: input.method, reference: input.reference, amountMinor: amount, at: new Date(), by: req.auth!.userName, journalId: je?._id } }, $push: { history: { status: 'cancelled', at: new Date(), by: req.auth!.userName, note: `Refunded: ${input.method.toUpperCase()} ${input.reference}${je ? ` (journal ${je.number})` : ''}` } } }, { session });
+    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This order changed; reload');
+  });
+  await audit(req, { action: 'online_order.refunded', entity: 'onlineOrder', entityId: o._id, summary: `${o.number}: refunded ₹${(amount / 100).toFixed(2)} by ${input.method} ${input.reference}` });
   res.json(await OnlineOrder.findById(o._id).lean());
 });
 

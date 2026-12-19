@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
+import { type z } from 'zod';
 import { organizationUpdateSchema } from '@godevsflow/shared/schemas';
 import { refresh, tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';
@@ -11,6 +11,7 @@ import { useCan } from '../../lib/session';
 import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, toast } from '../../ui';
 import type { Organization } from '../types';
 import { BillingSettingsPanel, LogoPanel } from './settings-billing';
+import { NumberingPanel } from './settings-numbering';
 
 type FormValues = z.input<typeof organizationUpdateSchema>;
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'America/New_York', 'UTC'];
@@ -100,6 +101,7 @@ export function SettingsPage() {
         </div>
       </div>
       <BillingSettingsPanel />
+      <NumberingPanel />
     </div>
   );
 }

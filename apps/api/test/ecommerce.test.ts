@@ -140,29 +140,31 @@ describe('e-commerce storefront and fulfilment', () => {
     expect(await tb(s.o.token)).toBe(true);
   });
 
-  it('never oversells: a second confirmation for the last unit is refused until the first is cancelled', async () => {
+  it('never oversells: the last unit is held at checkout, so a second checkout is refused until the first is cancelled', async () => {
     const s = await shop({ stock: 1 });
-    const a = await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }] });
-    const b = await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }], customer: { ...customer, phone: '9840011224' } });
-    expect(a.status).toBe(201);
-    expect(b.status).toBe(201);
-    const orders = (await api().get('/api/v1/online-orders').set(A(s.o))).body.items as { _id: string; number: string }[];
-    const ida = orders.find((x) => x.number === a.body.number)!._id;
-    const idb = orders.find((x) => x.number === b.body.number)!._id;
-    const [r1, r2] = await Promise.all([api().post(`/api/v1/online-orders/${ida}/confirm`).set(A(s.o)), api().post(`/api/v1/online-orders/${idb}/confirm`).set(A(s.o))]);
-    expect([r1.status, r2.status].sort()).toEqual([200, 409]);
-    const loser = r1.status === 409 ? ida : idb;
-    const winner = loser === ida ? idb : ida;
-    expect((r1.status === 409 ? r1 : r2).body.error.code).toBe('INSUFFICIENT_STOCK');
+    const [a, b] = await Promise.all([
+      place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }] }),
+      place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }], customer: { ...customer, phone: '9840011224' } }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    const won = a.status === 201 ? a : b;
+    expect((a.status === 409 ? a : b).body.error.code).toBe('INSUFFICIENT_STOCK');
     // storefront now shows it sold out and refuses a new order
     expect((await api().get(`/api/v1/store/${s.slug}/products/${s.sareeListing}`)).body.inStock).toBe(false);
-    const c = await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }] });
-    expect(c.status).toBe(409);
-    // cancel releases the hold
-    expect((await api().post(`/api/v1/online-orders/${winner}/cancel`).set(A(s.o)).send({ reason: 'Customer cancelled on phone' })).status).toBe(200);
-    expect((await api().post(`/api/v1/online-orders/${winner}/confirm`).set(A(s.o))).status).toBe(409);
-    const again = await api().post(`/api/v1/online-orders/${loser}/confirm`).set(A(s.o));
-    expect(again.body).toMatchObject({ status: 'confirmed' });
+    expect((await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }] })).status).toBe(409);
+    const id = (await api().get(`/api/v1/online-orders?q=${encodeURIComponent(won.body.number)}`).set(A(s.o))).body.items[0]._id as string;
+    const detail = await api().get(`/api/v1/online-orders/${id}`).set(A(s.o));
+    expect(detail.body.order.reserved).toBe(true);
+    expect(detail.body.reservations).toHaveLength(1);
+    expect(detail.body.reservations[0].expiresAt).toBeUndefined(); // COD: held until confirmed, no expiry
+    // confirming keeps the checkout hold (no second reservation)
+    expect((await api().post(`/api/v1/online-orders/${id}/confirm`).set(A(s.o))).status).toBe(200);
+    expect((await api().get(`/api/v1/online-orders/${id}`).set(A(s.o))).body.reservations).toHaveLength(1);
+    // cancel releases the hold and the unit is on sale again
+    expect((await api().post(`/api/v1/online-orders/${id}/cancel`).set(A(s.o)).send({ reason: 'Customer cancelled on phone' })).status).toBe(200);
+    expect((await api().post(`/api/v1/online-orders/${id}/confirm`).set(A(s.o))).status).toBe(409);
+    expect((await api().get(`/api/v1/store/${s.slug}/products/${s.sareeListing}`)).body.inStock).toBe(true);
+    expect((await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }] })).status).toBe(201);
   });
 
   it('keeps online payments pending until staff confirm them; RTO credits everything and restocks', async () => {
@@ -259,11 +261,8 @@ describe('e-commerce storefront and fulfilment', () => {
     expect((await api().post(`/api/v1/online-orders/${id}/confirm`).set(auth(accountant))).status).toBe(403);
   });
 
-  it('refuses to publish serial-numbered items and listing variants of another group', async () => {
+  it('refuses listing variants of another group and unsafe image links', async () => {
     const s = await shop();
-    const phone = await product(s.o.token, { name: 'Phone', salePriceMinor: 1_000_000, taxRate: 1800, tracking: 'serial' });
-    const r = await api().put(`/api/v1/online-listings/${phone._id}`).set(A(s.o)).send({ published: true, title: 'Phone' });
-    expect(r.status).toBe(422);
     const v = await api().put(`/api/v1/online-listings/${s.kM._id}`).set(A(s.o)).send({ published: true, title: 'Only M' });
     expect(v.status).toBe(422);
     const img = await api().put(`/api/v1/online-listings/${s.saree._id}`).set(A(s.o)).send({ published: true, title: 'Saree', images: ['javascript:alert(1)'] });

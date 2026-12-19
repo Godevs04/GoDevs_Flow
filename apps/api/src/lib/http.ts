@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import mongoose, { Types } from 'mongoose';
-import { z } from 'zod';
+import { type z } from 'zod';
+import { flushAfterCommit, resetAfterCommit } from './after-commit';
 import { AppError, notFound } from './errors';
 
 /**
@@ -38,14 +39,19 @@ export function escapeRegex(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Runs `fn` in a MongoDB transaction with automatic retry on transient errors. */
+/**
+ * Runs `fn` in a MongoDB transaction with automatic retry on transient errors. Work registered with
+ * `afterCommit(session, …)` runs once the transaction has committed (and never for an aborted attempt).
+ */
 export async function inTransaction<T>(fn: (session: mongoose.ClientSession) => Promise<T>): Promise<T> {
   const session = await mongoose.startSession();
   try {
     let result!: T;
     await session.withTransaction(async () => {
+      resetAfterCommit(session);
       result = await fn(session);
     });
+    await flushAfterCommit(session);
     return result;
   } finally {
     await session.endSession();

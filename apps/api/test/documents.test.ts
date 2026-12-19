@@ -129,4 +129,24 @@ describe('documents', () => {
     const cashier = await userWithRole(a.token, 'cashier');
     expect((await api().get('/api/v1/documents').set(auth(cashier))).status).toBe(403);
   });
+
+  it('counts folder contents by what the user can see (record permission and branch)', async () => {
+    const a = await businessOrg();
+    const folder = await api().post('/api/v1/documents/folders').set(auth(a.token)).send({ name: 'HR files', color: 'rose' });
+    const emp = await api().post('/api/v1/employees').set(auth(a.token)).send({ name: 'Meena Sundaram', joinDate: '2024-04-01', designation: 'Weaver', department: 'Production', monthlyCtcMinor: 2_000_000, branchId: a.branchId });
+    expect((await upload(a.token, `entityType=employee&entityId=${emp.body._id}&folderId=${folder.body._id}`, PDF, 'application/pdf', 'offer.pdf')).status).toBe(201);
+    expect((await upload(a.token, `entityType=general&folderId=${folder.body._id}&title=Leave policy`, PDF, 'application/pdf', 'policy.pdf')).status).toBe(201);
+    const count = async (t: string) => ((await api().get('/api/v1/documents/folders').set(auth(t))).body.items as { _id: string; count: number }[]).find((f) => f._id === folder.body._id)!.count;
+    expect(await count(a.token)).toBe(2);
+    // a purchase manager cannot see employee records: only the general document is counted
+    const pm = await userWithRole(a.token, 'purchase_manager');
+    expect(await count(pm)).toBe(1);
+    // an HR manager limited to another branch does not count the employee file of this branch
+    const br = await api().post('/api/v1/branches').set(auth(a.token)).send({ name: 'Madurai', code: 'MDU', address: { city: 'Madurai', state: 'Tamil Nadu' } });
+    expect(br.status).toBe(201);
+    const email = `hr-${randomUUID().slice(0, 6)}@example.test`;
+    expect((await api().post('/api/v1/users').set(auth(a.token)).send({ name: 'HR Madurai', email, password: PASSWORD, roleIds: [await roleId(a.token, 'hr_manager')], branchAccess: { all: false, branchIds: [br.body._id] } })).status).toBe(201);
+    expect(await count(await login(email))).toBe(1);
+    expect(await count(await userWithRole(a.token, 'hr_manager'))).toBe(2);
+  });
 });

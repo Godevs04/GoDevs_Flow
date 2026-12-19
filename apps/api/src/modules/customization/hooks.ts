@@ -3,12 +3,13 @@
  * one-line call after its transaction commits. Payload fields match `TRIGGERS` in the shared catalogue.
  */
 import type { Request } from 'express';
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
+import { afterCommit } from '../../lib/after-commit';
 import type { AppError } from '../../lib/errors';
 import { Branch } from '../../models';
 import { Category, Product, PurchaseOrder, StockBalance } from '../../models/business';
 import { Employee } from '../../models/industry';
-import { emitEvent, heldError, holdFor, supersede, type DomainEvent } from './workflow.service';
+import { emitEvent, emitEventAs, heldError, holdFor, supersede, type Actor, type DomainEvent } from './workflow.service';
 
 const rupees = (m?: number | null) => `₹${((m ?? 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -62,10 +63,14 @@ async function saleEvent(type: 'sale.created' | 'sale.voided', loose: Loose<Sale
   };
 }
 
-/** After a sale: the sale event, plus "below reorder" for any item this sale pushed across its reorder level. */
-export async function onSaleCreated(req: Request, loose: Loose<SaleShape>) {
+/**
+ * After a sale: the sale event, plus "below reorder" for any item this sale pushed across its reorder level.
+ * Raised by `createSale` itself (post-commit), so every invoice fires it exactly once whichever screen or
+ * module created it: New bill, quotation conversion, online orders, restaurant, hotel, salon and the rest.
+ */
+async function onSaleCreated(actor: Actor, loose: Loose<SaleShape>) {
   const inv = loose as SaleShape;
-  await emitEvent(req, await saleEvent('sale.created', inv));
+  await emitEventAs(actor, await saleEvent('sale.created', inv));
   const sold = new Map<string, number>();
   for (const l of inv.lines ?? []) if (l.productId) sold.set(String(l.productId), (sold.get(String(l.productId)) ?? 0) + (l.qtyMilli ?? 0));
   if (!sold.size) return;
@@ -79,7 +84,7 @@ export async function onSaleCreated(req: Request, loose: Loose<SaleShape>) {
     const level = p.reorderLevelMilli ?? 0;
     if (!(after <= level && before > level)) continue;
     const cat = p.categoryId ? (await Category.findById(p.categoryId, { name: 1 }).lean())?.name : undefined;
-    await emitEvent(req, {
+    await emitEventAs(actor, {
       type: 'stock.below_reorder', entity: 'product', entityId: p._id, label: `${p.name}: ${after / 1000} ${p.unit ?? ''} left (reorder at ${level / 1000})`.trim(), link: `/app/products/${p._id}`,
       branchId: inv.branchId ? new Types.ObjectId(String(inv.branchId)) : null,
       payload: { productName: p.name, qty: after / 1000, reorderLevel: level / 1000, category: cat ?? '' },
@@ -87,8 +92,17 @@ export async function onSaleCreated(req: Request, loose: Loose<SaleShape>) {
   }
 }
 
-export async function onSaleVoided(req: Request, inv: Loose<SaleShape>, reason: string) {
-  await emitEvent(req, await saleEvent('sale.voided', inv, { reason }));
+type SessionActor = { session?: ClientSession | null; userId?: Types.ObjectId; userName?: string };
+const actorOf = (c: SessionActor): Actor => ({ userId: c.userId, userName: c.userName });
+
+/** Queues "Sale created" (and "Stock below reorder") to fire once the sale's transaction commits. */
+export function saleCreatedAfterCommit(ctx: SessionActor, inv: Loose<SaleShape>) {
+  afterCommit(ctx.session, () => onSaleCreated(actorOf(ctx), inv));
+}
+
+/** Queues "Sale voided" to fire once the void commits; raised by `voidSale` for every void path. */
+export function saleVoidedAfterCommit(ctx: SessionActor, inv: Loose<SaleShape>, reason: string) {
+  afterCommit(ctx.session, async () => emitEventAs(actorOf(ctx), await saleEvent('sale.voided', inv, { reason })));
 }
 
 type LeaveShape = { _id: unknown; employeeId?: unknown; employeeName?: string | null; type: string; from: string; to: string; daysMilli?: number | null };
@@ -113,11 +127,17 @@ export async function leaveHold(req: Request, l: Loose<LeaveShape>): Promise<App
   return held.length ? heldError(held, justSent) : null;
 }
 
-export async function onExpenseCreated(req: Request, loose: Loose<{ _id: unknown; number: string; amountMinor: number; payee?: string | null; method?: string | null; branchId?: unknown }>, accountName?: string) {
-  const e = loose as { _id: unknown; number: string; amountMinor: number; payee?: string | null; method?: string | null; branchId?: unknown };
-  await emitEvent(req, {
+type ExpenseShape = { _id: unknown; number: string; amountMinor: number; payee?: string | null; method?: string | null; branchId?: unknown };
+
+/**
+ * Queues "Expense recorded" to fire once the expense's transaction commits. Every path that creates an
+ * Expense document calls this (Money → Expenses, project/crop costing, logistics trip expenses).
+ */
+export function expenseRecordedAfterCommit(ctx: SessionActor, loose: Loose<ExpenseShape>, accountName?: string) {
+  const e = loose as ExpenseShape;
+  afterCommit(ctx.session, () => emitEventAs(actorOf(ctx), {
     type: 'expense.created', entity: 'expense', entityId: new Types.ObjectId(String(e._id)), label: `${e.number} · ${e.payee ?? accountName ?? ''} · ${rupees(e.amountMinor)}`, link: '/app/expenses',
     branchId: e.branchId ? new Types.ObjectId(String(e.branchId)) : null,
     payload: { amountMinor: e.amountMinor, payee: e.payee ?? '', accountName: accountName ?? '', method: e.method ?? '' },
-  });
+  }));
 }

@@ -226,7 +226,9 @@ async function kanchiHistory(h: H) {
       const chosen = r.sample(pool, n * 2).filter((x, k, a) => a.findIndex((y) => y.it.id === x.it.id) === k).slice(0, n);
       const cart = chosen.map(({ v }) => ({ key: v.key, qty: v.priceMinor < 300_000 && v.available > 2 && r.chance(0.25) ? 2 : 1 }));
       const goods = cart.reduce((s, c, k) => s + chosen[k]!.v.priceMinor * c.qty, 0);
-      const online = goods > 2_400_000 || target === 'pending' || (target !== 'cancel_new' && r.chance(0.38));
+      const coin = r.chance(0.38);
+      // Today's unconfirmed orders are COD: their stock is held from checkout until someone confirms them.
+      const online = goods > 2_400_000 || target === 'pending' || (target !== 'cancel_new' && !(target === 'new' && d === 0) && coin);
       let couponCode: string | undefined;
       if (!target.startsWith('cancel') && r.chance(0.45)) {
         if (d >= -15 && d <= -10 && flash < 3 && goods >= 160_000) couponCode = 'FLASH300';
@@ -257,7 +259,7 @@ async function kanchiHistory(h: H) {
     });
 
     const utr = () => `UTR${r.int(310_000_000, 399_999_999)}`;
-    if (target !== 'pending') step(hours(0.7), 'online payment', async () => {
+    if (target !== 'pending') step(hours(0.3), 'online payment', async () => {
       if (st.online) await accounts.post(`/online-orders/${st.id}/payment`, { method: r.pick(['upi', 'upi', 'bank'] as const), reference: utr() });
     });
     if (target === 'pending' || target === 'new') continue;

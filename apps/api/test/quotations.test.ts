@@ -98,3 +98,82 @@ describe('quotations', () => {
     expect((await get(other.token, '/quotations')).body.total).toBe(0);
   });
 });
+
+describe('quotation cancel, copy and GST-rate changes', () => {
+  it('cancels from any open state and copies a closed quotation into a new draft', async () => {
+    const { o, steel, customerId } = await setup();
+    const q = await post(o.token, '/quotations', { branchId: o.branchId, customerId, validUntil: inDays(15), lines: [{ productId: steel._id, qtyMilli: 3_000, unitPriceMinor: 560_000, discountRate: 200 }], notes: 'Site: Hebbal', terms: '30 days credit' });
+    await post(o.token, `/quotations/${q.body._id}/status`, { status: 'sent' });
+    await post(o.token, `/quotations/${q.body._id}/status`, { status: 'accepted' });
+    const c = await post(o.token, `/quotations/${q.body._id}/status`, { status: 'cancelled', reason: 'Project shelved' });
+    expect(c.status).toBe(200);
+    expect(c.body.status).toBe('cancelled');
+    expect(c.body.cancelledAt).toBeTruthy();
+    expect((await post(o.token, `/quotations/${q.body._id}/convert`, { payments: [] }, { 'idempotency-key': randomUUID() })).status).toBe(409);
+    expect((await post(o.token, `/quotations/${q.body._id}/status`, { status: 'sent' })).status).toBe(409);
+
+    const copy = await post(o.token, `/quotations/${q.body._id}/copy`);
+    expect(copy.status).toBe(201);
+    expect(copy.body.status).toBe('draft');
+    expect(copy.body.number).not.toBe(q.body.number);
+    expect(copy.body.copiedFrom).toMatchObject({ id: q.body._id, number: q.body.number });
+    expect(copy.body.lines[0]).toMatchObject({ qtyMilli: 3_000, unitPriceMinor: 560_000, discountRate: 200 }); // owner may set prices: quoted price kept
+    expect(copy.body.notes).toBe('Site: Hebbal');
+    expect(copy.body.terms).toBe('30 days credit');
+    expect(new Date(copy.body.validUntil).getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
+    // the copy is a normal draft: editable and convertible
+    expect((await post(o.token, `/quotations/${copy.body._id}/status`, { status: 'sent' })).status).toBe(200);
+
+    // a sales executive (no price authority) gets today's list price on the copy
+    const email = `sx-${randomUUID().slice(0, 6)}@example.test`;
+    await post(o.token, '/users', { name: 'Sales exec', email, password: PASSWORD, roleIds: [await roleId(o.token, 'sales_executive')], branchAccess: { all: true, branchIds: [] } });
+    const sx = await login(email);
+    const copy2 = await post(sx, `/quotations/${q.body._id}/copy`);
+    expect(copy2.status).toBe(201);
+    expect(copy2.body.lines[0].unitPriceMinor).toBe(590_000);
+    // tenant isolation
+    const other = await businessOrg();
+    expect((await post(other.token, `/quotations/${q.body._id}/copy`)).status).toBe(404);
+    // cashier cannot copy (no pos.quotation.create)
+    const cashierEmail = `cs-${randomUUID().slice(0, 6)}@example.test`;
+    await post(o.token, '/users', { name: 'Cashier', email: cashierEmail, password: PASSWORD, roleIds: [await roleId(o.token, 'cashier')], branchAccess: { all: true, branchIds: [] } });
+    expect((await post(await login(cashierEmail), `/quotations/${q.body._id}/copy`)).status).toBe(403);
+  });
+
+  it('flags lines whose GST rate changed and bills at the rate the user chooses', async () => {
+    const { o, steel, customerId } = await setup();
+    const q = await post(o.token, '/quotations', { branchId: o.branchId, customerId, validUntil: inDays(15), lines: [{ productId: steel._id, qtyMilli: 1_000 }] });
+    expect(q.body.lines[0].taxRate).toBe(1800);
+    await post(o.token, `/quotations/${q.body._id}/status`, { status: 'sent' });
+    await post(o.token, `/quotations/${q.body._id}/status`, { status: 'accepted' });
+    // no change: nothing flagged
+    expect((await post(o.token, `/quotations/${q.body._id}/convert`, { preview: true })).body.rateChanges).toEqual([]);
+    // the rate changes after quoting
+    expect((await api().patch(`/api/v1/products/${steel._id}`).set(auth(o.token)).send({ taxRate: 1200 })).status).toBe(200);
+    const current = await post(o.token, `/quotations/${q.body._id}/convert`, { preview: true });
+    expect(current.body.rateChanges).toEqual([expect.objectContaining({ index: 0, quotedRate: 1800, currentRate: 1200 })]);
+    expect(current.body.taxRates).toBe('current');
+    expect(current.body.igstMinor).toBe(70_800);
+    const quoted = await post(o.token, `/quotations/${q.body._id}/convert`, { preview: true, taxRates: 'quoted' });
+    expect(quoted.body.igstMinor).toBe(106_200);
+    // conversion refuses to pick silently
+    const silent = await post(o.token, `/quotations/${q.body._id}/convert`, { payments: [] }, { 'idempotency-key': randomUUID() });
+    expect(silent.status).toBe(422);
+    expect(silent.body.error.details.fields.taxRates).toBeTruthy();
+    const inv = await post(o.token, `/quotations/${q.body._id}/convert`, { payments: [], taxRates: 'current' }, { 'idempotency-key': randomUUID() });
+    expect(inv.status).toBe(201);
+    expect(inv.body.lines[0].taxRate).toBe(1200);
+    expect(inv.body.igstMinor).toBe(70_800);
+    expect((await get(o.token, '/financials/trial-balance')).body.totals.balanced).toBe(true);
+
+    // quoted-rate choice
+    const q2 = await post(o.token, '/quotations', { branchId: o.branchId, customerId, validUntil: inDays(15), lines: [{ productId: steel._id, qtyMilli: 1_000 }] });
+    expect((await api().patch(`/api/v1/products/${steel._id}`).set(auth(o.token)).send({ taxRate: 2800 })).status).toBe(200);
+    await post(o.token, `/quotations/${q2.body._id}/status`, { status: 'sent' });
+    await post(o.token, `/quotations/${q2.body._id}/status`, { status: 'accepted' });
+    const inv2 = await post(o.token, `/quotations/${q2.body._id}/convert`, { payments: [], taxRates: 'quoted' }, { 'idempotency-key': randomUUID() });
+    expect(inv2.status).toBe(201);
+    expect(inv2.body.lines[0].taxRate).toBe(1200);
+    expect(inv2.body.notes).toMatch(/quoted GST rate/);
+  });
+});

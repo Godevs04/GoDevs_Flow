@@ -18,6 +18,7 @@ import { requirePermission } from '../../middleware/auth';
 import { Branch, Organization } from '../../models';
 import { BusinessSettings, Customer, DocumentTemplate, DocumentTemplateVersion, Product, SalesInvoice } from '../../models/business';
 import { Quotation } from '../../models/quotation';
+import { customFromBody } from '../customization/custom-fields';
 import { branchContext, createSale, priceFor, quoteSale } from './sales.service';
 
 export const quotationsRouter = Router();
@@ -159,6 +160,7 @@ quotationsRouter.post('/quotations/:id/status', requirePermission('pos.quotation
   const set: Record<string, unknown> = { status: input.status };
   if (input.status === 'sent') set.sentAt = new Date();
   if (input.status === 'accepted' || input.status === 'declined') set.decidedAt = new Date();
+  if (input.status === 'cancelled') set.cancelledAt = new Date();
   if (input.reason) set.declineReason = input.reason;
   const r = await Quotation.findOneAndUpdate({ _id: id, status: q.status }, { $set: set }, { returnDocument: 'after' }).lean();
   if (!r) throw new AppError('CONFLICT', 'This quotation changed. Reload.');
@@ -166,22 +168,69 @@ quotationsRouter.post('/quotations/:id/status', requirePermission('pos.quotation
   res.json(view(r));
 });
 
-/** Raises the invoice. `preview` returns the bill totals for the payment step. */
+/**
+ * "Copy to new quotation": a fresh draft for the same customer and items, for a quotation that can no
+ * longer be edited (accepted, declined, expired, cancelled or converted). Quantities, discounts, line
+ * names, notes and terms are carried over. Prices are today's list/tier prices, except that a user who
+ * may change prices keeps the quoted prices. The validity runs for as many days as the original did.
+ */
+quotationsRouter.post('/quotations/:id/copy', requirePermission('pos.quotation.create'), async (req, res) => {
+  const id = idParam(req, 'id', 'Quotation');
+  const src = await Quotation.findOne({ _id: id, ...branchScope(req) }).lean();
+  if (!src) throw notFound('Quotation');
+  const days = Math.max(1, Math.round((src.validUntil.getTime() - src.date.getTime()) / 86_400_000));
+  const until = new Date(startOfToday().getTime() + days * 86_400_000);
+  const validUntil = new Date(until.getFullYear(), until.getMonth(), until.getDate(), 23, 59, 59, 999);
+  const q = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const keepPrices = ctx.can('catalog.price.edit');
+    const input = {
+      branchId: String(src.branchId), customerId: String(src.customerId), validUntil: '', billDiscountMinor: src.billDiscountMinor ?? undefined, notes: src.notes ?? undefined, terms: src.terms ?? undefined,
+      lines: src.lines.map((l) => ({ productId: String(l.productId), qtyMilli: l.qtyMilli!, unitPriceMinor: keepPrices ? l.unitPriceMinor ?? undefined : undefined, discountRate: l.discountRate ?? undefined, discountMinor: l.discountRate ? undefined : l.discountMinor || undefined, name: l.name ?? undefined, note: l.note ?? undefined })),
+    };
+    const priced = await price(ctx, input);
+    const { branch } = await branchContext(ctx, input.branchId);
+    const date = new Date();
+    const number = await nextNumber(session, 'QUO', { scope: branch.code, date, fyStartMonth: ctx.settings.fyStartMonth });
+    const [doc] = await Quotation.create([{ ...priced, number, date, validUntil, branchId: src.branchId, customerId: src.customerId, notes: src.notes, terms: src.terms, copiedFrom: { id: src._id, number: src.number }, createdBy: req.auth!.userId, createdByName: req.auth!.userName }], { session });
+    return (await Quotation.findById(doc!._id, null, { session }).lean())!;
+  });
+  await audit(req, { action: 'quotation.copied', entity: 'quotation', entityId: q._id, summary: `Quotation ${q.number} copied from ${src.number} — ₹${(q.totalMinor / 100).toFixed(2)}` });
+  res.status(201).json(view(q));
+});
+
+/**
+ * Raises the invoice. `preview` returns the bill totals for the payment step, plus `rateChanges`: lines
+ * whose item's GST rate today differs from the rate on the quotation. The user picks `taxRates`:
+ * `current` (default: the invoice must charge the law in force on the invoice date) or `quoted`.
+ * Nothing changes silently: when rates differ the conversion is refused until a choice is sent.
+ * Sales-invoice custom fields are asked for in the convert dialog and enforced like on New bill.
+ */
 quotationsRouter.post('/quotations/:id/convert', requirePermission('pos.sale.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Quotation');
   const input = parse(z.object({
     payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]),
     warehouseId: objectId.optional(),
     preview: z.boolean().optional(),
+    taxRates: z.enum(['current', 'quoted']).optional(),
+    custom: z.record(z.string(), z.unknown()).optional(),
   }), req.body);
   const q = await Quotation.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!q) throw notFound('Quotation');
+  const current = new Map((await Product.find({ _id: { $in: q.lines.map((l) => l.productId) } }, { taxRate: 1 }).lean()).map((p) => [String(p._id), p.taxRate ?? 0]));
+  const rateChanges = q.lines.flatMap((l, index) => {
+    const now = current.get(String(l.productId));
+    return now != null && now !== (l.taxRate ?? 0) ? [{ index, name: l.name, quotedRate: l.taxRate ?? 0, currentRate: now }] : [];
+  });
+  const useQuoted = input.taxRates === 'quoted';
   const base = {
     branchId: String(q.branchId), warehouseId: input.warehouseId, customerId: String(q.customerId), billDiscountMinor: q.billDiscountMinor ?? 0,
-    lines: q.lines.map((l) => ({ productId: String(l.productId), qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate ?? undefined, discountMinor: l.discountRate ? undefined : (l.discountMinor || undefined), name: l.name ?? undefined, note: l.note ?? undefined })),
+    lines: q.lines.map((l) => ({ productId: String(l.productId), qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate ?? undefined, discountMinor: l.discountRate ? undefined : (l.discountMinor || undefined), name: l.name ?? undefined, note: l.note ?? undefined, ...(useQuoted ? { taxRate: l.taxRate ?? 0 } : {}) })),
   };
   if (input.preview) {
-    res.json(await quoteSale(await ctxFrom(req), base));
+    const ctx = await ctxFrom(req);
+    const totals = await quoteSale(ctx, base, { trustedRates: useQuoted });
+    res.json({ ...totals, rateChanges, taxRates: useQuoted ? 'quoted' : 'current', quotedTotalMinor: q.totalMinor });
     return;
   }
   const key = req.get('idempotency-key')?.slice(0, 80);
@@ -192,14 +241,18 @@ quotationsRouter.post('/quotations/:id/convert', requirePermission('pos.sale.cre
     throw new AppError('CONFLICT', `Already invoiced as ${q.convertedInvoiceNumber}`);
   }
   if (q.status !== 'accepted') throw new AppError('INVALID_STATE', 'Mark the quotation accepted before invoicing it');
+  if (rateChanges.length && !input.taxRates) {
+    throw new AppError('VALIDATION_FAILED', `The GST rate of ${rateChanges.map((r) => r.name).join(', ')} changed since this quotation. Choose whether to bill at the current or the quoted rate.`, { fields: { taxRates: 'Choose current or quoted rate' }, rateChanges });
+  }
+  const custom = await customFromBody(req, 'sales_invoice');
   const inv = await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
-    const sale = await createSale(ctx, { ...base, payments: input.payments, notes: `Against quotation ${q.number}${q.revision > 1 ? ` R${q.revision}` : ''}`, idempotencyKey: key, source: { kind: 'quotation', id: q._id, number: q.number }, trustedPrices: true });
+    const sale = await createSale(ctx, { ...base, payments: input.payments, notes: `Against quotation ${q.number}${q.revision > 1 ? ` R${q.revision}` : ''}${rateChanges.length && useQuoted ? ' (billed at the quoted GST rate)' : ''}`, idempotencyKey: key, source: { kind: 'quotation', id: q._id, number: q.number }, trustedPrices: true, custom, customChecked: true });
     const done = await Quotation.updateOne({ _id: id, status: 'accepted' }, { $set: { status: 'converted', convertedInvoiceId: sale._id, convertedInvoiceNumber: sale.number, convertedAt: new Date() } }, { session });
     if (done.modifiedCount !== 1) throw new AppError('CONFLICT', 'This quotation was invoiced by someone else');
     return sale;
   });
-  await audit(req, { action: 'quotation.converted', entity: 'quotation', entityId: id, summary: `Quotation ${q.number} invoiced as ${inv.number}` });
+  await audit(req, { action: 'quotation.converted', entity: 'quotation', entityId: id, summary: `Quotation ${q.number} invoiced as ${inv.number}${rateChanges.length ? ` at the ${useQuoted ? 'quoted' : 'current'} GST rate` : ''}` });
   res.status(201).json(inv);
 });
 

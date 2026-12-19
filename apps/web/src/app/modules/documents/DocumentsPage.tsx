@@ -73,7 +73,7 @@ export function DocumentsPage() {
             : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
             : !list.data?.items.length ? (
               <EmptyState icon={<FolderOpen className="size-6" />} title={q ? `Nothing matches “${q}”` : 'No documents here yet'}
-                body={`Upload PDFs, images, text, CSV, Word or Excel files up to ${MAX_MB} MB, or attach them from a supplier, employee or invoice page.`}
+                body={`Upload PDFs, images, text, CSV, Word or Excel files up to ${MAX_MB} MB, or attach them on an invoice, customer, supplier, item, employee or online order page.`}
                 action={can('documents.document.create') && <Button variant="primary" onClick={() => fileInput.current?.click()}>Upload a file</Button>} />
             ) : (
               <Table>

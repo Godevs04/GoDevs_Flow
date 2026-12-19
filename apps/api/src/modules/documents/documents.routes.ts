@@ -90,8 +90,15 @@ function publicDoc(d: { _id: unknown; versions: { version: number; originalName?
 
 // ------------------------------------------------------------------ folders
 
-documentsRouter.get('/documents/folders', requirePermission('documents.document.view'), async (_req, res) => {
-  const [folders, counts] = await Promise.all([DocFolder.find({ archivedAt: null }).sort({ name: 1 }).lean(), StoredDocument.aggregate([{ $match: { deletedAt: null } }, { $group: { _id: '$folderId', n: { $sum: 1 } } }])]);
+/** What the caller may see in the library: record types they can view, in branches they can access. */
+function visibleFilter(req: Request): Record<string, unknown> {
+  const b = userBranches(req);
+  return { deletedAt: null, entityType: { $in: DOC_ENTITY_TYPES.filter((t) => canEntity(req, t)) }, ...(b ? { $or: [{ branchId: null }, { branchId: { $in: b } }] } : {}) };
+}
+
+documentsRouter.get('/documents/folders', requirePermission('documents.document.view'), async (req, res) => {
+  // Counts include only documents this user could open, so a folder never advertises hidden files.
+  const [folders, counts] = await Promise.all([DocFolder.find({ archivedAt: null }).sort({ name: 1 }).lean(), StoredDocument.aggregate([{ $match: visibleFilter(req) }, { $group: { _id: '$folderId', n: { $sum: 1 } } }])]);
   const by = new Map(counts.map((c) => [String(c._id), c.n]));
   res.json({ items: folders.map((f) => ({ ...f, count: by.get(String(f._id)) ?? 0 })), unfiled: by.get('null') ?? 0 });
 });
@@ -173,13 +180,14 @@ function rawUpload(req: Request, res: Response, next: NextFunction) {
 
 function fileFromRequest(req: Request) {
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw new AppError('VALIDATION_FAILED', 'Choose a file to upload');
-  let name = '';
+  let raw: string;
   try {
-    name = decodeURIComponent(req.get('x-file-name') ?? '');
+    raw = decodeURIComponent(req.get('x-file-name') ?? '');
   } catch {
-    name = '';
+    raw = '';
   }
-  name = name.replace(/[\u0000-\u001f\\/]/g, '').trim().slice(0, 160);
+  // Drop control characters and path separators from the client-supplied name.
+  const name = [...raw].filter((ch) => ch.charCodeAt(0) > 0x1f && ch !== '\\' && ch !== '/').join('').trim().slice(0, 160);
   if (!name) throw new AppError('VALIDATION_FAILED', 'The file needs a name');
   const declared = (req.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
   const kind = sniff(req.body as Buffer, declared, name);

@@ -11,6 +11,7 @@ import { Account, Expense, Product, Supplier, SupplierPayment } from '../../mode
 import { ProjectCost } from '../../models/projects';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { moveStock, updateAverageCost, warehouseOf } from '../inventory/stock.service';
+import { expenseRecordedAfterCommit } from '../customization/hooks';
 
 /** Accounts this pack posts to. Created on first use; tenants may rename them. */
 export const PACK_ACCOUNTS = {
@@ -121,6 +122,7 @@ export async function recordExpense(ctx: Ctx, input: ExpenseInput) {
     date, memo: `Expense ${number}${input.payee ? ` — ${input.payee}` : ''}`, source: { kind: 'expense', id: e!._id, number }, postingKey: `expense:${e!._id}`,
     lines: [{ account: account.code, debit: input.amountMinor - tax }, { account: '1300', debit: tax }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
+  expenseRecordedAfterCommit(ctx, e!, account.name);
   return { expense: e!, account };
 }
 

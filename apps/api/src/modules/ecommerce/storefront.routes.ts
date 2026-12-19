@@ -16,21 +16,21 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { Types } from 'mongoose';
+import { type Types } from 'mongoose';
 import { z } from 'zod';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
 import { config } from '../../config';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { inTransaction, parse } from '../../lib/http';
+import { inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { nextNumber } from '../../lib/sequence';
 import { subscriptionStanding } from '../../lib/subscription';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { ModuleEntitlement, Organization, Subscription } from '../../models';
 import { Category, Customer, Product } from '../../models/business';
-import { Coupon, OnlineListing, OnlineOrder, Storefront } from '../../models/ecommerce';
-import { SLUG_RE, availability, loadStore, MAX_LINE_UNITS, priceCart, PUBLIC_STOCK_CAP, randomToken, shippingService, variantLabel } from './ecommerce.service';
+import { Coupon, CouponUse, OnlineListing, OnlineOrder, Storefront } from '../../models/ecommerce';
+import { SLUG_RE, availability, loadStore, MAX_LINE_UNITS, ONLINE_HOLD_MINUTES, priceCart, PUBLIC_STOCK_CAP, randomToken, reserveStock, shippingService, sweepHoldsLazily, variantLabel } from './ecommerce.service';
 import { paymentGateway } from './payment-gateway';
 
 export const storefrontRouter = Router();
@@ -67,6 +67,8 @@ async function resolveStore(req: Request, _res: Response, next: NextFunction) {
     const [sub, ent, full] = await Promise.all([Subscription.findOne({}).lean(), ModuleEntitlement.exists({ moduleId: 'ecommerce', status: 'activated' }), loadStore()]);
     if (subscriptionStanding(sub) === 'lapsed' || !ent || !full?.enabled) throw storeMissing();
     req.store = full;
+    // Lapsed checkout holds go back on sale before anything is shown or sold (throttled per tenant).
+    await sweepHoldsLazily(organizationId).catch(() => undefined);
     next();
   });
 }
@@ -197,6 +199,13 @@ pub.post('/orders', orderLimiter, async (req, res) => {
     if (q.coupon) {
       const r = await Coupon.updateOne({ _id: q.coupon._id, active: true, $or: [{ usageLimit: 0 }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] }, { $inc: { usedCount: 1 } }, { session });
       if (r.modifiedCount !== 1) throw new AppError('VALIDATION_FAILED', 'This coupon has been fully redeemed', { fields: { couponCode: 'Exhausted' } });
+      if (q.coupon.perCustomerLimit) {
+        // Atomic per-customer limit: a conditional upsert on (coupon, phone). Once the count reaches the
+        // limit the filter no longer matches and the upsert's insert hits the unique index.
+        const used = await CouponUse.findOneAndUpdate({ couponId: q.coupon._id, phone: input.customer.phone, count: { $lt: q.coupon.perCustomerLimit } }, { $inc: { count: 1 } }, { upsert: true, returnDocument: 'after', session })
+          .catch((e: unknown) => { if (isDuplicateKey(e)) return null; throw e; });
+        if (!used) throw new AppError('VALIDATION_FAILED', 'You have already used this coupon', { fields: { couponCode: 'Already used' } });
+      }
     }
     // The shopper's phone identifies the customer record. Existing details are not overwritten from the
     // public form; the delivery address is kept on the order.
@@ -219,8 +228,12 @@ pub.post('/orders', orderLimiter, async (req, res) => {
       couponId: q.coupon?._id, couponCode: q.coupon?.code, subtotalMinor: q.goodsMinor, discountMinor: q.discountMinor, shippingMinor: q.shippingMinor, taxMinor: q.taxMinor, roundOffMinor: q.roundOffMinor, totalMinor: q.totalMinor, interState: q.interState,
       paymentMethod: input.paymentMethod, paymentStatus: input.paymentMethod === 'cod' ? 'cod_pending' : 'pending',
       payment: intent ? { gateway: intent.gateway, gatewayRef: intent.gatewayRef, amountMinor: 0 } : undefined,
-      note: input.note, placedAt: now, history: [{ status: 'new', at: now, by: 'Storefront' }],
+      note: input.note, placedAt: now, history: [{ status: 'new', at: now, by: 'Storefront', note: input.paymentMethod === 'online' ? `Stock held for ${ONLINE_HOLD_MINUTES} minutes awaiting payment` : 'Stock held until the order is confirmed' }],
+      reserved: true,
     }], { session });
+    // Hold the stock at checkout: lapsing for an unconfirmed online payment, lasting for cash on delivery.
+    await reserveStock(ctx, { _id: o!._id, warehouseId: s.warehouseId as Types.ObjectId, lines: o!.lines as never }, { expiresAt: input.paymentMethod === 'online' ? new Date(now.getTime() + ONLINE_HOLD_MINUTES * 60_000) : undefined })
+      .catch((e: unknown) => { throw e instanceof AppError && e.code === 'INSUFFICIENT_STOCK' ? new AppError('INSUFFICIENT_STOCK', 'Some items in your cart just sold out. Please review your cart.') : e; });
     return { o: o!, intent };
   });
   await audit(req, { action: 'online_order.placed', entity: 'onlineOrder', entityId: order.o._id, branchId: s.branchId as Types.ObjectId, summary: `${order.o.number} placed on the storefront: ₹${(Number(order.o.totalMinor) / 100).toFixed(2)} ${input.paymentMethod === 'cod' ? 'cash on delivery' : 'online (payment pending)'}` });

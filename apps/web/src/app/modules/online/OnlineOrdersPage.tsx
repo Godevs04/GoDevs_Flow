@@ -13,7 +13,7 @@ import { Attachments } from '../documents/Attachments';
 import { COURIERS, PAYMENT, STATUS, type OnlineOrder, type OrderStatus } from './shared';
 
 const BOARD: { id: OrderStatus; hint: string; tone: string }[] = [
-  { id: 'new', hint: 'Check and confirm — confirming reserves stock', tone: 'from-sky-400/15' },
+  { id: 'new', hint: 'Stock is held from checkout; check and confirm', tone: 'from-sky-400/15' },
   { id: 'confirmed', hint: 'Stock reserved; pick and pack', tone: 'from-violet-400/15' },
   { id: 'packed', hint: 'Ready for the courier; shipping issues the invoice', tone: 'from-indigo-400/15' },
   { id: 'shipped', hint: 'With the courier', tone: 'from-teal-400/15' },
@@ -124,9 +124,9 @@ function ClosedTable({ items, onOpen, q }: { items: OnlineOrder[]; onOpen: (id: 
   );
 }
 
-interface Detail { order: OnlineOrder; reservations: { productId: string; qtyMilli: number; status: string }[]; invoice: { _id: string; number: string; totalMinor: number; balanceMinor: number; status: string } | null; creditNotes: { _id: string; number: string; totalMinor: number }[]; branchName?: string }
+interface Detail { order: OnlineOrder; reservations: { productId: string; qtyMilli: number; status: string; expiresAt?: string }[]; serialChoices?: Record<string, string[]>; invoice: { _id: string; number: string; totalMinor: number; balanceMinor: number; status: string } | null; creditNotes: { _id: string; number: string; totalMinor: number }[]; branchName?: string }
 
-type Action = 'ship' | 'deliver' | 'cancel' | 'rto' | 'return' | 'payment' | 'refund' | null;
+type Action = 'ship' | 'deliver' | 'cancel' | 'rto' | 'return' | 'payment' | 'refund' | 'pack' | null;
 
 function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const can = useCan();
@@ -141,6 +141,8 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   });
   const o = d.data?.order;
   const edit = can('ecommerce.order.edit');
+  const serialLines = Object.keys(d.data?.serialChoices ?? {}).length > 0;
+  const holdUntil = d.data?.reservations.filter((r) => r.status === 'active' && r.expiresAt).map((r) => r.expiresAt!).sort()[0];
   return (
     <Drawer open onClose={onClose} width={620} title={o ? `${o.number} · ${o.customer.name}` : 'Order'} subtitle={o ? `Placed ${dateTime(o.placedAt)}${d.data?.branchName ? ` · billed from ${d.data.branchName}` : ''}` : undefined}
       footer={o && (
@@ -151,8 +153,8 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           {o.paymentStatus === 'pending' && !['cancelled', 'rto', 'returned'].includes(o.status) && can('ecommerce.payment.create') && <Button icon={<Banknote className="size-4" />} onClick={() => setAction('payment')}>Confirm payment</Button>}
           {o.paymentStatus === 'refund_pending' && can('ecommerce.order.refund') && <Button icon={<Banknote className="size-4" />} onClick={() => setAction('refund')}>Record refund</Button>}
           <span className="flex-1" />
-          {edit && o.status === 'new' && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={step.isPending} onClick={() => step.mutate('confirm')}>Confirm & reserve stock</Button>}
-          {edit && o.status === 'confirmed' && <Button variant="primary" icon={<Box className="size-4" />} loading={step.isPending} onClick={() => step.mutate('pack')}>Mark packed</Button>}
+          {edit && o.status === 'new' && <Button variant="primary" icon={<CheckCircle2 className="size-4" />} loading={step.isPending} onClick={() => step.mutate('confirm')}>{o.reserved ? 'Confirm order' : 'Confirm & reserve stock'}</Button>}
+          {edit && o.status === 'confirmed' && <Button variant="primary" icon={<Box className="size-4" />} loading={step.isPending} onClick={() => (serialLines ? setAction('pack') : step.mutate('pack'))}>{serialLines ? 'Pick serials & pack' : 'Mark packed'}</Button>}
           {edit && o.status === 'packed' && <Button variant="primary" icon={<Truck className="size-4" />} disabled={o.paymentMethod === 'online' && o.paymentStatus !== 'paid'} title={o.paymentMethod === 'online' && o.paymentStatus !== 'paid' ? 'Confirm the online payment first' : undefined} onClick={() => setAction('ship')}>Ship & invoice</Button>}
           {edit && o.status === 'shipped' && <Button variant="primary" icon={<PackageCheck className="size-4" />} onClick={() => setAction('deliver')}>Mark delivered</Button>}
         </div>
@@ -164,7 +166,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={STATUS[o.status].tone}>{STATUS[o.status].label}</Badge>
               <Badge tone={PAYMENT[o.paymentStatus].tone}>{o.paymentMethod === 'cod' ? 'Cash on delivery' : 'Online'} · {PAYMENT[o.paymentStatus].label}</Badge>
-              {o.reserved && <Badge tone="violet">Stock reserved</Badge>}
+              {o.reserved && <Badge tone="violet">{holdUntil ? `Stock held until ${dateTime(holdUntil)} unless paid` : 'Stock reserved'}</Badge>}
               {o.interState && <Badge tone="info">IGST (inter-state)</Badge>}
             </div>
             <Stepper status={o.status} />
@@ -181,7 +183,8 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 <p className="mb-1 text-2xs font-semibold tracking-wide text-ink-3 uppercase">Billing & dispatch</p>
                 {d.data?.invoice ? <p>Invoice <Link className="font-mono text-brand hover:underline" to={`/app/sales/${d.data.invoice._id}`}>{d.data.invoice.number}</Link>{d.data.invoice.balanceMinor > 0 && <span className="text-warning"> · {money(d.data.invoice.balanceMinor)} due</span>}</p> : <p className="text-ink-3">Invoice is issued when the parcel ships.</p>}
                 {o.courier?.awb && <p className="mt-1">{o.courier.name} · <span className="font-mono">{o.courier.awb}</span>{o.courier.trackingUrl && <a className="ml-1 inline-flex items-center gap-0.5 text-brand hover:underline" href={o.courier.trackingUrl} target="_blank" rel="noreferrer noopener">Track <ExternalLink className="size-3" /></a>}</p>}
-                {o.payment?.reference && <p className="mt-1 text-ink-2">Payment: {o.payment.method?.toUpperCase()} {o.payment.reference}{o.payment.by ? ` · ${o.payment.by}` : ''}</p>}
+                {o.payment?.reference && <p className="mt-1 text-ink-2">Payment: {o.payment.method?.toUpperCase()} {o.payment.reference}{o.payment.by ? ` · ${o.payment.by}` : ''}{o.payment.receiptNumber && <> · receipt <span className="font-mono">{o.payment.receiptNumber}</span></>}</p>}
+                {o.refund?.reference && <p className="mt-1 text-ink-2">Refund: {o.refund.method?.toUpperCase()} {o.refund.reference}{o.refund.amountMinor ? ` · ${money(o.refund.amountMinor)}` : ''}{o.refund.journalId ? ' · posted to the books' : ''}</p>}
                 {!!d.data?.creditNotes.length && <p className="mt-1">Credit notes: {d.data.creditNotes.map((c) => <Link key={c._id} className="mr-1 font-mono text-brand hover:underline" to={`/app/sales/${c._id}`}>{c.number}</Link>)}</p>}
                 {o.cancelReason && <p className="mt-1 text-ink-2">Cancelled: {o.cancelReason}</p>}
               </div>
@@ -191,7 +194,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <tbody>
                 {o.lines.map((l, i) => (
                   <tr key={i}>
-                    <Td><span className="font-medium">{l.name}</span><span className="block font-mono text-2xs text-ink-3">{l.sku}</span></Td>
+                    <Td><span className="font-medium">{l.name}</span><span className="block font-mono text-2xs text-ink-3">{[l.sku, ...(l.serialNos ?? [])].filter(Boolean).join(' · ')}</span></Td>
                     <Td align="right">{l.qtyMilli / 1000}</Td>
                     <Td align="right">{money(l.unitPriceMinor)}{l.discountMinor > 0 && <span className="block text-2xs text-positive">− {money(l.discountMinor)}</span>}</Td>
                     <Td align="right">{money(l.totalMinor)}</Td>
@@ -220,6 +223,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         )}
       {o && action === 'ship' && <ShipDialog order={o} onClose={() => setAction(null)} onDone={refresh} />}
+      {o && action === 'pack' && <PackDialog order={o} choices={d.data?.serialChoices ?? {}} onClose={() => setAction(null)} onDone={refresh} />}
       {o && action === 'deliver' && <DeliverDialog order={o} balance={d.data?.invoice?.balanceMinor ?? 0} onClose={() => setAction(null)} onDone={refresh} />}
       {o && action === 'cancel' && <ReasonDialog order={o} kind="cancel" onClose={() => setAction(null)} onDone={refresh} />}
       {o && action === 'rto' && <ReasonDialog order={o} kind="rto" paid={(d.data?.invoice?.balanceMinor ?? 0) < (d.data?.invoice?.totalMinor ?? 0)} onClose={() => setAction(null)} onDone={refresh} />}
@@ -340,10 +344,53 @@ function ReturnDialog({ order, onClose, onDone }: { order: OnlineOrder; onClose:
         </ul>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Reason">{(f) => <Input {...f} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Colour different from photo" />}</Field>
-          <Field label="Refund by">{(f) => <Select {...f} value={refundMethod} onChange={(e) => setRefund(e.target.value)}><option value="upi">UPI</option><option value="bank">Bank transfer</option><option value="cash">Cash</option><option value="store_credit">Store credit</option></Select>}</Field>
+          <Field label="Refund by">{(f) => <Select {...f} value={refundMethod} onChange={(e) => setRefund(e.target.value)}><option value="upi">UPI</option><option value="bank">Bank transfer</option><option value="card">Card reversal</option><option value="cash">Cash</option><option value="store_credit">Store credit</option></Select>}</Field>
         </div>
         <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className="size-4 accent-brand" checked={restock} onChange={(e) => setRestock(e.target.checked)} /> Put the items back into stock (uncheck if damaged)</label>
         <p className="text-2xs text-ink-3">Shipping is not refunded on customer returns. GST is reversed proportionally on the credit note.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Packing a serial-tracked line: pick which units go in the parcel (from stock at the online warehouse). */
+function PackDialog({ order, choices, onClose, onDone }: { order: OnlineOrder; choices: Record<string, string[]>; onClose: () => void; onDone: () => void }) {
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const idx = Object.keys(choices);
+  const need = (i: string) => Math.round(order.lines[Number(i)]!.qtyMilli / 1000);
+  const ready = idx.every((i) => (picked[i]?.length ?? 0) === need(i));
+  const go = useMutation({
+    mutationFn: () => tenantApi.post<OnlineOrder>(`/online-orders/${order._id}/pack`, { serials: idx.map((i) => ({ index: Number(i), serialNos: picked[i] ?? [] })) }),
+    onSuccess: (o) => (toast.success(`${o.number} packed`), onDone(), onClose()),
+    onError: toast.error,
+  });
+  const toggle = (i: string, sn: string) => setPicked((p) => {
+    const cur = p[i] ?? [];
+    return { ...p, [i]: cur.includes(sn) ? cur.filter((x) => x !== sn) : cur.length < need(i) ? [...cur, sn] : cur };
+  });
+  return (
+    <Dialog open onClose={onClose} wide title={`Pack ${order.number}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" icon={<Box className="size-4" />} disabled={!ready} loading={go.isPending} onClick={() => go.mutate()}>Mark packed</Button></>}>
+      <p className="mb-3 text-[13px] text-ink-2">Scan or pick the serial number of each unit going into the parcel. They are printed on the invoice when it ships.</p>
+      <div className="space-y-4">
+        {idx.map((i) => {
+          const l = order.lines[Number(i)]!;
+          const list = choices[i] ?? [];
+          return (
+            <fieldset key={i}>
+              <legend className="mb-1.5 text-[13px] font-medium">{l.name} <span className="text-ink-3">· {picked[i]?.length ?? 0} of {need(i)} picked</span></legend>
+              {!list.length ? <p className="text-[12.5px] text-danger">No serials of this item are in stock at the online warehouse. Receive stock first.</p> : (
+                <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                  {list.map((sn) => {
+                    const on = picked[i]?.includes(sn) ?? false;
+                    return <button key={sn} type="button" aria-pressed={on} onClick={() => toggle(i, sn)}
+                      className={cn('h-7 rounded-full border px-2.5 font-mono text-[12px] transition-colors', on ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line-strong text-ink-2 hover:border-brand/40')}>{sn}</button>;
+                  })}
+                </div>
+              )}
+            </fieldset>
+          );
+        })}
       </div>
     </Dialog>
   );
@@ -361,7 +408,7 @@ function PaymentDialog({ order, kind, onClose, onDone }: { order: OnlineOrder; k
     <Dialog open onClose={onClose} title={kind === 'payment' ? `Confirm payment for ${order.number}` : `Record refund for ${order.number}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={reference.trim().length < 4} loading={go.isPending} onClick={() => go.mutate()}>{kind === 'payment' ? `Confirm ${money(order.totalMinor)} received` : `Record ${money(order.totalMinor)} refunded`}</Button></>}>
       <div className="space-y-3">
-        <p className="text-[13px]">{kind === 'payment' ? 'Check the amount in your bank or UPI statement first. The online gateway is not connected yet, so payments are confirmed here.' : 'Record the refund you sent for this cancelled prepaid order.'}</p>
+        <p className="text-[13px]">{kind === 'payment' ? 'Check the amount in your bank or UPI statement first. The online gateway is not connected yet, so payments are confirmed here. A receipt is posted to the books as the customer\'s advance, and settles the invoice when the order ships.' : 'Record the refund you sent for this cancelled prepaid order. It is posted to the books against the payment receipt.'}</p>
         <Field label="Method">{(f) => <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}><option value="upi">UPI</option><option value="bank">Bank transfer</option><option value="card">Card</option></Select>}</Field>
         <Field label="UTR / reference">{(f) => <Input {...f} autoFocus value={reference} onChange={(e) => setRef(e.target.value)} />}</Field>
       </div>

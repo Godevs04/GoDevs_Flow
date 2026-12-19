@@ -13,7 +13,6 @@ import { createReturn, createSale, VOID_BLOCKED_SOURCES, voidSale } from './sale
 import { dispatchRouter } from './dispatch.routes';
 import { quotationsRouter } from './quotations.routes';
 import { customFromBody } from '../customization/custom-fields';
-import { onSaleCreated, onSaleVoided } from '../customization/hooks';
 
 export const salesRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -38,10 +37,9 @@ salesRouter.post('/sales', requirePermission('pos.sale.create', { branchFrom: bo
   const input = parse(saleSchema, req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
   const custom = await customFromBody(req, 'sales_invoice');
-  const replay = key ? await SalesInvoice.exists({ idempotencyKey: key }) : null;
-  const inv = await inTransaction(async (session) => createSale(await ctxFrom(req, session), { ...input, idempotencyKey: key, custom }));
+  // "Sale created" workflows fire from createSale itself (post-commit), once per new invoice.
+  const inv = await inTransaction(async (session) => createSale(await ctxFrom(req, session), { ...input, idempotencyKey: key, custom, customChecked: true }));
   await audit(req, { action: 'invoice.created', entity: 'salesInvoice', entityId: inv._id, branchId: inv.branchId as Types.ObjectId, summary: `Invoice ${inv.number} for ₹${(inv.totalMinor / 100).toFixed(2)}` });
-  if (!replay) await onSaleCreated(req, inv);
   res.status(201).json(inv);
 });
 
@@ -93,7 +91,6 @@ salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (r
   if (from) throw new AppError('INVALID_STATE', `This invoice was raised from ${from}, which has moved on since. Make a return (credit note) instead of voiding it.`);
   const inv = await inTransaction(async (session) => voidSale(await ctxFrom(req, session), id, input.reason));
   await audit(req, { action: 'invoice.voided', entity: 'salesInvoice', entityId: id, summary: `Invoice ${inv.number} voided: ${input.reason}` });
-  await onSaleVoided(req, inv, input.reason);
   res.json(inv);
 });
 

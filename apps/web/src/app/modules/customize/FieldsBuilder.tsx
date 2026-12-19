@@ -115,7 +115,7 @@ function clean(d: CustomFieldDef): CustomFieldDef {
   };
 }
 
-export function FieldsSummary({ fields }: { fields: { key: string; label: string; type: string; required?: boolean; options?: string[]; showIf?: { field: string; equals: unknown }; validation?: { min?: number; max?: number; pattern?: unknown }; printOnInvoice?: boolean }[] }) {
+export function FieldsSummary({ fields }: { fields: { key: string; label: string; type: string; required?: boolean; options?: string[]; showIf?: { field: string; equals: unknown }; validation?: { min?: number; max?: number; pattern?: unknown }; printOnInvoice?: boolean; showInList?: boolean }[] }) {
   if (!fields.length) return <p className="text-ink-3">No fields.</p>;
   return (
     <table className="w-full text-[12.5px]">
@@ -125,7 +125,7 @@ export function FieldsSummary({ fields }: { fields: { key: string; label: string
           <tr key={f.key} className="border-t border-line align-top">
             <td className="py-1.5 pr-2">{f.label}<span className="block font-mono text-2xs text-ink-3">{f.key}</span></td>
             <td className="pr-2">{TYPE_LABEL[f.type]}</td>
-            <td className="text-ink-2">{[f.required && 'Required', f.options?.length && f.options.join(' / '), f.validation?.pattern ? 'Format check' : null, f.validation?.min !== undefined && `min ${f.validation.min}`, f.validation?.max !== undefined && `max ${f.validation.max}`, f.printOnInvoice && 'Printed on bills', f.showIf && `shows if ${f.showIf.field} = ${String(f.showIf.equals)}`].filter(Boolean).join(' · ') || '—'}</td>
+            <td className="text-ink-2">{[f.required && 'Required', f.options?.length && f.options.join(' / '), f.validation?.pattern ? 'Format check' : null, f.validation?.min !== undefined && `min ${f.validation.min}`, f.validation?.max !== undefined && `max ${f.validation.max}`, f.printOnInvoice && 'Printed on bills', f.showInList && 'Column in list', f.showIf && `shows if ${f.showIf.field} = ${String(f.showIf.equals)}`].filter(Boolean).join(' · ') || '—'}</td>
           </tr>
         ))}
       </tbody>
@@ -133,7 +133,10 @@ export function FieldsSummary({ fields }: { fields: { key: string; label: string
   );
 }
 
-type InspectDef = Omit<CustomFieldDef, 'type' | 'printOnInvoice' | 'showInList'> & { type: string; printOnInvoice?: boolean; _new?: boolean };
+type InspectDef = Omit<CustomFieldDef, 'type' | 'printOnInvoice' | 'showInList'> & { type: string; printOnInvoice?: boolean; showInList?: boolean; _new?: boolean };
+
+/** Record types whose list screens show `showInList` fields as columns (see CustomListCells). */
+const LIST_ENTITIES: readonly CustomEntity[] = ['customer', 'supplier', 'product', 'employee'];
 
 /** Settings shared by custom fields and form fields. */
 export function FieldInspector({ def, index, editable, errors, catalog, entity, onChange, onRemove, types = FIELD_TYPES, extra }: {
@@ -164,6 +167,7 @@ export function FieldInspector({ def, index, editable, errors, catalog, entity, 
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Checkbox label="Required" checked={def.required ?? false} onChange={(ev) => onChange({ required: ev.target.checked })} />
           {entity && (entity === 'sales_invoice' || entity === 'customer') && <Checkbox label="Print on invoices" description="Shown on printed bills (any template can also pick it)" checked={def.printOnInvoice ?? false} onChange={(ev) => onChange({ printOnInvoice: ev.target.checked })} />}
+          {entity && LIST_ENTITIES.includes(entity) && <Checkbox label="Show in list" description="Adds a column to the list screen" checked={def.showInList ?? false} onChange={(ev) => onChange({ showInList: ev.target.checked })} />}
         </div>
       </Section>
       {(def.type === 'dropdown' || def.type === 'multiselect') && (

@@ -12,6 +12,7 @@ import { BusinessSettings, Customer, DOC_TYPES, DocumentTemplate, DocumentTempla
 import { formatCustomValue } from '@godevsflow/shared/customization';
 import { customFieldDefs } from '../customization/custom-fields';
 import { receiptBytes } from './escpos';
+import { DEFAULT_PAD, NUMBER_SERIES, patternProblem } from '../sales/numbering';
 
 /** Custom field values available to invoice templates (invoice fields and the customer's fields). */
 async function printableCustomFields(inv: { custom?: unknown; customerId?: unknown }) {
@@ -72,6 +73,11 @@ const settingsSchema = z.object({
   ewayBillThresholdMinor: z.number().int().min(0).max(1_000_000_000).optional(),
   upiId: z.string().trim().regex(/^[\w.-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,64}$/, 'Enter a UPI ID like shop@bank').optional().or(z.literal('')),
   invoiceTerms: z.string().max(1200).optional(),
+  /** Invoice / credit-note number rules; see modules/sales/numbering.ts. Existing numbers never change. */
+  numberRules: z.array(z.object({
+    series: z.enum(NUMBER_SERIES), branchId: objectId.nullable().optional(), pad: z.number().int().min(1).max(8).default(DEFAULT_PAD),
+    pattern: z.string().trim().superRefine((v, c) => { const p = patternProblem(v); if (p) c.addIssue({ code: 'custom', message: p }); }),
+  })).max(60).optional(),
 });
 
 printingRouter.get('/settings/business', requirePermission('core.organization.view'), async (_req, res) => {
@@ -81,6 +87,15 @@ printingRouter.get('/settings/business', requirePermission('core.organization.vi
 
 printingRouter.patch('/settings/business', requirePermission('core.organization.configure'), async (req, res) => {
   const input = parse(settingsSchema, req.body);
+  if (input.numberRules) {
+    const seen = new Set<string>();
+    for (const [i, r] of input.numberRules.entries()) {
+      const k = `${r.series}:${r.branchId ?? ''}`;
+      if (seen.has(k)) throw new AppError('VALIDATION_FAILED', 'Each series has one rule per branch', { fields: { [`numberRules.${i}.branchId`]: 'Duplicate rule' } });
+      seen.add(k);
+      if (r.branchId && !(await Branch.exists({ _id: r.branchId }))) throw new AppError('VALIDATION_FAILED', 'Choose a branch of this organisation', { fields: { [`numberRules.${i}.branchId`]: 'Unknown branch' } });
+    }
+  }
   const before = await BusinessSettings.findOne({}).lean();
   const s = await BusinessSettings.findOneAndUpdate({}, { $set: input }, { upsert: true, returnDocument: 'after' }).lean();
   const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => (before as Record<string, unknown> | null)?.[k] !== v).map(([k, v]) => [k, { from: (before as Record<string, unknown> | null)?.[k] ?? null, to: v }]));
@@ -185,10 +200,13 @@ printingRouter.get('/print/sales/:id', requirePermission('pos.sale.view'), async
   }
   const [org, branch, settings] = await Promise.all([Organization.findById(req.auth!.organizationId).lean(), Branch.findById(inv.branchId).lean(), BusinessSettings.findOne({}).lean()]);
   const customFields = await printableCustomFields(inv);
+  // Non-returnable items are named in the terms automatically, so the customer is told on the bill.
+  const noReturn = [...new Set(inv.lines.filter((l) => l.nonReturnable).map((l) => l.name))];
+  const terms = [settings?.invoiceTerms, noReturn.length ? `Non-returnable: ${noReturn.join(', ')}.` : ''].filter(Boolean).join('\n') || undefined;
   res.json({
     invoice: inv, template: tv, customFields,
     seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: branch?.gstin ?? org?.gstin, phone: branch?.phone ?? org?.phone, email: org?.email, address: branch?.address ?? org?.address, branchName: branch?.name, logoUrl: org?.logoUrl },
-    upiId: settings?.upiId, terms: settings?.invoiceTerms,
+    upiId: settings?.upiId, terms,
   });
 });
 

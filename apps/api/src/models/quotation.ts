@@ -33,6 +33,9 @@ export const Quotation = tenantModel('Quotation', 'quotations', {
   convertedInvoiceId: ObjectId,
   convertedInvoiceNumber: String,
   convertedAt: Date,
+  /** Set on a quotation made with "Copy to new quotation". */
+  copiedFrom: { _id: false, id: ObjectId, number: String },
+  cancelledAt: Date,
   createdBy: { type: ObjectId, ref: 'User' },
   createdByName: String,
 }, [[{ number: 1 }, { unique: true }], [{ status: 1, date: -1 }], [{ customerId: 1, date: -1 }], [{ branchId: 1, date: -1 }]]);

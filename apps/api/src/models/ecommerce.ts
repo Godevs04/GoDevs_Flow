@@ -93,6 +93,8 @@ export const OnlineOrder = tenantModel('OnlineOrder', 'onlineOrders', {
     mrpMinor: Number,
     discountMinor: { type: Number, default: 0 },
     totalMinor: Number,
+    /** Serial numbers chosen at packing for serial-tracked items; billed on the invoice at dispatch. */
+    serialNos: { type: [String], default: undefined },
   }],
   couponId: ObjectId,
   couponCode: String,
@@ -105,7 +107,10 @@ export const OnlineOrder = tenantModel('OnlineOrder', 'onlineOrders', {
   interState: Boolean,
   paymentMethod: { type: String, enum: ['cod', 'online'], required: true },
   paymentStatus: { type: String, enum: ONLINE_PAYMENT_STATUS, required: true },
-  payment: { _id: false, gateway: String, gatewayRef: String, method: String, reference: String, amountMinor: Number, at: Date, by: String },
+  /** `receiptId`: the customer receipt (advance) posted when an online payment was confirmed. */
+  payment: { _id: false, gateway: String, gatewayRef: String, method: String, reference: String, amountMinor: Number, at: Date, by: String, receiptId: ObjectId, receiptNumber: String },
+  /** Refund of a prepaid order cancelled before dispatch; `journalId` is its ledger posting. */
+  refund: { _id: false, method: String, reference: String, amountMinor: Number, at: Date, by: String, journalId: ObjectId },
   reserved: { type: Boolean, default: false },
   invoiceId: ObjectId,
   invoiceNumber: String,
@@ -125,14 +130,29 @@ export const OnlineOrder = tenantModel('OnlineOrder', 'onlineOrders', {
   [{ couponId: 1, 'customer.phone': 1 }],
 ]);
 
-/** Soft hold on stock for a confirmed order; consumed when the invoice deducts stock, released on cancel. */
+/**
+ * Hold on stock for an online order, taken at checkout. `expiresAt` is set while an online payment is
+ * unconfirmed (the hold lapses and is swept to `expired`); a COD order or a paid/confirmed order holds
+ * without expiry. Consumed when the invoice deducts stock, released on cancel.
+ */
 export const StockReservation = tenantModel('StockReservation', 'stockReservations', {
   productId: { type: ObjectId, required: true },
   warehouseId: { type: ObjectId, required: true },
   orderId: { type: ObjectId, required: true },
   qtyMilli: { type: Number, required: true },
-  status: { type: String, enum: ['active', 'consumed', 'released'], default: 'active' },
-}, [[{ orderId: 1 }], [{ productId: 1, warehouseId: 1, status: 1 }]]);
+  status: { type: String, enum: ['active', 'consumed', 'released', 'expired'], default: 'active' },
+  expiresAt: Date,
+}, [[{ orderId: 1 }], [{ productId: 1, warehouseId: 1, status: 1 }], [{ status: 1, expiresAt: 1 }]]);
+
+/**
+ * Per-customer coupon redemptions (customer = checkout phone). Incremented with a conditional upsert
+ * inside the order transaction, so two simultaneous checkouts cannot both pass a per-customer limit.
+ */
+export const CouponUse = tenantModel('CouponUse', 'couponUses', {
+  couponId: { type: ObjectId, required: true },
+  phone: { type: String, required: true },
+  count: { type: Number, default: 0 },
+}, [[{ couponId: 1, phone: 1 }, { unique: true }]]);
 
 /**
  * Running total of active reservations per item and warehouse. Every reserve/release increments it
