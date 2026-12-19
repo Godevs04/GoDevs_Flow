@@ -209,7 +209,7 @@ export function AppShell() {
         {groups.map(([group, items]) => (
           <div key={group} className="mt-4">
             <p className="px-2.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.12em] text-white/35 uppercase">{group}</p>
-            {items.map((n) => <SideLink key={n.path} to={n.path} icon={n.icon} label={n.label} end={n.path === '/app/stock'} />)}
+            {items.map((n) => <SideLink key={n.path} to={n.path} icon={n.icon} label={n.label} end={groups.some(([, list]) => list.some((o) => o.path.startsWith(`${n.path}/`)))} />)}
           </div>
         ))}
       </div>
