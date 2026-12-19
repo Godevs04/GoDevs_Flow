@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*'],
   },
   {
     key: 'branch_manager',
@@ -36,6 +36,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'services.job.view', 'services.job.create', 'services.job.edit', 'services.appointment.view', 'services.appointment.create', 'services.appointment.edit',
       'manufacturing.bom.view', 'manufacturing.workorder.view', 'manufacturing.workorder.create', 'manufacturing.workorder.edit', 'electronics.warranty.view',
       'hrm.attendance.view', 'hrm.attendance.create', 'hrm.leave.view', 'hrm.leave.approve', 'hrm.leave.reject', 'accounting.expense.view', 'accounting.expense.create',
+      'hotel.room.view', 'hotel.room.manage', 'hotel.reservation.view', 'hotel.reservation.create', 'hotel.reservation.edit', 'hotel.reservation.void', 'hotel.folio.view', 'hotel.folio.create', 'hotel.folio.void', 'hotel.folio.refund', 'hotel.housekeeping.view', 'hotel.housekeeping.edit', 'hotel.housekeeping.manage', 'hotel.report.view',
     ],
   },
   {
@@ -53,7 +54,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'accountant',
     name: 'Accountant',
     description: 'Maintains books, reviews ledgers and financial reports.',
-    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view'],
+    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view', 'hotel.folio.view', 'hotel.report.view'],
   },
   {
     key: 'cashier',
@@ -117,6 +118,22 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       ...view('core', 'organization', 'branch', 'warehouse', 'user', 'role', 'audit'),
       'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view', 'accounting.bank.view', 'accounting.asset.view', 'accounting.period.view',
       'inventory.stock.view', 'inventory.valuation.view', 'pos.sale.view', 'pos.report.view', 'purchasing.order.view', 'purchasing.receipt.view', 'crm.customer.view',
+      'hotel.room.view', 'hotel.reservation.view', 'hotel.folio.view', 'hotel.housekeeping.view', 'hotel.report.view',
     ],
+  },
+  {
+    key: 'front_office',
+    name: 'Front Office Executive',
+    description: 'Takes reservations, checks guests in and out, posts folio charges and collects payments.',
+    permissions: [
+      'hotel.room.view', 'hotel.reservation.view', 'hotel.reservation.create', 'hotel.reservation.edit', 'hotel.folio.view', 'hotel.folio.create', 'hotel.housekeeping.view',
+      'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'restaurant.order.view',
+    ],
+  },
+  {
+    key: 'housekeeping',
+    name: 'Housekeeping Supervisor',
+    description: 'Runs the housekeeping board: assigns rooms to staff and marks them clean or out of order.',
+    permissions: ['hotel.room.view', 'hotel.housekeeping.view', 'hotel.housekeeping.edit', 'hotel.housekeeping.manage', 'hotel.reservation.view', 'hrm.employee.view'],
   },
 ];

@@ -123,8 +123,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [{ path: '/app/jobs', label: 'Job cards', icon: 'Wrench', permission: 'services.job.view' }, { path: '/app/appointments', label: 'Appointments', icon: 'CalendarClock', permission: 'services.appointment.view' }],
   },
   {
-    id: 'hotel', name: 'Hotel', description: 'Rooms, reservations, check-in/out, housekeeping and folios.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['hotel'], implemented: false,
-    nav: [],
+    id: 'hotel', name: 'Hotel', description: 'Rooms, reservations, check-in/out, housekeeping and folios.', category: 'industry', version: '1.0.0', dependencies: ['crm', 'pos'], industries: ['hotel'], implemented: true,
+    nav: [{ path: '/app/front-desk', label: 'Front desk', icon: 'ConciergeBell', permission: 'hotel.reservation.view' }, { path: '/app/room-chart', label: 'Room chart', icon: 'CalendarRange', permission: 'hotel.reservation.view' }, { path: '/app/housekeeping', label: 'Housekeeping', icon: 'SprayCan', permission: 'hotel.housekeeping.view' }, { path: '/app/rooms', label: 'Rooms & rates', icon: 'BedDouble', permission: 'hotel.room.view' }, { path: '/app/hotel-reports', label: 'Occupancy & ADR', icon: 'Gauge', permission: 'hotel.report.view' }],
   },
   {
     id: 'healthcare', name: 'Clinics', description: 'Patients, appointments, doctor schedules and consultation billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['healthcare'], implemented: false,

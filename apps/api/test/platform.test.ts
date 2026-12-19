@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { api, auth, createPlatformUser, PASSWORD, registerOrg, useDatabase } from './helpers';
 
 useDatabase();
@@ -84,9 +85,11 @@ describe('plans and module catalogue', () => {
 
   it('cannot publish a module that is not implemented in this release', async () => {
     const p = await createPlatformUser();
-    const res = await api().patch('/api/v1/platform/modules/hotel').set(auth(p)).send({ lifecycle: 'published' });
+    // Any module still marked unimplemented in this build (industry packs are switched on as they ship).
+    const draft = MODULE_CATALOG.find((m) => !m.implemented)!.id;
+    const res = await api().patch(`/api/v1/platform/modules/${draft}`).set(auth(p)).send({ lifecycle: 'published' });
     expect(res.status).toBe(409);
-    const price = await api().patch('/api/v1/platform/modules/hotel').set(auth(p)).send({ priceMonthlyMinor: 49_900 });
+    const price = await api().patch(`/api/v1/platform/modules/${draft}`).set(auth(p)).send({ priceMonthlyMinor: 49_900 });
     expect(price.status).toBe(200);
     const core = await api().patch('/api/v1/platform/modules/core').set(auth(p)).send({ lifecycle: 'draft' });
     expect(core.status).toBe(409);

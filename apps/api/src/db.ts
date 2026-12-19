@@ -5,6 +5,7 @@ import './models/industry';
 import './models/finance';
 import './models/quotation';
 import './models/dispatch';
+import './models/hotel';
 
 mongoose.set('strictQuery', true);
 // Never let Mongoose silently create indexes in production at runtime; `syncIndexes` runs via the migrate step.
