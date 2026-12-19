@@ -1,17 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Tractor, Trash2 } from 'lucide-react';
+import { Plus, Tractor, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, ProductPicker, QtyInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast, type ProductLite } from '../../../ui';
 import { newKey } from '../restaurant/payments';
-import { isoDay } from '../projects/shared';
+import { ReasonDialog, isoDay } from '../projects/shared';
 import { CycleSelect, useFarm } from './shared';
 
-interface Application { _id: string; number: string; cycleId: string; cycle?: { number: string; crop: string }; date: string; method: string; lines: { name: string; unit?: string; qtyMilli: number; valueMinor?: number }[]; valueMinor?: number; note?: string }
+interface Application { _id: string; number: string; cycleId: string; cycle?: { number: string; crop: string }; date: string; method: string; lines: { name: string; unit?: string; qtyMilli: number; valueMinor?: number }[]; valueMinor?: number; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string } }
 interface Expense { _id: string; kind: string; category?: string; date: string; amountMinor: number; description?: string; source?: { number?: string }; status: string; cycle?: { number: string; crop: string }; equipment?: { name: string; code: string } }
-interface Equipment { _id: string; code: string; name: string; kind: string; ownership: string; purchaseDate?: string; costMinor?: number; status: string; runningCostMinor: number; entries: number; note?: string }
+interface Equipment { _id: string; branchId?: string; code: string; name: string; kind: string; ownership: string; purchaseDate?: string; costMinor?: number; status: string; runningCostMinor: number; entries: number; note?: string }
 
 const METHODS: Record<string, string> = { basal: 'Basal dose', top_dressing: 'Top dressing', spray: 'Spray', drip: 'Fertigation (drip)', seed_treatment: 'Seed treatment', sowing: 'Sowing / planting material', other: 'Other' };
 
@@ -36,13 +36,14 @@ export function InputsPage() {
 function Inputs({ cycleId }: { cycleId: string }) {
   const can = useCan();
   const [adding, setAdding] = useState(false);
+  const [reversing, setReversing] = useState<Application | null>(null);
   const list = useQuery({ queryKey: ['farm', 'inputs', cycleId], queryFn: () => tenantApi.get<{ items: Application[] }>('/agriculture/inputs', { cycleId: cycleId || undefined }) });
   const items = list.data?.items ?? [];
   return (
     <Panel flush title="Applications" actions={can('agriculture.input.create') && <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Apply inputs</Button>}>
       {list.isLoading ? <TableSkeleton rows={6} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !items.length ? <EmptyState icon={<Tractor className="size-6" />} title="No inputs applied" body="Record each fertiliser dose, spray or seed lot used on a crop; it leaves farm stock and is costed to the crop." /> : (
         <Table>
-          <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Crop</Th><Th>Method</Th><Th>Inputs</Th>{items[0]?.valueMinor !== undefined && <Th align="right">Cost</Th>}</tr></thead>
+          <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Crop</Th><Th>Method</Th><Th>Inputs</Th>{items[0]?.valueMinor !== undefined && <Th align="right">Cost</Th>}<Th /></tr></thead>
           <tbody>{items.map((a) => (
             <Tr key={a._id}>
               <Td className="text-[12.5px] whitespace-nowrap">{date(a.date)}</Td>
@@ -50,12 +51,15 @@ function Inputs({ cycleId }: { cycleId: string }) {
               <Td className="text-[12.5px]">{a.cycle?.crop} <span className="text-2xs text-ink-3">{a.cycle?.number}</span></Td>
               <Td><Badge>{METHODS[a.method] ?? a.method}</Badge></Td>
               <Td className="max-w-[320px] text-[12.5px]">{a.lines.map((l) => `${l.name} ${qty(l.qtyMilli, l.unit)}`).join(', ')}{a.note && <span className="block text-2xs text-ink-3">{a.note}</span>}</Td>
-              {a.valueMinor !== undefined && <Td align="right">{money(a.valueMinor)}</Td>}
+              {a.valueMinor !== undefined && <Td align="right" className={a.status === 'reversed' ? 'text-ink-3 line-through' : ''}>{money(a.valueMinor)}</Td>}
+              <Td align="right">{a.status === 'reversed' ? <span title={a.reversal?.reason}><Badge>Reversed</Badge></span> : can('agriculture.input.void') && <Button size="sm" variant="ghost" aria-label={`Reverse ${a.number}`} title="Reverse: inputs back to the store, cost off the crop" icon={<Undo2 className="size-3.5" />} onClick={() => setReversing(a)} />}</Td>
             </Tr>
           ))}</tbody>
         </Table>
       )}
       {adding && <ApplyDrawer initialCycle={cycleId} onClose={() => setAdding(false)} />}
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/agriculture/inputs/${reversing._id}/reverse`} invalidate={['farm']} onClose={() => setReversing(null)}
+        body={<p>The inputs go back into the store they were issued from, at the cost they were issued at, and the cost comes off {reversing.cycle?.crop ?? 'the crop'}.</p>} />}
     </Panel>
   );
 }
@@ -140,6 +144,8 @@ function ExpenseDrawer({ initialCycle, heads, onClose }: { initialCycle: string;
   const equipment = useQuery({ queryKey: ['farm', 'equipment'], queryFn: () => tenantApi.get<{ items: Equipment[] }>('/agriculture/equipment'), enabled: can('agriculture.plot.view') });
   const [f, setF] = useState({ cycleId: initialCycle, date: isoDay(), head: 'labour', payee: '', amount: null as number | null, tax: null as number | null, method: 'cash', reference: '', note: '', equipmentId: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const farm = useFarm();
+  const expenseBranch = farm.data?.cycles.find((c) => c._id === f.cycleId)?.branchId;
   const [key] = useState(newKey);
   const save = useMutation({
     mutationFn: () => tenantApi.post('/agriculture/expenses', { cycleId: f.cycleId, date: f.date, head: f.head, payee: f.payee || undefined, amountMinor: f.amount ?? 0, taxMinor: f.tax ?? 0, method: f.method, reference: f.reference || undefined, note: f.note || undefined, equipmentId: f.equipmentId || undefined }, { 'idempotency-key': key }),
@@ -158,7 +164,7 @@ function ExpenseDrawer({ initialCycle, heads, onClose }: { initialCycle: string;
         <Field label="GST input credit" optional hint="Only if a GST bill was received">{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
         <Field label="Paid by">{(p) => <Select {...p} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{['cash', 'upi', 'bank', 'card', 'other'].map((m) => <option key={m}>{m}</option>)}</Select>}</Field>
         <Field label="Reference" optional>{(p) => <Input {...p} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />}</Field>
-        {['machinery', 'repairs'].includes(f.head) && !!equipment.data?.items.length && <Field label="Equipment" optional className="col-span-2">{(p) => <Select {...p} value={f.equipmentId} onChange={(e) => setF({ ...f, equipmentId: e.target.value })}><option value="">—</option>{equipment.data.items.map((e) => <option key={e._id} value={e._id}>{e.code} · {e.name}</option>)}</Select>}</Field>}
+        {['machinery', 'repairs'].includes(f.head) && !!equipment.data?.items.length && <Field label="Equipment" optional className="col-span-2">{(p) => <Select {...p} value={f.equipmentId} onChange={(e) => setF({ ...f, equipmentId: e.target.value })}><option value="">—</option>{equipment.data.items.filter((e) => !expenseBranch || e.branchId === expenseBranch).map((e) => <option key={e._id} value={e._id}>{e.code} · {e.name}</option>)}</Select>}</Field>}
         <Field label="Note" optional className="col-span-2">{(p) => <Input {...p} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
       </div>
     </Drawer>
@@ -170,10 +176,13 @@ function EquipmentList() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ['farm', 'equipment'], queryFn: () => tenantApi.get<{ items: Equipment[] }>('/agriculture/equipment') });
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ code: '', name: '', kind: 'tractor', ownership: 'owned', purchaseDate: '', cost: null as number | null });
+  const branchId = useTenant((s) => s.branchId);
+  const branches = useTenant((s) => s.session?.branches ?? []);
+  const [f, setF] = useState({ code: '', name: '', kind: 'tractor', ownership: 'owned', purchaseDate: '', cost: null as number | null, branchId: '' });
+  const farmBranch = f.branchId || branchId || branches[0]?.id || '';
   const save = useMutation({
-    mutationFn: () => tenantApi.post('/agriculture/equipment', { code: f.code, name: f.name, kind: f.kind, ownership: f.ownership, purchaseDate: f.purchaseDate || undefined, costMinor: f.cost ?? undefined }),
-    onSuccess: () => (toast.success('Equipment added'), qc.invalidateQueries({ queryKey: ['farm', 'equipment'] }), setAdding(false), setF({ code: '', name: '', kind: 'tractor', ownership: 'owned', purchaseDate: '', cost: null })),
+    mutationFn: () => tenantApi.post('/agriculture/equipment', { branchId: farmBranch, code: f.code, name: f.name, kind: f.kind, ownership: f.ownership, purchaseDate: f.purchaseDate || undefined, costMinor: f.cost ?? undefined }),
+    onSuccess: () => (toast.success('Equipment added'), qc.invalidateQueries({ queryKey: ['farm', 'equipment'] }), setAdding(false), setF({ code: '', name: '', kind: 'tractor', ownership: 'owned', purchaseDate: '', cost: null, branchId: '' })),
     onError: toast.error,
   });
   const status = useMutation({
@@ -186,10 +195,11 @@ function EquipmentList() {
     <Panel flush title="Equipment" actions={can('agriculture.plot.manage') && <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Add equipment</Button>}>
       {list.isLoading ? <TableSkeleton rows={4} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !items.length ? <EmptyState title="No equipment" body="List tractors, pumps, sprayers and boilers to track their running costs." /> : (
         <Table>
-          <thead><tr><Th>Equipment</Th><Th>Type</Th><Th>Owned / hired</Th><Th align="right">Running cost booked</Th><Th>Status</Th></tr></thead>
+          <thead><tr><Th>Equipment</Th>{branches.length > 1 && <Th>Farm</Th>}<Th>Type</Th><Th>Owned / hired</Th><Th align="right">Running cost booked</Th><Th>Status</Th></tr></thead>
           <tbody>{items.map((e) => (
             <Tr key={e._id}>
               <Td><span className="font-mono text-2xs text-ink-3">{e.code}</span> {e.name}</Td>
+              {branches.length > 1 && <Td className="text-[12.5px]">{branches.find((b) => b.id === e.branchId)?.name ?? '—'}</Td>}
               <Td className="text-[12.5px] capitalize">{e.kind.replace('_', ' ')}</Td>
               <Td className="text-[12.5px] capitalize">{e.ownership}{e.costMinor ? <span className="block text-2xs text-ink-3">Bought {date(e.purchaseDate)} · {money(e.costMinor)}</span> : null}</Td>
               <Td align="right">{money(e.runningCostMinor)}<span className="block text-2xs text-ink-3">{e.entries} entr{e.entries === 1 ? 'y' : 'ies'}</span></Td>
@@ -199,8 +209,9 @@ function EquipmentList() {
         </Table>
       )}
       {adding && (
-        <Drawer open onClose={() => setAdding(false)} title="Add equipment" footer={<><Button onClick={() => setAdding(false)}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.code || f.name.length < 2} onClick={() => save.mutate()}>Add</Button></>}>
+        <Drawer open onClose={() => setAdding(false)} title="Add equipment" footer={<><Button onClick={() => setAdding(false)}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.code || f.name.length < 2 || !farmBranch} onClick={() => save.mutate()}>Add</Button></>}>
           <div className="grid grid-cols-2 gap-3">
+            <Field label="Farm (branch)" className="col-span-2" hint="Equipment is used and costed within its own farm">{(p) => <Select {...p} value={farmBranch} onChange={(e) => setF({ ...f, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}</Field>
             <Field label="Code">{(p) => <Input {...p} className="font-mono uppercase" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="TR-2" />}</Field>
             <Field label="Type">{(p) => <Select {...p} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{['tractor', 'power_tiller', 'sprayer', 'pump', 'harvester', 'boiler', 'polisher', 'vehicle', 'other'].map((k) => <option key={k} value={k}>{k.replace('_', ' ')}</option>)}</Select>}</Field>
             <Field label="Name" className="col-span-2">{(p) => <Input {...p} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Mahindra 575 tractor" />}</Field>

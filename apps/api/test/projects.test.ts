@@ -173,7 +173,8 @@ describe('construction', () => {
     expect((await api().post(`/api/v1/construction/material-requests/${mr.body._id}/approve`).set(auth(o.token)).send({})).status).toBe(409);
     const tr = await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: cement._id, qtyMilli: 120_000 }] });
     expect(tr.status).toBe(201);
-    expect(tr.body.request.status).toBe('ordered');
+    expect(tr.body.request.status).toBe('partly_ordered');
+    expect(tr.body.request.lines.map((l: { orderedMilli: number }) => l.orderedMilli)).toEqual([120_000, 0]);
     expect((await api().post(`/api/v1/stock/transfers/${tr.body.document._id}/receive`).set(auth(o.token))).status).toBe(200);
     expect(await qtyAt(o.token, cement._id, siteWh)).toBe(120_000);
     expect(await qtyAt(o.token, cement._id, o.warehouseId)).toBe(380_000);
@@ -184,6 +185,7 @@ describe('construction', () => {
     expect(po.status).toBe(201);
     expect(po.body.document.warehouseId).toBe(siteWh);
     expect(po.body.document.status).toBe('approved');
+    expect(po.body.request.status).toBe('ordered');
     const grn = await api().post('/api/v1/purchases').set(auth(o.token)).send({ supplierId: sup.body._id, branchId: o.branchId, warehouseId: siteWh, purchaseOrderId: po.body.document._id, supplierInvoiceNo: 'KS/221', lines: [{ productId: steel._id, qtyMilli: 2_000_000, unitPriceMinor: 6_200 }] });
     expect(grn.status).toBe(201);
     expect(await qtyAt(o.token, steel._id, siteWh)).toBe(2_000_000);
@@ -216,12 +218,15 @@ describe('construction', () => {
     expect(ra.body.number).toBe(`${wo.body.number}/RA-1`);
     expect(ra.body.taxMinor).toBe(72_000_00);
     expect(ra.body.retentionMinor).toBe(20_000_00);
-    expect(ra.body.netPayableMinor).toBe(452_000_00);
+    // TDS u/s 194C: the contractor is a firm (PAN's 4th letter F), 2% on ₹4,00,000 of work
+    expect(ra.body.tdsMinor).toBe(8_000_00);
+    expect(ra.body.itc).toBe(true);
+    expect(ra.body.netPayableMinor).toBe(444_000_00);
     const overBill = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 700_000_00 });
     expect(overBill.status).toBe(422);
     expect((await api().post(`/api/v1/construction/ra-bills/${ra.body._id}/approve`).set(auth(o.token))).status).toBe(200);
     expect((await api().post(`/api/v1/construction/ra-bills/${ra.body._id}/approve`).set(auth(o.token))).status).toBe(409);
-    expect((await api().get(`/api/v1/suppliers/${con.body._id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(452_000_00);
+    expect((await api().get(`/api/v1/suppliers/${con.body._id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(444_000_00);
     const pkey = `pay-${Math.random()}`;
     const pay = await api().post(`/api/v1/construction/contracts/${wo.body._id}/payments`).set(auth(o.token)).set('idempotency-key', pkey).send({ amountMinor: 300_000_00, method: 'bank', reference: 'NEFT-881' });
     expect(pay.status).toBe(201);
@@ -229,8 +234,8 @@ describe('construction', () => {
     expect((await api().post(`/api/v1/construction/contracts/${wo.body._id}/payments`).set(auth(o.token)).send({ amountMinor: 200_000_00, method: 'bank' })).status).toBe(422);
     const rel = await api().post(`/api/v1/construction/contracts/${wo.body._id}/release-retention`).set(auth(o.token)).send({ amountMinor: 20_000_00 });
     expect(rel.status).toBe(200);
-    expect(rel.body.payableMinor - rel.body.paidMinor).toBe(172_000_00);
-    expect((await api().get(`/api/v1/suppliers/${con.body._id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(172_000_00);
+    expect(rel.body.payableMinor - rel.body.paidMinor).toBe(164_000_00);
+    expect((await api().get(`/api/v1/suppliers/${con.body._id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(164_000_00);
 
     // DPR: one per day
     const dpr = await api().post('/api/v1/construction/dpr').set(auth(o.token)).send({ projectId: pid, date: today(), weather: 'sunny', activities: [{ name: 'Footings', percent: 100 }, { name: 'Plinth beam', percent: 40 }], notes: 'Plinth beam shuttering in progress' });

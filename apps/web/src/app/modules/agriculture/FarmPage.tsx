@@ -186,11 +186,13 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
   const qc = useQueryClient();
   const can = useCan();
   const farm = useFarm();
-  const [f, setF] = useState({ plotId: plot?._id ?? plots[0]?._id ?? '', crop: '', variety: '', season: 'kharif', area: null as number | null, sowingDate: isoDay(), expectedHarvestDate: '', yieldQty: null as number | null, produceProductId: '', status: 'growing', newProduce: '', produceUnit: 'kg' });
+  const [f, setF] = useState({ plotId: plot?._id ?? plots[0]?._id ?? '', crop: '', variety: '', season: 'kharif', area: null as number | null, sowingDate: isoDay(), expectedHarvestDate: '', yieldQty: null as number | null, produceProductId: '', status: 'growing', newProduce: '', produceUnit: 'kg', produceHsn: '', produceTax: null as number | null });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const thePlot = plots.find((p) => p._id === f.plotId);
   const used = (farm.data?.cycles ?? []).filter((c) => c.plotId === f.plotId && ['planned', 'growing', 'harvesting'].includes(c.status)).reduce((a, c) => a + c.areaMilliAcres, 0);
   const free = thePlot ? thePlot.areaMilliAcres - used : 0;
+  // A new produce item needs its HSN and GST rate chosen here: nothing is assumed.
+  const newProduceIncomplete = !f.produceProductId && !!f.newProduce.trim() && (!/^\d{4}(\d{2}){0,2}$/.test(f.produceHsn.trim()) || f.produceTax == null);
   const produceOptions = useMemo(() => {
     const seen = new Map<string, { _id: string; name: string; unit: string }>();
     for (const c of farm.data?.cycles ?? []) if (c.produce) seen.set(c.produce._id, c.produce);
@@ -200,7 +202,7 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
     mutationFn: async () => {
       let produceProductId = f.produceProductId || undefined;
       if (!produceProductId && f.newProduce.trim()) {
-        const p = await tenantApi.post<{ _id: string }>('/agriculture/produce', { name: f.newProduce.trim(), unit: f.produceUnit });
+        const p = await tenantApi.post<{ _id: string }>('/agriculture/produce', { name: f.newProduce.trim(), unit: f.produceUnit, hsn: f.produceHsn.trim(), taxRate: f.produceTax });
         produceProductId = p._id;
       }
       return tenantApi.post('/agriculture/cycles', { plotId: f.plotId, crop: f.crop, variety: f.variety || undefined, season: f.season, areaMilliAcres: f.area ?? free, sowingDate: f.sowingDate, expectedHarvestDate: f.expectedHarvestDate || undefined, expectedYieldMilli: f.yieldQty ?? undefined, produceProductId, status: f.status });
@@ -210,7 +212,7 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
   });
   return (
     <Drawer open onClose={onClose} width={560} title="New crop cycle" subtitle="One crop on (part of) a plot, from sowing to the last harvest."
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.plotId || f.crop.trim().length < 2} onClick={() => save.mutate()}>Start cycle</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.plotId || f.crop.trim().length < 2 || newProduceIncomplete} onClick={() => save.mutate()}>Start cycle</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Plot" className="col-span-2" hint={thePlot ? `${acres(free)} free of ${acres(thePlot.areaMilliAcres)}` : undefined}>{(p) => <Select {...p} value={f.plotId} onChange={(e) => setF({ ...f, plotId: e.target.value })}>{plots.map((x) => <option key={x._id} value={x._id}>{x.code} · {x.name}</option>)}</Select>}</Field>
         <Field label="Crop" error={errors.crop}>{(p) => <Input {...p} list="crops" value={f.crop} onChange={(e) => setF({ ...f, crop: e.target.value })} placeholder="Turmeric" />}</Field>
@@ -226,7 +228,15 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
         {!f.produceProductId && can('catalog.product.create') && <>
           <Field label="New produce item" optional>{(p) => <Input {...p} value={f.newProduce} onChange={(e) => setF({ ...f, newProduce: e.target.value })} placeholder="Turmeric finger (dry)" />}</Field>
           <Field label="Unit">{(p) => <Select {...p} value={f.produceUnit} onChange={(e) => setF({ ...f, produceUnit: e.target.value })}>{['kg', 'quintal', 'tonne', 'bunch', 'nos', 'bag'].map((u) => <option key={u}>{u}</option>)}</Select>}</Field>
-          <p className="col-span-2 text-2xs text-ink-3">New produce items are created with 0% GST; set the HSN and rate that apply to your produce in Catalogue.</p>
+          {!!f.newProduce.trim() && <>
+            <Field label="HSN code" error={errors.hsn} hint="4, 6 or 8 digits">{(p) => <Input {...p} inputMode="numeric" value={f.produceHsn} onChange={(e) => setF({ ...f, produceHsn: e.target.value })} placeholder="0910" />}</Field>
+            <Field label="GST rate on sales" error={errors.taxRate}>{(p) => (
+              <Select {...p} value={f.produceTax ?? ''} onChange={(e) => setF({ ...f, produceTax: e.target.value === '' ? null : Number(e.target.value) })}>
+                <option value="">Choose…</option>{[0, 500, 1200, 1800].map((r) => <option key={r} value={r}>{r / 100}%{r === 0 ? ' (exempt / nil)' : ''}</option>)}
+              </Select>
+            )}</Field>
+            <p className="col-span-2 text-2xs text-ink-3">Fresh farm produce is usually nil-rated and processed produce often is not — check the HSN and rate for what you sell.</p>
+          </>}
         </>}
       </div>
     </Drawer>

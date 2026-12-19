@@ -229,6 +229,7 @@ projectsRouter.post('/projects/:id/milestones', requirePermission('projects.proj
 
 projectsRouter.patch('/projects/:id/milestones/:mid', requirePermission('projects.project.edit'), async (req, res) => {
   const p = await loadProject(req, idParam(req, 'id', 'Project'));
+  assertOpen(p);
   const input = parsePatch(milestoneSchema.partial(), req.body);
   const set: Record<string, unknown> = { ...input };
   if (input.dueDate) set.dueDate = new Date(`${input.dueDate}T00:00:00`);
@@ -239,6 +240,7 @@ projectsRouter.patch('/projects/:id/milestones/:mid', requirePermission('project
 
 projectsRouter.post('/projects/:id/milestones/:mid/complete', requirePermission('projects.project.edit'), async (req, res) => {
   const p = await loadProject(req, idParam(req, 'id', 'Project'));
+  assertOpen(p);
   const m = await Milestone.findOneAndUpdate({ _id: idParam(req, 'mid', 'Milestone'), projectId: p._id, status: 'pending' }, { $set: { status: 'completed', completedAt: new Date() } }, { returnDocument: 'after' }).lean();
   if (!m) throw new AppError('INVALID_STATE', 'Only pending milestones can be marked complete');
   await audit(req, { action: 'milestone.completed', entity: 'project', entityId: p._id, summary: `${p.code}: milestone “${m.name}” completed` });
@@ -406,14 +408,58 @@ projectsRouter.post('/timesheets', requirePermission('projects.timesheet.create'
   res.status(201).json(t);
 });
 
+/** True when the entry is the caller's own time (booked as their user, or as the employee linked to their user). */
+async function ownEntry(req: Request, t: { person?: { kind?: string | null; id?: unknown } | null }) {
+  if (t.person?.kind === 'user') return String(t.person.id) === String(req.auth!.userId);
+  return t.person?.kind === 'employee' && Boolean(await Employee.exists({ _id: t.person.id, userId: req.auth!.userId }));
+}
+
+/** Edits a time entry while the project is open: by the person it belongs to, or by someone who can edit the project. */
+projectsRouter.patch('/timesheets/:id', requirePermission('projects.timesheet.create'), async (req, res) => {
+  const t = await Timesheet.findById(idParam(req, 'id', 'Timesheet entry')).lean();
+  if (!t) throw notFound('Timesheet entry');
+  const p = await loadProject(req, t.projectId as Types.ObjectId);
+  assertOpen(p);
+  const ctx = await ctxFrom(req);
+  if (!(await ownEntry(req, t)) && !ctx.can('projects.project.edit')) throw new AppError('FORBIDDEN', 'You can only change your own time entries', { permission: 'projects.project.edit' });
+  const input = parsePatch(z.object({
+    date: dateStr, taskId: objectId.nullable(), hoursMilli: z.number().int().positive('Enter the hours').max(24_000, 'At most 24 hours a day'), costRateMinor: minor, note: optStr(300),
+  }).partial(), req.body);
+  if (input.costRateMinor !== undefined && !ctx.can('projects.cost.view')) throw new AppError('FORBIDDEN', 'You cannot set cost rates', { permission: 'projects.cost.view' });
+  const set: Record<string, unknown> = {};
+  const unset: Record<string, 1> = {};
+  if (input.note !== undefined) set.note = input.note;
+  const date = input.date ? new Date(`${input.date}T00:00:00`) : t.date;
+  if (input.date && (isNaN(+date) || +date > Date.now() + 86_400_000)) throw new AppError('VALIDATION_FAILED', 'Time cannot be booked in the future', { fields: { date: 'In the future' } });
+  if (input.date) set.date = date;
+  if (input.taskId !== undefined) {
+    if (input.taskId === null) { unset.taskId = 1; unset.taskTitle = 1; } else {
+      const task = await ProjectTask.findOne({ _id: input.taskId, projectId: p._id }, { title: 1 }).lean();
+      if (!task) throw notFound('Task');
+      Object.assign(set, { taskId: task._id, taskTitle: task.title });
+    }
+  }
+  const hours = input.hoursMilli ?? t.hoursMilli;
+  if (input.hoursMilli !== undefined || input.date) {
+    const [booked] = await Timesheet.aggregate<{ h: number }>([{ $match: { 'person.id': t.person?.id, date, _id: { $ne: t._id } } }, { $group: { _id: null, h: { $sum: '$hoursMilli' } } }]);
+    if ((booked?.h ?? 0) + hours > 24_000) throw new AppError('VALIDATION_FAILED', `${t.person?.name ?? 'This person'} already has ${((booked?.h ?? 0) / 1000).toFixed(1)} h on this day`, { fields: { hoursMilli: 'More than 24 hours in a day' } });
+  }
+  const costRate = input.costRateMinor ?? t.costRateMinor ?? 0;
+  if (input.hoursMilli !== undefined || input.costRateMinor !== undefined) Object.assign(set, { hoursMilli: hours, costRateMinor: costRate, costMinor: Math.round((costRate * hours) / 1000) });
+  if (!Object.keys(set).length && !Object.keys(unset).length) throw new AppError('VALIDATION_FAILED', 'Nothing to change');
+  const out = await Timesheet.findOneAndUpdate({ _id: t._id, hoursMilli: t.hoursMilli, date: t.date }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { returnDocument: 'after' }).lean();
+  if (!out) throw new AppError('CONFLICT', 'The entry changed; reload');
+  await audit(req, { action: 'timesheet.edited', entity: 'project', entityId: p._id, summary: `${p.code}: ${t.person?.name ?? ''} ${(t.hoursMilli / 1000).toFixed(2)} h → ${(out.hoursMilli / 1000).toFixed(2)} h` });
+  res.json(ctx.can('projects.cost.view') ? out : { ...out, costMinor: undefined, costRateMinor: undefined });
+});
+
 projectsRouter.delete('/timesheets/:id', requirePermission('projects.timesheet.create'), async (req, res) => {
   const t = await Timesheet.findById(idParam(req, 'id', 'Timesheet entry')).lean();
   if (!t) throw notFound('Timesheet entry');
   const p = await loadProject(req, t.projectId as Types.ObjectId);
   assertOpen(p);
   // Anyone who books time can remove their own entries; removing someone else's needs project edit rights.
-  const mine = t.person?.kind === 'user' ? String(t.person.id) === String(req.auth!.userId)
-    : t.person?.kind === 'employee' && Boolean(await Employee.exists({ _id: t.person.id, userId: req.auth!.userId }));
+  const mine = await ownEntry(req, t);
   if (!mine && !(await ctxFrom(req)).can('projects.project.edit')) throw new AppError('FORBIDDEN', "You can only remove your own time entries", { permission: 'projects.project.edit' });
   await Timesheet.deleteOne({ _id: t._id });
   await audit(req, { action: 'timesheet.deleted', entity: 'project', entityId: p._id, summary: `${p.code}: removed ${(t.hoursMilli / 1000).toFixed(2)} h of ${t.person?.name ?? ''}` });

@@ -7,6 +7,9 @@ import { ObjectId, tenantModel } from './tenant-model';
 const userRef = { type: ObjectId, ref: 'User' };
 const refDef = { _id: false, kind: String, id: ObjectId, number: String };
 const personDef = { _id: false, kind: { type: String, enum: ['user', 'employee'] }, id: ObjectId, name: String };
+/** Who reversed a posted record, when and why (reversals post contra entries; nothing is deleted). */
+const reversalDef = { _id: false, at: Date, by: personDef, reason: String };
+const postedStatus = { type: String, enum: ['posted', 'reversed'], default: 'posted' };
 
 // ------------------------------------------------------------------ projects
 
@@ -116,13 +119,15 @@ export const MaterialRequest = tenantModel('MaterialRequest', 'materialRequests'
   warehouseId: { type: ObjectId, required: true },
   requiredBy: Date,
   lines: [{ _id: false, productId: ObjectId, name: String, sku: String, unit: String, qtyMilli: Number, note: String }],
-  status: { type: String, enum: ['submitted', 'approved', 'rejected', 'ordered', 'closed', 'cancelled'], default: 'submitted' },
+  /** `partly_ordered` until every line is ordered or transferred in full. */
+  status: { type: String, enum: ['submitted', 'approved', 'rejected', 'partly_ordered', 'ordered', 'closed', 'cancelled'], default: 'submitted' },
   note: String,
   decisionNote: String,
   requestedBy: personDef,
   approvedBy: personDef,
   approvedAt: Date,
-  fulfilments: [{ _id: false, kind: { type: String, enum: ['purchase_order', 'transfer'] }, id: ObjectId, number: String, at: Date }],
+  /** Each purchase order or transfer raised against the request, with the quantities it covers. */
+  fulfilments: [{ _id: false, kind: { type: String, enum: ['purchase_order', 'transfer'] }, id: ObjectId, number: String, at: Date, lines: [{ _id: false, productId: ObjectId, qtyMilli: Number }] }],
 }, [[{ number: 1 }, { unique: true }], [{ projectId: 1, status: 1 }]]);
 
 export const SiteIssue = tenantModel('SiteIssue', 'siteIssues', {
@@ -135,6 +140,8 @@ export const SiteIssue = tenantModel('SiteIssue', 'siteIssues', {
   lines: stockLineDef,
   valueMinor: { type: Number, default: 0 },
   note: String,
+  status: postedStatus,
+  reversal: reversalDef,
   idempotencyKey: String,
   createdBy: userRef,
 }, [[{ number: 1 }, { unique: true }], [{ projectId: 1, date: -1 }], [{ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }]]);
@@ -149,7 +156,14 @@ export const Contract = tenantModel('Contract', 'contracts', {
   valueMinor: { type: Number, required: true },
   taxRate: { type: Number, default: 0 },
   retentionRate: { type: Number, default: 0 },
+  /** TDS u/s 194C: the rate follows the contractor type (organisation settings); `none` = not deducted (e.g. lower-deduction certificate). */
+  contractorType: { type: String, enum: ['individual_huf', 'other', 'none'], default: 'other' },
   status: { type: String, enum: ['active', 'closed'], default: 'active' },
+  closed: { _id: false, at: Date, by: personDef, reason: String },
+  /** Amendments to value or scope, oldest first. */
+  revisions: [{ _id: false, at: Date, by: personDef, fromValueMinor: Number, toValueMinor: Number, fromScope: String, toScope: String, reason: String }],
+  /** TDS deducted on approved bills (payable to the government, not the contractor). */
+  tdsMinor: { type: Number, default: 0 },
   billedMinor: { type: Number, default: 0 },
   retentionHeldMinor: { type: Number, default: 0 },
   retentionReleasedMinor: { type: Number, default: 0 },
@@ -157,7 +171,7 @@ export const Contract = tenantModel('Contract', 'contracts', {
   payableMinor: { type: Number, default: 0 },
   paidMinor: { type: Number, default: 0 },
   raSeq: { type: Number, default: 0 },
-  payments: [{ _id: false, paymentId: ObjectId, number: String, date: Date, amountMinor: Number, method: String, reference: String, kind: { type: String, enum: ['payment', 'retention_release'], default: 'payment' }, idempotencyKey: String }],
+  payments: [{ _id: false, paymentId: ObjectId, number: String, date: Date, amountMinor: Number, method: String, reference: String, kind: { type: String, enum: ['payment', 'retention_release'], default: 'payment' }, idempotencyKey: String, tdsToDateMinor: Number }],
   createdBy: userRef,
 }, [[{ number: 1 }, { unique: true }], [{ projectId: 1 }], [{ supplierId: 1 }]]);
 
@@ -177,11 +191,23 @@ export const RaBill = tenantModel('RaBill', 'raBills', {
   sgstMinor: { type: Number, default: 0 },
   igstMinor: { type: Number, default: 0 },
   taxMinor: { type: Number, default: 0 },
+  /** Input GST is claimed only when the contractor has a valid GSTIN; otherwise GST is part of the cost. */
+  itc: { type: Boolean, default: true },
+  contractorGstin: String,
+  /** TDS u/s 194C: rate (RATE_SCALE), the amount it was worked out on (may include earlier bills once the yearly limit is crossed) and the deduction. */
+  tdsSection: String,
+  tdsRate: { type: Number, default: 0 },
+  tdsBaseMinor: { type: Number, default: 0 },
+  tdsMinor: { type: Number, default: 0 },
+  /** Set on an earlier bill of the year whose TDS was caught up by a later bill crossing the yearly limit. */
+  tdsCoveredBy: ObjectId,
   retentionMinor: { type: Number, default: 0 },
+  /** Work done + GST − retention − TDS. */
   netPayableMinor: { type: Number, default: 0 },
-  status: { type: String, enum: ['submitted', 'approved', 'rejected'], default: 'submitted' },
+  status: { type: String, enum: ['submitted', 'approved', 'rejected', 'reversed'], default: 'submitted' },
   approvedBy: personDef,
   approvedAt: Date,
+  reversal: reversalDef,
   idempotencyKey: String,
   createdBy: userRef,
 }, [[{ number: 1 }, { unique: true }], [{ contractId: 1, raNo: 1 }], [{ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }]]);
@@ -200,6 +226,8 @@ export const LabourSheet = tenantModel('LabourSheet', 'labourSheets', {
   supplierId: ObjectId,
   supplierName: String,
   note: String,
+  status: postedStatus,
+  reversal: reversalDef,
   idempotencyKey: String,
   createdBy: userRef,
 }, [[{ number: 1 }, { unique: true }], [{ projectId: 1, date: -1 }], [{ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }]]);
@@ -258,6 +286,8 @@ export const InputApplication = tenantModel('InputApplication', 'inputApplicatio
   lines: stockLineDef,
   valueMinor: { type: Number, default: 0 },
   note: String,
+  status: postedStatus,
+  reversal: reversalDef,
   createdBy: userRef,
 }, [[{ number: 1 }, { unique: true }], [{ cycleId: 1, date: -1 }]]);
 
@@ -272,6 +302,8 @@ export const Harvest = tenantModel('Harvest', 'harvests', {
   qtyMilli: { type: Number, default: 0 },
   valueMinor: { type: Number, default: 0 },
   note: String,
+  status: postedStatus,
+  reversal: reversalDef,
   idempotencyKey: String,
   createdBy: userRef,
 }, [[{ number: 1 }, { unique: true }], [{ cycleId: 1, date: -1 }], [{ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }]]);
@@ -297,4 +329,19 @@ export const Equipment = tenantModel('Equipment', 'equipment', {
   costMinor: Number,
   status: { type: String, enum: ['in_use', 'idle', 'under_repair', 'disposed'], default: 'in_use' },
   note: String,
-}, [[{ code: 1 }, { unique: true }]]);
+}, [[{ code: 1 }, { unique: true }], [{ branchId: 1 }]]);
+
+// ------------------------------------------------------------------ pack settings
+
+/**
+ * Organisation settings for the projects, construction, agriculture, real-estate and education packs
+ * (one document per tenant). Statutory rates are the organisation's own settings, not hard-coded law:
+ * `PACK_SETTING_DEFAULTS` holds the starting values and must be checked against current law.
+ */
+export const PackSettings = tenantModel('PackSettings', 'packSettings', {
+  tds194c: { _id: false, enabled: Boolean, individualRate: Number, otherRate: Number, singleThresholdMinor: Number, annualThresholdMinor: Number },
+  tds194h: { _id: false, enabled: Boolean, rate: Number, annualThresholdMinor: Number },
+  lateInterest: { _id: false, annualRate: Number, graceDays: Number },
+  attendanceEditDays: Number,
+  updatedBy: personDef,
+}, [[{}, { unique: true }]]);

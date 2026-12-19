@@ -248,3 +248,18 @@ const ECOMMERCE_DOCUMENTS_GRANTS: Record<string, string[]> = {
   auditor: ['ecommerce.order.view', 'ecommerce.listing.view', 'ecommerce.coupon.view', 'documents.document.view'],
 };
 for (const role of SYSTEM_ROLES) role.permissions.push(...(ECOMMERCE_DOCUMENTS_GRANTS[role.key] ?? []));
+
+/**
+ * Projects, construction, agriculture, real estate & education gap fixes (appended): reversals,
+ * refunds, attendance re-marking, commission payouts; the front-office cashier admits students and
+ * collects fees; branch managers can cancel real-estate bookings.
+ */
+const PACK_GAP_GRANTS: Record<string, string[]> = {
+  branch_manager: [
+    'construction.material.void', 'construction.labour.void', 'agriculture.input.void', 'agriculture.harvest.void',
+    'education.attendance.manage', 'education.fee.refund', 'real-estate.booking.void',
+  ],
+  accountant: ['construction.contract.void', 'real-estate.commission.approve', 'real-estate.commission.create', 'education.student.view', 'education.fee.create', 'education.fee.refund'],
+  cashier: ['education.student.create', 'education.batch.view'],
+};
+for (const role of SYSTEM_ROLES) role.permissions.push(...(PACK_GAP_GRANTS[role.key] ?? []));

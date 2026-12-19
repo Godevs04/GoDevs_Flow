@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import type { ReactNode } from 'react';
-import { tenantApi } from '../../../lib/api';
+import { useState, type ReactNode } from 'react';
+import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
-import { Select, type Tone } from '../../../ui';
+import { Button, Dialog, Field, Input, Select, toast, type Tone } from '../../../ui';
 
 export interface Person { kind: 'user' | 'employee'; id: string; name: string; detail?: string; hourlyCostMinor?: number }
 export interface Actuals { hoursMilli: number; labourMinor: number; siteLabourMinor: number; materialMinor: number; subcontractMinor: number; expenseMinor: number; costMinor: number; billedMinor: number; unbilledMinor: number }
@@ -103,5 +103,29 @@ export function Figure({ label, value, tone, sub }: { label: string; value: Reac
       <p className={cn('text-[17px] leading-tight font-semibold tabular whitespace-nowrap', tone === 'positive' && 'text-positive', tone === 'danger' && 'text-danger', tone === 'warning' && 'text-warning')}>{value}</p>
       {sub && <p className="text-[11.5px] text-ink-3">{sub}</p>}
     </div>
+  );
+}
+
+/**
+ * Asks for the reason behind a reversal (or other correction) and posts it. The server does the real work:
+ * it puts stock and the books back and records who did it, when and why.
+ */
+export function ReasonDialog({ title, body, path, confirm = 'Reverse', invalidate, onClose, extra }: { title: string; body: ReactNode; path: string; confirm?: string; invalidate: string[]; onClose: () => void; extra?: Record<string, unknown> }) {
+  const qc = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string>();
+  const save = useMutation({
+    mutationFn: () => tenantApi.post(path, { ...extra, reason: reason.trim() }),
+    onSuccess: () => { toast.success(`${confirm} done`); for (const k of invalidate) void qc.invalidateQueries({ queryKey: [k] }); onClose(); },
+    onError: (e) => { if (e instanceof ApiError && e.details?.fields?.reason) setError(e.details.fields.reason); toast.error(e); },
+  });
+  return (
+    <Dialog open tone="danger" onClose={onClose} title={title}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="danger" loading={save.isPending} disabled={reason.trim().length < 3} onClick={() => save.mutate()}>{confirm}</Button></>}>
+      <div className="space-y-3 text-[13px]">
+        <div>{body}</div>
+        <Field label="Reason" error={error} hint="Kept in the audit log">{(p) => <Input {...p} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Entered twice" maxLength={300} />}</Field>
+      </div>
+    </Dialog>
   );
 }

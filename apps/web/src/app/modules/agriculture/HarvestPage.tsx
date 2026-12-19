@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Plus, ShoppingBasket, Trash2, Truck, Wheat } from 'lucide-react';
+import { ExternalLink, Plus, ShoppingBasket, Trash2, Truck, Undo2, Wheat } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
@@ -7,10 +7,10 @@ import { date, money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, PartyPicker, ProductPicker, QtyInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast, type PartyLite, type ProductLite } from '../../../ui';
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
-import { isoDay } from '../projects/shared';
+import { ReasonDialog, isoDay } from '../projects/shared';
 import { CycleSelect, useFarm, type Cycle } from './shared';
 
-interface HarvestRow { _id: string; number: string; cycle?: { number: string; crop: string }; date: string; lines: { name: string; unit?: string; grade?: string; qtyMilli: number; valueMinor?: number }[]; qtyMilli: number; valueMinor: number; note?: string }
+interface HarvestRow { _id: string; number: string; cycle?: { number: string; crop: string }; date: string; lines: { name: string; unit?: string; grade?: string; qtyMilli: number; valueMinor?: number }[]; qtyMilli: number; valueMinor: number; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string } }
 interface SaleRow { _id: string; invoiceId: string; invoiceNumber: string; date: string; customerName?: string; qtyMilli: number; taxableMinor: number; totalMinor: number; cycle?: { number: string; crop: string }; invoice?: { status: string; balanceMinor: number } }
 interface Proc { _id: string; number: string; date: string; supplier: { name: string }; supplierInvoiceNo: string; lines: { name: string; qtyMilli: number; unitPriceMinor: number; unit?: string }[]; totalMinor: number; paidMinor: number; balanceMinor: number; note?: string }
 
@@ -35,25 +35,29 @@ export function HarvestPage() {
 function Harvests({ cycleId }: { cycleId: string }) {
   const can = useCan();
   const [adding, setAdding] = useState(false);
+  const [reversing, setReversing] = useState<HarvestRow | null>(null);
   const list = useQuery({ queryKey: ['farm', 'harvests', cycleId], queryFn: () => tenantApi.get<{ items: HarvestRow[] }>('/agriculture/harvests', { cycleId: cycleId || undefined }) });
   const items = list.data?.items ?? [];
   return (
     <Panel flush title="Harvest register" actions={can('agriculture.harvest.create') && <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Record harvest</Button>}>
       {list.isLoading ? <TableSkeleton rows={6} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !items.length ? <EmptyState icon={<Wheat className="size-6" />} title="No harvests yet" body="Record each picking or harvest by grade; the produce goes into stock." /> : (
         <Table>
-          <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Crop</Th><Th>Produce by grade</Th><Th align="right">Quantity</Th></tr></thead>
+          <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Crop</Th><Th>Produce by grade</Th><Th align="right">Quantity</Th><Th /></tr></thead>
           <tbody>{items.map((h) => (
             <Tr key={h._id}>
               <Td className="text-[12.5px] whitespace-nowrap">{date(h.date)}</Td>
               <Td className="font-mono text-[12px] whitespace-nowrap">{h.number}</Td>
               <Td className="text-[12.5px]">{h.cycle?.crop} <span className="text-2xs text-ink-3">{h.cycle?.number}</span></Td>
               <Td className="text-[12.5px]">{h.lines.map((l, i) => <span key={i} className="mr-2 inline-flex items-center gap-1">{l.grade && <Badge tone="positive">{l.grade}</Badge>}{l.name} {qty(l.qtyMilli, l.unit)}</span>)}</Td>
-              <Td align="right" className="font-medium">{qty(h.qtyMilli, h.lines[0]?.unit)}</Td>
+              <Td align="right" className={h.status === 'reversed' ? 'font-medium text-ink-3 line-through' : 'font-medium'}>{qty(h.qtyMilli, h.lines[0]?.unit)}</Td>
+              <Td align="right">{h.status === 'reversed' ? <span title={h.reversal?.reason}><Badge>Reversed</Badge></span> : can('agriculture.harvest.void') && <Button size="sm" variant="ghost" aria-label={`Reverse ${h.number}`} title="Reverse: produce taken back out of stock" icon={<Undo2 className="size-3.5" />} onClick={() => setReversing(h)} />}</Td>
             </Tr>
           ))}</tbody>
         </Table>
       )}
       {adding && <HarvestDrawer initialCycle={cycleId} onClose={() => setAdding(false)} />}
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/agriculture/harvests/${reversing._id}/reverse`} invalidate={['farm']} onClose={() => setReversing(null)}
+        body={<p>The produce is taken back out of the farm store. This is only possible while all of it is still in stock — once some has been sold or moved, correct it with a stock adjustment instead.</p>} />}
     </Panel>
   );
 }

@@ -297,6 +297,7 @@ function Milestones({ project, milestones, closed }: { project: ProjectLite; mil
           ))}</tbody>
         </Table>
       )}
+      {closed && !!milestones.length && <p className="border-t border-line px-4 py-2 text-[12px] text-ink-3">This project is {project.status}: its milestones are locked. Reached milestones can still be billed.</p>}
       {can('projects.project.edit') && !closed && (
         <form className="flex flex-wrap items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
           <Field label="New milestone" className="min-w-56 flex-1">{(p) => <Input {...p} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Roof slab completion" />}</Field>

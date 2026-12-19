@@ -102,8 +102,9 @@ async function farmHistory(h: H) {
     await plot('SC', 'Sivagiri canal field', erode, 'Sivagiri', '77/1B', 2, 'canal', 'leased', 'Alluvial');
     await plot('CG', 'Chinnamanur garden', thn, 'Chinnamanur', '288/4', 5, 'drip', 'owned', 'Black cotton');
     await plot('BR', 'Bodi road plot', thn, 'Markayankottai', '301/2', 3, 'borewell', 'leased', 'Red sandy loam');
-    for (const [code, name, kind, ownership, cost] of [['TR-1', 'Mahindra 575 DI tractor', 'tractor', 'owned', 685_000], ['PS-1', 'HTP power sprayer', 'sprayer', 'owned', 18_500], ['BO-1', 'Turmeric boiler (drum type)', 'boiler', 'owned', 145_000], ['PU-1', '7.5 HP submersible pumpset', 'pump', 'owned', 62_000]] as const) {
-      eq[code] = (await fm.post<Doc>('/agriculture/equipment', { code, name, kind, ownership, costMinor: rs(cost), purchaseDate: code === 'TR-1' ? '2021-03-18' : undefined }))._id;
+    // Equipment belongs to a farm (branch) and is only costed to that farm's crops: all of it is kept at Erode.
+    for (const [code, name, kind, ownership, cost, farm] of [['TR-1', 'Mahindra 575 DI tractor', 'tractor', 'owned', 685_000, erode], ['PS-1', 'HTP power sprayer', 'sprayer', 'owned', 18_500, erode], ['BO-1', 'Turmeric boiler (drum type)', 'boiler', 'owned', 145_000, erode], ['PU-1', '7.5 HP submersible pumpset', 'pump', 'owned', 62_000, erode]] as const) {
+      eq[code] = (await fm.post<Doc>('/agriculture/equipment', { branchId: farm, code, name, kind, ownership, costMinor: rs(cost), purchaseDate: code === 'TR-1' ? '2021-03-18' : undefined }))._id;
     }
     await fm.patch(`/agriculture/equipment/${eq['BO-1']}`, { status: 'idle', note: 'Used at turmeric harvest (Feb–Mar)' });
     const cycle = async (key: string, body: Record<string, unknown>) => { cyc[key] = (await fm.post<Doc>('/agriculture/cycles', body))._id; };

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BadgePercent, IndianRupee, LogOut, Phone, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, BadgePercent, IndianRupee, LogOut, Phone, Plus, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { tenantApi } from '../../../lib/api';
+import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
 import { cn } from '../../../lib/cn';
 import { useCan } from '../../../lib/session';
@@ -23,11 +23,13 @@ export function StudentProfilePage() {
   const q = useQuery({ queryKey: ['edu-student', id], queryFn: () => tenantApi.get<Profile>(`/education/students/${id}`) });
   const [concession, setConcession] = useState<Enrolment | null>(null);
   const [dropping, setDropping] = useState<Enrolment | null>(null);
+  const [refunding, setRefunding] = useState<Enrolment | null>(null);
+  const [moving, setMoving] = useState<Enrolment | null>(null);
   const [enrolling, setEnrolling] = useState(false);
   if (q.isLoading) return <div className="space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const { student: s, payer, enrolments, attendance, invoices } = q.data;
-  const active = enrolments.filter((e) => e.status !== 'dropped');
+  const active = enrolments.filter((e) => e.status !== 'dropped' && e.status !== 'transferred');
   const net = enrolments.reduce((a, e) => a + e.netFeeMinor, 0);
   const paid = enrolments.reduce((a, e) => a + e.paidMinor, 0);
   const now = new Date();
@@ -55,7 +57,9 @@ export function StudentProfilePage() {
           {enrolments.map((e) => (
             <Panel key={e._id} flush title={<span>{e.batchName} <span className="font-normal text-ink-3">· {e.courseName}</span></span>}
               actions={<div className="flex items-center gap-2">
-                {e.status === 'dropped' ? <Badge tone="neutral">Left {date(e.droppedAt)}</Badge> : <Badge tone="positive">Active</Badge>}
+                {e.status === 'dropped' ? <Badge tone="neutral">Left {date(e.droppedAt)}</Badge> : e.status === 'transferred' ? <Badge tone="info">Moved to {e.transfer?.toBatchName}</Badge> : <Badge tone="positive">Active</Badge>}
+                {e.status === 'dropped' && e.paidMinor > 0 && can('education.fee.refund') && <Button size="sm" icon={<Undo2 className="size-3.5" />} onClick={() => setRefunding(e)}>Refund fees</Button>}
+                {e.status === 'active' && can('education.student.edit') && <Button size="sm" variant="ghost" icon={<ArrowRightLeft className="size-3.5" />} onClick={() => setMoving(e)}>Change batch</Button>}
                 {e.status === 'active' && can('education.fee.approve') && outstanding({ amountMinor: e.netFeeMinor, paidMinor: e.paidMinor }) > 0 && <Button size="sm" icon={<BadgePercent className="size-3.5" />} onClick={() => setConcession(e)}>Concession</Button>}
                 {e.status === 'active' && can('education.student.edit') && <Button size="sm" variant="ghost" icon={<LogOut className="size-3.5" />} onClick={() => setDropping(e)}>Leaves batch</Button>}
               </div>}>
@@ -87,6 +91,14 @@ export function StudentProfilePage() {
                     <ul className="space-y-1">{e.concessions.map((c, k) => <li key={k} className="flex justify-between gap-2"><span><Badge tone={c.kind === 'scholarship' ? 'violet' : 'info'}>{c.kind}</Badge> <span className="text-ink-2">{c.reason}</span></span><span className="tabular">−{money(c.amountMinor)}</span></li>)}</ul>
                   ) : <p className="text-ink-3">None.</p>}
                   {e.dropReason && <p className="mt-2 text-ink-3">Left: {e.dropReason}</p>}
+                  {e.transfer?.fromBatchName && <p className="mt-2 text-ink-3">Moved from {e.transfer.fromBatchName} on {date(e.transfer.at)}{e.transfer.carriedPaidMinor ? `; ${money(e.transfer.carriedPaidMinor)} paid there carried over` : ''}.</p>}
+                  {e.transfer?.toBatchName && <p className="mt-2 text-ink-3">Moved to {e.transfer.toBatchName} on {date(e.transfer.at)}: {e.transfer.reason}. Fees paid here count towards the new batch.</p>}
+                  {!!e.refunds?.length && (
+                    <div className="mt-2">
+                      <p className="mb-1 text-[12px] font-semibold text-ink-3 uppercase">Refunds</p>
+                      <ul className="space-y-1">{e.refunds.map((r) => <li key={r.creditNoteId} className="flex justify-between gap-2"><Link className="font-mono text-2xs text-brand hover:underline" to={`/app/sales/${r.creditNoteId}`}>{r.number}</Link><span className="text-ink-3">{date(r.date)} · {r.method} · on {r.invoiceNumber}</span><span className="tabular">−{money(r.amountMinor)}</span></li>)}</ul>
+                    </div>
+                  )}
                 </div>
               </div>
             </Panel>
@@ -147,6 +159,8 @@ export function StudentProfilePage() {
       </div>
       <ConcessionDialog enrolment={concession} onClose={() => setConcession(null)} studentId={s._id} />
       <DropDialog enrolment={dropping} onClose={() => setDropping(null)} studentId={s._id} />
+      {refunding && <RefundDialog enrolment={refunding} onClose={() => setRefunding(null)} studentId={s._id} />}
+      {moving && <TransferDialog enrolment={moving} student={s} onClose={() => setMoving(null)} />}
       <EnrolDialog open={enrolling} onClose={() => setEnrolling(false)} student={s} exclude={enrolments.filter((e) => e.status === 'active').map((e) => e.batchId)} />
     </>
   );
@@ -196,7 +210,7 @@ function DropDialog({ enrolment: e, onClose, studentId }: { enrolment: Enrolment
   return (
     <Dialog open={!!e} onClose={onClose} title={`Leaves ${e?.batchName ?? 'batch'}`} tone="danger"
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={m.isPending} onClick={() => m.mutate()}>Mark as left</Button></>}>
-      <p className="mb-3 text-[13px]">Unpaid instalments ({money(e ? e.netFeeMinor - e.paidMinor : 0)}) are written off and the seat is released. Fees already collected stay as they are; refunds, if any, are issued as a credit note from the invoice.</p>
+      <p className="mb-3 text-[13px]">Unpaid instalments ({money(e ? e.netFeeMinor - e.paidMinor : 0)}) are written off and the seat is released. Fees already collected stay as they are; refund them afterwards with “Refund fees”.</p>
       <Field label="Reason">{(p) => <Input {...p} value={reason} onChange={(x) => setReason(x.target.value)} placeholder="e.g. Shifted to Chennai" />}</Field>
     </Dialog>
   );
@@ -229,6 +243,77 @@ function EnrolDialog({ open, onClose, student, exclude }: { open: boolean; onClo
           </Select>
         )}</Field>
         <Field label="Fee plan">{(p) => <Select {...p} value={plan} onChange={(x) => setPlan(x.target.value as typeof plan)}><option value="course">Course instalments</option><option value="one_time">One-time, due today</option></Select>}</Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function RefundDialog({ enrolment: e, onClose, studentId }: { enrolment: Enrolment; onClose: () => void; studentId: string }) {
+  const qc = useQueryClient();
+  const [amount, setAmount] = useState<number | null>(e.paidMinor);
+  const [method, setMethod] = useState<'cash' | 'bank' | 'upi'>('bank');
+  const [reason, setReason] = useState('');
+  const [key] = useState(() => crypto.randomUUID());
+  const m = useMutation({
+    mutationFn: () => tenantApi.post<Enrolment>(`/education/enrolments/${e._id}/refund`, { amountMinor: amount ?? 0, method, reason }, { 'Idempotency-Key': key }),
+    onSuccess: () => { toast.success('Refund issued as a credit note'); void qc.invalidateQueries({ queryKey: ['edu-student', studentId] }); void qc.invalidateQueries({ queryKey: ['edu-dues'] }); onClose(); },
+    onError: (err) => toast.error(err),
+  });
+  const over = (amount ?? 0) > e.paidMinor;
+  return (
+    <Dialog open onClose={onClose} title={`Refund fees · ${e.batchName}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!amount || over || reason.trim().length < 3} loading={m.isPending} onClick={() => m.mutate()}>Refund</Button></>}>
+      <div className="space-y-3 text-[13px]">
+        <p>{money(e.paidMinor)} was collected on this enrolment. The refund is issued as a credit note against the fee receipts (latest first) and paid out; the instalments and the fee come down by the same amount.</p>
+        <Field label="Amount to refund" hint={`Up to ${money(e.paidMinor)}`}>{(p) => <MoneyInput {...p} invalid={over} value={amount} onChange={setAmount} />}</Field>
+        <Field label="Paid back by">{(p) => <Select {...p} value={method} onChange={(x) => setMethod(x.target.value as typeof method)}><option value="bank">Bank transfer</option><option value="upi">UPI</option><option value="cash">Cash</option></Select>}</Field>
+        <Field label="Reason">{(p) => <Input {...p} value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Left in the second week — as per refund policy" />}</Field>
+      </div>
+    </Dialog>
+  );
+}
+
+interface TransferQuote { fromBatch: string; toBatch: string; newFeeMinor: number; concessionCarriedMinor: number; newNetFeeMinor: number; paidMinor: number; excessMinor: number; dueAfterMinor: number }
+
+function TransferDialog({ enrolment: e, student, onClose }: { enrolment: Enrolment; student: Student; onClose: () => void }) {
+  const qc = useQueryClient();
+  const batches = useBatches({ status: 'upcoming,running' });
+  const [batchId, setBatchId] = useState('');
+  const [reason, setReason] = useState('');
+  const [refundMethod, setRefundMethod] = useState<'bank' | 'upi' | 'cash'>('bank');
+  const list = (batches.data?.items ?? []).filter((b) => b.branchId === student.branchId && b._id !== e.batchId);
+  const quote = useQuery({
+    queryKey: ['edu-transfer-quote', e._id, batchId],
+    queryFn: () => tenantApi.post<TransferQuote>(`/education/enrolments/${e._id}/transfer`, { toBatchId: batchId, reason: 'preview', preview: true }),
+    enabled: !!batchId,
+  });
+  const q = quote.data;
+  const m = useMutation({
+    mutationFn: () => tenantApi.post(`/education/enrolments/${e._id}/transfer`, { toBatchId: batchId, reason, refundMethod: q?.excessMinor ? refundMethod : undefined }),
+    onSuccess: () => { toast.success('Moved to the new batch'); void qc.invalidateQueries({ queryKey: ['edu-student', student._id] }); void qc.invalidateQueries({ queryKey: ['edu-batches'] }); onClose(); },
+    onError: (err) => toast.error(err instanceof ApiError ? err : (err as Error)),
+  });
+  return (
+    <Dialog open onClose={onClose} wide title={`Change batch · ${student.name}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!q || reason.trim().length < 3} loading={m.isPending} onClick={() => m.mutate()}>Move student</Button></>}>
+      <div className="space-y-3 text-[13px]">
+        <Field label="Move to">{(p) => (
+          <Select {...p} value={batchId} onChange={(x) => setBatchId(x.target.value)}>
+            <option value="">Choose a batch</option>
+            {list.map((b) => <option key={b._id} value={b._id} disabled={b.enrolledCount >= b.capacity}>{b.name} · {b.courseName} · {timing(b)}{b.enrolledCount >= b.capacity ? ' · full' : ''}</option>)}
+          </Select>
+        )}</Field>
+        {batchId && (quote.isLoading ? <Skeleton className="h-20" /> : quote.isError ? <ErrorState error={quote.error} /> : q && (
+          <div className="space-y-0.5 rounded-[12px] bg-sunken/70 p-3">
+            <div className="flex justify-between"><span className="text-ink-3">Fee for {q.toBatch}</span><span className="tabular">{money(q.newFeeMinor)}</span></div>
+            {!!q.concessionCarriedMinor && <div className="flex justify-between"><span className="text-ink-3">Concession carried over</span><span className="tabular">−{money(q.concessionCarriedMinor)}</span></div>}
+            <div className="flex justify-between"><span className="text-ink-3">Already paid in {q.fromBatch}</span><span className="tabular">−{money(Math.min(q.paidMinor, q.newNetFeeMinor))}</span></div>
+            <div className="flex justify-between font-semibold"><span>{q.excessMinor ? 'To refund' : 'Still to pay on the new plan'}</span><span className="tabular">{money(q.excessMinor || q.dueAfterMinor)}</span></div>
+          </div>
+        ))}
+        {!!q?.excessMinor && <Field label="Refund the difference by">{(p) => <Select {...p} value={refundMethod} onChange={(x) => setRefundMethod(x.target.value as typeof refundMethod)}><option value="bank">Bank transfer</option><option value="upi">UPI</option><option value="cash">Cash</option></Select>}</Field>}
+        <Field label="Reason">{(p) => <Input {...p} value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Prefers the evening batch" />}</Field>
+        <p className="text-2xs text-ink-3">The old enrolment closes as moved; the new one starts on the new batch's fee plan with the fees already paid applied to its earliest instalments.</p>
       </div>
     </Dialog>
   );

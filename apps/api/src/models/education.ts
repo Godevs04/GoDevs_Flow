@@ -77,7 +77,8 @@ export const Enrolment = tenantModel('EduEnrolment', 'eduEnrolments', {
   batchName: String,
   courseId: { type: ObjectId, required: true },
   courseName: String,
-  status: { type: String, enum: ['active', 'completed', 'dropped'], default: 'active' },
+  /** `transferred`: moved to another batch (see `transfer`); fees paid were carried to the new enrolment. */
+  status: { type: String, enum: ['active', 'completed', 'dropped', 'transferred'], default: 'active' },
   enrolledAt: { type: Date, default: () => new Date() },
   feeMinor: { type: Number, required: true },
   concessionMinor: { type: Number, default: 0 },
@@ -95,6 +96,10 @@ export const Enrolment = tenantModel('EduEnrolment', 'eduEnrolments', {
   receipts: [{ _id: false, invoiceId: ObjectId, number: String, date: Date, amountMinor: Number, allocations: [{ _id: false, instalmentId: ObjectId, label: String, amountMinor: Number }] }],
   droppedAt: Date,
   dropReason: String,
+  /** Batch transfer: on the old enrolment, where the student went; on the new one, where they came from and what was carried over. */
+  transfer: { _id: false, toEnrolmentId: ObjectId, toBatchName: String, fromEnrolmentId: ObjectId, fromBatchName: String, carriedPaidMinor: Number, carriedConcessionMinor: Number, at: Date, by: String, reason: String },
+  /** Refunds to a student who left (or the excess after moving to a cheaper course): credit notes against the fee invoices. */
+  refunds: [{ _id: false, creditNoteId: ObjectId, number: String, invoiceNumber: String, date: Date, amountMinor: Number, method: String, reason: String, by: String }],
   createdBy: userRef,
 }, [
   [{ studentId: 1, batchId: 1 }, { unique: true, partialFilterExpression: { status: 'active' } }],

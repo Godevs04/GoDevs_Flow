@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRightLeft, Check, PackageMinus, PackageOpen, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
+import { ArrowRightLeft, Check, PackageMinus, PackageOpen, Plus, ShoppingCart, Trash2, Undo2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
@@ -7,15 +7,16 @@ import { date, money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, PartyPicker, ProductPicker, QtyInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast, type PartyLite, type ProductLite, type Tone } from '../../../ui';
 import { newKey } from '../restaurant/payments';
-import { ProjectSelect, isoDay, useProjects, type ProjectLite } from '../projects/shared';
+import { ProjectSelect, ReasonDialog, isoDay, useProjects, type ProjectLite } from '../projects/shared';
 
-interface MrLine { productId: string; name: string; sku?: string; unit?: string; qtyMilli: number; note?: string }
+/** Per line: requested, put on a PO or transfer so far, actually received at site, and what is still to be arranged. */
+interface MrLine { productId: string; name: string; sku?: string; unit?: string; qtyMilli: number; note?: string; orderedMilli?: number; receivedMilli?: number; outstandingMilli?: number }
 interface Mr { _id: string; number: string; projectId: string; project?: { code: string; name: string }; warehouseId: string; requiredBy?: string; lines: MrLine[]; status: string; note?: string; decisionNote?: string; requestedBy?: { name: string }; approvedBy?: { name: string }; createdAt: string; fulfilments: { kind: 'purchase_order' | 'transfer'; id: string; number: string; at: string }[] }
-interface Issue { _id: string; number: string; projectId: string; project?: { code: string }; date: string; activity?: string; lines: { name: string; unit?: string; qtyMilli: number; valueMinor?: number }[]; valueMinor?: number; note?: string }
+interface Issue { _id: string; number: string; projectId: string; project?: { code: string }; date: string; activity?: string; lines: { name: string; unit?: string; qtyMilli: number; valueMinor?: number }[]; valueMinor?: number; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string; at: string } }
 
 const MR_STATUS: Record<string, { label: string; tone: Tone }> = {
   submitted: { label: 'Awaiting approval', tone: 'warning' }, approved: { label: 'Approved', tone: 'info' }, rejected: { label: 'Rejected', tone: 'danger' },
-  ordered: { label: 'Ordered / sent', tone: 'brand' }, closed: { label: 'Closed', tone: 'positive' }, cancelled: { label: 'Cancelled', tone: 'neutral' },
+  partly_ordered: { label: 'Partly ordered', tone: 'info' }, ordered: { label: 'Ordered / sent', tone: 'brand' }, closed: { label: 'Closed', tone: 'positive' }, cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 interface Row { product: ProductLite | null; qtyMilli: number | null; priceMinor?: number | null }
 
@@ -37,13 +38,13 @@ export function MaterialsPage() {
 
 function Requests({ projectId }: { projectId: string }) {
   const can = useCan();
-  const [status, setStatus] = useState('submitted,approved,ordered');
+  const [status, setStatus] = useState('submitted,approved,partly_ordered,ordered');
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<Mr | null>(null);
   const list = useQuery({ queryKey: ['construction', 'mr', projectId, status], queryFn: () => tenantApi.get<{ items: Mr[] }>('/construction/material-requests', { projectId: projectId || undefined, status }) });
   const items = list.data?.items ?? [];
   return (
-    <Panel flush title={<Select aria-label="Filter requests" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}><option value="submitted,approved,ordered">Open requests</option><option value="submitted">Awaiting approval</option><option value="closed,rejected,cancelled">Closed & rejected</option><option value="">All</option></Select>}
+    <Panel flush title={<Select aria-label="Filter requests" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}><option value="submitted,approved,partly_ordered,ordered">Open requests</option><option value="submitted">Awaiting approval</option><option value="closed,rejected,cancelled">Closed & rejected</option><option value="">All</option></Select>}
       actions={can('construction.material.create') && <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>Request materials</Button>}>
       {list.isLoading ? <TableSkeleton rows={5} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !items.length ? (
         <EmptyState icon={<PackageOpen className="size-6" />} title="No material requests" body="The site raises a request for what it needs; the store or purchase team fulfils it." />
@@ -121,14 +122,15 @@ function RequestDrawer({ mr, onClose }: { mr: Mr; onClose: () => void }) {
     onError: toast.error,
   });
   const approver = can('construction.material.approve');
+  const outstanding = mr.lines.some((l) => (l.outstandingMilli ?? l.qtyMilli) > 0);
   return (
     <Drawer open onClose={onClose} width={620} title={mr.number} subtitle={`${mr.project?.code} · ${mr.project?.name ?? ''}`}
       footer={<>
         {approver && mr.status === 'submitted' && <><Button variant="danger" className="mr-auto" icon={<X className="size-4" />} loading={act.isPending && act.variables === 'reject'} onClick={() => act.mutate('reject')}>Reject</Button><Button variant="primary" icon={<Check className="size-4" />} loading={act.isPending && act.variables === 'approve'} onClick={() => act.mutate('approve')}>Approve</Button></>}
-        {approver && ['approved', 'ordered'].includes(mr.status) && <>
-          {mr.status === 'ordered' && <Button className="mr-auto" loading={act.isPending} onClick={() => act.mutate('close')}>Mark fulfilled</Button>}
-          {can('inventory.transfer.create') && <Button icon={<ArrowRightLeft className="size-4" />} onClick={() => setFulfil('transfer')}>Send from store</Button>}
-          {can('purchasing.order.create') && <Button variant="primary" icon={<ShoppingCart className="size-4" />} onClick={() => setFulfil('purchase_order')}>Order from supplier</Button>}
+        {approver && ['approved', 'partly_ordered', 'ordered'].includes(mr.status) && <>
+          {mr.status !== 'approved' && <Button className="mr-auto" loading={act.isPending} onClick={() => act.mutate('close')}>{mr.status === 'ordered' ? 'Mark fulfilled' : 'Close the rest'}</Button>}
+          {outstanding && can('inventory.transfer.create') && <Button icon={<ArrowRightLeft className="size-4" />} onClick={() => setFulfil('transfer')}>Send from store</Button>}
+          {outstanding && can('purchasing.order.create') && <Button variant="primary" icon={<ShoppingCart className="size-4" />} onClick={() => setFulfil('purchase_order')}>Order from supplier</Button>}
         </>}
         {!approver && <Button onClick={onClose}>Close</Button>}
       </>}>
@@ -137,8 +139,16 @@ function RequestDrawer({ mr, onClose }: { mr: Mr; onClose: () => void }) {
         {mr.note && <p className="text-[13px]">{mr.note}</p>}
         {mr.decisionNote && <p className="text-[13px] text-ink-2">Decision note: {mr.decisionNote}</p>}
         <Table>
-          <thead><tr><Th>Material</Th><Th align="right">Quantity</Th></tr></thead>
-          <tbody>{mr.lines.map((l) => <Tr key={l.productId}><Td>{l.name}<span className="ml-1 font-mono text-2xs text-ink-3">{l.sku}</span></Td><Td align="right">{qty(l.qtyMilli, l.unit)}</Td></Tr>)}</tbody>
+          <thead><tr><Th>Material</Th><Th align="right">Requested</Th><Th align="right">Ordered / sent</Th><Th align="right">Received at site</Th><Th align="right">Still to arrange</Th></tr></thead>
+          <tbody>{mr.lines.map((l) => (
+            <Tr key={l.productId}>
+              <Td>{l.name}<span className="ml-1 font-mono text-2xs text-ink-3">{l.sku}</span></Td>
+              <Td align="right">{qty(l.qtyMilli, l.unit)}</Td>
+              <Td align="right" className="text-[12.5px]">{qty(l.orderedMilli ?? 0, l.unit)}</Td>
+              <Td align="right" className="text-[12.5px]">{qty(l.receivedMilli ?? 0, l.unit)}</Td>
+              <Td align="right" className={(l.outstandingMilli ?? l.qtyMilli) > 0 ? 'font-medium text-warning' : 'text-ink-3'}>{qty(l.outstandingMilli ?? l.qtyMilli, l.unit)}</Td>
+            </Tr>
+          ))}</tbody>
         </Table>
         {!!mr.fulfilments.length && (
           <div><h3 className="mb-1 text-[13px] font-semibold">Fulfilment</h3>
@@ -167,7 +177,8 @@ function Fulfil({ mr, via, onClose, onDone }: { mr: Mr; via: 'transfer' | 'purch
   const source = from || sources[0]?._id || '';
   const [supplier, setSupplier] = useState<PartyLite | null>(null);
   const [expected, setExpected] = useState(mr.requiredBy?.slice(0, 10) ?? '');
-  const [lines, setLines] = useState(() => mr.lines.map((l) => ({ ...l, take: l.qtyMilli as number | null, price: null as number | null })));
+  const [lines, setLines] = useState(() => mr.lines.map((l) => ({ ...l, left: l.outstandingMilli ?? l.qtyMilli, take: (l.outstandingMilli ?? l.qtyMilli) || null, price: null as number | null })));
+  const tooMuch = lines.some((l) => (l.take ?? 0) > l.left);
   const productPrices = useQuery({ queryKey: ['mr-prices', mr._id], queryFn: async () => Promise.all(mr.lines.map((l) => tenantApi.get<{ product: { purchasePriceMinor?: number; avgCostMinor?: number } }>(`/products/${l.productId}`).then((r) => r.product.purchasePriceMinor ?? r.product.avgCostMinor ?? 0).catch(() => 0))), enabled: via === 'purchase_order' });
   const prices = useMemo(() => productPrices.data ?? [], [productPrices.data]);
   const [key] = useState(newKey);
@@ -184,18 +195,19 @@ function Fulfil({ mr, via, onClose, onDone }: { mr: Mr; via: 'transfer' | 'purch
   });
   return (
     <Dialog open onClose={onClose} wide title={via === 'transfer' ? `Send ${mr.number} from the store` : `Order ${mr.number} from a supplier`}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={go.isPending} disabled={via === 'transfer' ? !source : !supplier} onClick={() => go.mutate()}>{via === 'transfer' ? 'Dispatch transfer' : 'Raise purchase order'}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={go.isPending} disabled={tooMuch || !lines.some((l) => l.take) || (via === 'transfer' ? !source : !supplier)} onClick={() => go.mutate()}>{via === 'transfer' ? 'Dispatch transfer' : 'Raise purchase order'}</Button></>}>
       <div className="space-y-3">
         {via === 'transfer'
           ? <Field label="From store">{(p) => <Select {...p} value={source} onChange={(e) => setFrom(e.target.value)}>{sources.map((w) => <option key={w._id} value={w._id}>{w.name}</option>)}</Select>}</Field>
           : <div className="grid grid-cols-2 gap-3"><Field label="Supplier">{(p) => <PartyPicker kind="suppliers" id={p.id} value={supplier} onChange={setSupplier} />}</Field><Field label="Expected delivery" optional>{(p) => <Input {...p} type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />}</Field></div>}
         <Table>
-          <thead><tr><Th>Material</Th><Th align="right">Requested</Th><Th align="right">{via === 'transfer' ? 'Send now' : 'Order'}</Th>{via === 'purchase_order' && <Th align="right">Rate (before GST)</Th>}</tr></thead>
+          <thead><tr><Th>Material</Th><Th align="right">Requested</Th><Th align="right">Still to arrange</Th><Th align="right">{via === 'transfer' ? 'Send now' : 'Order'}</Th>{via === 'purchase_order' && <Th align="right">Rate (before GST)</Th>}</tr></thead>
           <tbody>{lines.map((l, i) => (
             <Tr key={l.productId}>
               <Td className="text-[13px]">{l.name}</Td>
               <Td align="right" className="text-[12.5px]">{qty(l.qtyMilli, l.unit)}</Td>
-              <Td align="right"><QtyInput className="ml-auto w-28" aria-label={`Quantity of ${l.name}`} value={l.take} onChange={(v) => setLines(lines.map((x, k) => (k === i ? { ...x, take: v } : x)))} /></Td>
+              <Td align="right" className="text-[12.5px]">{qty(l.left, l.unit)}</Td>
+              <Td align="right"><QtyInput className="ml-auto w-28" aria-label={`Quantity of ${l.name}`} invalid={(l.take ?? 0) > l.left} value={l.take} onChange={(v) => setLines(lines.map((x, k) => (k === i ? { ...x, take: v } : x)))} /></Td>
               {via === 'purchase_order' && <Td align="right"><MoneyInput className="ml-auto w-32" aria-label={`Rate of ${l.name}`} value={l.price ?? prices[i] ?? null} onChange={(v) => setLines(lines.map((x, k) => (k === i ? { ...x, price: v } : x)))} /></Td>}
             </Tr>
           ))}</tbody>
@@ -214,6 +226,8 @@ function SiteStock({ projectId, canIssue }: { projectId: string; canIssue: boole
   const stock = useQuery({ queryKey: ['construction', 'site-stock', pid], queryFn: () => tenantApi.get<{ items: { productId: string; name: string; sku: string; unit: string; qtyMilli: number; valueMinor?: number }[] }>(`/construction/projects/${pid}/site-stock`), enabled: Boolean(project) });
   const issues = useQuery({ queryKey: ['construction', 'issues', pid], queryFn: () => tenantApi.get<{ items: Issue[] }>('/construction/issues', { projectId: pid }), enabled: Boolean(pid) });
   const [issuing, setIssuing] = useState(false);
+  const [reversing, setReversing] = useState<Issue | null>(null);
+  const canReverse = useCan()('construction.material.void');
   if (projects.isLoading) return <TableSkeleton rows={5} cols={4} />;
   if (!project) return <Panel><EmptyState icon={<PackageOpen className="size-6" />} title={projectId ? 'This project has no site store yet' : 'No site stores yet'} body="Set up the site store from the Site dashboard first." /></Panel>;
   return (
@@ -229,20 +243,23 @@ function SiteStock({ projectId, canIssue }: { projectId: string; canIssue: boole
       <Panel flush title="Consumption issued to the project">
         {issues.isLoading ? <TableSkeleton rows={5} cols={4} /> : !issues.data?.items.length ? <EmptyState title="No consumption recorded" body="Record what was used each day; it leaves site stock at average cost and is charged to the project." /> : (
           <Table>
-            <thead><tr><Th>Date</Th><Th>Issue</Th><Th>Activity</Th><Th>Materials</Th>{issues.data.items[0]?.valueMinor !== undefined && <Th align="right">Cost</Th>}</tr></thead>
+            <thead><tr><Th>Date</Th><Th>Issue</Th><Th>Activity</Th><Th>Materials</Th>{issues.data.items[0]?.valueMinor !== undefined && <Th align="right">Cost</Th>}<Th /></tr></thead>
             <tbody>{issues.data.items.map((x) => (
               <Tr key={x._id}>
                 <Td className="text-[12.5px] whitespace-nowrap">{date(x.date)}</Td>
                 <Td className="font-mono text-[12px] whitespace-nowrap">{x.number}</Td>
                 <Td className="text-[12.5px]">{x.activity ?? '—'}</Td>
-                <Td className="max-w-[320px] text-[12.5px]">{x.lines.map((l) => `${l.name} ${qty(l.qtyMilli, l.unit)}`).join(', ')}</Td>
-                {x.valueMinor !== undefined && <Td align="right">{money(x.valueMinor)}</Td>}
+                <Td className="max-w-[320px] text-[12.5px]">{x.lines.map((l) => `${l.name} ${qty(l.qtyMilli, l.unit)}`).join(', ')}{x.reversal && <span className="block text-2xs text-ink-3">Reversed: {x.reversal.reason}</span>}</Td>
+                {x.valueMinor !== undefined && <Td align="right" className={x.status === 'reversed' ? 'text-ink-3 line-through' : ''}>{money(x.valueMinor)}</Td>}
+                <Td align="right">{x.status === 'reversed' ? <Badge>Reversed</Badge> : canReverse && <Button size="sm" variant="ghost" aria-label={`Reverse ${x.number}`} title="Reverse: stock back to site, cost off the project" icon={<Undo2 className="size-3.5" />} onClick={() => setReversing(x)} />}</Td>
               </Tr>
             ))}</tbody>
           </Table>
         )}
       </Panel>
       {issuing && stock.data && <IssueDialog project={project} stock={stock.data.items} onClose={() => setIssuing(false)} />}
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/issues/${reversing._id}/reverse`} invalidate={['construction', 'project', 'projects']} onClose={() => setReversing(null)}
+        body={<p>The materials go back into the site store at the cost they were issued at, and the material cost comes off {project.code}.</p>} />}
     </div>
   );
 }

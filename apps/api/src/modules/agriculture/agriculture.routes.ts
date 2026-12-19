@@ -1,5 +1,5 @@
 import { Router, type Request } from 'express';
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -7,19 +7,23 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, dateRange, oid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { dateStr, minor, objectId, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Branch, Warehouse } from '../../models';
 import { Account, Customer, Product, PurchaseReceipt, SalesInvoice, Supplier } from '../../models/business';
 import { CropCycle, CropSale, Equipment, Harvest, InputApplication, Plot, ProjectCost } from '../../models/projects';
 import { createReceipt } from '../purchasing/purchase.service';
 import { createSale, quoteSale } from '../sales/sales.service';
-import { issueStock, PACK_ACCOUNTS, receiveProduce, recordExpense, voidedExpenseIds, voidProjectExpense } from '../projects/costing';
+import { reverseSource } from '../accounting/ledger.service';
+import { actor, issueStock, PACK_ACCOUNTS, receiveProduce, recordExpense, returnIssuedStock, takeBackReceivedStock, voidedExpenseIds, voidProjectExpense } from '../projects/costing';
 
 export const agricultureRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 const idemKey = (req: Request) => req.get('idempotency-key')?.slice(0, 80) || undefined;
 const day = (s: string) => new Date(`${s}T12:00:00`);
+const reasonSchema = z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) });
+/** Posted (not reversed) records; older records carry no status. */
+const LIVE = { $ne: 'reversed' };
 const notFuture = (d: Date, field = 'date') => {
   if (isNaN(+d)) throw new AppError('VALIDATION_FAILED', 'Choose a valid date', { fields: { [field]: 'Invalid' } });
   if (+d > Date.now() + 86_400_000) throw new AppError('VALIDATION_FAILED', 'This cannot be dated in the future', { fields: { [field]: 'In the future' } });
@@ -61,7 +65,7 @@ agricultureRouter.get('/agriculture/overview', requirePermission('agriculture.cy
     Warehouse.find({ ...branchScope(req), archivedAt: null }, { name: 1, code: 1, branchId: 1 }).sort({ name: 1 }).lean(),
   ]);
   const ids = cycles.map((c) => c._id);
-  const harvested = await Harvest.aggregate<{ _id: Types.ObjectId; q: number; last: Date }>([{ $match: { cycleId: { $in: ids } } }, { $group: { _id: '$cycleId', q: { $sum: '$qtyMilli' }, last: { $max: '$date' } } }]);
+  const harvested = await Harvest.aggregate<{ _id: Types.ObjectId; q: number; last: Date }>([{ $match: { cycleId: { $in: ids }, status: LIVE } }, { $group: { _id: '$cycleId', q: { $sum: '$qtyMilli' }, last: { $max: '$date' } } }]);
   const products = new Map((await Product.find({ _id: { $in: cycles.map((c) => c.produceProductId).filter(Boolean) } }, { name: 1, unit: 1 }).lean()).map((p) => [String(p._id), p]));
   res.json({
     plots, warehouses,
@@ -102,9 +106,17 @@ agricultureRouter.patch('/agriculture/plots/:id', requirePermission('agriculture
   res.json(p);
 });
 
-/** Creates a produce item (harvested crop) for the catalogue. GST is whatever the business sets; fresh produce is often exempt but processed forms may not be. */
+/**
+ * Creates a produce item (harvested crop) for the catalogue. The HSN code and GST rate must be chosen:
+ * fresh produce is often exempt but dried, processed or branded forms may not be, so nothing is assumed.
+ */
 agricultureRouter.post('/agriculture/produce', requirePermission('agriculture.cycle.create'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(2).max(120), unit: z.string().trim().min(1).max(10).default('kg'), hsn: optStr(10), taxRate: rate.default(0), salePriceMinor: minor.default(0) }), req.body);
+  const input = parse(z.object({
+    name: z.string().trim().min(2).max(120), unit: z.string().trim().min(1).max(10).default('kg'),
+    hsn: z.string({ error: 'Enter the HSN code' }).trim().regex(/^\d{4}(\d{2}){0,2}$/, 'HSN is 4, 6 or 8 digits'),
+    taxRate: z.number({ error: 'Choose the GST rate (0 if exempt)' }).int().min(0).max(10_000),
+    salePriceMinor: minor.default(0),
+  }), req.body);
   const ctx = await ctxFrom(req);
   if (!ctx.can('catalog.product.create')) throw new AppError('FORBIDDEN', 'You cannot add catalogue items', { permission: 'catalog.product.create' });
   const sku = `PRD-${input.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 10).toUpperCase()}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
@@ -211,6 +223,26 @@ agricultureRouter.post('/agriculture/inputs', requirePermission('agriculture.inp
   res.status(201).json(app);
 });
 
+/** Reverses an input application: the inputs go back into the store at the cost they left with, the journal is reversed and the crop cost dropped. */
+agricultureRouter.post('/agriculture/inputs/:id/reverse', requirePermission('agriculture.input.void'), async (req, res) => {
+  const { reason } = parse(reasonSchema, req.body);
+  const x = await InputApplication.findById(idParam(req, 'id', 'Input application')).lean();
+  if (!x) throw notFound('Input application');
+  const c = await loadCycle(req, x.cycleId as Types.ObjectId);
+  assertActive(c);
+  const out = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const done = await InputApplication.findOneAndUpdate({ _id: x._id, status: LIVE }, { $set: { status: 'reversed', reversal: { at: new Date(), by: actor(ctx), reason } } }, { returnDocument: 'after', session }).lean();
+    if (!done) throw new AppError('INVALID_STATE', `${x.number} is already reversed`);
+    await returnIssuedStock(ctx, { warehouseId: x.warehouseId as Types.ObjectId, lines: x.lines, ref: { kind: 'input_application_reversal', id: x._id, number: x.number }, reason: `Reversal of ${x.number}: ${reason}` });
+    await reverseSource(ctx, x._id, `Reversal of input application ${x.number}: ${reason}`);
+    await ProjectCost.updateMany({ 'source.id': x._id, status: 'posted' }, { $set: { status: 'void' } }, { session });
+    return done;
+  });
+  await audit(req, { action: 'farm.input_reversed', entity: 'cropCycle', entityId: c._id, summary: `${x.number} reversed (${c.number}): ${reason}` });
+  res.json(out);
+});
+
 // ---------------------------------------------------------------- farm expenses (accounting expenses costed to the cycle)
 
 agricultureRouter.get('/agriculture/expenses', requirePermission('agriculture.input.view'), async (req, res) => {
@@ -244,7 +276,7 @@ agricultureRouter.post('/agriculture/expenses', requirePermission('agriculture.i
     if (prior) return void res.status(201).json(prior);
   }
   const head = FARM_EXPENSE[input.head]!;
-  const eq = input.equipmentId ? await Equipment.findById(input.equipmentId, { name: 1 }).lean() : null;
+  const eq = input.equipmentId ? await Equipment.findOne({ _id: input.equipmentId, branchId: c.branchId }, { name: 1 }).lean() : null;
   if (input.equipmentId && !eq) throw notFound('Equipment');
   const cost = await inTransaction(async (session) => {
     const ctx = await ctxFrom(req, session);
@@ -271,20 +303,22 @@ agricultureRouter.post('/agriculture/expenses/:id/void', requirePermission('acco
 
 // ---------------------------------------------------------------- equipment
 
+/** Machines belong to a farm (branch); people see the machines of the farms they can access. */
 agricultureRouter.get('/agriculture/equipment', requirePermission('agriculture.plot.view'), async (req, res) => {
-  const items = await Equipment.find({}).sort({ code: 1 }).lean();
+  const items = await Equipment.find({ ...branchScope(req) }).sort({ code: 1 }).lean();
   const costs = await ProjectCost.aggregate<{ _id: Types.ObjectId; a: number; n: number }>([{ $match: { equipmentId: { $in: items.map((i) => i._id) }, status: 'posted' } }, { $group: { _id: '$equipmentId', a: { $sum: '$amountMinor' }, n: { $sum: 1 } } }]);
   res.json({ items: items.map((e) => ({ ...e, runningCostMinor: costs.find((c) => String(c._id) === String(e._id))?.a ?? 0, entries: costs.find((c) => String(c._id) === String(e._id))?.n ?? 0 })) });
 });
 
 const equipmentSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,20}$/, 'Letters, digits and dashes'), name: z.string().trim().min(2).max(80),
-  kind: z.enum(['tractor', 'power_tiller', 'sprayer', 'pump', 'harvester', 'boiler', 'polisher', 'vehicle', 'other']).default('other'), branchId: objectId.optional(),
+  kind: z.enum(['tractor', 'power_tiller', 'sprayer', 'pump', 'harvester', 'boiler', 'polisher', 'vehicle', 'other']).default('other'), branchId: objectId,
   ownership: z.enum(['owned', 'hired']).default('owned'), purchaseDate: dateStr.optional(), costMinor: minor.optional(), note: optStr(200),
 });
 
-agricultureRouter.post('/agriculture/equipment', requirePermission('agriculture.plot.manage'), async (req, res) => {
+agricultureRouter.post('/agriculture/equipment', requirePermission('agriculture.plot.manage', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(equipmentSchema, req.body);
+  if (!(await Branch.exists({ _id: input.branchId, archivedAt: null }))) throw notFound('Farm');
   try {
     const [e] = await Equipment.create([{ ...input, purchaseDate: input.purchaseDate ? day(input.purchaseDate) : undefined }]);
     res.status(201).json(e);
@@ -296,7 +330,7 @@ agricultureRouter.post('/agriculture/equipment', requirePermission('agriculture.
 
 agricultureRouter.patch('/agriculture/equipment/:id', requirePermission('agriculture.plot.manage'), async (req, res) => {
   const input = parse(z.object({ status: z.enum(['in_use', 'idle', 'under_repair', 'disposed']).optional(), note: optStr(200), name: z.string().trim().min(2).max(80).optional() }), req.body);
-  const e = await Equipment.findOneAndUpdate({ _id: idParam(req, 'id', 'Equipment') }, { $set: input }, { returnDocument: 'after' }).lean();
+  const e = await Equipment.findOneAndUpdate({ _id: idParam(req, 'id', 'Equipment'), ...branchScope(req) }, { $set: input }, { returnDocument: 'after' }).lean();
   if (!e) throw notFound('Equipment');
   res.json(e);
 });
@@ -343,7 +377,46 @@ agricultureRouter.post('/agriculture/harvests', requirePermission('agriculture.h
   res.status(201).json(h);
 });
 
+/**
+ * Reverses a harvest entered in error. Only while the harvested stock is still in the farm store: the
+ * quantity is taken back out, any book value moved into stock is reversed. Sold or moved produce must be
+ * handled through its own documents first.
+ */
+agricultureRouter.post('/agriculture/harvests/:id/reverse', requirePermission('agriculture.harvest.void'), async (req, res) => {
+  const { reason } = parse(reasonSchema, req.body);
+  const x = await Harvest.findById(idParam(req, 'id', 'Harvest')).lean();
+  if (!x) throw notFound('Harvest');
+  const c = await loadCycle(req, x.cycleId as Types.ObjectId);
+  assertActive(c);
+  const out = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const done = await Harvest.findOneAndUpdate({ _id: x._id, status: LIVE }, { $set: { status: 'reversed', reversal: { at: new Date(), by: actor(ctx), reason } } }, { returnDocument: 'after', session }).lean();
+    if (!done) throw new AppError('INVALID_STATE', `${x.number} is already reversed`);
+    try {
+      await takeBackReceivedStock(ctx, { warehouseId: x.warehouseId as Types.ObjectId, lines: x.lines, ref: { kind: 'harvest_reversal', id: x._id, number: x.number }, reason: `Reversal of ${x.number}: ${reason}` });
+    } catch (e) {
+      if (e instanceof AppError && e.code === 'INSUFFICIENT_STOCK') throw new AppError('INVALID_STATE', `The produce from ${x.number} is no longer all in the store (sold or moved); it cannot be reversed`, e.details);
+      throw e;
+    }
+    await reverseSource(ctx, x._id, `Reversal of harvest ${x.number}: ${reason}`);
+    // A cycle with no harvest left goes back to growing.
+    if (c.status === 'harvesting' && !(await Harvest.exists({ cycleId: c._id, status: LIVE }).session(session))) await CropCycle.updateOne({ _id: c._id, status: 'harvesting' }, { $set: { status: 'growing' } }, { session });
+    return done;
+  });
+  await audit(req, { action: 'farm.harvest_reversed', entity: 'cropCycle', entityId: c._id, summary: `${x.number} reversed (${c.number}): ${reason}` });
+  res.json(out);
+});
+
 // ---------------------------------------------------------------- produce sales (GST invoice) and farmer procurement (goods receipt)
+
+/** The produce items of each crop cycle: its produce item plus anything harvested from it. */
+async function cropProducts(cycles: { _id: Types.ObjectId; produceProductId?: Types.ObjectId | null }[], session?: ClientSession) {
+  const harvests = await Harvest.find({ cycleId: { $in: cycles.map((c) => c._id) }, status: LIVE }, { cycleId: 1, 'lines.productId': 1 }, { session }).lean();
+  return new Map(cycles.map((c) => [String(c._id), new Set([
+    ...(c.produceProductId ? [String(c.produceProductId)] : []),
+    ...harvests.filter((h) => String(h.cycleId) === String(c._id)).flatMap((h) => h.lines.map((l) => String(l.productId))),
+  ])]));
+}
 
 agricultureRouter.get('/agriculture/sales', requirePermission('agriculture.harvest.view'), async (req, res) => {
   const ids = await visibleCycleIds(req);
@@ -379,7 +452,9 @@ agricultureRouter.post('/agriculture/sales', requirePermission('agriculture.sale
     });
     const exists = await CropSale.findOne({ invoiceId: sale._id }, null, { session }).lean();
     if (!exists) {
-      await CropSale.create([{ cycleId: cycle?._id, invoiceId: sale._id, invoiceNumber: sale.number, date: sale.date, customerName: sale.customer?.name, qtyMilli: lines.reduce((a, l) => a + l.qtyMilli, 0), taxableMinor: sale.taxableMinor, totalMinor: sale.totalMinor }], { session });
+      const crop = cycle ? await cropProducts([cycle], session) : null;
+      const mine = crop ? sale.lines.filter((l) => crop.get(String(cycle!._id))!.has(String(l.productId))) : sale.lines;
+      await CropSale.create([{ cycleId: cycle?._id, invoiceId: sale._id, invoiceNumber: sale.number, date: sale.date, customerName: sale.customer?.name, qtyMilli: mine.reduce((a, l) => a + (l.qtyMilli ?? 0), 0), taxableMinor: mine.reduce((a, l) => a + (l.taxableMinor ?? 0), 0), totalMinor: sale.totalMinor }], { session });
     }
     return sale;
   });
@@ -431,20 +506,31 @@ agricultureRouter.post('/agriculture/procurements', requirePermission('agricultu
 
 // ---------------------------------------------------------------- crop-cycle P&L
 
+/**
+ * Crop-cycle P&L. Revenue counts only the crop's own produce lines on its sale invoices, less credit
+ * notes (returns) against them. Unsold harvested stock is shown at cost (the crop's cost per unit
+ * harvested), separately from the realised profit.
+ */
 agricultureRouter.get('/agriculture/pnl', requirePermission('agriculture.report.view'), async (req, res) => {
   const filter: Record<string, unknown> = { ...branchScope(req) };
   if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
   const cycles = await CropCycle.find(filter).sort({ sowingDate: -1 }).limit(300).lean();
   const ids = cycles.map((c) => c._id);
-  const [costs, harvests, sales, plots, products] = await Promise.all([
+  const [costs, harvests, sales, plots, products, crop] = await Promise.all([
     ProjectCost.find({ cropCycleId: { $in: ids }, status: 'posted' }, { cropCycleId: 1, kind: 1, category: 1, amountMinor: 1, expenseId: 1 }).lean(),
-    Harvest.aggregate<{ _id: Types.ObjectId; q: number; v: number }>([{ $match: { cycleId: { $in: ids } } }, { $group: { _id: '$cycleId', q: { $sum: '$qtyMilli' }, v: { $sum: '$valueMinor' } } }]),
+    Harvest.aggregate<{ _id: Types.ObjectId; q: number; v: number }>([{ $match: { cycleId: { $in: ids }, status: LIVE } }, { $group: { _id: '$cycleId', q: { $sum: '$qtyMilli' }, v: { $sum: '$valueMinor' } } }]),
     CropSale.find({ cycleId: { $in: ids } }).lean(),
     Plot.find({}, { code: 1, name: 1 }).lean(),
     Product.find({ _id: { $in: cycles.map((c) => c.produceProductId).filter(Boolean) } }, { name: 1, unit: 1 }).lean(),
+    cropProducts(cycles),
   ]);
   const voided = await voidedExpenseIds(costs.map((c) => c.expenseId));
-  const live = new Set((await SalesInvoice.find({ _id: { $in: sales.map((s) => s.invoiceId) }, status: { $ne: 'void' } }, { _id: 1 }).lean()).map((i) => String(i._id)));
+  const invoiceIds = sales.map((s) => s.invoiceId);
+  const [invoices, credits] = await Promise.all([
+    SalesInvoice.find({ _id: { $in: invoiceIds }, status: { $ne: 'void' } }, { 'lines.productId': 1, 'lines.qtyMilli': 1, 'lines.taxableMinor': 1 }).lean(),
+    SalesInvoice.find({ kind: 'credit_note', originalInvoiceId: { $in: invoiceIds }, status: { $ne: 'void' } }, { originalInvoiceId: 1, 'lines.productId': 1, 'lines.qtyMilli': 1, 'lines.taxableMinor': 1 }).lean(),
+  ]);
+  const invBy = new Map(invoices.map((i) => [String(i._id), i]));
   const plotBy = new Map(plots.map((p) => [String(p._id), p]));
   const prodBy = new Map(products.map((p) => [String(p._id), p]));
   const items = cycles.map((c) => {
@@ -455,22 +541,34 @@ agricultureRouter.get('/agriculture/pnl', requirePermission('agriculture.report.
     const byHead: Record<string, number> = {};
     for (const x of mine.filter((y) => y.kind === 'expense')) byHead[x.category ?? 'other'] = (byHead[x.category ?? 'other'] ?? 0) + x.amountMinor;
     const other = Object.values(byHead).reduce((a, b) => a + b, 0);
-    const s = sales.filter((x) => String(x.cycleId) === id && live.has(String(x.invoiceId)));
-    const revenue = s.reduce((a, x) => a + (x.taxableMinor ?? 0), 0);
-    const soldQty = s.reduce((a, x) => a + (x.qtyMilli ?? 0), 0);
+    const own = crop.get(id)!;
+    const isOwn = (l: { productId?: unknown }) => own.has(String(l.productId));
+    let gross = 0, grossQty = 0, returned = 0, returnedQty = 0;
+    for (const s of sales.filter((x) => String(x.cycleId) === id)) {
+      const inv = invBy.get(String(s.invoiceId));
+      if (!inv) continue;
+      for (const l of inv.lines.filter(isOwn)) { gross += l.taxableMinor ?? 0; grossQty += l.qtyMilli ?? 0; }
+      for (const cn of credits.filter((x) => String(x.originalInvoiceId) === String(s.invoiceId))) for (const l of cn.lines.filter(isOwn)) { returned += l.taxableMinor ?? 0; returnedQty += l.qtyMilli ?? 0; }
+    }
+    const revenue = gross - returned;
+    const soldQty = grossQty - returnedQty;
     const h = harvests.find((x) => String(x._id) === id);
+    const harvestedQty = h?.q ?? 0;
     const cost = inputs + labour + other;
+    const unsoldQty = Math.max(0, harvestedQty - soldQty);
+    const unsoldValue = harvestedQty > 0 ? Math.round((cost * unsoldQty) / harvestedQty) : 0;
     const acres = c.areaMilliAcres / 1000;
     return {
       _id: c._id, number: c.number, crop: c.crop, variety: c.variety, season: c.season, status: c.status, sowingDate: c.sowingDate, expectedHarvestDate: c.expectedHarvestDate,
       plot: plotBy.get(String(c.plotId)), areaMilliAcres: c.areaMilliAcres, produce: c.produceProductId ? prodBy.get(String(c.produceProductId)) : undefined,
-      harvestedMilli: h?.q ?? 0, expectedYieldMilli: c.expectedYieldMilli, soldMilli: soldQty, revenueMinor: revenue,
-      avgPriceMinor: soldQty ? Math.round((revenue * 1000) / soldQty) : null,
+      harvestedMilli: harvestedQty, expectedYieldMilli: c.expectedYieldMilli, soldMilli: soldQty, grossSalesMinor: gross, returnsMinor: returned, revenueMinor: revenue,
+      avgPriceMinor: soldQty > 0 ? Math.round((revenue * 1000) / soldQty) : null,
       inputsMinor: inputs, labourMinor: labour, expensesMinor: other, expenseHeads: byHead, costMinor: cost, profitMinor: revenue - cost,
-      yieldPerAcreMilli: acres ? Math.round((h?.q ?? 0) / acres) : 0, costPerAcreMinor: acres ? Math.round(cost / acres) : 0,
+      unsoldMilli: unsoldQty, unsoldValueMinor: unsoldValue,
+      yieldPerAcreMilli: acres ? Math.round(harvestedQty / acres) : 0, costPerAcreMinor: acres ? Math.round(cost / acres) : 0,
     };
   });
-  const totals = items.reduce((t, x) => ({ revenueMinor: t.revenueMinor + x.revenueMinor, costMinor: t.costMinor + x.costMinor, profitMinor: t.profitMinor + x.profitMinor }), { revenueMinor: 0, costMinor: 0, profitMinor: 0 });
+  const totals = items.reduce((t, x) => ({ revenueMinor: t.revenueMinor + x.revenueMinor, returnsMinor: t.returnsMinor + x.returnsMinor, costMinor: t.costMinor + x.costMinor, profitMinor: t.profitMinor + x.profitMinor, unsoldValueMinor: t.unsoldValueMinor + x.unsoldValueMinor }), { revenueMinor: 0, returnsMinor: 0, costMinor: 0, profitMinor: 0, unsoldValueMinor: 0 });
   res.json({ items, totals, heads: Object.fromEntries(Object.entries(FARM_EXPENSE).map(([k, v]) => [k, v.label])) });
 });
 

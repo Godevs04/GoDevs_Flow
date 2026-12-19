@@ -70,8 +70,11 @@ async function realEstateHistory(h: H) {
 
   const partners: Doc[] = [];
   for (const p of [{ name: 'Senthil Kumar', firm: 'Kovai Realty Services', phone: '9843012345', rate: 100 }, { name: 'Mohammed Ashraf', firm: 'Ashraf Properties', phone: '9787054321', rate: 150 }, { name: 'Lalitha Ramesh', firm: 'Homefinder Coimbatore', phone: '9944067890', rate: 125 }]) {
-    partners.push(await owner.post<Doc>('/re/partners', p));
+    partners.push(await owner.post<Doc>('/re/partners', { ...p, branchId }));
   }
+  // Late-payment interest as written in the sale agreement, and TDS on commission (194H). These are
+  // demo values: check the agreement and the current TDS rate and limit before relying on them.
+  await owner.patch('/re/settings', { lateInterest: { annualRate: 1800, graceDays: 7 }, tds194h: { enabled: true, rate: 200, annualThresholdMinor: rs(20_000) } });
 
   const meadows = await owner.post<Doc>('/re/projects', {
     branchId, code: 'PMW', name: 'Prime Meadows', kind: 'apartments', location: 'Saravanampatti, near KGISL', city: 'Coimbatore', registrationNo: 'TN/11/Building/0123/2025', blocks: ['A', 'B'],
@@ -218,12 +221,32 @@ async function realEstateHistory(h: H) {
       if (row && !row.demandInvoiceId) await crm.post(`/re/bookings/${b._id}/demands`, { scheduleId: row._id, dueDays: 21 });
     }
   });
-  // One cancellation: home loan was not sanctioned.
+  // One cancellation: home loan was not sanctioned. The branch manager handles it.
   const cancelled = bookings[4]!;
   h.at(h.day(cancelled.day + 9, 17, 45), 'booking cancelled', async () => {
-    const d = await owner.get<{ schedule: { demand?: { balanceMinor: number; paidMinor: number } }[] }>(`/re/bookings/${cancelled.id}`);
+    const d = await crm.get<{ schedule: { demand?: { balanceMinor: number; paidMinor: number } }[] }>(`/re/bookings/${cancelled.id}`);
     if (d.schedule.some((s) => s.demand && s.demand.paidMinor > 0 && s.demand.balanceMinor > 0)) return;
-    await owner.post(`/re/bookings/${cancelled.id}/cancel`, { reason: 'Home loan not sanctioned — buyer withdrew; booking amount refunded', refundMethod: 'bank' });
+    await crm.post(`/re/bookings/${cancelled.id}/cancel`, { reason: 'Home loan not sanctioned — buyer withdrew; booking amount refunded', refundMethod: 'bank' });
+  });
+  // Late-payment interest: the buyers who paid the agreement demand late (or not yet) get a separate interest demand.
+  h.at(h.today(0.42), 'interest demands', async () => {
+    let raised = 0;
+    for (const b of bookings) {
+      if (!b.id || raised >= 2) continue;
+      const q = await crm.get<{ totalMinor: number }>(`/re/bookings/${b.id}/interest`);
+      if (q.totalMinor < rs(100)) continue;
+      await crm.post(`/re/bookings/${b.id}/interest`, { dueDays: 15, note: 'Interest on delayed agreement instalment' });
+      raised += 1;
+    }
+  });
+  // Commission month-end: the accountant approves what has been earned on collections and pays it.
+  h.at(h.today(0.48), 'commission payouts', async () => {
+    const list = await accounts.get<{ items: { bookingId: string; _id: string; party: string; accruedMinor: number; approvedMinor: number; bookingStatus: string }[] }>('/re/commissions');
+    const due = list.items.filter((c) => c.bookingStatus !== 'cancelled' && c.accruedMinor > c.approvedMinor);
+    for (const c of [...due.filter((x) => x.party === 'channel_partner'), ...due.filter((x) => x.party !== 'channel_partner').slice(0, 2)]) {
+      await accounts.post(`/re/bookings/${c.bookingId}/commissions/${c._id}/approve`);
+      await accounts.post(`/re/bookings/${c.bookingId}/commissions/${c._id}/pay`, { method: 'bank', reference: `NEFT${r.int(100000, 999999)}` });
+    }
   });
   // Two units on hold today for buyers arranging their booking cheques.
   h.at(h.today(0.6), 'holds', async () => {
