@@ -14,6 +14,8 @@ const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().default(0),
   /** Credential attempts per IP per 15 minutes. Raise only for local E2E runs. */
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+  /** Requests per minute per client IP across the API (raise for many tills behind one office NAT). */
+  API_RATE_LIMIT: z.coerce.number().int().min(60).default(600),
 });
 
 // Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".

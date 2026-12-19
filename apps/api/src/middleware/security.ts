@@ -28,7 +28,7 @@ export const authLimiter = rateLimit({
 
 export const apiLimiter = rateLimit({
   windowMs: 60_000,
-  limit: config.isTest ? 100_000 : 600,
+  limit: config.isTest ? 100_000 : config.API_RATE_LIMIT,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   handler: limiterHandler,
