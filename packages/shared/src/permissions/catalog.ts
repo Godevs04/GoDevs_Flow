@@ -114,6 +114,13 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   wholesale: [
     { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },
   ],
+  hotel: [
+    { key: 'room', label: 'Room types, rooms & tariffs', actions: ['view', 'manage'] },
+    { key: 'reservation', label: 'Reservations, check-in & check-out', actions: ['view', 'create', 'edit', 'void'] },
+    { key: 'folio', label: 'Guest folios, charges & deposits', actions: ['view', 'create', 'void', 'refund'] },
+    { key: 'housekeeping', label: 'Housekeeping board', actions: ['view', 'edit', 'manage'] },
+    { key: 'report', label: 'Occupancy & ADR reports', actions: ['view'] },
+  ],
 };
 
 export function permissionKey(moduleId: string, resource: string, action: Action): string {

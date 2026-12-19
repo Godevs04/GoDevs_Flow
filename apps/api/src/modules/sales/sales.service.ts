@@ -38,6 +38,8 @@ export interface SaleInput {
   source?: { kind: string; id?: Types.ObjectId; number?: string };
   /** Internal callers (restaurant, job cards) price lines themselves. */
   trustedPrices?: boolean;
+  /** Supply whose place of supply is the seller's own location (e.g. hotel accommodation at the property): always CGST + SGST. */
+  intraState?: boolean;
 }
 
 export async function branchContext(ctx: Ctx, branchId: string, warehouseId?: string) {
@@ -64,12 +66,12 @@ const SCHEDULED = new Set(['H', 'H1', 'X']);
  * Prices a bill exactly as createSale would (tier prices, place of supply, rounding) without writing anything.
  * Billing screens use it so the amount a cashier collects is the server's amount, GST included.
  */
-export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'customerId' | 'lines' | 'billDiscountMinor'>) {
+export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'customerId' | 'lines' | 'billDiscountMinor' | 'intraState'>) {
   const { session } = ctx;
   const { sellerState } = await branchContext(ctx, input.branchId);
   const customer = input.customerId ? await Customer.findOne({ _id: input.customerId, archivedAt: null }, null, { session }).lean() : null;
   const buyerState = customer?.stateCode ?? stateCodeOf(customer?.gstin);
-  const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
+  const interState = !input.intraState && Boolean(buyerState && sellerState && buyerState !== sellerState);
   const products = await Product.find({ _id: { $in: [...new Set(input.lines.map((l) => l.productId))] } }, null, { session }).lean();
   const byId = new Map(products.map((p) => [String(p._id), p]));
   const calc = calculateDocument(
@@ -105,7 +107,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     }
   }
   const buyerState = customer?.stateCode ?? stateCodeOf(customer?.gstin);
-  const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
+  const interState = !input.intraState && Boolean(buyerState && sellerState && buyerState !== sellerState);
 
   // products
   const ids = [...new Set(input.lines.map((l) => l.productId))];
@@ -252,7 +254,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     _id: invoiceId, number, kind: 'invoice', date, branchId: branch._id, warehouseId: warehouse._id, shiftId: shift?._id,
     customerId: customer?._id,
     customer: customer ? { name: customer.name, phone: customer.phone, gstin: customer.gstin, stateCode: buyerState, address: [customer.address?.line1, customer.address?.city].filter(Boolean).join(', ') } : undefined,
-    placeOfSupply: buyerState ?? sellerState, interState, lines,
+    placeOfSupply: input.intraState ? sellerState : buyerState ?? sellerState, interState, lines,
     billDiscountMinor: input.billDiscountMinor ?? 0,
     subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
     igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: total, taxSummary: calc.taxSummary,
