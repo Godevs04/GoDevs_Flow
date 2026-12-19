@@ -20,9 +20,12 @@ export function installClock() {
   (globalThis as { Date: DateConstructor }).Date = SeedDate as unknown as DateConstructor;
 }
 
-/** Set the current time; `null` returns to real time. */
+/**
+ * Set the current time; `null` returns to real time. The seed never runs ahead of real time: a later
+ * moment (a step "today" at a fixed hour while seeding early in the morning) is held 30 seconds before now.
+ */
 export function setClock(at: Date | null) {
-  offsetMs = at ? at.getTime() - RealDate.now() : 0;
+  offsetMs = at ? Math.min(at.getTime(), RealDate.now() - 30_000) - RealDate.now() : 0;
 }
 
 export const realNow = () => new RealDate(RealDate.now());

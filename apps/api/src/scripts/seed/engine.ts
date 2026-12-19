@@ -158,6 +158,13 @@ export async function seedOrganisation(spec: OrgSpec, password: string) {
   await spec.extra?.(h);
 
   events.sort((a, b) => a.at - b.at || a.seq - b.seq);
+  // An event scheduled later than the moment of seeding (a fixed-hour step "today" while seeding just after
+  // midnight) would run on a clock ahead of the sign-in token and of real time. Such events keep their order
+  // and are moved into the minute before now, after every todayAt() event (which ends two minutes ago).
+  const latest = realNow().getTime() - 60_000;
+  const late = events.filter((e) => e.at > latest);
+  late.forEach((e, i) => { e.at = latest - 50_000 + Math.floor(((i + 1) / late.length) * 50_000); });
+  if (late.length) stats.movedToNow = late.length;
   for (const e of events) {
     setClock(new Date(e.at));
     try {
@@ -173,7 +180,7 @@ export async function seedOrganisation(spec: OrgSpec, password: string) {
   setClock(null);
   await verify(h);
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
-  console.log(`✓ ${spec.name} (${spec.industry}) — ${h.sales.length} bills, ${events.length} events, ${secs}s${stats.skippedForStock ? `, ${stats.skippedForStock} skipped (stock)` : ''}`);
+  console.log(`✓ ${spec.name} (${spec.industry}) — ${h.sales.length} bills, ${events.length} events, ${secs}s${stats.skippedForStock ? `, ${stats.skippedForStock} skipped (stock)` : ''}${stats.movedToNow ? `, ${stats.movedToNow} later-today events moved to now` : ''}`);
 }
 
 // ------------------------------------------------------------------ master data

@@ -108,7 +108,7 @@ function quotationHistory(h: H) {
       });
     });
     q.flow.forEach((step, k) => {
-      const at = q.day + k + 1 > 0 ? h.today(0.5 + k * 0.1) : h.day(q.day + k + 1, 12 + k, 0);
+      const at = q.day + k + 1 >= 0 ? h.today(0.5 + k * 0.1) : h.day(q.day + k + 1, 12 + k, 0);
       h.at(at, 'quotation step', async () => {
         if (!doc) return;
         if (step === 'convert') {
