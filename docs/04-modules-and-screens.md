@@ -32,7 +32,11 @@ Legend: ✅ built and tested (status as of 19 Dec 2026; the user guide shows eac
 | Plans | Editable price table; included modules matrix | ✅ |
 | Module catalogue | Lifecycle + pricing per module, dependency chips | ✅ |
 | Platform audit log | Filterable event stream | ✅ |
-| Releases, support tickets, platform billing, dedicated deployments | | ◻ |
+| Billing | Invoice / marketplace order / seller settings tabs, due-overdue-collected tiles, Run renewals now | ✅ |
+| Invoice detail | Printable A4 tax invoice; confirm, reject, record, void | ✅ |
+| Support access | Active grants; read-only tenant view while a grant is active | ✅ |
+| Deployments and releases | Dedicated deployment register with versions behind latest; release notes | ✅ |
+| Support tickets | | ◻ |
 
 ### Customer app (`/app`)
 | Screen | Layout intent | Status |
@@ -51,6 +55,11 @@ Legend: ✅ built and tested (status as of 19 Dec 2026; the user guide shows eac
 | Invoice designer | Three-pane: fields tree / paper canvas at true mm scale / properties | ✅ |
 | Accounting (CoA, journals, TB, P&L, BS) | Financial tables, right-aligned tabular numerals | ✅ |
 | HRM (employees, attendance calendar, leave, payroll) | | ✅ |
+| Expense claims, performance reviews, exits and F&F statement | Tabs + claim drawer; rating grid; printable settlement | ✅ |
+| Subscription & billing | Plan cards with monthly/annual switch, renewal estimate, invoices with Pay dialog | ✅ |
+| Support access | Grant form (owner), active grant with revoke, history | ✅ |
+| Exports panel | Background export progress and download, from Reports and Financial statements | ✅ |
+| Prints: job card, estimate, token, lorry receipt, guest registration card, F&F statement | A4 / 80 mm print layouts | ✅ |
 | Restaurant floor, KOT, KDS | Table map canvas, kitchen queue columns | ✅ |
 | Industry packs | per-pack: all 18 packs (hotel room chart, clinic queue, salon calendar, workshop bays, dispatch board, unit grid, crop timeline, online orders board, …) | ✅ |
 | Builders (forms, workflows, dashboards) | | ✅ |

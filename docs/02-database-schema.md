@@ -27,7 +27,7 @@ Conventions
 | `sequences` | T | key (e.g. `invoice:BR01:2026-27`), value | `{organizationId, key}` unique |
 | `idempotencyKeys` | T | key, route, requestHash, response, status, expiresAt | `{organizationId, key}` unique; TTL |
 
-## Phase 2–3 collections (designed, not yet implemented)
+## Phase 2–3 collections (implemented)
 
 | Collection | Scope | Notes |
 |---|---|---|
@@ -49,6 +49,30 @@ Conventions
 | `documentTemplates`, `templateVersions`, `printerProfiles`, `renderedDocuments` | T | invoice designer; snapshots immutable |
 | `configurations`, `customFieldDefs`, `workflows`, `formDefinitions`, `dashboards` | T | versioned config documents with `version` + history collection |
 | `notifications`, `integrationConfigurations` (secrets encrypted), `supportTickets` | T | |
+
+## Gap-closure release collections (implemented, 20 Dec 2026)
+
+| Collection | Scope | Notes |
+|---|---|---|
+| `platformBillingSettings`, `platformSequences` | P | TeamGoDevs seller details (GSTIN, state, bank/UPI), payment terms, grace days; SaaS invoice numbering |
+| `saasBillingAccounts` | P | per tenant: plan, interval, period, credit balance, add-ons, status (trialing / active / past_due / suspended / cancelled) |
+| `saasInvoices` | P | `TGD/<FY>/<seq>`, seller/buyer snapshot, lines (plan, add-ons, setup fee), GST 18 % SAC 998315 split CGST+SGST or IGST, payment reference and status; unique number; never posted to tenant ledgers |
+| `marketplaceOrders` | P | module purchase with dependencies, idempotency key, payment reference, confirm/reject by operator |
+| `supportGrants` | P | tenant, reason, hours (1–72), starts/expires, revokedAt, view count; reads are written to the tenant's audit log |
+| `platformReleases`, `dedicatedDeployments` | P | release notes; deployment URL, region, DB host label (no credentials), version history |
+| `jobRuns` | T | background job: type, status, progress, summary, file reference (24 h), error, timings, startedBy |
+| `hotelNightAuditSchedules`, `hotelNightAuditRuns` | T | per-branch automatic audit time; one run per branch per business date (unique) |
+| `hotelRoomInventoryNights` | T | rooms and out-of-order rooms per branch per night, by room type (occupancy report) |
+| `stockReservations`, `reservedStock` | T | holds by kind (online order / workshop job), expiry for unpaid online orders; available = on hand − reserved |
+| `couponUses` | T | unique (coupon, customer phone) — atomic per-customer coupon limit |
+| `reimbursements` | T | claim with category, GST, vendor GSTIN, approval, payout via payroll run or direct journal |
+| `reviewCycles`, `performanceReviews` | T | goals/competencies rated 1–5; self, reviewer, HR final; visibility enforced on the API |
+| `exitSettlements`, `settlementPolicies` | T | separation details, computed F&F components, approval and payment postings; configurable policy (leave encashment, gratuity, notice) |
+
+New fields on existing collections: products/categories `nonReturnable`; business settings `numberRules`; sales
+invoices `customWarnings`; employees `userId`, `noticeDays`, exit status; recipes `wastagePct` per ingredient;
+serials statuses `in_transit`, `damaged`, `written_off`; job cards and alterations `advances[]`; trips `override`,
+bata expense; RA bills TDS and input-credit fields; commissions stages and payouts.
 
 ## Transaction boundaries
 

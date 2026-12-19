@@ -1,23 +1,9 @@
 [
   {
-    "org": "workshop",
-    "name": "board",
-    "path": "/app/workshop",
-    "file": "workshop-board.png",
-    "errors": []
-  },
-  {
-    "org": "workshop",
-    "name": "vehicles",
-    "path": "/app/workshop/vehicles",
-    "file": "workshop-vehicles.png",
-    "errors": []
-  },
-  {
-    "org": "workshop",
-    "name": "reminders",
-    "path": "/app/workshop/reminders",
-    "file": "workshop-reminders.png",
+    "org": "support",
+    "name": "support-access",
+    "path": "/app/support-access",
+    "file": "support-support-access.png",
     "errors": []
   }
 ]

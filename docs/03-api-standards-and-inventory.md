@@ -54,5 +54,8 @@
 | GET | `/platform/modules`; PATCH `/platform/modules/:moduleId` | super_admin |
 | GET | `/platform/audit-logs` | super_admin |
 
-## Inventory — later phases (designed)
-Catalogue (`/products`, `/variants`, `/categories`, `/brands`), `/customers`, `/suppliers`, `/pos/sessions`, `/invoices` (+`/void`, `/credit-notes`), `/payments`, `/refunds`, `/stock/balances`, `/stock/movements`, `/stock/adjustments`, `/stock/transfers`, `/purchase-orders`, `/goods-receipts`, `/purchase-invoices`, `/accounts`, `/journal-entries` (+`/reverse`), `/reports/{trial-balance,profit-loss,balance-sheet,...}`, `/employees`, `/attendance`, `/leave-requests`, `/payroll-runs`, `/templates`, `/printer-profiles`, `/render/:docType/:id`, `/payments/razorpay/{order,webhook}`, `/restaurant/{tables,orders,kot}` + Socket.IO `kds` namespace, and industry-pack routes under `/<module>/…`.
+## Full inventory
+
+Every route that exists today — 630 across 30 modules, with the permission each one requires — is listed in
+[API Endpoint Inventory](19-api-endpoint-inventory.md), generated from the route files with
+`node scripts/gen-api-doc.mjs`. Regenerate it whenever routes change.

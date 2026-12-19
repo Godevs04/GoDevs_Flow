@@ -26,7 +26,7 @@ books. It becomes a GST invoice only when the customer accepts it and you conver
 
 The tiles at the top show the value of quotations that are sent or accepted and still valid, the value accepted
 but not yet invoiced, the number won, and the win rate (won against declined). Tabs filter **Open**,
-**Accepted**, **Invoiced**, **Declined** and **All**; search finds a quotation by number or customer.
+**Accepted**, **Invoiced**, **Declined**, **Cancelled** and **All**; search finds a quotation by number or customer.
 
 ### Preparing a quotation
 
@@ -46,14 +46,25 @@ Prices and GST are worked out by the server with the same rules as an invoice:
 
 | Status | How it gets there | What you can do next |
 |---|---|---|
-| Draft | Saved | Revise, **Mark sent** |
-| Sent | **Mark sent** | Revise, **Accepted**, **Declined** |
-| Accepted | **Accepted** (only while still valid) | **Create invoice** |
-| Declined | **Declined** with a reason (required) | Nothing — it is closed |
-| Invoiced | Converted to an invoice | **Open** the invoice |
+| Draft | Saved | Revise, **Mark sent**, **Cancel quotation** |
+| Sent | **Mark sent** | Revise, **Accepted**, **Declined**, **Cancel quotation** |
+| Accepted | **Accepted** (only while still valid) | **Create invoice**, **Cancel quotation**, **Copy to new quotation** |
+| Declined | **Declined** with a reason (required) | **Copy to new quotation** |
+| Cancelled | **Cancel quotation**, with an optional reason | **Copy to new quotation** |
+| Invoiced | Converted to an invoice | **Open** the invoice, **Copy to new quotation** |
 
 These changes need `pos.quotation.edit`. A quotation past its **Valid until** date is shown as expired and
-cannot be accepted: **Revise** it to extend the date and re-check prices.
+cannot be accepted: **Revise** it to extend the date and re-check prices, or use **Copy to new quotation**.
+
+A cancelled quotation cannot be sent, accepted or invoiced.
+
+### Copy to new quotation
+
+For a quotation that can no longer be changed — accepted, declined, expired, cancelled or invoiced — **Copy to
+new quotation** (`pos.quotation.create`) makes a fresh draft for the same customer with the same items,
+quantities, discounts, notes and terms. It is valid for as many days as the original was. Rates are today's
+prices for the customer, unless you have `catalog.price.edit`, in which case the quoted rates are kept. The new
+quotation shows **Copied from** with the original number.
 
 ### Revisions
 
@@ -72,8 +83,12 @@ what was actually received; anything less goes on the customer's account.
 What the server enforces at conversion:
 
 - the quotation must be **Accepted**; an accepted quotation can be converted even after its validity date;
-- the invoice uses the **quoted rates and discounts**, but GST is taken from the item's **current** tax rate,
-  so if a rate changed since quoting, the invoice total in the dialog will differ from the quotation;
+- the invoice uses the **quoted rates and discounts**. If an item's GST rate has changed since quoting, the
+  dialog shows **GST rate changed since this quotation**, lists those lines, and asks you to choose **Bill at
+  the current rate** (the default — the law in force today) or **Bill at the quoted rate**. The dialog also
+  shows the quoted total when the invoice total differs;
+- any required sales-invoice fields (for example vehicle no. or e-way bill no., see
+  [Customisation](22-customisation.md)) are asked for in the dialog and must be filled in, as on **New bill**;
 - the discount limit is checked again, and the customer's **credit limit** applies to any unpaid balance
   (`wholesale.credit.approve` overrides it);
 - stock is deducted from the branch's warehouse and the journal posts exactly as for any sale;
@@ -100,9 +115,13 @@ posted the sale. The dispatch screen only tracks what has physically left and wh
 ![Dispatch](screenshots/wholesaleOps-dispatch.png)
 
 The tiles count invoices waiting, challans **Ready to load**, **On the road** (awaiting proof of delivery) and
-**Delivered**. **Waiting to load** lists invoices from the last 45 days that have a named customer, at least
+**Delivered**. **Waiting to load** (`Nothing waiting to load` when empty) lists invoices from the last 45 days that have a named customer, at least
 one stocked item, and goods not yet fully loaded. Each shows the days since invoicing (amber at three days or
-more) and *part sent* once a load has gone. Service lines (labour, freight) are never dispatched.
+more) and *part sent* once a load has gone. Walk-in bills and service-only invoices never appear, and service
+lines (labour, freight) are never dispatched.
+
+Returns against a dispatched invoice follow the normal return rules; lines for items marked non-returnable
+are refused.
 
 ### Preparing a load
 
@@ -160,11 +179,7 @@ signature and the authorised signatory. Print two copies — one travels with th
   typed in.
 - The e-way bill threshold is checked per challan value only, when the vehicle leaves; there is no check by
   distance, by inter-state movement or across several challans on one vehicle.
-- Quotations cannot be cancelled from the screen (the server supports it), and there is no **Copy to new
-  quotation** for a closed one, although the error message suggests copying.
 - Conversion always uses the branch's default warehouse; the screen offers no choice of warehouse.
-- Converted invoices do not carry sales-invoice custom fields (vehicle no., e-way bill no. and the like), and
-  customisation workflows on **Sale created** do not fire for them (see [Customisation](22-customisation.md)).
 - **Collected at counter** cannot be undone from the screen.
 - The dispatch queue looks back 45 days by default and shows at most 200 invoices; older undelivered invoices
   drop off the list.

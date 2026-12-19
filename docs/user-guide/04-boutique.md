@@ -27,14 +27,17 @@ category-wise reports.
 ![Alterations board](screenshots/boutique-alterations.png)
 
 1. **New job** — choose the customer, one or more garments with the work on each (alteration or stitching) and
-   its charge, the tailor and the promised date. Note any **advance** taken.
+   its charge, the tailor and the promised date. An **advance** taken here (or later with **Take advance**) is
+   recorded as a real receipt with its payment method, on the customer's account.
 2. Measurements entered on a job are saved on the customer and filled in automatically next time.
 3. Move the card along as work progresses: **Start work** → **Mark ready**. **Rework** sends a finished garment
    back to the tailor.
 4. **Deliver & bill** hands the garment over and issues a GST invoice for the work, one line per garment. The
    dialog asks the server for the exact amount, then takes payment like the billing counter; anything not
-   collected goes on the customer's account. Include the advance in the payments (see
-   [Known limitations](14-limitations.md)). Work with no charge is simply marked delivered.
+   collected goes on the customer's account. The advance is applied to the invoice automatically and the
+   dialog shows what is still due; if the advance is more than the bill, keep the excess as credit or refund it.
+   Work with no charge is simply marked delivered.
+5. **Cancel** (up to Ready) needs a reason and asks whether to refund the advance or keep it as credit.
 
 The charges you enter are what the customer pays, GST included. Tailoring work is billed on the service item
 **Alteration & tailoring charges** (5 % GST, SAC 998821 by default); confirm the rate with your accountant and

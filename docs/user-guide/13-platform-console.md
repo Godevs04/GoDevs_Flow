@@ -1,7 +1,9 @@
 # Platform console (TeamGoDevs)
 
 The platform console at `/platform-admin` is for TeamGoDevs operators only. It manages tenants, plans and the
-module catalogue. It shows subscription and account details, never a tenant's business records.
+module catalogue, bills tenants for their subscriptions and keeps a register of dedicated deployments. It shows
+subscription and account details. A tenant's business records can be seen only while that tenant's owner has
+granted support access, and then read-only (see [Support access](#support-access)).
 
 ## Overview
 
@@ -18,6 +20,16 @@ off for it.
 
 ![Tenants](screenshots/platform-tenants.png)
 
+A tenant's detail page also has:
+
+- a **Billing** panel with the tenant's invoices, credit balance and marketplace orders. **Change plan
+  (invoiced)** moves the tenant to another plan or billing period and raises the invoice for it: upgrades are
+  charged pro rata for the rest of the period, downgrades become credit for the next invoice. Tick **Convert the
+  trial to a paid subscription now** to end a trial; left unticked, it only switches the plan being trialled, with
+  no charge.
+- a **Support access** card showing whether the tenant has an active grant, with **Open read-only support view**
+  while it lasts.
+
 ## Plans and pricing
 
 Plans with exact rupee prices per month and per year, the modules each includes, and limits on branches, users
@@ -31,3 +43,57 @@ Each module's version, dependencies, add-on price and lifecycle. Modules that ar
 drafts and cannot be published, so customers never see them as working features.
 
 ![Module catalogue](screenshots/platform-modules.png)
+
+## Billing
+
+**Billing** holds TeamGoDevs' subscription invoices to tenants. They are kept separate from every tenant's own
+books. It has three tabs:
+
+![Platform billing](screenshots/platform-billing.png)
+
+- **Invoices** — every invoice with its tenant, period, due date, total and status; filter by *Payment to
+  confirm*, *Overdue*, *Unpaid*, *Paid* or *Void*. Invoices are numbered by financial year, for example
+  `TGD/26-27/00001`. They carry GST at 18% under SAC 998315: CGST + SGST when the tenant is in TeamGoDevs'
+  registered state, IGST otherwise.
+- **Marketplace orders** — modules tenants have bought from their **Modules** page. Confirming the payment on
+  the order's invoice activates the modules, in dependency order. **Cancel** an order with a reason; its invoice
+  is voided.
+- **Seller settings** — TeamGoDevs' legal name, registered state, GSTIN, PAN, address, SAC, GST rate, invoice
+  prefix, payment terms, grace period, and the bank account and UPI ID shown to tenants when they pay. Only super
+  admins can edit these.
+
+On an invoice, a tenant's submitted payment reference appears under **Payments**: check it against the bank
+statement and press **Confirm received** or **Not received**. **Record payment** marks an invoice paid when the
+money arrived without a reference from the tenant. **Void** cancels an unpaid invoice (super admins only).
+
+**Run renewals now** renews subscriptions whose period has ended, marks overdue invoices and suspends tenants
+whose grace period has passed. The same check also runs automatically on the server, so the button is only needed
+to see the result at once.
+
+## Support access
+
+**Support access** lists the tenants that have granted TeamGoDevs time-limited, read-only access, with the reason,
+who granted it, when it ends and how many reads so far. Without a grant no platform user can read a tenant's
+business data; the server refuses the request.
+
+![Support access grants](screenshots/platform-support.png)
+
+While a grant is active, the read-only support view shows nine kinds of record: products, customers, suppliers,
+sales invoices, goods receipts, stock balances, expenses, users and the audit log. Each screen you open is
+recorded in the tenant's own audit log, which they can see. When the grant ends or the owner revokes it, access
+stops at once.
+
+## Deployments and releases
+
+**Deployments** is the register of customers who run on their own dedicated environment.
+
+![Dedicated deployments](screenshots/platform-deployments.png)
+
+- **Add deployment** records the customer, environment (production, staging or UAT), the environment URL, region,
+  a database host label (a name such as `mongo-prod-blr-1`, not an address with a password) and the version it
+  runs.
+- **Record version** updates a deployment after a rollout has finished.
+- **Add release** records a new version with its title, date and release notes (super admins only).
+
+A deployment running an older version than the latest release is flagged with how many releases it is behind.
+Never enter passwords, keys or other credentials here; they belong in the secrets vault.

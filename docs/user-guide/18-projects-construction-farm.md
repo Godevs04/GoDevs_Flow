@@ -51,7 +51,8 @@ type one. The end date cannot be before the start date.
 
 Status moves: *Planning → Active → On hold / Completed / Cancelled*. A completed project can be reopened to Active;
 a cancelled one cannot. While a project is completed or cancelled, the server refuses new tasks, timesheets,
-expenses, milestones and site entries until it is reopened.
+expenses, milestones and site entries until it is reopened. Its milestones are locked too: they cannot be edited or
+marked reached, though a milestone already reached can still be billed.
 
 ### The project page
 
@@ -120,6 +121,11 @@ The server enforces:
 - no more than 24 hours for one person on one day, across all projects;
 - the project must not be completed or cancelled.
 
+To correct an entry, press the pencil (**Edit entry**) on its row. You can change the date, task, hours, note and
+(with cost access) the rate; the cost is worked out again and the same rules apply. You can edit your own entries;
+editing someone else's needs `projects.project.edit`. Entries can be changed only while the project is open.
+The bin removes an entry.
+
 The cost rate is suggested from the employee's monthly CTC ÷ (26 days × 8 hours). Only someone with cost access can
 type a different rate. Timesheet cost is a management figure: it counts in project labour cost but is not posted
 to the books, because salaries are paid through payroll.
@@ -157,8 +163,13 @@ A project can have only one site.
      branch. The goods are then received against the PO in **Purchasing** as usual.
    - **Send from store** dispatches a stock transfer from another location (`inventory.transfer.create`). The site
      engineer receives it at site, which moves the stock into the site store.
-4. Once something has been ordered or sent, **Mark fulfilled** closes the request. You can fulfil a request more
-   than once (for example a PO for cement and a transfer for steel) before closing it.
+   You can fulfil a request in parts (for example a PO for cement and a transfer for steel). Each line shows
+   **Requested**, **Ordered / sent**, **Received at site** and **Still to arrange**. The server refuses more than
+   is still to arrange on any line. A request with something still to arrange shows as *Partly ordered*; once
+   every line is covered it shows *Ordered / sent*. A cancelled purchase order or transfer frees its quantity
+   again (less anything already received).
+4. **Mark fulfilled** closes a request that is fully ordered. **Close the rest** closes a partly ordered request
+   when the remaining quantity is no longer needed.
 
 ### Recording consumption
 
@@ -172,6 +183,11 @@ an optional activity (for example *GF roof slab*). The server:
   inventory (1200).
 
 Each issue is numbered `ISS/…` and appears in the project's cost register under Materials.
+
+**Reverse an issue** made in error with the undo button on its row (`construction.material.void`; the Project
+Manager and Branch Manager roles have it). Give a reason. The materials go back into the site store at the cost
+they were issued at, the journal is reversed and the cost comes off the project. The project must be open, and an
+issue can be reversed only once.
 
 ### Labour register
 
@@ -187,6 +203,10 @@ Each trade can appear once per sheet. Choose how the wages were settled:
 
 Sheets are numbered `LAB/…`, cannot be dated in the future, and count as project labour cost. The page also
 shows man-days and wages by trade for the period.
+
+A sheet entered in error can be **reversed** from its row with a reason (`construction.labour.void`). The wage
+entry is reversed — the cash or bank comes back, or the contractor's balance comes down — and the wages come off
+the project. A sheet booked as payable is refused once the contractor has been paid out of it.
 
 ### Daily progress reports
 
@@ -204,19 +224,47 @@ manpower on site that day, taken from the labour register.
 **Contractor bills** lists work orders with value, work billed, retention held, payable and paid.
 
 1. **New work order** (`construction.contract.create`): project, contractor (a supplier), scope of work, value
-   before GST, GST rate (default 18 %) and retention rate (default 5 %, at most 20 %). Numbered `WO/…`.
+   before GST, GST rate (default 18 %), retention rate (default 5 %, at most 20 %) and **TDS 194C as**
+   (*Individual / HUF*, *Firm / company* or *No TDS*; leave it on *Work it out* to read it from the PAN inside the
+   contractor's GSTIN). Numbered `WO/…`.
 2. **RA bill** (running-account bill): the value of work done this period, the bill date and the period. The server
    refuses a bill that would take the total of non-rejected bills above the work order value. It works out GST as
    CGST + SGST, or IGST when the contractor's state differs from the branch's, and holds back retention on the work
-   done (before GST). Net payable = work done + GST − retention.
+   done (before GST). Net payable = work done + GST − retention − TDS.
 3. **Approve** or **Reject** (`construction.contract.approve`, held by the project manager). Approving books it:
    *Subcontract work* (5730) for the work done, input CGST/SGST/IGST, the contractor's account for the net payable,
-   and *Retention payable to contractors* (2460) for the retention. The work done becomes project subcontract cost.
+   *Retention payable to contractors* (2460) for the retention and *TDS payable — contractors (194C)* (2475) for
+   any TDS. The work done becomes project subcontract cost.
+   - **GST credit** is taken only when the contractor has a valid GSTIN. For an unregistered contractor the GST is
+     added to the project cost instead, and the bill shows "no credit — cost".
+   - **TDS** is worked out when the bill is approved (the figure shown before that is an estimate). It is deducted
+     once a single bill is above the single-bill limit, or the year's bills to that contractor go above the yearly
+     limit. When a bill takes the year over the yearly limit, TDS on the earlier bills of the year that had none
+     is caught up in that bill. The TDS column shows the amount, and hovering shows the section, rate and base.
 4. **Pay** (`construction.payment.create`, Accountant) up to the amount payable and not yet paid. This records a
-   supplier payment against cash or bank.
+   supplier payment against cash or bank. TDS has already come off the payable, and the payment shows the TDS
+   deducted to date.
 5. **Release retention** (`construction.payment.create`) at the end of the defect period, up to the retention
    held. It moves the amount from 2460 to the contractor's account, and you then pay it like any other amount
    payable.
+
+**TDS settings** (`construction.site.manage`) sets TDS on contractor bills under section 194C: whether to deduct
+it, the rate for individuals / HUF and for others, the single-bill limit and the yearly limit. A new organisation
+starts at 1 % and 2 %, ₹30,000 a bill and ₹1,00,000 a year. These are your organisation's settings, not built-in
+law: check the current rates and limits with your tax adviser before you rely on them.
+
+**Changing a work order.** On an open work order:
+
+- **Revise** (`construction.contract.approve`) changes the value (before GST) or the scope, with a reason. The value
+  cannot go below what is already billed or awaiting approval. Every amendment is kept on the work order with the
+  old and new value.
+- **Close** (`construction.contract.approve`), with a reason, stops further RA bills. Bills awaiting approval must
+  be approved or rejected first. Paying what is owed and releasing retention still work on a closed work order.
+
+**Reverse an RA bill** that was approved by mistake with the undo button on its row (`construction.contract.void`;
+the Project Manager and Accountant roles have it), giving a reason. The bill's journal is reversed — contractor
+payable, GST credit, retention and TDS — and the cost comes off the project. Only a bill nothing has been paid
+against (and whose retention has not been released) can be reversed; a bill awaiting approval is rejected instead.
 
 ## Farms: plots and crop cycles
 
@@ -235,9 +283,9 @@ Cycle status: *Planned → Growing → Harvesting → Closed*, or *Failed* from 
 to Growing. The first harvest moves a growing crop to Harvesting by itself. Closed and failed cycles accept no more
 inputs, expenses or harvests.
 
-A new produce item can be added from the cycle form by name and unit. It is created as a stocked item at 0 % GST
-with no HSN code. Fresh produce is often exempt, but processed forms (dried turmeric, for example) may not be, so
-set the GST rate and HSN in **Stock → Products** before you sell it. Adding the item needs
+A new produce item can be added from the cycle form by name and unit. You must also give its **HSN code** (4, 6 or
+8 digits) and **GST rate on sales** — nothing is assumed. Fresh produce is often nil-rated, but processed forms
+(dried turmeric, for example) may not be, so check the HSN and rate for what you sell. Adding the item needs
 `catalog.product.create` (the built-in Farm Manager role has it).
 
 ## Inputs and farm expenses
@@ -252,6 +300,10 @@ weighted average cost and posts *Farm inputs consumed* (5750) against inventory.
 consumption apply: no negative stock, no batch-tracked items, no future dates. The date also cannot be more than 60
 days before sowing.
 
+An application entered in error can be **reversed** from its row with a reason (`agriculture.input.void`): the
+inputs go back into the store at the cost they were issued at, the journal is reversed and the cost comes off the
+crop. The crop cycle must not be closed or failed.
+
 **Book expense** records an ordinary expense charged to a crop cycle. The head chooses the default account:
 
 | Head | Account |
@@ -265,7 +317,9 @@ days before sowing.
 | Other farm expenses | 6500 |
 
 You can pick another expense account. Machinery and repair expenses can be tagged to a piece of equipment, and the
-*Equipment* tab shows each machine's running cost from those entries. As with projects, GST input credit is
+*Equipment* tab shows each machine's running cost from those entries. Each machine belongs to one farm: **Add
+equipment** asks for the **Farm (branch)**, people see only the machines of the farms they can access, and an
+expense can be tagged only to a machine of the crop's own farm. As with projects, GST input credit is
 separated, and voiding needs `accounting.expense.void`.
 
 ## Harvests, produce sales and farmer procurement
@@ -276,6 +330,10 @@ separated, and voiding needs `accounting.expense.void`.
 The date cannot be before sowing or in the future. A *Book value per unit* is optional and needs
 `agriculture.report.view`. When given, it sets the item's average cost and posts inventory against *Harvest
 transferred to stock* (5790). Without it, stock comes in at zero cost.
+
+A harvest entered in error can be **reversed** from its row with a reason (`agriculture.harvest.void`). This works
+only while all of that produce is still in the farm store: once some has been sold or moved, correct it with a stock
+adjustment instead. Any book value is reversed too, and a crop with no harvest left goes back to *Growing*.
 
 **Sell produce** (`agriculture.sale.create`) raises a GST invoice from a farm store through the normal billing
 service: buyer (existing or new), produce lines and prices, payments received now. Anything unpaid goes on the
@@ -292,20 +350,19 @@ goods receipt in **Purchasing**. The farmer is matched by phone or created as a 
 
 **Crop P&L** (`agriculture.report.view`) shows, for each cycle:
 
-- **revenue**: the taxable value (before GST) of produce sales linked to the cycle, excluding voided invoices;
-- **costs**: inputs, labour and other expenses by head, excluding voided expenses;
-- profit, quantity harvested against expected yield, quantity sold and average price;
+- **revenue**: the taxable value (before GST) of the crop's own produce lines on sales linked to the cycle, less
+  credit notes (returns) against them, excluding voided invoices;
+- **costs**: inputs, labour and other expenses by head, excluding voided and reversed entries;
+- realised profit, quantity harvested against expected yield, quantity sold (net of returns) and average price;
+- **Not yet sold**: harvested produce still in hand, valued at the crop's cost per unit harvested. It is shown
+  separately (**Unsold produce at cost**) and is not counted in profit;
 - yield per acre and cost per acre.
 
 ## Limits in this release
 
-- Site issues, labour sheets, approved RA bills, harvests and input applications cannot be reversed from the
-  screen. Correct them with a stock adjustment or a journal.
-- A work order cannot be closed or revised. There is no screen for it, so the value is fixed once issued.
-- RA bills do not deduct TDS. Input GST on an approved RA bill is booked in full whether or not the contractor is
-  GST-registered.
-- A material request does not track quantity ordered or received against quantity requested.
-- Timesheet entries cannot be edited: remove and book again. You can remove your own entries; removing someone
-  else's needs `projects.project.edit`.
-- Crop P&L does not subtract credit notes (returns) on produce sales, and it does not value unsold harvested stock.
-- Equipment is not limited by branch: every farm sees every machine.
+- Reversals cover site issues, labour sheets, approved RA bills, harvests and input applications only while the
+  rules above allow (open project or active crop, nothing paid, produce still in stock). Anything else is corrected
+  with a stock adjustment or a journal.
+- TDS rates and limits are organisation settings that start from the values above; GoDevsFlow does not update them
+  when the law changes, and it does not file TDS returns or issue TDS certificates.
+- A labour sheet booked as payable cannot be reversed once the contractor's balance is below it.

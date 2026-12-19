@@ -14,7 +14,7 @@ technicians, about 35 vehicles in the register and a month of jobs.
 |---|---|---|
 | Owner | `owner@velancarcare.demo` | Everything. |
 | Service advisor | `advisor@velancarcare.demo` | Branch manager: vehicles, job cards, estimate approval, parts, status moves, delivery and billing, reminders. |
-| Accounts & billing | `accounts@velancarcare.demo` | Cashier: billing counter and sales. The Cashier role has no workshop permissions, so this login cannot open the workshop screens; deliver jobs from the advisor or owner login. |
+| Accounts & billing | `accounts@velancarcare.demo` | Cashier: billing counter and sales, plus viewing workshop jobs and estimates so the counter can take advances, deliver and bill jobs. |
 
 The demo password is in `docs/local-dev-credentials.md` (it is the `SEED_PASSWORD` the seed used).
 
@@ -27,12 +27,18 @@ Permissions for the key steps:
 | Add parts and labour, issue parts, send or revise the estimate | `automobile.job.edit` |
 | Record the customer's approval or rejection | `automobile.estimate.approve` |
 | Move the job between stages, cancel it | `services.job.edit` (the Service desk permission) |
-| Deliver and bill | `pos.sale.create` |
+| Take an advance, deliver and bill | `pos.sale.create` |
+| Refund an advance (on cancel or after delivery) | `pos.sale.refund` |
 | Log reminder calls, change workshop defaults | `automobile.reminder.manage` |
 
-Among the built-in roles only *Branch manager* (plus Owner and Organisation admin) has all of these. *Store
-manager* can open jobs and add parts and labour but cannot record approvals or move stages; *Sales executive* can
-add vehicles, open jobs and log reminder calls.
+Among the built-in roles *Branch manager* (plus Owner and Organisation admin) has all of these. *Store manager*
+can open jobs, add parts and labour, record the customer's approval and move jobs between stages. *Cashier* can
+open (view) workshop jobs and their estimates, take advances, and deliver and bill a job that is *Ready*, but
+cannot create jobs or change parts and labour. *Sales executive* can add vehicles, open jobs and log reminder calls.
+
+The vehicle register and the technician list are kept by branch: users limited to some branches see only the
+vehicles and staff of their branches. Older records with no branch are visible to users with access to all
+branches.
 
 ### Vehicle register
 
@@ -62,7 +68,8 @@ register. Enter:
 - the **inspection checklist** — each item marked OK, attention, replace or not applicable (the items come from
   the workshop defaults),
 - technicians (up to six), and
-- **Advance noted** — see the note under delivery.
+- **Advance received** (optional) and how it was paid (**Advance paid by**: cash, UPI, card or bank transfer). Taking
+  an advance needs `pos.sale.create`.
 
 A vehicle can have only one open job at a time. Jobs are numbered from the branch's `JOB` series.
 
@@ -101,12 +108,13 @@ revision is kept in the approval log with the amount.
 ### Parts from the stores
 
 After approval, move the job to *Awaiting parts* or *In repair* and click **Issue** on each part line. The server
-checks free stock at the branch: what is on hand, less parts already issued to other open jobs there. **Return to
-stores** undoes an issue. A part line can only be removed once it is back in stores, and parts cannot be added to a
+checks free stock at the branch and **reserves** the part for this job: from then on the billing counter, online
+orders and any other sale cannot sell that unit, and the stock screen shows it as reserved rather than available.
+**Return to stores** undoes an issue and releases the reservation. A part line can only be removed once it is back in stores, and parts cannot be added to a
 *Ready* job (move it back to *In repair*).
 
 Issuing does not move stock in the books. **Stock leaves when the job is invoiced**, at the same moment the
-customer is charged. A job cannot be marked *Ready* while any part line is not issued.
+customer is charged and the reservation ends. A job cannot be marked *Ready* while any part line is not issued.
 
 ### Delivery and the GST invoice
 
@@ -123,13 +131,32 @@ split across methods if needed. **Deliver & create GST invoice** then, in one tr
 - closes the job as *Delivered* and updates the vehicle: odometer, last service date, and the **next service due**
   — the date and km set on the job, or else today plus the service interval and the odometer plus the interval km.
 
-An **advance noted** at intake is not a receipt and is not in the books. Include it in the payment amounts when
-delivering so the invoice shows it as paid. A retried delivery returns the same invoice.
+### Advances
+
+An advance is a real customer receipt with its payment method, posted to the books when it is taken. Take it in
+the **New job card** form, or later with **Take advance** on the job (amount, **Paid by** and, for non-cash
+payments, a reference). The job shows every advance taken.
+
+At delivery the advance is **applied automatically**: the dialog shows *Advance adjusted* and only the rest is
+collected. If the advance is more than the bill, choose under **Advance left over after the bill** whether to
+**keep it as customer credit** or **refund** it by cash, UPI, card or bank transfer (refunds need
+`pos.sale.refund`; without it the money stays as customer credit). A retried delivery returns the same invoice.
 
 **Insurance claim** on the job records insurer, policy and claim numbers, surveyor, amount approved and claim
 status. The invoice is still raised to the vehicle owner; the claim number is printed on it.
 
-**Cancel job** is possible from *Received*, *Estimate* or *Awaiting parts* (for example when the customer declines).
+**Cancel job** (needs `services.job.edit`) is possible at any stage before delivery, including *In repair* and
+*Ready*. A **Reason** is required and is recorded on the job and in the audit log. Parts issued to the job go back to
+the stores and their reservation is released; no labour is billed. If an advance was taken, choose to keep it as
+customer credit or refund it.
+
+### Printing
+
+**Print** on the job opens three documents, chosen with the tabs at the top:
+
+- **Job card** (A4) — the vehicle, complaints, inspection, parts and labour, for the workshop and signatures;
+- **Estimate** (A4) — the lines and amounts for the customer;
+- **Token (80 mm)** — a small slip for the customer to collect the vehicle.
 
 ### Service reminders
 
@@ -182,6 +209,10 @@ amber within 30 days. A **driver** can be linked to an employee (name and phone 
 name, with licence number and expiry and a bata rate per day. Status (available, in maintenance/off duty,
 inactive) cannot be changed while the vehicle or driver is on a trip.
 
+Vehicles and drivers belong to a branch: they are created in the branch you are working in, and a trip can only use
+a vehicle and driver of its own branch. Users limited to some branches see only their branches' fleet; older
+vehicles and drivers with no branch are visible to users with access to all branches.
+
 ### Booking a shipment (LR)
 
 **Transport → Shipments → Book shipment**.
@@ -202,6 +233,11 @@ expected delivery date, **freight before GST** (must be more than zero) and othe
 **Book & issue LR** gives the LR number from the branch's `LR` series. An LR can be edited only while it is booked
 or picked up and not invoiced. **Cancel LR** is allowed only for a booked, uninvoiced LR.
 
+**Print LR** on an LR prints the lorry receipt (consignment note) on A4. Choose **All 3 copies** or a single
+**Consignor**, **Consignee** or **Driver** copy with the tabs at the top.
+
+![Lorry receipt](screenshots/prints-lorry-receipt.png)
+
 The list filters by status (*Awaiting dispatch, In transit, Delivered, Failed & returned*, cancelled) and searches
 by LR, party, place, party invoice, e-way bill or trip. Opening an LR shows its tracking history, trip and POD.
 
@@ -214,15 +250,23 @@ expenses).
 ![Dispatch board](screenshots/logistics-dispatch.png)
 
 1. Tick LRs (or *select all* for a destination) and **Plan trip**: vehicle, driver, from, to and planned
-   departure. A vehicle in maintenance or inactive, or an inactive driver, is refused. LRs already on a trip or not
-   booked are refused.
+   departure. A vehicle in maintenance or inactive, or an inactive driver, is refused, and so is a vehicle or
+   driver that belongs to another branch. LRs already on a trip or not booked are refused.
 2. While the trip is *planned* you can add or remove LRs, or cancel the trip (only if it has no expenses).
 3. **Dispatch**: enter the odometer at departure (not below the vehicle's last reading). The trip must carry at
    least one LR, and neither the vehicle nor the driver may be on another dispatched trip. All its LRs go to *In
    transit*; vehicle and driver are marked on trip.
 
-The server does not check vehicle capacity, document expiry or licence expiry at dispatch; the trip page shows the
-load as a percentage of capacity so you can see an overload.
+**Dispatch checks.** The server refuses to dispatch when:
+
+- the vehicle's fitness certificate, insurance or permit, or the driver's licence, has expired or expires before
+  the trip date, or
+- the load on the trip is more than the vehicle's payload capacity.
+
+The dispatch dialog lists each problem. Renew the documents or reduce the load. A manager with the override
+permission (`logistics.override.approve`, given to *Branch manager*) can still send the trip: enter the **Reason for
+dispatching anyway** and press **Dispatch with override**. The reason, who approved it and the problems are kept on
+the trip (shown at the top of the trip page) and in the audit log.
 
 ### Proof of delivery
 
@@ -239,7 +283,9 @@ example *Vehicle fuel*, *Tolls & permits*, *Driver bata*) for the amount before 
 cash or bank for the payment. A wrong expense is voided in **Money → Expenses**.
 
 **Close trip** needs the odometer on return (not below departure) and every LR delivered, failed or returned.
-Vehicle and driver become available again. The trip page shows freight on the trip, expenses, trip profit,
+Vehicle and driver become available again. The **driver bata** is posted automatically as a trip expense: the
+driver's bata rate per day × the days on the road (at least one), less any bata already recorded on the trip by
+hand. The trip page then shows the bata posted. The trip page shows freight on the trip, expenses, trip profit,
 kilometres and load.
 
 ### Freight billing
@@ -264,7 +310,8 @@ Once invoiced, an LR's freight cannot be edited and the LR cannot be cancelled; 
 
 **Transport → Logistics reports** for a date range: **shipments by status** (by booking date) with weight and
 freight; **trip profitability** — freight before GST minus trip expenses posted (voided expenses excluded); and
-**vehicle utilisation** — trips, kilometres, days on trip, utilisation % and average load.
+**vehicle utilisation** — trips, kilometres, days on trip, utilisation % and average load. The reports cover the
+branch you are working in.
 
 ![Logistics reports](screenshots/logistics-reports.png)
 
@@ -274,22 +321,12 @@ Trip profit is a contribution figure: driver salary, vehicle EMIs, insurance and
 
 Workshop:
 
-- An advance noted on a job card is not recorded as a receipt or applied automatically; it has to be entered as a
-  payment at delivery.
 - An insurance claim is recorded for reference only: the invoice is raised to the owner in full; there is no
   split between insurer and customer.
-- Parts issued to a job are held only against other workshop jobs. The billing counter can still sell that stock
-  until the job is invoiced.
-- A job that is *In repair* or *Ready* cannot be cancelled; it can only be delivered.
-- No printed job card or estimate (WhatsApp sharing only), no technician time clock, no labour-hour productivity
-  report, no booking calendar for the workshop.
-- The Cashier role has no workshop permissions, so a counter cashier cannot deliver jobs from the workshop screens.
+- Serial-tracked parts cannot be added to a job; sell them at the counter with their serial number.
+- No technician time clock, no labour-hour productivity report, no booking calendar for the workshop.
 
 Logistics:
 
-- No printable LR / consignment note; only the freight invoice prints.
 - E-way bill numbers are stored, not generated or validated.
-- Document and licence expiries are shown but not enforced at dispatch; capacity is not enforced either.
-- Hired and attached vehicles have no hire-charge or broker settlement; the driver bata rate is for reference and
-  is not posted automatically.
-- Fleet vehicles and drivers are shared across branches, not branch-scoped.
+- Hired and attached vehicles have no hire-charge or broker settlement.

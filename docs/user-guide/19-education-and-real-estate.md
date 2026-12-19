@@ -8,9 +8,9 @@ Demo business: *Vetri Academy*, Thillai Nagar, Tiruchirappalli: NEET, JEE and TN
 | Who | Sign in as | Role and what they do |
 |---|---|---|
 | Owner | `owner@vetriacademy.demo` | Owner: everything, including courses, admissions, concessions and students leaving. |
-| Front office | `office@vetriacademy.demo` | Cashier: looks up students and collects fees at the **Fee counter**. Cannot admit students. |
+| Front office | `office@vetriacademy.demo` | Cashier: admits students, looks up students and collects fees at the **Fee counter**. |
 | Faculty | `faculty@vetriacademy.demo` | Faculty: views students and batches, marks attendance. |
-| Accounts | `accounts@vetriacademy.demo` | Accountant: fee dues and reports, and the books. Cannot collect fees. |
+| Accounts | `accounts@vetriacademy.demo` | Accountant: fee dues and reports, collecting and refunding fees, and the books. |
 
 The demo password is in `docs/local-dev-credentials.md` (it is the `SEED_PASSWORD` the seed used).
 
@@ -47,7 +47,8 @@ lowered below the number of students already enrolled.
 
 ![Students](screenshots/education-students.png)
 
-**Students → New admission** (`education.student.create`) records the student's name, date of birth, gender,
+**Students → New admission** (`education.student.create`; the Cashier role has it, so the front office can
+admit students) records the student's name, date of birth, gender,
 phone, email, school, address and the guardian's name, relation and phone.
 
 - The **fee payer** is a customer record. The server looks for a customer with the guardian's phone (or the
@@ -79,6 +80,11 @@ Only students enrolled in the batch on that date are listed, and the server refu
 one row per student) with each student's rate. Marking needs `education.attendance.create` (Faculty, Branch
 manager, Owner).
 
+**Attendance lock.** Past days lock after a set number of days (3 by default). A locked day shows a notice and
+cannot be saved; someone with `education.attendance.manage` (Branch manager among the built-in roles) can still
+correct it, and every change is kept in the audit log. Change the number of days with **Attendance lock**
+(`education.batch.manage`) at the top of **Batches & attendance**: 0 to 60 days, where 0 locks every past day.
+
 ### Fee counter
 
 ![Fee counter](screenshots/education-fee-counter.png)
@@ -105,7 +111,18 @@ On the student profile:
   lowers the unpaid instalments, latest first, and cannot exceed what is still unpaid. Money already collected is
   not touched. Among the built-in roles, Owner, Organisation admin and Branch manager have this permission.
 - **Leaves batch** (`education.student.edit`) needs a reason. Unpaid instalments are written down to what was
-  paid, so nothing remains due, and the seat is freed. Nothing is refunded automatically.
+  paid, so nothing remains due, and the seat is freed. Fees already collected stay as they are.
+- **Refund fees** (`education.fee.refund`; Branch manager and Accountant among the built-in roles) appears on an
+  enrolment the student has left, if anything was paid. Enter the amount (up to what was collected), how it is
+  paid back (bank transfer, UPI or cash) and a reason. The refund is issued as credit notes against the fee
+  receipts, latest first, and paid out; the instalments and the fee come down by the same amount. The refunds are
+  listed on the enrolment.
+- **Change batch** (`education.student.edit`) moves an active student to another upcoming or running batch of the
+  same branch, with a reason. The preview shows the new batch's fee, any concession carried over (only within the
+  same course), what was already paid, and either what is still to pay or what is to be refunded. The old
+  enrolment closes as *Moved to …*; the new one starts on the new batch's fee plan with the fees already paid
+  applied to its earliest instalments. If more was paid than the new fee, choose how to refund the difference
+  (bank transfer, UPI or cash); it is refunded by credit note.
 
 ### Dues and reports
 
@@ -133,8 +150,8 @@ billed by construction milestones. The demo sets it up as taxable at 5 % under S
 |---|---|---|
 | Owner | `owner@kovaiprime.demo` | Owner: everything, including project set-up, pricing and cancelling bookings. |
 | Sales | `sales@kovaiprime.demo` | Sales Executive: leads, site visits, holds, new bookings. |
-| CRM | `crm@kovaiprime.demo` | Branch Manager: bookings, demand notes, receipts, documents, agreements. |
-| Accounts | `accounts@kovaiprime.demo` | Accountant: receipts, collections report, commissions. |
+| CRM | `crm@kovaiprime.demo` | Branch Manager: bookings (including cancelling), demand notes, interest demands, receipts, documents, agreements. |
+| Accounts | `accounts@kovaiprime.demo` | Accountant: receipts, collections report, approving and paying commissions. |
 
 The demo password is in `docs/local-dev-credentials.md`.
 
@@ -189,8 +206,9 @@ next follow-up. A lead from a channel partner must name the partner.
   their last change.
 - A booked lead is managed from its booking, not the board.
 
-**Channel partners** have a commission rate of at most 10 %. Adding or editing them needs
-`real-estate.project.manage`.
+**Channel partners** have a commission rate of at most 10 %. Each partner belongs to one branch (sales office):
+people see the partners of their own branches, and a lead or booking can use only a partner of its branch. There
+is no screen to add or edit partners yet; they are set up for you (for example by the demo data).
 
 ### Booking a unit
 
@@ -211,8 +229,8 @@ people try to book one unit, the second is told it is no longer available. In on
 booking (numbered from the branch's `BKG` series), raises the booking-amount demand note with the payments taken,
 marks the unit *Booked*, and moves the lead to *Booked*.
 
-Commission is worked out at booking on the agreement value: the salesperson's commission rate (set on the
-employee) and the channel partner's rate.
+Commission is fixed at booking on the agreement value: the salesperson's commission rate (set on the employee)
+and the channel partner's rate. It is **earned as the buyer pays** (see *Collections and commissions* below).
 
 ### Demand notes, receipts and documents
 
@@ -226,21 +244,28 @@ and the **document checklist**.
   first.
 - **Document checklist**: application form, PAN, address proof, photographs, allotment letter, agreement for sale,
   home-loan sanction, sale deed. Mark each one *Pending, Received, Verified* or *Not applicable*.
+- **Late-payment interest** (`real-estate.booking.edit`) appears when a demand is overdue. It shows, for each
+  overdue demand, the period, the days and the interest at the yearly rate in settings, worked out day by day on
+  the unpaid balance after the grace days. **Raise interest demand** issues it as a separate demand note (marked
+  *interest*), with GST as on the unit and payable within 7, 15 or 30 days. It is never added to a milestone
+  demand. Interest is charged only up to the day it is raised, so the next interest demand starts from there. If
+  the rate is 0, no interest can be raised.
 - **Agreement registered** (`real-estate.booking.edit`) records the date of the registered agreement for sale. The
   booking amount must be fully received first. The booking and the unit become *Sold*.
 
 ### Cancelling a booking
 
-**Cancel booking** needs `real-estate.booking.void` (Owner and Organisation admin among the built-in roles) and a
-reason. Before cancelling, the server checks the demands:
+**Cancel booking** needs `real-estate.booking.void` (Owner, Organisation admin and Branch manager among the
+built-in roles) and a reason. Before cancelling, the server checks the demands:
 
 - A demand that is **part-paid with a receipt** against it blocks the cancellation. Collect its balance first, so
   the whole amount can be refunded by credit note.
 - **Unpaid** demands, and demands paid only at the time they were raised, are voided.
 - **Fully paid** demands get a credit note, refunded by bank, cash, UPI or store credit.
 
-The unit returns to *Available*, the commissions are marked reversed, and the lead goes back to *Negotiation*. A
-booking whose agreement is registered (*Sold*) cannot be cancelled here.
+The unit returns to *Available*, the commissions are marked reversed, and the lead goes back to *Negotiation*.
+Commission already paid out is not recovered automatically; settle it with the salesperson or partner outside the
+system. A booking whose agreement is registered (*Sold*) cannot be cancelled here.
 
 ### Collections and commissions
 
@@ -253,18 +278,37 @@ booking whose agreement is registered (*Sold*) cannot be cancelled here.
   credit note.
 - **Overdue demands**: unpaid demand balances past their due date, oldest first, with the buyer's phone, and
   ageing in the buckets *Not yet due, 0–30, 31–60, 61–90, over 90 days*.
-- **Commissions** (`real-estate.commission.view`): each booking's commission lines, and the amount payable by
-  salesperson or partner. Reversed lines are left out of the totals.
+- **Commissions** (`real-estate.commission.view`): each booking's commission lines with the commission, what has
+  been earned, what has been paid (and TDS) and the stage, and the amount earned and unpaid by salesperson or
+  partner. Reversed lines are left out of the totals.
+
+**How commission is earned and paid.** Commission is earned in proportion to what the buyer has paid against the
+agreement value; GST and late-payment interest do not count. Each commission line moves through *Not yet earned →
+Accrued → Payable → Part paid / Paid* (or *Reversed* if the booking is cancelled). On the booking page:
+
+1. **Approve** (`real-estate.commission.approve`, Accountant) the amount earned so far. It becomes payable.
+2. **Pay** (`real-estate.commission.create`, Accountant) the approved amount by bank transfer, UPI or cash, with a
+   reference. This posts *Sales commission* (6825) against the bank or cash. For a channel partner, TDS under
+   section 194H is deducted once the year's commission to that partner goes above the yearly limit (earlier
+   payments of the year are caught up), credited to *TDS payable — commission (194H)* (2476), and the net amount is
+   paid. Salesperson commission is paid without 194H.
+
+**Settings** (`real-estate.project.manage`) on **Collections** holds:
+
+- **Late-payment interest**: the yearly rate (0 means no interest) and the grace days after the due date. Use the
+  rate written in your sale agreement.
+- **TDS on commission (section 194H)**: whether to deduct it, the rate and the yearly limit per partner. A new
+  organisation starts at 2 % above ₹20,000 a year. These are your organisation's settings, not built-in law: check
+  the current rate and limit with your tax adviser.
 
 ## Limits in this release
 
-- Education: there is no refund flow for students who leave, and no transfer between batches. Use **Leaves batch**
-  and a new enrolment.
-- Education: attendance for any past date can be re-marked at any time. There is no lock.
 - Education: fees cannot be collected on credit at the counter. Every receipt must be paid in full.
-- Real estate: commissions are calculated and listed only. They are not paid, posted to the books or added to
-  payroll, and they are earned at booking whatever has been collected.
+- Real estate: there is no screen to add or edit channel partners yet.
+- Real estate: cancelling a booking marks its commissions reversed, but commission already paid is not clawed back
+  automatically.
 - Real estate: a demand's due date counts from when it is raised. Nothing ties a demand to actual construction
-  progress, and there is no interest on late payment.
+  progress.
 - Real estate: a sold booking cannot be cancelled, transferred or have its buyer changed in the system.
-- Real estate: channel partners are shared across all branches.
+- TDS rates and limits are organisation settings; GoDevsFlow does not update them when the law changes, and it does
+  not file TDS returns or issue TDS certificates.

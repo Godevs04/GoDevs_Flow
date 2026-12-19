@@ -41,9 +41,9 @@ with on-hand, reserved and available quantity in the online warehouse.
 Open an item to publish it. You give an online title, a description, up to eight photo links (full `http(s)`
 addresses; uploads are not supported here) and a sort order. Price, GST rate and variants come from
 **Products**, so a price change there changes the store too. For an item with variants (size, colour, age) you
-publish the parent and tick which variants are on sale; at least one must be. Serial-numbered items cannot be
-sold online yet, because the serial is chosen at billing. Unpublishing hides an item but keeps its text and
-photos.
+publish the parent and tick which variants are on sale; at least one must be. Serial-numbered items can be
+published too: the catalogue notes "Serial chosen at packing", because the exact unit is picked when the
+parcel is packed (below). Unpublishing hides an item but keeps its text and photos.
 
 The storefront shows availability as "on hand minus reserved", and never discloses more than 10 units.
 
@@ -64,8 +64,16 @@ customer's details are not overwritten from the public form, and the delivery ad
 Orders are numbered `WEB/…`. The confirmation page has a private link the shopper can bookmark to follow the
 order; it shows the timeline, invoice number and courier tracking, and nothing else about the business.
 
-Placing an order checks stock but **does not hold it**. Two shoppers can order the last piece; the second
-order fails at confirmation (below).
+Placing an order **holds the stock** in the online warehouse, so two shoppers cannot buy the last piece; the
+second is told "Some items in your cart just sold out. Please review your cart."
+
+- **Online payment** — the hold lasts **30 minutes** while the payment is unconfirmed. If nobody confirms the
+  payment in time, the stock goes back on sale automatically (checked every minute) and the order's timeline
+  says so. The order stays open; confirming it later takes a fresh hold if the stock is still free.
+- **Cash on delivery** — the hold has no time limit; it lasts until the order ships or is cancelled.
+
+Confirming the payment or the order turns a 30-minute hold into a lasting one. While a hold can still lapse,
+the order shows **Stock held until** *date and time* **unless paid**.
 
 ## Fulfilling online orders
 
@@ -79,10 +87,13 @@ confirmation.
 Open an order to see the items, delivery address, payment, invoice, courier, the timeline and a **Files** panel
 for courier slips or photos. The steps below need `ecommerce.order.edit`.
 
-1. **Confirm & reserve stock** (New → Confirmed). The quantity of each stocked item is reserved in the online
-   warehouse. If on-hand minus existing reservations is short for any item, the whole confirmation is refused
-   with the free quantity, and nothing is reserved.
-2. **Mark packed** (Confirmed → Packed).
+1. **Confirm order** (New → Confirmed). The stock held at checkout stays reserved for the order. If the hold
+   had lapsed, the button reads **Confirm & reserve stock** and takes a new hold; if on-hand minus existing
+   reservations is short for any item, the whole confirmation is refused with the free quantity, and nothing
+   is reserved.
+2. **Mark packed** (Confirmed → Packed). If the order has serial-numbered items the button reads **Pick serials
+   & pack**: tick the serial number of each unit going into the parcel, chosen from the serials in stock at the
+   online warehouse. The serials are shown on the order and printed on the invoice when it ships.
 3. **Ship & invoice** (Packed → Shipped). Enter the courier, the AWB number (letters, digits and hyphens) and
    an optional tracking link. In one step the server issues the GST invoice from the invoicing branch, deducts
    stock and releases the reservation, so stock is deducted exactly once. Shipping is billed as a separate line
@@ -102,23 +113,27 @@ COD orders are not stopped by the customer's credit limit. Delivery posts the re
 No payment gateway is connected. An online-payment order is placed as **Payment pending** and the shopper is
 told the store will confirm the payment before dispatch. After checking the bank or UPI statement, someone
 with `ecommerce.payment.create` (the Accountant in the demo) uses **Confirm payment** with the method and the
-UTR or reference. Only then can the order ship; the payment is recorded on the invoice when it is issued. The
-storefront can never mark an order paid.
+UTR or reference. This posts a customer receipt to the books as the shopper's advance (its number appears on
+the order) and the stock hold stops lapsing. Only then can the order ship; when the invoice is issued, the
+receipt settles it. The storefront can never mark an order paid.
 
 ## Cancellations, RTO and returns
 
 - **Cancel order** (`ecommerce.order.void`) works on New, Confirmed and Packed orders and needs a reason. Any
   reservation is released and the coupon use is given back. Nothing is posted, because no invoice exists. If
   the order was already paid online, it shows **Refund pending**; after you refund the shopper, **Record
-  refund** (`ecommerce.order.refund`) notes the method and reference. This only records the fact — no ledger
-  entry is made, since the payment was never posted either.
+  refund** (`ecommerce.order.refund`) notes the method and reference and posts the refund to the books against
+  the payment receipt, so the books stay balanced. (Orders paid before this release, which have no receipt,
+  record the refund on the order only.)
 - **Returned to origin** (`ecommerce.order.refund`) is for a shipped parcel the courier brings back. The server
   issues a credit note for everything on the invoice, goods and shipping, and puts the goods back into stock.
   For an unpaid COD order the credit note simply cancels the receivable; for a paid order you must choose how
   the refund is given (UPI, bank, card reversal or store credit).
 - **Customer return** (`ecommerce.order.refund`) is for a delivered order. Choose the items and quantities, the
-  refund method and a reason, and whether to restock. A credit note is issued for those items; shipping is not
+  refund method (UPI, bank transfer, card reversal, cash or store credit) and a reason, and whether to restock. A credit note is issued for those items; shipping is not
   refunded. Partial returns keep the order Delivered; once everything has come back it becomes Returned.
+  Items marked non-returnable in **Products** are refused with a message; the return dialog does not flag them
+  in advance.
 
 The RTO and return dialogs send a one-time key with the request, so a repeated click does not issue a second
 credit note.
@@ -132,7 +147,9 @@ checkout.
 
 A coupon is a percentage (with an optional maximum discount) or a flat amount, with an optional minimum order,
 validity dates, total uses (0 = unlimited) and uses per customer (counted by mobile number; cancelled orders
-do not count). The list shows each coupon as live, scheduled, expired, exhausted or inactive. Discounts apply
+do not count; the coupon use is given back when an order is cancelled). The per-customer limit is checked at
+the moment the order is saved, so two orders placed at once with the same mobile number cannot both get past
+it — the second shopper is told "You have already used this coupon". The list shows each coupon as live, scheduled, expired, exhausted or inactive. Discounts apply
 to goods only — never to shipping — and appear on the GST invoice. Total uses are counted atomically when the
 order is placed, so a limited coupon cannot be over-redeemed. A coupon that has been used keeps its code;
 create a new one instead of renaming it. Switch off **Active** to stop new redemptions at once.
@@ -163,14 +180,16 @@ for retention and audit.
 
 ### Attachments on records
 
-A **Files** panel appears on an employee (ID proofs, letters, certificates), a supplier (supplier documents)
-and an online order (courier slips, photos). **Attach file**, download, new version and delete work as in the
+A **Files** panel appears on an invoice (delivery proof, signed copies), a customer (KYC, agreements, GST
+certificate), an item in **Products** (spec sheets, photos, certificates), an employee (ID proofs, letters,
+certificates), a supplier (supplier documents) and an online order (courier slips, photos). **Attach file**, download, new version and delete work as in the
 library, and the file also appears in **Documents** with the record's name.
 
 To see an attachment you need both the document permission and the right to view the record it belongs to —
 for example `hrm.employee.view` for an employee's files or `purchasing.supplier.view` for a supplier's. For
 invoices, online orders and employees, branch access is also checked. A record you cannot see looks the same as one that
-does not exist.
+does not exist. The document counts beside each folder in the library include only files you are allowed to
+open, so a folder never hints at documents hidden from you.
 
 In the demo, the owner keeps a supplier agreement (two versions) on *Thirukachi Silk Weavers Co-operative
 Society*, offer letters and a joining checklist on employees, courier rate cards, a GST filing checklist, and a
@@ -185,17 +204,14 @@ never served directly.
 
 ## Limits in this release
 
-- No payment gateway: every online payment is confirmed by hand against the bank statement.
-- Placing an order does not hold stock; only confirming does, so popular items can be oversold and fail at
-  confirmation.
-- Serial-numbered items cannot be sold online. Product photos are links, not uploads.
+- No payment gateway is connected yet: the Razorpay connection for the store is not built and also needs keys.
+  Every online payment is confirmed by hand against the bank statement.
+- Online catalogue photos are links, not uploads.
 - No courier integration: AWB numbers and tracking links are typed in, and delivery is marked by hand.
 - One storefront per organisation, invoiced from one branch and one warehouse.
-- Refunds of cancelled prepaid orders are recorded on the order only; they post nothing to the books.
-- The order screens do not offer a card refund for customer returns (UPI, bank, cash or store credit only).
-- Attachment panels exist only on employees, suppliers and online orders. The server also accepts invoice,
-  product and customer attachments, but there is no panel on those screens yet (the demo's product care guide
-  was attached through the API), even though the empty library mentions invoice pages.
+- The customer-return dialog on an online order does not mark non-returnable items; the server refuses those
+  lines with a message when you submit.
 - Folders cannot be renamed or archived from the screen, and deleted documents cannot be restored from the
   screen.
-- Storage is the server's local disk; there is no cloud storage adapter yet.
+- Files are stored on the server's local disk unless the administrator has set up cloud (S3-compatible)
+  storage.

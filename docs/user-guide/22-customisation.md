@@ -56,6 +56,15 @@ field made required later does not block older records until someone edits their
 sales-invoice fields can be ticked **Print on invoices**; the invoice template can also pick other fields in
 **Invoice designer**.
 
+Customer, supplier, product and employee fields can also be ticked **Show in list** ("Adds a column to the list
+screen"). The first four such fields appear as extra columns in the **Customers**, **Suppliers**, **Products**
+and **Employees** lists.
+
+Required **Sales invoice** fields must be filled in on **New bill** and in the **Create invoice** dialog when a
+quotation is converted. Invoices that other modules raise on their own — an online order shipping, a
+restaurant or hotel bill and the like — are never blocked: if a required field is missing, the invoice opens
+with a **Bill details missing** banner naming the fields. The bill is still valid.
+
 In the demo, Cauvery Traders records an FSSAI licence and rate-contract date on suppliers, a **Delivery route**
 on customers, and lorry number, e-way bill number and loader on bills. Vastra records a customer's preferred
 fabric, blouse style and anniversary.
@@ -67,7 +76,8 @@ name, description, submit-button label and up to 60 fields. Form fields add long
 custom field types. A field can be shown only when an earlier field has a given value — for example *Describe
 the damage* appears, and is required, only when *Damaged or wet bags found* is ticked.
 
-Staff fill forms in from **Administration → Forms** (`core.form.create`).
+Staff fill forms in from **Administration → Forms** (`core.form.create`). Roles that may only fill forms in
+can open the page too; they do not see other people's answers.
 
 ![Forms](screenshots/wholesaleOps-forms.png)
 
@@ -88,10 +98,16 @@ Triggers:
 | Purchase order created | Yes |
 | Purchase order submitted for approval | Yes |
 | Leave requested | Yes |
-| Sale created | No — notify or assign only |
+| Sale created (any invoice, from any module) | No — notify or assign only |
 | Sale voided | No |
-| Stock fell below reorder level | No |
+| Stock fell below reorder level (after a sale) | No |
 | Expense recorded | No |
+
+**Sale created**, **Sale voided**, **Stock fell below reorder level** and **Expense recorded** fire exactly
+once for each record, whichever screen or module created it — **New bill**, a converted quotation, an online
+order, the restaurant, hotel, salon and other industry modules for sales; **Money → Expenses**, project and crop
+costs and transport trip expenses for expenses. They fire only after the record is safely saved, so a bill
+that fails to save never triggers a workflow.
 
 Conditions compare the trigger's fields — for a purchase order: order total, supplier, number of items,
 branch code — with equals, not equals, greater/less than, or "one of". Rules can be grouped with *all of* /
@@ -100,11 +116,12 @@ branch code — with equals, not equals, greater/less than, or "one of". Rules c
 Actions (up to eight per workflow):
 
 - **Require approval** from anyone with a role, or from a named person, with a note to the approver;
-- **Notify** roles or people, in-app and/or by email, with a message that can include the trigger's fields,
+- **Notify** roles or people, in-app, by email and/or by WhatsApp, with a message that can include the trigger's fields,
   e.g. `{{customerName}} took {{balanceMinor}} on credit`;
 - **Assign** a task to a person (it appears under **My tasks**);
 - **Escalate** — if an approval is still waiting after N hours (1–720), the named role or person is told and
-  can decide it too. Escalation needs a *Require approval* action in the same workflow.
+  can decide it too. Escalation needs a *Require approval* action in the same workflow. Escalations are checked
+  by the background scheduler every five minutes.
 
 The demo's main example is Cauvery Traders' **Purchase orders above ₹50,000 need accounts approval**: trigger
 *Purchase order submitted for approval*, condition *Order total greater than ₹50,000*, approval by the
@@ -129,8 +146,10 @@ Rules the server enforces: only the assigned person, someone with the assigned r
 escalation contact can decide; nobody can approve their own request except the Owner; a decision cannot be
 made twice. Every decision is written to the audit log with the workflow version.
 
-For leave, a workflow approval only clears the hold — HR must still approve the leave itself (and the balance
-is checked then). A workflow rejection rejects the leave.
+For leave, when every workflow approval is granted: if the last approver may also approve leave (HR's own
+permission), the leave is approved at once — balance deducted and attendance marked — exactly as HR's
+**Approve** would. Otherwise the request stays pending and HR are notified that it is ready to approve under
+**Leave**; the same happens if the balance is short. A workflow rejection rejects the leave.
 
 The inbox tabs are **Waiting for me**, **My tasks**, **Requested by me**, **Decided** and, for customisation
 admins, **All**. Each workflow also keeps a log of its runs.
@@ -161,26 +180,29 @@ an item removes it from the menu only — a user with the permission can still o
 
 The bell in the top bar shows your notifications; they also arrive live while you are signed in. The
 **Notifications** tab sets rules: for an event — any workflow trigger, or approval requested, decided or
-escalated, task assigned, form submitted — choose channels (in-app, email) and recipients (roles or people).
-Recipients must be roles and users of your own organisation. Notification rules skip the person who caused the
-event; a workflow's own **Notify** action does not, so people can be told about their own actions.
+escalated, task assigned, form submitted — choose channels (in-app, email, WhatsApp) and recipients (roles or
+people). Recipients must be roles and users of your own organisation. Notification rules skip the person who
+caused the event; a workflow's own **Notify** action does not, so people can be told about their own actions.
+
+Email and WhatsApp are sent in the background and retried if the provider is briefly unavailable. A channel
+the server has not been set up for is marked **not set up**: its deliveries are recorded as not sent and
+nothing goes out. People need an email address or mobile number on their user profile to receive them. In the
+bell, each notification shows whether its email or WhatsApp copy was sent (for example "email sent · WhatsApp
+not sent").
 
 ## Limits in this release
 
-- Workflow triggers fire only from some screens. **Sale created** and **Stock fell below reorder level** are
-  raised only for bills made on **New bill**: invoices raised by converting a quotation, by shipping an online
-  order, or by other industry modules (alterations, restaurant, salon, clinic, hotel, education and others)
-  do not fire them. **Sale voided** fires only for voids from **Sales**, and **Expense recorded** only for
-  expenses entered under **Money → Expenses**. Stock falling below reorder through adjustments, transfers or
-  production is not detected.
-- Required **Sales invoice** custom fields are enforced only on **New bill**; quotation conversions, online
-  orders and other modules create invoices without them.
+- Stock falling below reorder level is detected only after a sale; adjustments, transfers and production do
+  not raise **Stock fell below reorder level**.
+- **Expense recorded** does not fire for expense claims paid directly to an employee (see
+  [People and payroll](11-people-payroll.md)); those post to the books without an expense entry.
+- Invoices raised automatically by other modules are not blocked by missing required fields; they only carry a
+  warning banner.
 - Approvals can hold only purchase orders and leave requests.
-- Email is not sent: no mail server is configured, so email notifications are written to the server log and
-  marked as logged. WhatsApp is listed but not available.
-- Escalations are checked by the API server every five minutes, so they can be up to five minutes late, and do
-  not run while the server is stopped.
-- The **Show in list** setting for custom fields is stored but not used: custom fields do not appear as list
-  columns, and cannot be searched or filtered.
+- Email and WhatsApp go out only once the server has been set up with a mail server and an approved WhatsApp
+  template; until then those deliveries are recorded as not sent.
+- Escalations are checked every five minutes, so they can be up to five minutes late, and do not run while the
+  server is stopped.
+- Custom fields shown in lists cannot be searched or filtered, and at most four appear per list.
 - Custom fields cannot be added to purchase orders, quotations, expenses or other record types.
 - Navigation customisation applies to the whole organisation, not per role.

@@ -10,13 +10,47 @@ Diagnosed, Awaiting parts, In repair, Ready. Jobs past their promised time are o
 ![Job cards](screenshots/electronics-jobs.png)
 
 1. **New job card** — customer, device (brand, model, serial or registration number), the complaint, the
-   promised time, priority and technician. Take an advance if required.
+   promised time, priority and technician. If the customer pays something up front, enter **Advance received**
+   and how it was paid. Press **Open job**.
 2. If the serial number was sold by you, GoDevsFlow finds the original sale and shows whether the item is still
    **under warranty**.
 3. Add **parts** (taken from stock) and **labour** lines as the work is done, and move the card between stages.
-4. **Deliver** — the dialog asks the server for the exact bill including GST, you take payment, and a GST
-   invoice is issued. Parts leave stock at that moment. Include any advance taken at drop-off in the payments
-   (see [Known limitations](14-limitations.md)).
+   A part's price comes from the item; changing it needs the price-edit permission.
+4. **Deliver** — the dialog asks the server for the exact bill including GST, deducts any advance (shown as
+   *Advance adjusted*), and you take payment for the rest. A GST invoice is issued and parts leave stock at that
+   moment. Press **Deliver & create invoice**.
+
+### Advances
+
+An advance is a real receipt: it is posted to the customer's account the moment you take it, with its payment
+method (cash, UPI, card or bank transfer) and any reference. Take it when you open the job, or later with
+**Take advance** on an open job card. The job shows every receipt and what happened to it.
+
+At delivery the advance is adjusted on the invoice automatically. If the advance is more than the bill, choose
+under **Advance left over after the bill** whether to keep the rest as the customer's credit or refund it.
+
+### Cancelling a job
+
+**Cancel job** (on a job that is not yet delivered) asks for a **reason**, which is kept on the job and in the
+audit log. No parts or labour are billed. If there is an advance, choose to keep it as the customer's credit or
+refund it by a payment method. Refunds need the refund permission; without it the money stays as credit.
+
+### Printing
+
+**Print** on a job card offers three documents:
+
+- **Job card** — the workshop copy with the complaint, inspection and a sign-off;
+- **Estimate** — priced lines with GST worked out as the invoice will be;
+- **Token (80 mm)** — a small slip for the customer to bring back at pickup.
+
+## Alteration and stitching jobs
+
+Advances and cancellations on **Boutique → Alterations** work the same way:
+
+- Enter **Advance received** when booking the job, or use the take-advance button on its card later. It is posted
+  as a receipt and adjusted on the bill at **Deliver & bill**; any excess is kept as credit or refunded.
+- A job can be cancelled from any open column, including **Ready for pickup**, with a reason and the same
+  keep-or-refund choice for the advance.
 
 ## Warranty lookup
 

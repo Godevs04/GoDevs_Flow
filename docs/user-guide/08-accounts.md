@@ -45,7 +45,9 @@ bank or left payable.
 ![Profit and loss](screenshots/wholesale-financials.png)
 
 Every figure comes from posted journals, so the statements and the ledgers always agree. Each statement exports
-to CSV.
+to CSV: press **CSV** and the server prepares the file in the background. The **Exports** panel shows its progress;
+press **Download** when it is ready. The file is kept for 24 hours, and only the person who started the export can
+download it.
 
 ## Customer and supplier balances
 

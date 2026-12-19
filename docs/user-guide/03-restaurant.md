@@ -67,6 +67,30 @@ or paneer. Food cost per portion and margin are shown for each recipe.
 
 ![Recipes](screenshots/restaurant-recipes.png)
 
+### Wastage per ingredient
+
+Onions are peeled and prawns are cleaned before they reach the plate. In the recipe, enter the **net** quantity
+that ends up in one portion, and the expected **wastage %** for that ingredient (0 to 90%). When the dish is sold,
+stock is reduced by the gross amount — for example 100 g of prawns at 20% wastage takes 125 g from stock — and
+the food cost per portion is worked out on that gross amount. Hover over the wastage box to see how much each
+portion takes from stock.
+
+### Usage variance
+
+The **Usage variance** tab on the recipes screen compares, for a date range you choose, what the kitchen should
+have used with what it actually used:
+
+![Recipes](screenshots/saas-recipes.png)
+
+- **Theoretical** — what the recipes say the dishes sold should have used (voided bills are left out).
+- **Wastage entries**, **Count difference** and **Other adjustments** — spoilage you recorded, differences found
+  in stock counts, and other stock adjustments.
+- **Actual** and **Variance** — the quantity and value used, and how far it is over (red) or under (green) the
+  theoretical figure, in rupees and per cent.
+
+For the actual figure to mean something, record spoilage as a stock adjustment with the reason *Wastage* and run
+stock counts of the kitchen store regularly (see [Stock](05-stock.md)).
+
 ## End of the day
 
 Close the cash register as described in [Billing counter](02-billing-counter.md#close-the-counter). The home

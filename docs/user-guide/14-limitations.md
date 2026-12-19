@@ -8,84 +8,75 @@ matter most when deciding whether a business can run on GoDevsFlow today.
 
 All 18 packs in the catalogue (restaurant, boutique, supermarket, wholesale, pharmacy, electronics, manufacturing,
 services, hotel, clinic, salon, automobile workshop, construction, projects, education, logistics, real estate,
-agriculture and e-commerce) are implemented, tested and publishable, together with document management and the
-no-code customisation engine.
+agriculture and e-commerce) are implemented, tested and publishable, together with document management, the
+no-code customisation engine, HR (expense claims, performance reviews, exits and final settlement), SaaS
+subscription billing with module purchase, and time-limited support access.
+
+## Blocked on credentials (configured last)
+
+These are built up to the point where an outside account is needed. Until they are set up, the screens say so
+plainly ("not set up", "not configured") and nothing pretends to have been sent or paid.
+
+| Integration | State today | What is needed |
+|---|---|---|
+| Razorpay — subscription and module payments | Customers pay by bank transfer or UPI and submit the UTR reference; TeamGoDevs confirms the payment. Razorpay is shown disabled | Razorpay key ID and secret. The Razorpay order and webhook flow itself is not part of this release: even with keys set, the server refuses Razorpay checkout and asks for a bank / UPI payment |
+| Razorpay — online store payments | Online payments are confirmed by staff against the bank statement (UTR) | Keys, and the store's Razorpay connection, which is not built yet |
+| Email | Shown as "not set up"; deliveries are recorded as not sent | SMTP server details on the server |
+| WhatsApp | Shown as "not set up"; deliveries are recorded as not sent | WhatsApp Cloud API token and phone number ID, and an approved message template `gdf_notification` |
+| Cloud file storage | Files are kept on the server's own disk (the default) | Optional: an S3-compatible bucket |
+| Docker images | Written, not run on the build machine (Docker is not installed there) | Run `docker compose up --build` on a machine with Docker, or let CI build them |
+
+People only receive email or WhatsApp messages if their profile has an email address or mobile number.
 
 ## Not built yet
 
-- **SaaS marketplace checkout and subscription invoices.** Plans, module switches and plan limits work, but a
-  customer cannot yet buy a module and pay for it online; TeamGoDevs switches modules on from the platform console.
-- **Dedicated-deployment tooling, and time-limited support access** to a tenant's data.
-- **Background jobs** (BullMQ/Redis) for heavy reports; reports run on request.
-- **Printed documents other than invoices, credit notes, quotations and delivery challans:** no printable lorry
-  receipt, job card, estimate or hotel registration card yet.
-- HR: reimbursements, performance reviews and the exit settlement.
+- **Silent printing to thermal printers.** The server produces ESC/POS bytes for 58 mm and 80 mm receipts, but
+  sending them straight to a USB or network printer needs the optional local print connector. Browser printing
+  works today.
+- **Direct weighing-scale link.** Barcode labels printed by the scale work; a live link to the scale needs the
+  device model and protocol.
+- **Real-time updates across several API servers.** Running more than one API server needs a socket.io Redis
+  adapter; until then live screen updates reach only people connected to the same server.
+- **Channel-partner management screen** in real estate: partners cannot be added or edited from a screen yet.
+- **E-way bill and e-invoice (IRN) generation**; numbers are typed in.
+- **TDS returns and certificates.** TDS is deducted on contractor bills and channel-partner commissions, but
+  returns and certificates are prepared outside GoDevsFlow.
 
-## Blocked on external access
-
-| Integration | State | Next step |
-|---|---|---|
-| Razorpay payments and refunds | Blocked: no test keys | Add Razorpay test-mode key ID, secret and webhook secret to `.env`; the adapter and webhook verification then need an end-to-end test. Online-store "online" payments are confirmed by staff with the bank UTR until then |
-| WhatsApp notifications | Blocked: no provider account | Choose a provider (Meta Cloud API or a BSP) and add credentials |
-| Email | Notifications are written to the log | Add SMTP credentials |
-| Silent printing to thermal printers | Partly built | The server produces ESC/POS bytes for 58 mm and 80 mm receipts; sending them straight to a USB or network printer needs the optional local print connector. Browser printing works today |
-| Weighing-scale hardware | Label barcodes work; direct scale link not built | Needs the device model and protocol |
-| Docker images | Written, not run on the build machine | Run `docker compose up --build` on a machine with Docker, or let CI build them |
-
-## Gaps that affect daily work
+## Known gaps
 
 **Billing and invoices**
-- Invoice numbers follow a fixed pattern (`INV/<branch>/<financial year>/<number>`); the prefix is not yet
-  configurable.
-- Invoices raised from a job card, hotel stay, online order, salon package or visit, clinic visit, appointment,
-  alteration or real-estate demand cannot be voided from **Sales**, because the record behind them has moved on.
-  Make a return (credit note) instead. Milestone and fee invoices can be voided and put their record back.
-- Quotation conversion uses the quoted rates but the product's current GST rate, so the invoice can differ from the
-  quotation if a rate changed in between.
-- Items cannot be flagged as non-returnable; the return policy is printed in the invoice terms.
+- Invoices raised from a job card, hotel stay, online order, salon package, membership or visit, clinic visit,
+  appointment, alteration or real-estate demand cannot be voided from **Sales**, because the record behind them has
+  moved on. Make a return (credit note) instead. Milestone and fee invoices can be voided and put their record back.
+- The customer-return dialog on an online order does not mark non-returnable items; the server refuses those lines
+  with a message when you submit.
 
-**Advances and receivables**
-- Advances on job cards and tailoring jobs are noted on the job but not posted as receipts when taken; include
-  the advance in the payments at delivery.
-- Real-estate commissions are worked out at booking on the agreement value; paying them and posting them to the
-  books is done by hand (an expense or journal).
-- Real-estate demand due dates count from the day the demand is raised; there is no interest on late payment.
+**SaaS subscription**
+- Subscription invoices must be paid in full; part payments are not accepted.
+- A downgrade's unused amount is given as a discount on the next invoice, not as a GST credit note.
+- A module bought during the trial is charged only up to the end of the trial.
+- TeamGoDevs support access shows a fixed set of nine kinds of records, read-only.
 
-**Stock**
-- Parts issued to a workshop job are held only against other workshop jobs; the billing counter can still sell
-  that stock until the job is invoiced.
-- Online orders hold stock only from confirmation, not from checkout, so a busy item can fail at confirmation.
-- Serial-tracked items cannot be adjusted or transferred individually, and cannot be sold online.
-- Construction material requests do not track ordered and received quantity against the request.
-- Site issues, labour sheets, approved contractor bills, harvests and farm input applications have no undo; correct
-  them with an adjustment or journal.
-
-**Tax**
-- Contractor RA bills book input GST whether or not the contractor is registered, and TDS under section 194C is not
-  deducted.
-- Hotel GST follows the room type's rate even when a negotiated tariff crosses a slab.
-- Produce added from the crop form starts at 0 % GST with no HSN; set them in Products before selling.
+**Real estate**
+- Cancelling a booking marks its commissions reversed, but commission already paid is not clawed back
+  automatically.
+- A demand's due date counts from when it is raised; nothing ties it to construction progress.
 
 **Reports**
-- The crop P&L does not subtract credit notes and does not value unsold harvested stock.
-- The hotel occupancy report uses today's room count for past nights.
-- Customisation triggers ("Sale created", "Stock below reorder", "Expense recorded") fire only for bills from
-  **New bill** and expenses from **Money → Expenses**; invoices raised by other modules do not trigger them, and
-  required invoice custom fields are enforced only on **New bill**.
+- The hotel occupancy report records each night's room count from the night audit, but the page does not yet show
+  which nights were recorded; nights before the first audit use today's room count.
 
-**Operations**
-- The hotel night audit is run by hand; missed nights are filled in at check-out. Hotel check-out has no discount.
-- Logistics dispatch does not check vehicle document expiry or capacity.
-- Some lists are shared across branches rather than limited by branch: workshop technicians and vehicles, transport
-  vehicles and drivers, farm equipment, real-estate channel partners, and hotel housekeeping staff.
-- Attendance in education can be re-marked for any past date.
-- A workshop job that is *In repair* or *Ready* cannot be cancelled.
+**Customisation**
+- **Stock fell below reorder level** is raised only after a sale, not after adjustments, transfers or production.
+- **Expense recorded** does not fire for expense claims paid directly to an employee.
 
-**Built-in roles** (all adjustable in **Administration → Roles**)
-- The Cashier role cannot open the workshop or admit students; the Store manager can build workshop estimates but
-  not record approvals.
-- Only Owner and Organisation admin can cancel a real-estate booking.
+**Roles**
+- The built-in **Employee self-service** role can also view the general document library. Adjust it in
+  **Administration → Roles** if that is not wanted.
 
-**Platform**
-- Running more than one API server needs a shared (Redis) rate-limit store first.
-- Documents are stored on the server's disk; the S3 adapter is an interface only.
+**Workshop**
+- Serial-tracked parts cannot be added to a workshop job; sell them at the counter with their serial number.
+
+**Tax and legal settings**
+- TDS rates and limits, gratuity and leave-encashment rules and the hotel GST slab table are settings that start
+  from default values. GoDevsFlow does not update them when the law changes — check them with your adviser.

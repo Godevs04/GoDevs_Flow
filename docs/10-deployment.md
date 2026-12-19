@@ -30,11 +30,70 @@ refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_P
 | `TRUST_PROXY` | yes behind a proxy | Number of hops; drives client IP for rate limits and audit |
 | `ACCESS_TOKEN_TTL_SECONDS` / `REFRESH_TOKEN_TTL_DAYS` | no | 900 / 14 |
 | `AUTH_RATE_LIMIT` | no | Credential attempts per IP per 15 min, default 30 |
+| `API_RATE_LIMIT` | no | Requests per minute per client IP across the API, default 600 (min 60) |
 | `LOG_LEVEL` | no | pino level; auth headers, cookies and passwords are redacted |
 | `DEPLOYMENT_MODE` | no | `shared` or `dedicated` |
 | `SEED_PASSWORD`, `SEED_ALLOW_HOSTS` | dev only | Ignored / refused when `NODE_ENV=production` |
 
 Secrets are injected by the platform's secret store (environment), never baked into images or committed.
+An empty value in `.env` (e.g. `SMTP_HOST=`) counts as not set.
+
+### Background jobs and running more than one API instance
+| Variable | Required in prod | Notes |
+|---|---|---|
+| `REDIS_URL` | yes for more than one instance | BullMQ queues and repeatable schedules, and shared rate-limit counters. Unset = jobs and schedules run in-process, which is only correct for a single instance |
+| `JOBS_WORKER` | no | `1` (default) processes jobs and schedules; set `0` on request-only replicas that should enqueue but not process |
+
+Health endpoints: `/healthz` is liveness (process up, no dependency checks); `/readyz` checks MongoDB;
+`/health` reports MongoDB and Redis (`mongo`, `redis`, `jobs` mode) and returns 503 if either is down — point load
+balancers and monitoring at `/health`.
+
+Repeatable schedules registered on the job scheduler:
+
+| Schedule | Interval | What it does |
+|---|---|---|
+| `workflow.escalations` | 5 min | Escalates overdue workflow approvals |
+| `hotel.night-audit` | 5 min check | Runs each hotel's automatic night audit when its set IST time has passed |
+| `ecommerce.release-holds` | 1 min | Releases lapsed online-order stock holds |
+| `saas.renewals` | `SAAS_RENEWAL_INTERVAL_MINUTES` | Subscription renewals and overdue handling |
+
+Background CSV exports (reports, financial statements) are jobs too; result files are kept 24 hours.
+
+Real-time updates (socket.io) are **not yet shared across instances**: running several API servers needs a
+socket.io Redis adapter, which is not built. Until then, live updates reach only clients connected to the same
+instance (screens still refresh on their polling fallback).
+
+### Email (SMTP)
+| Variable | Notes |
+|---|---|
+| `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Unset `SMTP_HOST` = email shown as "not set up"; deliveries are recorded as not sent |
+| `SMTP_SECURE` | `1` for implicit TLS (port 465); otherwise STARTTLS is used when the server offers it |
+
+### WhatsApp (Meta WhatsApp Cloud API)
+| Variable | Notes |
+|---|---|
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Both needed; until set, WhatsApp is shown as "not set up" |
+| `WHATSAPP_TEMPLATE` | Approved template name, default `gdf_notification`. It must have two body parameters: `{{1}}` the title, `{{2}}` the details/link |
+| `WHATSAPP_TEMPLATE_LANG` | Template language code, default `en` |
+| `WHATSAPP_API_BASE` | Default `https://graph.facebook.com/v21.0` |
+| `APP_PUBLIC_URL` | Public web address used for links inside email and WhatsApp messages |
+
+### Document storage
+| Variable | Notes |
+|---|---|
+| `DOCUMENT_STORAGE` | `local` (default, server disk) or `s3` |
+| `S3_BUCKET`, `S3_REGION` (default `ap-south-1`) | Required for `s3` |
+| `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE=1` | For S3-compatible stores (MinIO, Cloudflare R2, DigitalOcean Spaces) |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Leave both empty to use the instance / task role |
+
+Keep the bucket private (no public access) with default encryption on; files are served through signed links
+from the API.
+
+### SaaS billing
+| Variable | Notes |
+|---|---|
+| `SAAS_RENEWAL_INTERVAL_MINUTES` | Minutes between renewal runs (`saas.renewals` schedule), default 60; `0` turns the schedule off |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Tenant self-checkout. Until both are set the Razorpay adapter refuses clearly and the UI shows Razorpay as not configured; customers pay by bank transfer / UPI with a UTR that TeamGoDevs confirms. **Note:** the Razorpay order/webhook flow itself is not part of this release — with keys set the adapter still refuses (`apps/api/src/modules/platform/payment-adapters.ts`), and the online store has no Razorpay adapter yet (`apps/api/src/modules/ecommerce/payment-gateway.ts`) |
 
 ## Release procedure
 1. CI green on the release commit (typecheck, unit + integration tests, build, audit, E2E).

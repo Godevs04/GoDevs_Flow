@@ -35,12 +35,16 @@ allergies. Each patient gets a medical record number (`MRN-000001`, …) and is 
 billing. Children registered with a parent's phone number share that customer, so a family pays as one account.
 Allergies show in red wherever the patient appears.
 
+![Patients](screenshots/clinic-patients.png)
+
 The patient page shows the visit history (with invoices). Doctors also see **Open clinical history**: every
 finalised consultation with diagnosis, vitals and prescription. Opening it is audited.
 
 ### Doctors, schedules and fees
 
 **Clinic → Doctors & fees**:
+
+![Doctors and schedules](screenshots/clinic-setup.png)
 
 - **Doctors & schedules** — a doctor is an employee (add them under **People → Employees** first) with a
   consultation fee, an optional follow-up fee and window (for example ₹200 if the patient returns within 7 days),
@@ -54,6 +58,8 @@ finalised consultation with diagnosis, vitals and prescription. Opening it is au
 ### Reception: booking and walk-ins
 
 **Clinic → Reception** shows one lane per doctor with the day's slots.
+
+![Reception](screenshots/clinic-reception.png)
 
 1. Click a **Free** slot to book it for a patient. A slot can only be booked once; if two desks book the same slot
    at the same moment, the second is told it was just taken.
@@ -72,6 +78,8 @@ Visit statuses: *Booked → Arrived → With doctor → Seen*, or *No-show* / *C
 **Clinic → Doctor's queue** lists waiting patients in token order, the patient with the doctor, appointments
 still to come, and patients seen today. **Call in** opens the consultation screen:
 
+![Doctor's queue](screenshots/clinic-queue.png)
+
 - vitals (BP, pulse, SpO₂, temperature, respiratory rate, weight, height),
 - presenting complaints, history, examination, diagnosis, notes and advice,
 - prescription lines (free text, optionally linked to a catalogue product),
@@ -86,6 +94,8 @@ reception for billing. A final record is never edited; corrections are added as 
 service — count, taxable value and amount billed. Revenue comes from the invoices issued for visits (voided
 invoices are excluded).
 
+![Clinic reports](screenshots/clinic-reports.png)
+
 ## Salons and spas
 
 Demo business: *Mirror & Mane Unisex Salon*, Anna Nagar, Chennai — four stylists, a front desk and a retail shelf.
@@ -98,12 +108,16 @@ client history; not commissions).
 the SAC and GST rate, and optionally its own commission rate. Without one, the stylist's own commission rate
 (set on the employee) applies.
 
+![Service menu](screenshots/salon-services.png)
+
 ### Stylist calendar
 
 **Salon → Stylist calendar** shows one lane per stylist (employees marked as commission earners). Click a time
 in a lane to book: choose the client (or type a new client's name and phone), the services and the stylist.
 A stylist cannot be double-booked: an overlapping booking is refused with the clashing time. Click a booking to
 mark the client **In chair**, a **No-show**, **Cancel** it, or **Check out**.
+
+![Stylist calendar](screenshots/salon-calendar.png)
 
 ### Checkout
 
@@ -121,6 +135,8 @@ Checkout bills the visit's services and any retail products on one invoice:
 
 **Salon → Packages & memberships**:
 
+![Packages and memberships](screenshots/salon-packages.png)
+
 - **Plans & prices** — define packages (for example *Glow facial pack — 5 classic facials*, valid 180 days) and
   memberships (for example *Gold — 15% off services and products for 365 days*).
 - **Sell package / Sell membership** — invoices the package or membership to the client and starts it.
@@ -134,12 +150,16 @@ Checkout bills the visit's services and any retail products on one invoice:
 membership, upcoming bookings, and preferences (preferred stylist, hair and skin type, sensitivities, notes).
 Sensitivities also show at checkout.
 
+![Clients](screenshots/salon-clients.png)
+
 ### Commissions
 
 **Salon → Commissions** works commission out from the invoices in the period: each service earns at its own rate
 (else the stylist's rate) on its value before GST; a package session earns on its share of the package price;
 returned items earn nothing. Expand a stylist to see the breakdown by service. Commission is reported, not paid
 automatically — add it to the stylist's pay through payroll.
+
+![Commissions](screenshots/salon-commissions.png)
 
 ## Limits in this version
 

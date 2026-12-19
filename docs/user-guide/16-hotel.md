@@ -45,8 +45,8 @@ Owner and Organisation admin have all of these.
 
 A **room type** has a name, a short code (2–10 letters or digits, unique in the branch), the tariff per night
 **before GST**, the extra-bed charge per night, how many people it sleeps, how many extra beds it takes, the
-**GST rate on the tariff** and the SAC (996311 unless you change it). The GST rate has no default: you must choose
-it, because the right slab is your decision. Confirm it with your tax adviser.
+**GST rate on the tariff** and the SAC (996311 unless you change it). The room type's GST rate has no default: you
+must choose it. It is used only when the GST slab table below is empty.
 
 Saving a room type also creates a service product, *Room tariff — <name>*, that the invoice bills nights on.
 Changing the tariff, GST rate or SAC of a type updates that product too. A stay keeps the tariff agreed when it was
@@ -55,6 +55,26 @@ booked; changing the type's tariff affects new bookings only.
 A **room** has a number (unique), a floor and a type. A room cannot change type, or be retired, while it has an open
 (booked or in-house) reservation; move those reservations first. Retired rooms disappear from the chart and stop
 counting towards availability.
+
+### GST slabs for room nights
+
+The **GST slabs for room nights** panel on the same page decides the GST rate of each room night from the tariff
+actually charged that night (room plus extra beds, before GST). Every night is checked on its own, so a discounted
+or negotiated tariff gets the slab it falls in.
+
+The product starts with these slabs, which follow the rates notified with effect from 22 September 2025:
+
+| Tariff per night | GST |
+|---|---|
+| Up to ₹7,500 | 5 % (without input tax credit) |
+| Above ₹7,500 | 18 % |
+
+These are only starting values, not law built into the product. GST rates and thresholds change by notification:
+check them with your tax adviser before you rely on them. To change them, click **Edit slabs** (needs
+`hotel.room.manage`): set **Tariff per night up to** and the **GST** rate for each slab, **Add slab** for more (up
+to 8), and **Save slabs**. Limits must increase from slab to slab, and the last slab has no upper limit. **Use room
+type rates instead** empties the table, so each room type's own GST rate applies again. Every change is written to
+the audit log.
 
 ## Front desk
 
@@ -89,7 +109,8 @@ What the server checks:
 - **No double booking.** Every night of the stay holds one room of the type; if the type is sold out on any night,
   the booking is refused with that night named. If you chose a room, that room is held night by night and can never
   be sold twice for the same night, even if two desks save at the same moment.
-- A room must be of the chosen type, of the same branch, and not out of order.
+- A room must be of the chosen type, of the same branch, and not out of order. Out-of-order rooms are not counted
+  as sellable, so while a room is out of order its type can be booked for one room fewer.
 - The tariff defaults to the type's rack rate. Booking at a different rate needs `hotel.room.manage`.
 - A new guest is matched by phone number; if the phone is already registered, that customer is reused.
 
@@ -130,6 +151,13 @@ From **Arrivals**, or the reservation's **Check in** button:
 Check-in is allowed from the arrival date until the day before departure. To check a guest in early, change the
 dates first. The room becomes *Occupied* and the housekeeping log records the change.
 
+**Registration card** on the reservation prints a guest registration card on A4 for the guest to sign: the stay,
+guest, ID proof, room, tariff with its GST rate, and advances taken. An Aadhaar number is always printed masked,
+showing only the last four digits. Other ID numbers are printed in full only for users who can edit reservations
+(`hotel.reservation.edit`); everyone else sees the last four digits.
+
+![Guest registration card](screenshots/hotelPrints-registration-card.png)
+
 **Change dates** (or **Extend / shorten** for an in-house guest) holds any new nights and releases dropped ones;
 for an in-house guest only the departure can change. **Allocate room / Move room** changes the room; for an
 in-house guest the move takes effect from tonight, the new room must be vacant and clean, and the old room goes to
@@ -143,7 +171,18 @@ The **Guest folio** panel on the reservation lists every charge with date and wh
 room charges**. It posts tonight's tariff (and extra beds) to every in-house folio for the business date. Each night
 is posted at most once, so running it twice is harmless. Nights that were never posted are added automatically at
 check-out, so a missed audit does not lose revenue, but the folio and the occupancy report are only up to date if the
-audit is run every night. Nobody runs it for you; make it part of the night shift.
+audit runs every night.
+
+The audit can run by itself. In the same **Night audit** dialog, under **Automatic night audit**, tick **Run it for
+me every day**, set the time (IST) and press **Save** (needs `hotel.room.manage`). This is set per branch:
+
+- A time from 12:00 onwards (for example 23:30) posts that day's night.
+- A time before 12:00 (for example 02:00) posts the previous night, like a night-shift audit.
+
+It runs once per night however many times it is checked, and pressing the button by hand as well is harmless. The
+dialog lists the last few runs, whether each was automatic or by whom, how many nights were posted and any error.
+Each audit also records how many rooms the hotel had that night (and how many were out of order), which the
+occupancy report uses.
 
 **Post charge** adds extras: minibar, laundry, food & beverage, extra bed or other. Pick the item from Products and
 the quantity. The price is the product's price; changing it needs `catalog.price.edit` (unless the product has no
@@ -167,10 +206,13 @@ The dialog shows the invoice total with GST, the advance adjusted, and the amoun
 
 1. Enter how the guest pays; you can split across cash, UPI, card and so on. If cash handed over is more than due,
    the change is shown.
-2. If the advance is more than the bill, choose what happens to the rest: **Keep on account** (the credit stays on
+2. Optionally enter a **Bill discount** (before GST) and the **Reason for discount**; the reason is required with
+   a discount. The counter's discount rules apply: a discount above the cashier's limit needs a manager
+   (`pos.discount.approve`). The discount and reason are written on the invoice notes and in the audit log.
+3. If the advance is more than the bill, choose what happens to the rest: **Keep on account** (the credit stays on
    the guest's ledger for a later stay), or refund it in cash, by UPI or by bank transfer (refund needs
    `hotel.folio.refund`).
-3. **Create invoice & check out**.
+4. **Create invoice & check out**.
 
 What the server does, in one transaction:
 
@@ -179,7 +221,8 @@ What the server does, in one transaction:
   are released for sale.
 - Raises **one GST sales invoice** to the guest: room nights at the same rate grouped into one line
   (e.g. *Room 204 · Deluxe Valley View — 3 nights (17 Dec – 19 Dec)*), extra beds likewise, and one line per
-  extra. Each line is taxed at its product's GST rate; tariffs are before GST. Hotel invoices are always treated as
+  extra. Room nights and extra beds are taxed by the GST slab table at each night's tariff (or the room type's
+  rate if the table is empty); extras at their product's GST rate. Tariffs are before GST. Hotel invoices are always treated as
   intra-state (CGST + SGST), as the place of supply for accommodation is the hotel's location.
 - Takes the advance off the invoice and allocates the advance receipts to it, oldest first.
 - If anything is left unpaid, it becomes a credit sale on the guest's account. That needs the guest to have a
@@ -211,8 +254,9 @@ Filters across the top narrow to dirty, clean, occupied or out-of-order rooms, o
 activity** on the right lists every room change today with who made it.
 
 - Rooms turn **Vacant · dirty** on check-out (and when an in-house guest moves out of them).
-- **Assign** gives a room to a staff member (needs `hotel.housekeeping.manage`). The list shows employees whose
-  department or designation mentions housekeeping, rooms, cleaning or laundry first.
+- **Assign** gives a room to a staff member (needs `hotel.housekeeping.manage`). Only active staff of the room's
+  branch (or staff not tied to any branch) can be chosen. The list shows employees whose department or designation
+  mentions housekeeping, rooms, cleaning or laundry first.
 - **Mark clean** (needs `hotel.housekeeping.edit`) makes the room sellable and clears the assignment. Only clean
   rooms can be checked into.
 - **Out of order** and **Back in service** need `hotel.housekeeping.manage`; out of order needs a reason.
@@ -232,20 +276,18 @@ activity** on the right lists every room change today with who made it.
   open reservations.
 
 Figures come from room nights posted to folios, so nights not yet audited do not appear until the audit runs or
-the guest checks out. "Rooms available" is today's room count for every night in the range: rooms added, retired
-or out of order in the past are not reflected.
+the guest checks out. "Rooms available" for a night is the room count the night audit recorded for it, less rooms
+out of order that night. For nights with no audit record, today's room count is used (less today's out-of-order
+rooms for today and future nights).
 
 ## Limits in this release
 
-- The night audit is manual; nothing runs it automatically at the end of the day.
-- The GST rate is fixed per room type. A negotiated or discounted tariff does not change the rate, even if the
-  tariff crosses a slab threshold; set up a separate room type if you need a different rate.
-- Availability counts out-of-order rooms as sellable for the room type, so a type can be booked up to its full
-  room count even while a room is out of order (the room itself cannot be checked into).
-- The invoice always goes to the guest on the reservation; there is no separate "bill to company" or split folio,
-  and no discount field on the check-out screen.
+- The GST slab table ships with starting values only; keeping it in line with current GST notifications is the
+  hotel's job (check with your tax adviser).
+- The invoice always goes to the guest on the reservation; there is no separate "bill to company" or split folio.
 - No rate plans, seasonal pricing, channel manager or online booking engine. OTA bookings are entered by hand.
-- No guest registration card print and no Form C for foreign nationals.
+- No Form C submission for foreign nationals (the registration card is a printout for the guest's signature).
 - Early check-in requires changing the arrival date; there is no day-use or hourly booking.
-- The occupancy report uses today's room count for past nights.
+- Nights before the automatic or manual night audit was first run have no recorded room count, so the occupancy
+  report uses today's count for them. The report does not yet show which nights were recorded.
 - Posting restaurant orders to a room needs the restaurant module, which the demo hotel does not have switched on.
