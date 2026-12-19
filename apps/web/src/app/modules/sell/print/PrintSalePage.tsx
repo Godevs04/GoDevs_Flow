@@ -17,18 +17,19 @@ interface TemplateRow { _id: string; name: string; docType: string; version: num
  * preview; when printing only the document (portalled to <body>) reaches the printer, with
  * @page sized to the template's paper. "Save as PDF" in the browser dialog produces the PDF.
  */
-export function PrintSalePage() {
+export function PrintSalePage({ source = 'sale' }: { source?: 'sale' | 'quotation' }) {
   const { id } = useParams();
+  const isQuote = source === 'quotation';
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const can = useCan();
   const templateId = params.get('template') ?? undefined;
   const [zoom, setZoom] = useState(1);
-  const data = useQuery({ queryKey: ['print-sale', id, templateId], queryFn: () => tenantApi.get<PrintPayload>(`/print/sales/${id}`, { templateId }) });
+  const data = useQuery({ queryKey: ['print-sale', source, id, templateId], queryFn: () => tenantApi.get<PrintPayload>(`/print/${isQuote ? 'quotations' : 'sales'}/${id}`, { templateId }) });
   const templates = useQuery({
     queryKey: ['print-templates', data.data?.invoice.kind],
-    queryFn: () => tenantApi.get<{ items: TemplateRow[] }>('/print/templates', { docType: data.data?.invoice.kind === 'credit_note' ? 'credit_note' : 'sales_invoice' }),
-    enabled: can('pos.template.view') && !!data.data,
+    queryFn: () => tenantApi.get<{ items: TemplateRow[] }>('/print/templates', { docType: isQuote ? 'quotation' : data.data?.invoice.kind === 'credit_note' ? 'credit_note' : 'sales_invoice' }),
+    enabled: can('pos.template.view') && !!data.data && !isQuote,
   });
   const previewRef = useRef<HTMLDivElement>(null);
   const [heightMm, setHeightMm] = useState<number | null>(null);
@@ -73,12 +74,12 @@ export function PrintSalePage() {
         @media print { body > *:not(.gdf-print-root) { display: none !important; } html, body { background: #fff !important; } .gdf-print-root .gdf-doc { box-shadow: none !important; } }
       `}</style>
       <div className="no-print flex flex-wrap items-center gap-2 border-b border-white/60 bg-white/60 px-5 py-3 backdrop-blur-xl">
-        <Button variant="ghost" icon={<ArrowLeft className="size-4" />} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(`/app/sales/${id}`))}>Back</Button>
+        <Button variant="ghost" icon={<ArrowLeft className="size-4" />} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(isQuote ? '/app/quotations' : `/app/sales/${id}`))}>Back</Button>
         <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold">{data.data ? `${data.data.invoice.kind === 'credit_note' ? 'Credit note' : 'Invoice'} ${data.data.invoice.number}` : 'Loading…'}</p>
+          <p className="truncate text-[14px] font-semibold">{data.data ? `${isQuote ? 'Quotation' : data.data.invoice.kind === 'credit_note' ? 'Credit note' : 'Invoice'} ${data.data.invoice.number}` : 'Loading…'}</p>
           {tpl && <p className="text-[12px] text-ink-3">{data.data?.template?.name ?? 'Default layout'}{data.data?.template?.version ? ` · version ${data.data.template.version}` : ''} · {size?.thermal ? `${size.widthMm} mm roll` : `${tpl.paper.preset} ${tpl.paper.orientation}`}</p>}
         </div>
-        {data.data?.invoice.template?.version && !templateId && <Badge tone="info" className="ml-1">As issued</Badge>}
+        {!isQuote && data.data?.invoice.template?.version && !templateId && <Badge tone="info" className="ml-1">As issued</Badge>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {!!templates.data?.items.length && (
             <Select aria-label="Layout" className="w-64" value={templateId ?? ''} onChange={(e) => { const p = new URLSearchParams(params); if (e.target.value) p.set('template', e.target.value); else p.delete('template'); p.delete('auto'); setParams(p, { replace: true }); }}>
@@ -91,7 +92,8 @@ export function PrintSalePage() {
             <span className="w-11 text-center text-[12px] tabular">{Math.round(zoom * 100)}%</span>
             <button aria-label="Zoom in" className="p-2 text-ink-2 hover:text-ink" onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(1)))}><ZoomIn className="size-4" /></button>
           </div>
-          {can('pos.sale.print') && (
+          {isQuote && can('pos.quotation.print') && <Button variant="primary" icon={<Printer className="size-4" />} disabled={!data.data} onClick={() => window.print()}>Print / Save PDF</Button>}
+          {!isQuote && can('pos.sale.print') && (
             <>
               <Button icon={<Cpu className="size-4" />} loading={escpos.isPending} onClick={() => escpos.mutate(size?.widthMm === 58 ? '58' : '80')} title="Raw ESC/POS bytes for thermal printers. Needs the local GoDevsFlow print connector; the browser cannot send them to a printer directly.">ESC/POS file</Button>
               <Button variant="primary" icon={<Printer className="size-4" />} disabled={!data.data} onClick={() => window.print()}>Print / Save PDF</Button>
@@ -108,8 +110,8 @@ export function PrintSalePage() {
           </div>
         )}
         {size?.thermal && <p className="no-print mt-4 text-center text-[12px] text-ink-3">Thermal printers: choose the receipt printer, set margins to “None” and scale to 100%. For silent printing or cash-drawer kick, use the ESC/POS file with the local print connector.</p>}
-        {!can('pos.sale.print') && <p className="no-print mt-4 text-center text-[12px] text-ink-3">Your role can view but not print invoices.</p>}
-        <p className="no-print mt-2 text-center text-[12px] text-ink-3"><Link className="text-brand hover:underline" to={`/app/sales/${id}`}>Open the bill</Link></p>
+        {!can(isQuote ? 'pos.quotation.print' : 'pos.sale.print') && <p className="no-print mt-4 text-center text-[12px] text-ink-3">Your role can view but not print these documents.</p>}
+        {!isQuote && <p className="no-print mt-2 text-center text-[12px] text-ink-3"><Link className="text-brand hover:underline" to={`/app/sales/${id}`}>Open the bill</Link></p>}
       </div>
       {data.data && createPortal(<div className="gdf-print-root"><InvoiceDocument data={data.data} /></div>, document.body)}
     </div>

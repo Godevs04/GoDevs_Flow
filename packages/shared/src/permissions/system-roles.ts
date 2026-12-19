@@ -65,7 +65,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'sales_executive',
     name: 'Sales Executive',
     description: 'Handles customers and sales documents.',
-    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'services.appointment.view', 'services.appointment.create'],
+    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.quotation.view', 'pos.quotation.create', 'pos.quotation.edit', 'pos.quotation.print', 'services.appointment.view', 'services.appointment.create'],
   },
   {
     key: 'purchase_manager',

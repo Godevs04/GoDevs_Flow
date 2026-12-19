@@ -68,7 +68,7 @@ export const MODULE_CATALOG: ModuleDef[] = [
   },
   {
     id: 'pos', name: 'POS & billing', description: 'Keyboard-first billing, GST invoices, payments, returns, registers and print designer.', category: 'operations', version: '1.0.0', dependencies: ['catalog', 'inventory', 'crm', 'accounting'], industries: ALL, implemented: true,
-    nav: [{ path: '/app/pos', label: 'New bill', icon: 'ScanBarcode', permission: 'pos.sale.create' }, { path: '/app/sales', label: 'Sales', icon: 'Receipt', permission: 'pos.sale.view' }, { path: '/app/registers', label: 'Cash registers', icon: 'Wallet', permission: 'pos.register.view' }, { path: '/app/reports', label: 'Reports', icon: 'BarChart3', permission: 'pos.report.view' }, { path: '/app/print-designer', label: 'Invoice designer', icon: 'Printer', permission: 'pos.template.view' }],
+    nav: [{ path: '/app/pos', label: 'New bill', icon: 'ScanBarcode', permission: 'pos.sale.create' }, { path: '/app/sales', label: 'Sales', icon: 'Receipt', permission: 'pos.sale.view' }, { path: '/app/quotations', label: 'Quotations', icon: 'FileText', permission: 'pos.quotation.view' }, { path: '/app/registers', label: 'Cash registers', icon: 'Wallet', permission: 'pos.register.view' }, { path: '/app/reports', label: 'Reports', icon: 'BarChart3', permission: 'pos.report.view' }, { path: '/app/print-designer', label: 'Invoice designer', icon: 'Printer', permission: 'pos.template.view' }],
   },
   {
     id: 'purchasing', name: 'Purchasing', description: 'Suppliers, purchase orders, goods receipts with bills, returns and payments.', category: 'operations', version: '1.0.0', dependencies: ['catalog', 'inventory', 'accounting'], industries: ALL, implemented: true,

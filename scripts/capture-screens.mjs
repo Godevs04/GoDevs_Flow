@@ -43,7 +43,7 @@ const ORGS = {
   },
   wholesale: {
     email: 'owner@cauverytraders.demo',
-    screens: [['accounts', '/app/accounts'], ['ledger', '/app/accounts/:first(/accounts)'], ['journals', '/app/journals'], ['expenses', '/app/expenses'], ['financials', '/app/financials'], ['bank-reconciliation', '/app/bank'], ['fixed-assets', '/app/assets'], ['year-end', '/app/periods']],
+    screens: [['quotations', '/app/quotations'], ['quotation-print', '/app/print/quotation/:first(/quotations)'], ['accounts', '/app/accounts'], ['ledger', '/app/accounts/:first(/accounts)'], ['journals', '/app/journals'], ['expenses', '/app/expenses'], ['financials', '/app/financials'], ['bank-reconciliation', '/app/bank'], ['fixed-assets', '/app/assets'], ['year-end', '/app/periods']],
   },
   manufacturing: {
     email: 'owner@kongu.demo',

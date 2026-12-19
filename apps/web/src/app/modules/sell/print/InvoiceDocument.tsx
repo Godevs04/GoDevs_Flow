@@ -105,7 +105,8 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
   const inv = data.invoice;
   const seller = data.seller;
   const isCn = inv.kind === 'credit_note';
-  const title = isCn && /invoice/i.test(s.header.title) ? 'Credit Note' : s.header.title;
+  const isQuote = inv.kind === 'quotation';
+  const title = isCn && /invoice/i.test(s.header.title) ? 'Credit Note' : isQuote && /invoice/i.test(s.header.title) ? 'Quotation' : s.header.title;
   const rule = s.border === 'none' ? 'none' : `0.3mm solid ${s.accent}`;
   const hair = s.border === 'none' ? 'none' : '0.15mm solid #000';
   const dash = '0.2mm dashed #000';
@@ -128,6 +129,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
       <div>No: <b>{inv.number}</b></div>
       <div>Date: {new Date(inv.date).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', ...(narrow ? { hour: '2-digit', minute: '2-digit' } : {}) })}</div>
       {isCn && inv.originalNumber && <div>Against: {inv.originalNumber}</div>}
+      {isQuote && inv.validUntil && <div>Valid until: {new Date(inv.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>}
       {inv.status === 'void' && <div style={{ fontWeight: 700, border: '0.3mm solid #000', display: 'inline-block', padding: '0 2mm', marginTop: '1mm' }}>VOID</div>}
     </div>
   );
@@ -281,7 +283,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
         )}
       </div>
       {s.footer.showInvoiceBarcode && <div style={{ textAlign: 'center', marginTop: '2mm' }}><Barcode value={inv.number} heightMm={narrow ? 9 : 8} /></div>}
-      {!narrow && <div style={{ marginTop: '3mm', fontSize: '0.75em', textAlign: 'center', color: '#333' }}>This is a computer generated {isCn ? 'credit note' : 'invoice'}.</div>}
+      {!narrow && <div style={{ marginTop: '3mm', fontSize: '0.75em', textAlign: 'center', color: '#333' }}>This is a computer generated {isCn ? 'credit note' : isQuote ? 'quotation and not a tax invoice' : 'invoice'}.</div>}
     </div>
   );
 }

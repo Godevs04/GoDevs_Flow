@@ -74,5 +74,50 @@ export const cauvery: OrgSpec = {
     { day: -7, code: '6700', payee: 'Pandi Weighbridge', amount: 3_500, method: 'cash', note: 'Platform scale calibration' },
     { day: -2, code: '6900', payee: 'State Bank of India', amount: 590, method: 'bank', note: 'RTGS charges', tax: 90 },
   ],
-  extra: (h: H) => void h,
+  extra: quotationHistory,
 };
+
+type Doc = { _id: string; number: string; totalMinor: number };
+const iso = (d: Date) => d.toLocaleDateString('en-CA');
+
+/** B2B quotes: bulk enquiries from hotels and sub-dealers, quoted at wholesale rates, some won, some lost. */
+function quotationHistory(h: H) {
+  const sales = h.user('sales@cauverytraders.demo');
+  const branchId = h.branch.get('GDN')!;
+  const id = (n: string) => h.products.get(n)!._id;
+  const cust = (n: string) => h.customers.get(n)!._id;
+  const quotes: { day: number; customer: string; lines: [string, number, number?][]; flow: ('sent' | 'accepted' | 'declined' | 'convert')[]; reason?: string; valid: number; paid?: number; note?: string }[] = [
+    { day: -26, customer: 'Hotel Aryaas Madurai', lines: [['Ponni boiled rice 25 kg bag', 40], ['Toor dal 30 kg bag', 10], ['Sunflower oil 15 L tin', 20, 200]], flow: ['sent', 'accepted', 'convert'], valid: 10, paid: 0.5, note: 'Monthly kitchen supply, delivered to hotel store room' },
+    { day: -21, customer: 'Kerala Agencies, Kumily', lines: [['Sugar 50 kg bag', 60], ['Basmati rice 25 kg bag', 25]], flow: ['sent', 'declined'], reason: 'Got a lower rate from a Kottayam stockist', valid: 7 },
+    { day: -17, customer: 'Pandian Super Market', lines: [['Idli rice 25 kg bag', 30], ['Urad dal 30 kg bag', 12], ['Groundnut oil 15 L tin', 10]], flow: ['sent', 'accepted', 'convert'], valid: 10, paid: 0 },
+    { day: -12, customer: 'Velmurugan Traders', lines: [['Bengal gram 30 kg bag', 20, 150], ['Sugar 50 kg bag', 25]], flow: ['sent'], valid: 7, note: 'Rates subject to mandi price on dispatch day' },
+    { day: -6, customer: 'Kerala Agencies, Kumily', lines: [['Sunflower oil 15 L tin', 40, 150], ['Gingelly oil 15 L tin', 15]], flow: ['sent', 'accepted', 'convert'], valid: 10, paid: 1 },
+    { day: -3, customer: 'Hotel Aryaas Madurai', lines: [['Ponni boiled rice 25 kg bag', 40], ['Toor dal 30 kg bag', 10], ['Urad dal 30 kg bag', 6], ['Sunflower oil 15 L tin', 20, 200]], flow: ['sent', 'accepted'], valid: 12, note: 'Next month kitchen supply' },
+    { day: -2, customer: 'Raja Mess', lines: [['Idli rice 25 kg bag', 8], ['Urad dal 30 kg bag', 2]], flow: ['sent'], valid: 7 },
+    { day: 0, customer: 'Sri Meenakshi Stores', lines: [['Sugar 50 kg bag', 20], ['Toor dal 30 kg bag', 8], ['Sunflower oil 15 L tin', 12]], flow: [], valid: 10, note: 'Diwali stock-up enquiry' },
+  ];
+  for (const q of quotes) {
+    let doc: Doc | null = null;
+    const start = q.day === 0 ? h.today(0.35) : h.day(q.day, 11, 15);
+    h.at(start, 'quotation', async () => {
+      doc = await sales.post<Doc>('/quotations', {
+        branchId, customerId: cust(q.customer), validUntil: iso(new Date(start.getTime() + q.valid * 86_400_000)),
+        lines: q.lines.map(([n, qty, disc]) => ({ productId: id(n), qtyMilli: qty * 1000, discountRate: disc })),
+        notes: q.note, terms: 'Rates ex-godown Kappalur. Freight extra beyond Madurai city. Payment within the agreed credit days.',
+      });
+    });
+    q.flow.forEach((step, k) => {
+      const at = q.day + k + 1 > 0 ? h.today(0.5 + k * 0.1) : h.day(q.day + k + 1, 12 + k, 0);
+      h.at(at, 'quotation step', async () => {
+        if (!doc) return;
+        if (step === 'convert') {
+          const amount = Math.round(doc.totalMinor * (q.paid ?? 0));
+          await h.owner.post(`/quotations/${doc._id}/convert`, { payments: amount ? [{ method: 'bank', amountMinor: amount, reference: `NEFT${String(doc._id).slice(-6).toUpperCase()}` }] : [] });
+          h.stats.quotesWon = (h.stats.quotesWon ?? 0) + 1;
+        } else {
+          await sales.post(`/quotations/${doc._id}/status`, { status: step, reason: q.reason });
+        }
+      });
+    });
+  }
+}

@@ -3,6 +3,7 @@ import { Gate } from '../../Gate';
 import { CustomerDetailPage, CustomersPage } from './CustomersPage';
 import { PrintDesignerPage } from './print/PrintDesignerPage';
 import { PrintSalePage } from './print/PrintSalePage';
+import { QuotationsPage } from './QuotationsPage';
 import { RegistersPage } from './RegistersPage';
 import { ReportsPage } from './ReportsPage';
 import { SaleDetailPage, SalesPage } from './SalesPages';
@@ -12,6 +13,8 @@ export const sellRoutes: RouteObject[] = [
   { path: 'sales', element: <Gate permission="pos.sale.view"><SalesPage /></Gate> },
   { path: 'sales/:id', element: <Gate permission="pos.sale.view"><SaleDetailPage /></Gate> },
   { path: 'print/sale/:id', element: <Gate permission="pos.sale.view"><PrintSalePage /></Gate> },
+  { path: 'quotations', element: <Gate permission="pos.quotation.view"><QuotationsPage /></Gate> },
+  { path: 'print/quotation/:id', element: <Gate permission="pos.quotation.view"><PrintSalePage source="quotation" /></Gate> },
   { path: 'registers', element: <Gate permission="pos.register.view"><RegistersPage /></Gate> },
   { path: 'reports', element: <Gate permission="pos.report.view"><ReportsPage /></Gate> },
   { path: 'customers', element: <Gate permission="crm.customer.view"><CustomersPage /></Gate> },

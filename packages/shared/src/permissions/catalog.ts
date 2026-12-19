@@ -56,6 +56,7 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'register', label: 'Cash register & shifts', actions: ['view', 'manage'] },
     { key: 'report', label: 'Sales & tax reports', actions: ['view', 'export'] },
     { key: 'template', label: 'Invoice designer & printers', actions: ['view', 'configure'] },
+    { key: 'quotation', label: 'Quotations', actions: ['view', 'create', 'edit', 'print'] },
   ],
   purchasing: [
     { key: 'order', label: 'Purchase orders', actions: ['view', 'create', 'edit', 'approve', 'reject', 'print'] },

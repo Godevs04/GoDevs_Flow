@@ -10,6 +10,7 @@ import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z
 import { requirePermission } from '../../middleware/auth';
 import { RegisterShift, SalesInvoice } from '../../models/business';
 import { createReturn, createSale, voidSale } from './sales.service';
+import { quotationsRouter } from './quotations.routes';
 
 export const salesRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -144,3 +145,6 @@ salesRouter.post('/registers/:id/close', requirePermission('pos.register.view'),
   await audit(req, { action: 'register.closed', entity: 'registerShift', entityId: id, summary: `${s.register} closed. Expected ₹${(expected / 100).toFixed(2)}, counted ₹${(input.countedCashMinor / 100).toFixed(2)}` });
   res.json(closed);
 });
+
+// quotations (estimates) and their conversion to invoices
+salesRouter.use(quotationsRouter);
