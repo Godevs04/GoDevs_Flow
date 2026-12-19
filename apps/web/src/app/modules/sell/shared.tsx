@@ -5,7 +5,7 @@ export interface InvoiceLine {
   productId?: string; name: string; sku?: string; hsn?: string; unit?: string;
   qtyMilli: number; unitPriceMinor: number; mrpMinor?: number; discountRate?: number; taxRate: number; cessRate?: number; priceIncludesTax?: boolean;
   grossMinor?: number; discountMinor?: number; taxableMinor: number; cgstMinor?: number; sgstMinor?: number; igstMinor?: number; cessMinor?: number; totalMinor: number;
-  batches?: { batchNo?: string; expiryDate?: string; qtyMilli?: number }[]; serialNos?: string[]; returnedQtyMilli?: number; note?: string;
+  batches?: { batchNo?: string; expiryDate?: string; qtyMilli?: number }[]; serialNos?: string[]; returnedQtyMilli?: number; note?: string; nonReturnable?: boolean;
 }
 export interface TaxRow { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number }
 export interface Payment { method: string; amountMinor: number; reference?: string }
@@ -18,7 +18,7 @@ export interface Invoice {
   status: 'paid' | 'partial' | 'unpaid' | 'void' | 'refunded' | 'store_credit'; originalInvoiceId?: string; originalNumber?: string;
   prescription?: { doctorName?: string; rxNo?: string; patientName?: string }; loyaltyEarned?: number; loyaltyRedeemed?: number; notes?: string;
   template?: { id?: string; version?: number }; createdByName?: string; voidedAt?: string; voidReason?: string; source?: { kind?: string; number?: string };
-  custom?: Record<string, unknown>;
+  custom?: Record<string, unknown>; customWarnings?: string[];
 }
 
 export const STATUS_TONE: Record<string, Tone> = { paid: 'positive', partial: 'warning', unpaid: 'danger', void: 'neutral', refunded: 'info', store_credit: 'violet' };

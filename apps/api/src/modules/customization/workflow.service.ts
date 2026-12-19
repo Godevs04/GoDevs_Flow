@@ -12,6 +12,7 @@
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import { evaluateCondition, renderMessage, TRIGGERS, type Recipient, type TriggerKey, type WorkflowConfig } from '@godevsflow/shared/customization';
+import { evaluate, hasGrant } from '@godevsflow/shared/permissions';
 import { audit } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
@@ -19,6 +20,7 @@ import { AuditLog, Role, User } from '../../models';
 import { PurchaseOrder } from '../../models/business';
 import { WorkflowRun, WorkflowTask } from '../../models/customization';
 import { LeaveRequest } from '../../models/industry';
+import { applyLeaveApproval } from '../hrm/leave.service';
 import { activeConfigs } from './config.service';
 import { deliver, logger, notifyByRules, recipientNames } from './notify.service';
 
@@ -106,7 +108,11 @@ async function run(ev: DomainEvent, actor: Actor, only?: (w: Wf) => boolean) {
  * Never throws — a misbehaving configuration must not break billing or purchasing.
  */
 export async function emitEvent(req: Request, ev: DomainEvent) {
-  const actor = { userId: req.auth?.userId, userName: req.auth?.userName };
+  return emitEventAs({ userId: req.auth?.userId, userName: req.auth?.userName }, ev);
+}
+
+/** `emitEvent` for callers that have the acting user but no request (post-commit callbacks of domain services). */
+export async function emitEventAs(actor: Actor, ev: DomainEvent) {
   try {
     const fired = await run(ev, actor);
     await notifyByRules({ event: ev.type, title: `${TRIGGERS[ev.type].label}: ${ev.label}`, link: ev.link }, { exceptUserId: actor.userId });
@@ -171,6 +177,30 @@ const HANDLERS: Record<string, EntityHandler> = {
     },
   },
   leaveRequest: {
+    /**
+     * Every workflow approval on a leave request has cleared. If the approver also holds HR's own
+     * `hrm.leave.approve`, the leave is approved now (balance, status, attendance) exactly as HR's
+     * Approve button would. Otherwise the request stays pending for HR, who are notified that it has
+     * cleared the workflow and can be approved; a short balance is also left to HR.
+     */
+    async cleared(req, id) {
+      const l = await LeaveRequest.findOne({ _id: id, status: 'pending' }).lean();
+      if (!l) return;
+      const hrCan = evaluate(req.auth!, 'hrm.leave.approve').allowed;
+      if (hrCan) {
+        try {
+          await applyLeaveApproval(l, { userName: req.auth!.userName }, 'Approved through workflow');
+          await audit(req, { action: 'leave.approved', entity: 'leaveRequest', entityId: id, summary: `${l.employeeName}'s ${l.type} leave approved through workflow` });
+          return 'Leave approved';
+        } catch (e) {
+          if (!(e instanceof AppError)) throw e;
+          await notifyHr(req, l, `Workflow approval cleared, but the leave could not be applied: ${e.message}`);
+          return `Sent to HR: ${e.message}`;
+        }
+      }
+      await notifyHr(req, l, 'All workflow approvals are done. Approve it under Leave.');
+      return 'Workflow approval done; HR has been asked to approve the leave';
+    },
     async rejected(req, id, comment) {
       const l = await LeaveRequest.findOneAndUpdate({ _id: id, status: 'pending' }, { $set: { status: 'rejected', decidedBy: req.auth!.userName, decidedAt: new Date(), decisionNote: comment } }, { returnDocument: 'after' }).lean();
       if (l) {
@@ -180,6 +210,12 @@ const HANDLERS: Record<string, EntityHandler> = {
     },
   },
 };
+
+/** Notifies every role that can approve leave (HR) about a request that cleared its workflow. */
+async function notifyHr(req: Request, l: { employeeName?: string | null; type: string; from: string; to: string }, body: string) {
+  const roles = (await Role.find({ archivedAt: null }, { permissions: 1 }).lean()).filter((r) => hasGrant(r.permissions ?? [], 'hrm.leave.approve'));
+  await deliver(roles.map((r) => ({ kind: 'role' as const, id: r._id })), { event: 'leave.workflow_cleared', title: `Leave ready to approve: ${l.employeeName ?? 'Employee'} (${l.type}, ${l.from} to ${l.to})`, body, link: '/app/leave' }, ['in_app'], { exceptUserId: req.auth!.userId });
+}
 
 export function canDecide(auth: NonNullable<Request['auth']>, t: { assignee?: { kind?: string | null; id?: unknown } | null; escalatedAt?: Date | null; escalation?: { to?: { kind?: string | null; id?: unknown } | null } | null }) {
   if (auth.grants.includes('*')) return true;

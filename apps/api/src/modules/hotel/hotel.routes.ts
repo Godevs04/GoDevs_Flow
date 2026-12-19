@@ -593,7 +593,7 @@ hotelRouter.post('/hotel/reservations/:id/check-out', requirePermission('hotel.r
     const all = [...s.charges, ...(await nightCharges(s, stayedNights(s, today)))] as ChargeDoc[];
     const lines = invoiceLines(s, all, (await hotelSettings()).gstSlabs);
     if (!lines.length) { res.json({ totalMinor: 0, depositLeftMinor: depositLeft(s), applyMinor: 0, dueMinor: 0 }); return; }
-    const q = await quoteSale(ctx, { branchId: String(s.branchId), customerId: String(s.customerId), lines, billDiscountMinor: input.billDiscountMinor, intraState: true });
+    const q = await quoteSale(ctx, { branchId: String(s.branchId), customerId: String(s.customerId), lines, billDiscountMinor: input.billDiscountMinor, intraState: true }, { trustedRates: true });
     const plan = planSettlement(q.totalMinor, depositLeft(s), []);
     res.json({ ...q, advanceMinor: plan.apply, depositLeftMinor: depositLeft(s), applyMinor: plan.apply, dueMinor: plan.due, excessDepositMinor: plan.excess, lines });
     return;
@@ -662,7 +662,7 @@ hotelRouter.post('/hotel/reservations/:id/cancel', requirePermission('hotel.rese
   const lines = input.chargeMinor > 0 ? [{ productId: String(type!.productId), qtyMilli: 1000, unitPriceMinor: input.chargeMinor, name: `${label} — ${s.number} (${s.roomTypeName}, ${fmtNight(s.checkIn)})`, ...(retentionRate !== undefined ? { taxRate: retentionRate } : {}) }] : [];
   if (input.preview) {
     if (!lines.length) { res.json({ totalMinor: 0, depositLeftMinor: depositLeft(s), applyMinor: 0, dueMinor: 0, excessDepositMinor: depositLeft(s) }); return; }
-    const q = await quoteSale(ctx0, { branchId: String(s.branchId), customerId: String(s.customerId), lines, intraState: true });
+    const q = await quoteSale(ctx0, { branchId: String(s.branchId), customerId: String(s.customerId), lines, intraState: true }, { trustedRates: true });
     const plan = planSettlement(q.totalMinor, depositLeft(s), []);
     res.json({ ...q, depositLeftMinor: depositLeft(s), applyMinor: plan.apply, dueMinor: plan.due, excessDepositMinor: plan.excess });
     return;

@@ -1,5 +1,5 @@
 import { customPayload, useCustomFieldDefs } from '../customize/api';
-import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
+import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { ArrowLeft, FileText, IdCard, LogOut, Pencil, Phone, Plus, UserPlus } from 'lucide-react';
@@ -28,6 +28,7 @@ export function EmployeesPage() {
   const [pageNo, setPageNo] = useState(1);
   const [editing, setEditing] = useState<Employee | 'new' | null>(null);
   const dq = useDebounced(q);
+  const listFields = useListFields('employee');
   const list = useQuery({
     queryKey: ['employees', dq, status, department, pageNo],
     queryFn: () => tenantApi.get<{ items: Employee[]; total: number; limit: number; departments: string[] }>('/employees', { q: dq, status, department, page: pageNo, limit: 50 }),
@@ -61,7 +62,7 @@ export function EmployeesPage() {
             action={can('hrm.employee.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add employee</Button>} />
         ) : (
           <Table>
-            <thead><tr><Th>Employee</Th><Th>Role</Th><Th>Type</Th><Th>Joined</Th><Th>Status</Th>{canPay && <Th align="right">Monthly CTC</Th>}</tr></thead>
+            <thead><tr><Th>Employee</Th><Th>Role</Th><Th>Type</Th><Th>Joined</Th><Th>Status</Th>{canPay && <Th align="right">Monthly CTC</Th>}<CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((e, i) => (
                 <motion.tr key={e._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
@@ -78,6 +79,7 @@ export function EmployeesPage() {
                   <Td className="whitespace-nowrap text-ink-2">{date(e.joinDate)}</Td>
                   <Td><Badge tone={STATUS_TONE[e.status]}>{STATUS_LABEL[e.status]}</Badge></Td>
                   {canPay && <Td align="right" className="font-medium">{e.monthlyCtcMinor ? money(e.monthlyCtcMinor) : <span className="text-warning">Not set</span>}</Td>}
+                  <CustomListCells defs={listFields} values={e.custom} />
                 </motion.tr>
               ))}
             </tbody>

@@ -8,6 +8,7 @@
 import { config } from '../../config';
 import { registerSchedule } from '../../lib/jobs/queue';
 import { runRenewals } from '../platform/billing.service';
+import { releaseExpiredHolds } from '../ecommerce/ecommerce.service';
 import { runEscalations } from '../customization/workflow.service';
 import { runScheduledNightAudits } from '../hotel/night-audit';
 
@@ -18,6 +19,8 @@ export function registerCoreSchedules() {
   registerSchedule('workflow.escalations', FIVE_MINUTES, () => runEscalations());
   /** Hotel branches with an automatic night audit: posts the due night once per business date. */
   registerSchedule('hotel.night-audit', FIVE_MINUTES, () => runScheduledNightAudits());
+  /** Online store: unpaid online-payment orders whose stock hold has lapsed give the stock back (idempotent). */
+  registerSchedule('ecommerce.release-holds', 60_000, () => releaseExpiredHolds(new Date()));
   /** SaaS subscriptions: renewal invoices, past-due, suspension after grace (idempotent per period). 0 turns it off. */
   if (config.SAAS_RENEWAL_INTERVAL_MINUTES > 0) registerSchedule('saas.renewals', config.SAAS_RENEWAL_INTERVAL_MINUTES * 60_000, () => runRenewals(new Date()));
 }

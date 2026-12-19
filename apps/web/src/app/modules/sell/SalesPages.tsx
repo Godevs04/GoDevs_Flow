@@ -1,4 +1,5 @@
 import { CustomFieldsPanel } from '../customize/CustomFields';
+import { Attachments } from '../documents/Attachments';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Ban, IndianRupee, Printer, Receipt, ReceiptText, RotateCcw, ScanBarcode } from 'lucide-react';
@@ -113,7 +114,7 @@ export function SaleDetailPage() {
   if (detail.isError) return <><PageHeader title="Bill" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
   const { invoice: inv, returns } = detail.data!;
   const isCn = inv.kind === 'credit_note';
-  const returnable = !isCn && inv.status !== 'void' && inv.lines.some((l) => l.qtyMilli > (l.returnedQtyMilli ?? 0));
+  const returnable = !isCn && inv.status !== 'void' && inv.lines.some((l) => !l.nonReturnable && l.qtyMilli > (l.returnedQtyMilli ?? 0));
   const tax = inv.interState ? [['IGST', inv.igstMinor]] : [['CGST', inv.cgstMinor], ['SGST', inv.sgstMinor]];
   return (
     <>
@@ -128,6 +129,11 @@ export function SaleDetailPage() {
           {inv.status !== 'void' && !returns.length && can('pos.sale.void') && <Button variant="danger" icon={<Ban className="size-4" />} onClick={() => setDialog('void')}>Void</Button>}
         </>}
       />
+      {!!inv.customWarnings?.length && (
+        <div role="status" className="glass mb-4 rounded-panel border-l-4 border-l-warning px-4 py-3 text-[13px]">
+          <b>Bill details missing.</b> This bill was raised automatically{inv.source?.kind ? ` from ${inv.source.kind.replace('_', ' ')}` : ''} without required details: {inv.customWarnings.join('; ')}. The bill is valid; fill them in your records if needed.
+        </div>
+      )}
       {inv.status === 'void' && <div role="status" className="glass mb-4 rounded-panel border-l-4 border-l-danger px-4 py-3 text-[13px]"><b>Voided</b> {dateTime(inv.voidedAt)} — {inv.voidReason}. Stock and accounts were reversed; the number stays in the series.</div>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
@@ -141,6 +147,7 @@ export function SaleDetailPage() {
                       <p className="font-medium">{l.name}</p>
                       <p className="text-2xs text-ink-3">{[l.sku, l.hsn && `HSN ${l.hsn}`, ...(l.batches ?? []).map((b) => `Batch ${b.batchNo}`), ...(l.serialNos ?? [])].filter(Boolean).join(' · ')}</p>
                       {!!l.returnedQtyMilli && <Badge tone="violet" className="mt-1">{qty(l.returnedQtyMilli, l.unit)} returned</Badge>}
+                      {l.nonReturnable && <Badge tone="neutral" className="mt-1 ml-1">Non-returnable</Badge>}
                     </Td>
                     <Td align="right">{qty(l.qtyMilli, l.unit)}</Td>
                     <Td align="right">{money(l.unitPriceMinor)}</Td>
@@ -201,6 +208,7 @@ export function SaleDetailPage() {
             {inv.template?.version && <p className="mt-3 text-2xs text-ink-3">Printed with layout version {inv.template.version}; reprints use the same version.</p>}
           </Panel>
           <CustomFieldsPanel entity="sales_invoice" values={inv.custom} title="Bill details" />
+          <Attachments entityType="invoice" entityId={inv._id} title="Files (delivery proof, signed copies)" />
         </div>
       </div>
       {dialog === 'return' && <ReturnDialog inv={inv} onClose={() => setDialog(null)} />}
@@ -246,7 +254,7 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
                   <td className="px-3 py-1.5">{l.name}</td>
                   <td className="px-3 py-1.5 text-right tabular">{qty(l.qtyMilli)}</td>
                   <td className="px-3 py-1.5 text-right tabular">{qty(left)}</td>
-                  <td className="px-3 py-1.5">{left > 0 ? <QtyInput aria-label={`Return quantity for ${l.name}`} value={qtys[i] ?? null} invalid={(qtys[i] ?? 0) > left} onChange={(v) => setQtys({ ...qtys, [i]: v })} /> : <span className="text-2xs text-ink-3">Fully returned</span>}</td>
+                  <td className="px-3 py-1.5">{l.nonReturnable ? <span className="text-2xs text-ink-3">Non-returnable</span> : left > 0 ? <QtyInput aria-label={`Return quantity for ${l.name}`} value={qtys[i] ?? null} invalid={(qtys[i] ?? 0) > left} onChange={(v) => setQtys({ ...qtys, [i]: v })} /> : <span className="text-2xs text-ink-3">Fully returned</span>}</td>
                 </tr>
               );
             })}

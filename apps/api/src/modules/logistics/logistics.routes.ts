@@ -26,6 +26,7 @@ import { Driver, FleetVehicle, FREIGHT_TERMS, LogisticsSettings, Shipment, TRIP_
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { createSale, quoteSale } from '../sales/sales.service';
 import { sellerOf } from '../printing/seller';
+import { expenseRecordedAfterCommit } from '../customization/hooks';
 
 export const logisticsRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -686,6 +687,7 @@ async function recordTripExpense(req: Request, ctx: Ctx, t: TripDoc, input: { ty
     lines: [{ account: String(account.code), debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
   await Trip.updateOne({ _id: t._id }, { $push: { expenses: { expenseId: e!._id, number, type: input.type, amountMinor: input.amountMinor, method: input.method, date, note: input.note, key } } }, { session });
+  expenseRecordedAfterCommit(ctx, e!, String(account.name ?? ''));
   return e!.toObject();
 }
 

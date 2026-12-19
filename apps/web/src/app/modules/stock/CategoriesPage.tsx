@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { Archive, Check, FolderTree, Pencil, Plus, X } from 'lucide-react';
+import { Archive, Check, FolderTree, Pencil, Plus, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { countOf } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
-import { Button, Dialog, EmptyState, ErrorState, Input, PageHeader, Panel, SearchInput, TableSkeleton, toast } from '../../../ui';
+import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Input, PageHeader, Panel, SearchInput, TableSkeleton, toast } from '../../../ui';
 import type { Category } from './ProductsPage';
 
 const HUES = ['#5146e5', '#0ea5a0', '#f59e0b', '#ec4899', '#2f6fdc', '#8b5cf6', '#10b981', '#ef4444'];
@@ -18,20 +18,26 @@ export function CategoriesPage() {
   const [q, setQ] = useState('');
   const [newName, setNewName] = useState('');
   const [newError, setNewError] = useState('');
+  const [newNoReturn, setNewNoReturn] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string; error?: string } | null>(null);
   const [archiving, setArchiving] = useState<Category | null>(null);
   const list = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories') });
   const invalidate = () => qc.invalidateQueries({ queryKey: ['categories'] });
 
   const create = useMutation({
-    mutationFn: () => tenantApi.post<Category>('/categories', { name: newName }),
-    onSuccess: (c) => (toast.success(`${c.name} added`), setNewName(''), setNewError(''), invalidate()),
+    mutationFn: () => tenantApi.post<Category>('/categories', { name: newName, nonReturnable: newNoReturn }),
+    onSuccess: (c) => (toast.success(`${c.name} added`), setNewName(''), setNewError(''), setNewNoReturn(false), invalidate()),
     onError: (e) => (e instanceof ApiError && e.details?.fields?.name ? setNewError(e.details.fields.name) : toast.error(e)),
   });
   const rename = useMutation({
     mutationFn: (x: { id: string; name: string }) => tenantApi.patch<Category>(`/categories/${x.id}`, { name: x.name }),
     onSuccess: () => (toast.success('Renamed'), setEditing(null), invalidate()),
     onError: (e) => (e instanceof ApiError && e.details?.fields?.name ? setEditing((x) => x && { ...x, error: e.details!.fields!.name }) : toast.error(e)),
+  });
+  const toggleReturn = useMutation({
+    mutationFn: (c: Category) => tenantApi.patch<Category>(`/categories/${c._id}`, { nonReturnable: !c.nonReturnable }),
+    onSuccess: (c) => (toast.success(c.nonReturnable ? `${c.name}: returns refused on new bills` : `${c.name}: returns allowed again`), invalidate()),
+    onError: toast.error,
   });
   const archive = useMutation({
     mutationFn: (id: string) => tenantApi.del(`/categories/${id}`),
@@ -76,6 +82,7 @@ export function CategoriesPage() {
                         <>
                           <div className="min-w-0 flex-1">
                             <Link to={`/app/products?categoryId=${c._id}`} className="font-medium hover:text-brand">{c.name}</Link>
+                            {c.nonReturnable && <Badge tone="neutral" className="ml-2">Non-returnable</Badge>}
                             <div className="mt-1 h-1 w-full max-w-[220px] overflow-hidden rounded-full bg-sunken">
                               <motion.div className="h-full rounded-full" style={{ background: hue }} initial={{ width: 0 }} animate={{ width: `${((c.productCount ?? 0) / maxCount) * 100}%` }} transition={{ duration: 0.5 }} />
                             </div>
@@ -83,6 +90,7 @@ export function CategoriesPage() {
                           <span className="w-20 text-right text-[12.5px] text-ink-3 tabular">{countOf(c.productCount ?? 0, 'item')}</span>
                           {manage && (
                             <span className="flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                              <Button size="sm" variant="ghost" aria-label={c.nonReturnable ? `Allow returns for ${c.name}` : `Make ${c.name} non-returnable`} title={c.nonReturnable ? 'Allow returns' : 'Make non-returnable'} icon={<Undo2 className="size-3.5" />} loading={toggleReturn.isPending && toggleReturn.variables?._id === c._id} onClick={() => toggleReturn.mutate(c)} />
                               <Button size="sm" variant="ghost" aria-label={`Rename ${c.name}`} icon={<Pencil className="size-3.5" />} onClick={() => setEditing({ id: c._id, name: c.name })} />
                               <Button size="sm" variant="ghost" aria-label={`Archive ${c.name}`} icon={<Archive className="size-3.5" />} onClick={() => setArchiving(c)} />
                             </span>
@@ -101,9 +109,10 @@ export function CategoriesPage() {
             <form className="space-y-2" onSubmit={(e) => (e.preventDefault(), create.mutate())}>
               <Input aria-label="New category name" placeholder="e.g. Silk sarees" value={newName} invalid={Boolean(newError)} onChange={(e) => (setNewName(e.target.value), setNewError(''))} />
               {newError && <p className="text-[12px] text-danger">{newError}</p>}
+              <Checkbox checked={newNoReturn} onChange={(e) => setNewNoReturn(e.target.checked)} label="Non-returnable" description="Returns of these items are refused; bills say so in the terms." />
               <Button type="submit" variant="primary" className="w-full" disabled={newName.trim().length < 2} loading={create.isPending} icon={<Plus className="size-4" />}>Add category</Button>
             </form>
-            <p className="mt-3 text-[12px] leading-5 text-ink-3">Archiving is only possible once no active item uses the category, so reports never lose their grouping.</p>
+            <p className="mt-3 text-[12px] leading-5 text-ink-3">Archiving is only possible once no active item uses the category, so reports never lose their grouping. A non-returnable category applies to bills raised after the change.</p>
           </Panel>
         )}
       </div>

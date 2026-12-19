@@ -67,7 +67,8 @@ export function BillingSettingsPanel() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => { if (q.data) setD({ ...q.data, upiId: q.data.upiId ?? '', invoiceTerms: q.data.invoiceTerms ?? '' }); }, [q.data]);
   const save = useMutation({
-    mutationFn: () => tenantApi.patch<BusinessSettings>('/settings/business', d),
+    // Number rules are saved by their own panel (settings-numbering.tsx); never send a stale copy here.
+    mutationFn: () => { const { numberRules: _rules, ...rest } = (d ?? {}) as BusinessSettings & { numberRules?: unknown }; return tenantApi.patch<BusinessSettings>('/settings/business', rest); },
     onSuccess: (s) => { qc.setQueryData(['business-settings'], s); setErrors({}); toast.success('Billing settings saved'); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
@@ -79,7 +80,7 @@ export function BillingSettingsPanel() {
       {!d ? <Skeleton className="h-40 w-full" /> : (
         <fieldset disabled={!editable} className="grid gap-x-5 gap-y-4 md:grid-cols-3">
           <Field label="UPI ID for payment QR" optional error={errors.upiId} hint="Printed as a scan-to-pay QR on invoices">{(f) => <Input {...f} value={d.upiId ?? ''} onChange={(e) => set({ upiId: e.target.value.trim() })} placeholder="shopname@okbank" />}</Field>
-          <Field label="Financial year starts in" hint="Invoice numbers restart each year, e.g. INV/MAIN/26-27/00001">{(f) => <Select {...f} value={d.fyStartMonth} onChange={(e) => set({ fyStartMonth: Number(e.target.value) })}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select>}</Field>
+          <Field label="Financial year starts in" hint="Numbers with {FY} restart each year, e.g. INV/MAIN/26-27/00001">{(f) => <Select {...f} value={d.fyStartMonth} onChange={(e) => set({ fyStartMonth: Number(e.target.value) })}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select>}</Field>
           <Field label="Selling without stock">{(f) => <Select {...f} value={d.negativeStock} onChange={(e) => set({ negativeStock: e.target.value as BusinessSettings['negativeStock'] })}><option value="block">Block the bill</option><option value="allow">Allow (stock goes negative)</option></Select>}</Field>
           <Field label="Cashier discount limit" hint="Above this a manager must approve" error={errors.cashierDiscountLimitRate}>{(f) => <RateInput {...f} value={d.cashierDiscountLimitRate} onChange={(v) => set({ cashierDiscountLimitRate: v })} />}</Field>
           <Field label="Loyalty points per ₹100" hint="0 turns loyalty off" error={errors.loyaltyPointsPer100}>{(f) => <Input {...f} type="number" min={0} max={100} value={d.loyaltyPointsPer100} onChange={(e) => set({ loyaltyPointsPer100: Math.max(0, Number(e.target.value) || 0) })} />}</Field>

@@ -1,7 +1,7 @@
 import { cn as clsx } from '../../../lib/cn';
 import { Check } from 'lucide-react';
-import { formatCustomValue, type CustomEntity } from '@godevsflow/shared/customization';
-import { Field, Input, Meta, Panel, Select } from '../../../ui';
+import { formatCustomValue, type CustomEntity, type CustomFieldDef } from '@godevsflow/shared/customization';
+import { Field, Input, Meta, Panel, Select, Td, Th } from '../../../ui';
 import { useCustomFieldDefs } from './api';
 
 /** The shape shared by custom fields and form fields, as far as rendering an input goes. */
@@ -98,4 +98,21 @@ export function CustomFieldsPanel({ entity, values, title = 'More details', clas
       <Meta items={defs.data.map((d) => [d.label, <span key={d.key} className={values?.[d.key] === undefined ? 'text-ink-3' : undefined}>{formatCustomValue(d, values?.[d.key])}</span>])} />
     </Panel>
   );
+}
+
+/**
+ * Columns for custom fields marked "Show in list". Use `useListFields` once per list, then render
+ * `<CustomListHeads>` in the header row and `<CustomListCells>` in each body row.
+ */
+export function useListFields(entity: CustomEntity) {
+  const defs = useCustomFieldDefs(entity);
+  return (defs.data ?? []).filter((d) => d.showInList).slice(0, 4);
+}
+
+export function CustomListHeads({ defs }: { defs: CustomFieldDef[] }) {
+  return <>{defs.map((d) => <Th key={d.key}>{d.label}</Th>)}</>;
+}
+
+export function CustomListCells({ defs, values }: { defs: CustomFieldDef[]; values?: Record<string, unknown> | null }) {
+  return <>{defs.map((d) => <Td key={d.key} className={values?.[d.key] === undefined ? 'text-ink-3' : 'text-ink-2'}>{formatCustomValue(d, values?.[d.key])}</Td>)}</>;
 }

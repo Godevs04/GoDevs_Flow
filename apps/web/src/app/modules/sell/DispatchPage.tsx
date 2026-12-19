@@ -58,7 +58,7 @@ export function DispatchPage() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 2xl:grid-cols-[380px_minmax(0,1fr)]">
         <Panel title="Waiting to load" flush className="self-start">
           {pending.isLoading ? <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14" />)}</div> : pending.isError ? <ErrorState error={pending.error} onRetry={() => pending.refetch()} /> : !waiting.length ? (
-            <EmptyState icon={<CheckCircle2 className="size-6" />} title="Everything has gone out" body="Credit invoices with goods show up here until they are loaded or marked collected." />
+            <EmptyState icon={<CheckCircle2 className="size-6" />} title="Nothing waiting to load" body="Invoices from the last 45 days that name a customer and include stock items show up here until all their goods are on a challan or they are marked collected. Walk-in bills and service-only invoices never appear." />
           ) : (
             <ul className="max-h-[560px] divide-y divide-line/70 overflow-y-auto">
               {waiting.map((i, k) => (

@@ -13,6 +13,7 @@ import { Account, ACCOUNT_TYPES, Expense, JournalEntry } from '../../models/busi
 import { booksRouter } from './books.routes';
 import { buildStatement, STATEMENT_KINDS } from './statements';
 import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal, reverseJournal, reverseSource } from './ledger.service';
+import { expenseRecordedAfterCommit } from '../customization/hooks';
 
 export const accountingRouter = Router();
 
@@ -146,10 +147,10 @@ accountingRouter.post('/expenses', requirePermission('accounting.expense.create'
       date, memo: `Expense ${number}${input.payee ? ` — ${input.payee}` : ''}`, source: { kind: 'expense', id: e!._id, number }, postingKey: `expense:${e!._id}`,
       lines: [{ account: account.code, debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
     });
+    expenseRecordedAfterCommit(ctx, e!, account.name);
     return e!;
   });
   await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: exp._id, summary: `Expense ${exp.number} of ₹${(input.amountMinor / 100).toFixed(2)} (${account.name})` });
-  await (await import('../customization/hooks')).onExpenseCreated(req, exp, account.name);
   res.status(201).json(exp);
 });
 

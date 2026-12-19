@@ -25,6 +25,8 @@ export const BusinessSettings = tenantModel('BusinessSettings', 'businessSetting
   upiId: String,
   invoiceTerms: String,
   defaultTemplates: { type: Map, of: ObjectId, default: {} },
+  /** Invoice / credit-note number rules (see modules/sales/numbering.ts). Empty = the original INV/{BRANCH}/{FY}/{SEQ}. */
+  numberRules: [{ _id: false, series: { type: String, enum: ['INV', 'CN'], required: true }, branchId: ObjectId, pattern: { type: String, required: true }, pad: { type: Number, default: 5 } }],
 }, [[{}, { unique: true }]]);
 
 // ------------------------------------------------------------------ catalogue
@@ -32,6 +34,8 @@ export const BusinessSettings = tenantModel('BusinessSettings', 'businessSetting
 export const Category = tenantModel('Category', 'categories', {
   name: { type: String, required: true, trim: true },
   parentId: { type: ObjectId, ref: 'Category' },
+  /** Items in this category cannot be returned (e.g. innerwear, cut fabric); printed on invoice terms. */
+  nonReturnable: { type: Boolean, default: false },
   archivedAt: Date,
 }, [[{ name: 1 }, { unique: true }]]);
 
@@ -69,6 +73,8 @@ export const Product = tenantModel('Product', 'products', {
   drug: { genericName: String, manufacturer: String, schedule: { type: String, enum: ['OTC', 'H', 'H1', 'X', 'G'] }, composition: String, packSize: String },
   menu: { station: String, foodType: { type: String, enum: ['veg', 'non_veg', 'egg'] }, modifiers: [{ _id: false, name: String, priceMinor: Number }] },
   description: String,
+  /** Not accepted back on returns (its category can also be non-returnable); printed on invoice terms. */
+  nonReturnable: { type: Boolean, default: false },
   /** Org-defined custom field values (validated against the customisation config). */
   custom: { type: Object, default: undefined },
   status: { type: String, enum: ['active', 'archived'], default: 'active' },
@@ -257,6 +263,8 @@ export const SalesInvoice = tenantModel('SalesInvoice', 'salesInvoices', {
     note: String,
     staffId: ObjectId,
     lineRef: String,
+    /** Snapshot at sale time: the item (or its category) was non-returnable. Returns refuse the line. */
+    nonReturnable: Boolean,
   }],
   billDiscountMinor: { type: Number, default: 0 },
   ...totalsDef,
@@ -280,6 +288,8 @@ export const SalesInvoice = tenantModel('SalesInvoice', 'salesInvoices', {
   costMinor: { type: Number, default: 0 },
   /** Org-defined custom field values (validated against the customisation config). */
   custom: { type: Object, default: undefined },
+  /** Required custom fields missing on an invoice raised automatically by another module (not blocked; shown as a warning). */
+  customWarnings: { type: [String], default: undefined },
   createdBy: userRef,
   createdByName: String,
   voidedAt: Date,

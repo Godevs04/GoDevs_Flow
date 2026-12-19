@@ -1,5 +1,6 @@
 import { customPayload, useCustomFieldDefs } from '../customize/api';
-import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
+import { Attachments } from '../documents/Attachments';
+import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Archive, Contact, IndianRupee, Pencil, Plus, ShoppingBag, Wallet } from 'lucide-react';
@@ -32,6 +33,7 @@ export function CustomersPage() {
   const [pageNo, setPageNo] = useState(1);
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
   const dq = useDebounced(q);
+  const listFields = useListFields('customer');
   const list = useQuery({
     queryKey: ['customers', dq, view, pageNo],
     queryFn: () => tenantApi.get<{ items: Customer[]; total: number; limit: number }>('/customers', { q: dq, page: pageNo, limit: 50, ...(view === 'due' ? { due: 'true', sort: 'balance' } : {}) }),
@@ -53,7 +55,7 @@ export function CustomersPage() {
             action={can('crm.customer.create') && view === 'all' && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add customer</Button>} />
         ) : (
           <Table>
-            <thead><tr><Th>Customer</Th><Th>GSTIN</Th><Th>Price list</Th><Th align="right">Loyalty</Th><Th align="right">Credit limit</Th><Th align="right">Due</Th></tr></thead>
+            <thead><tr><Th>Customer</Th><Th>GSTIN</Th><Th>Price list</Th><Th align="right">Loyalty</Th><Th align="right">Credit limit</Th><Th align="right">Due</Th><CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((c, i) => (
                 <motion.tr key={c._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
@@ -70,6 +72,7 @@ export function CustomersPage() {
                   <Td align="right" className="text-ink-2">{c.loyaltyPoints ? `${c.loyaltyPoints.toLocaleString('en-IN')} pts` : '—'}</Td>
                   <Td align="right" className="text-ink-2">{c.creditLimitMinor ? money(c.creditLimitMinor) : '—'}</Td>
                   <Td align="right" className={c.balanceMinor > 0 ? (c.creditLimitMinor && c.balanceMinor > c.creditLimitMinor ? 'font-semibold text-danger' : 'font-semibold text-warning') : 'text-ink-3'}>{c.balanceMinor > 0 ? money(c.balanceMinor) : c.balanceMinor < 0 ? `${money(-c.balanceMinor)} adv.` : '—'}</Td>
+                  <CustomListCells defs={listFields} values={c.custom} />
                 </motion.tr>
               ))}
             </tbody>
@@ -198,7 +201,10 @@ export function CustomerDetailPage() {
         </StatTile>
         <StatTile tone="neutral" label="Loyalty & store credit" value={`${c.loyaltyPoints.toLocaleString('en-IN')} pts`} sub={creditNotes.length ? `${money(creditNotes.reduce((a, n) => a + n.balanceMinor, 0))} store credit` : 'No store credit'} />
       </div>
-      <CustomFieldsPanel entity="customer" values={c.custom} className="mb-4 max-w-2xl" />
+      <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+        <CustomFieldsPanel entity="customer" values={c.custom} />
+        <Attachments entityType="customer" entityId={c._id} title="Files (KYC, agreements, GST certificate)" />
+      </div>
       <Panel flush>
         <div className="border-b border-line px-4 py-3">
           <Tabs value={tab} onChange={setTab} items={[

@@ -12,6 +12,7 @@ import { Attendance, Employee, Holiday, LEAVE_TYPES, LeaveRequest } from '../../
 import { Sequence } from '../../models';
 import { customFromBody } from '../customization/custom-fields';
 import { leaveHold, onLeaveRequested } from '../customization/hooks';
+import { applyLeaveApproval, leaveDates } from './leave.service';
 
 export const hrmRouter = Router();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -205,18 +206,14 @@ hrmRouter.post('/leave/:id/:decision', requirePermission('hrm.leave.view'), asyn
     const hold = await leaveHold(req, l);
     if (hold) throw hold;
   }
-  if (decision === 'approve' && l.type !== 'unpaid') {
-    const r = await Employee.updateOne({ _id: l.employeeId, [`leaveBalance.${l.type}`]: { $gte: l.daysMilli } }, { $inc: { [`leaveBalance.${l.type}`]: -(l.daysMilli ?? 0) } });
-    if (r.modifiedCount !== 1) throw new AppError('INVALID_STATE', `${l.employeeName} does not have enough ${l.type} leave. Approve it as unpaid instead.`);
-  }
-  if (decision === 'cancel' && l.status === 'approved' && l.type !== 'unpaid') await Employee.updateOne({ _id: l.employeeId }, { $inc: { [`leaveBalance.${l.type}`]: l.daysMilli ?? 0 } });
-  const out = await LeaveRequest.findOneAndUpdate({ _id: id, status: l.status }, { $set: { status, decidedBy: req.auth!.userName, decidedAt: new Date(), decisionNote: note } }, { returnDocument: 'after' }).lean();
-  // Approved leave is reflected in attendance day by day.
-  if (status === 'approved' || (decision === 'cancel' && l.status === 'approved')) {
-    const days: string[] = [];
-    for (let d = new Date(`${l.from}T12:00:00`); d <= new Date(`${l.to}T12:00:00`); d = new Date(d.getTime() + 86_400_000)) days.push(d.toISOString().slice(0, 10));
-    if (status === 'approved') for (const date of days) await Attendance.updateOne({ employeeId: l.employeeId, date }, { $set: { status: l.halfDay ? 'half_day' : 'leave', note: `${l.type} leave${l.type === 'unpaid' ? ' (unpaid)' : ''}`, markedBy: req.auth!.userName } }, { upsert: true });
-    else await Attendance.deleteMany({ employeeId: l.employeeId, date: { $in: days }, status: { $in: ['leave', 'half_day'] } });
+  let out;
+  if (decision === 'approve') {
+    out = await applyLeaveApproval(l, { userName: req.auth!.userName }, note);
+  } else {
+    if (decision === 'cancel' && l.status === 'approved' && l.type !== 'unpaid') await Employee.updateOne({ _id: l.employeeId }, { $inc: { [`leaveBalance.${l.type}`]: l.daysMilli ?? 0 } });
+    out = await LeaveRequest.findOneAndUpdate({ _id: id, status: l.status }, { $set: { status, decidedBy: req.auth!.userName, decidedAt: new Date(), decisionNote: note } }, { returnDocument: 'after' }).lean();
+    // Cancelled approved leave comes off attendance.
+    if (decision === 'cancel' && l.status === 'approved') await Attendance.deleteMany({ employeeId: l.employeeId, date: { $in: leaveDates(l) }, status: { $in: ['leave', 'half_day'] } });
   }
   await audit(req, { action: `leave.${status}`, entity: 'leaveRequest', entityId: id, summary: `${l.employeeName}'s ${l.type} leave ${status}` });
   res.json(out);

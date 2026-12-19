@@ -1,5 +1,5 @@
 import { customPayload, useCustomFieldDefs } from '../customize/api';
-import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
+import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { ArrowLeft, ClipboardList, Handshake, IndianRupee, PackageCheck, Pencil, Phone, Plus, Wallet } from 'lucide-react';
@@ -36,6 +36,7 @@ export function SuppliersPage() {
   const [pageNo, setPageNo] = useState(1);
   const [editing, setEditing] = useState<Supplier | 'new' | null>(null);
   const dq = useDebounced(q);
+  const listFields = useListFields('supplier');
   const list = useQuery({ queryKey: ['suppliers', dq, pageNo], queryFn: () => tenantApi.get<{ items: Supplier[]; total: number; limit: number }>('/suppliers', { q: dq, page: pageNo }), placeholderData: (p) => p });
   const owed = (list.data?.items ?? []).reduce((a, s) => a + Math.max(0, s.balanceMinor ?? 0), 0);
 
@@ -53,7 +54,7 @@ export function SuppliersPage() {
             action={can('purchasing.supplier.create') && <Button variant="primary" onClick={() => setEditing('new')}>Add supplier</Button>} />
         ) : (
           <Table>
-            <thead><tr><Th>Supplier</Th><Th>Contact</Th><Th>GSTIN</Th><Th align="right">Terms</Th><Th align="right">You owe</Th></tr></thead>
+            <thead><tr><Th>Supplier</Th><Th>Contact</Th><Th>GSTIN</Th><Th align="right">Terms</Th><Th align="right">You owe</Th><CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((s, i) => (
                 <motion.tr key={s._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
@@ -64,6 +65,7 @@ export function SuppliersPage() {
                   <Td className="font-mono whitespace-nowrap text-[12px] text-ink-2">{s.gstin ?? <span className="font-sans text-ink-3">Unregistered</span>}</Td>
                   <Td align="right" className="text-ink-2">{s.paymentTermsDays ? `${s.paymentTermsDays} days` : 'On receipt'}</Td>
                   <Td align="right" className={(s.balanceMinor ?? 0) > 0 ? 'font-semibold text-warning' : 'text-ink-3'}>{money(s.balanceMinor ?? 0)}</Td>
+                  <CustomListCells defs={listFields} values={s.custom} />
                 </motion.tr>
               ))}
             </tbody>
@@ -235,7 +237,11 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) { setAmount(supplier.balanceMinor ?? null); setReference(''); setErrors({}); }
+    if (open) {
+      setAmount(supplier.balanceMinor ?? null);
+      setReference('');
+      setErrors({});
+    }
   }
   // Preview of FIFO allocation (oldest bill first) — the server performs the real allocation.
   const sorted = [...openBills].sort((a, b) => +new Date(a.date) - +new Date(b.date));

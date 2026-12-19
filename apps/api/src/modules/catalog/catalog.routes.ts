@@ -17,7 +17,7 @@ export const catalogRouter = Router();
 
 // ---- categories --------------------------------------------------------------
 
-const categorySchema = z.object({ name: z.string().trim().min(2, 'At least 2 characters').max(80), parentId: objectId.optional() });
+const categorySchema = z.object({ name: z.string().trim().min(2, 'At least 2 characters').max(80), parentId: objectId.optional(), nonReturnable: z.boolean().optional() });
 
 catalogRouter.get('/categories', requirePermission('catalog.product.view'), async (_req, res) => {
   const items = await Category.find({ archivedAt: null }).sort({ name: 1 }).lean();
@@ -82,6 +82,8 @@ const productSchema = z.object({
   drug: z.object({ genericName: optStr(120), manufacturer: optStr(120), schedule: z.enum(['OTC', 'H', 'H1', 'X', 'G']).optional(), composition: optStr(200), packSize: optStr(40) }).optional().nullable(),
   menu: z.object({ station: optStr(40), foodType: z.enum(['veg', 'non_veg', 'egg']).optional(), modifiers: z.array(z.object({ name: z.string().trim().min(1).max(60), priceMinor: minor })).max(30).default([]) }).optional().nullable(),
   description: optStr(1000),
+  /** Returns refuse this item; it is named in the invoice terms. */
+  nonReturnable: z.boolean().optional(),
 });
 
 async function nextSku(prefix = 'SKU') {

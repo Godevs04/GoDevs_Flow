@@ -289,7 +289,8 @@ export async function settleFolio(ctx: Ctx, stay: Stay, input: SettleInput) {
   const { session } = ctx;
   if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'There is nothing to bill on this folio');
   const base = { branchId: String(stay.branchId), customerId: String(stay.customerId), lines: input.lines, billDiscountMinor: input.billDiscountMinor, intraState: true };
-  const quote = await quoteSale(ctx, base);
+  // Folio lines carry the GST slab rate for each night's tariff (server-computed), so the quote honours it.
+  const quote = await quoteSale(ctx, base, { trustedRates: true });
   const plan = planSettlement(quote.totalMinor, depositLeft(stay), input.payments);
   // A bill fully covered by advance + payments is not a credit sale, whatever the guest's credit limit.
   const saleCtx: Ctx = plan.short === 0 ? { ...ctx, can: (p) => p === 'wholesale.credit.approve' || ctx.can(p) } : ctx;

@@ -2,8 +2,14 @@
  * Online orders: server-side pricing, coupons, stock reservation and fulfilment.
  *
  * Stock policy (one place, applied consistently):
- *  - Placing an order checks availability (on hand − reserved) but holds nothing.
- *  - Confirming RESERVES the quantity in the storefront's online warehouse (ReservedStock counter).
+ *  - Placing an order HOLDS the quantity in the storefront's online warehouse (ReservedStock counter)
+ *    at checkout, so two shoppers cannot buy the last unit twice.
+ *      · Online payment not yet confirmed: the hold expires after ONLINE_HOLD_MINUTES. Expired holds are
+ *        released by `releaseExpiredHolds` (a periodic job; also run lazily on storefront and order-list
+ *        requests). The order stays open; confirming it later takes a new hold if stock is still free.
+ *      · Cash on delivery: the hold has no expiry; it lasts until the order is confirmed and shipped,
+ *        or cancelled.
+ *    Confirming the payment or the order turns an expiring hold into a lasting one.
  *  - Shipping issues the GST invoice through createSale, which deducts the stock; in the same
  *    transaction the reservation is CONSUMED (counter decremented). Stock is therefore deducted once.
  *  - Cancelling before shipping RELEASES the reservation. After shipping, stock only comes back
@@ -14,8 +20,10 @@ import { Types } from 'mongoose';
 import { calculateDocument, type CalcLineInput } from '@godevsflow/shared/billing';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { inTransaction } from '../../lib/http';
+import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { Product, StockBalance } from '../../models/business';
-import { Coupon, OnlineListing, ReservedStock, StockReservation, Storefront } from '../../models/ecommerce';
+import { Coupon, OnlineListing, OnlineOrder, ReservedStock, StockReservation, Storefront } from '../../models/ecommerce';
 import { branchContext, priceFor } from '../sales/sales.service';
 
 /** Public store address: 3–40 lowercase letters, digits and inner hyphens. */
@@ -158,8 +166,11 @@ export async function shippingService(ctx: Pick<Ctx, 'session'>) {
   return p!._id;
 }
 
-/** Holds stock for a confirmed order. Fails (and the transaction aborts) if any item would go short. */
-export async function reserveStock(ctx: Ctx, order: { _id: Types.ObjectId; warehouseId: Types.ObjectId; lines: { productId: Types.ObjectId; qtyMilli?: number | null; name?: string | null }[] }) {
+/** How long an unpaid online-payment order holds its stock. */
+export const ONLINE_HOLD_MINUTES = 30;
+
+/** Holds stock for an order. Fails (and the transaction aborts) if any item would go short. `expiresAt` = a lapsing hold. */
+export async function reserveStock(ctx: Pick<Ctx, 'session'>, order: { _id: Types.ObjectId; warehouseId: Types.ObjectId; lines: { productId: Types.ObjectId; qtyMilli?: number | null; name?: string | null }[] }, opts: { expiresAt?: Date } = {}) {
   const { session } = ctx;
   const products = new Map((await Product.find({ _id: { $in: order.lines.map((l) => l.productId) } }, { kind: 1, trackInventory: 1, name: 1 }, { session }).lean()).map((p) => [String(p._id), p]));
   const need = new Map<string, number>();
@@ -177,8 +188,66 @@ export async function reserveStock(ctx: Ctx, order: { _id: Types.ObjectId; wareh
       const free = Math.max(0, onHand - ((counter?.qtyMilli ?? qty) - qty));
       throw new AppError('INSUFFICIENT_STOCK', `Only ${free / 1000} of ${products.get(pid)?.name ?? 'an item'} is free in the online warehouse`, { productId: pid, availableMilli: free });
     }
-    await StockReservation.create([{ productId, warehouseId: order.warehouseId, orderId: order._id, qtyMilli: qty }], { session });
+    await StockReservation.create([{ productId, warehouseId: order.warehouseId, orderId: order._id, qtyMilli: qty, expiresAt: opts.expiresAt }], { session });
   }
+}
+
+/** Makes an order's active holds lasting (payment or order confirmed). Returns how many holds are active. */
+export async function keepHolds(ctx: Pick<Ctx, 'session'>, orderId: Types.ObjectId) {
+  await StockReservation.updateMany({ orderId, status: 'active', expiresAt: { $ne: null } }, { $unset: { expiresAt: 1 } }, { session: ctx.session });
+  return StockReservation.countDocuments({ orderId, status: 'active' }).session(ctx.session ?? null);
+}
+
+/** Releases the current tenant's lapsed holds (inside the tenant context). Returns the number of orders affected. */
+export async function releaseExpiredHoldsForTenant(now = new Date()) {
+  const due = await StockReservation.find({ status: 'active', expiresAt: { $lte: now } }, { orderId: 1 }).limit(500).lean();
+  const orders = [...new Set(due.map((r) => String(r.orderId)))];
+  let n = 0;
+  for (const id of orders) {
+    const orderId = new Types.ObjectId(id);
+    const released = await inTransaction(async (session) => {
+      const holds = await StockReservation.find({ orderId, status: 'active', expiresAt: { $lte: now } }, null, { session }).lean();
+      let k = 0;
+      for (const r of holds) {
+        const done = await StockReservation.updateOne({ _id: r._id, status: 'active' }, { $set: { status: 'expired' } }, { session });
+        if (done.modifiedCount !== 1) continue;
+        await ReservedStock.updateOne({ productId: r.productId, warehouseId: r.warehouseId }, { $inc: { qtyMilli: -r.qtyMilli } }, { session });
+        k++;
+      }
+      if (k && !(await StockReservation.exists({ orderId, status: 'active' }).session(session))) {
+        await OnlineOrder.updateOne({ _id: orderId }, { $set: { reserved: false }, $push: { history: { status: 'new', at: now, by: 'System', note: `Stock hold released: online payment not confirmed within ${ONLINE_HOLD_MINUTES} minutes` } } }, { session });
+      }
+      return k;
+    });
+    if (released) n++;
+  }
+  return n;
+}
+
+const lazyAt = new Map<string, number>();
+/**
+ * Lazy sweep for the current tenant, at most once a minute per tenant and process. Called from
+ * storefront and order screens so availability is right even if the periodic job is not running.
+ */
+export async function sweepHoldsLazily(organizationId: Types.ObjectId) {
+  const key = String(organizationId);
+  const at = lazyAt.get(key) ?? 0;
+  if (Date.now() - at < 60_000) return;
+  lazyAt.set(key, Date.now());
+  await releaseExpiredHoldsForTenant();
+}
+
+/**
+ * Periodic job: releases lapsed stock holds of every organisation (each in its own tenant context).
+ * Exported for the jobs scheduler; safe to run concurrently with requests and with itself.
+ */
+export async function releaseExpiredHolds(now = new Date()) {
+  const due = await withoutTenant('online stock-hold sweep (reads organisation ids only, then re-enters each tenant)', () =>
+    StockReservation.distinct('organizationId', { status: 'active', expiresAt: { $lte: now } }),
+  );
+  let orders = 0;
+  for (const org of due) orders += await runWithTenant({ organizationId: new Types.ObjectId(String(org)) }, () => releaseExpiredHoldsForTenant(now));
+  return orders;
 }
 
 /** Ends an order's active reservations: `consumed` when invoiced (stock deducted by the sale), `released` on cancel. */

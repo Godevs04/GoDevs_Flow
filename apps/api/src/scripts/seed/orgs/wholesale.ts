@@ -87,14 +87,14 @@ function quotationHistory(h: H) {
   const branchId = h.branch.get('GDN')!;
   const id = (n: string) => h.products.get(n)!._id;
   const cust = (n: string) => h.customers.get(n)!._id;
-  const quotes: { day: number; customer: string; lines: [string, number, number?][]; flow: ('sent' | 'accepted' | 'declined' | 'convert')[]; reason?: string; valid: number; paid?: number; note?: string }[] = [
+  const quotes: { day: number; customer: string; lines: [string, number, number?][]; flow: ('sent' | 'accepted' | 'declined' | 'convert' | 'cancelled' | 'copy')[]; reason?: string; valid: number; paid?: number; note?: string }[] = [
     { day: -26, customer: 'Hotel Aryaas Madurai', lines: [['Ponni boiled rice 25 kg bag', 40], ['Toor dal 30 kg bag', 10], ['Sunflower oil 15 L tin', 20, 200]], flow: ['sent', 'accepted', 'convert'], valid: 10, paid: 0.5, note: 'Monthly kitchen supply, delivered to hotel store room' },
-    { day: -21, customer: 'Kerala Agencies, Kumily', lines: [['Sugar 50 kg bag', 60], ['Basmati rice 25 kg bag', 25]], flow: ['sent', 'declined'], reason: 'Got a lower rate from a Kottayam stockist', valid: 7 },
+    { day: -21, customer: 'Kerala Agencies, Kumily', lines: [['Sugar 50 kg bag', 60], ['Basmati rice 25 kg bag', 25]], flow: ['sent', 'declined', 'copy'], reason: 'Got a lower rate from a Kottayam stockist', valid: 7 },
     { day: -17, customer: 'Pandian Super Market', lines: [['Idli rice 25 kg bag', 30], ['Urad dal 30 kg bag', 12], ['Groundnut oil 15 L tin', 10]], flow: ['sent', 'accepted', 'convert'], valid: 10, paid: 0 },
     { day: -12, customer: 'Velmurugan Traders', lines: [['Bengal gram 30 kg bag', 20, 150], ['Sugar 50 kg bag', 25]], flow: ['sent'], valid: 7, note: 'Rates subject to mandi price on dispatch day' },
     { day: -6, customer: 'Kerala Agencies, Kumily', lines: [['Sunflower oil 15 L tin', 40, 150], ['Gingelly oil 15 L tin', 15]], flow: ['sent', 'accepted', 'convert'], valid: 10, paid: 1 },
     { day: -3, customer: 'Hotel Aryaas Madurai', lines: [['Ponni boiled rice 25 kg bag', 40], ['Toor dal 30 kg bag', 10], ['Urad dal 30 kg bag', 6], ['Sunflower oil 15 L tin', 20, 200]], flow: ['sent', 'accepted'], valid: 12, note: 'Next month kitchen supply' },
-    { day: -2, customer: 'Raja Mess', lines: [['Idli rice 25 kg bag', 8], ['Urad dal 30 kg bag', 2]], flow: ['sent'], valid: 7 },
+    { day: -2, customer: 'Raja Mess', lines: [['Idli rice 25 kg bag', 8], ['Urad dal 30 kg bag', 2]], flow: ['sent', 'cancelled'], reason: 'Mess closed for renovation this month; will enquire again', valid: 7 },
     { day: 0, customer: 'Sri Meenakshi Stores', lines: [['Sugar 50 kg bag', 20], ['Toor dal 30 kg bag', 8], ['Sunflower oil 15 L tin', 12]], flow: [], valid: 10, note: 'Diwali stock-up enquiry' },
   ];
   for (const q of quotes) {
@@ -115,6 +115,10 @@ function quotationHistory(h: H) {
           const amount = Math.round(doc.totalMinor * (q.paid ?? 0));
           await h.owner.post(`/quotations/${doc._id}/convert`, { payments: amount ? [{ method: 'bank', amountMinor: amount, reference: `NEFT${String(doc._id).slice(-6).toUpperCase()}` }] : [] });
           h.stats.quotesWon = (h.stats.quotesWon ?? 0) + 1;
+        } else if (step === 'copy') {
+          // The declined quote is copied into a fresh one at today's rates and sent again.
+          const copy = await sales.post<Doc>(`/quotations/${doc._id}/copy`);
+          await sales.post(`/quotations/${copy._id}/status`, { status: 'sent' });
         } else {
           await sales.post(`/quotations/${doc._id}/status`, { status: step, reason: q.reason });
         }

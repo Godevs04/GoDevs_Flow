@@ -1,5 +1,6 @@
 import { customPayload, useCustomFieldDefs } from '../customize/api';
-import { CustomFieldsEditor, CustomFieldsPanel } from '../customize/CustomFields';
+import { Attachments } from '../documents/Attachments';
+import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Archive, Barcode, Boxes, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
@@ -15,8 +16,8 @@ import {
 } from '../../../ui';
 import { useBatches } from './common';
 
-export interface Category { _id: string; name: string; productCount?: number }
-export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown> };
+export interface Category { _id: string; name: string; productCount?: number; nonReturnable?: boolean }
+export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown>; nonReturnable?: boolean };
 
 const KIND_LABEL: Record<string, string> = {
   standard: 'Stock item', service: 'Service', menu_item: 'Menu item', ingredient: 'Ingredient', raw_material: 'Raw material', finished_good: 'Finished good', semi_finished: 'Semi-finished', bundle: 'Bundle',
@@ -41,6 +42,7 @@ export function ProductsPage() {
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const dq = useDebounced(q);
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories') });
+  const listFields = useListFields('product');
   const list = useQuery({
     queryKey: ['products', dq, kind, categoryId, pageNo],
     queryFn: () => tenantApi.get<{ items: Product[]; total: number; limit: number }>('/products', { q: dq, kind: kind === 'all' ? undefined : kind, categoryId, page: pageNo, limit: 50 }),
@@ -76,7 +78,7 @@ export function ProductsPage() {
             action={can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add first item</Button>} />
         ) : (
           <Table>
-            <thead><tr><Th>Item</Th><Th>Category</Th><Th>Type</Th><Th align="right">Price</Th><Th align="right">GST</Th><Th align="right">In stock</Th></tr></thead>
+            <thead><tr><Th>Item</Th><Th>Category</Th><Th>Type</Th><Th align="right">Price</Th><Th align="right">GST</Th><Th align="right">In stock</Th><CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((p, i) => {
                 const tone = stockTone(p);
@@ -93,6 +95,7 @@ export function ProductsPage() {
                     <Td align="right" className="font-medium">{money(p.salePriceMinor)}{p.offer && <span className="block text-2xs text-positive">offer {money(p.offer.priceMinor)}</span>}</Td>
                     <Td align="right" className="text-ink-2">{pct(p.taxRate)}</Td>
                     <Td align="right">{tone ? <span className={tone === 'danger' ? 'font-semibold text-danger' : tone === 'warning' ? 'font-semibold text-warning' : ''}>{qty(p.stockMilli, p.unit)}</span> : <span className="text-ink-3">—</span>}</Td>
+                    <CustomListCells defs={listFields} values={p.custom} />
                   </motion.tr>
                 );
               })}
@@ -133,7 +136,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         name: d.name, sku: d.sku || undefined, barcode: d.barcode || undefined, kind: d.kind, categoryId: d.categoryId || null, brand: d.brand || undefined, unit: d.unit, hsn: d.hsn || undefined,
         taxRate: d.taxRate, priceIncludesTax: d.priceIncludesTax, salePriceMinor: d.salePriceMinor ?? 0, mrpMinor: d.mrpMinor ?? null, wholesalePriceMinor: d.wholesalePriceMinor ?? null,
         purchasePriceMinor: d.purchasePriceMinor ?? 0, trackInventory: d.kind === 'service' ? false : d.trackInventory, tracking: d.tracking, reorderLevelMilli: d.reorderLevelMilli ?? 0,
-        isWeighed: d.isWeighed ?? false, pluCode: d.isWeighed ? d.pluCode || null : null, warrantyMonths: d.warrantyMonths ?? null,
+        isWeighed: d.isWeighed ?? false, pluCode: d.isWeighed ? d.pluCode || null : null, warrantyMonths: d.warrantyMonths ?? null, nonReturnable: d.nonReturnable ?? false,
         menu: d.kind === 'menu_item' ? { station: d.menu?.station || undefined, foodType: d.menu?.foodType || undefined, modifiers: d.menu?.modifiers ?? [] } : null,
         drug: activeModules.includes('pharmacy') && d.drug?.genericName ? { genericName: d.drug.genericName, schedule: d.drug.schedule || undefined, manufacturer: d.drug.manufacturer || undefined } : null,
         custom: customPayload(customDefs.data, d.custom),
@@ -220,6 +223,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
             )}</Field>
           </>
         )}
+        <Checkbox className="col-span-2" checked={d.nonReturnable ?? false} onChange={(e) => set({ nonReturnable: e.target.checked })} label="Non-returnable" description="Returns are refused and bills name the item in their terms (e.g. innerwear, cut fabric, opened software). Applies to bills raised after the change." />
         <CustomFieldsEditor entity="product" value={d.custom} onChange={(custom) => set({ custom })} errors={errors} />
         <button type="submit" hidden />
       </form>
@@ -310,12 +314,14 @@ export function ProductDetailPage() {
             ['HSN / SAC', p.hsn || '—'],
             ['Unit', p.unit],
             ['Reorder at', p.reorderLevelMilli ? qty(p.reorderLevelMilli, p.unit) : '—'],
+            ['Returns', p.nonReturnable ? 'Non-returnable' : 'Returnable'],
             ...(p.attributes ? Object.entries(p.attributes).map(([k, v]) => [k, v] as [string, React.ReactNode]) : []),
             ...(p.drug?.genericName ? [['Generic', p.drug.genericName] as [string, React.ReactNode], ['Schedule', p.drug.schedule ?? '—'] as [string, React.ReactNode]] : []),
             ...(p.menu?.station ? [['Station', p.menu.station] as [string, React.ReactNode]] : []),
           ]} />
         </Panel>
         <CustomFieldsPanel entity="product" values={p.custom} />
+        <Attachments entityType="product" entityId={p._id} title="Files (spec sheets, photos, certificates)" />
         </div>
       </div>
       <ProductDrawer product={editing ? p : null} onClose={() => setEditing(false)} categories={cats.data?.items ?? []} />

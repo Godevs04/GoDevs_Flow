@@ -4,9 +4,12 @@ import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { nextNumber } from '../../lib/sequence';
 import { Branch, Organization, Warehouse } from '../../models';
-import { Customer, DocumentTemplate, Product, Recipe, RegisterShift, SalesInvoice, Serial, StockBalance, CustomerReceipt } from '../../models/business';
+import { Category, Customer, DocumentTemplate, Product, Recipe, RegisterShift, SalesInvoice, Serial, StockBalance, CustomerReceipt } from '../../models/business';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
+import { customFieldDefs } from '../customization/custom-fields';
+import { saleCreatedAfterCommit, saleVoidedAfterCommit } from '../customization/hooks';
 import { allocateBatches, moveStock, sellSerials } from '../inventory/stock.service';
+import { documentNumber } from './numbering';
 
 export interface SaleLineInput {
   productId: string;
@@ -21,7 +24,7 @@ export interface SaleLineInput {
   /** Free-text line name override (e.g. "Paneer tikka + extra cheese"). */
   name?: string;
   lineRef?: string;
-  /** GST rate decided by the caller instead of the product's (hotel tariff slabs). Honoured only with `trustedPrices`. */
+  /** GST rate to bill at instead of the item's current rate (hotel tariff slab, or the quoted rate on quotation conversion). Honoured only for trusted callers: `trustedRates` on quoteSale, `trustedPrices` on createSale. */
   taxRate?: number;
 }
 
@@ -44,6 +47,13 @@ export interface SaleInput {
   intraState?: boolean;
   /** Org custom field values, already validated by the route. */
   custom?: Record<string, unknown>;
+  /**
+   * True when the route validated the sales-invoice custom fields with the user (New bill, quotation
+   * conversion): required fields were enforced there. Invoices raised automatically by other modules
+   * (online orders, restaurant, hotel, salon, …) leave it unset: a missing required field must not
+   * block those operations, so it is recorded on the invoice as a warning (`customWarnings`) instead.
+   */
+  customChecked?: boolean;
 }
 
 export async function branchContext(ctx: Ctx, branchId: string, warehouseId?: string) {
@@ -70,7 +80,7 @@ const SCHEDULED = new Set(['H', 'H1', 'X']);
  * Prices a bill exactly as createSale would (tier prices, place of supply, rounding) without writing anything.
  * Billing screens use it so the amount a cashier collects is the server's amount, GST included.
  */
-export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'customerId' | 'lines' | 'billDiscountMinor' | 'intraState'>) {
+export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'customerId' | 'lines' | 'billDiscountMinor' | 'intraState'>, opts: { /** honour per-line `taxRate` (quoted rate) */ trustedRates?: boolean } = {}) {
   const { session } = ctx;
   const { sellerState } = await branchContext(ctx, input.branchId);
   const customer = input.customerId ? await Customer.findOne({ _id: input.customerId, archivedAt: null }, null, { session }).lean() : null;
@@ -81,7 +91,8 @@ export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'c
   const calc = calculateDocument(
     input.lines.map((l) => {
       const p = byId.get(l.productId);
-      return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor ?? (p ? priceFor(p, customer?.priceTier) : 0), discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate: l.taxRate ?? p?.taxRate ?? 0, cessRate: p?.cessRate ?? 0, priceIncludesTax: p?.priceIncludesTax ?? true };
+      const taxRate = opts.trustedRates && l.taxRate != null ? l.taxRate : p?.taxRate ?? 0;
+      return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor ?? (p ? priceFor(p, customer?.priceTier) : 0), discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate, cessRate: p?.cessRate ?? 0, priceIncludesTax: p?.priceIncludesTax ?? true };
     }),
     { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee },
   );
@@ -127,8 +138,11 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       if (!(input.trustedPrices || canEditPrice || listPrice === 0)) throw new AppError('FORBIDDEN', `You cannot change the price of ${p.name}`, { permission: 'catalog.price.edit' });
       price = l.unitPriceMinor;
     }
-    return { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate: (input.trustedPrices ? l.taxRate : undefined) ?? p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax ?? true };
+    const taxRate = input.trustedPrices && l.taxRate != null ? l.taxRate : p.taxRate ?? 0;
+    return { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate, cessRate: p.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax ?? true };
   });
+  const noReturnCats = new Set((await Category.find({ _id: { $in: products.map((p) => p.categoryId).filter(Boolean) }, nonReturnable: true }, { _id: 1 }, { session }).lean()).map((c) => String(c._id)));
+  const nonReturnable = (p: (typeof products)[number]) => Boolean(p.nonReturnable || (p.categoryId && noReturnCats.has(String(p.categoryId))));
 
   let calc;
   try {
@@ -173,7 +187,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
   }
 
   const date = new Date();
-  const number = await nextNumber(session, 'INV', { scope: branch.code, date, fyStartMonth: ctx.settings.fyStartMonth });
+  const number = await documentNumber(ctx, 'INV', branch, date);
   const invoiceId = new Types.ObjectId();
   const ref = { kind: 'sales_invoice', id: invoiceId, number };
 
@@ -206,6 +220,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       cessRate: p.cessRate, priceIncludesTax: p.priceIncludesTax, ...c,
       costMinor: 0, batches: [] as { batchId: Types.ObjectId; batchNo: string; expiryDate?: Date | null; qtyMilli: number }[], serialNos: [] as string[],
       note: l.note, staffId: l.staffId ? new Types.ObjectId(l.staffId) : undefined, lineRef: l.lineRef,
+      ...(nonReturnable(p) ? { nonReturnable: true } : {}),
     };
     // Menu items with a recipe consume ingredients whether or not the dish itself is stocked.
     const recipe = p.kind === 'menu_item' ? await Recipe.findOne({ productId: p._id }, null, { session }).lean() : null;
@@ -253,9 +268,17 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
   const template = await DocumentTemplate.findOne({ docType: tplType, status: 'active', isDefault: true }, { _id: 1, version: 1 }, { session }).lean()
     ?? await DocumentTemplate.findOne({ docType: tplType, status: 'active' }, { _id: 1, version: 1 }, { session }).sort({ updatedAt: -1 }).lean();
 
+  // Required custom fields the route did not check with a user (automatic invoices): warn, never block.
+  let customWarnings: string[] | undefined;
+  if (!input.customChecked) {
+    const missing = (await customFieldDefs('sales_invoice')).filter((d) => d.required && [undefined, null, ''].includes(input.custom?.[d.key] as never));
+    if (missing.length) customWarnings = missing.map((d) => `${d.label} was not filled in`);
+  }
+
   const [inv] = await SalesInvoice.create([{
     template: template ? { id: template._id, version: template.version } : undefined,
     ...(input.custom && Object.keys(input.custom).length ? { custom: input.custom } : {}),
+    ...(customWarnings ? { customWarnings } : {}),
     _id: invoiceId, number, kind: 'invoice', date, branchId: branch._id, warehouseId: warehouse._id, shiftId: shift?._id,
     customerId: customer?._id,
     customer: customer ? { name: customer.name, phone: customer.phone, gstin: customer.gstin, stateCode: buyerState, address: [customer.address?.line1, customer.address?.city].filter(Boolean).join(', ') } : undefined,
@@ -289,7 +312,10 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     ],
   });
   if (costTotal > 0) await postJournal(ctx, { date, memo: `Cost of sale ${number}`, source: ref, postingKey: `cogs:${invoiceId}`, branchId: branch._id, lines: [{ account: '5000', debit: costTotal }, { account: '1200', credit: costTotal }] });
-  return (await SalesInvoice.findById(inv!._id, null, { session: ctx.session }).lean())!;
+  const created = (await SalesInvoice.findById(inv!._id, null, { session: ctx.session }).lean())!;
+  // Workflow triggers fire here, once per new invoice, after the caller's transaction commits.
+  saleCreatedAfterCommit(ctx, created);
+  return created;
 }
 
 export interface ReturnInput {
@@ -298,6 +324,8 @@ export interface ReturnInput {
   reason: string;
   restock?: boolean;
   idempotencyKey?: string;
+  /** Goods that never reached the customer (courier RTO) come back even when non-returnable. */
+  allowNonReturnable?: boolean;
 }
 
 /** Sales return → credit note. Restores stock (to the original batches/serials), reverses revenue, tax and cost proportionally. */
@@ -323,6 +351,7 @@ export async function createReturn(ctx: Ctx, invoiceId: Types.ObjectId, input: R
     const left = (l.qtyMilli ?? 0) - (l.returnedQtyMilli ?? 0);
     if (r.qtyMilli <= 0 || r.qtyMilli > left) throw new AppError('VALIDATION_FAILED', `You can return at most ${left / 1000} of ${l.name}`);
     if (l.serialNos?.length && r.qtyMilli % 1000 !== 0) throw new AppError('VALIDATION_FAILED', 'Serialised items are returned whole');
+    if (l.nonReturnable && !input.allowNonReturnable) throw new AppError('VALIDATION_FAILED', `${l.name} is non-returnable, as printed on the invoice terms. Remove it from the return.`, { fields: { [`lines.${r.index}`]: 'Non-returnable item' } });
     const share = (v: number | null | undefined) => Math.round(((v ?? 0) * r.qtyMilli) / (l.qtyMilli ?? 1));
     calcLines.push({ qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor ?? 0, discountMinor: share(l.discountMinor), taxRate: l.taxRate ?? 0, cessRate: l.cessRate ?? 0, priceIncludesTax: l.priceIncludesTax ?? true });
     return { r, l, cost: share(l.costMinor) };
@@ -333,7 +362,7 @@ export async function createReturn(ctx: Ctx, invoiceId: Types.ObjectId, input: R
   if (input.refundMethod === 'store_credit' && !customerId) throw new AppError('VALIDATION_FAILED', 'Store credit needs a customer on the original invoice');
 
   const branch = await Branch.findById(inv.branchId, { code: 1 }, { session }).lean();
-  const number = await nextNumber(session, 'CN', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
+  const number = await documentNumber(ctx, 'CN', { _id: branchId, code: branch?.code });
   const cnId = new Types.ObjectId();
   const ref = { kind: 'credit_note', id: cnId, number };
 
@@ -431,6 +460,7 @@ export async function voidSale(ctx: Ctx, invoiceId: Types.ObjectId, reason: stri
   await undoSourceBilling(ctx, inv as { _id: Types.ObjectId; source?: { kind?: string | null; id?: unknown } | null });
   const r = await SalesInvoice.updateOne({ _id: inv._id, status: { $ne: 'void' } }, { $set: { status: 'void', voidedAt: new Date(), voidReason: reason, balanceMinor: 0 } }, { session });
   if (r.modifiedCount !== 1) throw new AppError('INVALID_STATE', 'This invoice is already void');
+  saleVoidedAfterCommit(ctx, inv, reason);
   return { ...inv, status: 'void' as const, voidReason: reason };
 }
 

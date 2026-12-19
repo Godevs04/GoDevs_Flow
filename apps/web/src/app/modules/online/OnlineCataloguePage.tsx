@@ -78,7 +78,7 @@ export function OnlineCataloguePage() {
                         {r.listing?.published && avail <= 0 && <p className="mt-0.5 text-2xs text-danger">Shows as sold out</p>}
                       </Td>
                       <Td align="right">{money(r.product.salePriceMinor)}{r.product.mrpMinor && r.product.mrpMinor > r.product.salePriceMinor ? <span className="block text-2xs text-ink-3 line-through">{money(r.product.mrpMinor)}</span> : null}</Td>
-                      <Td align="right">{manage && !r.product.serial && <Button size="sm" onClick={() => setEditing(r)}>{r.listing ? 'Edit' : 'Publish'}</Button>}{r.product.serial && <span className="text-2xs text-ink-3">Serial items: store only</span>}</Td>
+                      <Td align="right">{manage && <Button size="sm" onClick={() => setEditing(r)}>{r.listing ? 'Edit' : 'Publish'}</Button>}{r.product.serial && <span className="block text-2xs text-ink-3">Serial chosen at packing</span>}</Td>
                     </tr>
                   );
                 })}
