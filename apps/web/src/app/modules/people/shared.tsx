@@ -31,6 +31,9 @@ export interface Employee {
   isCommissionEarner?: boolean;
   commissionRate?: number;
   custom?: Record<string, unknown>;
+  /** The login linked to this record (for self-service claims and reviews). */
+  userId?: string | null;
+  noticePeriodDays?: number | null;
 }
 
 export type AttStatus = 'present' | 'absent' | 'half_day' | 'leave' | 'holiday' | 'week_off';
@@ -66,3 +69,11 @@ export function shiftMonth(m: string, by: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 export const days = (milli?: number) => (milli == null ? '—' : (milli / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 }));
+
+/** A fresh idempotency key for one payment attempt. */
+export const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+export const CLAIM_CATEGORY: Record<string, string> = {
+  travel: 'Travel', local_conveyance: 'Local conveyance', fuel: 'Fuel', food: 'Food', lodging: 'Lodging', medical: 'Medical',
+  phone_internet: 'Phone & internet', office_supplies: 'Office supplies', training: 'Training', other: 'Other',
+};

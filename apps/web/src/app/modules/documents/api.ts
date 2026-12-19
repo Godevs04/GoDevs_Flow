@@ -11,12 +11,12 @@ export const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.docx,.xlsx';
 export const MAX_MB = 10;
 
 export const ENTITY_LABEL: Record<string, string> = {
-  general: 'General', invoice: 'Invoice', supplier: 'Supplier', employee: 'Employee', product: 'Product', customer: 'Customer', project: 'Project', online_order: 'Online order',
+  general: 'General', invoice: 'Invoice', supplier: 'Supplier', employee: 'Employee', product: 'Product', customer: 'Customer', project: 'Project', online_order: 'Online order', reimbursement: 'Expense claim',
 };
 
 export function entityLink(type: string, id?: string) {
   if (!id) return null;
-  return ({ invoice: `/app/sales/${id}`, supplier: `/app/suppliers/${id}`, employee: `/app/employees/${id}`, product: `/app/products/${id}`, customer: `/app/customers/${id}`, online_order: `/app/online-orders?order=${id}` } as Record<string, string>)[type] ?? null;
+  return ({ invoice: `/app/sales/${id}`, supplier: `/app/suppliers/${id}`, employee: `/app/employees/${id}`, product: `/app/products/${id}`, customer: `/app/customers/${id}`, online_order: `/app/online-orders?order=${id}`, reimbursement: `/app/reimbursements?claim=${id}` } as Record<string, string>)[type] ?? null;
 }
 
 export const fileSize = (b?: number) => (b == null ? '—' : b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${(b / 1024).toFixed(0)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);

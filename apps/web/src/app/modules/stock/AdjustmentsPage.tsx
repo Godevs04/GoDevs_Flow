@@ -9,11 +9,11 @@ import { useCan } from '../../../lib/session';
 import {
   Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, ProductPicker, QtyInput, Select, Table, TableSkeleton, Td, Th, Tr, qty, toast, type ProductLite,
 } from '../../../ui';
-import { BatchSelect, REASON_LABEL, WarehouseSelect, useDefaultWarehouse, useWarehouses } from './common';
+import { BatchSelect, REASON_LABEL, SerialEntry, SerialPicker, WarehouseSelect, useDefaultWarehouse, useWarehouses } from './common';
 
 interface Adjustment {
   _id: string; number: string; date: string; warehouseId: string; reason: string; note?: string; valueMinor: number;
-  lines: { productId: string; name: string; sku: string; batchNo?: string; qtyMilli: number; unitCostMinor: number }[];
+  lines: { productId: string; name: string; sku: string; batchNo?: string; serialNos?: string[]; qtyMilli: number; unitCostMinor: number }[];
 }
 
 export function AdjustmentsPage() {
@@ -72,7 +72,7 @@ function AdjustmentRow({ a, whName, open, onToggle }: { a: Adjustment; whName?: 
             <motion.ul initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="divide-y divide-line/70 text-[13px]">
               {a.lines.map((l, i) => (
                 <li key={i} className="flex items-center gap-3 py-1.5">
-                  <span className="flex-1">{l.name} <span className="font-mono text-2xs text-ink-3">{l.sku}{l.batchNo ? ` · ${l.batchNo}` : ''}</span></span>
+                  <span className="flex-1">{l.name} <span className="font-mono text-2xs text-ink-3">{l.sku}{l.batchNo ? ` · ${l.batchNo}` : ''}{l.serialNos?.length ? ` · ${l.serialNos.join(', ')}` : ''}</span></span>
                   <span className={`w-28 text-right font-medium tabular ${l.qtyMilli < 0 ? 'text-danger' : 'text-positive'}`}>{l.qtyMilli > 0 ? '+' : '−'}{qty(Math.abs(l.qtyMilli))}</span>
                   <span className="w-28 text-right text-ink-3 tabular">@ {money(l.unitCostMinor)}</span>
                 </li>
@@ -85,8 +85,8 @@ function AdjustmentRow({ a, whName, open, onToggle }: { a: Adjustment; whName?: 
   );
 }
 
-interface Line { key: number; product: ProductLite | null; dir: 1 | -1; qtyMilli: number | null; batchId: string; batchNo: string; expiryDate: string; unitCostMinor: number | null }
-const newLine = (dir: 1 | -1 = 1): Line => ({ key: Math.random(), product: null, dir, qtyMilli: null, batchId: '', batchNo: '', expiryDate: '', unitCostMinor: null });
+interface Line { key: number; product: ProductLite | null; dir: 1 | -1; qtyMilli: number | null; batchId: string; batchNo: string; expiryDate: string; unitCostMinor: number | null; serialNos: string[] }
+const newLine = (dir: 1 | -1 = 1): Line => ({ key: Math.random(), product: null, dir, qtyMilli: null, batchId: '', batchNo: '', expiryDate: '', unitCostMinor: null, serialNos: [] });
 
 function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onClose: () => void; initialReason?: string }) {
   const qc = useQueryClient();
@@ -118,8 +118,9 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
       lines: valid.map((l) => {
         const dir = inwardOnly ? 1 : outward ? -1 : l.dir;
         const batch = l.product!.tracking === 'batch';
+        const serial = l.product!.tracking === 'serial';
         return {
-          productId: l.product!._id, qtyMilli: dir * l.qtyMilli!,
+          productId: l.product!._id, qtyMilli: dir * l.qtyMilli!, ...(serial ? { serialNos: l.serialNos } : {}),
           ...(batch && dir < 0 ? { batchId: l.batchId || undefined } : {}),
           ...(batch && dir > 0 ? (l.batchId ? { batchId: l.batchId } : { batchNo: l.batchNo || undefined, expiryDate: l.expiryDate || undefined }) : {}),
           ...(dir > 0 && l.unitCostMinor != null ? { unitCostMinor: l.unitCostMinor } : {}),
@@ -128,7 +129,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
     }),
     onSuccess: (a) => {
       toast.success(`${a.number} posted`);
-      ['stock-adjustments', 'stock', 'products', 'stock-movements', 'stock-batches', 'product'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ['stock-adjustments', 'stock', 'products', 'stock-movements', 'stock-batches', 'product', 'stock-serials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
@@ -160,18 +161,25 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
               <motion.div key={l.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} className="rounded-[12px] border border-line bg-solid/70 p-2.5">
                 <div className="flex items-start gap-2">
                   {!inwardOnly && !outward && (
-                    <button type="button" aria-label={dir > 0 ? 'Adding; switch to removing' : 'Removing; switch to adding'} onClick={() => upd(l.key, { dir: dir > 0 ? -1 : 1, batchId: '' })}
+                    <button type="button" aria-label={dir > 0 ? 'Adding; switch to removing' : 'Removing; switch to adding'} onClick={() => upd(l.key, { dir: dir > 0 ? -1 : 1, batchId: '', serialNos: [], qtyMilli: l.product?.tracking === 'serial' ? null : l.qtyMilli })}
                       className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-white transition ${dir > 0 ? 'bg-positive' : 'bg-danger'}`}>
                       {dir > 0 ? <Plus className="size-4" /> : <Minus className="size-4" />}
                     </button>
                   )}
-                  <ProductPicker className="flex-1" value={l.product} kinds="standard,finished_good,ingredient,raw_material,semi_finished,bundle" onChange={(p) => upd(l.key, { product: p, batchId: '', unitCostMinor: p?.purchasePriceMinor ?? null })} invalid={Boolean(errors[`lines.${i}.productId`])} />
-                  <QtyInput className="w-32" aria-label="Quantity" unit={l.product?.unit} value={l.qtyMilli} onChange={(v) => upd(l.key, { qtyMilli: v })}
+                  <ProductPicker className="flex-1" value={l.product} kinds="standard,finished_good,ingredient,raw_material,semi_finished,bundle" onChange={(p) => upd(l.key, { product: p, batchId: '', serialNos: [], qtyMilli: p?.tracking === 'serial' ? null : l.qtyMilli, unitCostMinor: p?.purchasePriceMinor ?? null })} invalid={Boolean(errors[`lines.${i}.productId`])} />
+                  <QtyInput className="w-32" aria-label={serial ? 'Quantity (from serial numbers)' : 'Quantity'} unit={l.product?.unit} value={l.qtyMilli} onChange={(v) => { if (!serial) upd(l.key, { qtyMilli: v }); }}
                     onKeyDown={(e) => { if (e.key === 'Enter' && i === lines.length - 1 && l.product && l.qtyMilli) { e.preventDefault(); setLines([...lines, newLine(l.dir)]); } }} />
                   {dir > 0 && <MoneyInput className="w-32" aria-label="Unit cost" placeholder="Unit cost" value={l.unitCostMinor} onChange={(v) => upd(l.key, { unitCostMinor: v })} />}
                   <Button size="sm" variant="ghost" className="mt-1" aria-label="Remove line" icon={<Trash2 className="size-3.5" />} onClick={() => setLines(lines.length > 1 ? lines.filter((x) => x.key !== l.key) : [newLine()])} />
                 </div>
-                {serial && <p className="mt-1.5 text-[12px] text-warning">Serialised items are adjusted through purchases and returns so each serial stays traceable.</p>}
+                {serial && (
+                  <div className="mt-2 pl-10">
+                    {dir < 0
+                      ? <SerialPicker productId={l.product!._id} warehouseId={warehouseId} value={l.serialNos} label={reason === 'damage' ? 'Units damaged' : 'Units to write off'} onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} />
+                      : <SerialEntry value={l.serialNos} onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} />}
+                    {errors[`lines.${i}.serialNos`] && <p role="alert" className="mt-1 text-[12px] text-danger">{errors[`lines.${i}.serialNos`]}</p>}
+                  </div>
+                )}
                 {batch && (
                   <div className="mt-2 grid grid-cols-3 gap-2 pl-10">
                     {dir < 0 ? (

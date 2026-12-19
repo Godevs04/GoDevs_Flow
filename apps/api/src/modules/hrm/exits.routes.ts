@@ -12,7 +12,7 @@
  * which no payroll run picks them up.
  */
 import { Router, type Request } from 'express';
-import { Types } from 'mongoose';
+import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { computeGratuity, computeLeaveEncashment, computePayslip, daysInMonth, DEFAULT_FNF_POLICY, inclusiveDays, noticeShortfall, perDayAmount, serviceLength, type FnfPolicy, type PayslipLine } from '@godevsflow/shared/payroll';
 import { audit } from '../../lib/audit';

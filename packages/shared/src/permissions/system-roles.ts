@@ -254,7 +254,7 @@ const HR_COMPLETENESS_GRANTS: Record<string, string[]> = {
   branch_manager: ['hrm.reimbursement.view', 'hrm.reimbursement.create', 'hrm.reimbursement.approve', 'hrm.reimbursement.reject', 'hrm.review.view'],
   store_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
   accountant: ['hrm.reimbursement.view', 'hrm.reimbursement.create', 'hrm.reimbursement.manage', 'hrm.exit.view'],
-  payroll_executive: ['hrm.reimbursement.view', 'hrm.exit.view', 'hrm.exit.create'],
+  payroll_executive: ['hrm.reimbursement.view', 'hrm.reimbursement.create', 'hrm.exit.view', 'hrm.exit.create'],
   restaurant_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
   kitchen_manager: ['hrm.reimbursement.create', 'hrm.review.view'],
   inventory_manager: ['hrm.reimbursement.create', 'hrm.review.view'],

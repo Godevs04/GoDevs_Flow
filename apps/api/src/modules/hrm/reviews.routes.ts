@@ -91,6 +91,17 @@ reviewsRouter.put('/reviews/cycles/:id', requirePermission('hrm.review.manage'),
   res.json(c);
 });
 
+/** People HR can assign: current employees and the active logins that can act as reviewers. */
+reviewsRouter.get('/reviews/assignable', requirePermission('hrm.review.manage'), async (req, res) => {
+  const cycleId = typeof req.query.cycleId === 'string' && Types.ObjectId.isValid(req.query.cycleId) ? new Types.ObjectId(req.query.cycleId) : null;
+  const [employees, users, assigned] = await Promise.all([
+    Employee.find({ status: { $ne: 'exited' } }, { name: 1, code: 1, designation: 1, department: 1, userId: 1 }).sort({ name: 1 }).limit(1000).lean(),
+    User.find({ status: 'active' }, { name: 1, email: 1 }).sort({ name: 1 }).limit(1000).lean(),
+    cycleId ? PerformanceReview.find({ cycleId }, { employeeId: 1, reviewerName: 1 }).lean() : [],
+  ]);
+  res.json({ employees, users: users.map((u) => ({ _id: u._id, name: u.name, email: u.email })), assigned: assigned.map((a) => ({ employeeId: a.employeeId, reviewerName: a.reviewerName })) });
+});
+
 /** Assigns reviewers and opens the reviews; the first assignment starts the cycle. */
 reviewsRouter.post('/reviews/cycles/:id/assign', requirePermission('hrm.review.manage'), async (req, res) => {
   const { assignments } = parse(z.object({ assignments: z.array(z.object({ employeeId: objectId, reviewerUserId: objectId })).min(1).max(500) }), req.body);

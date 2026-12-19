@@ -7,11 +7,11 @@ import { ApiError, tenantApi } from '../../../lib/api';
 import { dateTime } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Pager, Panel, ProductPicker, QtyInput, TableSkeleton, Tabs, qty, toast, type ProductLite } from '../../../ui';
-import { BatchSelect, WarehouseSelect, statusLabel, statusTone, useDefaultWarehouse, useWarehouses } from './common';
+import { BatchSelect, WarehouseSelect, statusLabel, statusTone, useDefaultWarehouse, useWarehouses, SerialPicker } from './common';
 
 interface Transfer {
   _id: string; number: string; date: string; fromWarehouseId: string; toWarehouseId: string; status: 'in_transit' | 'received' | 'cancelled'; note?: string; receivedAt?: string;
-  lines: { productId: string; name: string; sku: string; batchNo?: string; qtyMilli: number }[];
+  lines: { productId: string; name: string; sku: string; batchNo?: string; serialNos?: string[]; qtyMilli: number }[];
 }
 
 export function TransfersPage() {
@@ -33,7 +33,7 @@ export function TransfersPage() {
     mutationFn: (x: { t: Transfer; action: 'receive' | 'cancel' }) => tenantApi.post<Transfer>(`/stock/transfers/${x.t._id}/${x.action}`),
     onSuccess: (t, x) => {
       toast.success(x.action === 'receive' ? `${t.number} received into ${whName.get(t.toWarehouseId) ?? 'destination'}` : `${t.number} cancelled; stock returned`);
-      ['stock-transfers', 'stock', 'products', 'stock-movements', 'stock-batches'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ['stock-transfers', 'stock', 'products', 'stock-movements', 'stock-batches', 'stock-serials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       setActing(null);
     },
     onError: (e) => (toast.error(e), setActing(null)),
@@ -79,7 +79,7 @@ export function TransfersPage() {
                   )}
                 </div>
                 <p className="mt-1.5 text-[12.5px] text-ink-2">
-                  {t.lines.map((l, j) => <span key={j}>{j > 0 && ' · '}{l.name}{l.batchNo ? ` (${l.batchNo})` : ''} <b className="tabular">× {qty(l.qtyMilli)}</b></span>)}
+                  {t.lines.map((l, j) => <span key={j}>{j > 0 && ' · '}{l.name}{l.batchNo ? ` (${l.batchNo})` : ''}{l.serialNos?.length ? <span className="font-mono text-2xs text-ink-3"> [{l.serialNos.join(', ')}]</span> : null} <b className="tabular">× {qty(l.qtyMilli)}</b></span>)}
                 </p>
                 {t.note && <p className="mt-0.5 text-[12px] text-ink-3">{t.note}</p>}
               </motion.div>
@@ -97,8 +97,8 @@ export function TransfersPage() {
   );
 }
 
-interface Line { key: number; product: ProductLite | null; qtyMilli: number | null; batchId: string }
-const newLine = (): Line => ({ key: Math.random(), product: null, qtyMilli: null, batchId: '' });
+interface Line { key: number; product: ProductLite | null; qtyMilli: number | null; batchId: string; serialNos: string[] }
+const newLine = (): Line => ({ key: Math.random(), product: null, qtyMilli: null, batchId: '', serialNos: [] });
 
 function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
@@ -117,10 +117,10 @@ function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void 
   const upd = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const valid = lines.filter((l) => l.product && l.qtyMilli);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Transfer>('/stock/transfers', { fromWarehouseId: from, toWarehouseId: to, note: note || undefined, lines: valid.map((l) => ({ productId: l.product!._id, qtyMilli: l.qtyMilli!, batchId: l.batchId || undefined })) }),
+    mutationFn: () => tenantApi.post<Transfer>('/stock/transfers', { fromWarehouseId: from, toWarehouseId: to, note: note || undefined, lines: valid.map((l) => ({ productId: l.product!._id, qtyMilli: l.qtyMilli!, batchId: l.batchId || undefined, ...(l.product!.tracking === 'serial' ? { serialNos: l.serialNos } : {}) })) }),
     onSuccess: (t) => {
       toast.success(`${t.number} dispatched`);
-      ['stock-transfers', 'stock', 'products', 'stock-movements', 'stock-batches'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ['stock-transfers', 'stock', 'products', 'stock-movements', 'stock-batches', 'stock-serials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
@@ -138,13 +138,13 @@ function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void 
         {lines.map((l, i) => (
           <div key={l.key} className="rounded-[12px] border border-line bg-solid/70 p-2.5">
             <div className="flex gap-2">
-              <ProductPicker className="flex-1" value={l.product} onChange={(p) => upd(l.key, { product: p, batchId: '' })} />
-              <QtyInput className="w-32" aria-label="Quantity" unit={l.product?.unit} value={l.qtyMilli} onChange={(v) => upd(l.key, { qtyMilli: v })}
+              <ProductPicker className="flex-1" value={l.product} onChange={(p) => upd(l.key, { product: p, batchId: '', serialNos: [], qtyMilli: p?.tracking === 'serial' ? null : l.qtyMilli })} />
+              <QtyInput className="w-32" aria-label={l.product?.tracking === 'serial' ? 'Quantity (from serial numbers)' : 'Quantity'} unit={l.product?.unit} value={l.qtyMilli} onChange={(v) => { if (l.product?.tracking !== 'serial') upd(l.key, { qtyMilli: v }); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && i === lines.length - 1 && l.product && l.qtyMilli) { e.preventDefault(); setLines([...lines, newLine()]); } }} />
               <Button size="sm" variant="ghost" className="mt-1" aria-label="Remove line" icon={<Trash2 className="size-3.5" />} onClick={() => setLines(lines.length > 1 ? lines.filter((x) => x.key !== l.key) : [newLine()])} />
             </div>
             {l.product?.tracking === 'batch' && <div className="mt-2"><BatchSelect productId={l.product._id} warehouseId={from} value={l.batchId} onChange={(v) => upd(l.key, { batchId: v })} /></div>}
-            {l.product?.tracking === 'serial' && <p className="mt-1.5 text-[12px] text-warning">Serialised items can’t be transferred in bulk yet.</p>}
+            {l.product?.tracking === 'serial' && <div className="mt-2"><SerialPicker productId={l.product._id} warehouseId={from} value={l.serialNos} label="Units to send" onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} /></div>}
           </div>
         ))}
       </div>

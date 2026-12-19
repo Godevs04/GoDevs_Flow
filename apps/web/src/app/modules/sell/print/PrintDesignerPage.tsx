@@ -2,10 +2,10 @@ import { Link } from 'react-router';
 import { useCustomFieldDefs } from '../../customize/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Copy, FileText, History, Plus, Printer, RotateCcw, Save, Star, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Copy, FileText, GripVertical, History, Plus, Printer, RotateCcw, Save, Star, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { COLUMN_KEYS, defaultSettings, FONT_FAMILIES, pageSize, PAPER_PRESETS, templateSettingsSchema, type Paper, type PaperPreset, type TemplateSettings } from '@godevsflow/shared/printing';
+import { COLUMN_KEYS, defaultSettings, FONT_FAMILIES, moveColumn, normalizeColumnOrder, pageSize, PAPER_PRESETS, templateSettingsSchema, type OrderableColumn, type Paper, type PaperPreset, type TemplateSettings } from '@godevsflow/shared/printing';
 import { ApiError, tenantApi } from '../../../../lib/api';
 import { cn } from '../../../../lib/cn';
 import { dateTime } from '../../../../lib/format';
@@ -17,8 +17,9 @@ import { InvoiceDocument, samplePayload, type PrintPayload } from './InvoiceDocu
 interface Template { _id: string; name: string; docType: string; paper: Paper; settings: TemplateSettings; version: number; isDefault?: boolean; branchIds?: string[]; updatedAt?: string }
 interface Profile { _id: string; name: string; kind: 'thermal_58' | 'thermal_80' | 'laser_a4' | 'laser_a5' | 'custom'; widthMm?: number; charsPerLine?: number; connection?: string; isDefault?: boolean }
 
-const DOC_LABEL: Record<string, string> = { sales_invoice: 'Sales invoice / receipt', credit_note: 'Credit note', quotation: 'Quotation', purchase_order: 'Purchase order', receipt: 'Payment receipt', kot: 'Kitchen ticket', job_card: 'Job card', payslip: 'Payslip' };
-const SALES_DOCS = ['sales_invoice', 'credit_note'];
+const DOC_LABEL: Record<string, string> = { sales_invoice: 'Sales invoice / receipt', credit_note: 'Credit note', quotation: 'Quotation', purchase_order: 'Purchase order', delivery_challan: 'Delivery challan', receipt: 'Payment receipt', kot: 'Kitchen ticket', job_card: 'Job card', payslip: 'Payslip' };
+/** Document types the preview has its own sample for; the rest preview with a sales bill. */
+const SAMPLED_DOCS = ['sales_invoice', 'credit_note', 'quotation', 'purchase_order', 'delivery_challan', 'kot', 'receipt'];
 const PROFILE_PAPER: Record<Profile['kind'], PaperPreset> = { thermal_58: '58mm', thermal_80: '80mm', laser_a4: 'A4', laser_a5: 'A5', custom: 'custom' };
 const COLUMN_LABEL: Record<(typeof COLUMN_KEYS)[number], string> = { sno: 'Serial no.', sku: 'SKU', hsn: 'HSN / SAC', qty: 'Quantity', unit: 'Unit', mrp: 'MRP', rate: 'Rate', discount: 'Discount', taxRate: 'GST rate', taxAmount: 'Tax amount', amount: 'Amount' };
 const PRESET_LABEL: Record<PaperPreset, string> = { '58mm': '58 mm thermal roll', '80mm': '80 mm thermal roll', A4: 'A4 (210 × 297 mm)', A5: 'A5 (148 × 210 mm)', letter: 'US Letter', custom: 'Custom size' };
@@ -133,15 +134,16 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
   const setP = (patch: Partial<Paper>) => setDraft({ ...draft, paper: { ...draft.paper, ...patch } });
   const size = pageSize(draft.paper);
   const seller = { name: org.data?.legalName ?? org.data?.name, tradeName: org.data?.name, gstin: org.data?.gstin, phone: org.data?.phone, email: org.data?.email, address: org.data?.address, logoUrl: org.data?.logoUrl };
-  const sample = samplePayload(seller, biz.data?.upiId || 'yourshop@upi', t!.docType === 'credit_note' ? 'credit_note' : 'invoice');
-  sample.terms = biz.data?.invoiceTerms;
+  const sample = samplePayload(seller, biz.data?.upiId || 'yourshop@upi', t!.docType);
+  if (t!.docType === 'sales_invoice' || t!.docType === 'credit_note') sample.terms = biz.data?.invoiceTerms;
+  const realAllowed = t!.docType === 'sales_invoice';
   const customDefs = [
     ...(invFields.data ?? []).map((d) => ({ ...d, ref: `sales_invoice.${d.key}`, group: 'Bill' })),
     ...(custFields.data ?? []).map((d) => ({ ...d, ref: `customer.${d.key}`, group: 'Customer' })),
   ];
   sample.customFields = customDefs.map((d) => ({ ref: d.ref, label: d.label, printOnInvoice: d.printOnInvoice, value: d.type === 'dropdown' || d.type === 'multiselect' ? d.options?.[0] ?? 'Sample' : d.type === 'checkbox' ? 'Yes' : d.type === 'number' ? '12' : d.type === 'date' ? new Date().toLocaleDateString('en-IN') : `Sample ${d.label.toLowerCase()}` }));
   const cf = s.customFields ?? { show: true, keys: [] };
-  const payload = source === 'real' && real.data ? real.data : sample;
+  const payload = realAllowed && source === 'real' && real.data ? real.data : sample;
   const tplForPreview = { paper: draft.paper, settings: s };
   const matchingProfile = profiles.find((p) => PROFILE_PAPER[p.kind] === draft.paper.preset && (p.kind !== 'custom' || p.widthMm === draft.paper.widthMm));
 
@@ -208,6 +210,7 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
           <Section title="Item columns">
             <p className="text-2xs text-ink-3">Item name is always printed. On thermal rolls columns collapse into one line per item.</p>
             <Toggles value={s.columns} onChange={(c) => setS({ columns: { ...s.columns, ...c } })} items={COLUMN_KEYS.map((k) => [k, COLUMN_LABEL[k]])} />
+            <ColumnOrder order={s.columnOrder} columns={s.columns} onChange={(columnOrder) => setS({ columnOrder })} />
           </Section>
           <Section title="Totals">
             <Toggles value={s.totals} onChange={(x) => setS({ totals: { ...s.totals, ...x } })} items={[['showTaxBreakup', 'GST rate-wise breakup'], ['showAmountInWords', 'Amount in words'], ['showSavings', '“You saved” vs MRP'], ['showPayments', 'Payments & change'], ['showLoyalty', 'Loyalty points']]} />
@@ -263,7 +266,8 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
 
       <div className="glass flex min-h-[640px] flex-col overflow-hidden rounded-panel">
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-          <Tabs value={source} onChange={setSource} items={[{ value: 'sample', label: 'Sample bill' }, { value: 'real', label: realId ? `Last bill ${latest.data?.items[0]?.number ?? ''}` : 'Last bill (none yet)' }]} />
+          {realAllowed ? <Tabs value={source} onChange={setSource} items={[{ value: 'sample', label: 'Sample bill' }, { value: 'real', label: realId ? `Last bill ${latest.data?.items[0]?.number ?? ''}` : 'Last bill (none yet)' }]} />
+            : <span className="text-[12.5px] font-medium text-ink-2">Sample {(DOC_LABEL[t!.docType] ?? t!.docType).toLowerCase()}</span>}
           <span className="text-[12px] text-ink-3">{size.thermal ? `${size.widthMm} mm roll` : `${size.widthMm} × ${size.heightMm ?? '∞'} mm`}</span>
           <div className="ml-auto flex items-center gap-2">
             <div className="flex items-center rounded-control border border-line-strong/70 bg-solid/80">
@@ -274,8 +278,8 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
             <Button icon={<Printer className="size-4" />} onClick={() => setPrinting(true)}>Print test</Button>
           </div>
         </div>
-        {!SALES_DOCS.includes(t!.docType) && <p className="border-b border-line bg-info-soft/70 px-4 py-2 text-[12.5px] text-info">Preview uses a sample sales bill to show paper, fonts and spacing. {DOC_LABEL[t!.docType]} content comes from its own screen when printed.</p>}
-        {source === 'real' && !realId && <p className="border-b border-line bg-warning-soft/70 px-4 py-2 text-[12.5px] text-warning">There are no bills yet — showing the sample.</p>}
+        {!SAMPLED_DOCS.includes(t!.docType) && <p className="border-b border-line bg-info-soft/70 px-4 py-2 text-[12.5px] text-info">Preview uses a sample sales bill to show paper, fonts and spacing. {DOC_LABEL[t!.docType]} content comes from its own screen when printed.</p>}
+        {realAllowed && source === 'real' && !realId && <p className="border-b border-line bg-warning-soft/70 px-4 py-2 text-[12.5px] text-warning">There are no bills yet — showing the sample.</p>}
         <div className="flex-1 overflow-auto bg-[repeating-linear-gradient(45deg,rgb(20_24_50/0.025)_0_10px,transparent_10px_20px)] p-8">
           <motion.div layout className="mx-auto w-fit" style={{ zoom }} transition={{ type: 'spring', stiffness: 260, damping: 30 }}>
             <AnimatePresence mode="popLayout">
@@ -328,6 +332,55 @@ function Range({ label, value, onChange, min, max, step, unit }: { label: string
       <span className="flex justify-between text-ink-2">{label}<span className="font-medium text-ink tabular">{value}{unit ? ` ${unit}` : ''}</span></span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 w-full accent-brand" />
     </label>
+  );
+}
+
+const ORDER_LABEL: Record<OrderableColumn, string> = { sno: '#', item: 'Item', hsn: 'HSN / SAC', qty: 'Quantity', mrp: 'MRP', rate: 'Rate', discount: 'Discount', taxRate: 'GST rate', taxAmount: 'Tax amount', amount: 'Amount' };
+
+/**
+ * Left-to-right order of the item table on A4/A5. Drag a column, or focus it and press Alt+↑/↓
+ * (the arrow buttons do the same). Hidden columns keep their place for when they are switched on.
+ */
+function ColumnOrder({ order, columns, onChange }: { order: readonly string[]; columns: TemplateSettings['columns']; onChange: (o: OrderableColumn[]) => void }) {
+  const list = normalizeColumnOrder(order);
+  const [dragging, setDragging] = useState<OrderableColumn | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const shown = (k: OrderableColumn) => k === 'item' || Boolean((columns as Record<string, boolean>)[k]);
+  const move = (k: OrderableColumn, dir: -1 | 1) => {
+    const next = moveColumn(list, k, dir);
+    if (next.join() === list.join()) return;
+    onChange(next);
+    setAnnounce(`${ORDER_LABEL[k]} moved to position ${next.indexOf(k) + 1} of ${next.length}`);
+    requestAnimationFrame(() => document.getElementById(`col-order-${k}`)?.focus());
+  };
+  const dropOn = (target: OrderableColumn) => {
+    if (!dragging || dragging === target) return;
+    const next = list.filter((k) => k !== dragging);
+    next.splice(next.indexOf(target) + (list.indexOf(dragging) < list.indexOf(target) ? 1 : 0), 0, dragging);
+    onChange(next);
+    setAnnounce(`${ORDER_LABEL[dragging]} moved to position ${next.indexOf(dragging) + 1}`);
+  };
+  return (
+    <div>
+      <p id="col-order-help" className="mb-1.5 text-2xs text-ink-3">Column order (A4 / A5): drag, or focus a column and press Alt + ↑ / ↓.</p>
+      <ol aria-describedby="col-order-help" className="space-y-1">
+        {list.map((k, i) => (
+          <li key={k} id={`col-order-${k}`} tabIndex={0} draggable aria-label={`${ORDER_LABEL[k]}, position ${i + 1} of ${list.length}${shown(k) ? '' : ', hidden'}`}
+            onDragStart={(e) => { setDragging(k); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', k); }}
+            onDragEnd={() => setDragging(null)}
+            onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+            onDrop={(e) => { e.preventDefault(); dropOn(k); setDragging(null); }}
+            onKeyDown={(e) => { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); move(k, e.key === 'ArrowUp' ? -1 : 1); } }}
+            className={cn('flex cursor-grab items-center gap-2 rounded-[8px] border border-line bg-solid/80 px-2 py-1 text-[12.5px] focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none', dragging === k && 'opacity-50', !shown(k) && 'text-ink-3')}>
+            <GripVertical className="size-3.5 text-ink-3" aria-hidden />
+            <span className="flex-1">{ORDER_LABEL[k]}{!shown(k) && <span className="ml-1 text-2xs">(hidden)</span>}</span>
+            <button type="button" tabIndex={-1} aria-label={`Move ${ORDER_LABEL[k]} up`} disabled={i === 0} onClick={() => move(k, -1)} className="rounded p-0.5 hover:bg-brand-soft disabled:opacity-30"><ArrowUp className="size-3.5" /></button>
+            <button type="button" tabIndex={-1} aria-label={`Move ${ORDER_LABEL[k]} down`} disabled={i === list.length - 1} onClick={() => move(k, 1)} className="rounded p-0.5 hover:bg-brand-soft disabled:opacity-30"><ArrowDown className="size-3.5" /></button>
+          </li>
+        ))}
+      </ol>
+      <p aria-live="polite" className="sr-only">{announce}</p>
+    </div>
   );
 }
 
