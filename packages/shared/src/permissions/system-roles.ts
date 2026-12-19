@@ -233,3 +233,18 @@ for (const r of SYSTEM_ROLES) {
   if (r.locked || r.permissions.includes('core.*')) continue;
   r.permissions.push('core.notification.view', 'core.dashboard.configure', ...(CUSTOMIZATION_GRANTS[r.key] ?? []));
 }
+
+/** E-commerce and document grants for the predefined roles (kept separate so packs merge cleanly). */
+const ECOMMERCE_DOCUMENTS_GRANTS: Record<string, string[]> = {
+  org_admin: ['ecommerce.*', 'documents.*'],
+  branch_manager: ['ecommerce.order.view', 'ecommerce.order.edit', 'ecommerce.order.void', 'ecommerce.order.refund', 'ecommerce.listing.view', 'ecommerce.coupon.view', 'documents.document.view', 'documents.document.create', 'documents.document.edit'],
+  store_manager: ['ecommerce.order.view', 'ecommerce.order.edit', 'ecommerce.listing.view', 'documents.document.view', 'documents.document.create'],
+  accountant: ['ecommerce.order.view', 'ecommerce.payment.create', 'documents.document.view', 'documents.document.create'],
+  inventory_manager: ['ecommerce.order.view', 'ecommerce.order.edit', 'ecommerce.listing.view', 'documents.document.view'],
+  warehouse_manager: ['ecommerce.order.view', 'ecommerce.order.edit', 'documents.document.view'],
+  purchase_manager: ['documents.document.view', 'documents.document.create'],
+  hr_manager: ['documents.document.view', 'documents.document.create', 'documents.document.edit'],
+  sales_executive: ['ecommerce.order.view'],
+  auditor: ['ecommerce.order.view', 'ecommerce.listing.view', 'ecommerce.coupon.view', 'documents.document.view'],
+};
+for (const role of SYSTEM_ROLES) role.permissions.push(...(ECOMMERCE_DOCUMENTS_GRANTS[role.key] ?? []));

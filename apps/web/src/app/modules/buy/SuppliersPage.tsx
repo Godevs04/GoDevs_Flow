@@ -12,6 +12,7 @@ import { useCan } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, toast, useDebounced,
 } from '../../../ui';
+import { Attachments } from '../documents/Attachments';
 import { statusLabel, statusTone } from '../stock/common';
 
 export interface Supplier {
@@ -218,6 +219,7 @@ export function SupplierDetailPage() {
       </Panel>
       <CustomFieldsPanel entity="supplier" values={s.custom} className="mt-4 max-w-2xl" />
       {s.address?.line1 && <div className="mt-4 max-w-md"><Panel title="Address"><Meta items={[['Street', s.address.line1], ['City', s.address.city ?? '—'], ['State', s.address.state ?? '—'], ['PIN', s.address.postalCode ?? '—']]} /></Panel></div>}
+      <div className="mt-4"><Attachments entityType="supplier" entityId={s._id} title="Supplier documents" /></div>
       <SupplierDrawer supplier={editing ? s : null} onClose={() => setEditing(false)} />
       <PayDialog open={paying} onClose={() => setPaying(false)} supplier={s} openBills={open} />
     </>

@@ -13,6 +13,7 @@ import {
   Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, StatTile, Table, TableSkeleton,
   Tabs, Td, Th, Tr, toast, useDebounced,
 } from '../../../ui';
+import { Attachments } from '../documents/Attachments';
 import { ATT, AttChip, DOW, EMP_TYPE, LEAVE_LABEL, days, todayISO, type AttStatus, type Employee } from './shared';
 
 const STATUS_TONE = { active: 'positive', on_notice: 'warning', exited: 'neutral' } as const;
@@ -303,6 +304,7 @@ export function EmployeeDetailPage() {
               </ul>
             )}
           </Panel>
+          <Attachments entityType="employee" entityId={e._id} title="Files (ID proofs, letters, certificates)" />
         </div>
         <div className="space-y-4">
           <Panel title="Leave balance">

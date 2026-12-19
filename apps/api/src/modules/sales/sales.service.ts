@@ -432,7 +432,7 @@ export async function voidSale(ctx: Ctx, invoiceId: Types.ObjectId, reason: stri
 }
 
 /** Collects money from a customer and settles their oldest open invoices first. */
-export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; invoiceIds?: Types.ObjectId[] }) {
+export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; invoiceIds?: Types.ObjectId[]; /** settle this invoice first (then oldest first) */ invoiceId?: string }) {
   const { session } = ctx;
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!METHOD_ACCOUNT[input.method] || ['credit_note', 'loyalty'].includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how the customer paid');
@@ -440,6 +440,7 @@ export async function receivePayment(ctx: Ctx, input: { customerId: string; amou
   if (!customer) throw notFound('Customer');
   // `invoiceIds` settles specific invoices (e.g. a real-estate demand note) instead of the oldest first.
   const open = await SalesInvoice.find({ customerId: customer._id, kind: 'invoice', balanceMinor: { $gt: 0 }, status: { $ne: 'void' }, ...(input.invoiceIds ? { _id: { $in: input.invoiceIds } } : {}) }, null, { session }).sort({ date: 1 }).lean();
+  if (input.invoiceId) open.sort((a, b) => Number(String(b._id) === input.invoiceId) - Number(String(a._id) === input.invoiceId));
   let left = input.amountMinor;
   const allocations = [];
   for (const inv of open) {

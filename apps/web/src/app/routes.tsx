@@ -22,6 +22,8 @@ import { clinicRoutes } from './modules/clinic/routes';
 import { salonRoutes } from './modules/salon/routes';
 import { workshopRoutes } from './modules/workshop/routes';
 import { logisticsRoutes } from './modules/logistics/routes';
+import { documentsRoutes } from './modules/documents/routes';
+import { onlineRoutes, storefrontRoutes } from './modules/online/routes';
 import { LoginPage, RegisterPage } from './auth-pages';
 import { AuditPage } from './pages/AuditPage';
 import { BranchesPage } from './pages/BranchesPage';
@@ -65,6 +67,7 @@ export const tenantRoutes: RouteObject[] = [
       { path: '/register', element: <RegisterPage /> },
     ],
   },
+  ...storefrontRoutes,
   {
     path: '/app',
     element: <RequireTenant />,
@@ -96,6 +99,8 @@ export const tenantRoutes: RouteObject[] = [
       ...logisticsRoutes,
       ...educationRoutes,
       ...realEstateRoutes,
+      ...onlineRoutes,
+      ...documentsRoutes,
       { path: '*', element: <div className="py-16 text-center text-ink-3">This page does not exist or its module is not active.</div> },
       ],
      },

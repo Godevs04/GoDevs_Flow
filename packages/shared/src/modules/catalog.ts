@@ -90,8 +90,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [{ path: '/app/projects', label: 'Projects', icon: 'FolderKanban', permission: 'projects.project.view' }, { path: '/app/timesheets', label: 'Timesheets', icon: 'Timer', permission: 'projects.timesheet.view' }],
   },
   {
-    id: 'documents', name: 'Documents', description: 'Attachments, versions and secure document sharing.', category: 'foundation', version: '0.1.0', dependencies: [], industries: ALL, implemented: false,
-    nav: [],
+    id: 'documents', name: 'Documents', description: 'Attachments, versions and secure document sharing.', category: 'foundation', version: '1.0.0', dependencies: [], industries: ALL, implemented: true,
+    nav: [{ path: '/app/documents', label: 'Documents', icon: 'FolderOpen', permission: 'documents.document.view' }],
   },
   {
     id: 'restaurant', name: 'Restaurant', description: 'Floors, tables, KOT, kitchen display, recipes and food cost.', category: 'industry', version: '1.0.0', dependencies: ['pos'], industries: ['restaurant', 'hotel'], implemented: true,
@@ -174,8 +174,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [{ path: '/app/farm/crops', label: 'Plots & crops', icon: 'Sprout', permission: 'agriculture.cycle.view' }, { path: '/app/farm/inputs', label: 'Inputs & expenses', icon: 'Tractor', permission: 'agriculture.input.view' }, { path: '/app/farm/harvests', label: 'Harvest & sales', icon: 'Wheat', permission: 'agriculture.harvest.view' }, { path: '/app/farm/pnl', label: 'Crop P&L', icon: 'Scale', permission: 'agriculture.report.view' }],
   },
   {
-    id: 'ecommerce', name: 'E-commerce', description: 'Online catalogue, cart, checkout, orders and inventory sync.', category: 'industry', version: '0.1.0', dependencies: ['catalog', 'inventory', 'crm'], industries: ['ecommerce'], implemented: false,
-    nav: [],
+    id: 'ecommerce', name: 'E-commerce', description: 'Online catalogue, cart, checkout, orders and inventory sync.', category: 'industry', version: '1.0.0', dependencies: ['catalog', 'inventory', 'crm', 'pos'], industries: ['ecommerce'], implemented: true,
+    nav: [{ path: '/app/online-orders', label: 'Online orders', icon: 'ShoppingBag', permission: 'ecommerce.order.view' }, { path: '/app/online-catalogue', label: 'Online catalogue', icon: 'Globe', permission: 'ecommerce.listing.view' }, { path: '/app/coupons', label: 'Coupons', icon: 'TicketPercent', permission: 'ecommerce.coupon.view' }],
   },
 ];
 

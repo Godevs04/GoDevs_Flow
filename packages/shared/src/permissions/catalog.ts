@@ -198,6 +198,16 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'commission', label: 'Sales & channel partner commission', actions: ['view'], sensitive: true },
     { key: 'report', label: 'Real estate collections reports', actions: ['view'] },
   ],
+  ecommerce: [
+    { key: 'order', label: 'Online orders & fulfilment', actions: ['view', 'edit', 'void', 'refund'] },
+    { key: 'payment', label: 'Online payment reconciliation', actions: ['create'] },
+    { key: 'listing', label: 'Online catalogue & storefront', actions: ['view', 'manage'] },
+    { key: 'coupon', label: 'Coupons & promotions', actions: ['view', 'manage'] },
+  ],
+  documents: [
+    { key: 'document', label: 'Documents & attachments', actions: ['view', 'create', 'edit', 'delete'] },
+    { key: 'folder', label: 'Document folders', actions: ['manage'] },
+  ],
 };
 
 export function permissionKey(moduleId: string, resource: string, action: Action): string {
