@@ -20,6 +20,7 @@ import { useTenant, type NavEntry } from '../lib/session';
 import { Kbd } from '../ui';
 import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
 import { NotificationBell } from './modules/customize/NotificationBell';
+import { CreditCard, LifeBuoy } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -34,6 +35,8 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   ShoppingBag, Globe, TicketPercent, FolderOpen,
 };
 Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
+// ---- SaaS billing & support access (platform work package) ----
+Object.assign(NAV_ICONS, { CreditCard, LifeBuoy });
 
 export function NavIcon({ name, className }: { name: string; className?: string }) {
   const Icon = NAV_ICONS[name] ?? Circle;
@@ -65,6 +68,14 @@ const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order
 function SubscriptionBar() {
   const sub = useTenant((s) => s.session?.subscription);
   if (!sub) return null;
+  if (sub.status === 'suspended') {
+    return (
+      <div role="alert" className="border-b border-danger/20 bg-danger-soft px-5 py-1.5 text-[13px] text-danger">
+        Your subscription is suspended for non-payment. Paid modules are paused; your data is safe.{' '}
+        <NavLink to="/app/subscription" className="font-semibold underline">Pay the overdue invoice</NavLink> to restore access.
+      </div>
+    );
+  }
   if (sub.standing === 'lapsed') {
     return (
       <div role="status" className="border-b border-danger/20 bg-danger-soft px-5 py-1.5 text-[13px] text-danger">
@@ -73,7 +84,7 @@ function SubscriptionBar() {
     );
   }
   if (sub.standing === 'grace') {
-    return <div role="status" className="border-b border-warning/20 bg-warning-soft px-5 py-1.5 text-[13px] text-warning">Payment is overdue. Renew within the grace period to avoid interruption.</div>;
+    return <div role="status" className="border-b border-warning/20 bg-warning-soft px-5 py-1.5 text-[13px] text-warning">Payment is overdue. <NavLink to="/app/subscription" className="font-semibold underline">Pay now</NavLink> within the grace period to avoid suspension.</div>;
   }
   if (sub.status === 'trialing') {
     const d = daysUntil(sub.trialEndsAt);
@@ -102,7 +113,7 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
   }, [open]);
   if (!open) return null;
   const go = (path: string) => {
-    navigate(path);
+    void navigate(path);
     onClose();
   };
   return (
@@ -119,8 +130,8 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
               setActive(0);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(a + 1, results.length - 1)));
-              if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(a - 1, 0)));
+              if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
+              if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
               if (e.key === 'Enter' && results[active]) go(results[active].path);
             }}
             placeholder="Go to…"
@@ -185,7 +196,7 @@ export function AppShell() {
     await tenantApi.post('/auth/logout').catch(() => undefined);
     qc.clear();
     setSession(null, null);
-    navigate('/login', { replace: true });
+    void navigate('/login', { replace: true });
   };
 
   const sidebar = (

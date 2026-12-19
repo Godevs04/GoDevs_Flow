@@ -1,12 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Blocks } from 'lucide-react';
+import { Blocks, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { getModule } from '@godevsflow/shared/modules';
 import { refresh, tenantApi } from '../../lib/api';
 import { money } from '../../lib/format';
 import { useCan } from '../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, PageHeader, Panel, TableSkeleton, toast, type Tone } from '../../ui';
 import type { ModuleRow } from '../types';
+
+/** Marketplace view of a module: price, what buying it today costs, and any order in progress. */
+interface MarketItem {
+  moduleId: string;
+  priceMinor: number;
+  quote: { moduleIds: string[]; amountMinor: number; totalMinor: number } | null;
+  unavailableReason: string | null;
+  openOrder: { _id: string; number: string; status: 'awaiting_payment' | 'payment_submitted'; invoiceId?: string } | null;
+}
 
 const CATEGORY_LABEL: Record<string, string> = { foundation: 'Foundation', operations: 'Operations', finance: 'Finance', people: 'People', industry: 'Industry packs' };
 
@@ -16,7 +26,7 @@ function statusOf(m: ModuleRow): { label: string; tone: Tone } {
     case 'available': return { label: 'Included in plan', tone: 'info' };
     case 'deactivated': return { label: 'Deactivated', tone: 'neutral' };
     case 'suspended': return { label: 'Suspended by TeamGoDevs', tone: 'danger' };
-    default: return { label: 'Not in plan', tone: 'neutral' };
+    default: return { label: 'Available to buy', tone: 'neutral' };
   }
 }
 
@@ -25,6 +35,21 @@ export function ModulesPage() {
   const qc = useQueryClient();
   const modules = useQuery({ queryKey: ['modules'], queryFn: () => tenantApi.get<{ items: ModuleRow[] }>('/modules') });
   const [confirm, setConfirm] = useState<{ m: ModuleRow; action: 'activate' | 'deactivate' } | null>(null);
+  const market = useQuery({ queryKey: ['marketplace'], queryFn: () => tenantApi.get<{ interval: 'monthly' | 'annual'; items: MarketItem[] }>('/marketplace') });
+  const marketBy = new Map((market.data?.items ?? []).map((x) => [x.moduleId, x]));
+  const [buy, setBuy] = useState<{ m: ModuleRow; item: MarketItem; key: string } | null>(null);
+  const order = useMutation({
+    mutationFn: (b: { m: ModuleRow; key: string }) => tenantApi.post<{ order: { number: string; status: string }; invoice: { number: string; totalMinor: number } | null; activated: string[] }>('/marketplace/orders', { moduleId: b.m.moduleId }, { 'idempotency-key': b.key }),
+    onSuccess: async (r, b) => {
+      setBuy(null);
+      await Promise.all([qc.invalidateQueries({ queryKey: ['marketplace'] }), qc.invalidateQueries({ queryKey: ['modules'] }), qc.invalidateQueries({ queryKey: ['billing'] })]);
+      if (r.order.status === 'paid') {
+        await refresh('tenant');
+        toast.success(`${b.m.name} is active`);
+      } else toast.success(`Order ${r.order.number} placed. Pay invoice ${r.invoice?.number} from Subscription & billing; ${b.m.name} activates once TeamGoDevs confirms the payment.`);
+    },
+    onError: (e) => toast.error(e),
+  });
 
   const mutate = useMutation({
     mutationFn: ({ m, action }: { m: ModuleRow; action: 'activate' | 'deactivate' }) => tenantApi.post(`/modules/${m.moduleId}/${action}`),
@@ -89,7 +114,7 @@ export function ModulesPage() {
                           )}
                         </div>
                       )}
-                      {!m.entitlement && m.priceMonthlyMinor > 0 && <span className="text-[12px] text-ink-3 tabular">{money(m.priceMonthlyMinor)}/mo add-on</span>}
+                      {!m.entitlement && <MarketCell m={m} item={marketBy.get(m.moduleId)} interval={market.data?.interval} canBuy={can('core.subscription.manage')} onBuy={(item) => setBuy({ m, item, key: crypto.randomUUID() })} />}
                     </li>
                   );
                 })}
@@ -98,6 +123,20 @@ export function ModulesPage() {
           ))}
         </div>
       )}
+      <Dialog
+        open={buy !== null}
+        onClose={() => setBuy(null)}
+        title={`Buy ${buy?.m.name}?`}
+        footer={<><Button onClick={() => setBuy(null)}>Cancel</Button><Button variant="primary" icon={<ShoppingCart className="size-4" />} loading={order.isPending} onClick={() => buy && order.mutate(buy)}>{buy?.item.quote?.totalMinor ? `Place order · ${money(buy.item.quote.totalMinor)}` : 'Add module'}</Button></>}
+      >
+        {buy?.item.quote && (
+          <div className="flex flex-col gap-2 text-[13px]">
+            {buy.item.quote.moduleIds.length > 1 && <p>It needs {buy.item.quote.moduleIds.filter((x) => x !== buy.m.moduleId).map((x) => names.get(x) ?? getModule(x)?.name ?? x).join(', ')}, which {buy.item.quote.moduleIds.length > 2 ? 'are' : 'is'} added to the same order.</p>}
+            <p>This period (prorated): <span className="font-medium tabular">{money(buy.item.quote.amountMinor)}</span> + GST = <span className="font-semibold tabular">{money(buy.item.quote.totalMinor)}</span>. After that it renews with your subscription.</p>
+            <p className="text-ink-3">You get an invoice to pay by bank transfer or UPI. The module switches on as soon as TeamGoDevs confirms the payment.</p>
+          </div>
+        )}
+      </Dialog>
       <Dialog
         open={confirm !== null}
         onClose={() => setConfirm(null)}
@@ -115,6 +154,24 @@ export function ModulesPage() {
           ? 'Its screens appear in the menu for users whose roles include its permissions.'
           : 'Its screens disappear for everyone. All records are kept and come back if you reactivate.'}
       </Dialog>
+    </div>
+  );
+}
+
+function MarketCell({ m, item, interval, canBuy, onBuy }: { m: ModuleRow; item?: MarketItem; interval?: 'monthly' | 'annual'; canBuy: boolean; onBuy: (item: MarketItem) => void }) {
+  if (!item) return m.priceMonthlyMinor > 0 ? <span className="text-[12px] text-ink-3 tabular">{money(m.priceMonthlyMinor)}/mo add-on</span> : null;
+  if (item.openOrder) {
+    return (
+      <Link to="/app/subscription" className="text-[12px] text-info hover:underline">
+        Order {item.openOrder.number} · {item.openOrder.status === 'payment_submitted' ? 'payment being confirmed' : 'awaiting payment'}
+      </Link>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-[12px] text-ink-3 tabular">{item.priceMinor > 0 ? `${money(item.priceMinor)}/${interval === 'annual' ? 'yr' : 'mo'} add-on` : 'Free add-on'}</span>
+      {canBuy && item.quote && <Button size="sm" icon={<ShoppingCart className="size-3.5" />} onClick={() => onBuy(item)}>Buy</Button>}
+      {item.unavailableReason && <span className="text-[12px] text-warning">{item.unavailableReason}</span>}
     </div>
   );
 }

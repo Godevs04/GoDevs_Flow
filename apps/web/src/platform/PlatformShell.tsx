@@ -2,10 +2,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { motion } from 'motion/react';
-import { Blocks, Building2, CreditCard, Gauge, LogOut, ScrollText } from 'lucide-react';
+import { Blocks, Building2, CreditCard, Gauge, LifeBuoy, LogOut, ReceiptIndianRupee, ScrollText, Server } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { NavLink, Outlet, useNavigate } from 'react-router';
-import { z } from 'zod';
+import { type z } from 'zod';
 import { platformLoginSchema } from '@godevsflow/shared/schemas';
 import { ApiError, platformApi } from '../lib/api';
 import { initials } from '../lib/format';
@@ -17,6 +17,9 @@ const NAV = [
   { to: '/platform-admin/tenants', label: 'Tenants', icon: Building2 },
   { to: '/platform-admin/plans', label: 'Plans & pricing', icon: CreditCard },
   { to: '/platform-admin/modules', label: 'Module catalogue', icon: Blocks },
+  { to: '/platform-admin/billing', label: 'Billing', icon: ReceiptIndianRupee },
+  { to: '/platform-admin/support', label: 'Support access', icon: LifeBuoy },
+  { to: '/platform-admin/deployments', label: 'Deployments', icon: Server },
   { to: '/platform-admin/audit', label: 'Platform audit', icon: ScrollText, roles: ['super_admin'] },
 ];
 
@@ -31,7 +34,7 @@ export function PlatformShell() {
     await platformApi.post('/auth/logout').catch(() => undefined);
     qc.clear();
     setUser(null, null);
-    navigate('/platform-admin/login', { replace: true });
+    void navigate('/platform-admin/login', { replace: true });
   };
   return (
     <div className="flex h-screen overflow-hidden">
@@ -96,7 +99,7 @@ export function PlatformLoginPage() {
     try {
       const res = await platformApi.post<{ accessToken: string; user: PlatformUser }>('/auth/login', v);
       setUser(res.accessToken, res.user);
-      navigate('/platform-admin', { replace: true });
+      void navigate('/platform-admin', { replace: true });
     } catch (e) {
       setError('root', { message: e instanceof ApiError ? e.message : 'Sign-in failed' });
     }

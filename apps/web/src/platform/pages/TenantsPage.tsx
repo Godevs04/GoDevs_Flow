@@ -7,6 +7,7 @@ import { date, daysUntil, INDUSTRY_LABEL, countOf } from '../../lib/format';
 import { usePlatform } from '../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, Table, TableSkeleton, Td, Th, toast, Tr, type Tone } from '../../ui';
 import type { ModuleDef, Plan, TenantDetail, TenantRow } from '../types';
+import { TenantBillingPanel, TenantSupportCard } from './TenantBilling';
 
 function SubscriptionBadge({ sub, status }: { sub: TenantRow['subscription']; status: TenantRow['status'] }) {
   if (status === 'suspended') return <Badge tone="danger">Suspended</Badge>;
@@ -219,8 +220,10 @@ export function TenantDetailPage() {
               </Table>
             )}
           </Panel>
+          <TenantBillingPanel id={id!} plans={plans.data?.items} canOperate={canOperate} subscriptionStatus={s?.status} />
         </div>
         <div className="flex flex-col gap-4">
+          <TenantSupportCard id={id!} />
           <Panel title="Profile">
             <Meta items={[
               ['Industry', INDUSTRY_LABEL[o.industry] ?? o.industry],
@@ -237,7 +240,7 @@ export function TenantDetailPage() {
               <UsageBar label="Warehouses" used={usage.warehouses} limit={s?.limits?.warehouses} />
             </div>
           </Panel>
-          <p className="px-1 text-[12px] text-ink-3">Platform staff see account metadata only. Business records (sales, stock, employees) are not accessible from this console.</p>
+          <p className="px-1 text-[12px] text-ink-3">Platform staff see account metadata only. Business records are readable only while the tenant’s owner has granted support access, and every read is shown in the tenant’s audit log.</p>
         </div>
       </div>
       <Dialog

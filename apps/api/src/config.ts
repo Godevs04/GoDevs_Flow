@@ -16,6 +16,12 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
   /** Requests per minute per client IP across the API (raise for many tills behind one office NAT). */
   API_RATE_LIMIT: z.coerce.number().int().min(60).default(600),
+  // ---- SaaS billing (platform work package) ----
+  /** Minutes between in-process subscription renewal runs; 0 turns the timer off (always off in tests). */
+  SAAS_RENEWAL_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(60),
+  /** Razorpay keys for tenant self-checkout. Until both are set the Razorpay adapter refuses clearly. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
 });
 
 // Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".

@@ -44,6 +44,8 @@ import { realEstateRouter } from './modules/realestate/realestate.routes';
 import { documentFilesRouter, documentsRouter } from './modules/documents/documents.routes';
 import { ecommerceRouter } from './modules/ecommerce/ecommerce.routes';
 import { storefrontRouter } from './modules/ecommerce/storefront.routes';
+// ---- SaaS billing, marketplace & support access (platform work package) ----
+import { tenantBillingRouter } from './modules/platform/tenant-billing.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -98,11 +100,13 @@ export function createApp() {
     ecommerceRouter, documentsRouter,
   );
   v1.use(customizationRouter);
+  // ---- SaaS billing, marketplace & support access (platform work package): tenant side, after authenticate ----
+  v1.use(tenantBillingRouter);
   app.use('/api/v1', v1);
 
   app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     const requestId = req.id as string | undefined;
     if (err instanceof AppError) {

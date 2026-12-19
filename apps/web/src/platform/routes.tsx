@@ -6,6 +6,8 @@ import { PlatformLoginPage, PlatformShell } from './PlatformShell';
 import { ModuleCatalogPage, PlansPage, PlatformAuditPage } from './pages/CatalogPages';
 import { OverviewPage } from './pages/OverviewPage';
 import { TenantDetailPage, TenantsPage } from './pages/TenantsPage';
+import { BillingPage, InvoiceDetailPage } from './pages/BillingPages';
+import { DeploymentsPage, SupportGrantsPage, SupportViewPage } from './pages/OpsPages';
 
 function useRestore() {
   const status = usePlatform((s) => s.status);
@@ -40,6 +42,11 @@ export const platformRoutes: RouteObject[] = [
       { path: 'plans', element: <PlansPage /> },
       { path: 'modules', element: <ModuleCatalogPage /> },
       { path: 'audit', element: <PlatformAuditPage /> },
+      { path: 'billing', element: <BillingPage /> },
+      { path: 'billing/invoices/:id', element: <InvoiceDetailPage /> },
+      { path: 'support', element: <SupportGrantsPage /> },
+      { path: 'tenants/:id/support', element: <SupportViewPage /> },
+      { path: 'deployments', element: <DeploymentsPage /> },
     ],
   },
 ];
