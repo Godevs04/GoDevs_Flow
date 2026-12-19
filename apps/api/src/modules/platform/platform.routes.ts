@@ -15,6 +15,7 @@ import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { subscriptionStanding } from '../../lib/subscription';
 import { authenticatePlatform, requirePlatformRole } from '../../middleware/auth';
 import { authLimiter, requireClientHeader } from '../../middleware/security';
+import { platformOpsRouter } from './platform-ops.routes';
 import {
   Branch, ModuleDefinition, ModuleEntitlement, Organization, PlatformAuditLog, PlatformUser, Subscription, SubscriptionPlan, User, Warehouse,
 } from '../../models';
@@ -331,3 +332,6 @@ platformRouter.get('/audit-logs', requirePlatformRole('super_admin'), async (req
   const items = await PlatformAuditLog.find(filter).sort({ _id: -1 }).limit(q.limit + 1).lean();
   res.json({ items: items.slice(0, q.limit), nextBefore: items.length > q.limit ? items[q.limit - 1]!._id : null });
 });
+
+// ---- SaaS billing, marketplace orders, support access, dedicated deployments --------
+platformRouter.use(platformOpsRouter);

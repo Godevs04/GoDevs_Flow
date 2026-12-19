@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { motion } from 'motion/react';
-import { Blocks, Building2, CreditCard, Gauge, LogOut, ScrollText } from 'lucide-react';
+import { Blocks, Building2, CreditCard, Gauge, LifeBuoy, LogOut, ReceiptIndianRupee, ScrollText, Server } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { type z } from 'zod';
@@ -17,6 +17,9 @@ const NAV = [
   { to: '/platform-admin/tenants', label: 'Tenants', icon: Building2 },
   { to: '/platform-admin/plans', label: 'Plans & pricing', icon: CreditCard },
   { to: '/platform-admin/modules', label: 'Module catalogue', icon: Blocks },
+  { to: '/platform-admin/billing', label: 'Billing', icon: ReceiptIndianRupee },
+  { to: '/platform-admin/support', label: 'Support access', icon: LifeBuoy },
+  { to: '/platform-admin/deployments', label: 'Deployments', icon: Server },
   { to: '/platform-admin/audit', label: 'Platform audit', icon: ScrollText, roles: ['super_admin'] },
 ];
 

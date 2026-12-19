@@ -32,6 +32,9 @@ import { ModulesPage } from './pages/ModulesPage';
 import { RolesPage } from './pages/RolesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
+// ---- SaaS billing & support access (platform work package) ----
+import { SubscriptionPage, TenantInvoicePage } from './pages/SubscriptionPage';
+import { SupportAccessPage } from './pages/SupportAccessPage';
 
 function useRestoreSession() {
   const status = useTenant((s) => s.status);
@@ -83,6 +86,10 @@ export const tenantRoutes: RouteObject[] = [
       { path: 'modules', element: <Gate permission="core.module.view"><ModulesPage /></Gate> },
       { path: 'settings', element: <Gate permission="core.organization.view"><SettingsPage /></Gate> },
       { path: 'audit', element: <Gate permission="core.audit.view"><AuditPage /></Gate> },
+      // ---- SaaS billing & support access (platform work package) ----
+      { path: 'subscription', element: <Gate permission="core.subscription.view"><SubscriptionPage /></Gate> },
+      { path: 'subscription/invoices/:id', element: <Gate permission="core.subscription.view"><TenantInvoicePage /></Gate> },
+      { path: 'support-access', element: <Gate permission="core.support.view"><SupportAccessPage /></Gate> },
       ...posRoutes,
       ...sellRoutes,
       ...stockRoutes,

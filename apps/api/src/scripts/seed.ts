@@ -22,6 +22,9 @@ import { installClock } from './seed/clock';
 import { seedOrganisation } from './seed/engine';
 import { startApi, stopApi } from './seed/http';
 import { ORGS } from './seed/orgs';
+// ---- SaaS billing & platform operations demo (platform work package) ----
+import { setClock } from './seed/clock';
+import { seedPlatformBilling } from './seed/platform-billing';
 
 const args = new Set(process.argv.slice(2));
 const PASSWORD = process.env.SEED_PASSWORD || 'GoDevs-demo-2026';
@@ -98,6 +101,9 @@ async function main() {
   for (const o of ORGS.filter((x) => x.suspended)) {
     await Organization.updateOne({ name: o.name, status: 'active' }, { $set: { status: 'suspended', suspendedReason: 'Demo: suspended to illustrate tenant suspension' } });
   }
+  // ---- SaaS billing & platform operations demo (platform work package); works with SEED_ONLY ----
+  setClock(null);
+  await seedPlatformBilling();
   console.log(`\nSeeded ${ORGS.length} organisations in ${((performance.now() - t0) / 1000).toFixed(0)}s.`);
   console.log(`\nAll demo accounts use the password from SEED_PASSWORD (default documented in docs/local-dev-credentials.md).`);
   await mongoose.disconnect();

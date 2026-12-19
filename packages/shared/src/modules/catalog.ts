@@ -186,6 +186,12 @@ export const INDUSTRIES = [
 ] as const;
 export type Industry = (typeof INDUSTRIES)[number];
 
+// ---- SaaS billing & support access (platform work package): Administration screens ----
+MODULE_CATALOG.find((m) => m.id === 'core')!.nav.push(
+  { path: '/app/subscription', label: 'Subscription & billing', icon: 'CreditCard', permission: 'core.subscription.view' },
+  { path: '/app/support-access', label: 'Support access', icon: 'LifeBuoy', permission: 'core.support.view' },
+);
+
 const byId = new Map(MODULE_CATALOG.map((m) => [m.id, m]));
 export function getModule(id: string): ModuleDef | undefined {
   return byId.get(id);

@@ -44,6 +44,13 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   /** 1 for MinIO and most S3-compatible stores that need path-style URLs. */
   S3_FORCE_PATH_STYLE: z.enum(['0', '1']).default('0'),
+
+  // ---- SaaS billing (platform work package) ----
+  /** Minutes between in-process subscription renewal runs; 0 turns the timer off (always off in tests). */
+  SAAS_RENEWAL_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(60),
+  /** Razorpay keys for tenant self-checkout. Until both are set the Razorpay adapter refuses clearly. */
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
 });
 
 // Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".

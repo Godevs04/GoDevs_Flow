@@ -48,6 +48,8 @@ import { storefrontRouter } from './modules/ecommerce/storefront.routes';
 import { jobFilesRouter, jobsRouter } from './modules/jobs/jobs.routes';
 import { jobsMode } from './lib/jobs/queue';
 import { redisStatus } from './lib/redis';
+// ---- SaaS billing, marketplace & support access (platform work package) ----
+import { tenantBillingRouter } from './modules/platform/tenant-billing.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -114,6 +116,8 @@ export function createApp() {
   v1.use(customizationRouter);
   // --- jobs package: background exports and job runs (after `authenticate`) ---
   v1.use(jobsRouter);
+  // ---- SaaS billing, marketplace & support access (platform work package): tenant side, after authenticate ----
+  v1.use(tenantBillingRouter);
   app.use('/api/v1', v1);
 
   app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));

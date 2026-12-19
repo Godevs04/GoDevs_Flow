@@ -117,7 +117,7 @@ describe('job queue (in-process mode)', () => {
 
     registerCoreSchedules();
     const names = listSchedules().map((s) => s.name);
-    expect(names).toEqual(expect.arrayContaining(['workflow.escalations', 'hotel.night-audit']));
+    expect(names).toEqual(expect.arrayContaining(['workflow.escalations', 'hotel.night-audit', 'saas.renewals']));
     expect(await runScheduleNow('workflow.escalations')).toMatchObject({ skipped: false, result: 0 });
   });
 });

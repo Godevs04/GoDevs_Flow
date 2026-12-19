@@ -13,6 +13,8 @@ import './models/education';
 import './models/realestate';
 // --- jobs package ---
 import './models/jobs';
+// ---- SaaS billing & platform operations (platform work package) ----
+import './models/platform-billing';
 
 mongoose.set('strictQuery', true);
 // Never let Mongoose silently create indexes in production at runtime; `syncIndexes` runs via the migrate step.

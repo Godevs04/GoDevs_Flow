@@ -131,7 +131,7 @@ function SubscriptionPanel() {
     <Panel title="Subscription">
       <div className="flex items-baseline justify-between">
         <p className="text-[16px] font-semibold capitalize">{sub.planCode}</p>
-        <Badge tone={tone}>{sub.standing === 'lapsed' ? 'Lapsed' : sub.status === 'trialing' ? 'Trial' : sub.status === 'past_due' ? 'Past due' : 'Active'}</Badge>
+        <Badge tone={tone}>{sub.status === 'suspended' ? 'Suspended' : sub.standing === 'lapsed' ? 'Lapsed' : sub.status === 'trialing' ? 'Trial' : sub.status === 'past_due' ? 'Past due' : 'Active'}</Badge>
       </div>
       <p className="mt-1 text-[13px] text-ink-3">
         {sub.status === 'trialing'
