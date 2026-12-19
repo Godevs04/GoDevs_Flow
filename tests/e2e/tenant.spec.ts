@@ -101,7 +101,11 @@ test('the scoped user sees only what the role allows', async ({ page, consoleErr
   await expect(page.getByText('core.user.view')).toBeVisible();
   await shot(page, '08-permission-denied');
   await page.goto('/app/branches');
-  await expect(page.getByRole('option')).toHaveCount(1); // only T Nagar
+  // Only T Nagar, both in the branch list and in the top-bar branch picker. Scoped to each control: whether a
+  // closed <select>'s entries count as visible options differs between Chrome and Playwright's Chromium.
+  await expect(page.getByRole('listbox', { name: 'Branches' }).getByRole('option')).toHaveCount(1);
+  await expect(page.getByRole('listbox', { name: 'Branches' }).getByRole('option')).toContainText(/T Nagar/);
+  await expect(page.getByRole('banner').getByRole('combobox').locator('option')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'New branch' })).toHaveCount(0);
   expect(consoleErrors).toEqual([]);
 });
