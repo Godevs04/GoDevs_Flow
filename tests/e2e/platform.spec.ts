@@ -59,11 +59,13 @@ test('plans: create with exact rupee pricing', async ({ page, consoleErrors }) =
   expect(consoleErrors).toEqual([]);
 });
 
-test('module catalogue blocks publishing unreleased modules', async ({ page, consoleErrors }) => {
+test('module catalogue lists shipped industry packs as publishable', async ({ page, consoleErrors }) => {
   await platformLogin(page);
   await page.getByRole('navigation', { name: 'Platform' }).getByRole('link', { name: 'Module catalogue', exact: true }).click();
+  // Every pack in the catalogue ships in this release; the API test covers refusing an unbuilt one.
   const select = page.getByLabel('Lifecycle of Hotel');
-  await expect(select.locator('option[value="published"]')).toBeDisabled();
+  await expect(select.locator('option[value="published"]')).toBeEnabled();
+  await expect(page.getByRole('row').filter({ hasText: 'Hotel' }).first().getByText('Implemented')).toBeVisible();
   await page.mouse.move(900, 600); // keep hover styles out of the screenshot
   await shot(page, '25-module-catalogue');
   await page.getByRole('navigation', { name: 'Platform' }).getByRole('link', { name: 'Platform audit', exact: true }).click();
