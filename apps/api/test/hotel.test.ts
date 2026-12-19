@@ -15,6 +15,8 @@ const tb = async (token: string) => (await api().get(`${V}/financials/trial-bala
 /** A hotel org: one room type (₹3,000 + 12% GST, rate chosen by the test, not a legal default) with two rooms. */
 async function hotel() {
   const o = await businessOrg();
+  // No GST slab table: the room type's own rate applies (the slab defaults are tested separately).
+  expect((await api().put(`${V}/hotel/settings`).set(auth(o.token)).send({ gstSlabs: [] })).status).toBe(200);
   const t = await api().post(`${V}/hotel/room-types`).set(auth(o.token)).send({ branchId: o.branchId, name: 'Deluxe', code: 'DLX', rateMinor: 300_000, extraBedRateMinor: 80_000, maxOccupancy: 2, maxExtraBeds: 1, taxRate: 1200 });
   expect(t.status).toBe(201);
   const rooms: string[] = [];
@@ -222,5 +224,124 @@ describe('hotel: reservation to GST invoice', () => {
     expect((await api().get(`${V}/hotel/reservations`).set(auth(other.token))).body.total).toBe(0);
     expect((await api().post(`${V}/hotel/reservations/${r.body._id}/check-in`).set(auth(other.token)).send({ idProof: { type: 'pan', number: 'ABCDE1234F' } })).status).toBe(404);
     expect((await book(other, { roomId: o.rooms[0], customer: { name: 'Cross' } })).status).toBe(422);
+  });
+});
+
+describe('hotel: GST slabs, discounts, room inventory and staff by branch', () => {
+  /** A hotel with a ₹3,000 type and a ₹9,000 suite, using the seeded slab defaults. */
+  async function slabbed() {
+    const o = await businessOrg();
+    const mk = async (name: string, code: string, rateMinor: number, numbers: string[]) => {
+      const t = await api().post(`${V}/hotel/room-types`).set(auth(o.token)).send({ branchId: o.branchId, name, code, rateMinor, extraBedRateMinor: 100_000, maxOccupancy: 2, maxExtraBeds: 1, taxRate: 1200 });
+      expect(t.status).toBe(201);
+      const rooms: string[] = [];
+      for (const number of numbers) rooms.push((await api().post(`${V}/hotel/rooms`).set(auth(o.token)).send({ branchId: o.branchId, number, roomTypeId: t.body._id })).body._id);
+      return { typeId: t.body._id as string, rooms };
+    };
+    return { ...o, std: await mk('Standard', 'STD', 300_000, ['201', '202']), suite: await mk('Suite', 'STE', 900_000, ['301']) };
+  }
+
+  it('charges GST by the tariff per night against the slab table, which the hotel can edit', async () => {
+    const o = await slabbed();
+    const s = await api().get(`${V}/hotel/settings`).set(auth(o.token));
+    expect(s.body.configured).toBe(false);
+    expect(s.body.gstSlabs).toEqual([{ upToMinor: 750_000, taxRate: 500 }, { upToMinor: null, taxRate: 1800 }]);
+
+    // ₹3,000 a night → 5%; ₹3,000 + ₹1,000 extra bed is still ≤ ₹7,500 → 5%
+    const std = await book({ ...o, typeId: o.std.typeId }, { roomId: o.std.rooms[0], customer: { name: 'Slab Guest', phone: '9000011111' }, checkOut: plus(1) });
+    expect(std.status).toBe(201);
+    await api().post(`${V}/hotel/reservations/${std.body._id}/check-in`).set(auth(o.token)).send({ idProof: { type: 'aadhaar', number: '1111 2222 3333' }, extraBeds: 1 });
+    const pv = await api().post(`${V}/hotel/reservations/${std.body._id}/check-out`).set(auth(o.token)).send({ preview: true });
+    expect(pv.body.totalMinor).toBe(420_000);
+
+    // ₹9,000 suite → 18%
+    const ste = await book({ ...o, typeId: o.suite.typeId }, { roomId: o.suite.rooms[0], customer: { name: 'Suite Guest', phone: '9000022222' }, checkOut: plus(1) });
+    await api().post(`${V}/hotel/reservations/${ste.body._id}/check-in`).set(auth(o.token)).send({ idProof: { type: 'aadhaar', number: '4444 5555 6666' } });
+    expect((await api().post(`${V}/hotel/reservations/${ste.body._id}/check-out`).set(auth(o.token)).send({ preview: true })).body.totalMinor).toBe(1_062_000);
+
+    // the table is a setting: validated, audited, and front office cannot change it
+    expect((await api().put(`${V}/hotel/settings`).set(auth(o.token)).send({ gstSlabs: [{ upToMinor: 500_000, taxRate: 500 }, { upToMinor: 400_000, taxRate: 1200 }, { upToMinor: null, taxRate: 1800 }] })).status).toBe(422);
+    expect((await api().put(`${V}/hotel/settings`).set(auth(o.token)).send({ gstSlabs: [{ upToMinor: 500_000, taxRate: 500 }] })).status).toBe(422);
+    const put = await api().put(`${V}/hotel/settings`).set(auth(o.token)).send({ gstSlabs: [{ upToMinor: 100_000, taxRate: 0 }, { upToMinor: 1_000_000, taxRate: 1200 }, { upToMinor: null, taxRate: 1800 }] });
+    expect(put.status).toBe(200);
+    expect(put.body.configured).toBe(true);
+    expect((await api().post(`${V}/hotel/reservations/${ste.body._id}/check-out`).set(auth(o.token)).send({ preview: true })).body.totalMinor).toBe(1_008_000);
+    const email = `fo-slab-${Date.now()}@example.test`;
+    await api().post(`${V}/users`).set(auth(o.token)).send({ name: 'Front Office', email, password: PASSWORD, roleIds: [await roleId(o.token, 'front_office')], branchAccess: { all: true, branchIds: [] } });
+    const fo = await login(email);
+    expect((await api().put(`${V}/hotel/settings`).set(auth(fo)).send({ gstSlabs: [] })).status).toBe(403);
+    const log = await api().get(`${V}/audit-logs?action=hotel.settings.gst`).set(auth(o.token));
+    if (log.status === 200) expect(JSON.stringify(log.body)).toContain('Room GST slabs');
+
+    // the real invoice carries the slab rate per night, and the guest registration card prints it
+    const co = await api().post(`${V}/hotel/reservations/${ste.body._id}/check-out`).set(auth(o.token)).send({ payments: [{ method: 'card', amountMinor: 1_008_000 }] });
+    expect(co.status).toBe(201);
+    expect(co.body.invoice.lines.find((l: { name: string }) => l.name.startsWith('Room 301')).taxRate).toBe(1200);
+    const grc = await api().get(`${V}/hotel/reservations/${std.body._id}/registration-card`).set(auth(fo));
+    expect(grc.status).toBe(200);
+    expect(grc.body.reservation.idProof.number).toBe('1111 2222 3333'); // front office may edit stays
+    expect(grc.body.gst).toMatchObject({ tariffMinor: 400_000, taxRate: 1200 });
+    expect(grc.body.seller.name).toBeTruthy();
+    const other = await businessOrg();
+    expect((await api().get(`${V}/hotel/reservations/${std.body._id}/registration-card`).set(auth(other.token))).status).toBe(404);
+  });
+
+  it('applies a bill discount at check-out under the discount rules, with a reason', async () => {
+    const o = await slabbed();
+    const r = await book({ ...o, typeId: o.std.typeId }, { roomId: o.std.rooms[0], customer: { name: 'Regular Guest', phone: '9000033333' }, checkOut: plus(1) });
+    await api().post(`${V}/hotel/reservations/${r.body._id}/check-in`).set(auth(o.token)).send({ idProof: { type: 'aadhaar', number: '7777 8888 9999' } });
+    const pv = await api().post(`${V}/hotel/reservations/${r.body._id}/check-out`).set(auth(o.token)).send({ preview: true, billDiscountMinor: 31_500 });
+    expect(pv.body.totalMinor).toBeLessThan(315_000);
+    const due = pv.body.totalMinor as number;
+    expect((await api().post(`${V}/hotel/reservations/${r.body._id}/check-out`).set(auth(o.token)).send({ billDiscountMinor: 31_500, payments: [{ method: 'cash', amountMinor: due }] })).status).toBe(422);
+    // front office (no discount approval) cannot give more than the cashier limit
+    const email = `fo-disc-${Date.now()}@example.test`;
+    await api().post(`${V}/users`).set(auth(o.token)).send({ name: 'Front Office', email, password: PASSWORD, roleIds: [await roleId(o.token, 'front_office')], branchAccess: { all: true, branchIds: [] } });
+    const fo = await login(email);
+    const big = await api().post(`${V}/hotel/reservations/${r.body._id}/check-out`).set(auth(fo)).send({ billDiscountMinor: 100_000, discountReason: 'Friend', payments: [{ method: 'cash', amountMinor: 215_000 }] });
+    expect(big.status).toBe(403);
+    const ok = await api().post(`${V}/hotel/reservations/${r.body._id}/check-out`).set(auth(o.token)).send({ billDiscountMinor: 31_500, discountReason: 'Corporate rate', payments: [{ method: 'cash', amountMinor: due }] });
+    expect(ok.status).toBe(201);
+    expect(ok.body.invoice.totalMinor).toBe(due);
+    expect(await tb(o.token)).toBe(true);
+  });
+
+  it('takes out-of-order rooms out of availability and reports occupancy against the rooms of each night', async () => {
+    const o = await slabbed();
+    const avail = async () => (await api().get(`${V}/hotel/availability?branchId=${o.branchId}&from=${today()}&to=${plus(1)}`).set(auth(o.token))).body.types.find((t: { code: string }) => t.code === 'STD');
+    expect((await avail()).free[today()]).toBe(2);
+    expect((await api().post(`${V}/hotel/rooms/${o.std.rooms[1]}/status`).set(auth(o.token)).send({ status: 'out_of_order', note: 'Bathroom leak' })).status).toBe(200);
+    const a = await avail();
+    expect(a.sellable).toBe(1);
+    expect(a.free[today()]).toBe(1);
+    expect((await book({ ...o, typeId: o.std.typeId }, { customer: { name: 'First' }, checkOut: plus(1) })).status).toBe(201);
+    expect((await book({ ...o, typeId: o.std.typeId }, { customer: { name: 'No room left' }, checkOut: plus(1) })).status).toBe(409);
+
+    // tonight's audit records 3 rooms, 1 out of order → 2 available
+    expect((await api().post(`${V}/hotel/night-audit`).set(auth(o.token)).send({ branchId: o.branchId })).status).toBe(200);
+    // adding a room later does not change tonight's recorded inventory
+    await api().post(`${V}/hotel/rooms`).set(auth(o.token)).send({ branchId: o.branchId, number: '203', roomTypeId: o.std.typeId });
+    const rep = await api().get(`${V}/hotel/reports/occupancy?from=${today()}&to=${today()}`).set(auth(o.token));
+    expect(rep.body.days[0].available).toBe(2);
+    expect(rep.body.days[0].recorded).toBe(true);
+    // a future night without a snapshot uses today's rooms in service: 4 − 1 out of order
+    const fut = await api().get(`${V}/hotel/reports/occupancy?from=${plus(1)}&to=${plus(1)}`).set(auth(o.token));
+    expect(fut.body.days[0].available).toBe(3);
+  });
+
+  it('lists and assigns housekeeping staff of the hotel branch only', async () => {
+    const o = await slabbed();
+    const north = await api().post(`${V}/branches`).set(auth(o.token)).send({ name: 'North', code: 'NRTH' });
+    expect(north.status).toBe(201);
+    const mine = await api().post(`${V}/employees`).set(auth(o.token)).send({ name: 'Selvi Housekeeping', joinDate: '2024-01-01', department: 'Housekeeping', designation: 'Room attendant', monthlyCtcMinor: 1_500_000, branchId: o.branchId });
+    const theirs = await api().post(`${V}/employees`).set(auth(o.token)).send({ name: 'Ravi North', joinDate: '2024-01-01', department: 'Housekeeping', designation: 'Room attendant', monthlyCtcMinor: 1_500_000, branchId: north.body._id });
+    expect(mine.status).toBe(201);
+    expect(theirs.status).toBe(201);
+    const hk = await api().get(`${V}/hotel/housekeeping?branchId=${o.branchId}`).set(auth(o.token));
+    const names = hk.body.staff.map((e: { name: string }) => e.name);
+    expect(names).toContain('Selvi Housekeeping');
+    expect(names).not.toContain('Ravi North');
+    expect((await api().post(`${V}/hotel/rooms/${o.std.rooms[0]}/assign`).set(auth(o.token)).send({ employeeId: theirs.body._id })).status).toBe(422);
+    expect((await api().post(`${V}/hotel/rooms/${o.std.rooms[0]}/assign`).set(auth(o.token)).send({ employeeId: mine.body._id })).status).toBe(200);
   });
 });

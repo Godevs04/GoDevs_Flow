@@ -3,6 +3,7 @@ import { AppError } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { Batch, Product, Serial, StockBalance, StockMovement, type MOVEMENT_TYPES } from '../../models/business';
 import { Warehouse } from '../../models';
+import { assertNotReserved, RESERVATION_GUARDED } from './reservations.service';
 
 type MovementType = (typeof MOVEMENT_TYPES)[number];
 export interface Ref { kind: string; id: Types.ObjectId; number?: string }
@@ -22,6 +23,8 @@ export async function moveStock(ctx: Ctx, m: {
   productId: Types.ObjectId; warehouseId: Types.ObjectId; branchId: Types.ObjectId; batchId?: Types.ObjectId | null;
   qtyMilli: number; type: MovementType; unitCostMinor?: number; ref?: Ref; reason?: string; serialNos?: string[];
   allowNegative?: boolean; productName?: string; date?: Date;
+  /** Internal moves that consume their own reservation pass true (none today: holders end the hold first). */
+  ignoreReservations?: boolean;
 }) {
   if (!Number.isSafeInteger(m.qtyMilli) || m.qtyMilli === 0) throw new AppError('VALIDATION_FAILED', 'Quantity must be a non-zero whole number of milli-units');
   const batchId = m.batchId ?? null;
@@ -38,6 +41,8 @@ export async function moveStock(ctx: Ctx, m: {
       throw new AppError('INSUFFICIENT_STOCK', `Not enough stock of ${name}: ${fmtQty(have)} available, ${fmtQty(-m.qtyMilli)} needed`, { productId: String(m.productId), availableMilli: have });
     }
   }
+  // Reserved units (confirmed online orders, parts on open workshop jobs) are not for sale.
+  if (m.qtyMilli < 0 && !m.ignoreReservations && RESERVATION_GUARDED.has(m.type)) await assertNotReserved(ctx, { productId: m.productId, warehouseId: m.warehouseId, movedMilli: -m.qtyMilli, productName: m.productName });
   const unitCost = m.unitCostMinor ?? 0;
   await StockMovement.create([{
     date: m.date ?? new Date(), productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId, serialNos: m.serialNos,

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ExternalLink, PackagePlus, Plus, Receipt, Signature } from 'lucide-react';
+import { ArrowRight, ExternalLink, PackagePlus, Plus, Printer, Receipt, Signature } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
@@ -177,6 +177,7 @@ function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: () => voi
         {s.status === 'in_transit' && can('logistics.trip.edit') && <Button variant="primary" icon={<Signature className="size-4" />} onClick={() => setPod(true)}>Record delivery</Button>}
         {!s.invoiceId && s.status !== 'cancelled' && can('logistics.freight.create') && <Button icon={<Receipt className="size-4" />} onClick={() => setBill(true)}>Invoice freight</Button>}
         {s.invoiceId && <Link to={`/app/sales/${s.invoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Invoice {s.invoiceNumber}</Button></Link>}
+        {s.status !== 'cancelled' && <Link to={`/app/logistics/shipments/${s._id}/print`}><Button icon={<Printer className="size-4" />}>Print LR</Button></Link>}
       </>}>
       {res.isLoading ? <TableSkeleton rows={6} cols={2} /> : res.isError ? <ErrorState error={res.error} onRetry={() => res.refetch()} /> : s && (
         <div className="space-y-5">

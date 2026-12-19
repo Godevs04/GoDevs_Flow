@@ -125,11 +125,18 @@ export const OnlineOrder = tenantModel('OnlineOrder', 'onlineOrders', {
   [{ couponId: 1, 'customer.phone': 1 }],
 ]);
 
-/** Soft hold on stock for a confirmed order; consumed when the invoice deducts stock, released on cancel. */
+/**
+ * Soft hold on stock: a confirmed online order, or parts issued to an open workshop job. Consumed when
+ * the invoice deducts the stock, released on cancel or return. `orderId` is the holding record's id
+ * (online order or job card); `kind` says which.
+ */
 export const StockReservation = tenantModel('StockReservation', 'stockReservations', {
   productId: { type: ObjectId, required: true },
   warehouseId: { type: ObjectId, required: true },
   orderId: { type: ObjectId, required: true },
+  kind: { type: String, enum: ['online_order', 'job_card'], default: 'online_order' },
+  /** Human label of the holder (order or job number), shown when a sale is refused. */
+  label: String,
   qtyMilli: { type: Number, required: true },
   status: { type: String, enum: ['active', 'consumed', 'released'], default: 'active' },
 }, [[{ orderId: 1 }], [{ productId: 1, warehouseId: 1, status: 1 }]]);
@@ -143,4 +150,6 @@ export const ReservedStock = tenantModel('ReservedStock', 'reservedStock', {
   productId: { type: ObjectId, required: true },
   warehouseId: { type: ObjectId, required: true },
   qtyMilli: { type: Number, default: 0 },
+  /** Written by every guarded stock decrement so a sale and a new reservation racing for the same units conflict. */
+  touchedAt: Date,
 }, [[{ productId: 1, warehouseId: 1 }, { unique: true }]]);

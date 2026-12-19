@@ -77,6 +77,20 @@ export const Reservation = tenantModel('Reservation', 'reservations', {
   status: { type: String, enum: ['booked', 'seated', 'cancelled', 'no_show'], default: 'booked' },
 }, [[{ branchId: 1, at: 1 }]]);
 
+/**
+ * Customer advances taken against a job (job cards, alterations): real receipts on account, applied
+ * to the delivery invoice, refunded or kept on account on cancellation (sales/advances.service.ts).
+ * `advanceMinor` on the record is the total received.
+ */
+const advanceDef = {
+  advances: [{ _id: false, key: String, receiptId: ObjectId, number: String, amountMinor: Number, method: String, reference: String, at: Date, by: String }],
+  advanceRefunds: [{ _id: false, key: String, journalId: ObjectId, amountMinor: Number, method: String, at: Date, by: String, note: String }],
+  advanceAppliedMinor: { type: Number, default: 0 },
+  advanceRefundedMinor: { type: Number, default: 0 },
+  /** Left on the customer's account when the job closed without using it. */
+  advanceKeptMinor: { type: Number, default: 0 },
+} as const;
+
 // ------------------------------------------------------------------ boutique: alterations & tailoring
 
 export const Alteration = tenantModel('Alteration', 'alterations', {
@@ -97,8 +111,10 @@ export const Alteration = tenantModel('Alteration', 'alterations', {
   billInvoiceId: ObjectId,
   billInvoiceNumber: String,
   note: String,
-  history: [{ _id: false, status: String, at: Date, by: String }],
+  history: [{ _id: false, status: String, at: Date, by: String, note: String }],
+  cancelReason: String,
   createdBy: userRef,
+  ...advanceDef,
 }, [[{ number: 1 }, { unique: true }], [{ status: 1, dueDate: 1 }]]);
 
 // ------------------------------------------------------------------ manufacturing
@@ -182,8 +198,10 @@ export const JobCard = tenantModel('JobCard', 'jobCards', {
   invoiceId: ObjectId,
   invoiceNumber: String,
   history: [{ _id: false, status: String, at: Date, by: String, note: String }],
+  cancelReason: String,
   createdBy: userRef,
   ...workshopJobDef,
+  ...advanceDef,
 }, [[{ number: 1 }, { unique: true }], [{ status: 1, promisedAt: 1 }], [{ 'asset.serialNo': 1 }], [{ vehicleId: 1, createdAt: -1 }]]);
 
 export const Appointment = tenantModel('Appointment', 'appointments', {

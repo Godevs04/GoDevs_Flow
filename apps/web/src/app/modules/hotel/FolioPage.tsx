@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BedDouble, CalendarRange, ExternalLink, HandCoins, IdCard, LogIn, LogOut, Plus, Repeat, UtensilsCrossed, X } from 'lucide-react';
+import { ArrowLeft, BedDouble, CalendarRange, ExternalLink, HandCoins, IdCard, LogIn, LogOut, Plus, Printer, Repeat, UtensilsCrossed, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
@@ -54,6 +54,7 @@ export function FolioPage() {
           {open_ && can('hotel.folio.create') && <Button icon={<HandCoins className="size-4" />} onClick={() => setOpen('deposit')}>Advance</Button>}
           {r.status === 'booked' && can('hotel.reservation.edit') && <Button variant="primary" icon={<LogIn className="size-4" />} disabled={d.today < r.checkIn} title={d.today < r.checkIn ? `Arrives ${fmtDay(r.checkIn)}` : undefined} onClick={() => setOpen('checkin')}>Check in</Button>}
           {r.status === 'checked_in' && can('pos.sale.create') && <Button variant="primary" icon={<LogOut className="size-4" />} onClick={() => setOpen('checkout')}>Check out & bill</Button>}
+          {r.status !== 'cancelled' && <Link to={`/app/stays/${r._id}/registration-card`}><Button icon={<Printer className="size-4" />}>Registration card</Button></Link>}
           {r.invoiceId && can('pos.sale.view') && <Link to={`/app/sales/${r.invoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Invoice</Button></Link>}
         </div>} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -215,7 +216,10 @@ function CheckOutDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   const r = d.reservation;
   const refresh = useRefresh();
   const can = useCan();
-  const quote = useBillQuote(`/hotel/reservations/${r._id}/check-out`, {});
+  // A bill discount follows the counter's discount rules (above the cashier limit needs discount approval) and needs a reason.
+  const [discount, setDiscount] = useState<number | null>(null);
+  const [reason, setReason] = useState('');
+  const quote = useBillQuote(`/hotel/reservations/${r._id}/check-out`, discount ? { billDiscountMinor: discount } : {});
   const q = quote.data as (BillQuote & { applyMinor: number; dueMinor: number; depositLeftMinor: number; excessDepositMinor: number }) | undefined;
   const due = q?.dueMinor ?? 0;
   const [rows, setRows] = useState<PayRow[]>([{ method: 'upi', amountMinor: null }]);
@@ -224,7 +228,7 @@ function CheckOutDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   const [key] = useState(newKey);
   const [done, setDone] = useState<{ invoice: { _id: string; number: string; totalMinor: number }; change: number; refunded: number } | null>(null);
   const go = useMutation({
-    mutationFn: () => tenantApi.post<{ invoice: { _id: string; number: string; totalMinor: number }; change: number; refunded: number }>(`/hotel/reservations/${r._id}/check-out`, { payments: toPayments(rows).payments, excessDeposit: excess }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ invoice: { _id: string; number: string; totalMinor: number }; change: number; refunded: number }>(`/hotel/reservations/${r._id}/check-out`, { payments: toPayments(rows).payments, excessDeposit: excess, ...(discount ? { billDiscountMinor: discount, discountReason: reason } : {}) }, { 'idempotency-key': key }),
     onSuccess: (x) => (setDone(x), refresh(), toast.success(`Invoice ${x.invoice.number}`)),
     onError: toast.error,
   });
@@ -232,7 +236,7 @@ function CheckOutDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   return (
     <Dialog open onClose={onClose} wide title={done ? 'Checked out' : `Check out ${r.guest.name}`}
       footer={done ? <><Link to={`/app/sales/${done.invoice._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>
-        : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" icon={<LogOut className="size-4" />} loading={go.isPending} disabled={!q} onClick={() => go.mutate()}>Create invoice & check out</Button></>}>
+        : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" icon={<LogOut className="size-4" />} loading={go.isPending} disabled={!q || (Boolean(discount) && reason.trim().length < 2)} onClick={() => go.mutate()}>Create invoice & check out</Button></>}>
       {done ? (
         <div className="space-y-2 text-center">
           <p className="font-mono text-[13px] text-ink-3">{done.invoice.number}</p>
@@ -251,6 +255,10 @@ function CheckOutDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
               {q && <div className="mt-1 flex justify-between border-t border-line pt-1 text-[15px] font-semibold"><span>To collect</span><span className="tabular">{money(due)}</span></div>}
             </div>
           )}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Bill discount" optional hint="Before GST; large discounts need a manager">{(p) => <MoneyInput {...p} value={discount} onChange={setDiscount} />}</Field>
+            {!!discount && <Field label="Reason for discount">{(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Corporate rate, service recovery…" />}</Field>}
+          </div>
           {due > 0 && <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />}
           {q && q.excessDepositMinor > 0 && (
             <Field label={`Unused advance ${money(q.excessDepositMinor)}`} hint="Refund it now, or keep it on the guest's account for a later stay">{(p) => (

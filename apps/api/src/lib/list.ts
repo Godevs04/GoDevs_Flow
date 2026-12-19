@@ -27,6 +27,16 @@ export function branchScope(req: Request, field = 'branchId') {
   return a.all ? {} : { [field]: { $in: a.branchIds.map((id) => new Types.ObjectId(id)) } };
 }
 
+/**
+ * Like branchScope, for records that may also be org-wide (no branch): fleet vehicles, drivers, staff,
+ * the workshop vehicle register. Records of the user's branches plus records without a branch.
+ * Uses `$and` so it combines with a `search()` `$or`.
+ */
+export function branchOrOrgWide(req: Request, field = 'branchId') {
+  const s = branchScope(req, field) as Record<string, unknown>;
+  return s[field] === undefined ? {} : { $and: [{ $or: [{ [field]: s[field] }, { [field]: null }] }] };
+}
+
 export function dateRange(req: Request, field = 'date') {
   const from = typeof req.query.from === 'string' && req.query.from ? new Date(`${req.query.from}T00:00:00`) : undefined;
   const to = typeof req.query.to === 'string' && req.query.to ? new Date(`${req.query.to}T23:59:59.999`) : undefined;

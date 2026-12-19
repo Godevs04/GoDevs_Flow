@@ -21,6 +21,8 @@ export interface SaleLineInput {
   /** Free-text line name override (e.g. "Paneer tikka + extra cheese"). */
   name?: string;
   lineRef?: string;
+  /** GST rate decided by the caller instead of the product's (hotel tariff slabs). Honoured only with `trustedPrices`. */
+  taxRate?: number;
 }
 
 export interface SaleInput {
@@ -79,7 +81,7 @@ export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'c
   const calc = calculateDocument(
     input.lines.map((l) => {
       const p = byId.get(l.productId);
-      return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor ?? (p ? priceFor(p, customer?.priceTier) : 0), discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate: p?.taxRate ?? 0, cessRate: p?.cessRate ?? 0, priceIncludesTax: p?.priceIncludesTax ?? true };
+      return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor ?? (p ? priceFor(p, customer?.priceTier) : 0), discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate: l.taxRate ?? p?.taxRate ?? 0, cessRate: p?.cessRate ?? 0, priceIncludesTax: p?.priceIncludesTax ?? true };
     }),
     { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee },
   );
@@ -125,7 +127,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       if (!(input.trustedPrices || canEditPrice || listPrice === 0)) throw new AppError('FORBIDDEN', `You cannot change the price of ${p.name}`, { permission: 'catalog.price.edit' });
       price = l.unitPriceMinor;
     }
-    return { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate: p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax ?? true };
+    return { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate: (input.trustedPrices ? l.taxRate : undefined) ?? p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax ?? true };
   });
 
   let calc;

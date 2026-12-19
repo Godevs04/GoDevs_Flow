@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BedDouble, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BedDouble, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
@@ -46,7 +46,7 @@ export function RoomsPage() {
               ))}</tbody>
             </Table>
           )}
-          <p className="border-t border-line px-4 py-2 text-2xs text-ink-3">Tariffs are before GST. The GST rate on accommodation depends on the tariff; set the rate that applies to you, and confirm with your tax adviser when tariffs change.</p>
+          <p className="border-t border-line px-4 py-2 text-2xs text-ink-3">Tariffs are before GST. Room nights are taxed by the GST slab table below (by the tariff actually charged per night); the room type's rate is used only when the table is empty.</p>
         </Panel>
         <Panel flush title="Rooms">
           {rooms.isLoading ? <TableSkeleton cols={4} /> : rooms.isError ? <ErrorState error={rooms.error} onRetry={() => rooms.refetch()} /> : !rooms.data!.items.length ? (
@@ -65,6 +65,7 @@ export function RoomsPage() {
           )}
         </Panel>
       </div>
+      <GstSlabsPanel manage={manage} />
       {typeEdit && <TypeDialog value={typeEdit === 'new' ? null : typeEdit} onClose={() => setTypeEdit(null)} />}
       {roomEdit && <RoomDialog value={roomEdit === 'new' ? null : roomEdit} types={types.data?.items ?? []} onClose={() => setRoomEdit(null)} />}
     </>
@@ -126,6 +127,70 @@ function RoomDialog({ value, types, onClose }: { value: Room | null; types: Room
         <Field label="Room number" error={errors.number}>{(p) => <Input {...p} autoFocus={!value} disabled={Boolean(value)} value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} placeholder="204" />}</Field>
         <Field label="Floor" error={errors.floor}>{(p) => <Input {...p} value={f.floor} onChange={(e) => setF({ ...f, floor: e.target.value })} placeholder="Second" />}</Field>
         <Field label="Room type" className="col-span-2" error={errors.roomTypeId}>{(p) => <Select {...p} value={f.roomTypeId} onChange={(e) => setF({ ...f, roomTypeId: e.target.value })}>{types.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}</Select>}</Field>
+      </div>
+    </Dialog>
+  );
+}
+
+interface Slab { upToMinor: number | null; taxRate: number }
+
+/** GST on room nights by tariff per night: a hotel setting, not law built into the product. */
+function GstSlabsPanel({ manage }: { manage: boolean }) {
+  const settings = useQuery({ queryKey: ['hotel', 'settings'], queryFn: () => tenantApi.get<{ gstSlabs: Slab[]; configured: boolean; updatedBy?: string }>('/hotel/settings') });
+  const [editing, setEditing] = useState(false);
+  return (
+    <Panel className="mt-4" title={<span className="flex items-center gap-1.5"><Receipt className="size-4 text-brand" />GST slabs for room nights</span>}
+      actions={manage && settings.data && <Button size="sm" icon={<Pencil className="size-3.5" />} onClick={() => setEditing(true)}>Edit slabs</Button>}>
+      {settings.isLoading ? <TableSkeleton cols={2} /> : settings.isError ? <ErrorState error={settings.error} onRetry={() => void settings.refetch()} /> : (
+        <>
+          {!settings.data!.gstSlabs.length ? <p className="text-[13px] text-ink-3">No slab table: each room type's GST rate applies.</p> : (
+            <ul className="flex flex-wrap gap-2">
+              {settings.data!.gstSlabs.map((x, i, all) => (
+                <li key={i} className="rounded-[12px] border border-line bg-white/70 px-3 py-2 text-[13px]">
+                  <span className="text-ink-3">{x.upToMinor === null ? `Above ${money(all[i - 1]?.upToMinor ?? 0)}` : `Up to ${money(x.upToMinor)}`} / night</span> <b className="ml-1">{pct(x.taxRate)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 text-2xs text-ink-3">
+            {settings.data!.configured ? `Last set by ${settings.data!.updatedBy ?? 'an administrator'}.` : 'These are the starting slabs shipped with the product.'} GST rates and thresholds change by notification — confirm them with your tax adviser. Each night is taxed at the slab of the tariff charged that night (room plus extra beds, before GST).
+          </p>
+        </>
+      )}
+      {editing && settings.data && <SlabsDialog value={settings.data.gstSlabs} onClose={() => setEditing(false)} />}
+    </Panel>
+  );
+}
+
+function SlabsDialog({ value, onClose }: { value: Slab[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [rows, setRows] = useState<{ upToMinor: number | null; taxRate: string }[]>(value.length ? value.map((x) => ({ upToMinor: x.upToMinor, taxRate: String(x.taxRate) })) : [{ upToMinor: null, taxRate: '1800' }]);
+  const save = useMutation({
+    mutationFn: () => tenantApi.put('/hotel/settings', { gstSlabs: rows.map((r, i) => ({ upToMinor: i === rows.length - 1 ? null : r.upToMinor, taxRate: Number(r.taxRate) })) }),
+    onSuccess: () => (toast.success('GST slabs saved'), void qc.invalidateQueries({ queryKey: ['hotel', 'settings'] }), onClose()),
+    onError: toast.error,
+  });
+  const clear = useMutation({
+    mutationFn: () => tenantApi.put('/hotel/settings', { gstSlabs: [] }),
+    onSuccess: () => (toast.success('Room type rates will apply'), void qc.invalidateQueries({ queryKey: ['hotel', 'settings'] }), onClose()),
+    onError: toast.error,
+  });
+  const set = (i: number, p: Partial<(typeof rows)[number]>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...p } : r)));
+  return (
+    <Dialog open onClose={onClose} title="GST slabs for room nights"
+      footer={<><Button variant="ghost" className="mr-auto" loading={clear.isPending} onClick={() => clear.mutate()}>Use room type rates instead</Button><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save slabs</Button></>}>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_120px_28px] items-end gap-2">
+            {i === rows.length - 1
+              ? <p className="pb-2 text-[13px] text-ink-3">{rows.length > 1 ? `Above ${money(rows[i - 1]?.upToMinor ?? 0)}` : 'Every tariff'}</p>
+              : <Field label="Tariff per night up to">{(p) => <MoneyInput {...p} value={r.upToMinor} onChange={(v) => set(i, { upToMinor: v })} />}</Field>}
+            <Field label="GST">{(p) => <Select {...p} value={r.taxRate} onChange={(e) => set(i, { taxRate: e.target.value })}>{GST_CHOICES.map((g) => <option key={g} value={g}>{pct(g)}</option>)}</Select>}</Field>
+            {rows.length > 1 ? <button aria-label="Remove slab" className="mb-2 text-ink-3 hover:text-danger" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Trash2 className="size-4" /></button> : <span />}
+          </div>
+        ))}
+        {rows.length < 8 && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setRows([...rows.slice(0, -1), { upToMinor: null, taxRate: '500' }, rows[rows.length - 1]!])}>Add slab</Button>}
+        <p className="text-2xs text-ink-3">Limits must increase from slab to slab; the last slab has no upper limit.</p>
       </div>
     </Dialog>
   );

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, MapPin, PackageOpen, Plus, Route, Truck, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, MapPin, PackageOpen, Plus, Route, Truck, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { tenantApi } from '../../../lib/api';
+import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { dateTime, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
@@ -165,19 +165,45 @@ function PlanTrip({ shipments, onClose, onDone }: { shipments: Shipment[]; onClo
   );
 }
 
+/**
+ * Dispatches a planned trip. The API refuses when the vehicle's fitness, insurance or permit, or the
+ * driver's licence, has expired (or expires before the trip date), or the load is above capacity; a
+ * manager allowed to override can dispatch anyway with a reason, which is kept on the trip and audited.
+ */
 export function DispatchDialog({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const qc = useQueryClient();
+  const can = useCan();
   const vehicles = useQuery({ queryKey: ['logistics', 'vehicles'], queryFn: () => tenantApi.get<{ items: FleetVehicle[] }>('/logistics/vehicles') });
+  const view = useQuery({ queryKey: ['logistics', 'trip', trip._id], queryFn: () => tenantApi.get<{ checks?: string[] }>(`/logistics/trips/${trip._id}`) });
   const last = vehicles.data?.items.find((v) => v._id === trip.vehicleId)?.odometerKm;
   const [odo, setOdo] = useState('');
+  const [reason, setReason] = useState('');
+  const [refused, setRefused] = useState<string[] | null>(null);
+  const issues = refused ?? view.data?.checks ?? [];
+  const mayOverride = can('logistics.override.approve');
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/logistics/trips/${trip._id}/dispatch`, { startOdometerKm: odo ? Number(odo) : undefined }),
-    onSuccess: () => (toast.success(`Trip ${trip.number} dispatched`), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()), onError: toast.error,
+    mutationFn: () => tenantApi.post(`/logistics/trips/${trip._id}/dispatch`, { startOdometerKm: odo ? Number(odo) : undefined, ...(issues.length && reason.trim() ? { override: { reason: reason.trim() } } : {}) }),
+    onSuccess: () => (toast.success(`Trip ${trip.number} dispatched`), void qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()),
+    onError: (e) => {
+      const list = e instanceof ApiError ? (e.details?.issues as string[] | undefined) : undefined;
+      if (list?.length) setRefused(list);
+      toast.error(e);
+    },
   });
+  const blocked = issues.length > 0 && (!mayOverride || reason.trim().length < 5);
   return (
-    <Dialog open onClose={onClose} title={`Dispatch ${trip.vehicleNo}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Dispatch now</Button></>}>
+    <Dialog open onClose={onClose} title={`Dispatch ${trip.vehicleNo}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant={issues.length ? 'danger' : 'primary'} disabled={blocked || view.isLoading} loading={save.isPending} onClick={() => save.mutate()}>{issues.length ? 'Dispatch with override' : 'Dispatch now'}</Button></>}>
       <p className="mb-3 text-[13px]">{trip.load?.n ?? trip.shipmentIds.length} shipment(s) go in transit with {trip.driverName}.</p>
+      {issues.length > 0 && (
+        <div className="mb-3 rounded-[12px] border border-danger/30 bg-danger-soft/60 p-3 text-[12.5px] text-danger" role="alert">
+          <p className="mb-1 flex items-center gap-1.5 font-semibold"><AlertTriangle className="size-4" />This trip should not leave</p>
+          <ul className="list-disc space-y-0.5 pl-5">{issues.map((x) => <li key={x}>{x}</li>)}</ul>
+          {!mayOverride && <p className="mt-1.5 text-ink-2">Renew the documents or reduce the load, or ask a manager who can override dispatch.</p>}
+        </div>
+      )}
       <Field label="Odometer at departure (km)" hint={last != null ? `Last recorded ${last.toLocaleString('en-IN')} km` : undefined}>{(p) => <Input {...p} inputMode="numeric" value={odo} placeholder={last != null ? String(last) : ''} onChange={(e) => setOdo(e.target.value.replace(/\D/g, ''))} />}</Field>
+      {issues.length > 0 && mayOverride && <Field label="Reason for dispatching anyway" className="mt-3" hint="Kept on the trip and in the audit log">{(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Insurance renewed today, copy in cab…" />}</Field>}
     </Dialog>
   );
 }

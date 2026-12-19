@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Drawer, EmptyState, EntityPicker, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, toast } from '../../../ui';
 import { type Driver, type FleetVehicle } from './shared';
 
@@ -21,8 +21,10 @@ export function FleetPage() {
   const [tab, setTab] = useState<'vehicles' | 'drivers'>('vehicles');
   const [vEdit, setVEdit] = useState<FleetVehicle | 'new' | null>(null);
   const [dEdit, setDEdit] = useState<Driver | 'new' | null>(null);
-  const vehicles = useQuery({ queryKey: ['logistics', 'vehicles'], queryFn: () => tenantApi.get<{ items: FleetVehicle[] }>('/logistics/vehicles') });
-  const drivers = useQuery({ queryKey: ['logistics', 'drivers'], queryFn: () => tenantApi.get<{ items: Driver[] }>('/logistics/drivers') });
+  // The branch's own fleet plus vehicles and drivers shared across branches.
+  const branchId = useTenant((s) => s.branchId);
+  const vehicles = useQuery({ queryKey: ['logistics', 'vehicles', branchId], queryFn: () => tenantApi.get<{ items: FleetVehicle[] }>('/logistics/vehicles', { branchId: branchId ?? undefined }) });
+  const drivers = useQuery({ queryKey: ['logistics', 'drivers', branchId], queryFn: () => tenantApi.get<{ items: Driver[] }>('/logistics/drivers', { branchId: branchId ?? undefined }) });
   const manage = can('logistics.fleet.manage');
   const v = vehicles.data?.items ?? [];
   return (
@@ -83,13 +85,14 @@ export function FleetPage() {
 
 function VehicleForm({ v, onClose }: { v: FleetVehicle | null; onClose: () => void }) {
   const qc = useQueryClient();
+  const branchId = useTenant((s) => s.branchId);
   const [f, setF] = useState({ registrationNo: v?.registrationNo ?? '', type: v?.type ?? 'truck', make: v?.make ?? '', model: v?.model ?? '', capacityKg: v ? String(v.capacityKg) : '', ownership: v?.ownership ?? 'own', ownerName: v?.ownerName ?? '', odometerKm: v ? String(v.odometerKm) : '', fitnessExpiry: v?.fitnessExpiry?.slice(0, 10) ?? '', insuranceExpiry: v?.insuranceExpiry?.slice(0, 10) ?? '', permitExpiry: v?.permitExpiry?.slice(0, 10) ?? '', status: v?.status ?? 'available' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const save = useMutation({
     mutationFn: () => {
       const body = { registrationNo: f.registrationNo, type: f.type, make: f.make || undefined, model: f.model || undefined, capacityKg: Number(f.capacityKg) || 0, ownership: f.ownership, ownerName: f.ownerName || undefined, odometerKm: f.odometerKm ? Number(f.odometerKm) : undefined, fitnessExpiry: f.fitnessExpiry || undefined, insuranceExpiry: f.insuranceExpiry || undefined, permitExpiry: f.permitExpiry || undefined, ...(v && v.status !== 'on_trip' ? { status: f.status } : {}) };
-      return v ? tenantApi.patch(`/logistics/vehicles/${v._id}`, body) : tenantApi.post('/logistics/vehicles', body);
+      return v ? tenantApi.patch(`/logistics/vehicles/${v._id}`, body) : tenantApi.post('/logistics/vehicles', { ...body, branchId: branchId ?? undefined });
     },
     onSuccess: () => (toast.success('Vehicle saved'), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),
@@ -118,6 +121,7 @@ function VehicleForm({ v, onClose }: { v: FleetVehicle | null; onClose: () => vo
 interface Emp { _id: string; name: string; phone?: string; code?: string; designation?: string }
 function DriverForm({ d, onClose }: { d: Driver | null; onClose: () => void }) {
   const qc = useQueryClient();
+  const branchId = useTenant((s) => s.branchId);
   const can = useCan();
   const [emp, setEmp] = useState<Emp | null>(null);
   const [f, setF] = useState({ name: d?.name ?? '', phone: d?.phone ?? '', licenseNo: d?.licenseNo ?? '', licenseExpiry: d?.licenseExpiry?.slice(0, 10) ?? '', bata: d?.bataPerDayMinor ?? null as number | null, status: d?.status ?? 'available' });
@@ -126,7 +130,7 @@ function DriverForm({ d, onClose }: { d: Driver | null; onClose: () => void }) {
   const save = useMutation({
     mutationFn: () => {
       const body = { employeeId: emp?._id, name: emp ? undefined : f.name || undefined, phone: f.phone || undefined, licenseNo: f.licenseNo || undefined, licenseExpiry: f.licenseExpiry || undefined, bataPerDayMinor: f.bata ?? 0, ...(d && d.status !== 'on_trip' ? { status: f.status } : {}) };
-      return d ? tenantApi.patch(`/logistics/drivers/${d._id}`, body) : tenantApi.post('/logistics/drivers', body);
+      return d ? tenantApi.patch(`/logistics/drivers/${d._id}`, body) : tenantApi.post('/logistics/drivers', { ...body, branchId: branchId ?? undefined });
     },
     onSuccess: () => (toast.success('Driver saved'), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),

@@ -162,7 +162,7 @@ async function workshopHistory(h: H) {
   for (const [i, v] of VEHICLES.entries()) {
     const due = visiting.has(i) ? undefined : h.day(r.int(-12, 50), 12).toISOString().slice(0, 10);
     const body = {
-      registrationNo: v.reg, make: v.make, model: v.model, variant: v.variant, fuel: v.fuel, year: v.year, odometerKm: v.odo,
+      branchId, registrationNo: v.reg, make: v.make, model: v.model, variant: v.variant, fuel: v.fuel, year: v.year, odometerKm: v.odo,
       vin: `MA${v.make.slice(0, 1)}${v.reg.slice(-4)}${v.year}${String(100_000 + i * 7919).slice(-6)}`, engineNo: `${v.fuel === 'diesel' ? 'D' : 'K'}${v.year % 100}${String(400_000 + i * 6007)}`,
       insurer: r.pick(['Kaveri General Insurance', 'Bhavani Motor Insurance', 'Southern Shield Insurance']), insuranceExpiry: h.day(r.int(20, 320), 12).toISOString().slice(0, 10),
       ...(h.customers.has(v.owner) ? { customerId: h.customers.get(v.owner)!._id } : { customer: { name: v.owner, phone: v.phone } }),
@@ -197,6 +197,8 @@ async function workshopHistory(h: H) {
     const credit = h.customers.has(v.owner);
     const tech = emp(tpl.tech);
     const helper = tpl.key === 'service' ? [emp('Ajith Kumar')] : [];
+    // Bigger jobs for walk-in customers start with an advance, taken as a customer receipt and adjusted on the bill.
+    const advance = credit ? undefined : tpl.key === 'clutch' ? { advanceMinor: 300_000, advanceMethod: 'upi', advanceReference: `UPI${r.int(100_000, 999_999)}` } : tpl.insurance ? { advanceMinor: 200_000, advanceMethod: 'cash' } : undefined;
 
     steps.push([t0, 'job intake', async () => {
       const j = await adv.post<Doc>('/workshop/jobs', {
@@ -204,6 +206,7 @@ async function workshopHistory(h: H) {
         inspection: INSPECTION.map((item) => ({ item, result: tpl.key === 'brakes' && item === 'Brake pads' ? 'replace' : tpl.key === 'battery' && item === 'Battery health' ? 'replace' : tpl.key === 'ac' && item === 'AC cooling' ? 'attention' : r.chance(0.08) ? 'attention' : 'ok' })),
         technicianIds: [tech, ...helper], priority: tpl.insurance ? 'high' : 'normal', promisedAt: h.day(doneDay, 18).toISOString(),
         insurance: tpl.insurance ? { insurer: 'Kaveri General Insurance', policyNo: `KGI/MC/${v.year}/${String(48_000 + visit.seq * 13)}`, claimNo: `CLM-${String(260_000 + visit.seq * 71)}`, surveyor: 'R. Mahalingam (surveyor)', status: 'intimated' } : undefined,
+        ...advance,
       });
       job.id = j._id;
     }]);
@@ -246,9 +249,11 @@ async function workshopHistory(h: H) {
       }
       steps.push([tpl.days ? h.day(doneDay, 16, 20) : later(330 + (visit.seq % 4) * 25), 'ready', () => adv.post(`/jobs/${job.id}/status`, { status: 'ready', note: 'Road-tested; customer called' })]);
       steps.push([tpl.days ? h.day(doneDay, 18, 10) : later(450 + (visit.seq % 4) * 25), 'delivered', async () => {
-        const q = await acc.post<{ totalMinor: number }>(`/jobs/${job.id}/deliver`, { preview: true });
+        // the preview adjusts any advance; the customer pays what is left
+        const q = await acc.post<{ totalMinor: number; dueMinor?: number }>(`/jobs/${job.id}/deliver`, { preview: true });
+        const due = q.dueMinor ?? q.totalMinor;
         const method = r.weighted(['upi', 'cash', 'card'] as const, (m) => (m === 'upi' ? 6 : m === 'cash' ? 2.5 : 1.5));
-        await acc.post(`/jobs/${job.id}/deliver`, { payments: credit || q.totalMinor === 0 ? [] : [{ method, amountMinor: q.totalMinor }] });
+        await acc.post(`/jobs/${job.id}/deliver`, { payments: credit || due === 0 ? [] : [{ method, amountMinor: due }], excessAdvance: 'keep' });
       }]);
     }
     // the last couple of days are still on the floor at different stages
