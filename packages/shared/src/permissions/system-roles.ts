@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure', 'automobile.*', 'logistics.*'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure', 'automobile.*', 'logistics.*', 'education.*', 'real-estate.*'],
   },
   {
     key: 'branch_manager',
@@ -41,6 +41,8 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.report.view',
       'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.vehicle.edit', 'automobile.job.view', 'automobile.job.create', 'automobile.job.edit', 'automobile.estimate.view', 'automobile.estimate.approve', 'automobile.reminder.view', 'automobile.reminder.manage',
       'logistics.shipment.view', 'logistics.shipment.create', 'logistics.shipment.edit', 'logistics.shipment.void', 'logistics.trip.view', 'logistics.trip.create', 'logistics.trip.edit', 'logistics.expense.view', 'logistics.expense.create', 'logistics.fleet.view', 'logistics.fleet.manage', 'logistics.freight.create', 'logistics.report.view',
+      'education.student.view', 'education.student.create', 'education.student.edit', 'education.batch.view', 'education.batch.manage', 'education.attendance.view', 'education.attendance.create', 'education.fee.view', 'education.fee.create', 'education.fee.approve', 'education.report.view',
+      'real-estate.project.view', 'real-estate.unit.view', 'real-estate.unit.edit', 'real-estate.lead.view', 'real-estate.lead.create', 'real-estate.lead.edit', 'real-estate.booking.view', 'real-estate.booking.create', 'real-estate.booking.edit', 'real-estate.receipt.view', 'real-estate.receipt.create', 'real-estate.report.view',
     ],
   },
   {
@@ -59,19 +61,19 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'accountant',
     name: 'Accountant',
     description: 'Maintains books, reviews ledgers and financial reports.',
-    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view', 'hotel.folio.view', 'hotel.report.view', 'logistics.shipment.view', 'logistics.trip.view', 'logistics.expense.view', 'logistics.freight.create', 'logistics.report.view'],
+    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view', 'hotel.folio.view', 'hotel.report.view', 'logistics.shipment.view', 'logistics.trip.view', 'logistics.expense.view', 'logistics.freight.create', 'logistics.report.view', 'education.fee.view', 'education.report.view', 'real-estate.booking.view', 'real-estate.receipt.view', 'real-estate.receipt.create', 'real-estate.commission.view', 'real-estate.report.view'],
   },
   {
     key: 'cashier',
     name: 'Cashier',
     description: 'Bills customers at the counter.',
-    permissions: ['pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'catalog.product.view', 'crm.customer.view', 'crm.customer.create', 'restaurant.table.view', 'restaurant.order.view', 'restaurant.order.create', 'restaurant.order.edit'],
+    permissions: ['pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'catalog.product.view', 'crm.customer.view', 'crm.customer.create', 'restaurant.table.view', 'restaurant.order.view', 'restaurant.order.create', 'restaurant.order.edit', 'education.student.view', 'education.fee.view', 'education.fee.create'],
   },
   {
     key: 'sales_executive',
     name: 'Sales Executive',
     description: 'Handles customers and sales documents.',
-    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.quotation.view', 'pos.quotation.create', 'pos.quotation.edit', 'pos.quotation.print', 'wholesale.dispatch.view', 'services.appointment.view', 'services.appointment.create', 'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.job.view', 'automobile.job.create', 'automobile.estimate.view', 'automobile.reminder.view', 'automobile.reminder.manage', 'logistics.shipment.view', 'logistics.shipment.create'],
+    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.quotation.view', 'pos.quotation.create', 'pos.quotation.edit', 'pos.quotation.print', 'wholesale.dispatch.view', 'services.appointment.view', 'services.appointment.create', 'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.job.view', 'automobile.job.create', 'automobile.estimate.view', 'automobile.reminder.view', 'automobile.reminder.manage', 'logistics.shipment.view', 'logistics.shipment.create', 'education.student.view', 'education.student.create', 'education.batch.view', 'real-estate.project.view', 'real-estate.unit.view', 'real-estate.unit.edit', 'real-estate.lead.view', 'real-estate.lead.create', 'real-estate.lead.edit', 'real-estate.booking.view', 'real-estate.booking.create'],
   },
   {
     key: 'purchase_manager',
@@ -165,6 +167,12 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'services.appointment.view', 'services.appointment.create', 'services.appointment.edit', 'salon.service.view', 'salon.package.view', 'salon.package.create', 'salon.client.view', 'salon.client.edit',
       'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.register.view', 'pos.register.manage', 'crm.customer.view', 'crm.customer.create', 'catalog.product.view',
     ],
+  },
+  {
+    key: 'faculty',
+    name: 'Faculty',
+    description: 'Teaches batches: views students and marks attendance.',
+    permissions: ['education.student.view', 'education.batch.view', 'education.attendance.view', 'education.attendance.create'],
   },
 ];
 

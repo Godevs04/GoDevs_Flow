@@ -10,6 +10,8 @@ import { customizeRoutes } from './modules/customize/routes';
 import { moneyRoutes } from './modules/money/routes';
 import { opsRoutes } from './modules/ops/routes';
 import { projectRoutes } from './modules/projects/routes';
+import { educationRoutes } from './modules/education/routes';
+import { realEstateRoutes } from './modules/realestate/routes';
 import { peopleRoutes } from './modules/people/routes';
 import { restaurantRoutes } from './modules/restaurant/routes';
 import { posRoutes } from './modules/sell/pos/routes';
@@ -92,6 +94,8 @@ export const tenantRoutes: RouteObject[] = [
       ...customizeRoutes,
       ...workshopRoutes,
       ...logisticsRoutes,
+      ...educationRoutes,
+      ...realEstateRoutes,
       { path: '*', element: <div className="py-16 text-center text-ink-3">This page does not exist or its module is not active.</div> },
       ],
      },

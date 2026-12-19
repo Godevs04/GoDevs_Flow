@@ -158,16 +158,16 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [{ path: '/app/construction/sites', label: 'Site dashboard', icon: 'HardHat', permission: 'construction.site.view' }, { path: '/app/construction/materials', label: 'Site materials', icon: 'PackageOpen', permission: 'construction.material.view' }, { path: '/app/construction/progress', label: 'Daily progress', icon: 'NotebookPen', permission: 'construction.dpr.view' }, { path: '/app/construction/contractors', label: 'Contractor bills', icon: 'FilePenLine', permission: 'construction.contract.view' }, { path: '/app/construction/labour', label: 'Labour register', icon: 'Hammer', permission: 'construction.labour.view' }],
   },
   {
-    id: 'education', name: 'Education', description: 'Students, courses, batches, fees and attendance.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['education'], implemented: false,
-    nav: [],
+    id: 'education', name: 'Education', description: 'Students, courses, batches, fees and attendance.', category: 'industry', version: '1.0.0', dependencies: ['crm'], industries: ['education'], implemented: true,
+    nav: [{ path: '/app/students', label: 'Students', icon: 'GraduationCap', permission: 'education.student.view' }, { path: '/app/class-batches', label: 'Batches & attendance', icon: 'CalendarDays', permission: 'education.batch.view' }, { path: '/app/fee-counter', label: 'Fee counter', icon: 'IndianRupee', permission: 'education.fee.create' }, { path: '/app/fee-dues', label: 'Dues & reports', icon: 'AlarmClock', permission: 'education.fee.view' }],
   },
   {
     id: 'logistics', name: 'Logistics', description: 'Shipments, vehicles, drivers, dispatch and freight billing.', category: 'industry', version: '1.0.0', dependencies: ['crm', 'pos', 'accounting'], industries: ['logistics'], implemented: true,
     nav: [{ path: '/app/logistics/shipments', label: 'Shipments', icon: 'PackagePlus', permission: 'logistics.shipment.view' }, { path: '/app/logistics/dispatch', label: 'Dispatch board', icon: 'Route', permission: 'logistics.trip.view' }, { path: '/app/logistics/billing', label: 'Freight billing', icon: 'ReceiptText', permission: 'logistics.freight.create' }, { path: '/app/logistics/fleet', label: 'Fleet & drivers', icon: 'Container', permission: 'logistics.fleet.view' }, { path: '/app/logistics/reports', label: 'Logistics reports', icon: 'ChartNoAxesColumn', permission: 'logistics.report.view' }],
   },
   {
-    id: 'real-estate', name: 'Real estate', description: 'Properties, units, leads, bookings and payment schedules.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['real-estate'], implemented: false,
-    nav: [],
+    id: 'real-estate', name: 'Real estate', description: 'Properties, units, leads, bookings and payment schedules.', category: 'industry', version: '1.0.0', dependencies: ['crm'], industries: ['real-estate'], implemented: true,
+    nav: [{ path: '/app/re-units', label: 'Unit inventory', icon: 'Building', permission: 'real-estate.unit.view' }, { path: '/app/re-leads', label: 'Leads', icon: 'SquareKanban', permission: 'real-estate.lead.view' }, { path: '/app/re-bookings', label: 'Bookings', icon: 'FilePen', permission: 'real-estate.booking.view' }, { path: '/app/re-collections', label: 'Collections', icon: 'HandCoins', permission: 'real-estate.report.view' }],
   },
   {
     id: 'agriculture', name: 'Agriculture', description: 'Crops, farm inputs, expenses, harvests and sales.', category: 'industry', version: '1.0.0', dependencies: ['inventory', 'purchasing'], industries: ['agriculture'], implemented: true,

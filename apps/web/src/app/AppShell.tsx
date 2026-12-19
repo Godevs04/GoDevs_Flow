@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { FilePenLine, FolderKanban, Hammer, HardHat, NotebookPen, PackageOpen, Scale, Sprout, Timer, Tractor, Wheat } from 'lucide-react';
 import { BellRing, Car, ChartNoAxesColumn, Container, PackagePlus, ReceiptText, Route, SquareKanban } from 'lucide-react';
+import { AlarmClock, Building, FilePen, GraduationCap, HandCoins, IndianRupee } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -28,6 +29,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   ConciergeBell, CalendarRange, SprayCan, BedDouble, Gauge,
   Inbox, ClipboardPen, Wand2,
   SquareKanban, Car, BellRing, PackagePlus, Route, ReceiptText, Container, ChartNoAxesColumn,
+  GraduationCap, CalendarDays, IndianRupee, AlarmClock, Building, FilePen, HandCoins,
 };
 Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
 
@@ -41,6 +43,7 @@ export const MODULE_GROUP: Record<string, string> = {
   pos: 'Sell', crm: 'Sell', restaurant: 'Restaurant', retail: 'Boutique', pharmacy: 'Pharmacy', electronics: 'Electronics', services: 'Service desk',
   catalog: 'Stock', inventory: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
   hotel: 'Hotel',
+  education: 'Education', 'real-estate': 'Real estate',
   automobile: 'Workshop', logistics: 'Transport',
 };
 export const GROUP_ORDER = ['Sell', 'Restaurant', 'Hotel', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
@@ -51,6 +54,7 @@ Object.assign(NAV_ICONS, { FolderKanban, Timer, HardHat, PackageOpen, NotebookPe
 Object.assign(MODULE_GROUP, { projects: 'Projects', construction: 'Site', agriculture: 'Farm' });
 GROUP_ORDER.splice(GROUP_ORDER.indexOf('Stock'), 0, 'Projects', 'Site', 'Farm');
 GROUP_ORDER.splice(GROUP_ORDER.indexOf('Service desk'), 0, 'Workshop', 'Transport');
+GROUP_ORDER.splice(GROUP_ORDER.indexOf('Administration'), 0, 'Education', 'Real estate');
 /** Screens that need the whole canvas (counter, kitchen, order taking). */
 const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order/];
 

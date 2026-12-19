@@ -39,6 +39,8 @@ import { agricultureRouter } from './modules/agriculture/agriculture.routes';
 import { customizationRouter } from './modules/customization/customization.routes';
 import { automobileRouter } from './modules/automobile/automobile.routes';
 import { logisticsRouter } from './modules/logistics/logistics.routes';
+import { educationRouter } from './modules/education/education.routes';
+import { realEstateRouter } from './modules/realestate/realestate.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -87,6 +89,7 @@ export function createApp() {
     healthcareRouter, salonRouter,
     projectsRouter, constructionRouter, agricultureRouter,
     automobileRouter, logisticsRouter,
+    educationRouter, realEstateRouter,
   );
   v1.use(customizationRouter);
   app.use('/api/v1', v1);

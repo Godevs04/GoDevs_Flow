@@ -9,6 +9,8 @@ import './models/hotel';
 import './models/healthcare';
 import './models/salon';
 import './models/customization';
+import './models/education';
+import './models/realestate';
 
 mongoose.set('strictQuery', true);
 // Never let Mongoose silently create indexes in production at runtime; `syncIndexes` runs via the migrate step.
