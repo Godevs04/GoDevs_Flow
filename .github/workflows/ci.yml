@@ -61,3 +61,4 @@ jobs:
             test-results
             tests/e2e/screenshots
             api.log
+            web.log
