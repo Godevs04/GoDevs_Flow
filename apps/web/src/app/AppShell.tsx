@@ -5,6 +5,7 @@ import {
   ClipboardCheck, ClipboardList, Contact, CookingPot, Factory, Handshake, Home, IdCard, Landmark, LayoutGrid, LineChart, LogOut, Menu, Network, Package, PackageCheck,
   Pill, Printer, Receipt, ReceiptIndianRupee, ScanBarcode, Scissors, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, Tags, Truck, Users, Wallet, Wrench, X, type LucideIcon,
 } from 'lucide-react';
+import { FilePenLine, FolderKanban, Hammer, HardHat, NotebookPen, PackageOpen, Scale, Sprout, Timer, Tractor, Wheat } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -31,6 +32,10 @@ const MODULE_GROUP: Record<string, string> = {
   catalog: 'Stock', inventory: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
 };
 const GROUP_ORDER = ['Sell', 'Restaurant', 'Service desk', 'Boutique', 'Pharmacy', 'Electronics', 'Stock', 'Buy', 'Production', 'Money', 'People', 'Administration'];
+// Projects, construction and agriculture packs.
+Object.assign(NAV_ICONS, { FolderKanban, Timer, HardHat, PackageOpen, NotebookPen, FilePenLine, Hammer, Sprout, Tractor, Wheat, Scale });
+Object.assign(MODULE_GROUP, { projects: 'Projects', construction: 'Site', agriculture: 'Farm' });
+GROUP_ORDER.splice(GROUP_ORDER.indexOf('Stock'), 0, 'Projects', 'Site', 'Farm');
 /** Screens that need the whole canvas (counter, kitchen, order taking). */
 const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order/];
 

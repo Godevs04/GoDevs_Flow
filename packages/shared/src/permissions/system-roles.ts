@@ -120,3 +120,38 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     ],
   },
 ];
+
+// ---- Projects, construction and agriculture (appended) ----------------------------------------
+{
+  const PROJECT_WORK = ['projects.project.view', 'projects.task.view', 'projects.task.create', 'projects.task.edit', 'projects.timesheet.view', 'projects.timesheet.create'];
+  const extra: Record<string, string[]> = {
+    org_admin: ['projects.*', 'construction.*', 'agriculture.*'],
+    branch_manager: [
+      ...PROJECT_WORK, 'projects.project.create', 'projects.project.edit', 'projects.cost.view', 'projects.cost.create',
+      'construction.site.view', 'construction.material.view', 'construction.material.create', 'construction.material.approve', 'construction.labour.view', 'construction.labour.create',
+      'construction.dpr.view', 'construction.dpr.create', 'construction.contract.view',
+      'agriculture.plot.view', 'agriculture.cycle.view', 'agriculture.cycle.create', 'agriculture.cycle.edit', 'agriculture.input.view', 'agriculture.input.create',
+      'agriculture.harvest.view', 'agriculture.harvest.create', 'agriculture.sale.create', 'agriculture.procurement.create',
+    ],
+    accountant: ['projects.project.view', 'projects.cost.view', 'projects.cost.create', 'projects.timesheet.view', 'construction.site.view', 'construction.contract.view', 'construction.payment.create', 'agriculture.cycle.view', 'agriculture.report.view'],
+    purchase_manager: ['construction.material.view', 'construction.material.approve', 'construction.contract.view', 'agriculture.procurement.create'],
+    inventory_manager: ['construction.material.view', 'construction.material.create', 'agriculture.input.view', 'agriculture.harvest.view'],
+    warehouse_manager: ['construction.material.view', 'construction.material.create'],
+    auditor: ['projects.project.view', 'projects.cost.view', 'projects.timesheet.view', 'construction.site.view', 'construction.contract.view', 'agriculture.cycle.view', 'agriculture.report.view'],
+  };
+  for (const r of SYSTEM_ROLES) r.permissions.push(...(extra[r.key] ?? []));
+  SYSTEM_ROLES.push(
+    {
+      key: 'project_manager', name: 'Project Manager', description: 'Plans projects, tasks and milestones, tracks budgets and bills milestones.',
+      permissions: ['projects.*', 'construction.*', 'crm.customer.view', 'catalog.product.view', 'inventory.stock.view', 'inventory.transfer.view', 'inventory.transfer.create', 'purchasing.order.view', 'purchasing.order.create', 'purchasing.supplier.view', 'hrm.employee.view', 'accounting.account.view', 'accounting.expense.view', 'pos.sale.view'],
+    },
+    {
+      key: 'site_engineer', name: 'Site Engineer', description: 'Runs a construction site: material requests and issues, labour register and daily progress.',
+      permissions: [...PROJECT_WORK, 'construction.site.view', 'construction.material.view', 'construction.material.create', 'construction.labour.view', 'construction.labour.create', 'construction.dpr.view', 'construction.dpr.create', 'construction.contract.view', 'catalog.product.view', 'inventory.stock.view', 'inventory.transfer.view', 'inventory.transfer.approve', 'purchasing.receipt.view', 'purchasing.receipt.create', 'purchasing.order.view'],
+    },
+    {
+      key: 'farm_manager', name: 'Farm Manager', description: 'Manages plots, crop cycles, input application, farm expenses, harvests and produce sales.',
+      permissions: ['agriculture.*', 'catalog.product.view', 'inventory.stock.view', 'purchasing.supplier.view', 'purchasing.supplier.create', 'purchasing.receipt.view', 'crm.customer.view', 'crm.customer.create', 'accounting.account.view', 'accounting.expense.view', 'pos.sale.view'],
+    },
+  );
+}

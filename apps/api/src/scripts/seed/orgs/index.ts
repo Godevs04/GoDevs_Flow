@@ -7,8 +7,11 @@ import { sanjeevani } from './pharmacy';
 import { annapoorna } from './restaurant';
 import { nilgiri } from './supermarket';
 import { cauvery } from './wholesale';
+import { thangam } from './agriculture';
+import { bhavani } from './construction';
 
 /** Demo organisations in seeding order. `SEED_ONLY=key1,key2` limits a run (development aid). */
 const ALL: OrgSpec[] = [annapoorna, vastra, nilgiri, cauvery, kongu, sanjeevani, sakthi, coolcare];
+ALL.push(bhavani, thangam);
 const only = (process.env.SEED_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 export const ORGS: OrgSpec[] = only.length ? ALL.filter((o) => only.includes(o.key)) : ALL;
