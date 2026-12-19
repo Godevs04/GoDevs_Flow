@@ -140,6 +140,27 @@ export const WorkOrder = tenantModel('WorkOrder', 'workOrders', {
 
 // ------------------------------------------------------------------ service businesses (job cards, appointments)
 
+/** Automobile workshop: per-line warranty given (months/km) and lines billed at zero as a warranty claim. */
+const workshopLineDef = { warrantyCovered: Boolean, warrantyMonths: Number, warrantyKm: Number } as const;
+
+/** Automobile workshop extension of a job card; set only for jobs opened from the vehicle register. */
+const workshopJobDef = {
+  vehicleId: ObjectId,
+  odometerKm: Number,
+  fuelLevel: String,
+  complaints: [{ _id: false, text: String, resolved: { type: Boolean, default: false } }],
+  inspection: [{ _id: false, item: String, result: { type: String, enum: ['ok', 'attention', 'replace', 'na'], default: 'ok' }, note: String }],
+  estimate: {
+    _id: false,
+    status: { type: String, enum: ['draft', 'sent', 'approved', 'rejected'] },
+    revision: Number, sentAt: Date, sentMinor: Number, decidedAt: Date, decidedBy: String, via: String, note: String, approvedMinor: Number, recordedBy: String,
+    log: [{ _id: false, action: String, at: Date, by: String, amountMinor: Number, note: String }],
+  },
+  technicians: [{ _id: false, employeeId: ObjectId, name: String }],
+  insurance: { _id: false, insurer: String, policyNo: String, claimNo: String, surveyor: String, approvedMinor: Number, status: { type: String, enum: ['intimated', 'surveyed', 'approved', 'settled', 'rejected'] } },
+  nextService: { _id: false, dueDate: Date, dueKm: Number },
+} as const;
+
 export const JobCard = tenantModel('JobCard', 'jobCards', {
   number: { type: String, required: true },
   branchId: { type: ObjectId, required: true },
@@ -153,8 +174,8 @@ export const JobCard = tenantModel('JobCard', 'jobCards', {
   status: { type: String, enum: ['open', 'diagnosed', 'awaiting_parts', 'in_progress', 'ready', 'delivered', 'cancelled'], default: 'open' },
   promisedAt: Date,
   slaHours: Number,
-  parts: [{ _id: false, productId: ObjectId, name: String, qtyMilli: Number, unitPriceMinor: Number }],
-  labour: [{ _id: false, productId: ObjectId, name: String, hoursMilli: Number, unitPriceMinor: Number }],
+  parts: [{ _id: false, productId: ObjectId, name: String, qtyMilli: Number, unitPriceMinor: Number, ...workshopLineDef, issuedAt: Date, issuedBy: String }],
+  labour: [{ _id: false, productId: ObjectId, name: String, hoursMilli: Number, unitPriceMinor: Number, ...workshopLineDef, technicianId: ObjectId, technician: String }],
   estimateMinor: { type: Number, default: 0 },
   advanceMinor: { type: Number, default: 0 },
   warranty: { type: Boolean, default: false },
@@ -162,7 +183,8 @@ export const JobCard = tenantModel('JobCard', 'jobCards', {
   invoiceNumber: String,
   history: [{ _id: false, status: String, at: Date, by: String, note: String }],
   createdBy: userRef,
-}, [[{ number: 1 }, { unique: true }], [{ status: 1, promisedAt: 1 }], [{ 'asset.serialNo': 1 }]]);
+  ...workshopJobDef,
+}, [[{ number: 1 }, { unique: true }], [{ status: 1, promisedAt: 1 }], [{ 'asset.serialNo': 1 }], [{ vehicleId: 1, createdAt: -1 }]]);
 
 export const Appointment = tenantModel('Appointment', 'appointments', {
   branchId: { type: ObjectId, required: true },

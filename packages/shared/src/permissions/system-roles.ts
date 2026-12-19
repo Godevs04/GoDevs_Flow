@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure', 'automobile.*', 'logistics.*'],
   },
   {
     key: 'branch_manager',
@@ -39,6 +39,8 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'hotel.room.view', 'hotel.room.manage', 'hotel.reservation.view', 'hotel.reservation.create', 'hotel.reservation.edit', 'hotel.reservation.void', 'hotel.folio.view', 'hotel.folio.create', 'hotel.folio.void', 'hotel.folio.refund', 'hotel.housekeeping.view', 'hotel.housekeeping.edit', 'hotel.housekeeping.manage', 'hotel.report.view',
       'salon.service.view', 'salon.package.view', 'salon.package.create', 'salon.client.view', 'salon.client.edit', 'salon.commission.view',
       'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.report.view',
+      'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.vehicle.edit', 'automobile.job.view', 'automobile.job.create', 'automobile.job.edit', 'automobile.estimate.view', 'automobile.estimate.approve', 'automobile.reminder.view', 'automobile.reminder.manage',
+      'logistics.shipment.view', 'logistics.shipment.create', 'logistics.shipment.edit', 'logistics.shipment.void', 'logistics.trip.view', 'logistics.trip.create', 'logistics.trip.edit', 'logistics.expense.view', 'logistics.expense.create', 'logistics.fleet.view', 'logistics.fleet.manage', 'logistics.freight.create', 'logistics.report.view',
     ],
   },
   {
@@ -50,13 +52,14 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'inventory.transfer.view', 'inventory.transfer.create', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.sale.refund', 'pos.register.view', 'pos.register.manage', 'pos.report.view',
       'crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'crm.receipt.create', 'retail.alteration.view', 'retail.alteration.create', 'retail.alteration.edit',
       'pharmacy.batch.view', 'electronics.warranty.view',
+      'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.vehicle.edit', 'automobile.job.view', 'automobile.job.create', 'automobile.job.edit', 'automobile.estimate.view', 'automobile.reminder.view',
     ],
   },
   {
     key: 'accountant',
     name: 'Accountant',
     description: 'Maintains books, reviews ledgers and financial reports.',
-    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view', 'hotel.folio.view', 'hotel.report.view'],
+    permissions: ['accounting.*', 'core.audit.view', 'pos.sale.view', 'pos.report.view', 'pos.report.export', 'purchasing.receipt.view', 'purchasing.payment.view', 'purchasing.payment.create', 'purchasing.supplier.view', 'crm.customer.view', 'crm.receipt.view', 'crm.receipt.create', 'inventory.valuation.view', 'payroll.run.view', 'hotel.folio.view', 'hotel.report.view', 'logistics.shipment.view', 'logistics.trip.view', 'logistics.expense.view', 'logistics.freight.create', 'logistics.report.view'],
   },
   {
     key: 'cashier',
@@ -68,7 +71,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'sales_executive',
     name: 'Sales Executive',
     description: 'Handles customers and sales documents.',
-    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.quotation.view', 'pos.quotation.create', 'pos.quotation.edit', 'pos.quotation.print', 'wholesale.dispatch.view', 'services.appointment.view', 'services.appointment.create'],
+    permissions: ['crm.customer.view', 'crm.customer.create', 'crm.customer.edit', 'crm.receipt.view', 'catalog.product.view', 'pos.sale.view', 'pos.sale.create', 'pos.sale.print', 'pos.quotation.view', 'pos.quotation.create', 'pos.quotation.edit', 'pos.quotation.print', 'wholesale.dispatch.view', 'services.appointment.view', 'services.appointment.create', 'automobile.vehicle.view', 'automobile.vehicle.create', 'automobile.job.view', 'automobile.job.create', 'automobile.estimate.view', 'automobile.reminder.view', 'automobile.reminder.manage', 'logistics.shipment.view', 'logistics.shipment.create'],
   },
   {
     key: 'purchase_manager',
@@ -121,6 +124,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view', 'accounting.bank.view', 'accounting.asset.view', 'accounting.period.view',
       'inventory.stock.view', 'inventory.valuation.view', 'pos.sale.view', 'pos.report.view', 'purchasing.order.view', 'purchasing.receipt.view', 'crm.customer.view',
       'hotel.room.view', 'hotel.reservation.view', 'hotel.folio.view', 'hotel.housekeeping.view', 'hotel.report.view',
+      'automobile.vehicle.view', 'automobile.job.view', 'automobile.estimate.view', 'automobile.reminder.view', 'logistics.shipment.view', 'logistics.trip.view', 'logistics.expense.view', 'logistics.fleet.view', 'logistics.report.view',
     ],
   },
   {

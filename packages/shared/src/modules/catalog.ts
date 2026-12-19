@@ -150,8 +150,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     ],
   },
   {
-    id: 'automobile', name: 'Automobile workshop', description: 'Vehicles, job cards, parts, technicians and service history.', category: 'industry', version: '0.1.0', dependencies: ['services', 'inventory'], industries: ['automobile'], implemented: false,
-    nav: [],
+    id: 'automobile', name: 'Automobile workshop', description: 'Vehicles, job cards, parts, technicians and service history.', category: 'industry', version: '1.0.0', dependencies: ['services', 'inventory'], industries: ['automobile'], implemented: true,
+    nav: [{ path: '/app/workshop', label: 'Workshop bays', icon: 'SquareKanban', permission: 'automobile.job.view' }, { path: '/app/workshop/vehicles', label: 'Vehicles', icon: 'Car', permission: 'automobile.vehicle.view' }, { path: '/app/workshop/reminders', label: 'Service reminders', icon: 'BellRing', permission: 'automobile.reminder.view' }],
   },
   {
     id: 'construction', name: 'Construction', description: 'Projects, budgets, site inventory, contractors and progress.', category: 'industry', version: '1.0.0', dependencies: ['projects', 'inventory'], industries: ['construction'], implemented: true,
@@ -162,8 +162,8 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [],
   },
   {
-    id: 'logistics', name: 'Logistics', description: 'Shipments, vehicles, drivers, dispatch and freight billing.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['logistics'], implemented: false,
-    nav: [],
+    id: 'logistics', name: 'Logistics', description: 'Shipments, vehicles, drivers, dispatch and freight billing.', category: 'industry', version: '1.0.0', dependencies: ['crm', 'pos', 'accounting'], industries: ['logistics'], implemented: true,
+    nav: [{ path: '/app/logistics/shipments', label: 'Shipments', icon: 'PackagePlus', permission: 'logistics.shipment.view' }, { path: '/app/logistics/dispatch', label: 'Dispatch board', icon: 'Route', permission: 'logistics.trip.view' }, { path: '/app/logistics/billing', label: 'Freight billing', icon: 'ReceiptText', permission: 'logistics.freight.create' }, { path: '/app/logistics/fleet', label: 'Fleet & drivers', icon: 'Container', permission: 'logistics.fleet.view' }, { path: '/app/logistics/reports', label: 'Logistics reports', icon: 'ChartNoAxesColumn', permission: 'logistics.report.view' }],
   },
   {
     id: 'real-estate', name: 'Real estate', description: 'Properties, units, leads, bookings and payment schedules.', category: 'industry', version: '0.1.0', dependencies: ['crm'], industries: ['real-estate'], implemented: false,

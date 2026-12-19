@@ -168,6 +168,20 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'procurement', label: 'Procurement from farmers', actions: ['create'] },
     { key: 'report', label: 'Crop-cycle profit & loss', actions: ['view'], sensitive: true },
   ],
+  automobile: [
+    { key: 'vehicle', label: 'Vehicle register & service history', actions: ['view', 'create', 'edit'] },
+    { key: 'job', label: 'Workshop jobs: intake, inspection, parts issue, technicians', actions: ['view', 'create', 'edit'] },
+    { key: 'estimate', label: 'Estimates & customer approval', actions: ['view', 'approve'] },
+    { key: 'reminder', label: 'Service reminders', actions: ['view', 'manage'] },
+  ],
+  logistics: [
+    { key: 'shipment', label: 'Shipments & consignment notes', actions: ['view', 'create', 'edit', 'void'] },
+    { key: 'trip', label: 'Trips, dispatch & proof of delivery', actions: ['view', 'create', 'edit'] },
+    { key: 'expense', label: 'Trip expenses', actions: ['view', 'create'] },
+    { key: 'fleet', label: 'Fleet vehicles & drivers', actions: ['view', 'manage'] },
+    { key: 'freight', label: 'Freight billing & GST settings', actions: ['create', 'configure'] },
+    { key: 'report', label: 'Logistics reports & trip profitability', actions: ['view'] },
+  ],
 };
 
 export function permissionKey(moduleId: string, resource: string, action: Action): string {
