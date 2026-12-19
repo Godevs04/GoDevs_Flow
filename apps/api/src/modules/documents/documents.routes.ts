@@ -45,7 +45,7 @@ const branchOk = (req: Request, branchId?: unknown) => {
 const ENTITIES: Record<Exclude<EntityType, 'general'>, { permission: string; load: (id: Types.ObjectId) => Promise<{ label: string; branchId?: unknown } | null> }> = {
   invoice: { permission: 'pos.sale.view', load: async (id) => { const x = await SalesInvoice.findById(id, { number: 1, branchId: 1 }).lean(); return x && { label: x.number, branchId: x.branchId }; } },
   supplier: { permission: 'purchasing.supplier.view', load: async (id) => { const x = await Supplier.findById(id, { name: 1 }).lean(); return x && { label: x.name }; } },
-  employee: { permission: 'hrm.employee.view', load: async (id) => { const x = await Employee.findById(id, { name: 1, code: 1, branchId: 1 }).lean(); return x && { label: `${x.name} (${x.code})` }; } },
+  employee: { permission: 'hrm.employee.view', load: async (id) => { const x = await Employee.findById(id, { name: 1, code: 1, branchId: 1 }).lean(); return x && { label: `${x.name} (${x.code})`, branchId: x.branchId }; } },
   product: { permission: 'catalog.product.view', load: async (id) => { const x = await Product.findById(id, { name: 1 }).lean(); return x && { label: x.name }; } },
   customer: { permission: 'crm.customer.view', load: async (id) => { const x = await Customer.findById(id, { name: 1 }).lean(); return x && { label: x.name }; } },
   online_order: { permission: 'ecommerce.order.view', load: async (id) => { const x = await OnlineOrder.findById(id, { number: 1, branchId: 1 }).lean(); return x && { label: x.number, branchId: x.branchId }; } },

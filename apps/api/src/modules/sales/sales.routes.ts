@@ -9,7 +9,7 @@ import { branchScope, dateRange, oid, page, search } from '../../lib/list';
 import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { RegisterShift, SalesInvoice } from '../../models/business';
-import { createReturn, createSale, voidSale } from './sales.service';
+import { createReturn, createSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
 import { dispatchRouter } from './dispatch.routes';
 import { quotationsRouter } from './quotations.routes';
 import { customFromBody } from '../customization/custom-fields';
@@ -87,8 +87,10 @@ salesRouter.post('/sales/:id/return', requirePermission('pos.sale.refund'), asyn
 salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (req, res) => {
   const id = idParam(req, 'id', 'Invoice');
   const input = parse(z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
-  const existing = await SalesInvoice.findOne({ _id: id, ...branchScope(req) }, { date: 1 }).lean();
+  const existing = await SalesInvoice.findOne({ _id: id, ...branchScope(req) }, { date: 1, source: 1 }).lean();
   if (!existing) throw notFound('Invoice');
+  const from = VOID_BLOCKED_SOURCES[existing.source?.kind ?? ''];
+  if (from) throw new AppError('INVALID_STATE', `This invoice was raised from ${from}, which has moved on since. Make a return (credit note) instead of voiding it.`);
   const inv = await inTransaction(async (session) => voidSale(await ctxFrom(req, session), id, input.reason));
   await audit(req, { action: 'invoice.voided', entity: 'salesInvoice', entityId: id, summary: `Invoice ${inv.number} voided: ${input.reason}` });
   await onSaleVoided(req, inv, input.reason);

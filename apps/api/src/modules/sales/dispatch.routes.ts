@@ -64,7 +64,9 @@ dispatchRouter.get('/dispatch/pending', requirePermission('wholesale.dispatch.vi
 });
 
 dispatchRouter.get('/dispatch/invoices/:id', requirePermission('wholesale.dispatch.view'), async (req, res) => {
-  const { inv, lines } = await remaining(idParam(req, 'id', 'Invoice'));
+  const id = idParam(req, 'id', 'Invoice');
+  if (!(await SalesInvoice.exists({ _id: id, kind: 'invoice', ...branchScope(req) }))) throw notFound('Invoice');
+  const { inv, lines } = await remaining(id);
   const challans = await DeliveryChallan.find({ invoiceId: inv._id }).sort({ date: 1 }).lean();
   const customer = inv.customer ?? {};
   res.json({ invoice: { _id: inv._id, number: inv.number, date: inv.date, totalMinor: inv.totalMinor, customer, branchId: inv.branchId, dispatch: inv.dispatch }, lines, challans, shipTo: customer.address ?? '' });
@@ -73,6 +75,7 @@ dispatchRouter.get('/dispatch/invoices/:id', requirePermission('wholesale.dispat
 /** Customer collected the goods at the counter: nothing to dispatch. */
 dispatchRouter.post('/dispatch/invoices/:id/collected', requirePermission('wholesale.dispatch.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Invoice');
+  if (!(await SalesInvoice.exists({ _id: id, kind: 'invoice', ...branchScope(req) }))) throw notFound('Invoice');
   const live = await DeliveryChallan.countDocuments({ invoiceId: id, status: { $in: LIVE } });
   if (live) throw new AppError('INVALID_STATE', 'Part of this invoice is already on a challan. Cancel the challan first or dispatch the rest.');
   const r = await SalesInvoice.findOneAndUpdate({ _id: id, kind: 'invoice', ...branchScope(req) }, { $set: { 'dispatch.state': 'collected' } }, { returnDocument: 'after' }).lean();

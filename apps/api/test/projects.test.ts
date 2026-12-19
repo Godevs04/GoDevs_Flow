@@ -108,6 +108,14 @@ describe('projects & tasks', () => {
     expect((await api().get(`/api/v1/projects/${pid}`).set(auth(o.token))).body.actuals.expenseMinor).toBe(0);
     expect(await tb(o.token)).toBe(true);
 
+    // voiding the milestone invoice puts the milestone back to completed, so it can be billed again
+    expect((await api().post(`/api/v1/sales/${inv.body._id}/void`).set(auth(o.token)).send({ reason: 'Wrong stage billed' })).status).toBe(200);
+    expect((await api().get(`/api/v1/projects/${pid}`).set(auth(o.token))).body.actuals.billedMinor).toBe(0);
+    const rebill = await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/bill`).set(auth(o.token)).set('idempotency-key', `rebill-${Math.random()}`).send({});
+    expect(rebill.status).toBe(201);
+    expect(rebill.body._id).not.toBe(inv.body._id);
+    expect(await tb(o.token)).toBe(true);
+
     // status machine
     expect((await api().patch(`/api/v1/projects/${pid}`).set(auth(o.token)).send({ status: 'completed' })).status).toBe(200);
     expect((await api().post(`/api/v1/projects/${pid}/tasks`).set(auth(o.token)).send({ title: 'Late task' })).status).toBe(409);

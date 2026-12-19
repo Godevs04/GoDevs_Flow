@@ -270,7 +270,13 @@ customizationRouter.get('/approvals', requirePermission('core.approval.view'), a
 });
 
 customizationRouter.get('/approvals/:id', requirePermission('core.approval.view'), async (req, res) => {
-  const t = await WorkflowTask.findById(idParam(req, 'id', 'Approval')).lean();
+  // Same visibility as the inboxes: assigned to you (or escalated to you), requested or decided by you, or a customisation admin.
+  const a = req.auth!;
+  const admin = a.grants.includes('*') || evaluate(a, 'core.customization.view').allowed;
+  const t = await WorkflowTask.findOne({
+    _id: idParam(req, 'id', 'Approval'),
+    ...(admin ? {} : { $or: [...(mineFilter(req).$or ?? []), { requestedBy: a.userId }, { decidedBy: a.userId }] }),
+  }).lean();
   if (!t) throw notFound('Approval');
   res.json(t);
 });

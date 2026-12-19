@@ -411,6 +411,10 @@ projectsRouter.delete('/timesheets/:id', requirePermission('projects.timesheet.c
   if (!t) throw notFound('Timesheet entry');
   const p = await loadProject(req, t.projectId as Types.ObjectId);
   assertOpen(p);
+  // Anyone who books time can remove their own entries; removing someone else's needs project edit rights.
+  const mine = t.person?.kind === 'user' ? String(t.person.id) === String(req.auth!.userId)
+    : t.person?.kind === 'employee' && Boolean(await Employee.exists({ _id: t.person.id, userId: req.auth!.userId }));
+  if (!mine && !(await ctxFrom(req)).can('projects.project.edit')) throw new AppError('FORBIDDEN', "You can only remove your own time entries", { permission: 'projects.project.edit' });
   await Timesheet.deleteOne({ _id: t._id });
   await audit(req, { action: 'timesheet.deleted', entity: 'project', entityId: p._id, summary: `${p.code}: removed ${(t.hoursMilli / 1000).toFixed(2)} h of ${t.person?.name ?? ''}` });
   res.status(204).end();

@@ -206,7 +206,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     },
     {
       key: 'farm_manager', name: 'Farm Manager', description: 'Manages plots, crop cycles, input application, farm expenses, harvests and produce sales.',
-      permissions: ['agriculture.*', 'catalog.product.view', 'inventory.stock.view', 'purchasing.supplier.view', 'purchasing.supplier.create', 'purchasing.receipt.view', 'crm.customer.view', 'crm.customer.create', 'accounting.account.view', 'accounting.expense.view', 'pos.sale.view'],
+      permissions: ['agriculture.*', 'catalog.product.view', 'catalog.product.create', 'inventory.stock.view', 'purchasing.supplier.view', 'purchasing.supplier.create', 'purchasing.receipt.view', 'crm.customer.view', 'crm.customer.create', 'accounting.account.view', 'accounting.expense.view', 'pos.sale.view'],
     },
   );
 }

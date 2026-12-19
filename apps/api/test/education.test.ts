@@ -87,6 +87,13 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
     const rep = await api().get('/api/v1/education/reports/collections').set(auth(o.token));
     expect(rep.body.totalMinor).toBe(1_200_000);
     expect(rep.body.byCourse[0].name).toBe(course.name);
+
+    // voiding the fee invoice restores the dues it had paid
+    expect((await api().post(`/api/v1/sales/${inv.body._id}/void`).set(auth(o.token)).send({ reason: 'Collected from the wrong student' })).status).toBe(200);
+    const after = await api().get(`/api/v1/education/students/${a.body.student._id}`).set(auth(o.token));
+    expect(after.body.enrolments[0].paidMinor).toBe(0);
+    expect(after.body.enrolments[0].instalments.map((i: { paidMinor: number }) => i.paidMinor)).toEqual([0, 0, 0]);
+    expect(await tb(o.token)).toBe(true);
   });
 
   it('applies concessions with approval only, ages dues, and records attendance', async () => {

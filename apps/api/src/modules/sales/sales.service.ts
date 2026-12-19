@@ -426,10 +426,40 @@ export async function voidSale(ctx: Ctx, invoiceId: Types.ObjectId, reason: stri
     await Customer.updateOne({ _id: inv.customerId as Types.ObjectId }, { $inc: { loyaltyPoints: (inv.loyaltyRedeemed ?? 0) - (inv.loyaltyEarned ?? 0) } }, { session });
   }
   await reverseSource(ctx, inv._id, `Void ${inv.number}: ${reason}`);
+  await undoSourceBilling(ctx, inv as { _id: Types.ObjectId; source?: { kind?: string | null; id?: unknown } | null });
   const r = await SalesInvoice.updateOne({ _id: inv._id, status: { $ne: 'void' } }, { $set: { status: 'void', voidedAt: new Date(), voidReason: reason, balanceMinor: 0 } }, { session });
   if (r.modifiedCount !== 1) throw new AppError('INVALID_STATE', 'This invoice is already void');
   return { ...inv, status: 'void' as const, voidReason: reason };
 }
+
+/**
+ * Invoices raised by a pack record (a project milestone, a student's fee instalments) leave that record
+ * marked as billed or paid. Voiding the invoice puts the record back, so it can be billed again and dues
+ * stay right. Packs whose records cannot simply be put back are refused a void at the route
+ * (`VOID_BLOCKED_SOURCES`) and use a return instead.
+ */
+async function undoSourceBilling(ctx: Ctx, inv: { _id: Types.ObjectId; source?: { kind?: string | null; id?: unknown } | null }) {
+  const { session } = ctx;
+  const kind = inv.source?.kind;
+  if (kind === 'project_milestone') {
+    const { Milestone } = await import('../../models/projects');
+    await Milestone.updateOne({ invoiceId: inv._id, status: 'billed' }, { $set: { status: 'completed' }, $unset: { invoiceId: 1, invoiceNumber: 1, billedAt: 1 } }, { session });
+  } else if (kind === 'education_fee') {
+    const { Enrolment } = await import('../../models/education');
+    const e = await Enrolment.findOne({ 'receipts.invoiceId': inv._id }, null, { session }).lean();
+    const receipt = e?.receipts?.find((r) => String(r.invoiceId) === String(inv._id));
+    if (!e || !receipt) return;
+    const back = new Map((receipt.allocations ?? []).map((a) => [String(a.instalmentId), a.amountMinor ?? 0]));
+    const instalments = e.instalments.map((i) => ({ ...i, paidMinor: Math.max(0, (i.paidMinor ?? 0) - (back.get(String(i._id)) ?? 0)) }));
+    await Enrolment.updateOne({ _id: e._id }, { $set: { instalments }, $inc: { paidMinor: -(receipt.amountMinor ?? 0) }, $pull: { receipts: { invoiceId: inv._id } } }, { session });
+  }
+}
+
+/** Source kinds whose pack record has moved on (delivered, shipped, checked out, sessions used): void is refused; issue a return. */
+export const VOID_BLOCKED_SOURCES: Record<string, string> = {
+  hotel_stay: 'a hotel stay', job_card: 'a job card', alteration: 'an alteration', online_order: 'an online order', salon_package: 'a salon package',
+  salon_membership: 'a salon membership', salon_visit: 'a salon visit', clinic_visit: 'a clinic visit', appointment: 'an appointment', re_demand: 'a real-estate demand note',
+};
 
 /** Collects money from a customer and settles their oldest open invoices first. */
 export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; invoiceIds?: Types.ObjectId[]; /** settle this invoice first (then oldest first) */ invoiceId?: string }) {

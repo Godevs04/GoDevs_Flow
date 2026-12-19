@@ -108,6 +108,10 @@ describe('automobile workshop', () => {
     const retry = await api().post(`/api/v1/jobs/${id}/deliver`).set(auth(o.token)).set('idempotency-key', key).send({ payments: [{ method: 'upi', amountMinor: quote.body.totalMinor }] });
     expect(retry.status).toBe(201);
     expect(retry.body.number).toBe(first.body.number);
+    // the job is delivered, so its invoice cannot be voided from Sales; a return is the way back
+    const v = await api().post(`/api/v1/sales/${first.body._id}/void`).set(auth(o.token)).send({ reason: 'Customer disputes the bill' });
+    expect(v.status).toBe(409);
+    expect(v.body.error?.message ?? v.body.message).toMatch(/job card/);
     const sales = await api().get('/api/v1/sales').set(auth(o.token));
     expect(sales.body.items.filter((s: { number: string }) => s.number === first.body.number)).toHaveLength(1);
     expect(sales.body.items).toHaveLength(1);

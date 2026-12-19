@@ -380,6 +380,9 @@ automobileRouter.post('/workshop/jobs/:id/parts', requirePermission('automobile.
   const p = await Product.findOne({ _id: input.productId, status: 'active' }).lean();
   if (!p) throw notFound('Part');
   if (p.tracking === 'serial') throw new AppError('VALIDATION_FAILED', `${p.name} is serial-tracked; sell it at the counter with its serial number`);
+  if (input.unitPriceMinor !== undefined && input.unitPriceMinor !== (p.salePriceMinor ?? 0) && !(await ctxFrom(req)).can('catalog.price.edit')) {
+    throw new AppError('FORBIDDEN', 'You cannot change the price of a part', { permission: 'catalog.price.edit' });
+  }
   const line = { productId: p._id, name: p.name, qtyMilli: input.qtyMilli, unitPriceMinor: input.unitPriceMinor ?? p.salePriceMinor ?? 0, warrantyCovered: input.warrantyCovered, warrantyMonths: input.warrantyMonths ?? p.warrantyMonths ?? undefined, warrantyKm: input.warrantyKm };
   const parts = [...j.parts, line];
   const newMinor = chargeableEstimate(parts, j.labour);
