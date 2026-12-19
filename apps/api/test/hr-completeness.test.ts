@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runWithTenant } from '../src/lib/tenant-context';
+import { ModuleEntitlement } from '../src/models';
 import { Employee } from '../src/models/industry';
 import { LocalDiskStorage, useStorage } from '../src/modules/documents/storage';
 import { api, auth, businessOrg, login, PASSWORD, roleId, useDatabase } from './helpers';
@@ -158,6 +159,20 @@ describe('expense reimbursements', () => {
     expect((await api().get(`/api/v1/reimbursements/${c.body._id}`).set(auth(other.token))).status).toBe(404);
     expect((await api().get('/api/v1/reimbursements').set(auth(other.token))).body.items).toHaveLength(0);
     expect((await tb(o.token)).totals.balanced).toBe(true);
+  });
+
+  it('without the Documents module the approver confirms the paper bill in a note', async () => {
+    const o = await businessOrg();
+    const asha = await staff(o, 'employee_self_service', 'Asha K');
+    await runWithTenant({ organizationId: new mongoose.Types.ObjectId(o.orgId) }, () => ModuleEntitlement.updateOne({ moduleId: 'documents' }, { $set: { status: 'deactivated' } }));
+    const c = await api().post('/api/v1/reimbursements').set(auth(asha.token)).send({ category: 'local_conveyance', expenseDate: dayOffset(-1), description: 'Auto to the bank', amountMinor: 18_000 });
+    expect(c.status).toBe(201);
+    const noNote = await api().post(`/api/v1/reimbursements/${c.body._id}/approve`).set(auth(o.token)).send({ payout: 'direct' });
+    expect(noNote.status).toBe(422);
+    expect(noNote.body.error.details.fields.note).toBeTruthy();
+    const ok = await api().post(`/api/v1/reimbursements/${c.body._id}/approve`).set(auth(o.token)).send({ payout: 'direct', note: 'Original bill seen and filed' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.status).toBe('approved');
   });
 });
 

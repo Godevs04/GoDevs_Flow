@@ -128,7 +128,10 @@ reimbursementsRouter.post('/reimbursements/:id/approve', requirePermission('hrm.
   const { claim } = await loadClaim(req);
   refuseOwn(req, claim, 'approve');
   if (claim.status !== 'submitted') throw new AppError('INVALID_STATE', `This claim is already ${claim.status}`);
-  if (!(await billCount(claim._id))) throw new AppError('VALIDATION_FAILED', 'Attach the bill before approving the claim');
+  // With Documents switched on the scanned bill must be attached; without it the approver confirms the paper bill in the note.
+  if (req.auth!.activeModules.includes('documents')) {
+    if (!(await billCount(claim._id))) throw new AppError('VALIDATION_FAILED', 'Attach the bill before approving the claim');
+  } else if (!input.note) throw new AppError('VALIDATION_FAILED', 'Note that you checked the paper bill (the Documents module is off, so it cannot be attached)', { fields: { note: 'Required without an attached bill' } });
   const approved = input.approvedMinor ?? claim.amountMinor;
   if (approved <= 0 || approved > claim.amountMinor) throw new AppError('VALIDATION_FAILED', 'The approved amount must be more than zero and not more than the bill', { fields: { approvedMinor: 'Out of range' } });
   if (approved < claim.amountMinor && !input.note) throw new AppError('VALIDATION_FAILED', 'Say why less than the bill is approved', { fields: { note: 'Required for a part approval' } });

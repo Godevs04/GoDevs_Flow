@@ -143,6 +143,7 @@ export async function seedOrganisation(spec: OrgSpec, password: string) {
       return [{ method, amountMinor: calc.totalMinor }];
     },
     stats,
+    leftOn: new Map(),
   };
 
   if (spec.noHistory) {
@@ -213,7 +214,7 @@ async function masterData(h: H) {
   }
   for (const p of spec.products) {
     if (!p.recipe?.length) continue;
-    await owner.put(`/products/${h.products.get(p.name)!._id}/recipe`, { ingredients: p.recipe.map(([n, q]) => ({ productId: must(h.products.get(n), n)._id, qtyMilli: units(q) })) });
+    await owner.put(`/products/${h.products.get(p.name)!._id}/recipe`, { ingredients: p.recipe.map(([n, q, w]) => ({ productId: must(h.products.get(n), n)._id, qtyMilli: units(q), ...(w ? { wastageRate: Math.round(w * 100) } : {}) })) });
   }
 
   for (const c of spec.customers) {
@@ -564,6 +565,8 @@ function scheduleHr(h: H) {
       const entries = emps.flatMap((e, i) => {
         const date = iso(day);
         if (onLeave.get(e._id)?.has(date)) return [];
+        const left = h.leftOn.get(e._id);
+        if (left && date > left) return [];
         const off = offDay.get(e._id)!;
         if (day.getDay() === off) return [{ employeeId: e._id, status: 'week_off' }];
         if (date === '2026-11-08') return [{ employeeId: e._id, status: 'holiday' }];

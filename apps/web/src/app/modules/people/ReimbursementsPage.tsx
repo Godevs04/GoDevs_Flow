@@ -4,10 +4,13 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Panel, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, toast } from '../../../ui';
 import { Attachments } from '../documents/Attachments';
 import { CLAIM_CATEGORY, newKey, todayISO } from './shared';
+
+/** Bills are attached through Documents; without that module the approver confirms the paper bill in a note. */
+const useDocsOn = () => useTenant((s) => (s.session?.activeModules ?? []).includes('documents'));
 
 type Status = 'submitted' | 'approved' | 'rejected' | 'paid' | 'cancelled';
 export interface Claim {
@@ -23,6 +26,7 @@ const STATUS_LABEL: Record<Status, string> = { submitted: 'Awaiting approval', a
 type TabKey = 'submitted' | 'approved' | 'paid' | 'rejected,cancelled' | 'mine';
 
 export function ReimbursementsPage() {
+  const docsOn = useDocsOn();
   const can = useCan();
   const [params, setParams] = useSearchParams();
   const me = useQuery({ queryKey: ['reimbursements', 'me'], queryFn: () => tenantApi.get<Me>('/reimbursements/me') });
@@ -81,7 +85,7 @@ export function ReimbursementsPage() {
                   <Td>{c.employeeName}<span className="block text-2xs text-ink-3">{c.employeeCode}</span></Td>
                   <Td><Badge tone="violet">{CLAIM_CATEGORY[c.category] ?? c.category}</Badge><span className="block max-w-[260px] truncate text-2xs text-ink-3">{c.description}</span></Td>
                   <Td align="right" className="font-medium tabular">{money(c.approvedMinor ?? c.amountMinor)}{c.approvedMinor != null && c.approvedMinor !== c.amountMinor && <span className="block text-2xs font-normal text-ink-3 line-through">{money(c.amountMinor)}</span>}</Td>
-                  <Td><Badge tone={TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>{!c.bills && c.status === 'submitted' && <span className="block text-2xs text-warning">No bill yet</span>}</Td>
+                  <Td><Badge tone={TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>{docsOn && !c.bills && c.status === 'submitted' && <span className="block text-2xs text-warning">No bill yet</span>}</Td>
                   <Td className="text-ink-2">{c.status === 'paid' ? (c.paidVia ?? 'Paid') : c.payout === 'payroll' ? (c.payrollPeriod ? `In ${c.payrollPeriod} payroll` : 'With next salary') : c.payout === 'direct' ? 'Direct' : '—'}</Td>
                 </Tr>
               ))}
@@ -96,6 +100,7 @@ export function ReimbursementsPage() {
 }
 
 function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creating: boolean; onCreated: (id: string) => void; onCloseCreate: () => void }) {
+  const docsOn = useDocsOn();
   const can = useCan();
   const qc = useQueryClient();
   const blank = { employeeId: '', category: 'travel', expenseDate: todayISO(), description: '', amountMinor: null as number | null, gstMinor: null as number | null, vendorName: '', vendorGstin: '', claimInputCredit: false };
@@ -108,7 +113,7 @@ function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creat
       employeeId: d.employeeId || undefined, category: d.category, expenseDate: d.expenseDate, description: d.description, amountMinor: d.amountMinor ?? 0, gstMinor: d.gstMinor ?? 0,
       vendorName: d.vendorName || undefined, vendorGstin: d.vendorGstin || undefined, claimInputCredit: d.claimInputCredit,
     }),
-    onSuccess: (c) => { toast.success(`${c.number} submitted. Attach the bill next.`); void qc.invalidateQueries({ queryKey: ['reimbursements'] }); setD(blank); setErrors({}); onCreated(c._id); },
+    onSuccess: (c) => { toast.success(docsOn ? `${c.number} submitted. Attach the bill next.` : `${c.number} submitted. Hand the paper bill to your approver.`); void qc.invalidateQueries({ queryKey: ['reimbursements'] }); setD(blank); setErrors({}); onCreated(c._id); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -144,6 +149,7 @@ function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creat
 }
 
 function ClaimDetail({ id, me, onClose }: { id: string; me: Me; onClose: () => void }) {
+  const docsOn = useDocsOn();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['reimbursements', 'one', id], queryFn: () => tenantApi.get<{ claim: Claim; mine: boolean }>(`/reimbursements/${id}`) });
   const [action, setAction] = useState<'approve' | 'reject' | 'pay' | 'cancel' | null>(null);
@@ -172,7 +178,7 @@ function ClaimDetail({ id, me, onClose }: { id: string; me: Me; onClose: () => v
             ...(c.decisionNote ? [['Note', c.decisionNote] as [string, string]] : []),
             ...(c.payout ? [['Paid', c.status === 'paid' ? `${c.paidVia ?? ''} ${c.paidAt ? `on ${date(c.paidAt)}` : ''}`.trim() : c.payout === 'payroll' ? (c.payrollPeriod ? `With ${c.payrollPeriod} salary` : 'With the next salary') : 'Directly'] as [string, string]] : []),
           ]} />
-          <Attachments entityType="reimbursement" entityId={c._id} title="Bill" />
+          {docsOn ? <Attachments entityType="reimbursement" entityId={c._id} title="Bill" /> : <p className="text-[12.5px] text-ink-3">Keep the paper bill with the claim. Switch on the Documents module to attach scanned bills.</p>}
         </div>
       )}
       {c && action === 'approve' && <ApproveDialog claim={c} payrollActive={me.payrollActive} onClose={() => setAction(null)} onDone={done} />}
@@ -193,10 +199,12 @@ function ApproveDialog({ claim, payrollActive, onClose, onDone }: { claim: Claim
     onSuccess: (c) => { toast.success(`${c.number} approved`); onDone(); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
+  const docsOn = useDocsOn();
   const partial = amount != null && amount < claim.amountMinor;
+  const noteNeeded = partial || !docsOn;
   return (
     <Dialog open onClose={onClose} title={`Approve ${claim.number}`}
-      footer={<><Button onClick={onClose}>Back</Button><Button variant="primary" disabled={!amount || (partial && note.trim().length < 3)} loading={m.isPending} onClick={() => m.mutate()}>Approve</Button></>}>
+      footer={<><Button onClick={onClose}>Back</Button><Button variant="primary" disabled={!amount || (noteNeeded && note.trim().length < 3)} loading={m.isPending} onClick={() => m.mutate()}>Approve</Button></>}>
       <div className="space-y-3">
         <Field label="Approved amount" error={errors.approvedMinor} hint={`Bill: ${money(claim.amountMinor)}`}>{(f) => <MoneyInput id={f.id} aria-describedby={f['aria-describedby']} autoFocus value={amount} onChange={setAmount} />}</Field>
         <fieldset className="space-y-1.5">
@@ -204,7 +212,7 @@ function ApproveDialog({ claim, payrollActive, onClose, onDone }: { claim: Claim
           <label className={`flex items-center gap-2 text-[13px] ${payrollActive ? '' : 'opacity-50'}`}><input type="radio" name="payout" disabled={!payrollActive} checked={payout === 'payroll'} onChange={() => setPayout('payroll')} />With the next salary (added to net pay, not taxed)</label>
           <label className="flex items-center gap-2 text-[13px]"><input type="radio" name="payout" checked={payout === 'direct'} onChange={() => setPayout('direct')} />Directly from cash, bank or UPI</label>
         </fieldset>
-        <Field label={partial ? 'Why less than the bill?' : 'Note'} optional={!partial} error={errors.note}>{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+        <Field label={partial ? 'Why less than the bill?' : docsOn ? 'Note' : 'Paper bill checked'} optional={!noteNeeded} error={errors.note} hint={!docsOn && !partial ? 'e.g. “Original bill seen and filed”' : undefined}>{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
       </div>
     </Dialog>
   );
