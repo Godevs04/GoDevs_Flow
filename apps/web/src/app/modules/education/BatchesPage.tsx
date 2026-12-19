@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, CheckCheck, ChevronLeft, ChevronRight, Layers, Plus, Save, Users } from 'lucide-react';
+import { CalendarDays, CheckCheck, ChevronLeft, ChevronRight, Layers, Lock, Plus, Save, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, dateTime, money } from '../../../lib/format';
 import { cn } from '../../../lib/cn';
 import { useCan, useTenant } from '../../../lib/session';
-import { Button, Drawer, EmptyState, ErrorState, Field, Input, Kbd, MoneyInput, PageHeader, Panel, Select, Skeleton, Table, TableSkeleton, Tabs, Td, Th, Tr, toast } from '../../../ui';
+import { Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Kbd, MoneyInput, PageHeader, Panel, Select, Skeleton, Table, TableSkeleton, Tabs, Td, Th, Tr, toast } from '../../../ui';
 import { type Batch, type Course, MARK_TONE, WEEKDAYS, localDay, pctText, timing, useBatches, useCourses } from './shared';
 
 type Mark = 'present' | 'absent' | 'late' | 'excused';
@@ -20,12 +20,14 @@ export function BatchesPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [courses, setCourses] = useState(false);
+  const [lockSettings, setLockSettings] = useState(false);
   const items = batches.data?.items ?? [];
   const current = items.find((b) => b._id === selected) ?? items[0];
   return (
     <>
       <PageHeader title="Batches & attendance" description="Who is in each batch, today's attendance and the month register."
         actions={<>
+          {can('education.batch.manage') && <Button icon={<Lock className="size-4" />} onClick={() => setLockSettings(true)}>Attendance lock</Button>}
           {can('education.batch.manage') && <Button icon={<Layers className="size-4" />} onClick={() => setCourses(true)}>Courses & fees</Button>}
           {can('education.batch.manage') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New batch</Button>}
         </>} />
@@ -59,6 +61,7 @@ export function BatchesPage() {
       </div>
       <BatchDrawer open={creating} onClose={() => setCreating(false)} />
       <CoursesDrawer open={courses} onClose={() => setCourses(false)} />
+      {lockSettings && <AttendanceLockDialog onClose={() => setLockSettings(false)} />}
     </>
   );
 }
@@ -76,7 +79,7 @@ function BatchDetail({ batch }: { batch: Batch }) {
   );
 }
 
-interface AttendanceSheet { date: string; session: { topic?: string; takenByName?: string; takenAt?: string } | null; students: { studentId: string; name: string; admissionNo: string; status: Mark | null }[] }
+interface AttendanceSheet { date: string; locked?: boolean; editWindowDays?: number; session: { topic?: string; takenByName?: string; takenAt?: string } | null; students: { studentId: string; name: string; admissionNo: string; status: Mark | null }[] }
 
 /** Bulk marking: everyone starts present; P/A/L/E mark the focused row and move down, Ctrl+S saves. */
 function MarkAttendance({ batch }: { batch: Batch }) {
@@ -106,7 +109,8 @@ function MarkAttendance({ batch }: { batch: Batch }) {
     },
     onError: (e) => toast.error(e),
   });
-  const canSave = can('education.attendance.create') && students.length > 0 && day <= localDay();
+  const locked = !!q.data?.locked;
+  const canSave = can('education.attendance.create') && students.length > 0 && day <= localDay() && !locked;
   const move = useCallback((i: number) => {
     const n = Math.max(0, Math.min(students.length - 1, i));
     setFocus(n);
@@ -144,6 +148,7 @@ function MarkAttendance({ batch }: { batch: Batch }) {
         {(Object.keys(MARK_TONE) as Mark[]).map((m) => <span key={m} className="inline-flex items-center gap-1.5"><span className={cn('inline-flex size-5 items-center justify-center rounded-[5px] text-[10.5px] font-semibold', MARK_TONE[m]!.cls)}>{MARK_TONE[m]!.short}</span>{MARK_TONE[m]!.label} <b className="text-ink tabular">{counts[m]}</b></span>)}
         <span className="ml-auto">{q.data?.session ? `Marked by ${q.data.session.takenByName} · ${dateTime(q.data.session.takenAt)}` : 'Not marked yet'}{!isClassDay && ' · not a scheduled class day'}</span>
       </div>
+      {locked && <p role="status" className="mx-4 mb-2 rounded-[10px] bg-warning-soft/70 px-3 py-2 text-[12.5px]">Attendance older than {q.data?.editWindowDays} day{q.data?.editWindowDays === 1 ? '' : 's'} is locked. Someone who can manage attendance (a branch manager) can still correct it.</p>}
       <p className="px-4 pb-2 text-2xs text-ink-3">Keys: <Kbd>P</Kbd> present · <Kbd>A</Kbd> absent · <Kbd>L</Kbd> late · <Kbd>E</Kbd> excused (moves to next) · <Kbd>↑</Kbd><Kbd>↓</Kbd> move · <Kbd>Space</Kbd> toggle</p>
       {q.isLoading ? <TableSkeleton rows={8} cols={3} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !students.length ? (
         <EmptyState title="No students on this date" body="Students enrolled after this date are not on its roll." />
@@ -386,3 +391,26 @@ function CoursesDrawer({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
+
+function AttendanceLockDialog({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['edu-settings'], queryFn: () => tenantApi.get<{ attendanceEditDays: number }>('/education/settings') });
+  const [days, setDays] = useState<number | null>(null);
+  const value = days ?? q.data?.attendanceEditDays ?? 3;
+  const m = useMutation({
+    mutationFn: () => tenantApi.patch('/education/settings', { attendanceEditDays: value }),
+    onSuccess: () => { toast.success('Saved'); void qc.invalidateQueries({ queryKey: ['edu-settings'] }); void qc.invalidateQueries({ queryKey: ['edu-attendance'] }); onClose(); },
+    onError: (e) => toast.error(e),
+  });
+  return (
+    <Dialog open onClose={onClose} title="Attendance lock"
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={days == null} loading={m.isPending} onClick={() => m.mutate()}>Save</Button></>}>
+      {q.isLoading ? <Skeleton className="h-16" /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
+        <div className="space-y-3 text-[13px]">
+          <Field label="Faculty can mark or change attendance for the last" hint="days, counting back from today">{(p) => <Input {...p} type="number" min={0} max={60} value={value} onChange={(e) => setDays(Math.max(0, Math.min(60, Number(e.target.value) || 0)))} className="w-28" />}</Field>
+          <p className="text-ink-3">Older days are locked. People allowed to manage attendance (branch managers by default) can still correct them; every change is kept in the audit log.</p>
+        </div>
+      )}
+    </Dialog>
+  );
+}

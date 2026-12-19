@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Timer, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Timer, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
-import { Badge, Button, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, QtyInput, Select, Table, TableSkeleton, Td, Th, Tr, qty, toast } from '../../../ui';
+import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, QtyInput, Select, Table, TableSkeleton, Td, Th, Tr, qty, toast } from '../../../ui';
 import { PersonSelect, ProjectSelect, isoDay, personKey, toPerson, usePeople } from './shared';
 
 interface Entry { _id: string; projectId: string; project?: { code: string; name: string }; taskId?: string; taskTitle?: string; date: string; person: { kind: string; id: string; name: string }; hoursMilli: number; costRateMinor?: number; costMinor?: number; note?: string }
@@ -22,6 +22,7 @@ export function TimesheetsPage() {
   const [params] = useSearchParams();
   const [week, setWeek] = useState(() => monday(new Date()));
   const [who, setWho] = useState('');
+  const [editing, setEditing] = useState<Entry | null>(null);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const from = isoDay(days[0]!);
   const to = isoDay(days[6]!);
@@ -40,6 +41,8 @@ export function TimesheetsPage() {
   });
   const defaultPerson = people.data ? personKey([...people.data.employees, ...people.data.users].find((p) => p.kind === 'user' && p.id === me?.id) ?? null) : '';
   const isThisWeek = isoDay(week) === isoDay(monday(new Date()));
+  // Owners edit their own entries; project editors edit anyone's (the server also needs the project to be open).
+  const mayEdit = (e: Entry) => can('projects.timesheet.create') && ((e.person.kind === 'user' && e.person.id === me?.id) || can('projects.project.edit'));
   return (
     <>
       <PageHeader title="Timesheets" description="Hours per task, per person, per day. Each entry is costed at the person's rate (from their CTC unless set) and counts as labour in the project's budget vs actual."
@@ -76,7 +79,12 @@ export function TimesheetsPage() {
                   <Td className="text-[12.5px]"><span className="font-mono text-2xs text-ink-3">{e.project?.code}</span> {e.taskTitle ?? <span className="text-ink-3">General</span>}{e.note && <span className="block text-2xs text-ink-3">{e.note}</span>}</Td>
                   <Td align="right">{qty(e.hoursMilli)}</Td>
                   {list.data?.canSeeCosts && <Td align="right" className="text-[12.5px]">{money(e.costMinor ?? 0)}<span className="block text-2xs text-ink-3">@ {money(e.costRateMinor ?? 0)}/h</span></Td>}
-                  <Td align="right">{can('projects.timesheet.create') && <button aria-label="Remove entry" className="text-ink-3 hover:text-danger" onClick={() => remove.mutate(e._id)}><Trash2 className="size-4" /></button>}</Td>
+                  <Td align="right">{mayEdit(e) && (
+                    <span className="inline-flex gap-2">
+                      <button aria-label="Edit entry" className="text-ink-3 hover:text-brand" onClick={() => setEditing(e)}><Pencil className="size-4" /></button>
+                      <button aria-label="Remove entry" className="text-ink-3 hover:text-danger" onClick={() => remove.mutate(e._id)}><Trash2 className="size-4" /></button>
+                    </span>
+                  )}</Td>
                 </Tr>
               ))}</tbody>
             </Table>
@@ -95,7 +103,41 @@ export function TimesheetsPage() {
           <p className="mt-3 text-2xs text-ink-3">Bar is against a 48-hour week.</p>
         </Panel>
       </div>
+      {editing && <EditEntry entry={editing} canCost={!!list.data?.canSeeCosts} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+function EditEntry({ entry, canCost, onClose }: { entry: Entry; canCost: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState({ date: isoDay(new Date(entry.date)), taskId: entry.taskId ?? '', hours: entry.hoursMilli as number | null, rate: entry.costRateMinor ?? null, note: entry.note ?? '' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const tasks = useQuery({ queryKey: ['tasks', entry.projectId], queryFn: () => tenantApi.get<{ items: { _id: string; number: string; title: string; status: string }[] }>(`/projects/${entry.projectId}/tasks`) });
+  const save = useMutation({
+    mutationFn: () => {
+      const body: Record<string, unknown> = {};
+      if (f.date !== isoDay(new Date(entry.date))) body.date = f.date;
+      if (f.taskId !== (entry.taskId ?? '')) body.taskId = f.taskId || null;
+      if (f.hours !== entry.hoursMilli) body.hoursMilli = f.hours ?? 0;
+      if (canCost && f.rate != null && f.rate !== entry.costRateMinor) body.costRateMinor = f.rate;
+      if (f.note !== (entry.note ?? '')) body.note = f.note;
+      return tenantApi.patch(`/timesheets/${entry._id}`, body);
+    },
+    onSuccess: () => { toast.success('Entry updated'); void qc.invalidateQueries({ queryKey: ['timesheets'] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); onClose(); },
+    onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
+  });
+  return (
+    <Dialog open onClose={onClose} title={`Edit time · ${entry.person.name}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.hours} onClick={() => save.mutate()}>Save</Button></>}>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Date" error={errors.date}>{(p) => <Input {...p} type="date" max={isoDay()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
+        <Field label="Hours" error={errors.hoursMilli}>{(p) => <QtyInput {...p} unit="h" value={f.hours} onChange={(v) => setF({ ...f, hours: v })} />}</Field>
+        <Field label="Task" optional className="col-span-2">{(p) => <Select {...p} value={f.taskId} onChange={(e) => setF({ ...f, taskId: e.target.value })}><option value="">General project work</option>{tasks.data?.items.filter((t) => t.status !== 'done' || t._id === f.taskId).map((t) => <option key={t._id} value={t._id}>{t.number} · {t.title}</option>)}</Select>}</Field>
+        {canCost && <Field label="Rate per hour" error={errors.costRateMinor}>{(p) => <MoneyInput {...p} value={f.rate} onChange={(v) => setF({ ...f, rate: v })} />}</Field>}
+        <Field label="Note" optional className={canCost ? '' : 'col-span-2'}>{(p) => <Input {...p} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
+      </div>
+      <p className="mt-2 text-[12px] text-ink-3">Entries can be changed while the project is open; the cost is worked out again.</p>
+    </Dialog>
   );
 }
 

@@ -52,13 +52,15 @@ export const Unit = tenantModel('ReUnit', 'reUnits', {
 
 export const ChannelPartner = tenantModel('ReChannelPartner', 'reChannelPartners', {
   name: { type: String, required: true, trim: true },
+  /** The branch (sales office) the partner works with; partners are not shared across branches. */
+  branchId: ObjectId,
   firm: String,
   phone: String,
   registrationNo: String,
   /** Commission on the agreement value, RATE_SCALE (100 = 1%). */
   rate: { type: Number, default: 0 },
   status: { type: String, enum: ['active', 'inactive'], default: 'active' },
-}, [[{ name: 1 }]]);
+}, [[{ name: 1 }], [{ branchId: 1 }]]);
 
 export const LEAD_STAGES = ['new', 'contacted', 'visit_scheduled', 'visited', 'negotiation', 'booked', 'lost'] as const;
 export const LEAD_SOURCES = ['walk_in', 'website', 'phone', 'referral', 'channel_partner', 'property_portal', 'hoarding', 'social', 'other'] as const;
@@ -127,6 +129,8 @@ export const Booking = tenantModel('ReBooking', 'reBookings', {
   bookedAt: { type: Date, default: () => new Date() },
   agreementDate: Date,
   schedule: [{
+    /** `interest`: a late-payment interest demand raised on overdue milestones (never part of the agreement value). */
+    kind: { type: String, enum: ['milestone', 'interest'], default: 'milestone' },
     key: String,
     label: String,
     shareRate: Number,
@@ -136,9 +140,26 @@ export const Booking = tenantModel('ReBooking', 'reBookings', {
     demandNumber: String,
     demandedAt: Date,
     dueDate: Date,
+    /** Milestone rows: late-payment interest has been raised up to this day. */
+    interestChargedUpTo: Date,
+    /** Interest rows: what the interest was worked out on. */
+    interestFor: [{ _id: false, demandNumber: String, from: Date, to: Date, days: Number, interestMinor: Number }],
   }],
   documents: [{ _id: false, key: String, label: String, status: { type: String, enum: ['pending', 'received', 'verified', 'not_applicable'], default: 'pending' }, note: String, at: Date, by: String }],
-  commissions: [{ _id: false, party: { type: String, enum: ['salesperson', 'channel_partner'] }, partyId: ObjectId, name: String, rate: Number, amountMinor: Number, status: { type: String, enum: ['payable', 'reversed'], default: 'payable' } }],
+  /**
+   * Commission entitlements. Earned in proportion to money collected against the agreement value
+   * (accrued); approved amounts become payable; payouts post commission expense, TDS (194H, channel
+   * partners) and the bank. `status` is `reversed` once the booking is cancelled (amounts already
+   * paid stay on record).
+   */
+  commissions: [{
+    party: { type: String, enum: ['salesperson', 'channel_partner'] }, partyId: ObjectId, name: String, rate: Number, amountMinor: Number,
+    status: { type: String, enum: ['active', 'payable', 'reversed'], default: 'active' },
+    approvedMinor: { type: Number, default: 0 },
+    paidMinor: { type: Number, default: 0 },
+    tdsMinor: { type: Number, default: 0 },
+    payouts: [{ _id: false, at: Date, grossMinor: Number, tdsMinor: Number, netMinor: Number, method: String, reference: String, journalId: ObjectId, by: String, idempotencyKey: String }],
+  }],
   cancel: { _id: false, at: Date, reason: String, by: String, refundMethod: String },
   notes: String,
   /** Idempotency keys of receipts recorded against this booking's demands. */

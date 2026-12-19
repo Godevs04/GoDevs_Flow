@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, FilePen, FileText, HandCoins, Printer, XCircle } from 'lucide-react';
+import { ArrowLeft, BadgePercent, CheckCircle2, FilePen, FileText, HandCoins, Printer, Wallet, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { tenantApi } from '../../../lib/api';
@@ -8,15 +8,21 @@ import { cn } from '../../../lib/cn';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Panel, SearchInput, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, toast, useDebounced, type Tone } from '../../../ui';
 import { newKey } from '../restaurant/payments';
-import { pct, useProjects } from './shared';
+import { COMMISSION_STAGE, pct, useProjects } from './shared';
 
-interface ScheduleRow { _id: string; key: string; label: string; shareRate: number; amountMinor: number; demandInvoiceId?: string; demandNumber?: string; demandedAt?: string; dueDate?: string; demand?: { _id: string; number: string; totalMinor: number; taxMinor: number; paidMinor: number; balanceMinor: number; status: string } | null }
+interface ScheduleRow { _id: string; key: string; kind?: 'milestone' | 'interest'; interestFor?: { demandNumber: string; days: number; interestMinor: number }[]; label: string; shareRate: number; amountMinor: number; demandInvoiceId?: string; demandNumber?: string; demandedAt?: string; dueDate?: string; demand?: { _id: string; number: string; totalMinor: number; taxMinor: number; paidMinor: number; balanceMinor: number; status: string } | null }
 interface Booking {
   _id: string; number: string; branchId: string; projectId: string; projectName: string; unitId: string; unitLabel: string; customerId: string; customer: { name: string; phone?: string };
   salesPersonName?: string; channelPartnerName?: string; basePriceMinor: number; discountMinor: number; agreementValueMinor: number; bookingAmountMinor: number; status: 'active' | 'sold' | 'cancelled';
   bookedAt: string; agreementDate?: string; schedule: ScheduleRow[]; documents: { key: string; label: string; status: 'pending' | 'received' | 'verified' | 'not_applicable'; note?: string; at?: string; by?: string }[];
-  commissions: { party: string; name: string; rate: number; amountMinor: number; status: string }[]; cancel?: { at: string; reason: string; by: string; refundMethod: string }; notes?: string;
+  commissions: Commission[]; cancel?: { at: string; reason: string; by: string; refundMethod: string }; notes?: string;
   demandedMinor: number; paidMinor: number; outstandingMinor: number; overdueMinor: number; notDemandedMinor: number;
+}
+/** A commission line with its state: earned (accrued) as the buyer pays, approved for payment (payable), paid. */
+interface Commission {
+  _id: string; party: string; name: string; rate: number; amountMinor: number; status: string;
+  accruedMinor?: number; approvedMinor?: number; paidMinor?: number; payableMinor?: number; tdsMinor?: number; stage?: string;
+  payouts?: { at: string; grossMinor: number; tdsMinor: number; netMinor: number; method: string; reference?: string }[];
 }
 const STATUS: Record<Booking['status'], { label: string; tone: Tone }> = { active: { label: 'Booked', tone: 'info' }, sold: { label: 'Agreement registered', tone: 'violet' }, cancelled: { label: 'Cancelled', tone: 'neutral' } };
 
@@ -91,6 +97,13 @@ export function BookingDetailPage() {
   const [demandFor, setDemandFor] = useState<ScheduleRow | null>(null);
   const [agreement, setAgreement] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [interest, setInterest] = useState(false);
+  const [paying, setPaying] = useState<Commission | null>(null);
+  const approve = useMutation({
+    mutationFn: (cid: string) => tenantApi.post(`/re/bookings/${id}/commissions/${cid}/approve`),
+    onSuccess: () => { toast.success('Commission approved for payment'); refresh(); void qc.invalidateQueries({ queryKey: ['re-commissions'] }); },
+    onError: (e) => toast.error(e),
+  });
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['re-booking', id] }); void qc.invalidateQueries({ queryKey: ['re-bookings'] }); void qc.invalidateQueries({ queryKey: ['re-units'] }); };
   const doc = useMutation({ mutationFn: (v: { key: string; status: string }) => tenantApi.post(`/re/bookings/${id}/documents`, v), onSuccess: refresh, onError: (e) => toast.error(e) });
   if (q.isLoading) return <div className="space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-32" /><Skeleton className="h-80" /></div>;
@@ -99,6 +112,7 @@ export function BookingDetailPage() {
   const live = b.status !== 'cancelled';
   const now = new Date();
   const nextToDemand = schedule.find((s) => !s.demandInvoiceId);
+  const overdueDemand = schedule.some((s) => s.kind !== 'interest' && s.demand && s.demand.balanceMinor > 0 && s.dueDate && new Date(s.dueDate) < now);
   const first = schedule[0];
   const canAgreement = b.status === 'active' && !!first?.demand && first.demand.balanceMinor === 0;
   return (
@@ -108,6 +122,7 @@ export function BookingDetailPage() {
         meta={<><Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge>{b.agreementDate && <Badge tone="violet">Agreement {date(b.agreementDate)}</Badge>}</>}
         actions={<>
           {b.status === 'active' && can('real-estate.booking.edit') && <Button icon={<CheckCircle2 className="size-4" />} disabled={!canAgreement} title={canAgreement ? undefined : 'Collect the booking amount in full first'} onClick={() => setAgreement(true)}>Agreement registered</Button>}
+          {live && can('real-estate.booking.edit') && overdueDemand && <Button icon={<BadgePercent className="size-4" />} onClick={() => setInterest(true)}>Late-payment interest</Button>}
           {b.status === 'active' && can('real-estate.booking.void') && <Button variant="danger" icon={<XCircle className="size-4" />} onClick={() => setCancelling(true)}>Cancel booking</Button>}
         </>} />
       {b.status === 'cancelled' && b.cancel && <div role="status" className="mb-4 rounded-panel border border-line bg-sunken p-3 text-[13px]">Cancelled {dateTime(b.cancel.at)} by {b.cancel.by}: {b.cancel.reason}. Refund by {b.cancel.refundMethod.replace('_', ' ')}.</div>}
@@ -129,7 +144,7 @@ export function BookingDetailPage() {
                   const overdue = d && d.balanceMinor > 0 && s.dueDate && new Date(s.dueDate) < now;
                   return (
                     <Tr key={s._id}>
-                      <Td className="min-w-[190px]"><span className="font-medium">{s.label}</span>{s.shareRate ? <span className="block text-2xs text-ink-3">{pct(s.shareRate)} of balance</span> : null}</Td>
+                      <Td className="min-w-[190px]"><span className="font-medium">{s.label}</span>{s.kind === 'interest' && <Badge tone="warning" className="ml-1">interest</Badge>}{s.shareRate ? <span className="block text-2xs text-ink-3">{pct(s.shareRate)} of balance</span> : null}{s.interestFor && <span className="block text-2xs text-ink-3">{s.interestFor.map((x) => `${x.demandNumber}: ${x.days} days`).join(' · ')}</span>}</Td>
                       <Td align="right">{money(s.amountMinor)}</Td>
                       <Td className="whitespace-nowrap">{d ? <Link to={`/app/sales/${d._id}`} className={cn('font-mono text-2xs text-brand hover:underline', d.status === 'void' && 'line-through')}>{d.number}</Link> : <span className="text-2xs text-ink-3">not raised</span>}</Td>
                       <Td className="text-[13px] whitespace-nowrap">{s.dueDate ? <>{date(s.dueDate)}{overdue && <Badge tone="danger" className="ml-1">overdue</Badge>}</> : '—'}</Td>
@@ -194,10 +209,28 @@ export function BookingDetailPage() {
             <Panel title="Commission">
               {!b.commissions.length ? <p className="text-[13px] text-ink-3">No commission on this booking.</p> : (
                 <ul className="space-y-1.5 text-[13px]">
-                  {b.commissions.map((c, i) => <li key={i} className="flex justify-between gap-2"><span>{c.name}<span className="block text-2xs text-ink-3">{c.party.replace('_', ' ')} · {pct(c.rate)} of value</span></span><span className={cn('tabular', c.status === 'reversed' && 'text-ink-3 line-through')}>{money(c.amountMinor)}</span></li>)}
+                  {b.commissions.map((c) => {
+                    const stage = COMMISSION_STAGE[c.stage ?? (c.status === 'reversed' ? 'reversed' : 'pending')];
+                    const toApprove = (c.accruedMinor ?? 0) - (c.approvedMinor ?? 0);
+                    return (
+                      <li key={c._id} className="space-y-1 border-b border-line pb-2 last:border-0">
+                        <div className="flex justify-between gap-2"><span>{c.name}<span className="block text-2xs text-ink-3">{c.party.replace('_', ' ')} · {pct(c.rate)} of value</span></span><span className={cn('tabular', c.status === 'reversed' && 'text-ink-3 line-through')}>{money(c.amountMinor)}</span></div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-2xs text-ink-3">
+                          {stage && <Badge tone={stage.tone}>{stage.label}</Badge>}
+                          <span>earned {money(c.accruedMinor ?? 0)} · paid {money(c.paidMinor ?? 0)}{c.tdsMinor ? ` (TDS ${money(c.tdsMinor)})` : ''}</span>
+                        </div>
+                        {live && c.status !== 'reversed' && (
+                          <div className="flex gap-1.5">
+                            {toApprove > 0 && can('real-estate.commission.approve') && <Button size="sm" loading={approve.isPending && approve.variables === c._id} onClick={() => approve.mutate(c._id)}>Approve {money(toApprove)}</Button>}
+                            {(c.payableMinor ?? 0) > 0 && can('real-estate.commission.create') && <Button size="sm" variant="primary" icon={<Wallet className="size-3.5" />} onClick={() => setPaying(c)}>Pay {money(c.payableMinor ?? 0)}</Button>}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
-              <p className="mt-2 text-2xs text-ink-3">Computed on the agreement value; pay it through expenses or payroll.</p>
+              <p className="mt-2 text-2xs text-ink-3">Earned in proportion to what the buyer has paid against the agreement value (GST and interest excluded). Approve what is earned, then pay it — the payment posts to commission expense, less TDS u/s 194H for channel partners.</p>
             </Panel>
           )}
           <Panel title="Document checklist">
@@ -220,7 +253,62 @@ export function BookingDetailPage() {
       <ReceiptDialog booking={b} row={receiptFor} onClose={() => setReceiptFor(null)} onDone={refresh} />
       <AgreementDialog booking={b} open={agreement} onClose={() => setAgreement(false)} onDone={refresh} />
       <CancelDialog booking={b} open={cancelling} onClose={() => setCancelling(false)} onDone={refresh} />
+      {interest && <InterestDialog booking={b} onClose={() => setInterest(false)} onDone={refresh} />}
+      {paying && <PayCommissionDialog booking={b} commission={paying} onClose={() => setPaying(null)} onDone={() => { refresh(); void qc.invalidateQueries({ queryKey: ['re-commissions'] }); }} />}
     </>
+  );
+}
+
+function InterestDialog({ booking, onClose, onDone }: { booking: Booking; onClose: () => void; onDone: () => void }) {
+  const [days, setDays] = useState('15');
+  const [key] = useState(newKey);
+  const q = useQuery({ queryKey: ['re-interest', booking._id], queryFn: () => tenantApi.get<{ annualRate: number; graceDays: number; lines: { demandNumber: string; label: string; from: string; to: string; days: number; interestMinor: number }[]; totalMinor: number }>(`/re/bookings/${booking._id}/interest`) });
+  const m = useMutation({
+    mutationFn: () => tenantApi.post<{ number: string }>(`/re/bookings/${booking._id}/interest`, { dueDays: Number(days) }, { 'Idempotency-Key': key }),
+    onSuccess: (inv) => { toast.success(`Interest demand ${inv.number} raised`); onDone(); onClose(); },
+    onError: (e) => toast.error(e),
+  });
+  const d = q.data;
+  return (
+    <Dialog open onClose={onClose} wide title="Late-payment interest"
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!d?.totalMinor || !d.annualRate} loading={m.isPending} onClick={() => m.mutate()}>Raise interest demand</Button></>}>
+      <div className="space-y-3 text-[13px]">
+        {q.isLoading ? <Skeleton className="h-24" /> : q.isError || !d ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !d.annualRate ? (
+          <p>No late-payment interest rate is set. Set it under Collections → Settings (as agreed in your sale agreement) before charging interest.</p>
+        ) : !d.lines.length ? <p>Nothing is overdue beyond the {d.graceDays}-day grace period, or interest has already been charged up to today.</p> : (
+          <>
+            <Table>
+              <thead><tr><Th>Demand</Th><Th>Period</Th><Th align="right">Days</Th><Th align="right">Interest</Th></tr></thead>
+              <tbody>{d.lines.map((l) => <Tr key={l.demandNumber}><Td className="font-mono text-2xs">{l.demandNumber}<span className="block font-sans text-ink-3">{l.label}</span></Td><Td className="text-[12.5px]">{date(l.from)} – {date(l.to)}</Td><Td align="right">{l.days}</Td><Td align="right">{money(l.interestMinor)}</Td></Tr>)}</tbody>
+            </Table>
+            <div className="flex justify-between text-[15px] font-semibold"><span>Interest (before GST)</span><span className="tabular">{money(d.totalMinor)}</span></div>
+            <p className="text-2xs text-ink-3">At {pct(d.annualRate)} a year on the unpaid balance of each overdue demand, day by day, after {d.graceDays} grace day{d.graceDays === 1 ? '' : 's'}. Raised as a separate demand note with GST as on the unit; it is not added to the agreement value or to commission.</p>
+            <Field label="Payable within">{(p) => <Select {...p} value={days} onChange={(e) => setDays(e.target.value)}>{['7', '15', '30'].map((x) => <option key={x} value={x}>{x} days</option>)}</Select>}</Field>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function PayCommissionDialog({ booking, commission: c, onClose, onDone }: { booking: Booking; commission: Commission; onClose: () => void; onDone: () => void }) {
+  const [method, setMethod] = useState<'bank' | 'upi' | 'cash'>('bank');
+  const [reference, setReference] = useState('');
+  const [key] = useState(newKey);
+  const m = useMutation({
+    mutationFn: () => tenantApi.post<{ grossMinor: number; tdsMinor: number; netMinor: number }>(`/re/bookings/${booking._id}/commissions/${c._id}/pay`, { method, reference: reference || undefined }, { 'Idempotency-Key': key }),
+    onSuccess: (r) => { toast.success(`Paid ${money(r.netMinor)}${r.tdsMinor ? ` after ${money(r.tdsMinor)} TDS` : ''}`); onDone(); onClose(); },
+    onError: (e) => toast.error(e),
+  });
+  return (
+    <Dialog open onClose={onClose} title={`Pay commission · ${c.name}`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={m.isPending} onClick={() => m.mutate()}>Pay {money(c.payableMinor ?? 0)}</Button></>}>
+      <div className="space-y-3 text-[13px]">
+        <p>{money(c.payableMinor ?? 0)} approved and unpaid on {booking.number}.{c.party === 'channel_partner' ? ' TDS u/s 194H is deducted at your configured rate once the year\'s commission to this partner crosses the limit; the net amount is paid.' : ''}</p>
+        <Field label="Paid by">{(p) => <Select {...p} value={method} onChange={(e) => setMethod(e.target.value as 'bank' | 'upi' | 'cash')}><option value="bank">Bank transfer</option><option value="upi">UPI</option><option value="cash">Cash</option></Select>}</Field>
+        <Field label="Reference" optional>{(p) => <Input {...p} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UTR / cheque no." />}</Field>
+      </div>
+    </Dialog>
   );
 }
 

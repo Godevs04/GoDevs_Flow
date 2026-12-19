@@ -350,6 +350,10 @@ async function constructionHistory(h: H) {
       const amt = amount === 'all' ? c?.outstandingMinor ?? 0 : rs(amount);
       if (amt > 0) await accounts.post(`/construction/contracts/${C[name]}/payments`, { amountMinor: amt, method: 'bank', reference });
     });
+  // TDS on contractor bills (194C): 1% for individuals/HUFs, 2% for others, above ₹30,000 a bill or
+  // ₹1,00,000 a year. These are the organisation's settings, seeded with the rates current when this
+  // demo was written — check them with your tax adviser before relying on them.
+  h.at(h.day(-41, 10), 'TDS settings', () => owner.patch('/construction/settings', { tds194c: { enabled: true, individualRate: 100, otherRate: 200, singleThresholdMinor: rs(30_000), annualThresholdMinor: rs(1_00_000) } }));
   wo('shutter', 'res', -40, 'Velmurugan Shuttering Works', 'Centering & shuttering — columns, beams and slabs (G+1)', 680_000);
   wo('plumb', 'res', -9, 'Selvam Plumbing Works', 'Plumbing & sanitary — concealed lines and fixtures (G+1)', 340_000);
   wo('elec', 'wh', -30, 'Vinayaga Electricals', 'Electrical — LT panel, cabling and high-bay lighting', 960_000);
@@ -367,6 +371,15 @@ async function constructionHistory(h: H) {
   approveRa('pb1', -5);
   payC('peb', -2, 500_000, 'RTGS-IOB-32266');
   ra('plumb', 'pl1', -3, 45_000, 'GF sleeves and sunken slab drain lines');
+  // The plumbing order is amended for the extra first-floor toilet (the amendment is kept on the work order).
+  h.at(h.day(-2, 17), 'work order revised', () => pm.post(`/construction/contracts/${C.plumb}/revise`, { valueMinor: rs(385_000), scope: 'Plumbing & sanitary — concealed lines and fixtures (G+1), incl. extra FF toilet', reason: 'Client added a first-floor toilet — rate as per BOQ' }));
+  // An unregistered individual (no GSTIN, so no GST and no input credit) for curing and site clearance:
+  // TDS is deducted at the individual rate once the bill crosses the limit.
+  h.at(h.day(-20, 15, 20), 'work order (unregistered)', async () => {
+    C.curing = (await pm.post<Doc>('/construction/contracts', { projectId: P.wh!.id, supplierId: sup('Thangaraj Labour Contractor'), scope: 'Curing, site clearance and debris removal', valueMinor: rs(90_000), taxRate: 0, retentionRate: 0, contractorType: 'individual_huf' }))._id;
+  });
+  ra('curing', 'cu1', -4, 42_000, 'Curing of footings and plinth; clearing of excavated earth');
+  approveRa('cu1', -3);
   ra('shutter', 'sh3', -1, 95_000, 'GF slab shuttering — balance');
 
   // ---------------------------------------------------------------- timesheets of the project team (last three weeks)

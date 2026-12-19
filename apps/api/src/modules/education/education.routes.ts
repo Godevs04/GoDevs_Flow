@@ -13,7 +13,7 @@ import { Router, type Request } from 'express';
 import { Types, type ClientSession } from 'mongoose';
 import { z } from 'zod';
 import { audit } from '../../lib/audit';
-import { ctxFrom } from '../../lib/context';
+import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, page, search } from '../../lib/list';
@@ -24,7 +24,8 @@ import { Branch } from '../../models';
 import { Customer, Product, SalesInvoice } from '../../models/business';
 import { CourseBatch, ClassSession, Course, Enrolment, Student } from '../../models/education';
 import { Employee } from '../../models/industry';
-import { createSale, quoteSale } from '../sales/sales.service';
+import { loadPackSettings, savePackSettings } from '../projects/pack-settings';
+import { createReturn, createSale, quoteSale } from '../sales/sales.service';
 
 export const educationRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -32,6 +33,18 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const atNoon = (day: string) => new Date(`${day}T12:00:00`);
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
+const rupees = (m: number) => `₹${(m / 100).toLocaleString('en-IN')}`;
+/** Whole days between two YYYY-MM-DD local days. */
+const daysBetween = (from: string, to: string) => Math.round((+atNoon(to) - +atNoon(from)) / 86_400_000);
+
+// ---------------------------------------------------------------- settings
+
+educationRouter.get('/education/settings', requirePermission('education.attendance.view'), async (_req, res) => {
+  res.json({ attendanceEditDays: (await loadPackSettings()).attendanceEditDays });
+});
+educationRouter.patch('/education/settings', requirePermission('education.batch.manage'), async (req, res) => {
+  res.json({ attendanceEditDays: (await savePackSettings(req, ['attendanceEditDays'])).attendanceEditDays });
+});
 
 // ---------------------------------------------------------------- courses
 
@@ -191,7 +204,9 @@ educationRouter.get('/education/batches/:id/attendance', requirePermission('educ
     ClassSession.findOne({ batchId: b._id, date }).lean(),
   ]);
   const marks = new Map((session?.marks ?? []).map((m) => [String(m.studentId), m.status]));
-  res.json({ batch: { _id: b._id, name: b.name, courseName: b.courseName, days: b.days, startTime: b.startTime, endTime: b.endTime }, date, session: session ? { _id: session._id, topic: session.topic, takenByName: session.takenByName, takenAt: session.takenAt } : null, students: roster.map((r) => ({ studentId: r.studentId, enrolmentId: r._id, name: r.studentName, admissionNo: r.admissionNo, status: marks.get(String(r.studentId)) ?? null })) });
+  const window = (await loadPackSettings()).attendanceEditDays;
+  const locked = daysBetween(date, localDay()) > window && !(await ctxFrom(req)).can('education.attendance.manage');
+  res.json({ batch: { _id: b._id, name: b.name, courseName: b.courseName, days: b.days, startTime: b.startTime, endTime: b.endTime }, date, locked, editWindowDays: window, session: session ? { _id: session._id, topic: session.topic, takenByName: session.takenByName, takenAt: session.takenAt } : null, students: roster.map((r) => ({ studentId: r.studentId, enrolmentId: r._id, name: r.studentName, admissionNo: r.admissionNo, status: marks.get(String(r.studentId)) ?? null })) });
 });
 
 educationRouter.put('/education/batches/:id/attendance', requirePermission('education.attendance.create'), async (req, res) => {
@@ -200,6 +215,12 @@ educationRouter.put('/education/batches/:id/attendance', requirePermission('educ
   if (input.date > localDay()) throw new AppError('VALIDATION_FAILED', 'Attendance cannot be marked for a future date', { fields: { date: 'In the future' } });
   const b = await CourseBatch.findOne({ _id: id, ...branchScope(req) }).lean();
   if (!b) throw notFound('Batch');
+  // Past days lock after the institute's window; changing them then needs attendance-manage rights.
+  const window = (await loadPackSettings()).attendanceEditDays;
+  const age = daysBetween(input.date, localDay());
+  if (age > window && !(await ctxFrom(req)).can('education.attendance.manage')) {
+    throw new AppError('FORBIDDEN', `Attendance older than ${window} day${window === 1 ? '' : 's'} is locked; ask someone who can manage attendance`, { permission: 'education.attendance.manage', lockedAfterDays: window });
+  }
   const enrolments = await Enrolment.find({ batchId: id, status: 'active', studentId: { $in: input.marks.map((m) => m.studentId) } }, { studentId: 1 }).lean();
   const byStudent = new Map(enrolments.map((e) => [String(e.studentId), e._id]));
   const stray = input.marks.find((m) => !byStudent.has(m.studentId));
@@ -279,7 +300,7 @@ educationRouter.get('/education/students', requirePermission('education.student.
     filter._id = { $in: (await Enrolment.find({ batchId: new Types.ObjectId(req.query.batchId), status: 'active' }, { studentId: 1 }).lean()).map((e) => e.studentId) };
   }
   const [items, total] = await Promise.all([Student.find(filter).sort({ name: 1 }).skip(skip).limit(limit).lean(), Student.countDocuments(filter)]);
-  const enrols = await Enrolment.find({ studentId: { $in: items.map((s) => s._id) }, status: { $ne: 'dropped' } }, { studentId: 1, batchName: 1, courseName: 1, netFeeMinor: 1, paidMinor: 1, instalments: 1, status: 1 }).lean();
+  const enrols = await Enrolment.find({ studentId: { $in: items.map((s) => s._id) }, status: { $nin: ['dropped', 'transferred'] } }, { studentId: 1, batchName: 1, courseName: 1, netFeeMinor: 1, paidMinor: 1, instalments: 1, status: 1 }).lean();
   const now = new Date();
   const by = new Map<string, { batches: string[]; balanceMinor: number; overdueMinor: number }>();
   for (const e of enrols) {
@@ -407,6 +428,151 @@ educationRouter.post('/education/enrolments/:id/concession', requirePermission('
   res.json(await Enrolment.findById(id).lean());
 });
 
+// ---------------------------------------------------------------- refunds & batch transfers
+
+type EnrolDoc = NonNullable<Awaited<ReturnType<typeof loadEnrolment>>>;
+async function loadEnrolment(req: Request, id: Types.ObjectId | string, session?: ClientSession) {
+  return Enrolment.findOne({ _id: id, ...branchScope(req) }, null, { session }).lean();
+}
+
+/** Fee invoices behind an enrolment's money, newest first: its own receipts, then those of the batch it was transferred from. */
+async function feeInvoices(e: EnrolDoc, session?: ClientSession) {
+  const ids: Types.ObjectId[] = [];
+  let cur: EnrolDoc | null = e;
+  for (let hop = 0; cur && hop < 6; hop++) {
+    ids.push(...[...cur.receipts].reverse().map((r) => r.invoiceId as Types.ObjectId).filter(Boolean));
+    cur = cur.transfer?.fromEnrolmentId ? await Enrolment.findById(cur.transfer.fromEnrolmentId, null, { session }).lean() : null;
+  }
+  const invs = await SalesInvoice.find({ _id: { $in: ids }, kind: 'invoice', status: { $ne: 'void' } }, null, { session }).lean();
+  return ids.map((id) => invs.find((i) => String(i._id) === String(id))).filter((i): i is NonNullable<typeof i> => Boolean(i));
+}
+
+/**
+ * Refunds up to `amountMinor` of fees as credit notes against the fee invoices (latest first), paid out by
+ * `method`. A part of an instalment line is refunded by quantity, so the refund can fall short of the amount
+ * asked by less than one unit step of that line; the actual figure is returned and recorded.
+ */
+async function refundFees(ctx: Ctx, e: EnrolDoc, input: { amountMinor: number; method: 'cash' | 'bank' | 'upi'; reason: string; key?: string }) {
+  let left = input.amountMinor;
+  const notes: { creditNoteId: Types.ObjectId; number: string; invoiceNumber: string; date: Date; amountMinor: number; method: string; reason: string; by?: string }[] = [];
+  for (const [n, inv] of (await feeInvoices(e, ctx.session)).entries()) {
+    if (left <= 0) break;
+    const lines: { index: number; qtyMilli: number }[] = [];
+    let planned = 0;
+    for (let index = inv.lines.length - 1; index >= 0 && planned < left; index--) {
+      const l = inv.lines[index]!;
+      const qtyLeft = (l.qtyMilli ?? 0) - (l.returnedQtyMilli ?? 0);
+      if (qtyLeft <= 0 || !(l.qtyMilli ?? 0)) continue;
+      const lineValue = Math.round(((l.totalMinor ?? 0) * qtyLeft) / (l.qtyMilli ?? 1));
+      const want = left - planned;
+      const qty = lineValue <= want ? qtyLeft : Math.floor((qtyLeft * want) / Math.max(1, lineValue));
+      if (qty <= 0) continue;
+      lines.push({ index, qtyMilli: qty });
+      planned += Math.round(((l.totalMinor ?? 0) * qty) / (l.qtyMilli ?? 1));
+    }
+    if (!lines.length) continue;
+    const cn = await createReturn(ctx, inv._id, { lines, refundMethod: input.method, reason: `Fee refund — ${e.studentName} (${e.admissionNo}): ${input.reason}`, restock: false, idempotencyKey: input.key ? `${input.key}:${n}` : undefined });
+    const amount = cn.totalMinor ?? 0;
+    left -= amount;
+    notes.push({ creditNoteId: cn._id, number: cn.number, invoiceNumber: inv.number, date: cn.date ?? new Date(), amountMinor: amount, method: input.method, reason: input.reason, by: ctx.userName });
+  }
+  const refunded = notes.reduce((a, x) => a + x.amountMinor, 0);
+  if (refunded <= 0) throw new AppError('VALIDATION_FAILED', 'No fee receipt is left to refund against', { fields: { amountMinor: 'Nothing refundable' } });
+  return { refunded, notes };
+}
+
+/** Lowers paid instalments by `amountMinor`, latest first; for a closed enrolment the plan comes down with them. */
+function takeFromInstalments<T extends { amountMinor?: number | null; paidMinor?: number | null }>(instalments: T[], amountMinor: number, lowerPlan: boolean) {
+  let left = amountMinor;
+  return [...instalments].reverse().map((i) => {
+    const cut = Math.min(left, i.paidMinor ?? 0);
+    left -= cut;
+    return { ...i, paidMinor: (i.paidMinor ?? 0) - cut, amountMinor: lowerPlan ? (i.amountMinor ?? 0) - cut : i.amountMinor };
+  }).reverse();
+}
+
+const refundSchema = z.object({ amountMinor: minor.refine((v) => v > 0, 'Enter the amount to refund'), method: z.enum(['cash', 'bank', 'upi']), reason: z.string().trim().min(3, 'Give a reason').max(300), preview: z.boolean().optional() });
+
+/** Refund for a student who has left: credit notes against the fee invoices and the refund paid out; the instalments come down with it. */
+educationRouter.post('/education/enrolments/:id/refund', requirePermission('education.fee.refund'), async (req, res) => {
+  const input = parse(refundSchema, req.body);
+  const key = req.get('idempotency-key')?.slice(0, 80);
+  const e = await loadEnrolment(req, idParam(req, 'id', 'Enrolment'));
+  if (!e) throw notFound('Enrolment');
+  if (key && (await SalesInvoice.exists({ idempotencyKey: `${key}:0` }))) { res.status(200).json(e); return; }
+  if (e.status !== 'dropped') throw new AppError('INVALID_STATE', e.status === 'active' ? 'Mark the student as leaving the batch before refunding fees' : `This enrolment is ${e.status}`);
+  const refundable = e.paidMinor ?? 0;
+  if (input.amountMinor > refundable) throw new AppError('VALIDATION_FAILED', `Only ${rupees(refundable)} was paid on this enrolment`, { fields: { amountMinor: 'More than paid' } });
+  if (input.preview) { res.json({ refundableMinor: refundable, amountMinor: input.amountMinor }); return; }
+  const out = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const { refunded, notes } = await refundFees(ctx, e, { ...input, key });
+    const r = await Enrolment.updateOne({ _id: e._id, status: 'dropped', paidMinor: e.paidMinor }, {
+      $set: { instalments: takeFromInstalments(e.instalments, refunded, true), netFeeMinor: (e.netFeeMinor ?? 0) - refunded }, $inc: { paidMinor: -refunded }, $push: { refunds: { $each: notes } },
+    }, { session });
+    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The enrolment changed; reload');
+    return { refunded, notes };
+  });
+  await audit(req, { action: 'fee.refunded', entity: 'enrolment', entityId: e._id, summary: `Refund ${rupees(out.refunded)} to ${e.studentName} (${e.batchName}) by ${input.method} — ${out.notes.map((n) => n.number).join(', ')}: ${input.reason}` });
+  res.status(201).json(await Enrolment.findById(e._id).lean());
+});
+
+/**
+ * Moves a student to another batch. The old enrolment closes as `transferred` (owing nothing); a new one
+ * opens in the target batch on its course fee and plan. Fees paid are carried over and applied to the new
+ * instalments; a concession carries when the course is the same. When the new course costs less than what
+ * was paid, the excess is refunded by credit note (`refundMethod` required); when it costs more, the
+ * difference simply falls due on the new plan.
+ */
+educationRouter.post('/education/enrolments/:id/transfer', requirePermission('education.student.edit'), async (req, res) => {
+  const input = parse(z.object({ toBatchId: objectId, reason: z.string().trim().min(3, 'Give a reason').max(300), refundMethod: z.enum(['cash', 'bank', 'upi']).optional(), plan: planSchema.prefault({ kind: 'course' }), preview: z.boolean().optional() }), req.body);
+  const e = await loadEnrolment(req, idParam(req, 'id', 'Enrolment'));
+  if (!e) throw notFound('Enrolment');
+  if (e.status !== 'active') throw new AppError('INVALID_STATE', 'Only an active enrolment can be transferred');
+  if (String(e.batchId) === input.toBatchId) throw new AppError('VALIDATION_FAILED', 'Choose a different batch', { fields: { toBatchId: 'Same batch' } });
+  const target = await CourseBatch.findOne({ _id: input.toBatchId, ...branchScope(req) }).lean();
+  if (!target) throw notFound('Batch');
+  const course = await Course.findById(target.courseId).lean();
+  if (!course) throw notFound('Course');
+  const sameCourse = String(course._id) === String(e.courseId);
+  const concession = sameCourse ? Math.min(e.concessionMinor ?? 0, course.feeMinor) : 0;
+  const newNet = course.feeMinor - concession;
+  const paid = e.paidMinor ?? 0;
+  const excess = Math.max(0, paid - newNet);
+  const quote = { fromBatch: e.batchName, toBatch: target.name, newFeeMinor: course.feeMinor, concessionCarriedMinor: concession, newNetFeeMinor: newNet, paidMinor: paid, excessMinor: excess, dueAfterMinor: Math.max(0, newNet - paid) };
+  if (input.preview) { res.json(quote); return; }
+  if (excess > 0 && !input.refundMethod) throw new AppError('VALIDATION_FAILED', `${rupees(excess)} paid is more than the new fee; choose how to refund it`, { fields: { refundMethod: 'Required to refund the excess' }, ...quote });
+  const student = await Student.findById(e.studentId).lean();
+  if (!student) throw notFound('Student');
+  const out = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    let refunded = 0;
+    let notes: Awaited<ReturnType<typeof refundFees>>['notes'] = [];
+    if (excess > 0) ({ refunded, notes } = await refundFees(ctx, e, { amountMinor: excess, method: input.refundMethod!, reason: `Excess after moving to ${target.name}: ${input.reason}` }));
+    const carried = paid - refunded;
+    const fresh = await enrol(session, req, { _id: student._id, name: student.name, admissionNo: student.admissionNo, customerId: student.customerId as Types.ObjectId, branchId: student.branchId as Types.ObjectId }, { batchId: input.toBatchId, plan: input.plan });
+    // Concession comes off the latest instalments, money carried settles the earliest.
+    let cut = concession;
+    const lowered = [...fresh.instalments].reverse().map((i) => { const c = Math.min(cut, i.amountMinor ?? 0); cut -= c; return { _id: i._id, label: i.label, dueDate: i.dueDate, amountMinor: (i.amountMinor ?? 0) - c, paidMinor: 0 }; }).reverse();
+    let pay = Math.min(carried, newNet);
+    const instalments = lowered.map((i) => { const p = Math.min(pay, i.amountMinor); pay -= p; return { ...i, paidMinor: p }; });
+    const now = new Date();
+    await Enrolment.updateOne({ _id: fresh._id }, {
+      $set: { instalments, concessionMinor: concession, netFeeMinor: newNet, paidMinor: Math.min(carried, newNet), transfer: { fromEnrolmentId: e._id, fromBatchName: e.batchName, carriedPaidMinor: carried, carriedConcessionMinor: concession, at: now, by: req.auth!.userName, reason: input.reason } },
+      ...(concession ? { $push: { concessions: { kind: 'concession', reason: `Carried from ${e.batchName}`, amountMinor: concession, at: now, by: req.auth!.userName } } } : {}),
+    }, { session });
+    const r = await Enrolment.updateOne({ _id: e._id, status: 'active', paidMinor: e.paidMinor }, {
+      $set: { status: 'transferred', instalments: takeFromInstalments(e.instalments, refunded, false).map((i) => ({ ...i, amountMinor: i.paidMinor })), netFeeMinor: carried, paidMinor: carried, transfer: { toEnrolmentId: fresh._id, toBatchName: target.name, at: now, by: req.auth!.userName, reason: input.reason } },
+      ...(notes.length ? { $push: { refunds: { $each: notes } } } : {}),
+    }, { session });
+    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The enrolment changed; reload');
+    await CourseBatch.updateOne({ _id: e.batchId, enrolledCount: { $gt: 0 } }, { $inc: { enrolledCount: -1 } }, { session });
+    return { enrolmentId: fresh._id, refunded };
+  });
+  await audit(req, { action: 'student.transferred', entity: 'enrolment', entityId: e._id, summary: `${e.studentName} moved ${e.batchName} → ${target.name}: ${rupees(paid - out.refunded)} carried${out.refunded ? `, ${rupees(out.refunded)} refunded` : ''}${quote.dueAfterMinor ? `, ${rupees(quote.dueAfterMinor)} more due` : ''} — ${input.reason}` });
+  res.status(201).json({ ...quote, refundedMinor: out.refunded, enrolment: await Enrolment.findById(out.enrolmentId).lean() });
+});
+
 // ---------------------------------------------------------------- fee collection
 
 const collectSchema = z.object({
@@ -453,6 +619,7 @@ educationRouter.post('/education/fees/collect', requirePermission('education.fee
   const e = await Enrolment.findOne({ _id: input.enrolmentId, ...branchScope(req) }).lean();
   if (!e) throw notFound('Enrolment');
   if (e.status === 'dropped') throw new AppError('INVALID_STATE', 'This student has left the batch');
+  if (e.status === 'transferred') throw new AppError('INVALID_STATE', `This student moved to ${e.transfer?.toBatchName ?? 'another batch'}; collect against the new enrolment`);
   const course = await Course.findById(e.courseId).lean();
   if (!course) throw notFound('Course');
   const alloc = allocate(e, input);

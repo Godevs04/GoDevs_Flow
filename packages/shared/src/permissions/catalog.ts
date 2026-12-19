@@ -210,6 +210,20 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   ],
 };
 
+// ---- Projects, construction, agriculture, real estate & education gap fixes (appended) ---------
+// Adds actions to existing resources without rewriting their entries, so parallel edits merge cleanly.
+{
+  const add: Record<string, Record<string, Action[]>> = {
+    construction: { material: ['void'], labour: ['void'], contract: ['void'] },
+    agriculture: { input: ['void'], harvest: ['void'] },
+    education: { attendance: ['manage'], fee: ['refund'] },
+    'real-estate': { commission: ['approve', 'create'] },
+  };
+  for (const [moduleId, resources] of Object.entries(add)) {
+    PERMISSION_RESOURCES[moduleId] = PERMISSION_RESOURCES[moduleId]!.map((r) => (resources[r.key] ? { ...r, actions: [...r.actions, ...resources[r.key]!.filter((a) => !r.actions.includes(a))] } : r));
+  }
+}
+
 export function permissionKey(moduleId: string, resource: string, action: Action): string {
   return `${moduleId}.${resource}.${action}`;
 }

@@ -49,3 +49,9 @@ export const sqft = (n: number) => `${n.toLocaleString('en-IN')} sq ft`;
 export function useProjects() {
   return useQuery({ queryKey: ['re-projects'], queryFn: () => tenantApi.get<{ items: Project[] }>('/re/projects') });
 }
+
+/** Commission stages: earned (accrued) as the buyer pays, approved for payment (payable), paid. */
+export const COMMISSION_STAGE: Record<string, { label: string; tone: Tone }> = {
+  pending: { label: 'Not yet earned', tone: 'neutral' }, accrued: { label: 'Accrued', tone: 'info' }, payable: { label: 'Payable', tone: 'warning' },
+  part_paid: { label: 'Part paid', tone: 'brand' }, paid: { label: 'Paid', tone: 'positive' }, reversed: { label: 'Reversed', tone: 'neutral' },
+};

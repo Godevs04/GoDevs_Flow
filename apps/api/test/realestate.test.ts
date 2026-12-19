@@ -34,7 +34,7 @@ describe('real estate: leads, holds, bookings, demands and receipts', () => {
     const unit = units.find((x) => x.number === '101')!;
     expect(unit.basePriceMinor).toBe(1200 * 505_000); // ₹5,050/sq ft on floor 1
 
-    const cp = await api().post('/api/v1/re/partners').set(auth(o.token)).send({ name: 'Senthil Kumar', firm: 'Kovai Realty', rate: 100 });
+    const cp = await api().post('/api/v1/re/partners').set(auth(o.token)).send({ name: 'Senthil Kumar', firm: 'Kovai Realty', rate: 100, branchId: o.branchId });
     expect(cp.status).toBe(201);
     const lead = await api().post('/api/v1/re/leads').set(auth(o.token)).send({ branchId: o.branchId, name: 'Ramesh Babu', phone: '9842012345', source: 'channel_partner', channelPartnerId: cp.body._id });
     expect(lead.status).toBe(201);

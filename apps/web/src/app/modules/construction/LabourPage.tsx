@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Hammer, Minus, Plus, Trash2 } from 'lucide-react';
+import { Hammer, Minus, Plus, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, PartyPicker, Select, Table, TableSkeleton, Td, Th, Tr, toast, type PartyLite } from '../../../ui';
 import { newKey } from '../restaurant/payments';
-import { ProjectSelect, daysAgo, isoDay } from '../projects/shared';
+import { ProjectSelect, ReasonDialog, daysAgo, isoDay } from '../projects/shared';
 
-interface Sheet { _id: string; number: string; projectId: string; project?: { code: string; name: string }; date: string; lines: { trade: string; headcount: number; wageMinor: number; amountMinor: number }[]; totalMinor?: number; method: string; supplierName?: string; note?: string }
+interface Sheet { _id: string; number: string; projectId: string; project?: { code: string; name: string }; date: string; lines: { trade: string; headcount: number; wageMinor: number; amountMinor: number }[]; totalMinor?: number; method: string; supplierName?: string; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string; at: string } }
 const trade = (t: string) => t.replace('_', ' ');
 /** Typical daily wages used only to pre-fill a new line; always editable. */
 const DEFAULT_WAGE: Record<string, number> = { mason: 90_000, helper: 60_000, carpenter: 95_000, bar_bender: 90_000, electrician: 95_000, plumber: 95_000, painter: 80_000, welder: 95_000, operator: 100_000, other: 70_000 };
@@ -18,8 +18,10 @@ export function LabourPage() {
   const [projectId, setProjectId] = useState('');
   const [range, setRange] = useState(30);
   const [adding, setAdding] = useState(false);
+  const [reversing, setReversing] = useState<Sheet | null>(null);
   const list = useQuery({ queryKey: ['construction', 'labour', projectId, range], queryFn: () => tenantApi.get<{ items: Sheet[]; byTrade: { trade: string; manDays: number; amountMinor?: number }[]; trades: string[]; canSeeCosts: boolean }>('/construction/labour', { projectId: projectId || undefined, from: daysAgo(range), to: isoDay() }) });
-  const items = list.data?.items ?? [];
+  const all = list.data?.items ?? [];
+  const items = all.filter((s) => s.status !== 'reversed');
   const manDays = items.reduce((a, s) => a + s.lines.reduce((b, l) => b + l.headcount, 0), 0);
   const maxTrade = Math.max(1, ...(list.data?.byTrade ?? []).map((t) => t.manDays));
   return (
@@ -33,17 +35,18 @@ export function LabourPage() {
       </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <Panel flush title="Sheets">
-          {list.isLoading ? <TableSkeleton rows={6} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !items.length ? <EmptyState icon={<Hammer className="size-6" />} title="No labour recorded" body="Record each day's masons, helpers and other trades at site." /> : (
+          {list.isLoading ? <TableSkeleton rows={6} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !all.length ? <EmptyState icon={<Hammer className="size-6" />} title="No labour recorded" body="Record each day's masons, helpers and other trades at site." /> : (
             <Table>
-              <thead><tr><Th>Date</Th><Th>Sheet</Th><Th>Project</Th><Th>Crew</Th><Th>Paid</Th>{list.data?.canSeeCosts && <Th align="right">Amount</Th>}</tr></thead>
-              <tbody>{items.map((s) => (
+              <thead><tr><Th>Date</Th><Th>Sheet</Th><Th>Project</Th><Th>Crew</Th><Th>Paid</Th>{list.data?.canSeeCosts && <Th align="right">Amount</Th>}<Th /></tr></thead>
+              <tbody>{all.map((s) => (
                 <Tr key={s._id}>
                   <Td className="text-[12.5px] whitespace-nowrap">{date(s.date)}</Td>
                   <Td className="font-mono text-[12px] whitespace-nowrap">{s.number}</Td>
                   <Td className="text-[12.5px]">{s.project?.code}</Td>
                   <Td className="text-[12.5px] capitalize">{s.lines.map((l) => `${l.headcount} ${trade(l.trade)}`).join(' · ')}</Td>
                   <Td className="text-[12.5px]">{s.method === 'payable' ? <span>To {s.supplierName}</span> : <span className="uppercase">{s.method}</span>}</Td>
-                  {list.data?.canSeeCosts && <Td align="right">{money(s.totalMinor ?? 0)}</Td>}
+                  {list.data?.canSeeCosts && <Td align="right" className={s.status === 'reversed' ? 'text-ink-3 line-through' : ''}>{money(s.totalMinor ?? 0)}</Td>}
+                  <Td align="right">{s.status === 'reversed' ? <span title={s.reversal?.reason}><Badge>Reversed</Badge></span> : can('construction.labour.void') && <Button size="sm" variant="ghost" aria-label={`Reverse ${s.number}`} title="Reverse this sheet" icon={<Undo2 className="size-3.5" />} onClick={() => setReversing(s)} />}</Td>
                 </Tr>
               ))}</tbody>
             </Table>
@@ -60,6 +63,8 @@ export function LabourPage() {
           )}
         </Panel>
       </div>
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/labour/${reversing._id}/reverse`} invalidate={['construction', 'project', 'projects']} onClose={() => setReversing(null)}
+        body={<p>The wages come off {reversing.project?.code ?? 'the project'}'s labour cost and the payment entry is reversed{reversing.method === 'payable' ? `; ${reversing.supplierName ?? 'the labour contractor'}'s balance comes down` : ''}.</p>} />}
       {adding && <NewSheet trades={list.data?.trades ?? Object.keys(DEFAULT_WAGE)} initialProject={projectId} onClose={() => setAdding(false)} />}
     </>
   );

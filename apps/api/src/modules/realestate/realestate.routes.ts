@@ -26,6 +26,9 @@ import { Branch } from '../../models';
 import { Customer, CustomerReceipt, Product, SalesInvoice } from '../../models/business';
 import { Employee } from '../../models/industry';
 import { BOOKING_DOCS, Booking, ChannelPartner, Lead, LEAD_SOURCES, Project, Unit } from '../../models/realestate';
+import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
+import { ensurePackAccounts, PACK_ACCOUNTS } from '../projects/costing';
+import { fyStart, loadPackSettings, savePackSettings } from '../projects/pack-settings';
 import { createReturn, createSale, quoteSale, receivePayment, voidSale } from '../sales/sales.service';
 
 export const realEstateRouter = Router();
@@ -204,23 +207,28 @@ realEstateRouter.post('/re/units/:id/unblock', requirePermission('real-estate.pr
 
 const partnerSchema = z.object({ name: z.string().trim().min(2).max(120), firm: optStr(120), phone: optStr(20), registrationNo: optStr(60), rate: rate.max(1000, 'Above 10% — check the rate'), status: z.enum(['active', 'inactive']).default('active') });
 
-realEstateRouter.get('/re/partners', requirePermission('real-estate.lead.view'), async (_req, res) => {
-  res.json({ items: await ChannelPartner.find({}).sort({ name: 1 }).lean() });
+/** Channel partners work with one branch (sales office); each branch sees its own. */
+realEstateRouter.get('/re/partners', requirePermission('real-estate.lead.view'), async (req, res) => {
+  res.json({ items: await ChannelPartner.find({ ...branchScope(req) }).sort({ name: 1 }).lean() });
 });
-realEstateRouter.post('/re/partners', requirePermission('real-estate.project.manage'), async (req, res) => {
-  const input = parse(partnerSchema, req.body);
+realEstateRouter.post('/re/partners', requirePermission('real-estate.project.manage', { branchFrom: bodyBranch }), async (req, res) => {
+  const input = parse(partnerSchema.extend({ branchId: objectId }), req.body);
+  if (!(await Branch.exists({ _id: input.branchId, archivedAt: null }))) throw notFound('Branch');
   const [p] = await ChannelPartner.create([input]);
   await audit(req, { action: 're.partner.created', entity: 'channelPartner', entityId: p!._id, summary: `Channel partner ${p!.name} at ${input.rate / 100}%` });
   res.status(201).json(p);
 });
 realEstateRouter.patch('/re/partners/:id', requirePermission('real-estate.project.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Channel partner');
-  const p = await ChannelPartner.findOneAndUpdate({ _id: id }, { $set: parsePatch(partnerSchema.partial(), req.body) }, { returnDocument: 'after' }).lean();
+  const p = await ChannelPartner.findOneAndUpdate({ _id: id, ...branchScope(req) }, { $set: parsePatch(partnerSchema.partial(), req.body) }, { returnDocument: 'after' }).lean();
   if (!p) throw notFound('Channel partner');
   res.json(p);
 });
 
 // ---------------------------------------------------------------- leads
+
+/** Partners usable in a branch: its own (and any created before partners were branch-scoped). */
+const partnerOf = (branchId: unknown) => ({ $or: [{ branchId }, { branchId: null }] });
 
 const OPEN_STAGES = ['new', 'contacted', 'visit_scheduled', 'visited', 'negotiation'] as const;
 const rank = (s: string) => OPEN_STAGES.indexOf(s as (typeof OPEN_STAGES)[number]);
@@ -234,7 +242,7 @@ realEstateRouter.get('/re/leads', requirePermission('real-estate.lead.view'), as
   const [items, staff, partners] = await Promise.all([
     Lead.find({ ...filter, $or: [{ stage: { $in: OPEN_STAGES } }, { updatedAt: { $gte: closedSince } }] }).sort({ nextFollowUp: 1, updatedAt: -1 }).limit(1000).lean(),
     Employee.find({ status: 'active' }, { name: 1, designation: 1 }).sort({ name: 1 }).lean(),
-    ChannelPartner.find({ status: 'active' }, { name: 1, firm: 1, rate: 1 }).sort({ name: 1 }).lean(),
+    ChannelPartner.find({ status: 'active', ...branchScope(req) }, { name: 1, firm: 1, rate: 1, branchId: 1 }).sort({ name: 1 }).lean(),
   ]);
   const now = Date.now();
   res.json({ items: items.map((l) => ({ ...l, followUpDue: Boolean(l.nextFollowUp && +l.nextFollowUp < now && rank(l.stage) >= 0) })), staff, partners, sources: LEAD_SOURCES });
@@ -256,6 +264,7 @@ async function employeeName(id?: string) {
 realEstateRouter.post('/re/leads', requirePermission('real-estate.lead.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(leadSchema, req.body);
   if (input.source === 'channel_partner' && !input.channelPartnerId) throw new AppError('VALIDATION_FAILED', 'Choose the channel partner who brought this lead', { fields: { channelPartnerId: 'Required' } });
+  if (input.channelPartnerId && !(await ChannelPartner.exists({ _id: input.channelPartnerId, ...partnerOf(input.branchId) }))) throw new AppError('VALIDATION_FAILED', 'Choose a channel partner of this branch', { fields: { channelPartnerId: 'Not a partner of this branch' } });
   const { note, nextFollowUp, ...rest } = input;
   const [l] = await Lead.create([{ ...rest, assignedName: await employeeName(input.assignedTo), nextFollowUp: nextFollowUp ? new Date(nextFollowUp) : undefined, history: [{ at: new Date(), by: req.auth!.userName, stage: 'new', note }], createdBy: req.auth!.userId }]);
   await audit(req, { action: 're.lead.created', entity: 'lead', entityId: l!._id, summary: `Lead ${l!.name} (${input.source.replace('_', ' ')})` });
@@ -326,7 +335,7 @@ realEstateRouter.post('/re/leads/:id/visits/:visitId', requirePermission('real-e
 /** Reads paid/outstanding for every demand of the given bookings from the invoices. */
 async function demandState(bookings: { schedule: { demandInvoiceId?: Types.ObjectId | null }[] }[]) {
   const ids = bookings.flatMap((b) => b.schedule.map((s) => s.demandInvoiceId).filter(Boolean)) as Types.ObjectId[];
-  const invs = await SalesInvoice.find({ _id: { $in: ids } }, { number: 1, totalMinor: 1, taxMinor: 1, paidMinor: 1, balanceMinor: 1, status: 1, date: 1 }).lean();
+  const invs = await SalesInvoice.find({ _id: { $in: ids } }, { number: 1, totalMinor: 1, taxableMinor: 1, taxMinor: 1, paidMinor: 1, balanceMinor: 1, status: 1, date: 1 }).lean();
   return new Map(invs.map((i) => [String(i._id), i]));
 }
 
@@ -371,8 +380,9 @@ realEstateRouter.get('/re/bookings/:id', requirePermission('real-estate.booking.
     ...fullInvoices.flatMap((i) => i.payments.map((p) => ({ kind: 'with_demand', date: i.date, number: i.number, method: p.method, reference: p.reference, amountMinor: p.amountMinor ?? 0, demandNumber: i.number }))),
     ...receipts.flatMap((r) => r.allocations.filter((a) => demandIds.some((d) => String(d) === String(a.invoiceId))).map((a) => ({ kind: 'receipt', date: r.date, number: r.number, method: r.method, reference: r.reference, amountMinor: a.amountMinor ?? 0, demandNumber: a.number }))),
   ].sort((x, y) => +new Date(x.date!) - +new Date(y.date!));
+  const collected = collectedTowardsValue(b, inv);
   res.json({
-    booking: { ...b, ...summarise(b, inv) },
+    booking: { ...b, ...summarise(b, inv), collectedTowardsValueMinor: collected, commissions: b.commissions.map((c) => ({ ...c, ...commissionState(b, c, collected) })) },
     schedule: b.schedule.map((s) => { const i = s.demandInvoiceId ? inv.get(String(s.demandInvoiceId)) : undefined; return { ...s, demand: i ? { _id: i._id, number: i.number, totalMinor: i.totalMinor, taxMinor: i.taxMinor, paidMinor: i.paidMinor, balanceMinor: i.balanceMinor, status: i.status } : null }; }),
     collections, creditNotes, unit, project, payer,
   });
@@ -434,9 +444,10 @@ realEstateRouter.post('/re/bookings', requirePermission('real-estate.booking.cre
   if (lead && lead.stage === 'booked') throw new AppError('INVALID_STATE', `${lead.name} has already booked`);
   const [sales, partner] = await Promise.all([
     input.salesPersonId ? Employee.findById(input.salesPersonId, { name: 1, commissionRate: 1, isCommissionEarner: 1 }).lean() : null,
-    input.channelPartnerId ?? lead?.channelPartnerId ? ChannelPartner.findById(input.channelPartnerId ?? lead?.channelPartnerId).lean() : null,
+    input.channelPartnerId ?? lead?.channelPartnerId ? ChannelPartner.findOne({ _id: input.channelPartnerId ?? lead?.channelPartnerId, ...partnerOf(unit.branchId) }).lean() : null,
   ]);
   if (input.salesPersonId && !sales) throw new AppError('VALIDATION_FAILED', 'Choose the salesperson from the employee list', { fields: { salesPersonId: 'Unknown' } });
+  if ((input.channelPartnerId ?? lead?.channelPartnerId) && !partner) throw new AppError('VALIDATION_FAILED', 'Choose a channel partner of this branch', { fields: { channelPartnerId: 'Not a partner of this branch' } });
   const branch = await Branch.findById(unit.branchId, { code: 1 }).lean();
 
   const out = await inTransaction(async (session) => {
@@ -467,7 +478,7 @@ realEstateRouter.post('/re/bookings', requirePermission('real-estate.booking.cre
         customerId: customer._id, customer: { name: customer.name, phone: customer.phone }, leadId: lead?._id, salesPersonId: sales?._id, salesPersonName: sales?.name,
         channelPartnerId: partner?._id, channelPartnerName: partner?.name, basePriceMinor: unit.basePriceMinor, discountMinor: input.discountMinor, agreementValueMinor: value,
         bookingAmountMinor: input.bookingAmountMinor, schedule: buildSchedule(value, input.bookingAmountMinor, project.milestones),
-        documents: BOOKING_DOCS.map((d) => ({ key: d.key, label: d.label })), commissions, notes: input.notes, createdBy: req.auth!.userId,
+        documents: BOOKING_DOCS.map((d) => ({ key: d.key, label: d.label })), commissions: commissions.map((c) => ({ ...c, status: 'active' })), notes: input.notes, createdBy: req.auth!.userId,
       }], { session });
     } catch (e) {
       if (isDuplicateKey(e)) throw new AppError('CONFLICT', `Unit ${unitLabel(unit)} is already booked`);
@@ -605,22 +616,225 @@ realEstateRouter.post('/re/bookings/:id/cancel', requirePermission('real-estate.
   res.json({ ok: true, demands: result });
 });
 
-// ---------------------------------------------------------------- commissions & reports
+// ---------------------------------------------------------------- settings
+
+/** Real-estate settings: TDS on commission (194H) and late-payment interest on demands. */
+realEstateRouter.get('/re/settings', requirePermission('real-estate.booking.view'), async (_req, res) => {
+  const s = await loadPackSettings();
+  res.json({ tds194h: s.tds194h, lateInterest: s.lateInterest });
+});
+realEstateRouter.patch('/re/settings', requirePermission('real-estate.project.manage'), async (req, res) => {
+  const s = await savePackSettings(req, ['tds194h', 'lateInterest']);
+  res.json({ tds194h: s.tds194h, lateInterest: s.lateInterest });
+});
+
+// ---------------------------------------------------------------- commissions
+
+type BookingLike = { agreementValueMinor: number; status: string; schedule: { kind?: string | null; demandInvoiceId?: Types.ObjectId | null }[]; commissions: { _id: Types.ObjectId; amountMinor?: number | null; approvedMinor?: number | null; paidMinor?: number | null; status?: string | null }[] };
+
+/**
+ * Money received towards the consideration (GST and interest excluded): each milestone demand's
+ * collections scaled by its pre-tax share. Commission is earned in the same proportion.
+ */
+function collectedTowardsValue(b: BookingLike, inv: Awaited<ReturnType<typeof demandState>>) {
+  let got = 0;
+  for (const s of b.schedule) {
+    if (s.kind === 'interest' || !s.demandInvoiceId) continue;
+    const i = inv.get(String(s.demandInvoiceId));
+    if (!i || i.status === 'void' || !(i.totalMinor ?? 0)) continue;
+    got += Math.round(((i.paidMinor ?? 0) * (i.taxableMinor ?? 0)) / (i.totalMinor ?? 1));
+  }
+  return Math.min(got, b.agreementValueMinor);
+}
+
+function commissionState(b: BookingLike, c: BookingLike['commissions'][number], collected: number) {
+  const amount = c.amountMinor ?? 0;
+  const accrued = b.agreementValueMinor > 0 ? Math.min(amount, Math.round((amount * collected) / b.agreementValueMinor)) : 0;
+  const approved = c.approvedMinor ?? 0;
+  const paid = c.paidMinor ?? 0;
+  const stage = c.status === 'reversed' ? 'reversed' : paid >= amount && amount > 0 ? 'paid' : approved > paid ? 'payable' : accrued > paid ? 'accrued' : paid > 0 ? 'part_paid' : 'pending';
+  return { accruedMinor: accrued, approvedMinor: approved, paidMinor: paid, payableMinor: Math.max(0, approved - paid), unapprovedMinor: Math.max(0, accrued - approved), stage };
+}
 
 realEstateRouter.get('/re/commissions', requirePermission('real-estate.commission.view'), async (req, res) => {
   const filter: Record<string, unknown> = { ...branchScope(req), 'commissions.0': { $exists: true } };
-  const items = await Booking.find(filter, { number: 1, bookedAt: 1, unitLabel: 1, projectName: 1, customer: 1, agreementValueMinor: 1, status: 1, commissions: 1 }).sort({ bookedAt: -1 }).limit(1000).lean();
-  const rows = items.flatMap((b) => b.commissions.map((c) => ({ bookingId: b._id, number: b.number, bookedAt: b.bookedAt, unitLabel: b.unitLabel, projectName: b.projectName, customerName: b.customer?.name, agreementValueMinor: b.agreementValueMinor, bookingStatus: b.status, ...c })));
-  const byParty = new Map<string, { name: string; party: string; bookings: number; amountMinor: number }>();
-  for (const r of rows.filter((x) => x.status === 'payable')) {
+  const items = await Booking.find(filter, { number: 1, bookedAt: 1, unitLabel: 1, projectName: 1, customer: 1, agreementValueMinor: 1, status: 1, commissions: 1, schedule: 1 }).sort({ bookedAt: -1 }).limit(1000).lean();
+  const inv = await demandState(items);
+  const rows = items.flatMap((b) => {
+    const collected = collectedTowardsValue(b, inv);
+    return b.commissions.map((c) => ({
+      bookingId: b._id, number: b.number, bookedAt: b.bookedAt, unitLabel: b.unitLabel, projectName: b.projectName, customerName: b.customer?.name, agreementValueMinor: b.agreementValueMinor, bookingStatus: b.status,
+      collectedMinor: collected, ...c, ...commissionState(b, c, collected),
+    }));
+  });
+  const byParty = new Map<string, { name: string; party: string; bookings: number; amountMinor: number; accruedMinor: number; paidMinor: number; payableMinor: number }>();
+  for (const r of rows.filter((x) => x.status !== 'reversed')) {
     const k = `${r.party}:${r.partyId}`;
-    const x = byParty.get(k) ?? { name: r.name ?? '', party: r.party ?? '', bookings: 0, amountMinor: 0 };
+    const x = byParty.get(k) ?? { name: r.name ?? '', party: r.party ?? '', bookings: 0, amountMinor: 0, accruedMinor: 0, paidMinor: 0, payableMinor: 0 };
     x.bookings += 1;
     x.amountMinor += r.amountMinor ?? 0;
+    x.accruedMinor += r.accruedMinor;
+    x.paidMinor += r.paidMinor;
+    x.payableMinor += r.payableMinor;
     byParty.set(k, x);
   }
   res.json({ items: rows, byParty: [...byParty.values()].sort((a, b) => b.amountMinor - a.amountMinor) });
 });
+
+async function loadCommission(req: Request) {
+  const b = await Booking.findOne({ _id: idParam(req, 'id', 'Booking'), ...branchScope(req) }).lean();
+  if (!b) throw notFound('Booking');
+  const cid = idParam(req, 'cid', 'Commission');
+  const c = b.commissions.find((x) => String(x._id) === String(cid));
+  if (!c) throw notFound('Commission');
+  if (c.status === 'reversed' || b.status === 'cancelled') throw new AppError('INVALID_STATE', `Booking ${b.number} is cancelled; its commission is reversed`);
+  const state = commissionState(b, c, collectedTowardsValue(b, await demandState([b])));
+  return { b, c, state };
+}
+
+/** Approves the commission earned so far (accrued on collections) for payment: accrued → payable. */
+realEstateRouter.post('/re/bookings/:id/commissions/:cid/approve', requirePermission('real-estate.commission.approve'), async (req, res) => {
+  const { b, c, state } = await loadCommission(req);
+  if (state.accruedMinor <= state.approvedMinor) throw new AppError('INVALID_STATE', state.accruedMinor === 0 ? 'Nothing has been earned yet: commission accrues as the buyer pays' : 'Everything earned so far is already approved');
+  const r = await Booking.updateOne({ _id: b._id, commissions: { $elemMatch: { _id: c._id, approvedMinor: c.approvedMinor ?? 0, status: { $ne: 'reversed' } } } }, { $set: { 'commissions.$.approvedMinor': state.accruedMinor } });
+  if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The commission changed; reload');
+  await audit(req, { action: 're.commission.approved', entity: 'booking', entityId: b._id, summary: `${b.number}: commission of ${c.name} approved up to ${rupees(state.accruedMinor)} (${rupees(state.accruedMinor - state.approvedMinor)} now payable)` });
+  res.json({ ...state, approvedMinor: state.accruedMinor, payableMinor: state.accruedMinor - state.paidMinor, stage: 'payable' });
+});
+
+/**
+ * Pays the approved, unpaid commission: commission expense against the bank (or cash), less TDS u/s
+ * 194H for a channel partner once the year's commission to them crosses the limit. TDS is worked out
+ * on the year's total so earlier payments below the limit are caught up. Salesperson commission is
+ * paid without 194H (it is part of their pay).
+ */
+realEstateRouter.post('/re/bookings/:id/commissions/:cid/pay', requirePermission('real-estate.commission.create'), async (req, res) => {
+  const input = parse(z.object({ method: z.enum(['cash', 'bank', 'upi']), reference: optStr(80) }), req.body);
+  const key = req.get('idempotency-key')?.slice(0, 80);
+  const { b, c, state } = await loadCommission(req);
+  const done = key ? c.payouts.find((x) => x.idempotencyKey === key) : undefined;
+  if (done) { res.status(200).json(done); return; }
+  const gross = state.payableMinor;
+  if (gross <= 0) throw new AppError('INVALID_STATE', 'Nothing is payable: approve the commission earned first');
+  const out = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    let tds = 0;
+    if (c.party === 'channel_partner') {
+      const cfg = (await loadPackSettings(session)).tds194h;
+      if (cfg.enabled && cfg.rate > 0) {
+        const from = fyStart(new Date(), ctx.settings.fyStartMonth);
+        const others = await Booking.find({ 'commissions.partyId': c.partyId }, { commissions: 1 }, { session }).lean();
+        const year = others.flatMap((x) => x.commissions.filter((y) => String(y.partyId) === String(c.partyId)).flatMap((y) => y.payouts.filter((p) => p.at && p.at >= from)));
+        const paidYear = year.reduce((a, p) => a + (p.grossMinor ?? 0), 0);
+        const tdsYear = year.reduce((a, p) => a + (p.tdsMinor ?? 0), 0);
+        if (paidYear + gross > cfg.annualThresholdMinor) tds = Math.max(0, Math.round(((paidYear + gross) * cfg.rate) / 10_000) - tdsYear);
+      }
+    }
+    const net = gross - tds;
+    await ensurePackAccounts(ctx);
+    const je = await postJournal(ctx, {
+      memo: `Commission — ${c.name} on ${b.number} (${b.unitLabel})${tds ? ` · TDS 194H ${rupees(tds)}` : ''}`, source: { kind: 're_commission', id: b._id, number: b.number },
+      postingKey: `re-commission:${c._id}:${c.payouts.length + 1}`, branchId: b.branchId as Types.ObjectId,
+      lines: [{ account: PACK_ACCOUNTS.salesCommission.code, debit: gross }, { account: PACK_ACCOUNTS.tds194h.code, credit: tds }, { account: METHOD_ACCOUNT[input.method]!, credit: net }],
+    });
+    const payout = { at: new Date(), grossMinor: gross, tdsMinor: tds, netMinor: net, method: input.method, reference: input.reference, journalId: je?._id, by: req.auth!.userName, idempotencyKey: key };
+    const r = await Booking.updateOne(
+      { _id: b._id, commissions: { $elemMatch: { _id: c._id, paidMinor: c.paidMinor ?? 0, approvedMinor: state.approvedMinor } } },
+      { $inc: { 'commissions.$.paidMinor': gross, 'commissions.$.tdsMinor': tds }, $push: { 'commissions.$.payouts': payout } },
+      { session },
+    );
+    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The commission changed; reload');
+    return payout;
+  });
+  await audit(req, { action: 're.commission.paid', entity: 'booking', entityId: b._id, summary: `${b.number}: commission ${rupees(gross)} to ${c.name} by ${input.method}${out.tdsMinor ? `, TDS ${rupees(out.tdsMinor)}` : ''}` });
+  res.status(201).json(out);
+});
+
+// ---------------------------------------------------------------- late-payment interest
+
+const DAY_MS = 86_400_000;
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/**
+ * Interest on overdue milestone demands at the organisation's annual rate, day by day on the unpaid
+ * balance, from the due date (plus grace days) — or from where interest was last charged — up to `asOf`.
+ */
+async function lateInterest(b: { schedule: { _id: Types.ObjectId; kind?: string | null; label?: string | null; demandInvoiceId?: Types.ObjectId | null; demandNumber?: string | null; dueDate?: Date | null; interestChargedUpTo?: Date | null }[] }, asOf: Date) {
+  const cfg = (await loadPackSettings()).lateInterest;
+  const rows = b.schedule.filter((s) => s.kind !== 'interest' && s.demandInvoiceId && s.dueDate);
+  const [invoices, receipts] = await Promise.all([
+    SalesInvoice.find({ _id: { $in: rows.map((r) => r.demandInvoiceId) } }, { number: 1, totalMinor: 1, payments: 1, status: 1 }).lean(),
+    CustomerReceipt.find({ 'allocations.invoiceId': { $in: rows.map((r) => r.demandInvoiceId) } }, { date: 1, allocations: 1 }).lean(),
+  ]);
+  const end = startOfDay(asOf);
+  const lines = [];
+  for (const r of rows) {
+    const inv = invoices.find((i) => String(i._id) === String(r.demandInvoiceId));
+    if (!inv || inv.status === 'void') continue;
+    const due = new Date(startOfDay(r.dueDate!).getTime() + cfg.graceDays * DAY_MS);
+    const from = r.interestChargedUpTo && r.interestChargedUpTo > due ? startOfDay(r.interestChargedUpTo) : due;
+    if (from >= end) continue;
+    // Unpaid balance through time: the demand less what was paid with it, less each receipt from its day on.
+    const paidAtRaise = inv.payments.reduce((a, p) => a + (p.amountMinor ?? 0), 0);
+    const events = receipts.flatMap((x) => x.allocations.filter((a) => String(a.invoiceId) === String(inv._id)).map((a) => ({ at: startOfDay(x.date!), amount: a.amountMinor ?? 0 }))).sort((x, y) => +x.at - +y.at);
+    let balance = (inv.totalMinor ?? 0) - paidAtRaise - events.filter((e) => e.at <= from).reduce((a, e) => a + e.amount, 0);
+    let cursor = from;
+    let interest = 0;
+    let days = 0;
+    for (const e of [...events.filter((x) => x.at > from && x.at < end), { at: end, amount: 0 }]) {
+      const d = Math.round((+e.at - +cursor) / DAY_MS);
+      if (d > 0 && balance > 0) { interest += (balance * d * cfg.annualRate) / 10_000 / 365; days += d; }
+      balance -= e.amount;
+      cursor = e.at;
+    }
+    const amount = Math.round(interest);
+    if (amount > 0) lines.push({ scheduleId: r._id, label: r.label ?? '', demandNumber: r.demandNumber ?? inv.number, from, to: end, days, interestMinor: amount });
+  }
+  return { annualRate: cfg.annualRate, graceDays: cfg.graceDays, asOf: end, lines, totalMinor: lines.reduce((a, l) => a + l.interestMinor, 0) };
+}
+
+realEstateRouter.get('/re/bookings/:id/interest', requirePermission('real-estate.booking.view'), async (req, res) => {
+  const b = await Booking.findOne({ _id: idParam(req, 'id', 'Booking'), ...branchScope(req) }).lean();
+  if (!b) throw notFound('Booking');
+  const asOf = typeof req.query.asOf === 'string' && DAY.test(req.query.asOf) ? new Date(`${req.query.asOf}T12:00:00`) : new Date();
+  res.json(await lateInterest(b, asOf));
+});
+
+/** Raises late-payment interest as its own demand note (GST as on the unit), never folded into a milestone. */
+realEstateRouter.post('/re/bookings/:id/interest', requirePermission('real-estate.booking.edit'), async (req, res) => {
+  const input = parse(z.object({ asOf: z.string().regex(DAY, 'Use YYYY-MM-DD').optional(), dueDays: z.number().int().min(0).max(90).default(15), note: optStr(200) }), req.body);
+  const key = req.get('idempotency-key')?.slice(0, 80);
+  if (key) {
+    const done = await SalesInvoice.findOne({ idempotencyKey: key }).lean();
+    if (done) { res.status(200).json(done); return; }
+  }
+  const b = await Booking.findOne({ _id: idParam(req, 'id', 'Booking'), ...branchScope(req) }).lean();
+  if (!b) throw notFound('Booking');
+  if (b.status === 'cancelled') throw new AppError('INVALID_STATE', 'This booking is cancelled');
+  const asOf = input.asOf ? new Date(`${input.asOf}T12:00:00`) : new Date();
+  if (+asOf > Date.now() + DAY_MS) throw new AppError('VALIDATION_FAILED', 'Interest cannot be worked out to a future day', { fields: { asOf: 'In the future' } });
+  const calc = await lateInterest(b, asOf);
+  if (calc.annualRate <= 0) throw new AppError('INVALID_STATE', 'Set the late-payment interest rate in real-estate settings first');
+  if (calc.totalMinor <= 0) throw new AppError('INVALID_STATE', 'No interest is due: nothing is overdue beyond the grace period');
+  const project = await Project.findById(b.projectId).lean();
+  const productId = await projectProduct(project!);
+  const n = b.schedule.filter((s) => s.kind === 'interest').length + 1;
+  const rowId = new Types.ObjectId();
+  const label = `Late-payment interest to ${calc.asOf.toLocaleDateString('en-IN')} (${calc.annualRate / 100}% p.a.)`;
+  const inv = await inTransaction(async (session) => {
+    const ctx = await ctxFrom(req, session);
+    const r = await Booking.updateOne({ _id: b._id, status: { $ne: 'cancelled' }, $expr: { $eq: [{ $size: { $filter: { input: '$schedule', cond: { $eq: ['$$this.kind', 'interest'] } } } }, n - 1] } }, {
+      $push: { schedule: { _id: rowId, kind: 'interest', key: `interest_${n}`, label, shareRate: 0, amountMinor: calc.totalMinor, interestFor: calc.lines.map((l) => ({ demandNumber: l.demandNumber, from: l.from, to: l.to, days: l.days, interestMinor: l.interestMinor })) } },
+    }, { session });
+    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'Interest was raised on this booking just now; reload');
+    for (const l of calc.lines) await Booking.updateOne({ _id: b._id, 'schedule._id': l.scheduleId }, { $set: { 'schedule.$.interestChargedUpTo': calc.asOf } }, { session });
+    return raiseDemand(ctx, { _id: b._id, number: b.number, branchId: b.branchId, customerId: b.customerId, unitLabel: b.unitLabel, projectName: b.projectName }, { _id: rowId, label, amountMinor: calc.totalMinor }, productId, { dueDays: input.dueDays, payments: [], key });
+  });
+  await audit(req, { action: 're.interest.raised', entity: 'booking', entityId: b._id, summary: `Interest demand ${inv.number} on ${b.number}: ${rupees(calc.totalMinor)} at ${calc.annualRate / 100}% p.a. on ${calc.lines.map((l) => `${l.demandNumber} (${l.days} d)`).join(', ')}` });
+  res.status(201).json(inv);
+});
+
+// ---------------------------------------------------------------- reports
 
 realEstateRouter.get('/re/reports/collections', requirePermission('real-estate.report.view'), async (req, res) => {
   const now = new Date();

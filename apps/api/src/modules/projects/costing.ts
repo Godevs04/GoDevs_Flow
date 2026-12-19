@@ -10,7 +10,7 @@ import { nextNumber } from '../../lib/sequence';
 import { Account, Expense, Product, Supplier, SupplierPayment } from '../../models/business';
 import { ProjectCost } from '../../models/projects';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
-import { moveStock, updateAverageCost, warehouseOf } from '../inventory/stock.service';
+import { moveStock, onHand, updateAverageCost, warehouseOf } from '../inventory/stock.service';
 
 /** Accounts this pack posts to. Created on first use; tenants may rename them. */
 export const PACK_ACCOUNTS = {
@@ -22,6 +22,9 @@ export const PACK_ACCOUNTS = {
   machinery: { code: '5770', name: 'Machinery hire & fuel', type: 'expense', subtype: 'cogs' },
   harvestToStock: { code: '5790', name: 'Harvest transferred to stock', type: 'expense', subtype: 'cogs' },
   retention: { code: '2460', name: 'Retention payable to contractors', type: 'liability', subtype: undefined },
+  tds194c: { code: '2475', name: 'TDS payable — contractors (194C)', type: 'liability', subtype: undefined },
+  tds194h: { code: '2476', name: 'TDS payable — commission (194H)', type: 'liability', subtype: undefined },
+  salesCommission: { code: '6825', name: 'Sales commission', type: 'expense', subtype: undefined },
 } as const satisfies Record<string, { code: string; name: string; type: 'asset' | 'liability' | 'equity' | 'income' | 'expense'; subtype?: string }>;
 
 export async function ensurePackAccounts(ctx: Ctx) {
@@ -166,3 +169,40 @@ export async function serviceProduct(ctx: Ctx, def: { sku: string; name: string;
 
 /** Hourly cost suggested for an employee: monthly CTC over 26 days × 8 hours. */
 export const hourlyCost = (monthlyCtcMinor?: number | null) => Math.round((monthlyCtcMinor ?? 0) / (26 * 8));
+
+/**
+ * Puts stock issued earlier back into a location at the cost it left with (reversal of a site issue or
+ * an input application). The weighted average absorbs the returned quantity at that cost; the purchase
+ * price on the product is left alone.
+ */
+export async function returnIssuedStock(ctx: Ctx, input: { warehouseId: Types.ObjectId; lines: { productId?: Types.ObjectId | null; name?: string | null; qtyMilli?: number | null; unitCostMinor?: number | null }[]; ref: Ref; reason: string }) {
+  const wh = await warehouseOf(ctx, input.warehouseId);
+  for (const l of input.lines) {
+    if (!l.productId || !l.qtyMilli) continue;
+    await blendAverageCost(ctx, l.productId, l.qtyMilli, l.unitCostMinor ?? 0);
+    await moveStock(ctx, { productId: l.productId, warehouseId: wh._id, branchId: wh.branchId, qtyMilli: l.qtyMilli, type: 'production_issue', unitCostMinor: l.unitCostMinor ?? 0, ref: input.ref, reason: input.reason, productName: l.name ?? undefined });
+  }
+}
+
+/** Takes received stock back out (reversal of a harvest). Fails with INSUFFICIENT_STOCK when it has already been sold or moved. */
+export async function takeBackReceivedStock(ctx: Ctx, input: { warehouseId: Types.ObjectId; lines: { productId?: Types.ObjectId | null; name?: string | null; qtyMilli?: number | null; unitCostMinor?: number | null }[]; ref: Ref; reason: string }) {
+  const wh = await warehouseOf(ctx, input.warehouseId);
+  for (const l of input.lines) {
+    if (!l.productId || !l.qtyMilli) continue;
+    await moveStock(ctx, { productId: l.productId, warehouseId: wh._id, branchId: wh.branchId, qtyMilli: -l.qtyMilli, type: 'production_receipt', unitCostMinor: l.unitCostMinor ?? 0, ref: input.ref, reason: input.reason, productName: l.name ?? undefined, allowNegative: false });
+    if ((l.unitCostMinor ?? 0) > 0) await blendAverageCost(ctx, l.productId, -l.qtyMilli, l.unitCostMinor ?? 0);
+  }
+}
+
+/** Weighted average after `qtyMilli` (negative to remove) at `unitCostMinor`, computed before the movement is applied. */
+async function blendAverageCost(ctx: Ctx, productId: Types.ObjectId, qtyMilli: number, unitCostMinor: number) {
+  const p = await Product.findById(productId, { avgCostMinor: 1 }, { session: ctx.session }).lean();
+  if (!p) return;
+  const current = Math.max(0, await onHand(ctx, productId));
+  const after = current + qtyMilli;
+  const avg = after <= 0 ? (p.avgCostMinor ?? 0) : Math.max(0, Math.round((current * (p.avgCostMinor ?? 0) + qtyMilli * unitCostMinor) / after));
+  await Product.updateOne({ _id: productId }, { $set: { avgCostMinor: avg } }, { session: ctx.session });
+}
+
+/** Who is acting, for reversal records. */
+export const actor = (ctx: Ctx) => ({ kind: 'user' as const, id: ctx.userId, name: ctx.userName });

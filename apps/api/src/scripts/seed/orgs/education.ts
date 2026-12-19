@@ -76,6 +76,7 @@ async function educationHistory(h: H) {
   const { owner, r } = h;
   const office = h.user('office@vetriacademy.demo');
   const faculty = h.user('faculty@vetriacademy.demo');
+  const accounts = h.user('accounts@vetriacademy.demo');
   const branchId = h.branch.get('MAIN')!;
   // Fee receipts should not earn retail loyalty points.
   await owner.patch('/settings/business', { loyaltyPointsPer100: 0 });
@@ -121,7 +122,8 @@ async function educationHistory(h: H) {
     if (!sibling && k % 19 === 5) siblingPhones.push(phone);
     const when = a.day === -1 ? h.day(-1, 10 + (k % 7), (k * 7) % 60) : h.day(a.day, 9 + (k % 9), (k * 11) % 60);
     h.at(when, 'admission', async () => {
-      const out = await owner.post<{ student: Doc; enrolment: Doc & { instalments: { _id: string; amountMinor: number }[] } }>('/education/students', {
+      // The front office (cashier role) admits students and collects the first fee.
+      const out = await office.post<{ student: Doc; enrolment: Doc & { instalments: { _id: string; amountMinor: number }[] } }>('/education/students', {
         branchId, name: a.name, gender: FIRST_F.includes(a.name.split(' ')[0]!) ? 'female' : 'male', school: a.batch.course === 'TNPSC-G4' ? undefined : r.pick(SCHOOLS),
         phone: a.batch.course === 'TNPSC-G4' ? phone : undefined, guardian: a.batch.course === 'TNPSC-G4' ? {} : { name: `${father} ${a.name.split(' ').at(-1)}`.replace(/ [A-Z]$/, ''), relation: 'Father', phone },
         enrol: { batchId: batches.get(a.batch.code)!._id, plan: { kind: 'course' } },
@@ -161,6 +163,24 @@ async function educationHistory(h: H) {
   const leavers = [admissions.find((a) => a.day < -35 && a.batch.code === 'TNPSC-M'), admissions.find((a) => a.day < -30 && a.batch.code === 'NEET-E')].filter(Boolean) as Adm[];
   for (const [i, a] of leavers.entries()) {
     h.at(h.day(-12 + i * 5, 11, 15), 'student leaves', () => owner.post(`/education/enrolments/${a.enrolmentId}/drop`, { reason: i === 0 ? 'Got a government job offer — discontinuing' : 'Family relocating to Coimbatore' }));
+  }
+  // The relocating NEET student gets part of the fee back (as per the refund policy), refunded by the accountant.
+  const refunded = leavers[1];
+  if (refunded) {
+    h.at(h.day(-7 + 1, 15, 40), 'fee refund', async () => {
+      const e = await accounts.get<{ enrolments: { _id: string; paidMinor: number }[] }>(`/education/students/${refunded.studentId}`);
+      const paid = e.enrolments.find((x) => x._id === refunded.enrolmentId)?.paidMinor ?? 0;
+      const amount = Math.floor((paid * 0.5) / 100) * 100;
+      if (amount > 0) await accounts.post(`/education/enrolments/${refunded.enrolmentId}/refund`, { amountMinor: amount, method: 'bank', reason: 'Relocation within 45 days — 50% refund of fees paid as per policy' });
+    });
+  }
+  // A JEE student moves from the evening batch to the weekend batch (same course: the fees paid carry over).
+  const mover = admissions.find((a) => a.day < -20 && a.batch.code === 'JEE-E' && !merit.includes(a));
+  if (mover) {
+    h.at(h.day(-8, 12, 5), 'batch transfer', async () => {
+      const out = await owner.post<{ enrolment: Doc }>(`/education/enrolments/${mover.enrolmentId}/transfer`, { toBatchId: batches.get('JEE-WE')!._id, reason: 'Joined school tuition in the evenings — prefers weekends' });
+      mover.enrolmentId = out.enrolment._id;
+    });
   }
 
   // Attendance: every class day from the batch start, marked by the faculty after class.
