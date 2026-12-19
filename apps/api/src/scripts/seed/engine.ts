@@ -13,6 +13,7 @@ import { AuditLog, Branch, ModuleEntitlement, Role, Subscription, SubscriptionPl
 import { StockBalance } from '../../models/business';
 import { registerOrganization } from '../../modules/core/onboarding.service';
 import { realNow, setClock } from './clock';
+import { scheduleBooks } from './books';
 import { Api, login, SeedHttpError } from './http';
 import { rng } from './rng';
 import { rs, units, type Doc, type H, type OrgSpec, type ProductSpec } from './types';
@@ -152,6 +153,7 @@ export async function seedOrganisation(spec: OrgSpec, password: string) {
   }
   await masterData(h);
   scheduleCommon(h);
+  scheduleBooks(h);
   await spec.extra?.(h);
 
   events.sort((a, b) => a.at - b.at || a.seq - b.seq);

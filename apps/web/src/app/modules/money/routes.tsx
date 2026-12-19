@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { Gate } from '../../Gate';
 import { AccountLedgerPage, AccountsPage } from './AccountsPage';
+import { BankReconciliationPage, FixedAssetsPage, PeriodsPage } from './BooksPages';
 import { ExpensesPage } from './ExpensesPage';
 import { FinancialsPage } from './FinancialsPage';
 import { JournalsPage } from './JournalsPage';
@@ -12,4 +13,7 @@ export const moneyRoutes: RouteObject[] = [
   { path: 'journals', element: <Gate permission="accounting.journal.view"><JournalsPage /></Gate> },
   { path: 'expenses', element: <Gate permission="accounting.expense.view"><ExpensesPage /></Gate> },
   { path: 'financials', element: <Gate permission="accounting.report.view"><FinancialsPage /></Gate> },
+  { path: 'bank', element: <Gate permission="accounting.bank.view"><BankReconciliationPage /></Gate> },
+  { path: 'assets', element: <Gate permission="accounting.asset.view"><FixedAssetsPage /></Gate> },
+  { path: 'periods', element: <Gate permission="accounting.period.view"><PeriodsPage /></Gate> },
 ];

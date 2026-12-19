@@ -2,6 +2,7 @@ import type { ClientSession, Types } from 'mongoose';
 import { AppError } from '../../lib/errors';
 import { nextNumber } from '../../lib/sequence';
 import { Account, Customer, JournalEntry, Supplier } from '../../models/business';
+import { BooksLock } from '../../models/finance';
 import type { Ctx } from '../../lib/context';
 
 /** Default chart of accounts. Codes are referenced by posting rules; names can be renamed by the tenant. */
@@ -19,6 +20,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: 'asset' | 'li
   { code: '1303', name: 'Input IGST', type: 'asset', subtype: 'tax' },
   { code: '1304', name: 'Input cess', type: 'asset', subtype: 'tax' },
   { code: '1500', name: 'Furniture & equipment', type: 'asset', subtype: 'fixed' },
+  { code: '1590', name: 'Accumulated depreciation', type: 'asset', subtype: 'accumulated_depreciation' },
   { code: '2000', name: 'Accounts payable', type: 'liability', subtype: 'payable' },
   { code: '2100', name: 'Output CGST', type: 'liability', subtype: 'tax' },
   { code: '2101', name: 'Output SGST', type: 'liability', subtype: 'tax' },
@@ -36,6 +38,8 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: 'asset' | 'li
   { code: '4000', name: 'Sales', type: 'income', subtype: 'sales' },
   { code: '4100', name: 'Service income', type: 'income', subtype: 'sales' },
   { code: '4900', name: 'Other income', type: 'income' },
+  { code: '4910', name: 'Gain on disposal of assets', type: 'income' },
+  { code: '4920', name: 'Interest received', type: 'income' },
   { code: '5000', name: 'Cost of goods sold', type: 'expense', subtype: 'cogs' },
   { code: '5200', name: 'Stock adjustments & shrinkage', type: 'expense', subtype: 'cogs' },
   { code: '5300', name: 'Production wastage', type: 'expense', subtype: 'cogs' },
@@ -51,6 +55,8 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: 'asset' | 'li
   { code: '6700', name: 'Repairs & maintenance', type: 'expense' },
   { code: '6800', name: 'Marketing', type: 'expense' },
   { code: '6900', name: 'Bank charges', type: 'expense' },
+  { code: '6950', name: 'Depreciation', type: 'expense', subtype: 'depreciation' },
+  { code: '6960', name: 'Loss on disposal of assets', type: 'expense' },
 ];
 
 /** Payment method → settlement account. */
@@ -80,6 +86,8 @@ export interface PostingLine {
 export async function postJournal(ctx: Ctx, entry: {
   date?: Date; memo: string; source?: { kind: string; id?: Types.ObjectId; number?: string }; postingKey?: string;
   branchId?: Types.ObjectId; lines: PostingLine[]; kind?: 'auto' | 'manual' | 'reversal'; reversalOf?: Types.ObjectId;
+  /** Only the year-end close may post into a locked period. */
+  allowLocked?: boolean;
 }) {
   const { session } = ctx;
   const lines = entry.lines
@@ -92,13 +100,15 @@ export async function postJournal(ctx: Ctx, entry: {
   if (dr !== cr) throw new AppError('INVALID_STATE', `Journal does not balance (debit ${dr}, credit ${cr})`, { memo: entry.memo });
   for (const l of lines) if (!Number.isSafeInteger(l.debit) || !Number.isSafeInteger(l.credit)) throw new AppError('INVALID_STATE', 'Journal amounts must be whole minor units');
 
+  const date = entry.date ?? new Date();
+  if (!entry.allowLocked) await assertPeriodOpen(date, session);
+
   await ensureChartOfAccounts(session);
   const codes = [...new Set(lines.map((l) => l.account))];
   const accounts = await Account.find({ code: { $in: codes } }, null, { session }).lean();
   const byCode = new Map(accounts.map((a) => [a.code, a]));
   for (const c of codes) if (!byCode.has(c)) throw new AppError('INVALID_STATE', `Account ${c} does not exist`);
 
-  const date = entry.date ?? new Date();
   const number = await nextNumber(session, 'JV', { date, fyStartMonth: ctx.settings.fyStartMonth, pad: 6 });
   const [je] = await JournalEntry.create([{
     number, date, kind: entry.kind ?? 'auto', source: entry.source, postingKey: entry.postingKey, memo: entry.memo, branchId: entry.branchId,
@@ -116,6 +126,15 @@ export async function postJournal(ctx: Ctx, entry: {
     if (l.party.type === 'supplier' && sub === 'payable') await Supplier.updateOne({ _id: l.party.id }, { $inc: { balanceMinor: l.credit - l.debit } }, { session });
   }
   return je!;
+}
+
+/** Refuses a posting dated on or before the books lock date. */
+export async function assertPeriodOpen(date: Date, session?: ClientSession | null) {
+  const lock = await BooksLock.findOne({}, { lockedThrough: 1 }, { session }).lean();
+  if (lock?.lockedThrough && date <= lock.lockedThrough) {
+    const through = lock.lockedThrough.toISOString().slice(0, 10);
+    throw new AppError('INVALID_STATE', `The books are locked up to ${through}. Date this entry after the lock, or ask an accountant to reopen the period.`, { lockedThrough: through });
+  }
 }
 
 /** Reverses a posted entry with a mirror entry; the original is never edited except to link the reversal. */

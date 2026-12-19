@@ -115,7 +115,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     description: 'Read-only access to records and the audit log.',
     permissions: [
       ...view('core', 'organization', 'branch', 'warehouse', 'user', 'role', 'audit'),
-      'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view',
+      'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view', 'accounting.bank.view', 'accounting.asset.view', 'accounting.period.view',
       'inventory.stock.view', 'inventory.valuation.view', 'pos.sale.view', 'pos.report.view', 'purchasing.order.view', 'purchasing.receipt.view', 'crm.customer.view',
     ],
   },

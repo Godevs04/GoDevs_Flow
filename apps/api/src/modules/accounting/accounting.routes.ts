@@ -10,6 +10,7 @@ import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { Account, ACCOUNT_TYPES, Expense, JournalEntry } from '../../models/business';
+import { booksRouter } from './books.routes';
 import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal, reverseJournal, reverseSource } from './ledger.service';
 
 export const accountingRouter = Router();
@@ -23,7 +24,8 @@ async function balances(match: Record<string, unknown>) {
   ]);
 }
 
-const until = (d?: string) => (d ? new Date(`${d}T23:59:59.999`) : new Date());
+/** End of the given day, or of today: documents dated today (stamped at noon) are always included. */
+const until = (d?: string) => { if (d) return new Date(`${d}T23:59:59.999`); const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 23, 59, 59, 999); };
 const from = (d?: string) => (d ? new Date(`${d}T00:00:00`) : undefined);
 
 accountingRouter.get('/accounts', requirePermission('accounting.account.view'), async (_req, res) => {
@@ -179,7 +181,7 @@ accountingRouter.get('/financials/profit-loss', requirePermission('accounting.re
   const f = from(req.query.from as string) ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const t = until(req.query.to as string);
   const accounts = await Account.find({ type: { $in: ['income', 'expense'] } }).sort({ code: 1 }).lean();
-  const bal = new Map((await balances({ date: { $gte: f, $lte: t } })).map((b) => [String(b._id), b]));
+  const bal = new Map((await balances({ date: { $gte: f, $lte: t }, 'source.kind': { $ne: 'year_close' } })).map((b) => [String(b._id), b]));
   const line = (a: (typeof accounts)[number]) => { const b = bal.get(String(a._id)); const net = (b?.cr ?? 0) - (b?.dr ?? 0); return { code: a.code, name: a.name, subtype: a.subtype, accountId: a._id, amountMinor: a.type === 'income' ? net : -net }; };
   const income = accounts.filter((a) => a.type === 'income').map(line).filter((l) => l.amountMinor);
   const cogs = accounts.filter((a) => a.type === 'expense' && a.subtype === 'cogs').map(line).filter((l) => l.amountMinor);
@@ -248,3 +250,6 @@ accountingRouter.get('/financials/gst', requirePermission('accounting.report.vie
   const inputTax = signed(inward, 'return');
   res.json({ from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, netPayableMinor: outputTax - inputTax });
 });
+
+// period locks, year-end close, bank reconciliation, fixed assets
+accountingRouter.use(booksRouter);

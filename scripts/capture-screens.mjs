@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(root, 'docs/user-guide/screenshots');
+const OUT = process.env.CAPTURE_OUT ?? join(root, 'docs/user-guide/screenshots');
 const WEB = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
 const API = process.env.API_URL ?? 'http://127.0.0.1:4000/api/v1';
 const PASSWORD = process.env.SEED_PASSWORD ?? 'GoDevs-demo-2026';
@@ -43,7 +43,7 @@ const ORGS = {
   },
   wholesale: {
     email: 'owner@cauverytraders.demo',
-    screens: [['accounts', '/app/accounts'], ['ledger', '/app/accounts/:first(/accounts)'], ['journals', '/app/journals'], ['expenses', '/app/expenses'], ['financials', '/app/financials']],
+    screens: [['accounts', '/app/accounts'], ['ledger', '/app/accounts/:first(/accounts)'], ['journals', '/app/journals'], ['expenses', '/app/expenses'], ['financials', '/app/financials'], ['bank-reconciliation', '/app/bank'], ['fixed-assets', '/app/assets'], ['year-end', '/app/periods']],
   },
   manufacturing: {
     email: 'owner@kongu.demo',

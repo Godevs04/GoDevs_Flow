@@ -75,6 +75,8 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'expense', label: 'Expenses', actions: ['view', 'create', 'void'] },
     { key: 'report', label: 'Financial statements', actions: ['view', 'export'], sensitive: true },
     { key: 'period', label: 'Financial periods', actions: ['view', 'manage'] },
+    { key: 'bank', label: 'Bank reconciliation', actions: ['view', 'manage'] },
+    { key: 'asset', label: 'Fixed assets', actions: ['view', 'create', 'manage'] },
   ],
   hrm: [
     { key: 'employee', label: 'Employees', actions: ['view', 'create', 'edit', 'delete'], sensitive: true },

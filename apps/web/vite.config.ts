@@ -8,7 +8,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // Same-origin API in dev so the SameSite=Strict refresh cookie works.
-    proxy: { '/api': { target: 'http://127.0.0.1:4000', changeOrigin: false, ws: true } },
+    proxy: { '/api': { target: process.env.GDF_API_TARGET ?? 'http://127.0.0.1:4000', changeOrigin: false, ws: true } },
   },
   build: { sourcemap: true, target: 'es2022' },
 });
