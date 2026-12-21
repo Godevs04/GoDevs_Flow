@@ -1,8 +1,23 @@
 # API Standards and Inventory
 
+## Interactive reference (Swagger)
+Swagger UI is served at **`/api/docs`** (in development: http://127.0.0.1:4000/api/docs, or through the web dev
+server at http://127.0.0.1:5173/api/docs). It lists every route with its permission and session type, and the
+request body and query schema taken from the Zod schema the handler validates with. Sign in with
+`POST /auth/login` (or `POST /platform/auth/login`), paste the `accessToken` under **Authorize**, then use
+**Try it out**.
+
+- The document is `apps/api/openapi.json`, generated from the code by `pnpm --filter @godevsflow/api docs:openapi`.
+  Regenerate it after changing routes; CI runs `docs:openapi --check` and fails when it is stale.
+- On by default outside production. Production serves it only with `API_DOCS=true`, so the route map is not
+  published by accident; `API_DOCS=false` turns it off anywhere.
+- A route whose handler loads a record before validating is listed without a body schema (about 80 of 376
+  POST/PUT/PATCH; most of them, such as approve or cancel actions, take no body).
+- Responses are not described field by field; see the module docs or call the route.
+
 ## Standards
 - Base path `/api/v1`. JSON only. `camelCase` fields.
-- Success: resource or `{ items, page, pageSize, total }` for lists. Pagination via `?page=&pageSize=` (max 100), server-side filters, `?q=` search.
+- Success: resource or `{ items, page, pageSize, total }` for lists. Pagination via `?page=&limit=` (default 50, max 100), server-side filters, `?q=` search.
 - Errors: `{ "error": { "code": "VALIDATION_FAILED", "message": "...", "details": {...}, "requestId": "..." } }`.
   Codes: `UNAUTHENTICATED 401`, `FORBIDDEN 403`, `MODULE_INACTIVE 403`, `SUBSCRIPTION_INACTIVE 402`, `NOT_FOUND 404`, `CONFLICT 409`, `VALIDATION_FAILED 422`, `RATE_LIMITED 429`, `INTERNAL 500`.
 - Cross-tenant resource ids return `404`, never `403` (no existence oracle).

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { pino } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { apiDocsRouter } from './lib/api-docs';
 import { config } from './config';
 import { AppError } from './lib/errors';
 import { TenantIsolationError } from './lib/tenant-plugin';
@@ -90,6 +91,9 @@ export function createApp() {
     const ok = mongo === 'up' && redis !== 'down';
     res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'degraded', mongo, redis, jobs: jobsMode() });
   });
+
+  // Swagger UI for the API (on outside production unless API_DOCS=false; see lib/api-docs.ts).
+  if (config.apiDocs) app.use(apiDocsRouter());
 
   const v1 = express.Router();
   v1.use(apiLimiter);

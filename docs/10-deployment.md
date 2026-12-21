@@ -38,6 +38,11 @@ refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_P
 Secrets are injected by the platform's secret store (environment), never baked into images or committed.
 An empty value in `.env` (e.g. `SMTP_HOST=`) counts as not set.
 
+### API reference (Swagger)
+`/api/docs` serves Swagger UI for the API, from `openapi.json` shipped in the image. It is off in production
+unless `API_DOCS=true`. If you turn it on for a public server, consider restricting `/api/docs` at Nginx to your
+office or VPN addresses: it publishes the full route map, although every route still needs a session.
+
 ### Background jobs and running more than one API instance
 | Variable | Required in prod | Notes |
 |---|---|---|

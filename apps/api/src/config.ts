@@ -61,6 +61,9 @@ const envSchema = z.object({
   /** Razorpay keys for tenant self-checkout. Until both are set the Razorpay adapter refuses clearly. */
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
+
+  /** Swagger UI at /api/docs. On by default outside production; in production only when set to true. */
+  API_DOCS: z.enum(['true', 'false']).optional(),
 });
 
 // Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".
@@ -80,6 +83,7 @@ export const config = {
   ...parsed,
   isProd: parsed.NODE_ENV === 'production',
   isTest: parsed.NODE_ENV === 'test',
+  apiDocs: parsed.API_DOCS ? parsed.API_DOCS === 'true' : parsed.NODE_ENV !== 'production',
   jwtSecret: secret('JWT_SECRET', parsed.JWT_SECRET),
   platformJwtSecret: secret('PLATFORM_JWT_SECRET', parsed.PLATFORM_JWT_SECRET),
   corsOrigins: parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),

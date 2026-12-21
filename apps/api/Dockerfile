@@ -11,7 +11,8 @@ COPY packages/shared packages/shared
 COPY apps/api apps/api
 RUN pnpm --filter @godevsflow/api build \
  && pnpm --filter @godevsflow/api deploy --prod --legacy /out \
- && cp -r apps/api/dist /out/dist
+ && cp -r apps/api/dist /out/dist \
+ && cp apps/api/openapi.json /out/openapi.json
 
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production PORT=4000 BUSINESS_TIMEZONE=Asia/Kolkata
