@@ -9,7 +9,7 @@ import { closeRedis } from './lib/redis';
 import { registerCoreSchedules } from './modules/jobs/schedules';
 
 async function main() {
-  await connectDb(config.MONGODB_URI);
+  await connectDb(config.MONGODB_URI, config.MONGO_DB_NAME);
   await syncIndexes();
   await syncModuleCatalog();
   const server = createServer(createApp());

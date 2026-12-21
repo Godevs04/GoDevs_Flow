@@ -12,6 +12,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4000),
   MONGODB_URI: z.string().default('mongodb://127.0.0.1:27027/godevsflow?replicaSet=rs0'),
+  /** Database name, when the connection string does not name one (common with Atlas `mongodb+srv://` strings). */
+  MONGO_DB_NAME: z.string().regex(/^[A-Za-z0-9_-]{1,63}$/, 'MONGO_DB_NAME may use letters, digits, _ and - only').optional(),
   JWT_SECRET: z.string().min(32).optional(),
   PLATFORM_JWT_SECRET: z.string().min(32).optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
@@ -62,7 +64,10 @@ const envSchema = z.object({
 });
 
 // Empty values in .env (e.g. `JWT_SECRET=`) mean "not set".
-const parsed = envSchema.parse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== '')));
+const rawEnv = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ''));
+// MONGO_URL is accepted as another name for MONGODB_URI.
+if (!rawEnv.MONGODB_URI && rawEnv.MONGO_URL) rawEnv.MONGODB_URI = rawEnv.MONGO_URL;
+const parsed = envSchema.parse(rawEnv);
 
 function secret(name: string, value: string | undefined): string {
   if (value) return value;

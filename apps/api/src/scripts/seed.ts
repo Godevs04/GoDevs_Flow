@@ -81,7 +81,7 @@ async function seedPlatform() {
 
 async function main() {
   assertSafeTarget();
-  await connectDb(config.MONGODB_URI);
+  await connectDb(config.MONGODB_URI, config.MONGO_DB_NAME);
   if (args.has('--reset')) {
     await mongoose.connection.dropDatabase();
     console.log('✓ database dropped');

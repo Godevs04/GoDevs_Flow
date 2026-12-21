@@ -20,8 +20,8 @@ mongoose.set('strictQuery', true);
 // Never let Mongoose silently create indexes in production at runtime; `syncIndexes` runs via the migrate step.
 mongoose.set('autoIndex', process.env.NODE_ENV !== 'production');
 
-export async function connectDb(uri: string) {
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000, maxPoolSize: 50 });
+export async function connectDb(uri: string, dbName?: string) {
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10_000, maxPoolSize: 50, ...(dbName ? { dbName } : {}) });
   return mongoose.connection;
 }
 
