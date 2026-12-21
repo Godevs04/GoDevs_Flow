@@ -60,6 +60,8 @@ export function apiDocsRouter() {
 
   // Non-strict routing matches /api/docs and /api/docs/ alike; the page needs the slash for its relative links.
   r.get('/api/docs', (req, res) => (req.originalUrl.split('?')[0]!.endsWith('/') ? res.type('html').send(PAGE) : res.redirect(301, '/api/docs/')));
+  // The API itself lives under /api/v1, so that is where people look first.
+  r.get(['/api/v1/docs', '/api/v1/docs/'], (_req, res) => res.redirect(301, '/api/docs/'));
   r.get('/api/docs/init.js', (_req, res) => res.type('js').send(INIT));
   r.get('/api/docs/openapi.json', (_req, res) => {
     if (!specPath) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'openapi.json is missing. Run: pnpm --filter @godevsflow/api docs:openapi' } });

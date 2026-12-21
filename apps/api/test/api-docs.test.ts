@@ -5,6 +5,9 @@ import { api } from './helpers';
 describe('API docs', () => {
   it('serves the Swagger page, its assets and the OpenAPI document', async () => {
     expect((await api().get('/api/docs')).status).toBe(301);
+    const v1 = await api().get('/api/v1/docs');
+    expect(v1.status).toBe(301);
+    expect(v1.headers.location).toBe('/api/docs/');
     const page = await api().get('/api/docs/');
     expect(page.status).toBe(200);
     expect(page.text).toContain('swagger-ui-bundle.js');
