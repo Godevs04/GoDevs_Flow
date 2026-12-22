@@ -19,7 +19,8 @@ import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { productOut } from '../catalog/product-view';
 import { createSale, quoteSale, type SaleLineInput } from '../sales/sales.service';
 import { INVOICE_INCLUDE, invoiceOut } from '../sales/views';
-import { APPOINTMENT_INCLUDE, appointmentOut, membershipOut, PACKAGE_INCLUDE, packageOut, PLAN_INCLUDE, planOut } from './views';
+import { APPOINTMENT_INCLUDE, appointmentOut } from '../services/views';
+import { membershipOut, PACKAGE_INCLUDE, packageOut, PLAN_INCLUDE, planOut } from './views';
 
 export const salonRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);

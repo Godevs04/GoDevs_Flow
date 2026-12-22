@@ -1,6 +1,6 @@
 /**
  * API shapes of salon records: client snapshots nested as `customer`, child tables under the old array
- * names (`items`, `redemptions`, `services`).
+ * names (`items`, `redemptions`). Appointments use the shared book's view (services/views).
  */
 import type { Prisma } from '../../generated/prisma/client';
 
@@ -9,7 +9,6 @@ export const PACKAGE_INCLUDE = {
   items: { orderBy: { lineNo: 'asc' } },
   redemptions: { orderBy: [{ at: 'asc' }, { id: 'asc' }] },
 } as const satisfies Prisma.SalonPackageInclude;
-export const APPOINTMENT_INCLUDE = { services: { orderBy: { lineNo: 'asc' } } } as const satisfies Prisma.AppointmentInclude;
 
 type Snap = { customerName?: string | null; customerPhone?: string | null };
 const customer = (s: Snap) => ({ name: s.customerName ?? undefined, phone: s.customerPhone ?? undefined });
@@ -45,13 +44,3 @@ export function membershipOut<T extends Snap>(m: T) {
   return { ...(rest as Omit<T, keyof Snap>), customer: customer({ customerName, customerPhone }) };
 }
 
-/** A shared-book appointment (APPOINTMENT_INCLUDE) as the salon screens read it: `customer`, `services`, `serviceIds`. */
-export function appointmentOut<T extends Snap & { services: { productId: string; name: string | null; minutes: number; priceMinor: number }[] }>(a: T) {
-  const { customerName, customerPhone, services, ...rest } = a;
-  return {
-    ...(rest as Omit<T, keyof Snap | 'services'>),
-    customer: customer({ customerName, customerPhone }),
-    serviceIds: services.map((s) => s.productId),
-    services: services.map((s) => ({ productId: s.productId, name: s.name, minutes: s.minutes, priceMinor: s.priceMinor })),
-  };
-}
