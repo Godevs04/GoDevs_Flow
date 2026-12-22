@@ -58,13 +58,10 @@ platformOpsRouter.get('/billing/settings', async (_req, res) => {
 platformOpsRouter.put('/billing/settings', requirePlatformRole('super_admin'), async (req, res) => {
   const { address, bank, ...input } = parse(billingSettingsSchema, req.body);
   const before = await getBillingSettings();
-  // Optional fields left out are cleared, as a full replacement of the settings form.
+  // Fields left out (or sent empty) keep their current value, as before.
   const after = await db().platformBillingSettings.update({
     where: { key: 'default' },
-    data: {
-      ...input, gstin: input.gstin ?? null, pan: input.pan ?? null, email: input.email ?? null, phone: input.phone ?? null,
-      address: address ? jsonValue(address) : Prisma.DbNull, bank: bank ? jsonValue(bank) : Prisma.DbNull,
-    },
+    data: { ...input, ...(address ? { address: jsonValue(address) } : {}), ...(bank ? { bank: jsonValue(bank) } : {}) },
   });
   await platformAudit(req, { action: 'billing.settings_updated', entity: 'billingSettings', summary: 'SaaS billing settings updated', changes: diff(before, after, ['legalName', 'gstin', 'state', 'sac', 'gstRate', 'invoicePrefix', 'paymentTermsDays', 'graceDays']) });
   res.json(after);
