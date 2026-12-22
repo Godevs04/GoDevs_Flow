@@ -40,11 +40,11 @@ describe('documents', () => {
     const folder = await api().post('/api/v1/documents/folders').set(auth(o.token)).send({ name: 'Supplier agreements', color: 'emerald' });
     expect(folder.status).toBe(201);
 
-    const up = await upload(o.token, `entityType=supplier&entityId=${sup.body._id}&folderId=${folder.body._id}&title=Rate contract 2026`, PDF, 'application/pdf', 'rate-contract.pdf');
+    const up = await upload(o.token, `entityType=supplier&entityId=${sup.body.id}&folderId=${folder.body.id}&title=Rate contract 2026`, PDF, 'application/pdf', 'rate-contract.pdf');
     expect(up.status).toBe(201);
     expect(up.body).toMatchObject({ title: 'Rate contract 2026', entityType: 'supplier', entityLabel: 'Kanchi Weavers Co-op', currentVersion: 1 });
     expect(JSON.stringify(up.body)).not.toContain('storageKey');
-    const id = up.body._id as string;
+    const id = up.body.id as string;
     // stored under a random name, not the uploaded file name
     const files = filesOnDisk(dir);
     expect(files).toHaveLength(1);
@@ -55,7 +55,7 @@ describe('documents', () => {
     expect(v2.body.currentVersion).toBe(2);
     expect(v2.body.versions).toHaveLength(2);
 
-    const list = await api().get(`/api/v1/documents?entityType=supplier&entityId=${sup.body._id}`).set(auth(o.token));
+    const list = await api().get(`/api/v1/documents?entityType=supplier&entityId=${sup.body.id}`).set(auth(o.token));
     expect(list.body.items).toHaveLength(1);
 
     const link = await api().post(`/api/v1/documents/${id}/link`).set(auth(o.token)).send({ version: 1 });
@@ -107,24 +107,24 @@ describe('documents', () => {
     const b = await businessOrg();
     const emp = await api().post('/api/v1/employees').set(auth(a.token)).send({ name: 'Meena Sundaram', joinDate: '2024-04-01', designation: 'Weaver', department: 'Production', monthlyCtcMinor: 2_000_000 });
     expect(emp.status).toBe(201);
-    const up = await upload(a.token, `entityType=employee&entityId=${emp.body._id}`, PDF, 'application/pdf', 'aadhaar.pdf');
+    const up = await upload(a.token, `entityType=employee&entityId=${emp.body.id}`, PDF, 'application/pdf', 'aadhaar.pdf');
     expect(up.status).toBe(201);
 
     // another organisation: not found everywhere, and cannot attach to A's employee
-    expect((await api().get(`/api/v1/documents/${up.body._id}`).set(auth(b.token))).status).toBe(404);
-    expect((await api().post(`/api/v1/documents/${up.body._id}/link`).set(auth(b.token)).send({})).status).toBe(404);
+    expect((await api().get(`/api/v1/documents/${up.body.id}`).set(auth(b.token))).status).toBe(404);
+    expect((await api().post(`/api/v1/documents/${up.body.id}/link`).set(auth(b.token)).send({})).status).toBe(404);
     expect((await api().get('/api/v1/documents').set(auth(b.token))).body.items).toHaveLength(0);
-    expect((await upload(b.token, `entityType=employee&entityId=${emp.body._id}`, PDF, 'application/pdf', 'x.pdf')).status).toBe(404);
+    expect((await upload(b.token, `entityType=employee&entityId=${emp.body.id}`, PDF, 'application/pdf', 'x.pdf')).status).toBe(404);
 
     // a purchase manager has document permissions but cannot see employees, so employee files are hidden
     const pm = await userWithRole(a.token, 'purchase_manager');
-    expect((await api().get(`/api/v1/documents/${up.body._id}`).set(auth(pm))).status).toBe(404);
+    expect((await api().get(`/api/v1/documents/${up.body.id}`).set(auth(pm))).status).toBe(404);
     expect((await api().get('/api/v1/documents').set(auth(pm))).body.items).toHaveLength(0);
-    expect((await api().get(`/api/v1/documents?entityType=employee&entityId=${emp.body._id}`).set(auth(pm))).status).toBe(403);
+    expect((await api().get(`/api/v1/documents?entityType=employee&entityId=${emp.body.id}`).set(auth(pm))).status).toBe(403);
     // the HR manager can, but cannot delete
     const hr = await userWithRole(a.token, 'hr_manager');
-    expect((await api().get(`/api/v1/documents?entityType=employee&entityId=${emp.body._id}`).set(auth(hr))).body.items).toHaveLength(1);
-    expect((await api().delete(`/api/v1/documents/${up.body._id}`).set(auth(hr))).status).toBe(403);
+    expect((await api().get(`/api/v1/documents?entityType=employee&entityId=${emp.body.id}`).set(auth(hr))).body.items).toHaveLength(1);
+    expect((await api().delete(`/api/v1/documents/${up.body.id}`).set(auth(hr))).status).toBe(403);
     // a cashier has no document permission at all
     const cashier = await userWithRole(a.token, 'cashier');
     expect((await api().get('/api/v1/documents').set(auth(cashier))).status).toBe(403);
@@ -134,9 +134,9 @@ describe('documents', () => {
     const a = await businessOrg();
     const folder = await api().post('/api/v1/documents/folders').set(auth(a.token)).send({ name: 'HR files', color: 'rose' });
     const emp = await api().post('/api/v1/employees').set(auth(a.token)).send({ name: 'Meena Sundaram', joinDate: '2024-04-01', designation: 'Weaver', department: 'Production', monthlyCtcMinor: 2_000_000, branchId: a.branchId });
-    expect((await upload(a.token, `entityType=employee&entityId=${emp.body._id}&folderId=${folder.body._id}`, PDF, 'application/pdf', 'offer.pdf')).status).toBe(201);
-    expect((await upload(a.token, `entityType=general&folderId=${folder.body._id}&title=Leave policy`, PDF, 'application/pdf', 'policy.pdf')).status).toBe(201);
-    const count = async (t: string) => ((await api().get('/api/v1/documents/folders').set(auth(t))).body.items as { _id: string; count: number }[]).find((f) => f._id === folder.body._id)!.count;
+    expect((await upload(a.token, `entityType=employee&entityId=${emp.body.id}&folderId=${folder.body.id}`, PDF, 'application/pdf', 'offer.pdf')).status).toBe(201);
+    expect((await upload(a.token, `entityType=general&folderId=${folder.body.id}&title=Leave policy`, PDF, 'application/pdf', 'policy.pdf')).status).toBe(201);
+    const count = async (t: string) => ((await api().get('/api/v1/documents/folders').set(auth(t))).body.items as { id: string; count: number }[]).find((f) => f.id === folder.body.id)!.count;
     expect(await count(a.token)).toBe(2);
     // a purchase manager cannot see employee records: only the general document is counted
     const pm = await userWithRole(a.token, 'purchase_manager');
@@ -145,7 +145,7 @@ describe('documents', () => {
     const br = await api().post('/api/v1/branches').set(auth(a.token)).send({ name: 'Madurai', code: 'MDU', address: { city: 'Madurai', state: 'Tamil Nadu' } });
     expect(br.status).toBe(201);
     const email = `hr-${randomUUID().slice(0, 6)}@example.test`;
-    expect((await api().post('/api/v1/users').set(auth(a.token)).send({ name: 'HR Madurai', email, password: PASSWORD, roleIds: [await roleId(a.token, 'hr_manager')], branchAccess: { all: false, branchIds: [br.body._id] } })).status).toBe(201);
+    expect((await api().post('/api/v1/users').set(auth(a.token)).send({ name: 'HR Madurai', email, password: PASSWORD, roleIds: [await roleId(a.token, 'hr_manager')], branchAccess: { all: false, branchIds: [br.body.id] } })).status).toBe(201);
     expect(await count(await login(email))).toBe(1);
     expect(await count(await userWithRole(a.token, 'hr_manager'))).toBe(2);
   });

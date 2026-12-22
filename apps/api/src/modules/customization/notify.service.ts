@@ -6,7 +6,7 @@ import type { NotificationChannel, NotificationDeliveryStatus } from '../../gene
 import { afterCommit } from '../../lib/after-commit';
 import { defineJob, enqueue } from '../../lib/jobs/queue';
 import { isUuid } from '../../lib/list';
-import { currentTenant, runWithTenant } from '../../lib/tenant-context';
+import { currentTenant, currentTx, runWithTenant } from '../../lib/tenant-context';
 import { emitToUser } from '../../realtime';
 import { getConfig } from './config.service';
 import { absoluteLink, deliveryAdapter, PermanentDeliveryError } from './delivery.adapters';
@@ -93,10 +93,13 @@ export async function deliver(recipients: readonly RecipientRef[], msg: Message,
       });
       if (!orgId) continue;
       const queued = plans.filter((p) => p.status === 'queued').map((p) => p.channel);
-      afterCommit(async () => {
+      const publish = async () => {
         if (channels.includes('in_app')) emitToUser(orgId, u.id, 'notification', { id: n.id, title: n.title, body: n.body, link: n.link, event: n.event, createdAt: n.createdAt });
         for (const channel of queued) await enqueue('notify.deliver', { organizationId: orgId, notificationId: n.id, channel });
-      });
+      };
+      // Inside a transaction, push and send only once the notification is committed; otherwise now.
+      if (currentTx()) afterCommit(publish);
+      else await publish();
     }
     return users.length;
   } catch (err) {
