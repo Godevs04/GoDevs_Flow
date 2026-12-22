@@ -52,7 +52,7 @@ model Vehicle {
   insurer             String?
   insuranceExpiry     DateTime?                @db.Timestamptz(3)
   lastServiceAt       DateTime?                @db.Timestamptz(3)
-  /// The job card of the last delivered service. FK added when services.prisma (JobCard) lands.
+  /// The job card of the last delivered service.
   lastJobId           String?                  @db.Uuid
   nextServiceDate     DateTime?                @db.Timestamptz(3)
   nextServiceKm       Int?
@@ -67,7 +67,9 @@ model Vehicle {
 
   customerRecord Customer             @relation(fields: [organizationId, customerId], references: [organizationId, id])
   branch         Branch?              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  lastJob        JobCard?             @relation("VehicleLastJob", fields: [organizationId, lastJobId], references: [organizationId, id])
   reminders      ServiceReminderLog[]
+  jobCards       JobCard[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, registrationNo])

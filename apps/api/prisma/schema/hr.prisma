@@ -86,6 +86,7 @@ model Employee {
   reimbursements     Reimbursement[]
   performanceReviews PerformanceReview[]
   exitSettlements    ExitSettlement[]
+  driver             Driver?
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

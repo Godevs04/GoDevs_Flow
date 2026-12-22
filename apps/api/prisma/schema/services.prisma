@@ -123,6 +123,8 @@ model JobCard {
   advances       JobAdvance[]
   advanceRefunds JobAdvanceRefund[]
   appointments   Appointment[]
+  vehicle        Vehicle?             @relation(fields: [organizationId, vehicleId], references: [organizationId, id])
+  lastJobOf      Vehicle[]            @relation("VehicleLastJob")
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

@@ -106,7 +106,7 @@ model Driver {
   phone           String?
   licenseNo       String?
   licenseExpiry   DateTime?         @db.Timestamptz(3)
-  /// HR employee the driver is (attendance, payroll). FK added when hr.prisma (Employee) lands.
+  /// HR employee the driver is (attendance, payroll); name and phone are copied from it.
   employeeId      String?           @db.Uuid
   branchId        String?           @db.Uuid
   bataPerDayMinor BigInt            @default(0)
@@ -114,8 +114,9 @@ model Driver {
   createdAt       DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
 
-  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
-  trips  Trip[]
+  branch   Branch?   @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  employee Employee? @relation(fields: [organizationId, employeeId], references: [organizationId, id])
+  trips    Trip[]
 
   @@unique([organizationId, id])
   /// One driver record per employee (NULLs do not collide).
