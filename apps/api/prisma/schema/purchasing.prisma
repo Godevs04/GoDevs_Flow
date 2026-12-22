@@ -1,0 +1,262 @@
+// Purchasing: purchase orders, goods receipts with the supplier's bill (and debit-note returns), supplier
+// payments. The supplier is snapshotted on each document; the API returns it as
+// `supplier: { name, phone, gstin, stateCode }` (modules/purchasing/views.ts).
+
+enum PurchaseOrderStatus {
+  draft
+  pending_approval
+  approved
+  partially_received
+  received
+  cancelled
+}
+
+model PurchaseOrder {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  organizationId    String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number            String
+  date              DateTime            @default(now()) @db.Timestamptz(3)
+  expectedDate      DateTime?           @db.Timestamptz(3)
+  supplierId        String              @db.Uuid
+  supplierName      String?
+  supplierPhone     String?
+  supplierGstin     String?
+  supplierStateCode String?
+  branchId          String              @db.Uuid
+  warehouseId       String              @db.Uuid
+  interState        Boolean             @default(false)
+  subtotalMinor     BigInt              @default(0)
+  discountMinor     BigInt              @default(0)
+  taxableMinor      BigInt              @default(0)
+  cgstMinor         BigInt              @default(0)
+  sgstMinor         BigInt              @default(0)
+  igstMinor         BigInt              @default(0)
+  cessMinor         BigInt              @default(0)
+  taxMinor          BigInt              @default(0)
+  roundOffMinor     BigInt              @default(0)
+  totalMinor        BigInt              @default(0)
+  status            PurchaseOrderStatus @default(draft)
+  approvedBy        String?             @db.Uuid
+  approvedAt        DateTime?           @db.Timestamptz(3)
+  note              String?
+  createdBy         String?             @db.Uuid
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
+
+  supplierRecord Supplier            @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  branch         Branch              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse      Warehouse           @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  lines          PurchaseOrderLine[]
+  receipts       PurchaseReceipt[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, supplierId, date(sort: Desc)])
+  @@index([organizationId, status])
+  @@index([organizationId, date(sort: Desc)])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  organizationId   String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  orderId          String  @db.Uuid
+  lineNo           Int
+  productId        String  @db.Uuid
+  name             String
+  sku              String?
+  hsn              String?
+  unit             String?
+  qtyMilli         Int
+  freeQtyMilli     Int     @default(0)
+  unitPriceMinor   BigInt  @default(0)
+  discountRate     Int?
+  taxRate          Int     @default(0)
+  cessRate         Int     @default(0)
+  priceIncludesTax Boolean @default(false)
+  grossMinor       BigInt  @default(0)
+  discountMinor    BigInt  @default(0)
+  taxableMinor     BigInt  @default(0)
+  cgstMinor        BigInt  @default(0)
+  sgstMinor        BigInt  @default(0)
+  igstMinor        BigInt  @default(0)
+  cessMinor        BigInt  @default(0)
+  totalMinor       BigInt  @default(0)
+  receivedQtyMilli Int     @default(0)
+
+  order   PurchaseOrder @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  product Product       @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([orderId, lineNo])
+  @@index([organizationId, orderId])
+  @@index([organizationId, productId])
+  @@map("purchase_order_lines")
+}
+
+enum PurchaseReceiptKind {
+  receipt
+  return
+}
+
+enum PurchaseReceiptStatus {
+  posted
+  void
+}
+
+model PurchaseReceipt {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  organizationId      String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number              String
+  kind                PurchaseReceiptKind   @default(receipt)
+  date                DateTime              @default(now()) @db.Timestamptz(3)
+  supplierId          String                @db.Uuid
+  supplierName        String?
+  supplierPhone       String?
+  supplierGstin       String?
+  supplierStateCode   String?
+  supplierInvoiceNo   String?
+  supplierInvoiceDate DateTime?             @db.Timestamptz(3)
+  purchaseOrderId     String?               @db.Uuid
+  /// A return (debit note) points at the receipt it returns against.
+  originalReceiptId   String?               @db.Uuid
+  branchId            String                @db.Uuid
+  warehouseId         String                @db.Uuid
+  interState          Boolean               @default(false)
+  subtotalMinor       BigInt                @default(0)
+  discountMinor       BigInt                @default(0)
+  taxableMinor        BigInt                @default(0)
+  cgstMinor           BigInt                @default(0)
+  sgstMinor           BigInt                @default(0)
+  igstMinor           BigInt                @default(0)
+  cessMinor           BigInt                @default(0)
+  taxMinor            BigInt                @default(0)
+  roundOffMinor       BigInt                @default(0)
+  totalMinor          BigInt                @default(0)
+  paidMinor           BigInt                @default(0)
+  balanceMinor        BigInt                @default(0)
+  dueDate             DateTime?             @db.Timestamptz(3)
+  status              PurchaseReceiptStatus @default(posted)
+  note                String?
+  idempotencyKey      String?
+  createdBy           String?               @db.Uuid
+  createdAt           DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime              @updatedAt @db.Timestamptz(3)
+
+  supplierRecord  Supplier                    @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  purchaseOrder   PurchaseOrder?              @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id])
+  originalReceipt PurchaseReceipt?            @relation("DebitNotes", fields: [organizationId, originalReceiptId], references: [organizationId, id])
+  returns         PurchaseReceipt[]           @relation("DebitNotes")
+  branch          Branch                      @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse       Warehouse                   @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  lines           PurchaseReceiptLine[]
+  taxSummary      PurchaseReceiptTax[]
+  allocations     SupplierPaymentAllocation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, supplierId, date(sort: Desc)])
+  @@index([organizationId, date(sort: Desc)])
+  @@index([organizationId, originalReceiptId])
+  @@map("purchase_receipts")
+}
+
+model PurchaseReceiptLine {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  receiptId        String    @db.Uuid
+  lineNo           Int
+  productId        String    @db.Uuid
+  name             String
+  sku              String?
+  hsn              String?
+  unit             String?
+  qtyMilli         Int
+  freeQtyMilli     Int       @default(0)
+  unitPriceMinor   BigInt    @default(0)
+  discountRate     Int?
+  taxRate          Int       @default(0)
+  cessRate         Int       @default(0)
+  priceIncludesTax Boolean   @default(false)
+  grossMinor       BigInt    @default(0)
+  discountMinor    BigInt    @default(0)
+  taxableMinor     BigInt    @default(0)
+  cgstMinor        BigInt    @default(0)
+  sgstMinor        BigInt    @default(0)
+  igstMinor        BigInt    @default(0)
+  cessMinor        BigInt    @default(0)
+  totalMinor       BigInt    @default(0)
+  batchNo          String?
+  expiryDate       DateTime? @db.Timestamptz(3)
+  mfgDate          DateTime? @db.Timestamptz(3)
+  mrpMinor         BigInt?
+  salePriceMinor   BigInt?
+  serialNos        String[]  @default([])
+  returnedQtyMilli Int       @default(0)
+
+  receipt PurchaseReceipt @relation(fields: [organizationId, receiptId], references: [organizationId, id], onDelete: Cascade)
+  product Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([receiptId, lineNo])
+  @@index([organizationId, receiptId])
+  @@index([organizationId, productId])
+  @@map("purchase_receipt_lines")
+}
+
+model PurchaseReceiptTax {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  receiptId      String @db.Uuid
+  seq            Int
+  taxRate        Int
+  taxableMinor   BigInt @default(0)
+  cgstMinor      BigInt @default(0)
+  sgstMinor      BigInt @default(0)
+  igstMinor      BigInt @default(0)
+  cessMinor      BigInt @default(0)
+
+  receipt PurchaseReceipt @relation(fields: [organizationId, receiptId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([receiptId, seq])
+  @@index([organizationId, receiptId])
+  @@map("purchase_receipt_taxes")
+}
+
+model SupplierPayment {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  date           DateTime       @default(now()) @db.Timestamptz(3)
+  supplierId     String         @db.Uuid
+  amountMinor    BigInt
+  method         PaymentMethod?
+  reference      String?
+  note           String?
+  createdBy      String?        @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  supplier    Supplier                    @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  allocations SupplierPaymentAllocation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, supplierId, date(sort: Desc)])
+  @@map("supplier_payments")
+}
+
+model SupplierPaymentAllocation {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  paymentId      String @db.Uuid
+  receiptId      String @db.Uuid
+  number         String
+  amountMinor    BigInt
+
+  payment SupplierPayment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Cascade)
+  receipt PurchaseReceipt @relation(fields: [organizationId, receiptId], references: [organizationId, id])
+
+  @@index([organizationId, paymentId])
+  @@index([organizationId, receiptId])
+  @@map("supplier_payment_allocations")
+}

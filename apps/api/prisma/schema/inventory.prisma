@@ -1,0 +1,373 @@
+// Inventory: batches, serial numbers, stock balances, the immutable stock ledger, adjustments, transfers,
+// physical counts and reservations. Quantities are milli-units (1000 = 1 unit). Balances and ledger
+// quantities are BigInt (a single location can hold more than 2.1 million units of a cheap item).
+
+model Batch {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String    @db.Uuid
+  batchNo        String
+  expiryDate     DateTime? @db.Timestamptz(3)
+  mfgDate        DateTime? @db.Timestamptz(3)
+  mrpMinor       BigInt?
+  costMinor      BigInt?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  product   Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
+  balances  StockBalance[]
+  movements StockMovement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, productId, batchNo])
+  @@index([organizationId, expiryDate])
+  @@map("batches")
+}
+
+enum SerialStatus {
+  in_stock
+  sold
+  returned_to_supplier
+  /// dispatched on a stock transfer, not yet received
+  in_transit
+  damaged
+  written_off
+}
+
+model Serial {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String       @db.Uuid
+  serialNo       String
+  status         SerialStatus @default(in_stock)
+  warehouseId    String?      @db.Uuid
+  /// { kind, id, number, date, reason }: the transfer carrying it or the adjustment that took it out (history snapshot).
+  movedBy        Json?
+  costMinor      BigInt?
+  /// { receiptId, number, date, supplierName }: purchase history snapshot.
+  purchase       Json?
+  /// { invoiceId, number, date, customerName, customerPhone }: sale history snapshot.
+  sale           Json?
+  warrantyUntil  DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  product   Product    @relation(fields: [organizationId, productId], references: [organizationId, id])
+  warehouse Warehouse? @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, productId, serialNo])
+  @@index([organizationId, serialNo])
+  @@index([organizationId, productId, status, warehouseId])
+  @@map("serials")
+}
+
+/// One row per product × location × batch (batchId NULL for untracked stock). Uniqueness with NULL batch
+/// is enforced by stock_balances_key_uq (NULLS NOT DISTINCT) in prisma/constraints/inventory.sql.
+model StockBalance {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String   @db.Uuid
+  warehouseId    String   @db.Uuid
+  branchId       String   @db.Uuid
+  batchId        String?  @db.Uuid
+  qtyMilli       BigInt   @default(0)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  product   Product   @relation(fields: [organizationId, productId], references: [organizationId, id])
+  warehouse Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  branch    Branch    @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  batch     Batch?    @relation(fields: [organizationId, batchId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, productId, warehouseId])
+  @@index([organizationId, warehouseId])
+  @@index([organizationId, branchId])
+  @@map("stock_balances")
+}
+
+enum StockMovementType {
+  opening
+  purchase
+  purchase_return
+  sale
+  sale_return
+  adjustment
+  transfer_out
+  transfer_in
+  production_issue
+  production_receipt
+  wastage
+  count
+  service_consumption
+}
+
+/// Immutable stock ledger: every quantity change appends exactly one row per product/location/batch.
+/// The app role may not UPDATE or DELETE it (prisma/rls.sql). The API returns ref as { kind, id, number }.
+model StockMovement {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  organizationId    String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  date              DateTime          @default(now()) @db.Timestamptz(3)
+  productId         String            @db.Uuid
+  warehouseId       String            @db.Uuid
+  branchId          String            @db.Uuid
+  batchId           String?           @db.Uuid
+  serialNos         String[]          @default([])
+  type              StockMovementType
+  qtyMilli          BigInt
+  unitCostMinor     BigInt            @default(0)
+  valueMinor        BigInt            @default(0)
+  balanceAfterMilli BigInt?
+  /// Source document (polymorphic): kind + id + number.
+  refKind           String?
+  refId             String?           @db.Uuid
+  refNumber         String?
+  reason            String?
+  userId            String?           @db.Uuid
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+
+  product   Product   @relation(fields: [organizationId, productId], references: [organizationId, id])
+  warehouse Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  branch    Branch    @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  batch     Batch?    @relation(fields: [organizationId, batchId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, productId, date(sort: Desc)])
+  @@index([organizationId, warehouseId, date(sort: Desc)])
+  @@index([organizationId, refId])
+  @@index([organizationId, date(sort: Desc)])
+  @@map("stock_movements")
+}
+
+enum StockAdjustmentReason {
+  damage
+  expiry
+  theft
+  wastage
+  correction
+  opening
+  count
+  other
+}
+
+model StockAdjustment {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organizationId String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  date           DateTime              @default(now()) @db.Timestamptz(3)
+  branchId       String                @db.Uuid
+  warehouseId    String                @db.Uuid
+  reason         StockAdjustmentReason
+  note           String?
+  /// Signed value at cost (negative for a write-down).
+  valueMinor     BigInt                @default(0)
+  createdBy      String?               @db.Uuid
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @db.Timestamptz(3)
+
+  branch    Branch                @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse Warehouse             @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  lines     StockAdjustmentLine[]
+  counts    StockCount[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, date(sort: Desc)])
+  @@index([organizationId, branchId, date(sort: Desc)])
+  @@map("stock_adjustments")
+}
+
+model StockAdjustmentLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  adjustmentId   String   @db.Uuid
+  lineNo         Int
+  productId      String   @db.Uuid
+  name           String
+  sku            String?
+  batchId        String?  @db.Uuid
+  batchNo        String?
+  serialNos      String[] @default([])
+  /// Signed: positive adds stock, negative removes it.
+  qtyMilli       Int
+  unitCostMinor  BigInt   @default(0)
+
+  adjustment StockAdjustment @relation(fields: [organizationId, adjustmentId], references: [organizationId, id], onDelete: Cascade)
+  product    Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([adjustmentId, lineNo])
+  @@index([organizationId, adjustmentId])
+  @@index([organizationId, productId])
+  @@map("stock_adjustment_lines")
+}
+
+enum StockTransferStatus {
+  in_transit
+  received
+  cancelled
+}
+
+model StockTransfer {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  organizationId  String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number          String
+  date            DateTime            @default(now()) @db.Timestamptz(3)
+  fromWarehouseId String              @db.Uuid
+  toWarehouseId   String              @db.Uuid
+  fromBranchId    String              @db.Uuid
+  toBranchId      String              @db.Uuid
+  status          StockTransferStatus @default(in_transit)
+  note            String?
+  createdBy       String?             @db.Uuid
+  receivedBy      String?             @db.Uuid
+  receivedAt      DateTime?           @db.Timestamptz(3)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime            @updatedAt @db.Timestamptz(3)
+
+  fromWarehouse Warehouse           @relation("TransferFrom", fields: [organizationId, fromWarehouseId], references: [organizationId, id])
+  toWarehouse   Warehouse           @relation("TransferTo", fields: [organizationId, toWarehouseId], references: [organizationId, id])
+  fromBranch    Branch              @relation("TransferFromBranch", fields: [organizationId, fromBranchId], references: [organizationId, id])
+  toBranch      Branch              @relation("TransferToBranch", fields: [organizationId, toBranchId], references: [organizationId, id])
+  lines         StockTransferLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, date(sort: Desc)])
+  @@index([organizationId, date(sort: Desc)])
+  @@map("stock_transfers")
+}
+
+model StockTransferLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  transferId     String   @db.Uuid
+  lineNo         Int
+  productId      String   @db.Uuid
+  name           String
+  sku            String?
+  batchId        String?  @db.Uuid
+  batchNo        String?
+  serialNos      String[] @default([])
+  qtyMilli       Int
+  unitCostMinor  BigInt   @default(0)
+
+  transfer StockTransfer @relation(fields: [organizationId, transferId], references: [organizationId, id], onDelete: Cascade)
+  product  Product       @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([transferId, lineNo])
+  @@index([organizationId, transferId])
+  @@map("stock_transfer_lines")
+}
+
+enum StockCountStatus {
+  draft
+  posted
+}
+
+model StockCount {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  date           DateTime         @default(now()) @db.Timestamptz(3)
+  branchId       String           @db.Uuid
+  warehouseId    String           @db.Uuid
+  status         StockCountStatus @default(draft)
+  note           String?
+  adjustmentId   String?          @db.Uuid
+  createdBy      String?          @db.Uuid
+  postedBy       String?          @db.Uuid
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  branch     Branch           @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse  Warehouse        @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  adjustment StockAdjustment? @relation(fields: [organizationId, adjustmentId], references: [organizationId, id])
+  lines      StockCountLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, branchId, date(sort: Desc)])
+  @@map("stock_counts")
+}
+
+/// System quantity frozen when the count starts; countedQtyMilli NULL until counted.
+model StockCountLine {
+  id              String  @id @default(uuid(7)) @db.Uuid
+  organizationId  String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  countId         String  @db.Uuid
+  lineNo          Int
+  productId       String  @db.Uuid
+  name            String
+  sku             String?
+  batchId         String? @db.Uuid
+  batchNo         String?
+  systemQtyMilli  BigInt  @default(0)
+  countedQtyMilli BigInt?
+
+  count   StockCount @relation(fields: [organizationId, countId], references: [organizationId, id], onDelete: Cascade)
+  product Product    @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([countId, lineNo])
+  @@index([organizationId, countId])
+  @@map("stock_count_lines")
+}
+
+enum StockHolderKind {
+  online_order
+  job_card
+}
+
+enum StockReservationStatus {
+  active
+  consumed
+  released
+  expired
+}
+
+/// One row per hold (confirmed online order, part on an open workshop job), consumed or released exactly once.
+model StockReservation {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  organizationId String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String                 @db.Uuid
+  warehouseId    String                 @db.Uuid
+  /// The holder's id (online order or job card; polymorphic, see kind).
+  orderId        String                 @db.Uuid
+  kind           StockHolderKind        @default(online_order)
+  /// Human label of the holder (order or job number), shown when a sale is refused.
+  label          String?
+  qtyMilli       BigInt
+  status         StockReservationStatus @default(active)
+  expiresAt      DateTime?              @db.Timestamptz(3)
+  createdAt      DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime               @updatedAt @db.Timestamptz(3)
+
+  product   Product   @relation(fields: [organizationId, productId], references: [organizationId, id])
+  warehouse Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, orderId])
+  @@index([organizationId, productId, warehouseId, status])
+  @@index([organizationId, status, expiresAt])
+  @@map("stock_reservations")
+}
+
+/// Running reserved total per item and location (the sum of active StockReservation rows).
+model ReservedStock {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String    @db.Uuid
+  warehouseId    String    @db.Uuid
+  qtyMilli       BigInt    @default(0)
+  /// Written by every guarded stock decrement so a sale and a new reservation racing for the same units serialise.
+  touchedAt      DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  product   Product   @relation(fields: [organizationId, productId], references: [organizationId, id])
+  warehouse Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, productId, warehouseId])
+  @@map("reserved_stock")
+}
