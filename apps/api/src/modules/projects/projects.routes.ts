@@ -9,6 +9,7 @@ import { branchScope, dateRange, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr, PAY_METHOD } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
+import { registerDocumentParent } from '../documents/documents.routes';
 import { createSale, quoteSale } from '../sales/sales.service';
 import { hourlyCost, recordExpense, serviceProduct, voidedExpenseIds, voidProjectExpense } from './costing';
 import { costOut, projectOut, sourceColumns, taskOut, timesheetOut } from './views';
@@ -17,6 +18,12 @@ export const projectsRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 const idemKey = (req: Request) => req.get('idempotency-key')?.slice(0, 80) || undefined;
 const midnight = (s: string) => new Date(`${s}T00:00:00`);
+
+// Attachments on a project: label = project name; visible to users with access to the project's branch.
+registerDocumentParent('project', async (id) => {
+  const x = await db().project.findUnique({ where: { id }, select: { name: true, branchId: true } });
+  return x ? { label: x.name, branchId: x.branchId } : null;
+});
 
 export const PROJECT_STATUS = ['planning', 'active', 'on_hold', 'completed', 'cancelled'] as const;
 export const TASK_STATUS = ['todo', 'in_progress', 'review', 'done'] as const;
@@ -32,7 +39,9 @@ interface EmployeeTable {
  * Employees belong to the HR module (hr.prisma). Typed here by the few columns this pack reads, so the
  * pack does not depend on the rest of the HR schema.
  */
-const employees = () => (db() as unknown as { employee: EmployeeTable }).employee;
+const NO_EMPLOYEES: EmployeeTable = { findFirst: async () => null, findMany: async () => [] };
+// Until the HR schema is in this build there are no employees: users can still be assigned and book time.
+const employees = () => (db() as unknown as { employee?: EmployeeTable }).employee ?? NO_EMPLOYEES;
 const CURRENT = { status: { not: 'exited' } };
 
 /** A project the caller may see (branch access), or 404. */

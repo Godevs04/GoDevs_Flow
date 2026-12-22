@@ -192,14 +192,15 @@ type IssuedLine = { productId?: string | null; name?: string | null; qtyMilli?: 
 /**
  * Puts stock issued earlier back into a location at the cost it left with (reversal of a site issue or
  * an input application). The weighted average absorbs the returned quantity at that cost; the purchase
- * price on the product is left alone.
+ * price on the product is left alone. Reversals move stock as `adjustment`: the stock ledger only lets
+ * issues go out and receipts come in (stock_movements_direction_chk); the ref kind names the reversal.
  */
 export async function returnIssuedStock(ctx: Ctx, input: { warehouseId: string; lines: IssuedLine[]; ref: Ref; reason: string }) {
   const wh = await warehouseOf(ctx, input.warehouseId);
   for (const l of input.lines) {
     if (!l.productId || !l.qtyMilli) continue;
     await blendAverageCost(ctx, l.productId, l.qtyMilli, l.unitCostMinor ?? 0);
-    await moveStock(ctx, { productId: l.productId, warehouseId: wh.id, branchId: wh.branchId, qtyMilli: l.qtyMilli, type: 'production_issue', unitCostMinor: l.unitCostMinor ?? 0, ref: input.ref, reason: input.reason, productName: l.name ?? undefined });
+    await moveStock(ctx, { productId: l.productId, warehouseId: wh.id, branchId: wh.branchId, qtyMilli: l.qtyMilli, type: 'adjustment', unitCostMinor: l.unitCostMinor ?? 0, ref: input.ref, reason: input.reason, productName: l.name ?? undefined });
   }
 }
 
@@ -208,7 +209,7 @@ export async function takeBackReceivedStock(ctx: Ctx, input: { warehouseId: stri
   const wh = await warehouseOf(ctx, input.warehouseId);
   for (const l of input.lines) {
     if (!l.productId || !l.qtyMilli) continue;
-    await moveStock(ctx, { productId: l.productId, warehouseId: wh.id, branchId: wh.branchId, qtyMilli: -l.qtyMilli, type: 'production_receipt', unitCostMinor: l.unitCostMinor ?? 0, ref: input.ref, reason: input.reason, productName: l.name ?? undefined, allowNegative: false });
+    await moveStock(ctx, { productId: l.productId, warehouseId: wh.id, branchId: wh.branchId, qtyMilli: -l.qtyMilli, type: 'adjustment', unitCostMinor: l.unitCostMinor ?? 0, ref: input.ref, reason: input.reason, productName: l.name ?? undefined, allowNegative: false });
     if ((l.unitCostMinor ?? 0) > 0) await blendAverageCost(ctx, l.productId, -l.qtyMilli, l.unitCostMinor ?? 0);
   }
 }
