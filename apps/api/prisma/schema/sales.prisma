@@ -114,6 +114,14 @@ model SalesInvoice {
   quotations      Quotation[]
   challans        DeliveryChallan[]
 
+  // industry packs (restaurant, retail, manufacturing, services)
+  restaurantOrders    RestaurantOrder[]     @relation("RestaurantOrderInvoice")
+  restaurantItems     RestaurantOrderItem[] @relation("RestaurantItemInvoice")
+  alterationPurchases Alteration[]          @relation("AlterationPurchase")
+  alterationBills     Alteration[]          @relation("AlterationBill")
+  jobCards            JobCard[]             @relation("JobCardInvoice")
+  appointments        Appointment[]         @relation("AppointmentInvoice")
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])
@@ -250,6 +258,9 @@ model CustomerReceipt {
   branch      Branch?                     @relation(fields: [organizationId, branchId], references: [organizationId, id])
   customer    Customer                    @relation(fields: [organizationId, customerId], references: [organizationId, id])
   allocations CustomerReceiptAllocation[]
+
+  // industry packs (restaurant, retail, manufacturing, services)
+  jobAdvances JobAdvance[] @relation("JobAdvanceReceipt")
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

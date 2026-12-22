@@ -1,0 +1,79 @@
+// Retail packs: boutique alterations and tailoring. Advances, refunds and status history live in the
+// tables shared with job cards (services.prisma). The API returns `customer: { name, phone }` and child
+// rows under their old array names (`items`, `history`, `advances`, `advanceRefunds`).
+
+enum AlterationKind {
+  alteration
+  stitching
+}
+
+enum AlterationStatus {
+  received
+  in_progress
+  ready
+  delivered
+  cancelled
+}
+
+model Alteration {
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  organizationId       String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number               String
+  branchId             String           @db.Uuid
+  customerId           String?          @db.Uuid
+  customerName         String?
+  customerPhone        String?
+  /// The bill the garment was bought on (if any).
+  invoiceId            String?          @db.Uuid
+  invoiceNumber        String?
+  kind                 AlterationKind   @default(alteration)
+  tailor               String?
+  dueDate              DateTime?        @db.Timestamptz(3)
+  status               AlterationStatus @default(received)
+  chargeMinor          BigInt           @default(0)
+  advanceMinor         BigInt           @default(0)
+  advanceAppliedMinor  BigInt           @default(0)
+  advanceRefundedMinor BigInt           @default(0)
+  advanceKeptMinor     BigInt           @default(0)
+  /// GST invoice issued for the work on delivery (distinct from `invoiceId`).
+  billInvoiceId        String?          @db.Uuid
+  billInvoiceNumber    String?
+  note                 String?
+  cancelReason         String?
+  createdBy            String?          @db.Uuid
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
+
+  branch         Branch             @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer       Customer?          @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  invoice        SalesInvoice?      @relation("AlterationPurchase", fields: [organizationId, invoiceId], references: [organizationId, id])
+  billInvoice    SalesInvoice?      @relation("AlterationBill", fields: [organizationId, billInvoiceId], references: [organizationId, id])
+  items          AlterationItem[]
+  history        JobStatusEvent[]
+  advances       JobAdvance[]
+  advanceRefunds JobAdvanceRefund[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, dueDate])
+  @@index([organizationId, branchId, dueDate])
+  @@map("alterations")
+}
+
+model AlterationItem {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  alterationId   String @db.Uuid
+  lineNo         Int
+  garment        String
+  work           String
+  /// { chest: "38in", … }: read and written whole.
+  measurements   Json?
+  chargeMinor    BigInt @default(0)
+
+  alteration Alteration @relation(fields: [organizationId, alterationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([alterationId, lineNo])
+  @@index([organizationId, alterationId])
+  @@map("alteration_items")
+}

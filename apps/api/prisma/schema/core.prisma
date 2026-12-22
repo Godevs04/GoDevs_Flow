@@ -211,6 +211,16 @@ model Branch {
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
 
+  // industry packs (restaurant, retail, manufacturing, services)
+  floors            Floor[]
+  diningTables      DiningTable[]
+  restaurantOrders  RestaurantOrder[]
+  tableReservations TableReservation[]
+  alterations       Alteration[]
+  workOrders        WorkOrder[]
+  jobCards          JobCard[]
+  appointments      Appointment[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -251,6 +261,9 @@ model Warehouse {
   salesInvoices     SalesInvoice[]
   purchaseOrders    PurchaseOrder[]
   purchaseReceipts  PurchaseReceipt[]
+
+  // industry packs (restaurant, retail, manufacturing, services)
+  workOrders WorkOrder[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

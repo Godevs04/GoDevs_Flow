@@ -1,0 +1,341 @@
+// Service businesses: job cards (repair desk and the automobile workshop extension), appointments, and the
+// advances, status history and refunds shared by job cards and alterations (retail.prisma).
+// The API keeps the document shapes the web app uses: `customer: { name, phone }`, `asset: {...}`,
+// `estimate: {..., log}`, `insurance: {...}`, `nextService: {...}`, and child rows under their old array names
+// (`parts`, `labour`, `history`, `advances`, `advanceRefunds`, `services`) — see modules/services/views.ts.
+
+enum JobPriority {
+  low
+  normal
+  high
+  urgent
+}
+
+enum JobCardStatus {
+  open
+  diagnosed
+  awaiting_parts
+  in_progress
+  ready
+  delivered
+  cancelled
+}
+
+enum WorkshopEstimateStatus {
+  draft
+  sent
+  approved
+  rejected
+}
+
+enum WorkshopInsuranceStatus {
+  intimated
+  surveyed
+  approved
+  settled
+  rejected
+}
+
+enum AppointmentStatus {
+  booked
+  confirmed
+  arrived
+  completed
+  cancelled
+  no_show
+}
+
+model JobCard {
+  id                     String                   @id @default(uuid(7)) @db.Uuid
+  organizationId         String                   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number                 String
+  branchId               String                   @db.Uuid
+  customerId             String?                  @db.Uuid
+  customerName           String?
+  customerPhone          String?
+  // The item in for service (API `asset`).
+  assetKind              String?
+  assetBrand             String?
+  assetModel             String?
+  assetSerialNo          String?
+  assetRegistrationNo    String?
+  assetNotes             String?
+  complaint              String?
+  diagnosis              String?
+  technician             String?
+  priority               JobPriority              @default(normal)
+  status                 JobCardStatus            @default(open)
+  promisedAt             DateTime?                @db.Timestamptz(3)
+  slaHours               Int?
+  estimateMinor          BigInt                   @default(0)
+  /// Total advance received (see JobAdvance); what is left = advance − applied − refunded − kept.
+  advanceMinor           BigInt                   @default(0)
+  advanceAppliedMinor    BigInt                   @default(0)
+  advanceRefundedMinor   BigInt                   @default(0)
+  /// Left on the customer's account when the job closed without using it.
+  advanceKeptMinor       BigInt                   @default(0)
+  /// A serial sold by us with warranty still running: parts are billed at zero.
+  warranty               Boolean                  @default(false)
+  invoiceId              String?                  @db.Uuid
+  invoiceNumber          String?
+  cancelReason           String?
+  createdBy              String?                  @db.Uuid
+  // Automobile workshop extension; set only for jobs opened from the vehicle register.
+  vehicleId              String?                  @db.Uuid
+  odometerKm             Int?
+  fuelLevel              String?
+  /// [{ text, resolved }]: read and written whole.
+  complaints             Json?
+  /// [{ item, result: ok|attention|replace|na, note }]: the intake checklist, read and written whole.
+  inspection             Json?
+  // Estimate approval (API `estimate`).
+  estimateStatus         WorkshopEstimateStatus?
+  estimateRevision       Int?
+  estimateSentAt         DateTime?                @db.Timestamptz(3)
+  estimateSentMinor      BigInt?
+  estimateDecidedAt      DateTime?                @db.Timestamptz(3)
+  estimateDecidedBy      String?
+  estimateVia            String?
+  estimateNote           String?
+  estimateApprovedMinor  BigInt?
+  estimateRecordedBy     String?
+  // Insurance claim (API `insurance`).
+  insuranceInsurer       String?
+  insurancePolicyNo      String?
+  insuranceClaimNo       String?
+  insuranceSurveyor      String?
+  insuranceApprovedMinor BigInt?
+  insuranceStatus        WorkshopInsuranceStatus?
+  // Next service due (API `nextService`).
+  nextServiceDueDate     DateTime?                @db.Timestamptz(3)
+  nextServiceDueKm       Int?
+  createdAt              DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz(3)
+
+  branch         Branch               @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer       Customer?            @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  invoice        SalesInvoice?        @relation("JobCardInvoice", fields: [organizationId, invoiceId], references: [organizationId, id])
+  parts          JobCardPart[]
+  labour         JobCardLabour[]
+  technicians    JobCardTechnician[]
+  estimateLog    JobCardEstimateLog[]
+  history        JobStatusEvent[]
+  advances       JobAdvance[]
+  advanceRefunds JobAdvanceRefund[]
+  appointments   Appointment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, branchId, createdAt(sort: Desc)])
+  @@index([organizationId, status, promisedAt])
+  @@index([organizationId, assetSerialNo])
+  @@index([organizationId, assetRegistrationNo])
+  @@index([organizationId, vehicleId, createdAt(sort: Desc)])
+  @@map("job_cards")
+}
+
+model JobCardPart {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  organizationId  String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  jobCardId       String    @db.Uuid
+  /// Position on the job (0-based): the workshop issues parts by it.
+  lineNo          Int
+  productId       String    @db.Uuid
+  name            String?
+  qtyMilli        Int
+  unitPriceMinor  BigInt    @default(0)
+  warrantyCovered Boolean?
+  warrantyMonths  Int?
+  warrantyKm      Int?
+  /// Workshop: issued from the stores (held for the job until delivery).
+  issuedAt        DateTime? @db.Timestamptz(3)
+  issuedBy        String?
+
+  jobCard JobCard @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  product Product @relation("JobCardPart", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([jobCardId, lineNo])
+  @@index([organizationId, jobCardId])
+  @@index([organizationId, productId])
+  @@map("job_card_parts")
+}
+
+model JobCardLabour {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  jobCardId       String   @db.Uuid
+  lineNo          Int
+  /// The service product it is billed as (a labour service); blank = the default labour service.
+  productId       String?  @db.Uuid
+  name            String?
+  hoursMilli      Int      @default(1000)
+  unitPriceMinor  BigInt   @default(0)
+  warrantyCovered Boolean?
+  warrantyMonths  Int?
+  warrantyKm      Int?
+  /// Employee who did the work (HR record; no foreign key until HR is on PostgreSQL).
+  technicianId    String?  @db.Uuid
+  technician      String?
+
+  jobCard JobCard  @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  product Product? @relation("JobCardLabour", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([jobCardId, lineNo])
+  @@index([organizationId, jobCardId])
+  @@map("job_card_labour")
+}
+
+/// Workshop technicians assigned to a job (API `technicians: [{ employeeId, name }]`).
+model JobCardTechnician {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  jobCardId      String  @db.Uuid
+  lineNo         Int
+  employeeId     String? @db.Uuid
+  name           String
+
+  jobCard JobCard @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([jobCardId, lineNo])
+  @@index([organizationId, employeeId])
+  @@map("job_card_technicians")
+}
+
+/// Estimate approval trail (API `estimate.log`). Append-only.
+model JobCardEstimateLog {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  jobCardId      String   @db.Uuid
+  action         String
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  by             String?
+  amountMinor    BigInt?
+  note           String?
+
+  jobCard JobCard @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, jobCardId, at])
+  @@map("job_card_estimate_log")
+}
+
+/// Status history of a job card or an alteration (API `history`). Exactly one holder is set.
+model JobStatusEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  jobCardId      String?  @db.Uuid
+  alterationId   String?  @db.Uuid
+  status         String
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  by             String?
+  note           String?
+
+  jobCard    JobCard?    @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  alteration Alteration? @relation(fields: [organizationId, alterationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, jobCardId, at])
+  @@index([organizationId, alterationId, at])
+  @@map("job_status_events")
+}
+
+/// An advance taken against a job card or an alteration: a real customer receipt on account
+/// (sales/advances.service.ts). `key` makes taking it idempotent per holder. Exactly one holder is set.
+model JobAdvance {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  jobCardId      String?        @db.Uuid
+  alterationId   String?        @db.Uuid
+  key            String
+  receiptId      String         @db.Uuid
+  number         String
+  amountMinor    BigInt
+  method         PaymentMethod?
+  reference      String?
+  at             DateTime       @default(now()) @db.Timestamptz(3)
+  by             String?
+
+  jobCard    JobCard?        @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  alteration Alteration?     @relation(fields: [organizationId, alterationId], references: [organizationId, id], onDelete: Cascade)
+  receipt    CustomerReceipt @relation("JobAdvanceReceipt", fields: [organizationId, receiptId], references: [organizationId, id])
+
+  @@unique([jobCardId, key])
+  @@unique([alterationId, key])
+  @@index([organizationId, jobCardId])
+  @@index([organizationId, alterationId])
+  @@map("job_advances")
+}
+
+/// Unused advance paid back to the customer (a reversing journal). Exactly one holder is set.
+model JobAdvanceRefund {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  jobCardId      String?        @db.Uuid
+  alterationId   String?        @db.Uuid
+  key            String
+  journalId      String?        @db.Uuid
+  amountMinor    BigInt
+  method         PaymentMethod?
+  at             DateTime       @default(now()) @db.Timestamptz(3)
+  by             String?
+  note           String?
+
+  jobCard    JobCard?      @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  alteration Alteration?   @relation(fields: [organizationId, alterationId], references: [organizationId, id], onDelete: Cascade)
+  journal    JournalEntry? @relation("JobAdvanceRefundJournal", fields: [organizationId, journalId], references: [organizationId, id])
+
+  @@unique([jobCardId, key])
+  @@unique([alterationId, key])
+  @@index([organizationId, jobCardId])
+  @@index([organizationId, alterationId])
+  @@map("job_advance_refunds")
+}
+
+model Appointment {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String            @db.Uuid
+  customerId     String?           @db.Uuid
+  customerName   String?
+  customerPhone  String?
+  /// Employee serving (HR record; no foreign key until HR is on PostgreSQL).
+  staffId        String?           @db.Uuid
+  staffName      String?
+  start          DateTime          @db.Timestamptz(3)
+  end            DateTime          @db.Timestamptz(3)
+  status         AppointmentStatus @default(booked)
+  note           String?
+  invoiceId      String?           @db.Uuid
+  jobCardId      String?           @db.Uuid
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  branch   Branch               @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer Customer?            @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  invoice  SalesInvoice?        @relation("AppointmentInvoice", fields: [organizationId, invoiceId], references: [organizationId, id])
+  jobCard  JobCard?             @relation(fields: [organizationId, jobCardId], references: [organizationId, id])
+  services AppointmentService[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, branchId, start])
+  @@index([organizationId, staffId, start])
+  @@index([organizationId, customerId, start(sort: Desc)])
+  @@map("appointments")
+}
+
+/// The services booked, priced when booked (API `services`; `serviceIds` is derived from them).
+model AppointmentService {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  appointmentId  String  @db.Uuid
+  lineNo         Int
+  productId      String  @db.Uuid
+  name           String?
+  minutes        Int     @default(30)
+  priceMinor     BigInt  @default(0)
+
+  appointment Appointment @relation(fields: [organizationId, appointmentId], references: [organizationId, id], onDelete: Cascade)
+  product     Product     @relation("AppointmentService", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([appointmentId, lineNo])
+  @@index([organizationId, appointmentId])
+  @@map("appointment_services")
+}
