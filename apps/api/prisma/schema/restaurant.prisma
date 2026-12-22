@@ -1,0 +1,209 @@
+// Restaurant: floor plan (floors, dining tables), table/takeaway/delivery orders with their items and KOTs,
+// and table reservations. The API returns an order's child rows under their old array names (`items`,
+// `kots`) and the customer snapshot as `customer: { id, name, phone, address }` — see
+// modules/restaurant/views.ts.
+
+enum DiningTableShape {
+  square
+  round
+  long
+}
+
+enum DiningTableStatus {
+  free
+  occupied
+  billing
+  reserved
+}
+
+enum RestaurantOrderType {
+  dine_in
+  takeaway
+  delivery
+}
+
+enum RestaurantOrderStatus {
+  open
+  billed
+  cancelled
+}
+
+enum RestaurantItemStatus {
+  new
+  sent
+  preparing
+  ready
+  served
+  cancelled
+}
+
+enum TableReservationStatus {
+  booked
+  seated
+  cancelled
+  no_show
+}
+
+model Floor {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String   @db.Uuid
+  name           String
+  sort           Int      @default(0)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  branch Branch        @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  tables DiningTable[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, branchId, name])
+  @@map("floors")
+}
+
+model DiningTable {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String            @db.Uuid
+  floorId        String            @db.Uuid
+  name           String
+  seats          Int               @default(4)
+  shape          DiningTableShape  @default(square)
+  /// Position on the floor-plan grid.
+  x              Int               @default(0)
+  y              Int               @default(0)
+  status         DiningTableStatus @default(free)
+  currentOrderId String?           @db.Uuid
+  /// Archived tables keep their orders; the name is suffixed so it can be reused.
+  archivedAt     DateTime?         @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  branch       Branch             @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  floor        Floor              @relation(fields: [organizationId, floorId], references: [organizationId, id])
+  currentOrder RestaurantOrder?   @relation("TableCurrentOrder", fields: [organizationId, currentOrderId], references: [organizationId, id])
+  orders       RestaurantOrder[]  @relation("OrderTable")
+  reservations TableReservation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, branchId, name])
+  @@index([organizationId, floorId])
+  @@map("dining_tables")
+}
+
+model RestaurantOrder {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  organizationId  String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number          String
+  /// Daily token for takeaway and delivery orders.
+  token           Int?
+  branchId        String                @db.Uuid
+  type            RestaurantOrderType
+  tableId         String?               @db.Uuid
+  tableName       String?
+  covers          Int?
+  customerId      String?               @db.Uuid
+  customerName    String?
+  customerPhone   String?
+  customerAddress String?
+  waiterName      String?
+  status          RestaurantOrderStatus @default(open)
+  /// The invoice that closed the order (the last one, for split bills).
+  invoiceId       String?               @db.Uuid
+  invoiceNumber   String?
+  openedAt        DateTime              @default(now()) @db.Timestamptz(3)
+  closedAt        DateTime?             @db.Timestamptz(3)
+  createdBy       String?               @db.Uuid
+  createdByName   String?
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @db.Timestamptz(3)
+
+  branch   Branch                @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  table    DiningTable?          @relation("OrderTable", fields: [organizationId, tableId], references: [organizationId, id])
+  customer Customer?             @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  invoice  SalesInvoice?         @relation("RestaurantOrderInvoice", fields: [organizationId, invoiceId], references: [organizationId, id])
+  items    RestaurantOrderItem[]
+  kots     RestaurantKot[]
+  seatedAt DiningTable[]         @relation("TableCurrentOrder")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, branchId, closedAt])
+  @@index([organizationId, tableId])
+  @@map("restaurant_orders")
+}
+
+model RestaurantOrderItem {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  organizationId  String               @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  orderId         String               @db.Uuid
+  /// Position on the order (items of a merged order are appended after the target's).
+  lineNo          Int
+  productId       String               @db.Uuid
+  name            String
+  qtyMilli        Int
+  unitPriceMinor  BigInt               @default(0)
+  /// [{ name, priceMinor }]: the add-ons chosen, priced when ordered; read and written whole.
+  modifiers       Json                 @default("[]")
+  note            String?
+  station         String               @default("Kitchen")
+  foodType        String?
+  status          RestaurantItemStatus @default(new)
+  kotNo           String?
+  sentAt          DateTime?            @db.Timestamptz(3)
+  readyAt         DateTime?            @db.Timestamptz(3)
+  cancelReason    String?
+  billedInvoiceId String?              @db.Uuid
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @db.Timestamptz(3)
+
+  order   RestaurantOrder @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  product Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
+  invoice SalesInvoice?   @relation("RestaurantItemInvoice", fields: [organizationId, billedInvoiceId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([orderId, lineNo])
+  @@index([organizationId, orderId])
+  @@index([organizationId, status])
+  @@map("restaurant_order_items")
+}
+
+/// A kitchen order ticket: one per station each time unsent items are sent.
+model RestaurantKot {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  orderId        String   @db.Uuid
+  no             String
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  station        String
+  by             String?
+
+  order RestaurantOrder @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, orderId])
+  @@map("restaurant_kots")
+}
+
+model TableReservation {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  organizationId String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String                 @db.Uuid
+  name           String
+  phone          String?
+  at             DateTime               @db.Timestamptz(3)
+  covers         Int?
+  tableId        String?                @db.Uuid
+  note           String?
+  status         TableReservationStatus @default(booked)
+  createdAt      DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime               @updatedAt @db.Timestamptz(3)
+
+  branch Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  table  DiningTable? @relation(fields: [organizationId, tableId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, branchId, at])
+  @@map("table_reservations")
+}

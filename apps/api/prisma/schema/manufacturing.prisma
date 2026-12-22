@@ -1,0 +1,172 @@
+// Manufacturing: bills of materials (components, operations) and work orders (materials issued, routing
+// operations, quality-check entries). The API returns child rows under their old array names
+// (`components`, `operations`, `materials`, `qc`) — see modules/manufacturing/views.ts.
+
+enum BomStatus {
+  active
+  archived
+}
+
+enum WorkOrderStatus {
+  planned
+  released
+  in_progress
+  completed
+  cancelled
+}
+
+model Bom {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  /// The finished product this BOM makes.
+  productId      String    @db.Uuid
+  name           String?
+  outputQtyMilli Int       @default(1000)
+  overheadMinor  BigInt    @default(0)
+  /// Saving a BOM archives the product's previous active one and bumps the version.
+  version        Int       @default(1)
+  status         BomStatus @default(active)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  product    Product        @relation("BomOutput", fields: [organizationId, productId], references: [organizationId, id])
+  components BomComponent[]
+  operations BomOperation[]
+  workOrders WorkOrder[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, productId, status])
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@map("boms")
+}
+
+model BomComponent {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  bomId          String @db.Uuid
+  lineNo         Int
+  productId      String @db.Uuid
+  qtyMilli       Int
+  /// Expected scrap in basis points (500 = 5%), added on top of the net quantity.
+  scrapRate      Int    @default(0)
+
+  bom     Bom     @relation(fields: [organizationId, bomId], references: [organizationId, id], onDelete: Cascade)
+  product Product @relation("BomComponent", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([bomId, lineNo])
+  @@index([organizationId, bomId])
+  @@index([organizationId, productId])
+  @@map("bom_components")
+}
+
+model BomOperation {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  bomId          String  @db.Uuid
+  lineNo         Int
+  name           String
+  workCentre     String?
+  minutes        Int     @default(0)
+  costMinor      BigInt  @default(0)
+
+  bom Bom @relation(fields: [organizationId, bomId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([bomId, lineNo])
+  @@index([organizationId, bomId])
+  @@map("bom_operations")
+}
+
+model WorkOrder {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number              String
+  branchId            String          @db.Uuid
+  warehouseId         String          @db.Uuid
+  bomId               String          @db.Uuid
+  productId           String          @db.Uuid
+  productName         String?
+  plannedQtyMilli     Int
+  producedQtyMilli    Int             @default(0)
+  rejectedQtyMilli    Int             @default(0)
+  status              WorkOrderStatus @default(planned)
+  startDate           DateTime?       @db.Timestamptz(3)
+  dueDate             DateTime?       @db.Timestamptz(3)
+  workCentre          String?
+  /// Material issued to the order (work in progress, account 1210).
+  materialCostMinor   BigInt          @default(0)
+  /// Material cost already moved out of WIP into finished goods or scrap.
+  absorbedCostMinor   BigInt          @default(0)
+  conversionCostMinor BigInt          @default(0)
+  note                String?
+  createdBy           String?         @db.Uuid
+  createdAt           DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
+
+  branch     Branch               @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse  Warehouse            @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  bom        Bom                  @relation(fields: [organizationId, bomId], references: [organizationId, id])
+  product    Product              @relation("WorkOrderOutput", fields: [organizationId, productId], references: [organizationId, id])
+  materials  WorkOrderMaterial[]
+  operations WorkOrderOperation[]
+  qc         WorkOrderQc[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([organizationId, branchId, createdAt(sort: Desc)])
+  @@map("work_orders")
+}
+
+model WorkOrderMaterial {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  organizationId   String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  workOrderId      String  @db.Uuid
+  lineNo           Int
+  productId        String  @db.Uuid
+  name             String?
+  requiredQtyMilli Int     @default(0)
+  issuedQtyMilli   Int     @default(0)
+  costMinor        BigInt  @default(0)
+
+  workOrder WorkOrder @relation(fields: [organizationId, workOrderId], references: [organizationId, id], onDelete: Cascade)
+  product   Product   @relation("WorkOrderMaterial", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([workOrderId, lineNo])
+  @@index([organizationId, workOrderId])
+  @@index([organizationId, productId])
+  @@map("work_order_materials")
+}
+
+model WorkOrderOperation {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  workOrderId    String  @db.Uuid
+  lineNo         Int
+  name           String?
+  workCentre     String?
+  done           Boolean @default(false)
+
+  workOrder WorkOrder @relation(fields: [organizationId, workOrderId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([workOrderId, lineNo])
+  @@index([organizationId, workOrderId])
+  @@map("work_order_operations")
+}
+
+/// One output entry: good and rejected quantities recorded after the quality check.
+model WorkOrderQc {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  workOrderId      String   @db.Uuid
+  at               DateTime @default(now()) @db.Timestamptz(3)
+  by               String?
+  passedQtyMilli   Int      @default(0)
+  rejectedQtyMilli Int      @default(0)
+  note             String?
+
+  workOrder WorkOrder @relation(fields: [organizationId, workOrderId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, workOrderId, at])
+  @@map("work_order_qc")
+}

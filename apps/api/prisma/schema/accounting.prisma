@@ -71,6 +71,9 @@ model JournalEntry {
   // hotel
   hotelRefunds    HotelRefund[]
 
+  // industry packs (restaurant, retail, manufacturing, services)
+  jobAdvanceRefunds JobAdvanceRefund[] @relation("JobAdvanceRefundJournal")
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, postingKey])

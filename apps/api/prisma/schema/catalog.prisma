@@ -137,6 +137,16 @@ model Product {
   hotelRoomTypes     HotelRoomType[]
   hotelCharges       HotelCharge[]
 
+  // industry packs (restaurant, retail, manufacturing, services)
+  restaurantOrderItems RestaurantOrderItem[]
+  boms                 Bom[]                 @relation("BomOutput")
+  bomComponents        BomComponent[]        @relation("BomComponent")
+  workOrders           WorkOrder[]           @relation("WorkOrderOutput")
+  workOrderMaterials   WorkOrderMaterial[]   @relation("WorkOrderMaterial")
+  jobCardParts         JobCardPart[]         @relation("JobCardPart")
+  jobCardLabour        JobCardLabour[]       @relation("JobCardLabour")
+  appointmentServices  AppointmentService[]  @relation("AppointmentService")
+
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])

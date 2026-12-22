@@ -87,6 +87,11 @@ model Employee {
   performanceReviews PerformanceReview[]
   exitSettlements    ExitSettlement[]
 
+  // services.prisma
+  jobCardTechnicians JobCardTechnician[] @relation("JobCardTechnician")
+  labourLines        JobCardLabour[]     @relation("JobCardLabourTechnician")
+  appointments       Appointment[]       @relation("AppointmentStaff")
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, status, name])

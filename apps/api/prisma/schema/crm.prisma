@@ -38,6 +38,12 @@ model Customer {
   // hotel
   hotelReservations HotelReservation[]
 
+  // industry packs (restaurant, retail, manufacturing, services)
+  restaurantOrders RestaurantOrder[]
+  alterations      Alteration[]
+  jobCards         JobCard[]
+  appointments     Appointment[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, phone])
   @@index([organizationId, name])
