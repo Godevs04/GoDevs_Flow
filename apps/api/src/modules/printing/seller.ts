@@ -4,14 +4,13 @@
  * Same shape the invoice print returns, so the web documents share one header component.
  */
 import type { Request } from 'express';
-import { Branch, Organization } from '../../models';
-import { BusinessSettings } from '../../models/business';
+import { db } from '../../db/client';
 
-export async function sellerOf(req: Request, branchId: unknown) {
+export async function sellerOf(req: Request, branchId: string | null | undefined) {
   const [org, branch, settings] = await Promise.all([
-    Organization.findById(req.auth!.organizationId).lean(),
-    branchId ? Branch.findById(branchId).lean() : null,
-    BusinessSettings.findOne({}, { invoiceTerms: 1, upiId: 1 }).lean(),
+    db().organization.findUnique({ where: { id: req.auth!.organizationId } }),
+    branchId ? db().branch.findUnique({ where: { id: branchId } }) : null,
+    db().businessSettings.findFirst({ select: { invoiceTerms: true, upiId: true } }),
   ]);
   return {
     seller: {

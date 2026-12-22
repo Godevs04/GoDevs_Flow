@@ -8,13 +8,13 @@ import { sell } from '../engine';
  * Scheduled after the engine's own purchase orders and leave decisions so the workflows hold only the records created here.
  */
 
-interface CatalogLite { roles: { _id: string; key: string; name: string }[]; users: { _id: string; email: string; name: string }[] }
+interface CatalogLite { roles: { id: string; key: string; name: string }[]; users: { id: string; email: string; name: string }[] }
 
 async function catalog(h: H) {
   return h.owner.get<CatalogLite>('/customization/catalog');
 }
-const roleId = (c: CatalogLite, key: string) => c.roles.find((r) => r.key === key)!._id;
-const userId = (c: CatalogLite, email: string) => c.users.find((u) => u.email === email)!._id;
+const roleId = (c: CatalogLite, key: string) => c.roles.find((r) => r.key === key)!.id;
+const userId = (c: CatalogLite, email: string) => c.users.find((u) => u.email === email)!.id;
 const put = (h: H, kind: string, key: string, data: unknown, note?: string) => h.owner.put(`/customization/${kind}/${key}`, { data, note });
 
 // ------------------------------------------------------------------ Cauvery Traders (wholesale)
@@ -23,7 +23,7 @@ export function cauveryCustomization(h: H) {
   const accounts = h.user('accounts@cauverytraders.demo');
   const counter = h.user('counter@cauverytraders.demo');
   const product = (name: string) => [...h.products.values()].find((p) => p.name === name)!;
-  const supplier = (name: string) => h.suppliers.get(name)!._id;
+  const supplier = (name: string) => h.suppliers.get(name)!.id;
 
   h.at(h.day(-6, 19), 'customisation: fields', async () => {
     await put(h, 'fields', 'supplier', { fields: [
@@ -45,7 +45,7 @@ export function cauveryCustomization(h: H) {
       { key: 'loaded_by', label: 'Loaded by', type: 'dropdown', options: ['Ramar P', 'Karuppasamy M', 'Selvam K'] },
     ] } });
     const routes: Record<string, string> = { 'Sri Meenakshi Stores': 'Madurai city', 'Anbu Provisions': 'Madurai city', 'Pandian Super Market': 'Dindigul line', 'Hotel Aryaas Madurai': 'Madurai city', 'Velmurugan Traders': 'Sivakasi line', 'Kerala Agencies, Kumily': 'Kerala (interstate)' };
-    for (const [name, route] of Object.entries(routes)) await h.owner.patch(`/customers/${h.customers.get(name)!._id}`, { custom: { delivery_route: route } });
+    for (const [name, route] of Object.entries(routes)) await h.owner.patch(`/customers/${h.customers.get(name)!.id}`, { custom: { delivery_route: route } });
     await h.owner.patch(`/suppliers/${supplier('Thanjavur Rice Mills')}`, { custom: { fssai_licence: '12419008000231', rate_contract_till: h.day(60, 12).toISOString().slice(0, 10) } });
     await h.owner.patch(`/suppliers/${supplier('Virudhunagar Dal & Oil Merchants')}`, { custom: { fssai_licence: '12418026000412' } });
   });
@@ -108,33 +108,33 @@ export function cauveryCustomization(h: H) {
     });
   });
 
-  const lines = (items: [string, number][]) => items.map(([name, qty]) => ({ productId: product(name)._id, qtyMilli: units(qty), unitPriceMinor: rs(h.spec4.get(product(name)._id)!.cost) }));
+  const lines = (items: [string, number][]) => items.map(([name, qty]) => ({ productId: product(name).id, qtyMilli: units(qty), unitPriceMinor: rs(h.spec4.get(product(name).id)!.cost) }));
   let held = '';
   // bills that carry the new bill fields (printed on the invoice)
   h.at(h.day(-2, 11, 20), 'bill with lorry details', () => sell(h, h.owner, {
-    branchId: h.branch.get('GDN'), customerId: h.customers.get('Kerala Agencies, Kumily')!._id,
-    lines: [{ productId: product('Ponni boiled rice 25 kg bag')._id, qtyMilli: units(20) }, { productId: product('Sugar 50 kg bag')._id, qtyMilli: units(6) }],
+    branchId: h.branch.get('GDN'), customerId: h.customers.get('Kerala Agencies, Kumily')!.id,
+    lines: [{ productId: product('Ponni boiled rice 25 kg bag').id, qtyMilli: units(20) }, { productId: product('Sugar 50 kg bag').id, qtyMilli: units(6) }],
     custom: { vehicle_no: 'KL 06 H 4417', eway_bill: '371204558912', loaded_by: 'Karuppasamy M' },
   }, 'upi', -2));
   h.at(h.today(0.5), 'bill with lorry details', () => sell(h, h.owner, {
-    branchId: h.branch.get('GDN'), customerId: h.customers.get('Sri Meenakshi Stores')!._id,
-    lines: [{ productId: product('Bengal gram 30 kg bag')._id, qtyMilli: units(2) }],
+    branchId: h.branch.get('GDN'), customerId: h.customers.get('Sri Meenakshi Stores')!.id,
+    lines: [{ productId: product('Bengal gram 30 kg bag').id, qtyMilli: units(2) }],
     custom: { vehicle_no: 'TN 59 AB 1234', loaded_by: 'Ramar P' },
   }, 'cash', 0));
 
   h.at(h.day(-1, 10, 15), 'held purchase order', async () => {
     const po = await h.owner.post<Doc>('/purchase-orders', { supplierId: supplier('Thanjavur Rice Mills'), branchId: h.branch.get('GDN'), warehouseId: h.wh.get('GDN-WH'), lines: lines([['Ponni boiled rice 25 kg bag', 60], ['Idli rice 25 kg bag', 20]]), submit: true, note: 'Pongal stock-up' });
-    held = po._id;
+    held = po.id;
   });
   h.at(h.day(-1, 15, 40), 'accounts approves', async () => {
-    const inbox = await accounts.get<{ items: { _id: string; entityId: string }[] }>('/approvals?box=mine');
+    const inbox = await accounts.get<{ items: { id: string; entityId: string }[] }>('/approvals?box=mine');
     const t = inbox.items.find((x) => x.entityId === held);
-    if (t) await accounts.post(`/approvals/${t._id}/approve`, { comment: 'Rate matches the 12 Dec bill; supplier credit available' });
+    if (t) await accounts.post(`/approvals/${t.id}/approve`, { comment: 'Rate matches the 12 Dec bill; supplier credit available' });
   });
   h.at(h.today(0.25), 'pending purchase order', () => h.owner.post('/purchase-orders', { supplierId: supplier('Virudhunagar Dal & Oil Merchants'), branchId: h.branch.get('GDN'), warehouseId: h.wh.get('GDN-WH'), lines: lines([['Toor dal 30 kg bag', 12], ['Sunflower oil 15 L tin', 20]]), submit: true, note: 'Weekly pulses and oil' }));
   h.at(h.today(0.3), 'small purchase order', async () => {
     const po = await h.owner.post<Doc>('/purchase-orders', { supplierId: supplier('Southern Sugar Agencies'), branchId: h.branch.get('GDN'), warehouseId: h.wh.get('GDN-WH'), lines: lines([['Palm jaggery 10 kg', 10]]), submit: true });
-    await h.owner.post(`/purchase-orders/${po._id}/approve`);
+    await h.owner.post(`/purchase-orders/${po.id}/approve`);
   });
 
   const checks: [number, Record<string, unknown>][] = [
@@ -174,7 +174,7 @@ export function vastraCustomization(h: H) {
     ];
     for (const [name, custom] of prefs) {
       const c = h.customers.get(name);
-      if (c) await h.owner.patch(`/customers/${c._id}`, { custom });
+      if (c) await h.owner.patch(`/customers/${c.id}`, { custom });
     }
   });
 
@@ -227,9 +227,9 @@ export function vastraCustomization(h: H) {
   for (const [d, values] of feedback) h.at(d === 0 ? h.today(0.4) : h.day(d, 18), 'feedback', () => store.post('/forms/customer-feedback/submissions', { values, branchId: h.branch.get('TNR') }));
 
   // bills with a promised delivery date / gift wrap (printed on the invoice)
-  const saree = (name: string) => [...h.products.values()].find((p) => p.name === name)!._id;
+  const saree = (name: string) => [...h.products.values()].find((p) => p.name === name)!.id;
   h.at(h.day(-1, 17, 10), 'bill with delivery date', () => sell(h, store, {
-    branchId: h.branch.get('TNR'), customerId: h.customers.get('Anjali Ramesh')?._id,
+    branchId: h.branch.get('TNR'), customerId: h.customers.get('Anjali Ramesh')?.id,
     lines: [{ productId: saree('Kanchipuram silk saree — temple border'), qtyMilli: units(1) }],
     custom: { delivery_on: h.day(3, 12).toISOString().slice(0, 10), gift_wrap: true },
   }, 'card', -1));
@@ -245,6 +245,6 @@ export function vastraCustomization(h: H) {
     if (!e) return;
     const from = h.day(20, 12).toISOString().slice(0, 10);
     const to = h.day(24, 12).toISOString().slice(0, 10);
-    await h.owner.post('/leave', { employeeId: e._id, type: 'earned', from, to, reason: 'Sister’s wedding in Madurai' });
+    await h.owner.post('/leave', { employeeId: e.id, type: 'earned', from, to, reason: 'Sister’s wedding in Madurai' });
   });
 }

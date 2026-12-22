@@ -4,12 +4,14 @@ import { stateCodeOf } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
+import { jsonValue } from '../../lib/json';
 import { page, search } from '../../lib/list';
 import { minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { Customer, CustomerReceipt, JournalEntry, SalesInvoice } from '../../models/business';
 import { receivePayment } from '../sales/sales.service';
+import { receiptOut } from '../sales/views';
 import { customFromBody } from '../customization/custom-fields';
 
 export const crmRouter = Router();
@@ -29,84 +31,100 @@ const customerSchema = z.object({
   notes: optStr(1000),
 });
 
-const withState = <T extends { gstin?: string; address?: { state?: string } }>(c: T) => ({ ...c, stateCode: stateCodeOf(c.gstin) ?? stateCodeOf(c.address?.state) });
+const stateOf = (c: { gstin?: string | null; address?: unknown }) => stateCodeOf(c.gstin ?? undefined) ?? stateCodeOf((c.address as { state?: string } | null | undefined)?.state) ?? null;
+
+function dupPhone(e: unknown): never {
+  if (isDuplicateKey(e)) throw new AppError('VALIDATION_FAILED', 'Another customer has this phone number', { fields: { phone: 'Already registered' } });
+  throw e;
+}
 
 crmRouter.get('/customers', requirePermission('crm.customer.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
-  const filter: Record<string, unknown> = { archivedAt: null, ...search(req, ['name', 'phone', 'email', 'gstin']) };
-  if (req.query.due === 'true') filter.balanceMinor = { $gt: 0 };
-  const sort: Record<string, 1 | -1> = req.query.sort === 'balance' ? { balanceMinor: -1 } : { name: 1 };
-  const [items, total] = await Promise.all([Customer.find(filter).sort(sort).skip(skip).limit(limit).lean(), Customer.countDocuments(filter)]);
+  const where: Prisma.CustomerWhereInput = { archivedAt: null, ...search(req, ['name', 'phone', 'email', 'gstin']) };
+  if (req.query.due === 'true') where.balanceMinor = { gt: 0 };
+  const orderBy: Prisma.CustomerOrderByWithRelationInput[] = req.query.sort === 'balance' ? [{ balanceMinor: 'desc' }, { name: 'asc' }] : [{ name: 'asc' }, { id: 'asc' }];
+  const [items, total] = await Promise.all([db().customer.findMany({ where, orderBy, skip, take: limit }), db().customer.count({ where })]);
   res.json({ items, total, page: p, limit });
 });
 
 crmRouter.get('/customers/:id', requirePermission('crm.customer.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
-  const customer = await Customer.findById(id).lean();
+  const customer = await db().customer.findUnique({ where: { id } });
   if (!customer) throw notFound('Customer');
   const [invoices, receipts, stats, creditNotes] = await Promise.all([
-    SalesInvoice.find({ customerId: id }, { number: 1, kind: 1, date: 1, totalMinor: 1, balanceMinor: 1, status: 1, 'lines.name': 1 }).sort({ date: -1 }).limit(50).lean(),
-    CustomerReceipt.find({ customerId: id }).sort({ date: -1 }).limit(20).lean(),
-    SalesInvoice.aggregate([{ $match: { customerId: id, kind: 'invoice', status: { $ne: 'void' } } }, { $group: { _id: null, spent: { $sum: '$totalMinor' }, visits: { $sum: 1 }, last: { $max: '$date' } } }]),
-    SalesInvoice.find({ customerId: id, kind: 'credit_note', balanceMinor: { $gt: 0 } }, { number: 1, balanceMinor: 1, date: 1 }).lean(),
+    db().salesInvoice.findMany({
+      where: { customerId: id },
+      select: { id: true, number: true, kind: true, date: true, totalMinor: true, balanceMinor: true, status: true, lines: { select: { name: true }, orderBy: { lineNo: 'asc' } } },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      take: 50,
+    }),
+    db().customerReceipt.findMany({ where: { customerId: id }, include: { allocations: true }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 20 }),
+    db().salesInvoice.aggregate({ where: { customerId: id, kind: 'invoice', status: { not: 'void' } }, _sum: { totalMinor: true }, _count: { _all: true }, _max: { date: true } }),
+    db().salesInvoice.findMany({ where: { customerId: id, kind: 'credit_note', balanceMinor: { gt: 0 } }, select: { id: true, number: true, balanceMinor: true, date: true } }),
   ]);
-  res.json({ customer, invoices, receipts, stats: stats[0] ?? { spent: 0, visits: 0 }, creditNotes });
+  res.json({
+    customer, invoices, receipts: receipts.map(receiptOut), creditNotes,
+    stats: stats._count._all ? { spent: Number(stats._sum.totalMinor ?? 0), visits: stats._count._all, last: stats._max.date } : { spent: 0, visits: 0 },
+  });
 });
 
 /** Statement: receivable ledger lines for the customer with a running balance. */
 crmRouter.get('/customers/:id/statement', requirePermission('crm.customer.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
-  const customer = await Customer.findById(id, { name: 1, balanceMinor: 1, phone: 1 }).lean();
+  const customer = await db().customer.findUnique({ where: { id }, select: { id: true, name: true, balanceMinor: true, phone: true } });
   if (!customer) throw notFound('Customer');
-  const rows = await JournalEntry.aggregate([
-    { $match: { 'lines.partyId': id } },
-    { $unwind: '$lines' },
-    { $match: { 'lines.partyId': id, 'lines.accountCode': '1100' } },
-    { $sort: { date: 1, _id: 1 } },
-    { $project: { date: 1, number: 1, memo: 1, source: 1, debit: '$lines.debitMinor', credit: '$lines.creditMinor' } },
-  ]);
+  const orgId = req.auth!.organizationId;
+  const rows = await rawQuery<{ id: string; date: Date; number: string; memo: string | null; sourceKind: string | null; sourceId: string | null; sourceNumber: string | null; debit: bigint; credit: bigint }>(Prisma.sql`
+    SELECT e.id, e.date, e.number, e.memo, e."sourceKind", e."sourceId", e."sourceNumber", l."debitMinor" AS debit, l."creditMinor" AS credit
+    FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
+    WHERE l."organizationId" = ${orgId}::uuid AND l."partyId" = ${id}::uuid AND l."accountCode" = '1100'
+    ORDER BY e.date, e.id, l."lineNo"`);
   let running = 0;
-  res.json({ customer, lines: rows.map((r) => ({ ...r, balance: (running += (r.debit ?? 0) - (r.credit ?? 0)) })) });
+  res.json({
+    customer,
+    lines: rows.map(({ sourceKind, sourceId, sourceNumber, debit, credit, ...r }) => {
+      const d = Number(debit), c = Number(credit);
+      return { ...r, source: sourceKind ? { kind: sourceKind, id: sourceId ?? undefined, number: sourceNumber ?? undefined } : undefined, debit: d, credit: c, balance: (running += d - c) };
+    }),
+  });
 });
 
 crmRouter.post('/customers', requirePermission('crm.customer.create'), async (req, res) => {
   const input = parse(customerSchema, req.body);
   const custom = await customFromBody(req, 'customer');
-  try {
-    const [c] = await Customer.create([{ ...withState(input), ...(custom && { custom }) }]);
-    await audit(req, { action: 'customer.created', entity: 'customer', entityId: c!._id, summary: `Customer ${c!.name} added` });
-    res.status(201).json(c);
-  } catch (e) {
-    if (isDuplicateKey(e)) throw new AppError('VALIDATION_FAILED', 'Another customer has this phone number', { fields: { phone: 'Already registered' } });
-    throw e;
-  }
+  const { address, measurements, ...rest } = input;
+  const c = await db().customer
+    .create({ data: { ...rest, address: jsonValue(address), measurements: jsonValue(measurements), stateCode: stateOf(input), ...(custom && { custom: custom as Prisma.InputJsonValue }) } })
+    .catch(dupPhone);
+  await audit(req, { action: 'customer.created', entity: 'customer', entityId: c.id, summary: `Customer ${c.name} added` });
+  res.status(201).json(c);
 });
 
 crmRouter.patch('/customers/:id', requirePermission('crm.customer.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
   const input = parsePatch(customerSchema.partial(), req.body);
-  const before = await Customer.findById(id).lean();
+  const before = await db().customer.findUnique({ where: { id } });
   if (!before) throw notFound('Customer');
   if ('creditLimitMinor' in input && input.creditLimitMinor !== before.creditLimitMinor && !(await import('@godevsflow/shared/permissions')).evaluate(req.auth!, 'crm.customer.edit').allowed) throw new AppError('FORBIDDEN', 'Not allowed');
-  const merged = withState({ ...before, ...input } as never) as { stateCode?: string };
+  const stateCode = stateOf({ gstin: 'gstin' in input ? input.gstin : before.gstin, address: 'address' in input ? input.address : before.address });
   const custom = await customFromBody(req, 'customer', before);
-  try {
-    const c = await Customer.findOneAndUpdate({ _id: id }, { $set: { ...input, ...(custom && { custom }), stateCode: merged.stateCode } }, { returnDocument: 'after' }).lean();
-    const changes = diff(before as never, c as never, ['name', 'phone', 'gstin', 'creditLimitMinor', 'priceTier']);
-    if (Object.keys(changes).length) await audit(req, { action: 'customer.updated', entity: 'customer', entityId: id, changes, summary: `Customer ${c!.name} updated` });
-    res.json(c);
-  } catch (e) {
-    if (isDuplicateKey(e)) throw new AppError('VALIDATION_FAILED', 'Another customer has this phone number', { fields: { phone: 'Already registered' } });
-    throw e;
-  }
+  const { address, measurements, ...rest } = input;
+  const c = await db().customer
+    .update({ where: { id }, data: { ...rest, address: jsonValue(address), measurements: jsonValue(measurements), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } })
+    .catch(dupPhone);
+  const changes = diff(before as never, c as never, ['name', 'phone', 'gstin', 'creditLimitMinor', 'priceTier']);
+  if (Object.keys(changes).length) await audit(req, { action: 'customer.updated', entity: 'customer', entityId: id, changes, summary: `Customer ${c.name} updated` });
+  res.json(c);
 });
 
 crmRouter.delete('/customers/:id', requirePermission('crm.customer.delete'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
-  const c = await Customer.findById(id).lean();
+  const c = await db().customer.findUnique({ where: { id } });
   if (!c) throw notFound('Customer');
-  if ((c.balanceMinor ?? 0) !== 0) throw new AppError('INVALID_STATE', 'Settle the outstanding balance before archiving');
-  await Customer.updateOne({ _id: id }, { $set: { archivedAt: new Date() } });
+  if (c.balanceMinor !== 0) throw new AppError('INVALID_STATE', 'Settle the outstanding balance before archiving');
+  // Only archive while the balance is still zero (a sale on account may land in between).
+  const r = await db().customer.updateMany({ where: { id, balanceMinor: 0 }, data: { archivedAt: new Date() } });
+  if (!r.count) throw new AppError('INVALID_STATE', 'Settle the outstanding balance before archiving');
   await audit(req, { action: 'customer.archived', entity: 'customer', entityId: id, summary: `Customer ${c.name} archived` });
   res.status(204).end();
 });
@@ -114,7 +132,7 @@ crmRouter.delete('/customers/:id', requirePermission('crm.customer.delete'), asy
 crmRouter.post('/customers/:id/receipts', requirePermission('crm.receipt.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
   const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300), branchId: objectId.optional() }), req.body);
-  const rc = await inTransaction(async (session) => receivePayment(await ctxFrom(req, session), { ...input, customerId: String(id) }));
+  const rc = await inTransaction(async () => receivePayment(await ctxFrom(req), { ...input, customerId: id }));
   await audit(req, { action: 'customer.receipt', entity: 'customer', entityId: id, summary: `Receipt ${rc.number} of ₹${(input.amountMinor / 100).toFixed(2)}` });
   res.status(201).json(rc);
 });
