@@ -37,6 +37,13 @@ export function currentTenant(): TenantContext | undefined {
   return als.getStore()?.tenant;
 }
 
+/** The current tenant, for raw SQL that must filter on "organizationId"; throws outside a tenant context. */
+export function requireTenant(): TenantContext {
+  const t = als.getStore()?.tenant;
+  if (!t) throw new Error('No tenant in context');
+  return t;
+}
+
 export function isBypassed(): boolean {
   return Boolean(als.getStore()?.bypass);
 }

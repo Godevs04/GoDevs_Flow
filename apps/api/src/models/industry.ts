@@ -2,7 +2,6 @@
  * Industry-pack and people models: restaurant, boutique alterations, manufacturing, service jobs,
  * appointments, HRM and payroll. Same conventions as business.ts.
  */
-import { Schema } from 'mongoose';
 import { ObjectId, tenantModel } from './tenant-model';
 
 const userRef = { type: ObjectId, ref: 'User' };
@@ -259,17 +258,6 @@ export const Employee = tenantModel('Employee', 'employees', {
   custom: { type: Object, default: undefined },
 }, [[{ code: 1 }, { unique: true }], [{ status: 1, name: 1 }]]);
 
-export const Attendance = tenantModel('Attendance', 'attendance', {
-  employeeId: { type: ObjectId, required: true },
-  date: { type: String, required: true }, // YYYY-MM-DD in org time zone
-  status: { type: String, enum: ['present', 'absent', 'half_day', 'leave', 'holiday', 'week_off'], required: true },
-  checkIn: String,
-  checkOut: String,
-  overtimeMinutes: { type: Number, default: 0 },
-  note: String,
-  markedBy: String,
-}, [[{ employeeId: 1, date: 1 }, { unique: true }], [{ date: 1 }]]);
-
 export const LEAVE_TYPES = ['casual', 'sick', 'earned', 'unpaid', 'comp_off'] as const;
 
 export const LeaveRequest = tenantModel('LeaveRequest', 'leaveRequests', {
@@ -287,67 +275,6 @@ export const LeaveRequest = tenantModel('LeaveRequest', 'leaveRequests', {
   decisionNote: String,
 }, [[{ employeeId: 1, from: 1 }], [{ status: 1 }]]);
 
-export const Holiday = tenantModel('Holiday', 'holidays', {
-  date: { type: String, required: true },
-  name: { type: String, required: true },
-  optional: { type: Boolean, default: false },
-}, [[{ date: 1 }, { unique: true }]]);
-
-// ------------------------------------------------------------------ payroll
-
-export const PayrollSettings = tenantModel('PayrollSettings', 'payrollSettings', {
-  components: { type: Schema.Types.Mixed },
-  statutory: { type: Schema.Types.Mixed },
-  leavePolicy: { type: Schema.Types.Mixed },
-  /** Paid days basis: calendar days in month or fixed 30/26. */
-  daysBasis: { type: String, enum: ['calendar', '30', '26'], default: 'calendar' },
-  version: { type: Number, default: 1 },
-}, [[{}, { unique: true }]]);
-
-export const PayrollRun = tenantModel('PayrollRun', 'payrollRuns', {
-  period: { type: String, required: true }, // YYYY-MM
-  status: { type: String, enum: ['draft', 'approved', 'paid', 'cancelled'], default: 'draft' },
-  employeeCount: Number,
-  grossMinor: Number,
-  deductionsMinor: Number,
-  netMinor: Number,
-  employerMinor: Number,
-  reimbursementMinor: { type: Number, default: 0 },
-  settingsVersion: Number,
-  approvedBy: String,
-  approvedAt: Date,
-  paidAt: Date,
-  paidVia: String,
-  createdBy: userRef,
-}, [[{ period: 1 }, { unique: true, partialFilterExpression: { status: { $in: ['draft', 'approved', 'paid'] } } }]]);
-
-export const Payslip = tenantModel('Payslip', 'payslips', {
-  runId: { type: ObjectId, required: true },
-  period: { type: String, required: true },
-  employeeId: { type: ObjectId, required: true },
-  employee: { _id: false, code: String, name: String, designation: String, department: String, pan: String, uan: String, bankAccount: String },
-  daysInMonth: Number,
-  paidDaysMilli: Number,
-  lopDaysMilli: Number,
-  earnings: [{ _id: false, code: String, name: String, amountMinor: Number }],
-  deductions: [{ _id: false, code: String, name: String, amountMinor: Number }],
-  employer: [{ _id: false, code: String, name: String, amountMinor: Number }],
-  /** Approved expense claims paid with this salary (not wages: outside gross, PF, ESI and PT). */
-  reimbursements: [{ _id: false, code: String, name: String, amountMinor: Number }],
-  reimbursementMinor: { type: Number, default: 0 },
-  grossMinor: Number,
-  totalDeductionsMinor: Number,
-  netMinor: Number,
-}, [[{ runId: 1, employeeId: 1 }, { unique: true }], [{ employeeId: 1, period: -1 }]]);
-
-export const SalaryAdvance = tenantModel('SalaryAdvance', 'salaryAdvances', {
-  employeeId: { type: ObjectId, required: true },
-  employeeName: String,
-  date: { type: Date, default: () => new Date() },
-  amountMinor: { type: Number, required: true },
-  monthlyRecoveryMinor: { type: Number, required: true },
-  recoveredMinor: { type: Number, default: 0 },
-  method: String,
-  status: { type: String, enum: ['open', 'closed'], default: 'open' },
-  note: String,
-}, [[{ employeeId: 1, status: 1 }]]);
+// Attendance, holidays, payroll settings / runs / payslips and salary advances are PostgreSQL tables now
+// (prisma/schema/hr.prisma). Employee and LeaveRequest stay here until the packs that still import them
+// are converted.

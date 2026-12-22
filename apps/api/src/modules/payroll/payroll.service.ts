@@ -1,12 +1,13 @@
 /** Payroll rules and paid-day arithmetic shared by monthly runs and exit settlements. */
 import { DEFAULT_COMPONENTS, DEFAULT_STATUTORY, inclusiveDays, type SalaryComponent, type StatutoryConfig } from '@godevsflow/shared/payroll';
-import { PayrollSettings } from '../../models/industry';
+import { db } from '../../db/client';
 
 export async function payrollSettings() {
-  const s = await PayrollSettings.findOne({}).lean();
+  const s = await db().payrollSettings.findFirst();
   return {
-    components: (s?.components as SalaryComponent[] | undefined) ?? DEFAULT_COMPONENTS,
-    statutory: (s?.statutory as StatutoryConfig | undefined) ?? DEFAULT_STATUTORY,
+    ...(s ? { id: s.id } : {}),
+    components: (s?.components as SalaryComponent[] | null | undefined) ?? DEFAULT_COMPONENTS,
+    statutory: (s?.statutory as StatutoryConfig | null | undefined) ?? DEFAULT_STATUTORY,
     daysBasis: (s?.daysBasis as 'calendar' | '30' | '26' | undefined) ?? 'calendar',
     version: s?.version ?? 0,
     saved: Boolean(s),
