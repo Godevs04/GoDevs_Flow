@@ -18,11 +18,14 @@ export interface StorageAdapter {
   exists(key: string): Promise<boolean>;
 }
 
-const KEY_RE = /^[a-f0-9]{24}\/\d{4}\/[a-f0-9]{32}$/;
+/** Organisation ids are lowercase UUIDs; keys written before the PostgreSQL move used 24-hex ids and stay readable. */
+const ORG_RE = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-f0-9]{24})$/;
+const KEY_RE = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-f0-9]{24})\/\d{4}\/[a-f0-9]{32}$/;
 
 export function newStorageKey(organizationId: string) {
-  if (!/^[a-f0-9]{24}$/.test(organizationId)) throw new Error('Invalid organisation id for storage key');
-  return `${organizationId}/${new Date().getFullYear()}/${randomBytes(16).toString('hex')}`;
+  const org = String(organizationId).toLowerCase();
+  if (!ORG_RE.test(org)) throw new Error('Invalid organisation id for storage key');
+  return `${org}/${new Date().getFullYear()}/${randomBytes(16).toString('hex')}`;
 }
 
 export const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');

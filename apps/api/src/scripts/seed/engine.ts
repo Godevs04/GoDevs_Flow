@@ -4,13 +4,11 @@
  * real HTTP API so every ledger, stock balance, report and audit entry is produced by the same
  * code paths a real business uses.
  */
-import { Types } from 'mongoose';
 import { calculateDocument, needsWholeQty } from '@godevsflow/shared/billing';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { hashPassword } from '../../lib/auth-tokens';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
-import { AuditLog, Branch, ModuleEntitlement, Role, Subscription, SubscriptionPlan, User, Warehouse } from '../../models';
-import { StockBalance } from '../../models/business';
+import { db, inTransaction } from '../../db/client';
 import { registerOrganization } from '../../modules/core/onboarding.service';
 import { realNow, setClock } from './clock';
 import { scheduleBooks } from './books';
@@ -64,50 +62,61 @@ async function createTenant(spec: OrgSpec, password: string) {
     organization: { name: spec.name, industry: spec.industry as never, gstin: spec.gstin, city: spec.address.city, state: spec.address.state },
     owner: { name: spec.ownerName, email: spec.ownerEmail, password },
   }, { planCode: spec.plan });
-  const orgId = organization._id as Types.ObjectId;
+  const orgId = organization.id;
   const branch = new Map<string, string>();
   const wh = new Map<string, string>();
   await runWithTenant({ organizationId: orgId }, async () => {
-    const main = await Branch.findOne({ code: 'MAIN' }).lean();
-    branch.set('MAIN', String(main!._id));
-    await Branch.updateOne({ _id: main!._id }, { $set: { name: spec.mainBranchName, phone: spec.phone, address: { line1: spec.address.line1, line2: spec.address.line2, city: spec.address.city, state: spec.address.state, postalCode: spec.address.postalCode, country: 'IN' } } });
-    const mainWh = await Warehouse.findOne({ branchId: main!._id }).lean();
-    wh.set('MAIN-ST', String(mainWh!._id));
+    const main = await db().branch.findFirst({ where: { code: 'MAIN' } });
+    branch.set('MAIN', main!.id);
+    await db().branch.update({ where: { id: main!.id }, data: { name: spec.mainBranchName, phone: spec.phone, address: { line1: spec.address.line1, line2: spec.address.line2, city: spec.address.city, state: spec.address.state, postalCode: spec.address.postalCode, country: 'IN' } } });
+    const mainWh = await db().warehouse.findFirst({ where: { branchId: main!.id } });
+    wh.set('MAIN-ST', mainWh!.id);
     for (const b of spec.branches) {
-      const [br] = await Branch.create([{ name: b.name, code: b.code, gstin: spec.gstin, phone: spec.phone, address: { line1: b.line1, city: b.city, state: spec.address.state, postalCode: b.postalCode, country: 'IN' } }]);
-      branch.set(b.code, String(br!._id));
+      const br = await db().branch.create({ data: { name: b.name, code: b.code, gstin: spec.gstin, phone: spec.phone, address: { line1: b.line1, city: b.city, state: spec.address.state, postalCode: b.postalCode, country: 'IN' } } });
+      branch.set(b.code, br.id);
       for (const w of b.warehouses) {
-        const [x] = await Warehouse.create([{ ...w, branchId: br!._id }]);
-        wh.set(w.code, String(x!._id));
+        const x = await db().warehouse.create({ data: { ...w, branchId: br.id } });
+        wh.set(w.code, x.id);
       }
     }
     const pwHash = await hashPassword(password);
     for (const s of spec.staff) {
-      const role = await Role.findOne({ key: s.role }).lean();
+      const role = await db().role.findFirst({ where: { key: s.role } });
       if (!role) throw new Error(`Role ${s.role} missing`);
-      await User.create([{
-        email: s.email, name: s.name, passwordHash: pwHash, roleIds: [role._id],
-        branchAccess: s.branches === 'all' ? { all: true, branchIds: [] } : { all: false, branchIds: s.branches.map((c) => new Types.ObjectId(branch.get(c)!)) },
-      }]);
+      await db().user.create({
+        data: {
+          email: s.email, name: s.name, passwordHash: pwHash, allBranches: s.branches === 'all',
+          roles: { create: [{ roleId: role.id }] },
+          branches: { create: s.branches === 'all' ? [] : s.branches.map((c) => ({ branchId: branch.get(c)! })) },
+        },
+      });
     }
     // A paying customer: active subscription on the chosen plan, renewed for the year.
-    const plan = await withoutTenant('seed: plan lookup', () => SubscriptionPlan.findOne({ code: spec.plan }).lean());
+    const plan = await withoutTenant('seed: plan lookup', () => db().subscriptionPlan.findUnique({ where: { code: spec.plan } }));
     const start = dayAt(-62, 10);
     const end = dayAt(303, 10);
-    await Subscription.updateOne({}, { $set: { planId: plan!._id, planCode: spec.plan, status: spec.key === 'sanjeevani' ? 'trialing' : 'active', interval: spec.key === 'sanjeevani' ? 'monthly' : 'annual', currentPeriodStart: start, currentPeriodEnd: spec.key === 'sanjeevani' ? dayAt(9, 10) : end, trialEndsAt: spec.key === 'sanjeevani' ? dayAt(9, 10) : null, limits: plan!.limits } });
+    const trial = spec.key === 'sanjeevani';
+    await db().subscription.updateMany({
+      data: {
+        planId: plan!.id, planCode: spec.plan, status: trial ? 'trialing' : 'active', interval: trial ? 'monthly' : 'annual',
+        currentPeriodStart: start, currentPeriodEnd: trial ? dayAt(9, 10) : end, trialEndsAt: trial ? dayAt(9, 10) : null,
+        usersLimit: plan!.usersLimit, branchesLimit: plan!.branchesLimit, warehousesLimit: plan!.warehousesLimit,
+      },
+    });
     for (const moduleId of moduleClosure(spec.modules)) {
-      const inPlan = (plan!.includedModules ?? []).includes(moduleId);
-      await ModuleEntitlement.updateOne({ moduleId }, { $set: { status: 'activated', source: inPlan ? 'plan' : 'addon', activatedAt: dayAt(-62, 10, 30) } }, { upsert: true });
+      const inPlan = plan!.includedModules.includes(moduleId);
+      const data = { status: 'activated' as const, source: inPlan ? ('plan' as const) : ('addon' as const), activatedAt: dayAt(-62, 10, 30) };
+      await db().moduleEntitlement.upsert({ where: { organizationId_moduleId: { organizationId: orgId, moduleId } }, update: data, create: { moduleId, ...data } });
     }
-    await AuditLog.create([{ actorType: 'system', action: 'seed.completed', summary: 'Demo data created by seed script' }]);
+    await db().auditLog.create({ data: { actorType: 'system', action: 'seed.completed', summary: 'Demo data created by seed script' } });
   });
-  return { orgId: String(orgId), branch, wh };
+  return { orgId, branch, wh };
 }
 
 // ------------------------------------------------------------------ the organisation run
 
 export async function seedOrganisation(spec: OrgSpec, password: string) {
-  const exists = await withoutTenant('seed: idempotency check', () => User.exists({ email: spec.ownerEmail }));
+  const exists = await withoutTenant('seed: idempotency check', () => db().user.findFirst({ where: { email: spec.ownerEmail }, select: { id: true } }));
   if (exists) {
     console.log(`· ${spec.name} already seeded`);
     return;
@@ -135,8 +144,8 @@ export async function seedOrganisation(spec: OrgSpec, password: string) {
     today: todayAt,
     pay: (lines, method, tier) => {
       const calc = calculateDocument(lines.map((l) => {
-        const p = [...h.products.values()].find((x) => x._id === l.productId)!;
-        const s = h.spec4.get(p._id);
+        const p = [...h.products.values()].find((x) => x.id === l.productId)!;
+        const s = h.spec4.get(p.id);
         const wholesale = tier === 'wholesale' ? (p.wholesalePriceMinor as number | undefined) : undefined;
         return { qtyMilli: l.qtyMilli, unitPriceMinor: s?.offer ? rs(s.offer) : wholesale || p.salePriceMinor, taxRate: p.taxRate, priceIncludesTax: p.priceIncludesTax };
       }), { roundToRupee: true });
@@ -189,11 +198,11 @@ async function masterData(h: H) {
   const { spec, owner } = h;
   await owner.patch('/organization', { legalName: spec.legalName, pan: spec.pan, phone: spec.phone, email: spec.email, address: { line1: spec.address.line1, line2: spec.address.line2, city: spec.address.city, state: spec.address.state, postalCode: spec.address.postalCode } });
   await owner.patch('/settings/business', { upiId: spec.upiId, invoiceTerms: spec.invoiceTerms, loyaltyPointsPer100: 1, loyaltyPointValueMinor: 100 });
-  const accounts = await owner.get<{ items: { _id: string; code: string }[] }>('/accounts');
-  for (const a of accounts.items) h.accounts.set(a.code, a._id);
+  const accounts = await owner.get<{ items: { id: string; code: string }[] }>('/accounts');
+  for (const a of accounts.items) h.accounts.set(a.code, a.id);
 
   const cats = new Map<string, string>();
-  for (const c of spec.categories) cats.set(c, (await owner.post<Doc>('/categories', { name: c }))._id);
+  for (const c of spec.categories) cats.set(c, (await owner.post<Doc>('/categories', { name: c })).id);
 
   for (const p of spec.products) {
     const body: Record<string, unknown> = {
@@ -206,22 +215,22 @@ async function masterData(h: H) {
     };
     const doc = await owner.post<H['products'] extends Map<string, infer D> ? D : never>('/products', body);
     if (p.variants) {
-      const v = await owner.post<{ items: (typeof doc)[] }>(`/products/${doc._id}/variants`, { attributes: p.variants });
+      const v = await owner.post<{ items: (typeof doc)[] }>(`/products/${doc.id}/variants`, { attributes: p.variants });
       const share = (p.w ?? 1) / v.items.length;
       for (const x of v.items) {
         h.products.set(x.name as string, x);
-        h.spec4.set(x._id, { ...p, name: x.name as string, w: share, variants: undefined });
+        h.spec4.set(x.id, { ...p, name: x.name as string, w: share, variants: undefined });
       }
       h.products.set(p.name, doc);
-      h.spec4.set(doc._id, { ...p, w: 0, open: 0 });
+      h.spec4.set(doc.id, { ...p, w: 0, open: 0 });
     } else {
       h.products.set(p.name, doc);
-      h.spec4.set(doc._id, p);
+      h.spec4.set(doc.id, p);
     }
   }
   for (const p of spec.products) {
     if (!p.recipe?.length) continue;
-    await owner.put(`/products/${h.products.get(p.name)!._id}/recipe`, { ingredients: p.recipe.map(([n, q, w]) => ({ productId: must(h.products.get(n), n)._id, qtyMilli: units(q), ...(w ? { wastageRate: Math.round(w * 100) } : {}) })) });
+    await owner.put(`/products/${h.products.get(p.name)!.id}/recipe`, { ingredients: p.recipe.map(([n, q, w]) => ({ productId: must(h.products.get(n), n).id, qtyMilli: units(q), ...(w ? { wastageRate: Math.round(w * 100) } : {}) })) });
   }
 
   for (const c of spec.customers) {
@@ -251,15 +260,15 @@ async function masterData(h: H) {
 async function verify(h: H) {
   const tb = await h.owner.get<{ totals: { debitMinor: number; creditMinor: number; balanced: boolean } }>('/financials/trial-balance');
   if (!tb.totals.balanced) throw new Error(`${h.spec.name}: trial balance does not balance (${tb.totals.debitMinor} vs ${tb.totals.creditMinor})`);
-  const negative = await runWithTenant({ organizationId: new Types.ObjectId(h.orgId) }, () => StockBalance.countDocuments({ qtyMilli: { $lt: 0 } }));
+  const negative = await runWithTenant({ organizationId: h.orgId }, () => db().stockBalance.count({ where: { qtyMilli: { lt: 0 } } }));
   if (negative) throw new Error(`${h.spec.name}: ${negative} stock balances are negative`);
   // the branch where the business actually trades opens first for everyone
   const sell = h.branch.get(h.spec.sellBranch);
   if (sell) {
-    await runWithTenant({ organizationId: new Types.ObjectId(h.orgId) }, async () => {
-      await Branch.updateMany({}, { $set: { isDefault: false } });
-      await Branch.updateOne({ _id: new Types.ObjectId(sell) }, { $set: { isDefault: true } });
-    });
+    await runWithTenant({ organizationId: h.orgId }, () => inTransaction(async () => {
+      await db().branch.updateMany({ data: { isDefault: false } });
+      await db().branch.update({ where: { id: sell }, data: { isDefault: true } });
+    }));
   }
 }
 
@@ -277,7 +286,7 @@ function scheduleCommon(h: H) {
   const buyWh = h.wh.get(spec.buyWarehouse)!;
   const buyBranch = h.branch.get(spec.branches.find((b) => b.warehouses.some((w) => w.code === spec.buyWarehouse))?.code ?? 'MAIN')!;
   const stockable = [...h.products.values()].filter((p) => {
-    const s = h.spec4.get(p._id)!;
+    const s = h.spec4.get(p.id)!;
     return p.kind !== 'service' && p.kind !== 'menu_item' && s.tracking !== 'serial' && (s.open ?? 0) > 0;
   });
 
@@ -288,18 +297,18 @@ function scheduleCommon(h: H) {
     h.at(dayAt(-40, 10), 'opening stock', () => owner.post('/stock/adjustments', {
       warehouseId: target, reason: 'opening', note: 'Opening stock carried over from the previous billing system',
       lines: stockable.flatMap((p) => {
-        const s = h.spec4.get(p._id)!;
+        const s = h.spec4.get(p.id)!;
         const whole = needsWholeQty({ unit: p.unit, kind: p.kind });
         const raw = (s.open ?? 0) * share;
         const qty = units(Math.max(s.q?.[0] ?? 1, whole ? Math.round(raw) : Math.round(raw * 1000) / 1000));
         if (qty <= 0) return [];
-        if (s.tracking !== 'batch') return [{ productId: p._id, qtyMilli: qty, unitCostMinor: rs(s.cost) }];
+        if (s.tracking !== 'batch') return [{ productId: p.id, qtyMilli: qty, unitCostMinor: rs(s.cost) }];
         // Counted goods split into whole units between the near-expiry and the fresh batch.
         const near = whole ? Math.round((qty / 1000) * 0.35) * 1000 : Math.round(qty * 0.35);
         const code = (p.name as string).replace(/[^A-Z]/gi, '').slice(0, 3).toUpperCase();
         return [
-          { productId: p._id, qtyMilli: near, unitCostMinor: rs(s.cost), batchNo: `${code}${r.int(2100, 2499)}A`, expiryDate: dayAt(r.int(12, 70), 0).toISOString().slice(0, 10) },
-          { productId: p._id, qtyMilli: qty - near, unitCostMinor: rs(s.cost), batchNo: `${code}${r.int(2500, 2899)}B`, expiryDate: dayAt(Math.max(s.shelf ?? 365, 120), 0).toISOString().slice(0, 10) },
+          { productId: p.id, qtyMilli: near, unitCostMinor: rs(s.cost), batchNo: `${code}${r.int(2100, 2499)}A`, expiryDate: dayAt(r.int(12, 70), 0).toISOString().slice(0, 10) },
+          { productId: p.id, qtyMilli: qty - near, unitCostMinor: rs(s.cost), batchNo: `${code}${r.int(2500, 2899)}B`, expiryDate: dayAt(Math.max(s.shelf ?? 365, 120), 0).toISOString().slice(0, 10) },
         ].filter((l) => l.qtyMilli > 0);
       }),
     }));
@@ -307,13 +316,13 @@ function scheduleCommon(h: H) {
 
   // stock transfers between locations (one received, one still in transit)
   if (split) {
-    const movable = stockable.filter((p) => h.spec4.get(p._id)!.tracking !== 'batch').slice(0, 8);
+    const movable = stockable.filter((p) => h.spec4.get(p.id)!.tracking !== 'batch').slice(0, 8);
     for (const [d, receive] of [[-20, true], [-1, false]] as const) {
       h.at(dayAt(d, 8, 30), 'transfer', async () => {
-        const t = await owner.post<Doc>('/stock/transfers', { fromWarehouseId: buyWh, toWarehouseId: sellWh, note: receive ? 'Weekly replenishment' : 'Replenishment for the weekend', lines: movable.map((p) => ({ productId: p._id, qtyMilli: units(Math.max(1, Math.round((h.spec4.get(p._id)!.open ?? 4) * (receive ? 0.2 : 0.08)))) })) });
+        const t = await owner.post<Doc>('/stock/transfers', { fromWarehouseId: buyWh, toWarehouseId: sellWh, note: receive ? 'Weekly replenishment' : 'Replenishment for the weekend', lines: movable.map((p) => ({ productId: p.id, qtyMilli: units(Math.max(1, Math.round((h.spec4.get(p.id)!.open ?? 4) * (receive ? 0.2 : 0.08)))) })) });
         if (receive) {
           setClock(dayAt(d, 12, 15));
-          await owner.post(`/stock/transfers/${t._id}/receive`);
+          await owner.post(`/stock/transfers/${t.id}/receive`);
         }
       });
     }
@@ -326,29 +335,29 @@ function scheduleCommon(h: H) {
   purchaseDays.forEach((d, i) => {
     const s = suppliers[i % suppliers.length]!;
     const lines = [...h.products.values()].filter((p) => {
-      const ps = h.spec4.get(p._id)!;
+      const ps = h.spec4.get(p.id)!;
       return p.kind !== 'service' && p.kind !== 'menu_item' && (ps.open ?? 0) + (ps.tracking === 'serial' ? 1 : 0) > 0 && (s.supplies.includes(ps.cat ?? '') || s.supplies.includes(ps.name) || s.supplies.includes(p.name as string));
     }).slice(0, 28);
     if (!lines.length) return;
     const viaPo = i === 0 || i === 3;
     const lineBody = (batchDay: number) => lines.map((p) => {
-      const ps = h.spec4.get(p._id)!;
+      const ps = h.spec4.get(p.id)!;
       const restock = (ps.open ?? 2) * 0.4;
       // Counted goods are bought in whole units; measured ones (kg, ltr…) keep three decimals.
       const n = ps.tracking === 'serial' ? Math.max(2, Math.round((ps.open ?? 4) / 2)) : needsWholeQty({ unit: p.unit, kind: p.kind }) ? Math.max(1, Math.round(restock)) : Math.max(1, Math.round(restock * 1000) / 1000);
-      const out: Record<string, unknown> = { productId: p._id, qtyMilli: units(n), unitPriceMinor: rs(ps.cost) };
+      const out: Record<string, unknown> = { productId: p.id, qtyMilli: units(n), unitPriceMinor: rs(ps.cost) };
       if (ps.tracking === 'batch') Object.assign(out, { batchNo: `${(p.name as string).replace(/[^A-Z]/gi, '').slice(0, 3).toUpperCase()}${3000 + batchDay * -7 + i}`, expiryDate: dayAt(batchDay + Math.max(ps.shelf ?? 365, 90), 0).toISOString().slice(0, 10) });
       if (ps.tracking === 'serial') out.serialNos = Array.from({ length: n }, (_, k) => `${(ps.brand ?? 'SN').slice(0, 2).toUpperCase()}${spec.seed}${String(1000 + i * 50 + k + lines.indexOf(p) * 7)}${r.int(100, 999)}`);
       return out;
     });
-    const supplierId = h.suppliers.get(s.name)!._id;
+    const supplierId = h.suppliers.get(s.name)!.id;
     if (viaPo) {
       h.at(dayAt(d - 3, 11), 'purchase order', async () => {
         const po = await owner.post<Doc>('/purchase-orders', { supplierId, branchId: buyBranch, warehouseId: buyWh, expectedDate: dayAt(d, 0).toISOString().slice(0, 10), lines: lineBody(d).map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor })), submit: true, note: 'Monthly replenishment' });
         setClock(dayAt(d - 2, 10, 20));
-        await owner.post(`/purchase-orders/${po._id}/approve`);
+        await owner.post(`/purchase-orders/${po.id}/approve`);
         setClock(dayAt(d, 11, 40));
-        const rc = await owner.post<Doc & { totalMinor: number }>('/purchases', { supplierId, branchId: buyBranch, warehouseId: buyWh, purchaseOrderId: po._id, supplierInvoiceNo: `${s.name.replace(/[^A-Z]/g, '').slice(0, 3)}/${2600 + i * 13}`, supplierInvoiceDate: dayAt(d - 1, 0).toISOString().slice(0, 10), lines: lineBody(d) });
+        const rc = await owner.post<Doc & { totalMinor: number }>('/purchases', { supplierId, branchId: buyBranch, warehouseId: buyWh, purchaseOrderId: po.id, supplierInvoiceNo: `${s.name.replace(/[^A-Z]/g, '').slice(0, 3)}/${2600 + i * 13}`, supplierInvoiceDate: dayAt(d - 1, 0).toISOString().slice(0, 10), lines: lineBody(d) });
         receipts.push({ supplierId, total: rc.totalMinor });
       });
     } else {
@@ -359,16 +368,16 @@ function scheduleCommon(h: H) {
           // damaged on arrival: a small purchase return
           setClock(dayAt(d + 1, 10, 5));
           const first = (rc as unknown as { lines: { qtyMilli: number }[] }).lines[0]!;
-          if (first.qtyMilli >= 2000 && h.spec4.get(lines[0]!._id)!.tracking !== 'serial') await owner.post(`/purchases/${rc._id}/return`, { lines: [{ index: 0, qtyMilli: 1000 }], reason: 'Damaged in transit — returned with the delivery van' });
+          if (first.qtyMilli >= 2000 && h.spec4.get(lines[0]!.id)!.tracking !== 'serial') await owner.post(`/purchases/${rc.id}/return`, { lines: [{ index: 0, qtyMilli: 1000 }], reason: 'Damaged in transit — returned with the delivery van' });
         }
       });
     }
   });
   for (const d of [-25, -12, -4]) {
     h.at(dayAt(d, 16), 'supplier payments', async () => {
-      const list = await owner.get<{ items: { _id: string; balanceMinor: number }[] }>('/suppliers?limit=100');
+      const list = await owner.get<{ items: { id: string; balanceMinor: number }[] }>('/suppliers?limit=100');
       for (const s of list.items.filter((x) => x.balanceMinor > 0).slice(0, d === -4 ? 1 : 3)) {
-        await owner.post(`/suppliers/${s._id}/payments`, { amountMinor: d === -4 ? Math.round(s.balanceMinor / 2) : s.balanceMinor, method: 'bank', reference: `NEFT${r.int(100000, 999999)}`, note: 'Bill settlement' });
+        await owner.post(`/suppliers/${s.id}/payments`, { amountMinor: d === -4 ? Math.round(s.balanceMinor / 2) : s.balanceMinor, method: 'bank', reference: `NEFT${r.int(100000, 999999)}`, note: 'Bill settlement' });
       }
     });
   }
@@ -379,16 +388,16 @@ function scheduleCommon(h: H) {
 
   // a stock count and the occasional correction
   h.at(dayAt(-6, 20, 30), 'stock count', async () => {
-    const c = await owner.post<{ _id: string; lines: { productId: string; systemQtyMilli?: number; expectedQtyMilli?: number }[] }>('/stock/counts', { warehouseId: sellWh, note: 'Monthly cycle count' });
+    const c = await owner.post<{ id: string; lines: { productId: string; systemQtyMilli?: number; expectedQtyMilli?: number }[] }>('/stock/counts', { warehouseId: sellWh, note: 'Monthly cycle count' });
     const plain = c.lines.map((l, index) => ({ l, index })).filter(({ l }) => h.spec4.get(l.productId)?.tracking === undefined).slice(0, 12);
     const counted = plain.map(({ l, index }, k) => {
       const sys = (l.systemQtyMilli ?? l.expectedQtyMilli ?? 0) as number;
       return { index, countedQtyMilli: Math.max(0, k === 2 || k === 7 ? sys - 1000 : sys) };
     });
     setClock(dayAt(-6, 21, 10));
-    await owner.patch(`/stock/counts/${c._id}`, { lines: counted });
+    await owner.patch(`/stock/counts/${c.id}`, { lines: counted });
     setClock(dayAt(-5, 9, 40));
-    await owner.post(`/stock/counts/${c._id}/post`);
+    await owner.post(`/stock/counts/${c.id}/post`);
   });
 
   // expenses
@@ -401,18 +410,18 @@ function scheduleCommon(h: H) {
 
 function pickLines(h: H, n: number) {
   const pool = [...h.products.values()].filter((p) => {
-    const s = h.spec4.get(p._id)!;
+    const s = h.spec4.get(p.id)!;
     return (s.w ?? 1) > 0 && p.kind !== 'ingredient' && p.kind !== 'raw_material' && p.kind !== 'menu_item' && s.tracking !== 'serial' && (p.kind === 'service' || (s.open ?? 0) > 0);
   });
   const chosen = new Set<string>();
   const lines: { productId: string; qtyMilli: number }[] = [];
   for (let i = 0; i < n * 3 && lines.length < n && pool.length; i++) {
-    const p = h.r.weighted(pool, (x) => h.spec4.get(x._id)!.w ?? 1);
-    if (chosen.has(p._id)) continue;
-    chosen.add(p._id);
-    const [a, b] = h.spec4.get(p._id)!.q ?? [1, 2];
+    const p = h.r.weighted(pool, (x) => h.spec4.get(x.id)!.w ?? 1);
+    if (chosen.has(p.id)) continue;
+    chosen.add(p.id);
+    const [a, b] = h.spec4.get(p.id)!.q ?? [1, 2];
     const qty = a % 1 || b % 1 ? Math.round((a + h.r.next() * (b - a)) * 20) / 20 : h.r.int(a, b);
-    lines.push({ productId: p._id, qtyMilli: units(qty) });
+    lines.push({ productId: p.id, qtyMilli: units(qty) });
   }
   return lines;
 }
@@ -434,7 +443,7 @@ export async function sell(h: H, api: Api, body: Record<string, unknown>, method
     if (!(e instanceof SeedHttpError) || !['VALIDATION_FAILED', 'CREDIT_LIMIT'].includes(e.code ?? '') || method === 'cash') throw e;
     inv = await api.post('/sales', { ...body, ...rx(h, lines), payments: [{ method: 'cash', amountMinor: Math.ceil((est[0]!.amountMinor + 1) / 10_000) * 10_000 + 10_000 }] });
   }
-  h.sales.push({ id: inv._id, number: inv.number, totalMinor: inv.totalMinor, customerId: body.customerId as string | undefined, day, lineCount: lines.length });
+  h.sales.push({ id: inv.id, number: inv.number, totalMinor: inv.totalMinor, customerId: body.customerId as string | undefined, day, lineCount: lines.length });
   return inv;
 }
 
@@ -450,14 +459,14 @@ function scheduleCounter(h: H, branchId: string) {
     const time = (k: number) => (d === 0 ? todayAt(0.08 + (0.9 * (k + 1)) / (n + 1)) : dayAt(d, s.open[0], 0 + Math.floor(((s.open[1] - s.open[0]) * 60 * (k + 0.5)) / n)));
     let shiftId = '';
     h.at(d === 0 ? todayAt(0.02) : dayAt(d, s.open[0] - 1, 40), 'open register', async () => {
-      shiftId = (await cashier.post<Doc>('/registers/open', { branchId, register: 'Counter 1', openingFloatMinor: rs(2000) }))._id;
+      shiftId = (await cashier.post<Doc>('/registers/open', { branchId, register: 'Counter 1', openingFloatMinor: rs(2000) })).id;
     });
     for (let k = 0; k < n; k++) {
       const withCustomer = retail.length && r.chance(s.customerShare);
       const roll = r.next();
       const method = roll < s.payMix[0] ? 'cash' : roll < s.payMix[0] + s.payMix[1] ? 'upi' : 'card';
       const lines = pickLines(h, r.int(s.lines[0], s.lines[1]));
-      const cust = withCustomer ? h.customers.get(r.pick(retail).name)!._id : undefined;
+      const cust = withCustomer ? h.customers.get(r.pick(retail).name)!.id : undefined;
       const est = lines.length ? h.pay(lines, 'cash')[0]!.amountMinor : 0;
       const disc = r.chance(0.08) && est >= 50_000 ? { billDiscountMinor: Math.min(rs(r.pick([10, 20, 50])), Math.floor((est * 0.05) / 100) * 100) } : {};
       h.at(time(k), 'counter sale', () => sell(h, cashier, { branchId, lines, customerId: cust, ...(method === 'cash' ? {} : disc) }, method, d));
@@ -506,7 +515,7 @@ function scheduleB2b(h: H, branchId: string) {
     const lines = pickLines(h, r.int(b.lines[0], b.lines[1])).map((l) => ({ ...l, qtyMilli: Math.max(1000, Math.round((l.qtyMilli * b.qtyScale) / 1000) * 1000) }));
     const roll = r.next();
     h.at(d === 0 ? todayAt(0.3 + k * 0.01) : dayAt(d, 11 + (k % 6), 15), 'b2b sale', async () => {
-      const cust = h.customers.get(c.name)!._id;
+      const cust = h.customers.get(c.name)!.id;
       const body = { branchId, customerId: cust, lines, notes: `PO ref ${c.name.split(' ')[0]!.toUpperCase()}/${r.int(100, 999)}` };
       let inv: Doc & { number: string; totalMinor: number };
       const api = roll < 0.55 ? h.owner : seller;
@@ -518,14 +527,14 @@ function scheduleB2b(h: H, branchId: string) {
           inv = await h.owner.post('/sales', { ...body, payments: [] });
         }
       }
-      h.sales.push({ id: inv._id, number: inv.number, totalMinor: inv.totalMinor, customerId: cust, day: d, lineCount: lines.length });
+      h.sales.push({ id: inv.id, number: inv.number, totalMinor: inv.totalMinor, customerId: cust, day: d, lineCount: lines.length });
     });
   }
   for (const d of [-23, -16, -9, -2]) {
     h.at(dayAt(d, 15, 45), 'customer receipts', async () => {
-      const list = await h.owner.get<{ items: { _id: string; balanceMinor: number }[] }>('/customers?due=true&sort=balance&limit=20');
+      const list = await h.owner.get<{ items: { id: string; balanceMinor: number }[] }>('/customers?due=true&sort=balance&limit=20');
       for (const c of list.items.slice(0, 3)) {
-        await h.owner.post(`/customers/${c._id}/receipts`, { amountMinor: Math.round(c.balanceMinor * (d === -2 ? 0.3 : 0.6)), method: r.chance(0.7) ? 'bank' : 'upi', reference: `UTR${r.int(100000000, 999999999)}`, branchId });
+        await h.owner.post(`/customers/${c.id}/receipts`, { amountMinor: Math.round(c.balanceMinor * (d === -2 ? 0.3 : 0.6)), method: r.chance(0.7) ? 'bank' : 'upi', reference: `UTR${r.int(100000000, 999999999)}`, branchId });
       }
     });
   }
@@ -545,20 +554,20 @@ function scheduleHr(h: H) {
   const period = iso(prevStart).slice(0, 7);
   const emps = [...h.employees.values()];
   const names = [...h.employees.keys()];
-  const offDay = new Map(emps.map((e, i) => [e._id, spec.industry === 'restaurant' ? (i % 6) + 1 : 0]));
+  const offDay = new Map(emps.map((e, i) => [e.id, spec.industry === 'restaurant' ? (i % 6) + 1 : 0]));
   const onLeave = new Map<string, Set<string>>();
   const leave = (who: number, type: string, from: Date, to: Date, reason: string, decision: 'approve' | 'reject' | null, createdAt: Date) => {
     const e = emps[who % emps.length]!;
     if (decision === 'approve') {
-      const set = onLeave.get(e._id) ?? new Set<string>();
+      const set = onLeave.get(e.id) ?? new Set<string>();
       for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) set.add(iso(d));
-      onLeave.set(e._id, set);
+      onLeave.set(e.id, set);
     }
     h.at(createdAt, 'leave request', async () => {
-      const l = await owner.post<Doc>('/leave', { employeeId: e._id, type, from: iso(from), to: iso(to), reason });
+      const l = await owner.post<Doc>('/leave', { employeeId: e.id, type, from: iso(from), to: iso(to), reason });
       if (decision) {
         setClock(new Date(createdAt.getTime() + 3 * 3_600_000));
-        await owner.post(`/leave/${l._id}/${decision}`, { note: decision === 'reject' ? 'Stock audit that week — please pick another date' : undefined });
+        await owner.post(`/leave/${l.id}/${decision}`, { note: decision === 'reject' ? 'Stock audit that week — please pick another date' : undefined });
       }
     });
   };
@@ -576,18 +585,18 @@ function scheduleHr(h: H) {
     h.at(when, 'attendance', async () => {
       const entries = emps.flatMap((e, i) => {
         const date = iso(day);
-        if (onLeave.get(e._id)?.has(date)) return [];
-        const left = h.leftOn.get(e._id);
+        if (onLeave.get(e.id)?.has(date)) return [];
+        const left = h.leftOn.get(e.id);
         if (left && date > left) return [];
-        const off = offDay.get(e._id)!;
-        if (day.getDay() === off) return [{ employeeId: e._id, status: 'week_off' }];
-        if (date === '2026-11-08') return [{ employeeId: e._id, status: 'holiday' }];
+        const off = offDay.get(e.id)!;
+        if (day.getDay() === off) return [{ employeeId: e.id, status: 'week_off' }];
+        if (date === '2026-11-08') return [{ employeeId: e.id, status: 'holiday' }];
         if (isToday && i % 4 === 3) return [];
         const roll = r.next();
-        if (!isToday && roll < 0.035) return [{ employeeId: e._id, status: 'absent', note: 'No information' }];
-        if (!isToday && roll < 0.06) return [{ employeeId: e._id, status: 'half_day', checkIn: '09:20', checkOut: '13:30' }];
+        if (!isToday && roll < 0.035) return [{ employeeId: e.id, status: 'absent', note: 'No information' }];
+        if (!isToday && roll < 0.06) return [{ employeeId: e.id, status: 'half_day', checkIn: '09:20', checkOut: '13:30' }];
         const inM = r.int(0, 25);
-        return [{ employeeId: e._id, status: 'present', checkIn: `09:${String(inM).padStart(2, '0')}`, ...(isToday ? {} : { checkOut: `18:${String(r.int(0, 45)).padStart(2, '0')}`, overtimeMinutes: r.chance(0.1) ? 60 : 0 }) }];
+        return [{ employeeId: e.id, status: 'present', checkIn: `09:${String(inM).padStart(2, '0')}`, ...(isToday ? {} : { checkOut: `18:${String(r.int(0, 45)).padStart(2, '0')}`, overtimeMinutes: r.chance(0.1) ? 60 : 0 }) }];
       });
       if (entries.length) await owner.post('/attendance', { date: iso(day), entries });
     });
@@ -598,11 +607,11 @@ function scheduleHr(h: H) {
   h.at(runAt, 'payroll run', async () => {
     const run = await owner.post<Doc>('/payroll/runs', { period });
     setClock(new Date(runAt.getTime() + 4 * 3_600_000));
-    await owner.post(`/payroll/runs/${run._id}/approve`);
+    await owner.post(`/payroll/runs/${run.id}/approve`);
     setClock(new Date(runAt.getTime() + 22 * 3_600_000));
-    await owner.post(`/payroll/runs/${run._id}/pay`, { method: 'bank' });
+    await owner.post(`/payroll/runs/${run.id}/pay`, { method: 'bank' });
   });
   if (emps.length > 6) {
-    h.at(dayAt(-10, 12), 'salary advance', () => owner.post('/payroll/advances', { employeeId: emps[6]!._id, amountMinor: rs(5000), monthlyRecoveryMinor: rs(1000), method: 'bank', note: `Advance for ${names[6]} — medical expense at home` }));
+    h.at(dayAt(-10, 12), 'salary advance', () => owner.post('/payroll/advances', { employeeId: emps[6]!.id, amountMinor: rs(5000), monthlyRecoveryMinor: rs(1000), method: 'bank', note: `Advance for ${names[6]} — medical expense at home` }));
   }
 }
