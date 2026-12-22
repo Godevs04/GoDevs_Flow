@@ -18,7 +18,7 @@ test('sign-in errors are shown inline', async ({ page, consoleErrors }) => {
 
 test('owner home shows live business numbers; the setup checklist hides once setup is complete', async ({ page, consoleErrors }) => {
   await tenantLogin(page, 'owner@vastra.demo');
-  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), Priya\.$/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), Priya$/ })).toBeVisible();
   await expect(page.getByText('Sales today')).toBeVisible();
   await expect(page.getByText('Set up your organisation')).toHaveCount(0);
   await expect(page.getByText('Recent activity')).toBeVisible();
@@ -101,11 +101,13 @@ test('the scoped user sees only what the role allows', async ({ page, consoleErr
   await expect(page.getByText('core.user.view')).toBeVisible();
   await shot(page, '08-permission-denied');
   await page.goto('/app/branches');
-  // Only T Nagar, both in the branch list and in the top-bar branch picker. Scoped to each control: whether a
+  // Only T Nagar, both in the branch list and in the sidebar's business card. Scoped to each control: whether a
   // closed <select>'s entries count as visible options differs between Chrome and Playwright's Chromium.
   await expect(page.getByRole('listbox', { name: 'Branches' }).getByRole('option')).toHaveCount(1);
   await expect(page.getByRole('listbox', { name: 'Branches' }).getByRole('option')).toContainText(/T Nagar/);
-  await expect(page.getByRole('banner').getByRole('combobox').locator('option')).toHaveCount(1);
+  // One branch: the sidebar's business card names it and offers no branch switcher.
+  await expect(nav.getByLabel('Branch')).toHaveCount(0);
+  await expect(nav).toContainText('T Nagar');
   await expect(page.getByRole('button', { name: 'New branch' })).toHaveCount(0);
   expect(consoleErrors).toEqual([]);
 });

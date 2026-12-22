@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { animate, motion, useMotionValue, useTransform } from 'motion/react';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Link } from 'react-router';
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { parseDecimal, toDecimalString } from '@godevsflow/shared/money';
 import { tenantApi } from '../lib/api';
@@ -23,15 +24,15 @@ export function useDebounced<T>(value: T, ms = 250) {
 export function Tabs<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[]; className?: string }) {
   const id = useId();
   return (
-    <div role="tablist" className={cn('inline-flex items-center gap-0.5 rounded-[11px] border border-white/70 bg-sunken/80 p-1 shadow-[inset_0_1px_2px_rgb(20_24_50/0.05)]', className)}>
+    <div role="tablist" className={cn('inline-flex items-center gap-0.5 rounded-[11px] border border-line bg-sunken p-1', className)}>
       {items.map((t) => {
         const active = t.value === value;
         return (
           <button key={t.value} role="tab" aria-selected={active} onClick={() => onChange(t.value)} className={cn('relative h-7 rounded-[8px] px-3 text-[13px] font-medium whitespace-nowrap transition-colors', active ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}>
-            {active && <motion.span layoutId={`tab-${id}`} className="absolute inset-0 rounded-[8px] bg-solid shadow-[0_1px_3px_rgb(20_24_50/0.12)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+            {active && <motion.span layoutId={`tab-${id}`} className="absolute inset-0 rounded-[8px] bg-solid shadow-[0_1px_2px_rgb(16_24_40/0.1)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
             <span className="relative flex items-center gap-1.5">
               {t.label}
-              {t.count !== undefined && <span className={cn('rounded-full px-1.5 text-2xs tabular', active ? 'bg-brand-soft text-brand' : 'bg-white/70 text-ink-3')}>{t.count}</span>}
+              {t.count !== undefined && <span className={cn('rounded-full px-1.5 text-2xs tabular', active ? 'bg-brand-soft text-brand' : 'bg-line text-ink-3')}>{t.count}</span>}
             </span>
           </button>
         );
@@ -54,57 +55,61 @@ export function CountUp({ value, format = (n: number) => money(Math.round(n)) }:
 }
 
 const tileTones = {
-  brand: 'from-[#00B86B]/14 to-[#65E6B0]/10 text-brand',
-  accent: 'from-[#0ea5a0]/14 to-[#2f6fdc]/6 text-accent',
-  warning: 'from-[#f59e0b]/16 to-[#f97316]/6 text-warning',
-  danger: 'from-[#d1344f]/14 to-[#ec4899]/6 text-danger',
-  neutral: 'from-[#64748b]/10 to-transparent text-ink-2',
+  brand: 'text-brand',
+  accent: 'text-accent',
+  warning: 'text-warning',
+  danger: 'text-danger',
+  neutral: 'text-ink-2',
 };
 
-export function StatTile({ label, value, sub, icon, tone = 'brand', trend, children, className }: {
-  label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: keyof typeof tileTones; trend?: number | null; children?: ReactNode; className?: string;
+/** KPI tile: soft grey card, small icon + label, large figure, a tinted change pill. Linked tiles show ↗. */
+export function StatTile({ label, value, sub, icon, tone = 'brand', trend, children, className, to }: {
+  label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: keyof typeof tileTones; trend?: number | null; children?: ReactNode; className?: string; to?: string;
 }) {
-  return (
-    <div className={cn('glass anim-rise relative overflow-hidden rounded-panel p-4', className)}>
-      <div className={cn('pointer-events-none absolute inset-0 bg-gradient-to-br opacity-90', tileTones[tone])} aria-hidden />
-      <div className="relative flex items-start justify-between gap-2">
-        <p className="text-[12px] font-medium text-ink-3">{label}</p>
-        {icon && <span className={cn('flex size-8 items-center justify-center rounded-[10px] bg-white/80 shadow-sm', tileTones[tone].split(' ').pop())}>{icon}</span>}
+  const body = (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-ink-2">
+          {icon && <span className={cn('flex size-4 shrink-0 items-center justify-center [&>svg]:size-4', tileTones[tone])}>{icon}</span>}
+          <span className="truncate">{label}</span>
+        </p>
+        {to && <ArrowUpRight className="size-4 shrink-0 text-ink-3 transition group-hover:text-ink" aria-hidden />}
       </div>
-      <p className="relative mt-1 text-[24px] leading-8 font-semibold tracking-[-0.02em] text-ink">{value}</p>
-      <div className="relative mt-0.5 flex items-center gap-2 text-[12px] text-ink-3">
-        {trend !== undefined && trend !== null && (
-          <span className={cn('rounded-full px-1.5 font-semibold tabular', trend >= 0 ? 'bg-positive-soft text-positive' : 'bg-danger-soft text-danger')}>{trend >= 0 ? '▲' : '▼'} {Math.abs(trend).toFixed(0)}%</span>
-        )}
-        {sub}
+      <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <p className="text-[26px] leading-8 font-semibold tracking-[-0.03em] text-ink tabular">{value}</p>
+        <div className="flex items-center gap-1.5 text-[12px] text-ink-3">
+          {trend !== undefined && trend !== null && (
+            <span className={cn('inline-flex items-center gap-0.5 rounded-[6px] px-1.5 py-px font-semibold tabular', trend >= 0 ? 'bg-positive-soft text-positive' : 'bg-danger-soft text-danger')}>
+              {trend >= 0 ? <TrendingUp className="size-3" aria-hidden /> : <TrendingDown className="size-3" aria-hidden />} {Math.abs(trend).toFixed(1)}%
+            </span>
+          )}
+          {sub}
+        </div>
       </div>
-      {children && <div className="relative mt-3">{children}</div>}
-    </div>
+      {children && <div className="mt-3">{children}</div>}
+    </>
   );
+  const cls = cn('anim-rise group relative block rounded-panel border border-line bg-sunken p-4', to && 'transition hover:border-line-strong hover:bg-[#f0f1f3]', className);
+  return to ? <Link to={to} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
 // ---------------------------------------------------------------- charts (SVG, no dependency)
 
-export function BarChart({ data, height = 140, format = money, accent = '#007f4c', label }: { data: { key: string; label: string; value: number; sub?: string }[]; height?: number; format?: (n: number) => string; accent?: string; label: string }) {
+export function BarChart({ data, height = 140, format = money, accent = '#0f9f6e', label }: { data: { key: string; label: string; value: number; sub?: string }[]; height?: number; format?: (n: number) => string; accent?: string; label: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.value));
-  const gid = useId().replace(/:/g, '');
-  return (
+    return (
     <figure aria-label={label} className="relative">
       <svg viewBox={`0 0 ${data.length * 24} ${height}`} preserveAspectRatio="none" className="h-[var(--h)] w-full overflow-visible" style={{ ['--h' as string]: `${height}px` }} role="img" aria-hidden>
-        <defs>
-          <linearGradient id={`g${gid}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor={accent} stopOpacity="0.95" />
-            <stop offset="100%" stopColor={accent} stopOpacity="0.35" />
-          </linearGradient>
-        </defs>
-        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={data.length * 24} y1={height * f} y2={height * f} stroke="rgb(124 129 153 / 0.16)" strokeDasharray="3 4" />)}
         {data.map((d, i) => {
-          const h = Math.max(d.value > 0 ? 3 : 0, (d.value / max) * (height - 6));
+          const h = Math.max(d.value > 0 ? 4 : 0, (d.value / max) * (height - 4));
+          const last = i === data.length - 1;
           return (
-            <motion.rect key={d.key} x={i * 24 + 5} width="14" rx="4" fill={hover === i ? accent : `url(#g${gid})`}
-              initial={{ y: height, height: 0 }} animate={{ y: height - h, height: h }} transition={{ delay: i * 0.025, type: 'spring', stiffness: 220, damping: 26 }}
-              onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} />
+            <g key={d.key} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+              <rect x={i * 24 + 3} width="18" y={0} height={height} rx="5" fill="#eef0f2" />
+              <motion.rect x={i * 24 + 3} width="18" rx="5" fill={hover === i || last ? accent : `${accent}99`}
+                initial={{ y: height, height: 0 }} animate={{ y: height - h, height: h }} transition={{ delay: i * 0.025, type: 'spring', stiffness: 220, damping: 26 }} />
+            </g>
           );
         })}
       </svg>
@@ -113,7 +118,7 @@ export function BarChart({ data, height = 140, format = money, accent = '#007f4c
         <span>{data[data.length - 1]?.label}</span>
       </div>
       {hover !== null && data[hover] && (
-        <div className="pointer-events-none absolute -top-2 rounded-[8px] bg-night px-2 py-1 text-[11.5px] text-white shadow-lg" style={{ left: `calc(${((hover + 0.5) / data.length) * 100}% - 50px)`, minWidth: 100 }}>
+        <div className="pointer-events-none absolute -top-2 rounded-[8px] bg-ink px-2 py-1 text-[11.5px] text-white shadow-lg" style={{ left: `calc(${((hover + 0.5) / data.length) * 100}% - 50px)`, minWidth: 100 }}>
           <p className="font-semibold tabular">{format(data[hover].value)}</p>
           <p className="text-white/60">{data[hover].label}{data[hover].sub ? ` · ${data[hover].sub}` : ''}</p>
         </div>
@@ -123,7 +128,7 @@ export function BarChart({ data, height = 140, format = money, accent = '#007f4c
   );
 }
 
-const MIX_COLORS = ['#007f4c', '#2f6fdc', '#f59e0b', '#ec4899', '#0ea5a0', '#8b5cf6', '#64748b'];
+const MIX_COLORS = ['#0f9f6e', '#2e6be6', '#f38744', '#7a4fe0', '#e0447c', '#0ea5a0', '#64748b'];
 
 /** Horizontal stacked share bar with legend — for payment mix and similar parts-of-whole. */
 export function ShareBar({ parts, format = money }: { parts: { label: string; value: number }[]; format?: (n: number) => string }) {
@@ -151,7 +156,7 @@ export function ShareBar({ parts, format = money }: { parts: { label: string; va
 
 // ---------------------------------------------------------------- inputs
 
-const inputBase = 'h-9 w-full rounded-control border border-line-strong bg-solid/90 px-3 text-ink placeholder:text-ink-3 transition-[border-color,box-shadow] focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none disabled:bg-sunken';
+const inputBase = 'h-9 w-full rounded-control border border-line-strong bg-solid px-3 text-ink shadow-[0_1px_2px_rgb(16_24_40/0.04)] placeholder:text-ink-3 transition-[border-color,box-shadow] focus:border-brand focus:ring-4 focus:ring-brand/12 focus:outline-none disabled:bg-sunken';
 
 /** Rupee input that stores integer paise; parses text exactly (no floating point). */
 export const MoneyInput = forwardRef<HTMLInputElement, { value: number | null | undefined; onChange: (minor: number | null) => void; invalid?: boolean; className?: string; placeholder?: string; id?: string; disabled?: boolean; autoFocus?: boolean; 'aria-label'?: string; 'aria-describedby'?: string; onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> }>(
@@ -298,11 +303,11 @@ export function EntityPicker<T extends { id: string }>({ path, value, onChange, 
           className={cn(inputBase, invalid && 'border-danger')} />
       )}
       {open && (
-        <div className="anim-pop absolute z-30 mt-1 max-h-72 w-full min-w-[260px] overflow-y-auto rounded-[12px] border border-white/70 bg-solid p-1 shadow-[var(--shadow-lift)]" role="listbox">
+        <div className="anim-pop absolute z-30 mt-1 max-h-72 w-full min-w-[260px] overflow-y-auto rounded-[12px] border border-line bg-solid p-1 shadow-[var(--shadow-lift)]" role="listbox">
           {list.isLoading && <p className="px-3 py-3 text-[13px] text-ink-3">Searching…</p>}
           {!list.isLoading && !items.length && <p className="px-3 py-3 text-[13px] text-ink-3">No match{q ? ` for “${q}”` : ''}.</p>}
           {items.map((it, i) => (
-            <button type="button" key={it.id} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => pick(it)} className={cn('flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[13px]', i === active && 'bg-brand-soft/70')}>
+            <button type="button" key={it.id} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => pick(it)} className={cn('flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[13px]', i === active && 'bg-sunken')}>
               {render(it)}
             </button>
           ))}

@@ -32,7 +32,7 @@ export function Toaster() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
       {items.map((t) => (
-        <div key={t.id} role="status" className="anim-toast glass-dark pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-white/10 px-3.5 py-3 text-[13px] text-white shadow-[var(--shadow-lift)]">
+        <div key={t.id} role="status" className="anim-toast pointer-events-auto flex items-start gap-2.5 rounded-[12px] bg-ink px-3.5 py-3 text-[13px] text-white shadow-[var(--shadow-lift)]">
           {t.tone === 'success' ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-300" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-300" />}
           <span className="flex-1">{t.message}</span>
           <button aria-label="Dismiss" onClick={() => dismiss(t.id)} className="text-white/60 hover:text-white">
@@ -114,19 +114,19 @@ export function Denied({ error, permission }: { error?: ApiError; permission?: s
 // ---- badges -----------------------------------------------------------------
 
 const tones = {
-  neutral: 'bg-[#eceefa] text-ink-2',
-  accent: 'bg-accent-soft text-accent',
-  violet: 'bg-[#efe9ff] text-violet',
-  positive: 'bg-positive-soft text-positive',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
-  info: 'bg-info-soft text-info',
-  brand: 'bg-brand-soft text-brand',
+  neutral: 'bg-sunken text-ink-2 border-line-strong',
+  accent: 'bg-accent-soft text-accent border-accent/25',
+  violet: 'bg-[#f4f0ff] text-violet border-violet/25',
+  positive: 'bg-positive-soft text-positive border-positive/25',
+  warning: 'bg-warning-soft text-warning border-warning/25',
+  danger: 'bg-danger-soft text-danger border-danger/25',
+  info: 'bg-info-soft text-info border-info/25',
+  brand: 'bg-brand-soft text-brand border-brand/25',
 };
 export type Tone = keyof typeof tones;
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={clsx('inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold whitespace-nowrap', tones[tone], className)}>{children}</span>;
+  return <span className={clsx('inline-flex h-[22px] items-center gap-1 rounded-[6px] border px-1.5 text-[11.5px] font-medium whitespace-nowrap', tones[tone], className)}>{children}</span>;
 }
 
 export function StatusDot({ tone }: { tone: Tone }) {

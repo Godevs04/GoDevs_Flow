@@ -6,7 +6,7 @@ export function PageHeader({ title, description, actions, meta }: { title: strin
   return (
     <div className="anim-rise flex flex-wrap items-end justify-between gap-3 pb-5">
       <div className="min-w-0">
-        <h1 className="text-[22px] leading-8 font-semibold tracking-[-0.02em] text-ink">{title}</h1>
+        <h1 className="text-[22px] leading-8 font-semibold tracking-[-0.025em] text-ink">{title}</h1>
         {description && <p className="mt-0.5 text-[13px] text-ink-3">{description}</p>}
         {meta && <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div>}
       </div>
@@ -19,12 +19,12 @@ export function Panel({ children, className, title, actions, flush }: { children
   return (
     <section className={clsx('glass rounded-panel', className)}>
       {(title || actions) && (
-        <header className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2">
-          <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+        <header className="flex min-h-[52px] items-center justify-between gap-3 px-4 pt-3 pb-2">
+          <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
           {actions}
         </header>
       )}
-      <div className={flush ? '' : 'p-4'}>{children}</div>
+      <div className={flush ? (title || actions ? 'px-2 pb-2' : 'p-2') : title || actions ? 'px-4 pb-4' : 'p-4'}>{children}</div>
     </section>
   );
 }
@@ -42,7 +42,7 @@ export function Th({ className, align, ...rest }: ThHTMLAttributes<HTMLTableCell
     <th
       scope="col"
       className={clsx(
-        'sticky top-0 z-[1] h-9 border-b border-line bg-[#f5f6fc]/95 px-4 text-[11.5px] font-semibold tracking-[0.02em] whitespace-nowrap text-ink-3 uppercase backdrop-blur',
+        'sticky top-0 z-[1] h-9 bg-sunken px-3 text-[12px] font-medium whitespace-nowrap text-ink-3 first:rounded-l-[10px] last:rounded-r-[10px]',
         align === 'right' && 'text-right',
         align === 'center' && 'text-center',
         className,
@@ -53,7 +53,7 @@ export function Th({ className, align, ...rest }: ThHTMLAttributes<HTMLTableCell
 }
 
 export function Td({ className, align, ...rest }: TdHTMLAttributes<HTMLTableCellElement> & { align?: 'right' | 'center' }) {
-  return <td className={clsx('h-10 border-b border-line px-4 align-middle', align === 'right' && 'text-right tabular', align === 'center' && 'text-center', className)} {...rest} />;
+  return <td className={clsx('h-11 border-b border-line px-3 align-middle', align === 'right' && 'text-right tabular', align === 'center' && 'text-center', className)} {...rest} />;
 }
 
 export function Tr({ children, onClick, selected, className }: { children: ReactNode; onClick?: () => void; selected?: boolean; className?: string }) {
@@ -64,8 +64,8 @@ export function Tr({ children, onClick, selected, className }: { children: React
       tabIndex={onClick ? 0 : undefined}
       className={clsx(
         'transition-colors duration-75',
-        onClick && 'cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none',
-        selected && 'bg-brand-soft/60',
+        onClick && 'cursor-pointer hover:bg-sunken/80 focus-visible:bg-brand-soft focus-visible:outline-none',
+        selected && 'bg-brand-soft/70',
         className,
       )}
     >

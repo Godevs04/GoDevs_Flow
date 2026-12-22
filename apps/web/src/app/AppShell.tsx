@@ -17,10 +17,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { tenantApi } from '../lib/api';
 import { daysUntil, initials } from '../lib/format';
 import { useTenant, type NavEntry } from '../lib/session';
-import { Kbd } from '../ui';
+import { Button, Kbd } from '../ui';
 import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
 import { NotificationBell } from './modules/customize/NotificationBell';
-import { CreditCard, LifeBuoy } from 'lucide-react';
+import { CreditCard, LifeBuoy, ChevronsUpDown, ChevronRight as Crumb, Keyboard, Settings } from 'lucide-react';
+import { Wordmark } from '../ui/brand';
 import { DoorOpen, Star } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
@@ -121,8 +122,8 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
   };
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div className="anim-fade absolute inset-0 bg-night/35 backdrop-blur-[3px]" onClick={onClose} aria-hidden />
-      <div role="dialog" aria-modal="true" aria-label="Go to screen" className="anim-pop relative w-full max-w-lg overflow-hidden rounded-[16px] border border-white/70 bg-solid shadow-[var(--shadow-lift)]">
+      <div className="anim-fade absolute inset-0 bg-[#0f172a]/30" onClick={onClose} aria-hidden />
+      <div role="dialog" aria-modal="true" aria-label="Go to screen" className="anim-pop relative w-full max-w-lg overflow-hidden rounded-[16px] border border-line bg-solid shadow-[var(--shadow-lift)]">
         <div className="flex items-center gap-2 border-b border-line px-3">
           <Search className="size-4 text-ink-3" />
           <input
@@ -150,7 +151,7 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
               <button
                 onMouseEnter={() => setActive(i)}
                 onClick={() => go(r.path)}
-                className={clsx('flex w-full items-center gap-2.5 rounded px-2.5 py-2 text-left', i === active && 'bg-brand-soft text-brand')}
+                className={clsx('flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left', i === active && 'bg-sunken text-ink')}
               >
                 <NavIcon name={r.icon} className="size-4" />
                 {r.label}
@@ -202,75 +203,98 @@ export function AppShell() {
     void navigate('/login', { replace: true });
   };
 
+  // Where am I: the navigation entry with the longest matching path, and its sidebar group.
+  const here = useMemo(() => {
+    const p = location.pathname;
+    const hit = [...session.navigation].sort((x, y) => y.path.length - x.path.length).find((n) => p === n.path || p.startsWith(`${n.path}/`));
+    return hit ? { group: MODULE_GROUP[hit.moduleId] ?? hit.moduleId, label: hit.label, path: hit.path, sub: p !== hit.path } : null;
+  }, [location.pathname, session.navigation]);
+  const has = (path: string) => session.navigation.some((n) => n.path === path);
+  const branch = session.branches.find((b) => b.id === branchId) ?? session.branches[0];
+
   const sidebar = (
-    <nav aria-label="Main" className="glass-dark flex h-full flex-col text-white/80">
-      <div className="flex h-16 items-center gap-3 px-4">
-        <div className="brand-gradient relative flex size-9 items-center justify-center rounded-[11px] text-[13px] font-bold text-white shadow-[0_8px_20px_-6px_rgb(0_184_107/0.8)]">
-          {initials(session.organization.name)}
-          <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-[#14163a] bg-emerald-400" aria-hidden />
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-[13.5px] font-semibold text-white">{session.organization.name}</p>
-          <p className="truncate text-2xs text-white/45 capitalize">{session.subscription?.planCode ?? 'No'} plan · GoDevsFlow</p>
+    <nav aria-label="Main" className="flex h-full flex-col rounded-[18px] border border-line/70 bg-rail p-3">
+      <div className="flex h-9 items-center justify-between px-1">
+        <NavLink to="/app" aria-label="GoDevsFlow home"><Wordmark className="[&_img]:size-7 [&>span>span]:text-[15.5px]" /></NavLink>
+      </div>
+
+      {/* Business and branch: the workspace switcher. */}
+      <div className="mt-3 flex items-center gap-2.5 rounded-[12px] border border-line bg-solid p-2 shadow-[0_1px_2px_rgb(16_24_40/0.04)]">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-brand-soft text-[12px] font-bold text-brand">{initials(session.organization.name)}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] leading-4 font-semibold">{session.organization.name}</p>
+          {session.branches.length > 1 ? (
+            <label className="relative mt-0.5 flex items-center">
+              <span className="sr-only">Branch</span>
+              <select value={branchId ?? ''} onChange={(e) => setBranch(e.target.value)} className="w-full cursor-pointer truncate bg-transparent bg-none !pr-4 text-[11.5px] leading-4 text-ink-3 outline-none hover:text-ink focus-visible:text-ink">
+                {session.branches.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.code}</option>)}
+              </select>
+              <ChevronsUpDown className="pointer-events-none absolute right-0 size-3 text-ink-3" aria-hidden />
+            </label>
+          ) : (
+            <p className="mt-0.5 truncate text-[11.5px] leading-4 text-ink-3">{branch ? `${branch.name} · ${branch.code}` : <span className="capitalize">{session.subscription?.planCode ?? 'No'} plan</span>}</p>
+          )}
         </div>
       </div>
-      <button onClick={() => setPaletteOpen(true)} className="mx-3 mb-2 flex items-center gap-2 rounded-[10px] border border-white/10 bg-white/[0.06] px-2.5 py-2 text-[13px] text-white/50 transition hover:bg-white/10 hover:text-white/80">
-        <Search className="size-3.5" /> Jump to…
-        <span className="ml-auto flex gap-0.5 font-mono text-2xs text-white/40">⌘K</span>
+
+      <button onClick={() => setPaletteOpen(true)} className="mt-2 flex h-9 items-center gap-2 rounded-[10px] border border-line bg-solid px-2.5 text-[13px] text-ink-3 shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition hover:text-ink-2">
+        <Search className="size-4" /> Quick search
+        <span className="ml-auto rounded-[5px] bg-sunken px-1.5 font-mono text-2xs text-ink-3">⌘K</span>
       </button>
-      <div className="flex-1 overflow-y-auto px-2.5 pt-1 pb-4 [scrollbar-color:rgb(255_255_255/0.15)_transparent]">
+
+      <div className="-mx-1 mt-3 flex-1 overflow-y-auto px-1 pb-3">
         <SideLink to="/app" end icon="Home" label="Home" />
         {groups.map(([group, items]) => (
           <div key={group} className="mt-4">
-            <p className="px-2.5 pb-1.5 text-[10.5px] font-semibold tracking-[0.12em] text-white/35 uppercase">{group}</p>
+            <p className="px-2.5 pb-1 text-[11.5px] font-medium text-ink-3">{group}</p>
             {items.map((n) => <SideLink key={n.path} to={n.path} icon={n.icon} label={n.label} end={groups.some(([, list]) => list.some((o) => o.path.startsWith(`${n.path}/`)))} />)}
           </div>
         ))}
       </div>
-      {session.activeModules.includes('pos') && <div className="m-3 rounded-[12px] border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-3">
-        <p className="flex items-center gap-1.5 text-[12px] font-medium text-white/85"><Sparkles className="size-3.5 text-brand-mint" /> Tip</p>
-        <p className="mt-1 text-[11.5px] leading-4 text-white/50">Press <span className="font-mono text-white/75">F2</span> on the billing screen to jump to item search, <span className="font-mono text-white/75">F9</span> to take payment.</p>
-      </div>}
+
+      <SidebarCard />
+      <div className="mt-2 space-y-0.5 border-t border-line pt-2">
+        {has('/app/support-access') && <FooterLink to="/app/support-access" icon={<LifeBuoy className="size-[18px]" strokeWidth={1.75} />} label="Support" />}
+        {has('/app/settings') && <FooterLink to="/app/settings" icon={<Settings className="size-[18px]" strokeWidth={1.75} />} label="Settings" />}
+      </div>
     </nav>
   );
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <div className="aurora" aria-hidden />
-      <aside className="hidden w-[252px] shrink-0 md:block">{sidebar}</aside>
+      <aside className="hidden w-[264px] shrink-0 p-2 pr-0 md:block">{sidebar}</aside>
       {mobileNav && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="anim-fade absolute inset-0 bg-night/40 backdrop-blur-sm" onClick={() => setMobileNav(false)} />
-          <aside className="anim-drawer relative h-full w-[270px]">{sidebar}</aside>
+          <div className="anim-fade absolute inset-0 bg-[#0f172a]/30" onClick={() => setMobileNav(false)} />
+          <aside className="anim-drawer relative h-full w-[280px] p-2">{sidebar}</aside>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print relative z-20 flex h-14 shrink-0 items-center gap-3 border-b border-white/60 bg-white/55 px-4 backdrop-blur-xl">
-          <button className="rounded p-1.5 text-ink-2 hover:bg-sunken md:hidden" aria-label="Open navigation" onClick={() => setMobileNav(true)}>
+        <header className="no-print relative z-20 flex h-14 shrink-0 items-center gap-3 px-4 lg:px-8">
+          <button className="flex size-9 items-center justify-center rounded-[10px] border border-line text-ink-2 hover:bg-sunken md:hidden" aria-label="Open navigation" onClick={() => setMobileNav(true)}>
             {mobileNav ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
-          {session.branches.length > 0 && (
-            <label className="flex items-center gap-2 text-[13px]">
-              <span className="text-ink-3">Branch</span>
-              <select
-                value={branchId ?? ''}
-                onChange={(e) => setBranch(e.target.value)}
-                className="h-8 rounded-control border border-line-strong/70 bg-solid/80 px-2 font-medium hover:border-brand/40 focus:border-brand focus:outline-none"
-              >
-                {session.branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} · {b.code}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="ml-auto"><NotificationBell /></div>
+          <ol aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-3">
+            <li className="flex min-w-0 items-center gap-1.5">
+              <span className="flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-brand-soft text-[9px] font-bold text-brand">{initials(session.organization.name).slice(0, 1)}</span>
+              <span className="truncate">{session.organization.name}</span>
+            </li>
+            {here && (
+              <>
+                <li aria-hidden><Crumb className="size-3.5" /></li>
+                <li className="hidden truncate sm:block">{here.group}</li>
+                <li aria-hidden className="hidden sm:block"><Crumb className="size-3.5" /></li>
+                <li className="truncate">{here.sub ? <NavLink to={here.path} className="hover:text-ink">{here.label}</NavLink> : <span className="font-medium text-ink-2" aria-current="page">{here.label}</span>}</li>
+              </>
+            )}
+          </ol>
+          <div className="ml-auto flex items-center gap-2"><NotificationBell /></div>
           <div className="relative">
-            <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} className="flex items-center gap-2 rounded-control px-1.5 py-1 hover:bg-sunken">
-              <span className="money-gradient flex size-8 items-center justify-center rounded-full text-[12px] font-semibold text-white shadow-sm">{initials(session.user.name)}</span>
+            <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} className="flex items-center gap-2 rounded-[10px] border border-line px-1.5 py-1 hover:bg-sunken">
+              <span className="flex size-7 items-center justify-center rounded-[8px] bg-ink text-[11px] font-semibold text-white">{initials(session.user.name)}</span>
               <span className="hidden text-left sm:block">
-                <span className="block text-[13px] leading-4 font-medium">{session.user.name}</span>
+                <span className="block text-[12.5px] leading-4 font-medium">{session.user.name}</span>
                 <span className="block text-2xs leading-4 text-ink-3">{session.user.email}</span>
               </span>
               <ChevronDown className="size-3.5 text-ink-3" />
@@ -278,8 +302,8 @@ export function AppShell() {
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} aria-hidden />
-                <div role="menu" className="anim-pop absolute right-0 z-40 mt-1 w-56 rounded-[12px] border border-white/70 bg-solid p-1 shadow-[var(--shadow-lift)]">
-                  <button role="menuitem" onClick={signOut} className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-[13px] hover:bg-sunken">
+                <div role="menu" className="anim-pop absolute right-0 z-40 mt-1 w-56 rounded-[12px] border border-line bg-solid p-1 shadow-[var(--shadow-lift)]">
+                  <button role="menuitem" onClick={signOut} className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[13px] hover:bg-sunken">
                     <LogOut className="size-4 text-ink-3" /> Sign out
                   </button>
                 </div>
@@ -296,7 +320,7 @@ export function AppShell() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
-              className={fullBleed ? 'h-full' : 'mx-auto max-w-[1360px] px-5 py-6 lg:px-8'}
+              className={fullBleed ? 'h-full' : 'mx-auto max-w-[1400px] px-4 pt-2 pb-8 lg:px-8'}
             >
               <Outlet />
             </motion.div>
@@ -308,15 +332,74 @@ export function AppShell() {
   );
 }
 
+/**
+ * The card above Support/Settings, like a workspace assistant panel: the trial countdown when the business is
+ * on a trial (the one thing an owner must act on), otherwise the billing-counter shortcuts. "Later" hides it
+ * for the day.
+ */
+function SidebarCard() {
+  const session = useTenant((s) => s.session)!;
+  const navigate = useNavigate();
+  const today = new Date().toISOString().slice(0, 10);
+  const [hidden, setHidden] = useState(() => localStorage.getItem('gdf.sidecard') === today);
+  if (hidden) return null;
+  const later = () => {
+    localStorage.setItem('gdf.sidecard', today);
+    setHidden(true);
+  };
+  const sub = session.subscription;
+  const days = sub?.status === 'trialing' ? daysUntil(sub.trialEndsAt) : null;
+  const canBill = session.navigation.some((n) => n.path === '/app/subscription');
+  if (days !== null && days >= 0) {
+    return (
+      <div className="rounded-[14px] border border-line bg-solid p-3 shadow-[0_1px_2px_rgb(16_24_40/0.04)]">
+        <p className="flex items-center gap-2 text-[13px] font-semibold">
+          <span className="flex size-6 items-center justify-center rounded-[7px] bg-brand text-white"><Sparkles className="size-3.5" /></span>
+          Free trial
+          <span className="ml-auto flex items-center gap-1 text-[11.5px] font-medium text-positive"><span className="size-1.5 rounded-full bg-positive" />{days} day{days === 1 ? '' : 's'} left</span>
+        </p>
+        <p className="mt-2 text-[12px] leading-[1.45] text-ink-2">You&rsquo;re on the <span className="capitalize">{sub?.planCode}</span> trial. Choose a plan to keep paid modules running after it ends.</p>
+        <div className="mt-3 flex gap-2">
+          {canBill && <Button size="sm" variant="primary" className="flex-1" onClick={() => void navigate('/app/subscription')}>View plans</Button>}
+          <Button size="sm" className="flex-1" onClick={later}>Later</Button>
+        </div>
+      </div>
+    );
+  }
+  if (!session.activeModules.includes('pos')) return null;
+  return (
+    <div className="rounded-[14px] border border-line bg-solid p-3 shadow-[0_1px_2px_rgb(16_24_40/0.04)]">
+      <p className="flex items-center gap-2 text-[13px] font-semibold">
+        <span className="flex size-6 items-center justify-center rounded-[7px] bg-ink text-white"><Keyboard className="size-3.5" /></span>
+        Counter shortcuts
+      </p>
+      <p className="mt-2 text-[12px] leading-[1.5] text-ink-2"><Kbd>F2</Kbd> item search · <Kbd>F9</Kbd> take payment · <Kbd>F4</Kbd> hold the bill</p>
+      <div className="mt-3 flex gap-2">
+        <Button size="sm" variant="primary" className="flex-1" onClick={() => void navigate('/app/pos')}>New bill</Button>
+        <Button size="sm" className="flex-1" onClick={later}>Later</Button>
+      </div>
+    </div>
+  );
+}
+
+function FooterLink({ to, icon, label }: { to: string; icon: React.ReactNode; label: string }) {
+  return (
+    <NavLink to={to} className={({ isActive }) => clsx('flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] transition-colors', isActive ? 'bg-solid font-medium text-ink shadow-[0_1px_2px_rgb(16_24_40/0.06)]' : 'text-ink-2 hover:bg-solid/70 hover:text-ink')}>
+      <span className="text-ink-3">{icon}</span>
+      {label}
+    </NavLink>
+  );
+}
+
 function SideLink({ to, icon, label, end }: { to: string; icon: string; label: string; end?: boolean }) {
   return (
-    <NavLink to={to} end={end} className={({ isActive }) => clsx('group relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] transition-colors duration-150', isActive ? 'font-medium text-white' : 'text-white/60 hover:bg-white/[0.06] hover:text-white')}>
+    <NavLink to={to} end={end} className={({ isActive }) => clsx('group relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] transition-colors duration-150', isActive ? 'font-medium text-white' : 'text-ink-2 hover:bg-solid/80 hover:text-ink')}>
       {({ isActive }) => (
         <>
           {isActive && (
-            <motion.span layoutId="nav-active" className="absolute inset-0 rounded-[10px] bg-gradient-to-r from-[#007f4c] to-[#00B86B] shadow-[0_8px_18px_-8px_rgb(0_184_107/0.9)]" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />
+            <motion.span layoutId="nav-active" className="absolute inset-0 rounded-[10px] bg-brand shadow-[0_1px_2px_rgb(16_24_40/0.12),inset_0_1px_0_rgb(255_255_255/0.12)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />
           )}
-          <NavIcon name={icon} className="relative size-4 shrink-0" />
+          <NavIcon name={icon} className={clsx('relative size-[18px] shrink-0', isActive ? 'text-white' : 'text-ink-3 group-hover:text-ink-2')} />
           <span className="relative truncate">{label}</span>
         </>
       )}

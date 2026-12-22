@@ -3,96 +3,89 @@
 @import '@fontsource-variable/jetbrains-mono';
 
 /*
- * "Aurora Ledger" design tokens — see docs/06-design-system.md.
- * Frosted panels float over a quiet aurora; colour carries meaning (brand = action,
- * teal = money in, rose = money out / danger, amber = attention). Dense where work is dense.
+ * "Workspace" design tokens (revision 4) — see docs/06-design-system.md.
+ * Calm light workspace after the product owner's reference: white canvas, a soft grey floating sidebar,
+ * hairline-bordered white panels, soft grey KPI tiles, one solid action colour (brand emerald from the brand
+ * kit), soft tinted pills. No glass, no blur, no decorative gradients behind content.
  */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
-  /* Brand kit (docs/Utils-Images/GoDevsFlow-Brand-Kit): deep teal #082327, emerald #00B86B, green #16C784,
-     mint #65E6B0, background #F7FAF9. The kit's emerald and green are too light for white text, so actions use
-     a deeper emerald (#007f4c, 5.1:1 on white); the bright greens carry gradients, highlights and the logo. */
-  --color-canvas: #f4f8f6;
-  --color-panel: rgb(255 255 255 / 0.8);
+  --color-canvas: #ffffff;
+  --color-panel: #ffffff;
   --color-solid: #ffffff;
-  --color-sunken: rgb(234 242 238 / 0.88);
-  --color-line: rgb(196 214 206 / 0.55);
-  --color-line-strong: #c2d3cb;
-  --color-ink: #12252a;
-  --color-ink-2: #3d5257;
-  --color-ink-3: #62757a;
+  --color-sunken: #f5f6f7;
+  --color-rail: #f3f4f6;
+  --color-line: #eaecef;
+  --color-line-strong: #dcdfe4;
+  --color-ink: #15171b;
+  --color-ink-2: #4a5059;
+  --color-ink-3: #6b727c;
 
+  /* Brand kit: deep teal #082327, emerald #00B86B, green #16C784, mint #65E6B0. Solid actions use a deeper
+     emerald (#007f4c, 5.1:1 with white text); the bright greens are for charts, highlights and the logo. */
   --color-brand: #007f4c;
   --color-brand-strong: #05663f;
-  --color-brand-soft: #e2f6ec;
+  --color-brand-soft: #e7f6ee;
   --color-brand-bright: #00b86b;
   --color-brand-mint: #65e6b0;
   --color-accent: #0b7d74;
-  --color-accent-soft: #dcf4f1;
-  --color-violet: #8b5cf6;
+  --color-accent-soft: #e3f5f3;
+  --color-violet: #7a4fe0;
   --color-night: #082327;
 
-  --color-positive: #0f8f6b;
-  --color-positive-soft: #ddf5ec;
-  --color-warning: #b26a00;
-  --color-warning-soft: #fdf0d8;
-  --color-danger: #d1344f;
-  --color-danger-soft: #fde6ea;
-  --color-info: #2f6fdc;
-  --color-info-soft: #e4edfd;
+  --color-positive: #067647;
+  --color-positive-soft: #ecfdf3;
+  --color-warning: #b54708;
+  --color-warning-soft: #fff6e5;
+  --color-danger: #c4320a;
+  --color-danger-soft: #fef0ec;
+  --color-info: #175cd3;
+  --color-info-soft: #eef4ff;
 
   --text-2xs: 0.6875rem;
-  --radius-control: 9px;
-  --radius-panel: 14px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
   --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --shadow-glass: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 10px 30px -12px rgb(8 35 39 / 0.18), 0 2px 6px -2px rgb(8 35 39 / 0.06);
-  --shadow-lift: 0 18px 50px -18px rgb(8 35 39 / 0.38);
+  --shadow-glass: 0 1px 2px rgb(16 24 40 / 0.04);
+  --shadow-lift: 0 12px 32px -8px rgb(16 24 40 / 0.16), 0 4px 8px -4px rgb(16 24 40 / 0.06);
 }
 
 @layer base {
   html { font-size: 14px; -webkit-font-smoothing: antialiased; }
   body { @apply text-ink font-sans; background: var(--color-canvas); font-feature-settings: 'cv11', 'ss01'; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
-  ::selection { background: #c8f1dc; }
+  /* One dropdown look everywhere: outlined control with a quiet chevron (native select for accessibility). */
+  select:not([multiple]) {
+    appearance: none; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236b727c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 0.55rem center; background-size: 15px;
+    padding-right: 1.9rem;
+  }
+  ::selection { background: #cdeedd; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: rgb(124 129 153 / 0.28); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
-  ::-webkit-scrollbar-thumb:hover { background-color: rgb(124 129 153 / 0.5); }
+  ::-webkit-scrollbar-thumb { background: rgb(107 114 124 / 0.25); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgb(107 114 124 / 0.45); }
 }
 
-/* Quiet aurora behind the whole app; fixed so it never repaints on scroll. */
-.aurora {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(60rem 40rem at 8% -10%, rgb(0 184 107 / 0.16), transparent 60%),
-    radial-gradient(50rem 36rem at 100% 0%, rgb(101 230 176 / 0.20), transparent 60%),
-    radial-gradient(46rem 40rem at 70% 110%, rgb(14 148 136 / 0.10), transparent 60%),
-    linear-gradient(180deg, #f7faf9 0%, #eef5f2 100%);
-}
-.aurora::after {
-  content: ''; position: absolute; inset: 0; opacity: 0.35;
-  background-image: radial-gradient(rgb(8 35 39 / 0.06) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: linear-gradient(180deg, black, transparent 70%);
-}
+/* Page background. Kept as a class so every screen that mounts it stays in step with the theme. */
+.aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--color-canvas); }
 
+/* White surface with a hairline border (name kept from the glass era: 70+ screens use it). */
 @utility glass {
   background: var(--color-panel);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid rgb(255 255 255 / 0.65);
+  border: 1px solid var(--color-line);
   box-shadow: var(--shadow-glass);
 }
+/* Deep-teal surface for the few places that need contrast (billing totals, kitchen display, toasts). */
 @utility glass-dark {
-  background: linear-gradient(180deg, rgb(11 44 48 / 0.94), rgb(6 29 32 / 0.97));
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  background: var(--color-night);
 }
-@utility brand-gradient { background-image: linear-gradient(135deg, #05663f 0%, #007f4c 55%, #00894f 100%); }
-@utility money-gradient { background-image: linear-gradient(135deg, #0b7d74 0%, #2f6fdc 100%); }
+@utility brand-gradient { background-color: var(--color-brand); }
+@utility money-gradient { background-color: var(--color-accent); }
 @utility text-gradient {
-  background-image: linear-gradient(120deg, #05663f, #00a05d 55%, #0b9e7a);
+  background-image: linear-gradient(120deg, #05663f, #00a05d 60%, #0b9e7a);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 @utility tabular { font-variant-numeric: tabular-nums; }
@@ -112,7 +105,7 @@
 .anim-rise { animation: rise 280ms var(--ease-snap) both; }
 .pulse-alert { animation: pulse-ring 1.4s ease-out infinite; }
 .skeleton {
-  background: linear-gradient(90deg, rgb(222 234 229 / 0.8) 0, rgb(244 249 247) 80px, rgb(222 234 229 / 0.8) 160px);
+  background: linear-gradient(90deg, #eef0f2 0, #f7f8f9 80px, #eef0f2 160px);
   background-size: 240px 100%;
   animation: shimmer 1.2s linear infinite;
 }

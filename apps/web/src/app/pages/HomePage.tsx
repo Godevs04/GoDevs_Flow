@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { motion } from 'motion/react';
-import { ArrowRight, CalendarCheck, Check, ChefHat, Factory, HandCoins, IndianRupee, LayoutGrid, PackageCheck, Pill, Receipt, ScanBarcode, Truck, Wrench } from 'lucide-react';
+import { ArrowRight, CalendarCheck, Check, ChefHat, Factory, HandCoins, IndianRupee, LayoutGrid, PackageCheck, Pill, Plus, Receipt, ScanBarcode, Truck, Wrench } from 'lucide-react';
 import { Link } from 'react-router';
 import { tenantApi } from '../../lib/api';
 import { date, daysUntil, INDUSTRY_LABEL, money, relative } from '../../lib/format';
@@ -189,7 +189,7 @@ function BusinessPulse() {
   if (q.isLoading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => <div key={i} className="glass h-[118px] rounded-panel p-4"><Skeleton className="h-3 w-20" /><Skeleton className="mt-4 h-7 w-32" /></div>)}
+        {[0, 1, 2, 3].map((i) => <div key={i} className="h-[108px] rounded-panel border border-line bg-sunken p-4"><Skeleton className="h-3 w-20" /><Skeleton className="mt-4 h-7 w-32" /></div>)}
       </div>
     );
   }
@@ -203,10 +203,10 @@ function BusinessPulse() {
     <div className="space-y-4">
       {scopeTabs}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="Sales today" tone="brand" icon={<IndianRupee className="size-4" />} value={<CountUp value={d.today.salesMinor} />} trend={trend} sub="vs yesterday" />
+        <StatTile to={can('pos.sale.view') ? '/app/sales' : undefined} label="Sales today" tone="brand" icon={<IndianRupee className="size-4" />} value={<CountUp value={d.today.salesMinor} />} trend={trend} sub="vs yesterday" />
         <StatTile label="Bills today" tone="accent" icon={<Receipt className="size-4" />} value={<CountUp value={d.today.bills} format={(n) => Math.round(n).toLocaleString('en-IN')} />} sub={d.today.bills ? `avg ${money(avg)} per bill` : 'no bills yet'} />
-        <StatTile label="To collect" tone="warning" icon={<HandCoins className="size-4" />} value={<CountUp value={d.receivable.total} />} sub={`${d.receivable.n} customer${d.receivable.n === 1 ? '' : 's'} owe you`} />
-        <StatTile label="To pay suppliers" tone="danger" icon={<Truck className="size-4" />} value={<CountUp value={d.payable.total} />} sub={d.payable.overdue ? <span className="font-medium text-danger">{money(d.payable.overdue)} overdue</span> : 'nothing overdue'} />
+        <StatTile to={can('crm.customer.view') ? '/app/customers' : undefined} label="To collect" tone="warning" icon={<HandCoins className="size-4" />} value={<CountUp value={d.receivable.total} />} sub={`${d.receivable.n} customer${d.receivable.n === 1 ? '' : 's'} owe you`} />
+        <StatTile to={can('purchasing.supplier.view') ? '/app/suppliers' : undefined} label="To pay suppliers" tone="danger" icon={<Truck className="size-4" />} value={<CountUp value={d.payable.total} />} sub={d.payable.overdue ? <span className="font-medium text-danger">{money(d.payable.overdue)} overdue</span> : 'nothing overdue'} />
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Panel title="Last 14 days" actions={<span className="text-[12px] text-ink-3 tabular">{money(fortnight)} total{showMargin ? ` · ${money(d.days.reduce((a, x) => a + x.marginMinor, 0))} gross margin` : ''}</span>}>
@@ -232,7 +232,7 @@ function BusinessPulse() {
                 const max = d.topItems[0]!.amount || 1;
                 return (
                   <li key={t.id} className="relative px-4 py-2.5 text-[13px]">
-                    <motion.span className="absolute inset-y-1 left-0 rounded-r-full bg-brand-soft/70" initial={{ width: 0 }} animate={{ width: `${(t.amount / max) * 100}%` }} transition={{ delay: i * 0.05, duration: 0.5 }} aria-hidden />
+                    <motion.span className="absolute inset-y-1 left-0 rounded-[8px] bg-brand-soft" initial={{ width: 0 }} animate={{ width: `${(t.amount / max) * 100}%` }} transition={{ delay: i * 0.05, duration: 0.5 }} aria-hidden />
                     <span className="relative flex items-center gap-2">
                       <span className="w-4 text-ink-3 tabular">{i + 1}</span>
                       <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
@@ -264,7 +264,7 @@ function BusinessPulse() {
             <ul className="divide-y divide-line">
               {d.recent.map((r) => (
                 <li key={r.id}>
-                  <Link to={`/app/sales/${r.id}`} className="flex items-center gap-2 px-4 py-2.5 text-[13px] hover:bg-brand-soft/40">
+                  <Link to={`/app/sales/${r.id}`} className="flex items-center gap-2 rounded-[10px] px-2 py-2.5 text-[13px] hover:bg-sunken">
                     <span className="min-w-0 flex-1">
                       <span className="block font-mono text-[12px]">{r.number}</span>
                       <span className="block truncate text-2xs text-ink-3">{r.customer?.name ?? 'Walk-in'} · {relative(r.date)}</span>
@@ -291,31 +291,23 @@ export function HomePage() {
   const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <div className="space-y-5">
-      <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass-dark relative overflow-hidden rounded-[20px] px-6 py-6 text-white">
-        <div className="pointer-events-none absolute -top-32 right-10 size-80 rounded-full bg-[#00B86B]/45 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-36 left-1/3 size-80 rounded-full bg-[#0ea5a0]/35 blur-3xl" aria-hidden />
-        <div className="relative flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-[12.5px] text-white/55">{today} · {INDUSTRY_LABEL[session.organization.industry] ?? session.organization.industry}</p>
-            <h1 className="mt-1 text-[26px] leading-8 font-semibold tracking-[-0.02em]">{greeting()}, {firstName}.</h1>
-            <p className="mt-1 text-[13.5px] text-white/60">{session.organization.name}{session.branches.length > 1 ? ` · ${session.branches.length} branches` : ''}</p>
-          </div>
-          {actions.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {actions.slice(0, 4).map((a, i) => (
-                <motion.div key={a.to} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.05 }}>
-                  <Link to={a.to} className="group flex items-center gap-2.5 rounded-[14px] border border-white/10 bg-white/[0.07] py-2 pr-4 pl-2 transition hover:bg-white/[0.14]">
-                    <span className={clsx('flex size-9 items-center justify-center rounded-[10px] bg-gradient-to-br text-white shadow-lg', a.tone)}><a.icon className="size-4" /></span>
-                    <span>
-                      <span className="block text-[13px] font-semibold">{a.label}</span>
-                      <span className="block text-2xs text-white/50">{a.detail}</span>
-                    </span>
-                  </Link>
-                </motion.div>
-              ))}
-            </div>
-          )}
+      <motion.section initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[22px] leading-8 font-semibold tracking-[-0.025em]">{greeting()}, {firstName}</h1>
+          <p className="mt-0.5 text-[13px] text-ink-3">{today} · {INDUSTRY_LABEL[session.organization.industry] ?? session.organization.industry} · {session.organization.name}{session.branches.length > 1 ? ` · ${session.branches.length} branches` : ''}</p>
         </div>
+        {actions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {actions.slice(1, 4).map((a) => (
+              <Link key={a.to} to={a.to} title={a.detail} className="inline-flex h-9 items-center gap-2 rounded-control border border-line-strong bg-solid px-3 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition hover:bg-sunken">
+                <a.icon className="size-4 text-ink-3" /> {a.label}
+              </Link>
+            ))}
+            <Link to={actions[0]!.to} title={actions[0]!.detail} className="inline-flex h-9 items-center gap-2 rounded-control border border-brand-strong/40 bg-brand px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgb(16_24_40/0.08)] transition hover:bg-brand-strong">
+              <Plus className="size-4" /> {actions[0]!.label}
+            </Link>
+          </div>
+        )}
       </motion.section>
 
       <HomeDashboard pulse={can('pos.sale.view') && session.activeModules.includes('pos') ? <BusinessPulse /> : null} />

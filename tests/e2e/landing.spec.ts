@@ -31,7 +31,7 @@ test('the homepage shows live plans, keeps every link inside GoDevsFlow and star
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create organisation' }).click();
   await page.waitForURL('**/app');
-  await expect(page.getByText('Starter Plan')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toContainText(/on the starter trial/i);
   const rec = page.locator('section[aria-labelledby="discover-title"]');
   await expect(rec.locator('li').first()).toContainText('Pharmacy');
   await rec.getByRole('link', { name: /Buy/ }).first().click();
