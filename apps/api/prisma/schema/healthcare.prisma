@@ -1,0 +1,305 @@
+// Clinic (healthcare pack): settings, doctors and their weekly sessions, patients, visits (appointments and
+// walk-ins, from booking to bill) and consultation records.
+//
+// Clinical content (vitals, complaints, diagnosis, prescriptions) lives only in consultation_records and
+// its children, served by routes guarded by `healthcare.record.*` and audited on every read. Patients and
+// visits carry no clinical notes, so the front desk can work without seeing them.
+// This is practice-management software, not a certified EMR.
+
+/// One per organisation: how consultations and clinic services are billed. Rates are set by the clinic.
+model ClinicSettings {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  organizationId        String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  consultationProductId String?  @db.Uuid
+  /// GST rate for the consultation fee in basis points (0 when the clinic treats it as exempt).
+  consultationTaxRate   Int      @default(0)
+  consultationSac       String   @default("9993")
+  defaultSlotMinutes    Int      @default(15)
+  disclaimer            String?
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
+
+  consultationProduct Product? @relation("ClinicConsultationProduct", fields: [organizationId, consultationProductId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId])
+  @@map("clinic_settings")
+}
+
+model Doctor {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  organizationId       String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  employeeId           String   @db.Uuid
+  name                 String
+  userId               String?  @db.Uuid
+  branchId             String   @db.Uuid
+  specialty            String?
+  qualification        String?
+  registrationNo       String?
+  consultationFeeMinor BigInt   @default(0)
+  followUpFeeMinor     BigInt?
+  followUpDays         Int      @default(0)
+  slotMinutes          Int      @default(15)
+  colour               String?
+  active               Boolean  @default(true)
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
+
+  employee Employee             @relation(fields: [organizationId, employeeId], references: [organizationId, id])
+  user     User?                @relation(fields: [organizationId, userId], references: [organizationId, id])
+  branch   Branch               @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  /// API: `schedule: [{ weekday, start, end }]`.
+  schedule DoctorSession[]
+  visits   ClinicVisit[]
+  records  ConsultationRecord[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, employeeId])
+  @@index([organizationId, branchId, active])
+  @@map("doctors")
+}
+
+/// A weekly consulting session; a day may have several (morning and evening). Times are HH:mm, clinic-local.
+model DoctorSession {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  doctorId       String @db.Uuid
+  lineNo         Int
+  /// 0 = Sunday … 6 = Saturday.
+  weekday        Int
+  start          String
+  end            String
+
+  doctor Doctor @relation(fields: [organizationId, doctorId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([doctorId, lineNo])
+  @@index([organizationId, doctorId])
+  @@map("doctor_sessions")
+}
+
+enum PatientGender {
+  female
+  male
+  other
+}
+
+model Patient {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  organizationId   String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  mrn              String
+  customerId       String         @db.Uuid
+  name             String
+  phone            String?
+  gender           PatientGender?
+  dob              DateTime?      @db.Date
+  bloodGroup       String?
+  /// Safety alert shown to everyone who handles the patient (front desk included).
+  allergies        String[]       @default([])
+  address          String?
+  emergencyContact String?
+  branchId         String?        @db.Uuid
+  lastVisitAt      DateTime?      @db.Timestamptz(3)
+  visitCount       Int            @default(0)
+  createdBy        String?        @db.Uuid
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+
+  customer Customer             @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  branch   Branch?              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  visits   ClinicVisit[]
+  records  ConsultationRecord[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, mrn])
+  @@index([organizationId, phone])
+  @@index([organizationId, customerId])
+  @@index([organizationId, name])
+  @@index([organizationId, lastVisitAt(sort: Desc)])
+  @@map("patients")
+}
+
+enum ClinicVisitKind {
+  appointment
+  walk_in
+}
+
+enum ClinicVisitStatus {
+  booked
+  arrived
+  in_consultation
+  completed
+  no_show
+  cancelled
+}
+
+/// An appointment or walk-in, from booking to bill. No clinical content.
+model ClinicVisit {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  organizationId   String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number           String
+  branchId         String            @db.Uuid
+  patientId        String            @db.Uuid
+  /// Patient snapshot at booking: API `patient: { name, mrn, phone, allergies }`.
+  patientName      String
+  patientMrn       String
+  patientPhone     String?
+  patientAllergies String[]          @default([])
+  doctorId         String            @db.Uuid
+  doctorName       String
+  kind             ClinicVisitKind
+  /// Clinic-local day (API: YYYY-MM-DD).
+  day              DateTime          @db.Date
+  start            DateTime?         @db.Timestamptz(3)
+  end              DateTime?         @db.Timestamptz(3)
+  /// `${doctorId}|${start ISO}` while the slot is held; NULL once released. Unique: no double booking.
+  slotKey          String?
+  token            Int?
+  status           ClinicVisitStatus @default(booked)
+  purpose          String?
+  arrivedAt        DateTime?         @db.Timestamptz(3)
+  consultStartedAt DateTime?         @db.Timestamptz(3)
+  completedAt      DateTime?         @db.Timestamptz(3)
+  feeMinor         BigInt?
+  invoiceId        String?           @db.Uuid
+  invoiceNumber    String?
+  createdBy        String?           @db.Uuid
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
+
+  branch  Branch              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  patient Patient             @relation(fields: [organizationId, patientId], references: [organizationId, id])
+  doctor  Doctor              @relation(fields: [organizationId, doctorId], references: [organizationId, id])
+  invoice SalesInvoice?       @relation(fields: [organizationId, invoiceId], references: [organizationId, id])
+  /// Billable services the doctor ordered (lab tests, procedures). Names only; the reasons stay in the record.
+  orders  ClinicVisitOrder[]
+  history ClinicVisitEvent[]
+  record  ConsultationRecord?
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, slotKey])
+  @@index([organizationId, branchId, day, doctorId])
+  @@index([organizationId, patientId, day(sort: Desc)])
+  @@index([organizationId, doctorId, day])
+  @@index([organizationId, invoiceId])
+  @@map("clinic_visits")
+}
+
+model ClinicVisitOrder {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  visitId        String @db.Uuid
+  lineNo         Int
+  productId      String @db.Uuid
+  name           String
+  qtyMilli       Int    @default(1000)
+
+  visit   ClinicVisit @relation(fields: [organizationId, visitId], references: [organizationId, id], onDelete: Cascade)
+  product Product     @relation("ClinicVisitOrders", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([visitId, lineNo])
+  @@index([organizationId, visitId])
+  @@index([organizationId, productId])
+  @@map("clinic_visit_orders")
+}
+
+/// Status trail of a visit. Append-only.
+model ClinicVisitEvent {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  visitId        String            @db.Uuid
+  status         ClinicVisitStatus
+  at             DateTime          @default(now()) @db.Timestamptz(3)
+  by             String?
+
+  visit ClinicVisit @relation(fields: [organizationId, visitId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, visitId, at])
+  @@map("clinic_visit_events")
+}
+
+enum ConsultationStatus {
+  draft
+  final
+}
+
+model ConsultationRecord {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  visitId        String             @db.Uuid
+  patientId      String             @db.Uuid
+  doctorId       String             @db.Uuid
+  doctorName     String?
+  branchId       String?            @db.Uuid
+  // vitals (API: `vitals: { … }`)
+  bpSystolic     Int?
+  bpDiastolic    Int?
+  pulse          Int?
+  respRate       Int?
+  spo2           Int?
+  /// Tenths of a degree Celsius (372 = 37.2 °C).
+  tempDeciC      Int?
+  weightGrams    Int?
+  heightCm       Int?
+  complaints     String?
+  history        String?
+  examination    String?
+  diagnosis      String?
+  notes          String?
+  advice         String?
+  followUpOn     DateTime?          @db.Date
+  status         ConsultationStatus @default(draft)
+  finalisedAt    DateTime?          @db.Timestamptz(3)
+  finalisedBy    String?
+  createdBy      String?            @db.Uuid
+  updatedByName  String?
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+
+  visit        ClinicVisit                @relation(fields: [organizationId, visitId], references: [organizationId, id])
+  patient      Patient                    @relation(fields: [organizationId, patientId], references: [organizationId, id])
+  doctor       Doctor                     @relation(fields: [organizationId, doctorId], references: [organizationId, id])
+  branch       Branch?                    @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  prescription ConsultationPrescription[]
+  /// Notes added after the record was finalised. Append-only.
+  addenda      ConsultationAddendum[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, visitId])
+  @@index([organizationId, patientId, createdAt(sort: Desc)])
+  @@map("consultation_records")
+}
+
+model ConsultationPrescription {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  recordId       String  @db.Uuid
+  lineNo         Int
+  productId      String? @db.Uuid
+  drug           String
+  dose           String?
+  frequency      String?
+  duration       String?
+  instructions   String?
+
+  record  ConsultationRecord @relation(fields: [organizationId, recordId], references: [organizationId, id], onDelete: Cascade)
+  product Product?           @relation("ConsultationPrescriptions", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([recordId, lineNo])
+  @@index([organizationId, recordId])
+  @@map("consultation_prescriptions")
+}
+
+model ConsultationAddendum {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  recordId       String   @db.Uuid
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  by             String?
+  text           String
+
+  record ConsultationRecord @relation(fields: [organizationId, recordId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, recordId, at])
+  @@map("consultation_addenda")
+}

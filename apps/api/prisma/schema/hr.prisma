@@ -96,6 +96,11 @@ model Employee {
   // hotel
   hotelRoomsAssigned HotelRoom[]
 
+  // healthcare & salon packs
+  doctor           Doctor?
+  salonRedemptions SalonPackageRedemption[]
+  salonPreferredBy SalonClientProfile[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, status, name])

@@ -319,6 +319,9 @@ model Appointment {
   staff    Employee?            @relation("AppointmentStaff", fields: [organizationId, staffId], references: [organizationId, id])
   services AppointmentService[]
 
+  // salon pack
+  salonRedemptions SalonPackageRedemption[]
+
   @@unique([organizationId, id])
   @@index([organizationId, branchId, start])
   @@index([organizationId, staffId, start])

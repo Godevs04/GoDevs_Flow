@@ -137,6 +137,17 @@ model Product {
   hotelRoomTypes     HotelRoomType[]
   hotelCharges       HotelCharge[]
 
+  // healthcare & salon packs
+  clinicSettings          ClinicSettings[]           @relation("ClinicConsultationProduct")
+  clinicVisitOrders       ClinicVisitOrder[]         @relation("ClinicVisitOrders")
+  prescriptions           ConsultationPrescription[] @relation("ConsultationPrescriptions")
+  salonServiceConfig      SalonServiceConfig[]       @relation("SalonServiceConfigs")
+  salonPackagePlans       SalonPackagePlan[]         @relation("SalonPackagePlans")
+  salonPackagePlanItems   SalonPackagePlanItem[]     @relation("SalonPackagePlanItems")
+  salonPackageItems       SalonPackageItem[]         @relation("SalonPackageItems")
+  salonPackageRedemptions SalonPackageRedemption[]   @relation("SalonPackageRedemptions")
+  salonMembershipPlans    SalonMembershipPlan[]      @relation("SalonMembershipPlans")
+
   // industry packs (restaurant, retail, manufacturing, services)
   restaurantOrderItems RestaurantOrderItem[]
   boms                 Bom[]                 @relation("BomOutput")

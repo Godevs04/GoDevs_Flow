@@ -117,6 +117,12 @@ model SalesInvoice {
   // hotel
   hotelReservations HotelReservation[]
 
+  // healthcare & salon packs
+  clinicVisits     ClinicVisit[]
+  salonPackages    SalonPackage[]           @relation("SalonPackageSales")
+  salonMemberships SalonMembership[]        @relation("SalonMembershipSales")
+  salonRedemptions SalonPackageRedemption[] @relation("SalonPackageRedemptions")
+
   // industry packs (restaurant, retail, manufacturing, services)
   restaurantOrders    RestaurantOrder[]     @relation("RestaurantOrderInvoice")
   restaurantItems     RestaurantOrderItem[] @relation("RestaurantItemInvoice")

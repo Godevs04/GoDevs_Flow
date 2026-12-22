@@ -44,6 +44,12 @@ model Customer {
   shipmentsReceived Shipment[] @relation("ShipmentConsignee")
   shipmentsBilled   Shipment[] @relation("ShipmentBillTo")
 
+  // healthcare & salon packs
+  patients           Patient[]
+  salonPackages      SalonPackage[]
+  salonMemberships   SalonMembership[]
+  salonClientProfile SalonClientProfile?
+
   // industry packs (restaurant, retail, manufacturing, services)
   restaurantOrders RestaurantOrder[]
   alterations      Alteration[]

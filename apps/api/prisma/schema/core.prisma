@@ -241,6 +241,13 @@ model Branch {
   hotelReservations     HotelReservation[]
   hotelHousekeepingLogs HotelHousekeepingLog[]
   hotelRoomInventory    HotelRoomInventoryNight[]
+  // healthcare & salon packs
+  doctors             Doctor[]
+  patients            Patient[]
+  clinicVisits        ClinicVisit[]
+  consultationRecords ConsultationRecord[]
+  salonPackages       SalonPackage[]
+  salonMemberships    SalonMembership[]
 
   // hrm and payroll
   employees       Employee[]
@@ -256,6 +263,8 @@ model Branch {
   workOrders        WorkOrder[]
   jobCards          JobCard[]
   appointments      Appointment[]
+
+  // jobs.prisma
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -360,7 +369,13 @@ model User {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   roles        UserRole[]
   branches     UserBranch[]
-  jobRuns      JobRun[]
+  doctors      Doctor[]
+
+  // hrm
+  employees          Employee[]
+  performanceReviews PerformanceReview[] @relation("PerformanceReviewer")
+
+  jobRuns JobRun[]
 
   // customization, documents
   dashboard            UserDashboard[]
@@ -371,10 +386,6 @@ model User {
   documentsCreated     StoredDocument[]        @relation("DocumentCreator")
   documentsDeleted     StoredDocument[]        @relation("DocumentDeleter")
   documentVersions     StoredDocumentVersion[] @relation("DocumentUploader")
-
-  // hrm
-  employees          Employee[]
-  performanceReviews PerformanceReview[] @relation("PerformanceReviewer")
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
