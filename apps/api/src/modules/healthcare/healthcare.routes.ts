@@ -4,24 +4,25 @@
  * billing through the shared sales service. Practice management only; not a certified EMR.
  */
 import { Router, type Request } from 'express';
-import { Types } from 'mongoose';
 import { z } from 'zod';
+import { db, inTransaction } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
-import { branchScope, page, search } from '../../lib/list';
+import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
+import { branchScope, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
+import { currentTenant } from '../../lib/tenant-context';
 import { minor, objectId, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
-import { Branch, User } from '../../models';
-import { Customer, Product, SalesInvoice } from '../../models/business';
-import { ClinicSettings, ClinicVisit, ConsultationRecord, Doctor, Patient } from '../../models/healthcare';
-import { Employee } from '../../models/industry';
+import { productOut } from '../catalog/product-view';
 import { createSale, quoteSale } from '../sales/sales.service';
+import { INVOICE_INCLUDE, invoiceOut } from '../sales/views';
+import { dayDate, dayStr, DOCTOR_INCLUDE, doctorOut, RECORD_INCLUDE, recordOut, VISIT_INCLUDE, visitOut } from './views';
 
 export const healthcareRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
+const orgId = () => currentTenant()!.organizationId;
 
 export const NOT_EMR = 'GoDevsFlow keeps clinic records for practice management. It is not a certified electronic medical record (EMR) system.';
 
@@ -34,10 +35,10 @@ const at = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00`);
 const weekdayOf = (day: string) => new Date(`${day}T12:00:00`).getDay();
 const dayParam = (v: unknown) => (typeof v === 'string' && DAY.test(v) ? v : localDay(new Date()));
 
-type DoctorDoc = { _id: Types.ObjectId; slotMinutes?: number | null; schedule: { weekday?: number | null; start?: string | null; end?: string | null }[] };
+type DoctorSlots = { slotMinutes?: number | null; schedule: { weekday?: number | null; start?: string | null; end?: string | null }[] };
 
 /** Every slot a doctor offers on a day, from their weekly schedule. */
-export function slotsFor(doc: DoctorDoc, day: string) {
+export function slotsFor(doc: DoctorSlots, day: string) {
   const len = Math.max(5, doc.slotMinutes ?? 15);
   const out: { start: Date; end: Date }[] = [];
   for (const s of doc.schedule.filter((x) => x.weekday === weekdayOf(day) && x.start && x.end)) {
@@ -47,68 +48,77 @@ export function slotsFor(doc: DoctorDoc, day: string) {
   return out.sort((a, b) => +a.start - +b.start);
 }
 
-/** Zod applies field defaults inside `.partial()`; a PATCH must only touch the fields the client sent. */
-function sent<T extends object>(input: T, body: unknown): Partial<T> {
-  const keys = body && typeof body === 'object' ? Object.keys(body) : [];
-  return Object.fromEntries(Object.entries(input).filter(([k]) => keys.includes(k))) as Partial<T>;
-}
-
-const slotKey = (doctorId: Types.ObjectId | string, start: Date) => `${doctorId}|${start.toISOString()}`;
+const slotKey = (doctorId: string, start: Date) => `${doctorId}|${start.toISOString()}`;
+const timeOf = (d: Date) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 // ---------------------------------------------------------------- settings & billable services
 
+const CONSULT_SKU = 'SRV-CONSULT';
+
 /** The single service product consultation fees are billed on; its GST rate and SAC follow the clinic settings. */
 async function consultationProduct() {
-  let s = await ClinicSettings.findOne({}).lean();
-  if (!s) {
-    await ClinicSettings.updateOne({}, { $setOnInsert: { consultationTaxRate: 0, consultationSac: '9993', defaultSlotMinutes: 15 } }, { upsert: true });
-    s = (await ClinicSettings.findOne({}).lean())!;
+  const s = await db().clinicSettings.upsert({ where: { organizationId: orgId() }, create: {}, update: {} });
+  const existing = s.consultationProductId
+    ? await db().product.findUnique({ where: { id: s.consultationProductId }, select: { id: true } })
+    : await db().product.findFirst({ where: { sku: CONSULT_SKU }, select: { id: true } });
+  let productId = existing?.id;
+  if (!productId) {
+    try {
+      productId = (await db().product.create({
+        data: { name: 'Doctor consultation', sku: CONSULT_SKU, kind: 'service', unit: 'visit', taxRate: s.consultationTaxRate, priceIncludesTax: true, trackInventory: false, tracking: 'none', hsn: s.consultationSac, attributes: { clinicType: 'consultation' } },
+        select: { id: true },
+      })).id;
+    } catch (e) {
+      // Two first requests at once: the other one created it.
+      if (!isDuplicateKey(e)) throw e;
+      productId = (await db().product.findFirst({ where: { sku: CONSULT_SKU }, select: { id: true } }))!.id;
+    }
   }
-  const existing = s.consultationProductId ? await Product.findById(s.consultationProductId, { _id: 1 }).lean() : await Product.findOne({ sku: 'SRV-CONSULT' }, { _id: 1 }).lean();
-  if (existing) {
-    if (!s.consultationProductId) await ClinicSettings.updateOne({}, { $set: { consultationProductId: existing._id } });
-    return { settings: s, productId: existing._id };
-  }
-  const [p] = await Product.create([{ name: 'Doctor consultation', sku: 'SRV-CONSULT', kind: 'service', unit: 'visit', taxRate: s.consultationTaxRate ?? 0, priceIncludesTax: true, trackInventory: false, tracking: 'none', hsn: s.consultationSac ?? '9993', attributes: { clinicType: 'consultation' } }]);
-  await ClinicSettings.updateOne({}, { $set: { consultationProductId: p!._id } });
-  return { settings: s, productId: p!._id };
+  if (s.consultationProductId !== productId) await db().clinicSettings.update({ where: { id: s.id }, data: { consultationProductId: productId } });
+  return { settings: { ...s, consultationProductId: productId }, productId };
 }
 
 healthcareRouter.get('/clinic/settings', requireAnyPermission(['healthcare.doctor.view', 'healthcare.appointment.view']), async (_req, res) => {
   const { settings, productId } = await consultationProduct();
-  const product = await Product.findById(productId, { name: 1, taxRate: 1, hsn: 1 }).lean();
+  const product = await db().product.findUnique({ where: { id: productId }, select: { id: true, name: true, taxRate: true, hsn: true } });
   res.json({ settings, consultationProduct: product, disclaimer: NOT_EMR });
 });
 
+const GST = z.union([z.literal(0), z.literal(500), z.literal(1200), z.literal(1800)], { message: 'Choose a GST rate' });
+const SAC = z.string().trim().regex(/^\d{4,8}$/, 'Enter a 4 to 8 digit SAC');
+
 healthcareRouter.put('/clinic/settings', requirePermission('healthcare.settings.configure'), async (req, res) => {
-  const input = parse(z.object({
-    consultationTaxRate: z.union([z.literal(0), z.literal(500), z.literal(1200), z.literal(1800)], { message: 'Choose a GST rate' }),
-    consultationSac: z.string().trim().regex(/^\d{4,8}$/, 'Enter a 4 to 8 digit SAC'),
-    defaultSlotMinutes: z.number().int().min(5).max(120).default(15),
-  }), req.body);
+  const input = parse(z.object({ consultationTaxRate: GST, consultationSac: SAC, defaultSlotMinutes: z.number().int().min(5).max(120).default(15) }), req.body);
   const { productId, settings } = await consultationProduct();
-  await ClinicSettings.updateOne({}, { $set: input });
-  await Product.updateOne({ _id: productId }, { $set: { taxRate: input.consultationTaxRate, hsn: input.consultationSac } });
+  const out = await inTransaction(async (tx) => {
+    const s = await tx.clinicSettings.update({ where: { id: settings.id }, data: input });
+    await tx.product.update({ where: { id: productId }, data: { taxRate: input.consultationTaxRate, hsn: input.consultationSac } });
+    return s;
+  });
   await audit(req, { action: 'clinic.settings', entity: 'clinicSettings', summary: `Consultation GST ${input.consultationTaxRate / 100}% · SAC ${input.consultationSac}`, changes: { consultationTaxRate: { from: settings.consultationTaxRate, to: input.consultationTaxRate } } });
-  res.json(await ClinicSettings.findOne({}).lean());
+  res.json(out);
 });
 
 /** Lab tests and procedures the clinic bills: service products other than the consultation fee. */
 healthcareRouter.get('/clinic/services', requireAnyPermission(['healthcare.appointment.view', 'healthcare.record.view']), async (_req, res) => {
   const { productId } = await consultationProduct();
-  const items = await Product.find({ kind: 'service', status: 'active', _id: { $ne: productId } }, { name: 1, sku: 1, salePriceMinor: 1, taxRate: 1, hsn: 1, attributes: 1 }).sort({ name: 1 }).limit(500).lean();
+  const items = await db().product.findMany({
+    where: { kind: 'service', status: 'active', id: { not: productId } },
+    select: { id: true, name: true, sku: true, salePriceMinor: true, taxRate: true, hsn: true, attributes: true },
+    orderBy: { name: 'asc' }, take: 500,
+  });
   res.json({ items });
 });
 
 healthcareRouter.post('/clinic/services', requirePermission('healthcare.settings.configure'), async (req, res) => {
   const input = parse(z.object({
-    name: z.string().trim().min(2).max(120), priceMinor: minor, taxRate: z.union([z.literal(0), z.literal(500), z.literal(1200), z.literal(1800)]).default(0),
-    sac: z.string().trim().regex(/^\d{4,8}$/, 'Enter a 4 to 8 digit SAC').default('9993'), type: z.enum(['lab', 'procedure', 'other']).default('lab'),
+    name: z.string().trim().min(2).max(120), priceMinor: minor, taxRate: GST.default(0),
+    sac: SAC.default('9993'), type: z.enum(['lab', 'procedure', 'other']).default('lab'),
   }), req.body);
-  const sku = `CLN-${input.type.slice(0, 3).toUpperCase()}-${String((await Product.countDocuments({ sku: /^CLN-/ })) + 1).padStart(4, '0')}`;
-  const [p] = await Product.create([{ name: input.name, sku, kind: 'service', unit: 'test', taxRate: input.taxRate, priceIncludesTax: true, salePriceMinor: input.priceMinor, trackInventory: false, tracking: 'none', hsn: input.sac, attributes: { clinicType: input.type } }]);
-  await audit(req, { action: 'clinic.service.created', entity: 'product', entityId: p!._id, summary: `${input.name} added to the clinic service list` });
-  res.status(201).json(p);
+  const sku = `CLN-${input.type.slice(0, 3).toUpperCase()}-${String((await db().product.count({ where: { sku: { startsWith: 'CLN-' } } })) + 1).padStart(4, '0')}`;
+  const p = await db().product.create({ data: { name: input.name, sku, kind: 'service', unit: 'test', taxRate: input.taxRate, priceIncludesTax: true, salePriceMinor: input.priceMinor, trackInventory: false, tracking: 'none', hsn: input.sac, attributes: { clinicType: input.type } } });
+  await audit(req, { action: 'clinic.service.created', entity: 'product', entityId: p.id, summary: `${input.name} added to the clinic service list` });
+  res.status(201).json(productOut(p));
 });
 
 // ---------------------------------------------------------------- doctors
@@ -119,28 +129,30 @@ const doctorSchema = z.object({
   consultationFeeMinor: minor, followUpFeeMinor: minor.optional(), followUpDays: z.number().int().min(0).max(60).default(0),
   slotMinutes: z.number().int().min(5).max(120).default(15), schedule: scheduleSchema.default([]), colour: optStr(20), active: z.boolean().default(true),
 });
+type Schedule = z.infer<typeof scheduleSchema>;
 
-function overlapping(schedule: z.infer<typeof scheduleSchema>) {
+function overlapping(schedule: Schedule) {
   for (const a of schedule) for (const b of schedule) if (a !== b && a.weekday === b.weekday && a.start < b.end && b.start < a.end) return true;
   return false;
 }
+const sessionRows = (schedule: Schedule) => schedule.map((s, lineNo) => ({ lineNo, weekday: s.weekday, start: s.start, end: s.end }));
 
 healthcareRouter.get('/clinic/doctors', requireAnyPermission(['healthcare.doctor.view', 'healthcare.appointment.view', 'healthcare.record.view']), async (req, res) => {
-  const filter: Record<string, unknown> = { ...branchScope(req) };
-  if (req.query.all !== 'true') filter.active = true;
-  res.json({ items: await Doctor.find(filter).sort({ name: 1 }).lean() });
+  const items = await db().doctor.findMany({ where: { ...branchScope(req), ...(req.query.all === 'true' ? {} : { active: true }) }, include: DOCTOR_INCLUDE, orderBy: { name: 'asc' } });
+  res.json({ items: items.map(doctorOut) });
 });
 
 healthcareRouter.post('/clinic/doctors', requirePermission('healthcare.doctor.manage', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(doctorSchema, req.body);
-  if (overlapping(input.schedule)) throw new AppError('VALIDATION_FAILED', 'Two sessions on the same day overlap', { fields: { schedule: 'Overlapping sessions' } });
-  const emp = await Employee.findById(input.employeeId, { name: 1, status: 1 }).lean();
+  const { schedule, ...input } = parse(doctorSchema, req.body);
+  if (overlapping(schedule)) throw new AppError('VALIDATION_FAILED', 'Two sessions on the same day overlap', { fields: { schedule: 'Overlapping sessions' } });
+  const emp = await db().employee.findUnique({ where: { id: input.employeeId }, select: { name: true, status: true } });
   if (!emp || emp.status === 'exited') throw notFound('Employee');
-  if (input.userId && !(await User.exists({ _id: input.userId }))) throw notFound('User');
+  if (input.userId && !(await db().user.findUnique({ where: { id: input.userId }, select: { id: true } }))) throw notFound('User');
+  if (!(await db().branch.findUnique({ where: { id: input.branchId }, select: { id: true } }))) throw notFound('Branch');
   try {
-    const [d] = await Doctor.create([{ ...input, name: emp.name }]);
-    await audit(req, { action: 'clinic.doctor.created', entity: 'doctor', entityId: d!._id, summary: `${emp.name} set up as a doctor, fee ₹${input.consultationFeeMinor / 100}` });
-    res.status(201).json(d);
+    const d = await db().doctor.create({ data: { ...input, name: emp.name, schedule: { create: sessionRows(schedule) } }, include: DOCTOR_INCLUDE });
+    await audit(req, { action: 'clinic.doctor.created', entity: 'doctor', entityId: d.id, summary: `${emp.name} set up as a doctor, fee ₹${input.consultationFeeMinor / 100}` });
+    res.status(201).json(doctorOut(d));
   } catch (e) {
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${emp.name} is already set up as a doctor`);
     throw e;
@@ -149,13 +161,19 @@ healthcareRouter.post('/clinic/doctors', requirePermission('healthcare.doctor.ma
 
 healthcareRouter.patch('/clinic/doctors/:id', requirePermission('healthcare.doctor.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Doctor');
-  const input = sent(parse(doctorSchema.omit({ employeeId: true }).partial(), req.body), req.body);
-  if (input.schedule && overlapping(input.schedule)) throw new AppError('VALIDATION_FAILED', 'Two sessions on the same day overlap', { fields: { schedule: 'Overlapping sessions' } });
-  const before = await Doctor.findOne({ _id: id, ...branchScope(req) }).lean();
+  const { schedule, ...input } = parsePatch(doctorSchema.omit({ employeeId: true }).partial(), req.body);
+  if (schedule && overlapping(schedule)) throw new AppError('VALIDATION_FAILED', 'Two sessions on the same day overlap', { fields: { schedule: 'Overlapping sessions' } });
+  const before = await db().doctor.findFirst({ where: { id, ...branchScope(req) }, select: { name: true } });
   if (!before) throw notFound('Doctor');
-  const d = await Doctor.findOneAndUpdate({ _id: id }, { $set: input }, { returnDocument: 'after' }).lean();
-  await audit(req, { action: 'clinic.doctor.updated', entity: 'doctor', entityId: id, summary: `${before.name}: ${Object.keys(input).join(', ')} updated` });
-  res.json(d);
+  if (input.userId && !(await db().user.findUnique({ where: { id: input.userId }, select: { id: true } }))) throw notFound('User');
+  if (input.branchId && !(await db().branch.findUnique({ where: { id: input.branchId }, select: { id: true } }))) throw notFound('Branch');
+  const d = await db().doctor.update({
+    where: { id },
+    data: { ...input, ...(schedule ? { schedule: { deleteMany: {}, create: sessionRows(schedule) } } : {}) },
+    include: DOCTOR_INCLUDE,
+  });
+  await audit(req, { action: 'clinic.doctor.updated', entity: 'doctor', entityId: id, summary: `${before.name}: ${[...Object.keys(input), ...(schedule ? ['schedule'] : [])].join(', ')} updated` });
+  res.json(doctorOut(d));
 });
 
 // ---------------------------------------------------------------- patients
@@ -171,47 +189,54 @@ const patientSchema = z.object({
 
 healthcareRouter.get('/clinic/patients', requirePermission('healthcare.patient.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
-  const filter = search(req, ['name', 'mrn', 'phone']);
-  const [items, total] = await Promise.all([Patient.find(filter).sort({ lastVisitAt: -1, createdAt: -1 }).skip(skip).limit(limit).lean(), Patient.countDocuments(filter)]);
+  const where = search(req, ['name', 'mrn', 'phone']);
+  const [items, total] = await Promise.all([
+    db().patient.findMany({ where, orderBy: [{ lastVisitAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }], skip, take: limit }),
+    db().patient.count({ where }),
+  ]);
   res.json({ items, total, page: p, limit });
 });
 
 healthcareRouter.post('/clinic/patients', requirePermission('healthcare.patient.create'), async (req, res) => {
-  const input = parse(patientSchema, req.body);
-  const out = await inTransaction(async (session) => {
+  const { customerId: givenCustomer, dob, ...input } = parse(patientSchema, req.body);
+  if (input.branchId && !(await db().branch.findUnique({ where: { id: input.branchId }, select: { id: true } }))) throw notFound('Branch');
+  const out = await inTransaction(async (tx) => {
     // Billing goes to a CRM customer: the given one, the one with this phone, or a new one.
-    const found = input.customerId ? await Customer.findById(input.customerId, { _id: 1 }, { session }).lean() : input.phone ? await Customer.findOne({ phone: input.phone }, { _id: 1 }, { session }).lean() : null;
-    if (input.customerId && !found) throw notFound('Customer');
-    let customerId = found?._id;
-    if (!customerId) {
-      const [c] = await Customer.create([{ name: input.name, phone: input.phone, group: 'Patients' }], { session });
-      customerId = c!._id;
-    }
-    const n = await nextNumber(session, 'MRN', { date: MRN_EPOCH, plain: true });
-    const [pt] = await Patient.create([{ ...input, dob: input.dob ? new Date(`${input.dob}T00:00:00`) : undefined, mrn: `MRN-${n.padStart(6, '0')}`, customerId, createdBy: req.auth!.userId }], { session });
-    return pt!;
+    const found = givenCustomer
+      ? await tx.customer.findUnique({ where: { id: givenCustomer }, select: { id: true } })
+      : input.phone ? await tx.customer.findFirst({ where: { phone: input.phone }, select: { id: true } }) : null;
+    if (givenCustomer && !found) throw notFound('Customer');
+    const customerId = found?.id ?? (await tx.customer.create({ data: { name: input.name, phone: input.phone, group: 'Patients' }, select: { id: true } })).id;
+    const n = await nextNumber('MRN', { date: MRN_EPOCH, plain: true });
+    return tx.patient.create({ data: { ...input, dob: dob ? dayDate(dob) : undefined, mrn: `MRN-${n.padStart(6, '0')}`, customerId, createdBy: req.auth!.userId } });
   });
-  await audit(req, { action: 'patient.registered', entity: 'patient', entityId: out._id, summary: `Patient ${out.mrn} registered` });
+  await audit(req, { action: 'patient.registered', entity: 'patient', entityId: out.id, summary: `Patient ${out.mrn} registered` });
   res.status(201).json(out);
 });
 
 healthcareRouter.get('/clinic/patients/:id', requirePermission('healthcare.patient.view'), async (req, res) => {
-  const pt = await Patient.findById(idParam(req, 'id', 'Patient')).lean();
+  const pt = await db().patient.findUnique({ where: { id: idParam(req, 'id', 'Patient') } });
   if (!pt) throw notFound('Patient');
   const [visits, customer] = await Promise.all([
-    ClinicVisit.find({ patientId: pt._id, ...branchScope(req) }, { number: 1, day: 1, start: 1, doctorName: 1, kind: 1, status: 1, token: 1, purpose: 1, invoiceId: 1, invoiceNumber: 1, feeMinor: 1, orders: 1 }).sort({ day: -1, start: -1 }).limit(100).lean(),
-    Customer.findById(pt.customerId, { name: 1, phone: 1, balanceMinor: 1 }).lean(),
+    db().clinicVisit.findMany({
+      where: { patientId: pt.id, ...branchScope(req) },
+      select: { id: true, number: true, day: true, start: true, doctorName: true, kind: true, status: true, token: true, purpose: true, invoiceId: true, invoiceNumber: true, feeMinor: true, orders: VISIT_INCLUDE.orders },
+      orderBy: [{ day: 'desc' }, { start: { sort: 'desc', nulls: 'last' } }], take: 100,
+    }),
+    db().customer.findUnique({ where: { id: pt.customerId }, select: { id: true, name: true, phone: true, balanceMinor: true } }),
   ]);
-  const invoices = await SalesInvoice.find({ _id: { $in: visits.map((v) => v.invoiceId).filter(Boolean) } }, { number: 1, totalMinor: 1, balanceMinor: 1, status: 1 }).lean();
-  res.json({ patient: pt, customer, visits, invoices });
+  const invoiceIds = visits.map((v) => v.invoiceId).filter((x): x is string => Boolean(x));
+  const invoices = invoiceIds.length ? await db().salesInvoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, totalMinor: true, balanceMinor: true, status: true } }) : [];
+  res.json({ patient: pt, customer, visits: visits.map(visitOut), invoices });
 });
 
 healthcareRouter.patch('/clinic/patients/:id', requirePermission('healthcare.patient.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Patient');
-  const input = sent(parse(patientSchema.omit({ customerId: true }).partial(), req.body), req.body);
-  const pt = await Patient.findOneAndUpdate({ _id: id }, { $set: { ...input, ...(input.dob ? { dob: new Date(`${input.dob}T00:00:00`) } : {}) } }, { returnDocument: 'after' }).lean();
-  if (!pt) throw notFound('Patient');
-  await audit(req, { action: 'patient.updated', entity: 'patient', entityId: id, summary: `${pt.mrn}: ${Object.keys(input).join(', ')} updated` });
+  const { dob, ...input } = parsePatch(patientSchema.omit({ customerId: true }).partial(), req.body);
+  if (!(await db().patient.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Patient');
+  if (input.branchId && !(await db().branch.findUnique({ where: { id: input.branchId }, select: { id: true } }))) throw notFound('Branch');
+  const pt = await db().patient.update({ where: { id }, data: { ...input, ...(dob ? { dob: dayDate(dob) } : {}) } });
+  await audit(req, { action: 'patient.updated', entity: 'patient', entityId: id, summary: `${pt.mrn}: ${[...Object.keys(input), ...(dob ? ['dob'] : [])].join(', ')} updated` });
   res.json(pt);
 });
 
@@ -221,149 +246,173 @@ healthcareRouter.patch('/clinic/patients/:id', requirePermission('healthcare.pat
 healthcareRouter.get('/clinic/day', requirePermission('healthcare.appointment.view'), async (req, res) => {
   const day = dayParam(req.query.day);
   const [doctors, visits] = await Promise.all([
-    Doctor.find({ ...branchScope(req), active: true }).sort({ name: 1 }).lean(),
-    ClinicVisit.find({ ...branchScope(req), day }).sort({ start: 1, token: 1 }).lean(),
+    db().doctor.findMany({ where: { ...branchScope(req), active: true }, include: DOCTOR_INCLUDE, orderBy: { name: 'asc' } }),
+    db().clinicVisit.findMany({ where: { ...branchScope(req), day: dayDate(day) }, include: VISIT_INCLUDE, orderBy: [{ start: { sort: 'asc', nulls: 'first' } }, { token: { sort: 'asc', nulls: 'first' } }] }),
   ]);
   const lanes = doctors.map((d) => {
-    const mine = visits.filter((v) => String(v.doctorId) === String(d._id));
-    const held = new Map(mine.filter((v) => v.slotKey).map((v) => [+v.start!, v]));
+    const mine = visits.filter((v) => v.doctorId === d.id);
+    const held = new Map(mine.filter((v) => v.slotKey && v.start).map((v) => [+v.start!, v.id]));
     return {
-      doctor: d,
-      sessions: d.schedule.filter((s) => s.weekday === weekdayOf(day)),
-      slots: slotsFor(d, day).map((s) => ({ start: s.start, end: s.end, visitId: held.get(+s.start)?._id ?? null })),
+      doctor: doctorOut(d),
+      sessions: d.schedule.filter((s) => s.weekday === weekdayOf(day)).map((s) => ({ weekday: s.weekday, start: s.start, end: s.end })),
+      slots: slotsFor(d, day).map((s) => ({ start: s.start, end: s.end, visitId: held.get(+s.start) ?? null })),
     };
   });
-  res.json({ day, lanes, visits });
+  res.json({ day, lanes, visits: visits.map(visitOut) });
 });
+
+async function deskTargets(input: { branchId: string; patientId: string; doctorId: string }) {
+  const [doctor, pt, branch] = await Promise.all([
+    db().doctor.findFirst({ where: { id: input.doctorId, branchId: input.branchId, active: true }, include: DOCTOR_INCLUDE }),
+    db().patient.findUnique({ where: { id: input.patientId } }),
+    db().branch.findUnique({ where: { id: input.branchId }, select: { code: true } }),
+  ]);
+  if (!doctor) throw notFound('Doctor at this branch');
+  if (!pt) throw notFound('Patient');
+  return { doctor, pt, branch };
+}
+
+const patientSnapshot = (pt: { name: string; mrn: string; phone: string | null; allergies: string[] }) => ({ patientName: pt.name, patientMrn: pt.mrn, patientPhone: pt.phone, patientAllergies: pt.allergies });
 
 healthcareRouter.post('/clinic/appointments', requirePermission('healthcare.appointment.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({ branchId: objectId, patientId: objectId, doctorId: objectId, start: z.string().min(10), purpose: optStr(160) }), req.body);
   const start = new Date(input.start);
   if (isNaN(+start)) throw new AppError('VALIDATION_FAILED', 'Choose a valid slot', { fields: { start: 'Invalid' } });
-  const [doctor, pt, branch] = await Promise.all([Doctor.findOne({ _id: input.doctorId, branchId: input.branchId, active: true }).lean(), Patient.findById(input.patientId).lean(), Branch.findById(input.branchId, { code: 1 }).lean()]);
-  if (!doctor) throw notFound('Doctor at this branch');
-  if (!pt) throw notFound('Patient');
+  const { doctor, pt, branch } = await deskTargets(input);
   const day = localDay(start);
   const slot = slotsFor(doctor, day).find((s) => +s.start === +start);
   if (!slot) throw new AppError('VALIDATION_FAILED', `${doctor.name} does not have a slot at that time`, { fields: { start: 'Not a slot in the doctor’s schedule' } });
   if (+slot.end < Date.now()) throw new AppError('VALIDATION_FAILED', 'That slot is in the past', { fields: { start: 'In the past' } });
   try {
-    const v = await inTransaction(async (session) => {
-      const ctx = await ctxFrom(req, session);
-      const number = await nextNumber(session, 'OPD', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
-      const [x] = await ClinicVisit.create([{
-        number, branchId: input.branchId, patientId: pt._id, patient: { name: pt.name, mrn: pt.mrn, phone: pt.phone, allergies: pt.allergies }, doctorId: doctor._id, doctorName: doctor.name,
-        kind: 'appointment', day, start: slot.start, end: slot.end, slotKey: slotKey(doctor._id, slot.start), status: 'booked', purpose: input.purpose,
-        history: [{ status: 'booked', at: new Date(), by: req.auth!.userName }], createdBy: req.auth!.userId,
-      }], { session });
-      return x!;
+    const v = await inTransaction(async (tx) => {
+      const ctx = await ctxFrom(req);
+      const number = await nextNumber('OPD', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
+      return tx.clinicVisit.create({
+        data: {
+          number, branchId: input.branchId, patientId: pt.id, ...patientSnapshot(pt), doctorId: doctor.id, doctorName: doctor.name,
+          kind: 'appointment', day: dayDate(day), start: slot.start, end: slot.end, slotKey: slotKey(doctor.id, slot.start), status: 'booked', purpose: input.purpose,
+          history: { create: [{ status: 'booked', at: new Date(), by: req.auth!.userName }] }, createdBy: req.auth!.userId,
+        },
+        include: VISIT_INCLUDE,
+      });
     });
-    await audit(req, { action: 'clinic.appointment.booked', entity: 'clinicVisit', entityId: v._id, summary: `${v.number}: ${pt.mrn} with ${doctor.name} at ${slot.start.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}` });
-    res.status(201).json(v);
+    await audit(req, { action: 'clinic.appointment.booked', entity: 'clinicVisit', entityId: v.id, summary: `${v.number}: ${pt.mrn} with ${doctor.name} at ${timeOf(slot.start)}` });
+    res.status(201).json(visitOut(v));
   } catch (e) {
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', `That slot with ${doctor.name} was just taken. Choose another.`);
     throw e;
   }
 });
 
-async function nextToken(session: Parameters<typeof nextNumber>[0], doctorId: Types.ObjectId, day: string) {
-  return Number(await nextNumber(session, 'TOKEN', { scope: `${doctorId}-${day}`, plain: true }));
+async function nextToken(doctorId: string, day: string) {
+  return Number(await nextNumber('TOKEN', { scope: `${doctorId}-${day}`, plain: true }));
 }
 
 healthcareRouter.post('/clinic/walk-ins', requirePermission('healthcare.appointment.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({ branchId: objectId, patientId: objectId, doctorId: objectId, purpose: optStr(160) }), req.body);
-  const [doctor, pt, branch] = await Promise.all([Doctor.findOne({ _id: input.doctorId, branchId: input.branchId, active: true }).lean(), Patient.findById(input.patientId).lean(), Branch.findById(input.branchId, { code: 1 }).lean()]);
-  if (!doctor) throw notFound('Doctor at this branch');
-  if (!pt) throw notFound('Patient');
+  const { doctor, pt, branch } = await deskTargets(input);
   const now = new Date();
   const day = localDay(now);
-  const open = await ClinicVisit.findOne({ patientId: pt._id, doctorId: doctor._id, day, status: { $in: ['arrived', 'in_consultation'] } }, { token: 1 }).lean();
+  const open = await db().clinicVisit.findFirst({ where: { patientId: pt.id, doctorId: doctor.id, day: dayDate(day), status: { in: ['arrived', 'in_consultation'] } }, select: { token: true } });
   if (open) throw new AppError('CONFLICT', `${pt.name} is already in ${doctor.name}'s queue (token ${open.token})`);
-  const v = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const number = await nextNumber(session, 'OPD', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
-    const token = await nextToken(session, doctor._id, day);
-    const [x] = await ClinicVisit.create([{
-      number, branchId: input.branchId, patientId: pt._id, patient: { name: pt.name, mrn: pt.mrn, phone: pt.phone, allergies: pt.allergies }, doctorId: doctor._id, doctorName: doctor.name,
-      kind: 'walk_in', day, token, status: 'arrived', arrivedAt: now, purpose: input.purpose, history: [{ status: 'arrived', at: now, by: req.auth!.userName }], createdBy: req.auth!.userId,
-    }], { session });
-    return x!;
+  const v = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    const number = await nextNumber('OPD', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
+    const token = await nextToken(doctor.id, day);
+    return tx.clinicVisit.create({
+      data: {
+        number, branchId: input.branchId, patientId: pt.id, ...patientSnapshot(pt), doctorId: doctor.id, doctorName: doctor.name,
+        kind: 'walk_in', day: dayDate(day), token, status: 'arrived', arrivedAt: now, purpose: input.purpose,
+        history: { create: [{ status: 'arrived', at: now, by: req.auth!.userName }] }, createdBy: req.auth!.userId,
+      },
+      include: VISIT_INCLUDE,
+    });
   });
-  await audit(req, { action: 'clinic.walk_in', entity: 'clinicVisit', entityId: v._id, summary: `Token ${v.token} for ${pt.mrn} with ${doctor.name}` });
-  res.status(201).json(v);
+  await audit(req, { action: 'clinic.walk_in', entity: 'clinicVisit', entityId: v.id, summary: `Token ${v.token} for ${pt.mrn} with ${doctor.name}` });
+  res.status(201).json(visitOut(v));
 });
 
+const VISIT_STATUS = ['booked', 'arrived', 'in_consultation', 'completed', 'no_show', 'cancelled'] as const;
+type VisitStatus = (typeof VISIT_STATUS)[number];
+
 healthcareRouter.get('/clinic/visits', requirePermission('healthcare.appointment.view'), async (req, res) => {
-  const filter: Record<string, unknown> = { ...branchScope(req), day: dayParam(req.query.day) };
-  if (typeof req.query.doctorId === 'string' && Types.ObjectId.isValid(req.query.doctorId)) filter.doctorId = new Types.ObjectId(req.query.doctorId);
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
-  const items = await ClinicVisit.find(filter).sort({ token: 1, start: 1 }).lean();
-  res.json({ items });
+  const doctorId = uid(req.query.doctorId);
+  const status = typeof req.query.status === 'string' && req.query.status ? req.query.status.split(',').filter((s): s is VisitStatus => (VISIT_STATUS as readonly string[]).includes(s)) : undefined;
+  const items = await db().clinicVisit.findMany({
+    where: { ...branchScope(req), day: dayDate(dayParam(req.query.day)), ...(doctorId ? { doctorId } : {}), ...(status ? { status: { in: status } } : {}) },
+    include: VISIT_INCLUDE,
+    orderBy: [{ token: { sort: 'asc', nulls: 'first' } }, { start: { sort: 'asc', nulls: 'first' } }],
+  });
+  res.json({ items: items.map(visitOut) });
 });
 
 healthcareRouter.get('/clinic/visits/:id', requirePermission('healthcare.appointment.view'), async (req, res) => {
-  const v = await ClinicVisit.findOne({ _id: idParam(req, 'id', 'Visit'), ...branchScope(req) }).lean();
+  const v = await db().clinicVisit.findFirst({ where: { id: idParam(req, 'id', 'Visit'), ...branchScope(req) }, include: VISIT_INCLUDE });
   if (!v) throw notFound('Visit');
-  res.json(v);
+  res.json(visitOut(v));
 });
 
 // Front-desk transitions. Consultation start and completion happen from the clinical record.
-const DESK_FLOW: Record<string, string[]> = { booked: ['arrived', 'no_show', 'cancelled'], arrived: ['cancelled'], in_consultation: [], completed: [], no_show: [], cancelled: [] };
+const DESK_FLOW: Record<VisitStatus, VisitStatus[]> = { booked: ['arrived', 'no_show', 'cancelled'], arrived: ['cancelled'], in_consultation: [], completed: [], no_show: [], cancelled: [] };
 
 healthcareRouter.post('/clinic/visits/:id/status', requirePermission('healthcare.appointment.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Visit');
   const { status } = parse(z.object({ status: z.enum(['arrived', 'no_show', 'cancelled']) }), req.body);
-  const v = await ClinicVisit.findOne({ _id: id, ...branchScope(req) }).lean();
+  const v = await db().clinicVisit.findFirst({ where: { id, ...branchScope(req) } });
   if (!v) throw notFound('Visit');
-  if (!DESK_FLOW[v.status]?.includes(status)) throw new AppError('INVALID_STATE', `A visit that is ${v.status.replace('_', ' ')} cannot be marked ${status.replace('_', ' ')}`);
+  if (!DESK_FLOW[v.status].includes(status)) throw new AppError('INVALID_STATE', `A visit that is ${v.status.replace('_', ' ')} cannot be marked ${status.replace('_', ' ')}`);
   if (status === 'cancelled' && v.invoiceId) throw new AppError('INVALID_STATE', 'This visit is billed. Issue a return on the invoice first.');
   const now = new Date();
-  const out = await inTransaction(async (session) => {
-    const set: Record<string, unknown> = { status };
-    const unset: Record<string, 1> = {};
-    if (status === 'arrived') {
-      set.arrivedAt = now;
-      set.token = v.token ?? (await nextToken(session, v.doctorId as Types.ObjectId, v.day));
-    } else unset.slotKey = 1; // the slot is free again
-    const r = await ClinicVisit.findOneAndUpdate({ _id: id, status: v.status }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), $push: { history: { status, at: now, by: req.auth!.userName } } }, { returnDocument: 'after', session }).lean();
-    if (!r) throw new AppError('CONFLICT', 'This visit changed; reload');
-    return r;
+  const out = await inTransaction(async (tx) => {
+    const data = status === 'arrived'
+      ? { status, arrivedAt: now, token: v.token ?? (await nextToken(v.doctorId, dayStr(v.day))) }
+      : { status, slotKey: null }; // the slot is free again
+    const r = await tx.clinicVisit.updateMany({ where: { id, status: v.status }, data });
+    if (!r.count) throw new AppError('CONFLICT', 'This visit changed; reload');
+    await tx.clinicVisitEvent.create({ data: { visitId: id, status, at: now, by: req.auth!.userName } });
+    return (await tx.clinicVisit.findUnique({ where: { id }, include: VISIT_INCLUDE }))!;
   });
   await audit(req, { action: `clinic.visit.${status}`, entity: 'clinicVisit', entityId: id, summary: `${v.number} ${status.replace('_', ' ')}${out.token && status === 'arrived' ? ` · token ${out.token}` : ''}` });
-  res.json(out);
+  res.json(visitOut(out));
 });
 
 // ---------------------------------------------------------------- clinical record (sensitive)
 
-async function auditRecordView(req: Request, rec: { _id: unknown; patientId: unknown }, mrn?: string, what = 'consultation record') {
-  await audit(req, { action: 'clinical_record.viewed', entity: 'consultationRecord', entityId: String(rec._id), summary: `${req.auth!.userName} opened the ${what} of ${mrn ?? 'a patient'}` });
+async function auditRecordView(req: Request, rec: { id: string }, mrn?: string, what = 'consultation record') {
+  await audit(req, { action: 'clinical_record.viewed', entity: 'consultationRecord', entityId: rec.id, summary: `${req.auth!.userName} opened the ${what} of ${mrn ?? 'a patient'}` });
 }
 
 /** Starts the consultation: the patient leaves the queue and a draft record is opened. */
 healthcareRouter.post('/clinic/visits/:id/consult', requirePermission('healthcare.record.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Visit');
-  const v = await ClinicVisit.findOne({ _id: id, ...branchScope(req) }).lean();
+  const v = await db().clinicVisit.findFirst({ where: { id, ...branchScope(req) } });
   if (!v) throw notFound('Visit');
   if (v.status !== 'arrived' && v.status !== 'in_consultation') throw new AppError('INVALID_STATE', v.status === 'booked' ? 'Mark the patient arrived first' : `This visit is ${v.status.replace('_', ' ')}`);
   const now = new Date();
-  await inTransaction(async (session) => {
+  const { visit, record } = await inTransaction(async (tx) => {
     if (v.status === 'arrived') {
-      const r = await ClinicVisit.updateOne({ _id: id, status: 'arrived' }, { $set: { status: 'in_consultation', consultStartedAt: now }, $push: { history: { status: 'in_consultation', at: now, by: req.auth!.userName } } }, { session });
-      if (!r.modifiedCount) throw new AppError('CONFLICT', 'This visit changed; reload');
+      const r = await tx.clinicVisit.updateMany({ where: { id, status: 'arrived' }, data: { status: 'in_consultation', consultStartedAt: now } });
+      if (!r.count) throw new AppError('CONFLICT', 'This visit changed; reload');
+      await tx.clinicVisitEvent.create({ data: { visitId: id, status: 'in_consultation', at: now, by: req.auth!.userName } });
     }
-    await ConsultationRecord.updateOne({ visitId: id }, { $setOnInsert: { visitId: id, patientId: v.patientId, doctorId: v.doctorId, doctorName: v.doctorName, branchId: v.branchId, status: 'draft', createdBy: req.auth!.userId } }, { upsert: true, session });
+    const rec = await tx.consultationRecord.upsert({
+      where: { organizationId_visitId: { organizationId: orgId(), visitId: id } },
+      create: { visitId: id, patientId: v.patientId, doctorId: v.doctorId, doctorName: v.doctorName, branchId: v.branchId, status: 'draft', createdBy: req.auth!.userId },
+      update: {},
+      include: RECORD_INCLUDE,
+    });
+    return { visit: (await tx.clinicVisit.findUnique({ where: { id }, include: VISIT_INCLUDE }))!, record: rec };
   });
-  const rec = await ConsultationRecord.findOne({ visitId: id }).lean();
-  await auditRecordView(req, rec!, v.patient?.mrn ?? undefined);
-  res.json({ visit: await ClinicVisit.findById(id).lean(), record: rec });
+  await auditRecordView(req, record, v.patientMrn);
+  res.json({ visit: visitOut(visit), record: recordOut(record) });
 });
 
 healthcareRouter.get('/clinic/visits/:id/record', requirePermission('healthcare.record.view'), async (req, res) => {
-  const v = await ClinicVisit.findOne({ _id: idParam(req, 'id', 'Visit'), ...branchScope(req) }).lean();
+  const v = await db().clinicVisit.findFirst({ where: { id: idParam(req, 'id', 'Visit'), ...branchScope(req) }, include: VISIT_INCLUDE });
   if (!v) throw notFound('Visit');
-  const rec = await ConsultationRecord.findOne({ visitId: v._id }).lean();
-  if (rec) await auditRecordView(req, rec, v.patient?.mrn ?? undefined);
-  res.json({ visit: v, record: rec, disclaimer: NOT_EMR });
+  const rec = await db().consultationRecord.findFirst({ where: { visitId: v.id }, include: RECORD_INCLUDE });
+  if (rec) await auditRecordView(req, rec, v.patientMrn);
+  res.json({ visit: visitOut(v), record: rec ? recordOut(rec) : null, disclaimer: NOT_EMR });
 });
 
 const n = (min: number, max: number) => z.number().int().min(min).max(max).optional().nullable();
@@ -379,58 +428,83 @@ const recordSchema = z.object({
 healthcareRouter.put('/clinic/visits/:id/record', requirePermission('healthcare.record.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Visit');
   const input = parse(recordSchema, req.body);
-  const v = await ClinicVisit.findOne({ _id: id, ...branchScope(req) }).lean();
+  const v = await db().clinicVisit.findFirst({ where: { id, ...branchScope(req) } });
   if (!v) throw notFound('Visit');
   if (v.status !== 'in_consultation') throw new AppError('INVALID_STATE', v.status === 'completed' ? 'This consultation is closed. Add an addendum instead.' : 'Start the consultation first');
-  const services = await Product.find({ _id: { $in: input.orders.map((o) => o.productId) }, kind: 'service' }, { name: 1 }).lean();
+  const services = await db().product.findMany({ where: { id: { in: input.orders.map((o) => o.productId) }, kind: 'service' }, select: { id: true, name: true } });
   if (services.length !== new Set(input.orders.map((o) => o.productId)).size) throw new AppError('VALIDATION_FAILED', 'Orders must be clinic services', { fields: { orders: 'Unknown service' } });
   const drugs = input.prescription.filter((p) => p.productId).map((p) => p.productId!);
-  if (drugs.length && (await Product.countDocuments({ _id: { $in: drugs } })) !== new Set(drugs).size) throw new AppError('VALIDATION_FAILED', 'A prescribed item is not in the catalogue', { fields: { prescription: 'Unknown item' } });
-  const byId = new Map(services.map((s) => [String(s._id), s.name]));
+  if (drugs.length && (await db().product.count({ where: { id: { in: drugs } } })) !== new Set(drugs).size) throw new AppError('VALIDATION_FAILED', 'A prescribed item is not in the catalogue', { fields: { prescription: 'Unknown item' } });
+  const byId = new Map(services.map((s) => [s.id, s.name]));
   const now = new Date();
-  const { finalise, orders, ...clinical } = input;
-  await inTransaction(async (session) => {
-    const r = await ConsultationRecord.updateOne({ visitId: id, status: 'draft' }, { $set: { ...clinical, updatedByName: req.auth!.userName, ...(finalise ? { status: 'final', finalisedAt: now, finalisedBy: req.auth!.userName } : {}) } }, { session });
-    if (!r.matchedCount) throw new AppError('INVALID_STATE', 'This record is final. Add an addendum instead.');
-    await ClinicVisit.updateOne({ _id: id }, {
-      $set: { orders: orders.map((o) => ({ productId: new Types.ObjectId(o.productId), name: byId.get(o.productId), qtyMilli: o.qtyMilli })), ...(finalise ? { status: 'completed', completedAt: now } : {}) },
-      ...(finalise ? { $push: { history: { status: 'completed', at: now, by: req.auth!.userName } } } : {}),
-    }, { session });
-    if (finalise) await Patient.updateOne({ _id: v.patientId }, { $set: { lastVisitAt: now }, $inc: { visitCount: 1 } }, { session });
+  const { finalise, orders, vitals, prescription, followUpOn, ...notes } = input;
+  const { visit, record } = await inTransaction(async (tx) => {
+    const r = await tx.consultationRecord.updateMany({
+      where: { visitId: id, status: 'draft' },
+      data: {
+        ...notes,
+        // vitals are replaced as a whole: a reading left out is cleared
+        bpSystolic: vitals.bpSystolic ?? null, bpDiastolic: vitals.bpDiastolic ?? null, pulse: vitals.pulse ?? null, respRate: vitals.respRate ?? null,
+        spo2: vitals.spo2 ?? null, tempDeciC: vitals.tempDeciC ?? null, weightGrams: vitals.weightGrams ?? null, heightCm: vitals.heightCm ?? null,
+        ...(followUpOn !== undefined ? { followUpOn: followUpOn ? dayDate(followUpOn) : null } : {}),
+        updatedByName: req.auth!.userName,
+        ...(finalise ? { status: 'final' as const, finalisedAt: now, finalisedBy: req.auth!.userName } : {}),
+      },
+    });
+    if (!r.count) throw new AppError('INVALID_STATE', 'This record is final. Add an addendum instead.');
+    const rec = (await tx.consultationRecord.findFirst({ where: { visitId: id }, select: { id: true } }))!;
+    await tx.consultationPrescription.deleteMany({ where: { recordId: rec.id } });
+    if (prescription.length) await tx.consultationPrescription.createMany({ data: prescription.map((p, lineNo) => ({ recordId: rec.id, lineNo, ...p, productId: p.productId ?? null })) });
+    await tx.clinicVisitOrder.deleteMany({ where: { visitId: id } });
+    if (orders.length) await tx.clinicVisitOrder.createMany({ data: orders.map((o, lineNo) => ({ visitId: id, lineNo, productId: o.productId, name: byId.get(o.productId)!, qtyMilli: o.qtyMilli })) });
+    if (finalise) {
+      await tx.clinicVisit.update({ where: { id }, data: { status: 'completed', completedAt: now } });
+      await tx.clinicVisitEvent.create({ data: { visitId: id, status: 'completed', at: now, by: req.auth!.userName } });
+      await tx.patient.update({ where: { id: v.patientId }, data: { lastVisitAt: now, visitCount: { increment: 1 } } });
+    }
+    return {
+      visit: (await tx.clinicVisit.findUnique({ where: { id }, include: VISIT_INCLUDE }))!,
+      record: (await tx.consultationRecord.findUnique({ where: { id: rec.id }, include: RECORD_INCLUDE }))!,
+    };
   });
-  await audit(req, { action: finalise ? 'clinical_record.finalised' : 'clinical_record.saved', entity: 'consultationRecord', entityId: id, summary: `${v.number} (${v.patient?.mrn}) record ${finalise ? 'finalised' : 'saved'}` });
-  res.json({ visit: await ClinicVisit.findById(id).lean(), record: await ConsultationRecord.findOne({ visitId: id }).lean() });
+  await audit(req, { action: finalise ? 'clinical_record.finalised' : 'clinical_record.saved', entity: 'consultationRecord', entityId: record.id, summary: `${v.number} (${v.patientMrn}) record ${finalise ? 'finalised' : 'saved'}` });
+  res.json({ visit: visitOut(visit), record: recordOut(record) });
 });
 
 healthcareRouter.post('/clinic/visits/:id/record/addenda', requirePermission('healthcare.record.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Visit');
   const { text } = parse(z.object({ text: z.string().trim().min(3).max(2000) }), req.body);
-  const v = await ClinicVisit.findOne({ _id: id, ...branchScope(req) }, { number: 1 }).lean();
+  const v = await db().clinicVisit.findFirst({ where: { id, ...branchScope(req) }, select: { number: true } });
   if (!v) throw notFound('Visit');
-  const rec = await ConsultationRecord.findOneAndUpdate({ visitId: id, status: 'final' }, { $push: { addenda: { at: new Date(), by: req.auth!.userName, text } } }, { returnDocument: 'after' }).lean();
-  if (!rec) throw new AppError('INVALID_STATE', 'Addenda are for finalised records; edit the draft instead');
-  await audit(req, { action: 'clinical_record.addendum', entity: 'consultationRecord', entityId: rec._id, summary: `Addendum on ${v.number}` });
-  res.status(201).json(rec);
+  const final = await db().consultationRecord.findFirst({ where: { visitId: id, status: 'final' }, select: { id: true } });
+  if (!final) throw new AppError('INVALID_STATE', 'Addenda are for finalised records; edit the draft instead');
+  await db().consultationAddendum.create({ data: { recordId: final.id, at: new Date(), by: req.auth!.userName, text } });
+  const rec = (await db().consultationRecord.findUnique({ where: { id: final.id }, include: RECORD_INCLUDE }))!;
+  await audit(req, { action: 'clinical_record.addendum', entity: 'consultationRecord', entityId: rec.id, summary: `Addendum on ${v.number}` });
+  res.status(201).json(recordOut(rec));
 });
 
 /** The patient's clinical history across visits. Every call is audited. */
 healthcareRouter.get('/clinic/patients/:id/records', requirePermission('healthcare.record.view'), async (req, res) => {
-  const pt = await Patient.findById(idParam(req, 'id', 'Patient'), { mrn: 1 }).lean();
+  const pt = await db().patient.findUnique({ where: { id: idParam(req, 'id', 'Patient') }, select: { id: true, mrn: true } });
   if (!pt) throw notFound('Patient');
-  const items = await ConsultationRecord.find({ patientId: pt._id, ...branchScope(req) }).sort({ createdAt: -1 }).limit(50).lean();
-  const visits = new Map((await ClinicVisit.find({ _id: { $in: items.map((r) => r.visitId) } }, { number: 1, day: 1 }).lean()).map((v) => [String(v._id), v]));
-  await audit(req, { action: 'clinical_record.viewed', entity: 'patient', entityId: pt._id, summary: `${req.auth!.userName} opened the clinical history of ${pt.mrn} (${items.length} records)` });
-  res.json({ items: items.map((r) => ({ ...r, visit: visits.get(String(r.visitId)) })), disclaimer: NOT_EMR });
+  const items = await db().consultationRecord.findMany({
+    where: { patientId: pt.id, ...branchScope(req) }, include: { ...RECORD_INCLUDE, visit: { select: { id: true, number: true, day: true } } }, orderBy: { createdAt: 'desc' }, take: 50,
+  });
+  await audit(req, { action: 'clinical_record.viewed', entity: 'patient', entityId: pt.id, summary: `${req.auth!.userName} opened the clinical history of ${pt.mrn} (${items.length} records)` });
+  res.json({ items: items.map(({ visit, ...r }) => ({ ...recordOut(r), visit: { id: visit.id, number: visit.number, day: dayStr(visit.day) } })), disclaimer: NOT_EMR });
 });
 
 // ---------------------------------------------------------------- billing
 
-async function feeFor(v: { patientId: Types.ObjectId; doctorId: Types.ObjectId; day: string; _id: Types.ObjectId }, doctor: { consultationFeeMinor?: number | null; followUpFeeMinor?: number | null; followUpDays?: number | null }) {
-  const fee = doctor.consultationFeeMinor ?? 0;
+async function feeFor(v: { id: string; patientId: string; doctorId: string; day: Date }, doctor: { consultationFeeMinor: number; followUpFeeMinor: number | null; followUpDays: number }) {
+  const fee = doctor.consultationFeeMinor;
   if (!doctor.followUpDays || doctor.followUpFeeMinor == null) return { feeMinor: fee, followUp: false };
-  const since = new Date(`${v.day}T00:00:00`);
-  since.setDate(since.getDate() - doctor.followUpDays);
-  const prior = await ClinicVisit.exists({ _id: { $ne: v._id }, patientId: v.patientId, doctorId: v.doctorId, status: 'completed', invoiceId: { $exists: true }, day: { $gte: localDay(since), $lte: v.day } });
+  const since = new Date(v.day.getTime() - doctor.followUpDays * 86_400_000);
+  const prior = await db().clinicVisit.findFirst({
+    where: { id: { not: v.id }, patientId: v.patientId, doctorId: v.doctorId, status: 'completed', invoiceId: { not: null }, day: { gte: since, lte: v.day } },
+    select: { id: true },
+  });
   return prior ? { feeMinor: doctor.followUpFeeMinor, followUp: true } : { feeMinor: fee, followUp: false };
 }
 
@@ -447,41 +521,44 @@ healthcareRouter.post('/clinic/visits/:id/bill', requirePermission('pos.sale.cre
   }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
   if (key && !input.preview) {
-    const done = await SalesInvoice.findOne({ idempotencyKey: key }).lean();
-    if (done) { res.status(201).json(done); return; } // a retry of a bill that went through
+    const done = await db().salesInvoice.findFirst({ where: { idempotencyKey: key }, include: INVOICE_INCLUDE });
+    if (done) { res.status(201).json(invoiceOut(done)); return; } // a retry of a bill that went through
   }
-  const v = await ClinicVisit.findOne({ _id: id, ...branchScope(req) }).lean();
+  const v = await db().clinicVisit.findFirst({ where: { id, ...branchScope(req) }, include: VISIT_INCLUDE });
   if (!v) throw notFound('Visit');
   if (['booked', 'no_show', 'cancelled'].includes(v.status)) throw new AppError('INVALID_STATE', v.status === 'booked' ? 'Mark the patient arrived before billing' : 'This visit did not take place');
   if (v.invoiceId) {
-    const prev = await SalesInvoice.findById(v.invoiceId, { status: 1, number: 1 }).lean();
+    const prev = await db().salesInvoice.findUnique({ where: { id: v.invoiceId }, select: { status: true, number: true } });
     if (prev && prev.status !== 'void') throw new AppError('INVALID_STATE', `Already billed on ${prev.number}`);
   }
-  const doctor = await Doctor.findById(v.doctorId).lean();
+  const doctor = await db().doctor.findUnique({ where: { id: v.doctorId } });
   if (!doctor) throw notFound('Doctor');
-  const pt = await Patient.findById(v.patientId, { customerId: 1, mrn: 1, name: 1 }).lean();
+  const pt = await db().patient.findUnique({ where: { id: v.patientId }, select: { customerId: true, mrn: true, name: true } });
   const { productId } = await consultationProduct();
-  const { feeMinor, followUp } = await feeFor(v as unknown as Parameters<typeof feeFor>[0], doctor);
-  const extra = input.extra.filter((e) => !v.orders.some((o) => String(o.productId) === e.productId));
-  const svc = await Product.find({ _id: { $in: extra.map((e) => e.productId) }, kind: 'service' }, { _id: 1 }).lean();
+  const { feeMinor, followUp } = await feeFor(v, doctor);
+  const extra = input.extra.filter((e) => !v.orders.some((o) => o.productId === e.productId));
+  const svc = await db().product.findMany({ where: { id: { in: extra.map((e) => e.productId) }, kind: 'service' }, select: { id: true } });
   if (svc.length !== new Set(extra.map((e) => e.productId)).size) throw new AppError('VALIDATION_FAILED', 'Only clinic services can be added to a visit bill', { fields: { extra: 'Not a service' } });
-  const staffId = String(doctor.employeeId);
+  const staffId = doctor.employeeId;
   const lines = [
-    ...(input.waiveFee || feeMinor === 0 ? [] : [{ productId: String(productId), qtyMilli: 1000, unitPriceMinor: feeMinor, name: `${followUp ? 'Follow-up consultation' : 'Consultation'} — ${doctor.name}`, staffId }]),
-    ...v.orders.map((o) => ({ productId: String(o.productId), qtyMilli: o.qtyMilli ?? 1000, staffId })),
+    ...(input.waiveFee || feeMinor === 0 ? [] : [{ productId, qtyMilli: 1000, unitPriceMinor: feeMinor, name: `${followUp ? 'Follow-up consultation' : 'Consultation'} — ${doctor.name}`, staffId }]),
+    ...v.orders.map((o) => ({ productId: o.productId, qtyMilli: o.qtyMilli, staffId })),
     ...extra.map((e) => ({ productId: e.productId, qtyMilli: e.qtyMilli, staffId })),
   ];
   if (!lines.length) throw new AppError('VALIDATION_FAILED', 'Nothing to bill on this visit');
-  const base = { branchId: String(v.branchId), customerId: pt?.customerId ? String(pt.customerId) : undefined, lines, billDiscountMinor: input.billDiscountMinor };
+  const base = { branchId: v.branchId, customerId: pt?.customerId ?? undefined, lines, billDiscountMinor: input.billDiscountMinor };
   if (input.preview) {
     res.json({ ...(await quoteSale(await ctxFrom(req), base)), feeMinor, followUp, lines: lines.map((l) => ({ productId: l.productId, name: 'name' in l ? l.name : undefined, qtyMilli: l.qtyMilli })) });
     return;
   }
-  const inv = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const sale = await createSale(ctx, { ...base, payments: input.payments, tenderedMinor: input.tenderedMinor, notes: `${v.number} · ${pt?.mrn ?? ''} · ${doctor.name}`, idempotencyKey: key, source: { kind: 'clinic_visit', id: v._id, number: v.number }, trustedPrices: true });
-    const r = await ClinicVisit.updateOne({ _id: id, $or: [{ invoiceId: { $exists: false } }, { invoiceId: v.invoiceId ?? null }, { invoiceId: sale._id }] }, { $set: { invoiceId: sale._id, invoiceNumber: sale.number, feeMinor: input.waiveFee ? 0 : feeMinor } }, { session });
-    if (!r.matchedCount) throw new AppError('CONFLICT', 'This visit was billed by someone else; reload');
+  const inv = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    const sale = await createSale(ctx, { ...base, payments: input.payments, tenderedMinor: input.tenderedMinor, notes: `${v.number} · ${pt?.mrn ?? ''} · ${doctor.name}`, idempotencyKey: key, source: { kind: 'clinic_visit', id: v.id, number: v.number }, trustedPrices: true });
+    const r = await tx.clinicVisit.updateMany({
+      where: { id, OR: [{ invoiceId: null }, ...(v.invoiceId ? [{ invoiceId: v.invoiceId }] : []), { invoiceId: sale.id }] },
+      data: { invoiceId: sale.id, invoiceNumber: sale.number, feeMinor: input.waiveFee ? 0 : feeMinor },
+    });
+    if (!r.count) throw new AppError('CONFLICT', 'This visit was billed by someone else; reload');
     return sale;
   });
   await audit(req, { action: 'clinic.visit.billed', entity: 'clinicVisit', entityId: id, summary: `${v.number} billed on ${inv.number}` });
@@ -495,40 +572,39 @@ healthcareRouter.get('/clinic/reports', requirePermission('healthcare.report.vie
   const from = typeof req.query.from === 'string' && DAY.test(req.query.from) ? req.query.from : localDay(new Date(now.getFullYear(), now.getMonth(), 1));
   const to = typeof req.query.to === 'string' && DAY.test(req.query.to) ? req.query.to : localDay(now);
   const scope = branchScope(req);
-  const [byDoctor, revenue, services, doctors] = await Promise.all([
-    ClinicVisit.aggregate([{ $match: { ...scope, day: { $gte: from, $lte: to } } }, { $group: { _id: { doctorId: '$doctorId', status: '$status', kind: '$kind' }, n: { $sum: 1 } } }]),
-    SalesInvoice.aggregate([
-      { $match: { ...scope, kind: 'invoice', status: { $ne: 'void' }, 'source.kind': 'clinic_visit', date: { $gte: new Date(`${from}T00:00:00`), $lte: new Date(`${to}T23:59:59.999`) } } },
-      { $unwind: '$lines' }, { $group: { _id: '$lines.staffId', taxable: { $sum: '$lines.taxableMinor' }, total: { $sum: '$lines.totalMinor' }, invoices: { $addToSet: '$_id' } } },
-    ]),
-    SalesInvoice.aggregate([
-      { $match: { ...scope, kind: 'invoice', status: { $ne: 'void' }, 'source.kind': 'clinic_visit', date: { $gte: new Date(`${from}T00:00:00`), $lte: new Date(`${to}T23:59:59.999`) } } },
-      { $unwind: '$lines' }, { $group: { _id: '$lines.productId', name: { $first: '$lines.name' }, count: { $sum: { $divide: ['$lines.qtyMilli', 1000] } }, taxable: { $sum: '$lines.taxableMinor' }, total: { $sum: '$lines.totalMinor' } } }, { $sort: { total: -1 } },
-    ]),
-    Doctor.find({ ...scope }, { name: 1, employeeId: 1, specialty: 1 }).lean(),
+  const invoiceWhere = { ...scope, kind: 'invoice' as const, status: { not: 'void' as const }, sourceKind: 'clinic_visit', date: { gte: new Date(`${from}T00:00:00`), lte: new Date(`${to}T23:59:59.999`) } };
+  const [byDoctor, byStaff, byService, doctors, { productId }] = await Promise.all([
+    db().clinicVisit.groupBy({ by: ['doctorId', 'status', 'kind'], where: { ...scope, day: { gte: dayDate(from), lte: dayDate(to) } }, _count: { _all: true } }),
+    db().salesInvoiceLine.groupBy({ by: ['staffId', 'invoiceId'], where: { invoice: invoiceWhere }, _sum: { taxableMinor: true, totalMinor: true } }),
+    db().salesInvoiceLine.groupBy({ by: ['productId'], where: { invoice: invoiceWhere }, _sum: { qtyMilli: true, taxableMinor: true, totalMinor: true } }),
+    db().doctor.findMany({ where: { ...scope }, select: { id: true, name: true, employeeId: true, specialty: true } }),
+    consultationProduct(),
   ]);
-  const { productId } = await consultationProduct();
+  const revenue = new Map<string, { taxable: number; total: number; invoices: number }>();
+  for (const r of byStaff) {
+    const k = String(r.staffId);
+    const row = revenue.get(k) ?? { taxable: 0, total: 0, invoices: 0 };
+    row.taxable += Number(r._sum.taxableMinor ?? 0); row.total += Number(r._sum.totalMinor ?? 0); row.invoices += 1;
+    revenue.set(k, row);
+  }
   const rows = doctors.map((d) => {
-    const mine = byDoctor.filter((r) => String(r._id.doctorId) === String(d._id));
-    const count = (pred: (r: (typeof mine)[number]) => boolean) => mine.filter(pred).reduce((a, r) => a + r.n, 0);
-    const rev = revenue.find((r) => String(r._id) === String(d.employeeId));
+    const mine = byDoctor.filter((r) => r.doctorId === d.id);
+    const count = (pred: (r: (typeof mine)[number]) => boolean) => mine.filter(pred).reduce((a, r) => a + r._count._all, 0);
+    const rev = revenue.get(d.employeeId);
     return {
-      doctorId: d._id, name: d.name, specialty: d.specialty,
-      visits: count(() => true), appointments: count((r) => r._id.kind === 'appointment'), walkIns: count((r) => r._id.kind === 'walk_in'),
-      completed: count((r) => r._id.status === 'completed'), noShow: count((r) => r._id.status === 'no_show'), cancelled: count((r) => r._id.status === 'cancelled'),
-      invoices: rev?.invoices.length ?? 0, taxableMinor: rev?.taxable ?? 0, revenueMinor: rev?.total ?? 0,
+      doctorId: d.id, name: d.name, specialty: d.specialty,
+      visits: count(() => true), appointments: count((r) => r.kind === 'appointment'), walkIns: count((r) => r.kind === 'walk_in'),
+      completed: count((r) => r.status === 'completed'), noShow: count((r) => r.status === 'no_show'), cancelled: count((r) => r.status === 'cancelled'),
+      invoices: rev?.invoices ?? 0, taxableMinor: rev?.taxable ?? 0, revenueMinor: rev?.total ?? 0,
     };
   });
+  const names = new Map((await db().product.findMany({ where: { id: { in: byService.map((s) => s.productId).filter((x): x is string => Boolean(x)) } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
   res.json({
     from, to, doctors: rows,
-    // Consultation lines carry the doctor's name in the line, so group them as one "Consultation" row.
-    services: Object.values(services.reduce<Record<string, { productId: unknown; name: string; count: number; taxableMinor: number; revenueMinor: number }>>((acc, s) => {
-      const k = String(s._id);
-      const name = k === String(productId) ? 'Consultation fees' : s.name;
-      acc[k] ??= { productId: s._id, name, count: 0, taxableMinor: 0, revenueMinor: 0 };
-      acc[k].count += s.count; acc[k].taxableMinor += s.taxable; acc[k].revenueMinor += s.total;
-      return acc;
-    }, {})).sort((a, b) => b.revenueMinor - a.revenueMinor),
+    // Consultation lines carry the doctor's name in the line, so they are reported as one "Consultation fees" row.
+    services: byService.map((s) => ({
+      productId: s.productId, name: s.productId === productId ? 'Consultation fees' : (names.get(s.productId ?? '') ?? '—'),
+      count: Number(s._sum.qtyMilli ?? 0) / 1000, taxableMinor: Number(s._sum.taxableMinor ?? 0), revenueMinor: Number(s._sum.totalMinor ?? 0),
+    })).sort((a, b) => b.revenueMinor - a.revenueMinor),
   });
 });
-
