@@ -11,7 +11,7 @@ on a local PostgreSQL 17.12, macOS arm64, on 22 December 2026. Nothing below was
 | Typecheck (shared, API, web) | 0 errors |
 | Lint (`pnpm lint`) | exit 0, 0 warnings |
 | Unit tests (shared package) | 62 / 62 passed |
-| API integration tests | 37 files, 242 passed, 0 failed, 1 skipped in the default run (BullMQ on Redis, needs `TEST_REDIS_URL`); run separately against a local Redis: passed. CI now provides Redis, so it runs there too |
+| API integration tests | 37 files, 243 passed, 0 failed, 1 skipped in the default run (BullMQ on Redis, needs `TEST_REDIS_URL`); run separately against a local Redis: passed. CI now provides Redis, so it runs there too |
 | Database tests (`test/database.test.ts`) | 13 / 13 passed |
 | Browser E2E (Playwright, Chrome) | 20 / 20 passed |
 | Demo seed | 18 organisations seeded through the API in 328 s, no failed events |
@@ -57,7 +57,15 @@ on a local PostgreSQL 17.12, macOS arm64, on 22 December 2026. Nothing below was
    payroll table now has a *Reimbursed* column (shown only when a payslip has one), and the Net pay figure says how much
    of it was reimbursed.
 6. **Visual: the dashboard showed "Upi"** in the payment mix. It now uses the shared payment-method labels ("UPI").
-7. **Scripts still using Mongo `_id`.** `capture-screens.mjs` and `load-test.mjs` were fixed to use `id`.
+7. **Harvested produce made stock value negative.** Found by the plain-SQL checks (`database/sql/04`, check D7)
+   run against the demo seed. A harvest brings produce in at zero book value (its cultivation cost was already
+   expensed), but the average cost was only re-computed for receipts with a cost. A farm that also bought the same
+   produce kept the bought-in average, so every harvested unit it sold was costed at that price. In the demo,
+   Banana G9 had 2,230 kg on hand with a stock value of −₹4,50,405.60, and cost of sales was overstated by
+   the same amount. Fix: every harvest re-averages, at zero cost too, without overwriting the product's last
+   purchase price. A new test (`pack-gaps.test.ts`) fails on the old code and passes now. After reseeding, check D7
+   returns no rows.
+8. **Scripts still using Mongo `_id`.** `capture-screens.mjs` and `load-test.mjs` were fixed to use `id`.
 
 ## Load and concurrency check
 

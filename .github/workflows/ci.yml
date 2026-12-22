@@ -38,6 +38,8 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm lint
       - run: pnpm --filter @godevsflow/api docs:openapi --check
+      - name: Plain-SQL scripts (database/sql) match the schema
+        run: node apps/api/scripts/export-sql.mjs --check
       - name: PostgreSQL 17 client tools (backup drill in the database tests)
         run: |
           sudo apt-get install -y postgresql-common

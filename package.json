@@ -22,7 +22,8 @@
     "docs:rbac": "pnpm --filter @godevsflow/api exec tsx ../../scripts/gen-rbac-doc.ts",
     "docs:pdf": "node scripts/docs-pdf.mjs all",
     "db:migrate": "pnpm --filter @godevsflow/api db:migrate",
-    "db:backup": "node scripts/db-backup.mjs"
+    "db:backup": "node scripts/db-backup.mjs",
+    "db:sql:export": "node apps/api/scripts/export-sql.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

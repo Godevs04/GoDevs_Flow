@@ -68,3 +68,5 @@ pnpm docs:rbac                # regenerate the RBAC matrix from code
 | 18 | [QA report — Gap-closure release](docs/18-qa-report-gap-closure.md) |
 | 19 | [API endpoint inventory](docs/19-api-endpoint-inventory.md) |
 | 20 | [PostgreSQL data layer](docs/20-postgresql-data-layer.md) |
+| 21 | [QA report — PostgreSQL data layer](docs/21-qa-report-postgresql.md) |
+| — | [Plain-SQL scripts: DDL, sample DML, checks, pgAdmin guide](database/README.md) |
