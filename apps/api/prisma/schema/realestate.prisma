@@ -230,7 +230,7 @@ model ReLead {
   email            String?
   source           ReLeadSource @default(walk_in)
   channelPartnerId String?      @db.Uuid
-  /// Salesperson (an employee). FK to employees added when hr.prisma lands.
+  /// Salesperson (an employee).
   assignedTo       String?      @db.Uuid
   assignedName     String?
   requirement      String?
@@ -248,6 +248,7 @@ model ReLead {
   project        ReProject?        @relation(fields: [organizationId, projectId], references: [organizationId, id])
   channelPartner ReChannelPartner? @relation(fields: [organizationId, channelPartnerId], references: [organizationId, id])
   customer       Customer?         @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  assignee       Employee?         @relation("ReLeadAssignee", fields: [organizationId, assignedTo], references: [organizationId, id])
   booking        ReBooking?        @relation("ReLeadCurrentBooking", fields: [organizationId, bookingId], references: [organizationId, id])
   visits         ReSiteVisit[]
   history        ReLeadHistory[]
@@ -309,7 +310,7 @@ model ReBooking {
   customerName        String?
   customerPhone       String?
   leadId              String?         @db.Uuid
-  /// An employee. FK to employees added when hr.prisma lands.
+  /// The salesperson (an employee).
   salesPersonId       String?         @db.Uuid
   salesPersonName     String?
   channelPartnerId    String?         @db.Uuid
@@ -340,6 +341,7 @@ model ReBooking {
   customer       Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id])
   lead           ReLead?             @relation("ReBookingLead", fields: [organizationId, leadId], references: [organizationId, id])
   channelPartner ReChannelPartner?   @relation(fields: [organizationId, channelPartnerId], references: [organizationId, id])
+  salesPerson    Employee?           @relation("ReBookingSalesPerson", fields: [organizationId, salesPersonId], references: [organizationId, id])
   schedule       ReScheduleRow[]
   documents      ReBookingDocument[]
   commissions    ReCommission[]

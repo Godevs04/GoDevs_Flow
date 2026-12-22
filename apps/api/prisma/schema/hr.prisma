@@ -87,6 +87,10 @@ model Employee {
   performanceReviews PerformanceReview[]
   exitSettlements    ExitSettlement[]
 
+  // real-estate pack
+  reLeadsAssigned ReLead[]    @relation("ReLeadAssignee")
+  reBookingsSold  ReBooking[] @relation("ReBookingSalesPerson")
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, status, name])

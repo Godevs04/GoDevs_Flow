@@ -518,7 +518,7 @@ realEstateRouter.post('/re/bookings', requirePermission('real-estate.booking.cre
   if (lead && lead.stage === 'booked') throw new AppError('INVALID_STATE', `${lead.name} has already booked`);
   const partnerId = input.channelPartnerId ?? lead?.channelPartnerId ?? undefined;
   const [sales, partner] = await Promise.all([
-    input.salesPersonId ? employeeById(input.salesPersonId, { name: true, commissionRate: true, isCommissionEarner: true }) : null,
+    input.salesPersonId ? employeeById(input.salesPersonId) : null,
     partnerId ? db().reChannelPartner.findFirst({ where: { id: partnerId, ...partnerOf(unit.branchId) } }) : null,
   ]);
   if (input.salesPersonId && !sales) throw new AppError('VALIDATION_FAILED', 'Choose the salesperson from the employee list', { fields: { salesPersonId: 'Unknown' } });
