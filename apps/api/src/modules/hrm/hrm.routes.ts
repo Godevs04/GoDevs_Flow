@@ -10,7 +10,7 @@ import { minor, objectId, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { customFromBody } from '../customization/custom-fields';
 import { leaveHold, onLeaveRequested } from '../customization/hooks';
-import { applyLeaveApproval, leaveDates, restoreLeaveBalance } from './leave.service';
+import { applyLeaveApproval, leaveDates, leaveForEvents, restoreLeaveBalance } from './leave.service';
 import { attendanceOut, bankAndIds, day, EMPLOYEE_INCLUDE, employeeOut, holidayOut, leaveOut, monthDays, orgId } from './hr-out';
 import { exitsRouter } from './exits.routes';
 import { reimbursementsRouter } from './reimbursements.routes';
@@ -281,7 +281,7 @@ hrmRouter.post('/leave', requirePermission('hrm.leave.create'), async (req, res)
   const days = leaveDays(input.from, input.to, input.halfDay);
   const l = leaveOut(await db().leaveRequest.create({ data: { ...input, from: day(input.from), to: day(input.to), employeeName: e.name, daysMilli: days } }));
   await audit(req, { action: 'leave.requested', entity: 'leaveRequest', entityId: l.id, summary: `${e.name}: ${days / 1000} day(s) ${input.type} leave from ${input.from}` });
-  await onLeaveRequested(req, l);
+  await onLeaveRequested(req, await leaveForEvents(l));
   res.status(201).json(l);
 });
 
@@ -299,7 +299,7 @@ hrmRouter.post('/leave/:id/:decision', requirePermission('hrm.leave.view'), asyn
   if (!allowed.includes(l.status)) throw new AppError('INVALID_STATE', `This request is already ${l.status}`);
   const status = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'cancelled';
   if (decision === 'approve') {
-    const hold = await leaveHold(req, l);
+    const hold = await leaveHold(req, await leaveForEvents(l));
     if (hold) throw hold;
   }
   let out;

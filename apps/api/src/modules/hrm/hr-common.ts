@@ -1,9 +1,9 @@
 /** Helpers shared by reimbursements, performance reviews and exits. */
 import type { Request } from 'express';
 import { evaluate } from '@godevsflow/shared/permissions';
-import { db, Prisma, rawQuery } from '../../db/client';
+import { db } from '../../db/client';
 import { DEFAULT_ACCOUNTS } from '../accounting/ledger.service';
-import { orgId } from './hr-out';
+import { registerDocumentParent } from '../documents/documents.routes';
 
 /** Accounts used by reimbursements and settlements; added to every chart of accounts on first posting. */
 const HR_ACCOUNTS: typeof DEFAULT_ACCOUNTS = [
@@ -44,15 +44,16 @@ export const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone:
 
 export const rupees = (minor: number) => `₹${(minor / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/**
- * Bills attached to records through the Documents module (stored_documents, not deleted), per record id.
- * Raw SQL so HR does not depend on the Documents module's Prisma model.
- */
-export async function attachedCount(entityType: string, ids: string[]): Promise<Map<string, number>> {
-  if (!ids.length) return new Map();
-  const rows = await rawQuery<{ entityId: string; n: number }>(Prisma.sql`
-    SELECT "entityId"::text AS "entityId", count(*)::int AS n FROM stored_documents
-    WHERE "organizationId" = ${orgId()}::uuid AND "entityType" = ${entityType} AND "entityId"::text = ANY(${ids}::text[]) AND "deletedAt" IS NULL
-    GROUP BY "entityId"`);
-  return new Map(rows.map((r) => [r.entityId, r.n]));
-}
+// Attachments: employee files and expense-claim bills (documents module).
+registerDocumentParent('employee', async (id) => {
+  const x = await db().employee.findUnique({ where: { id }, select: { name: true, code: true, branchId: true } });
+  return x && { label: `${x.name} (${x.code})`, branchId: x.branchId };
+});
+// Claim bills: the claimant sees their own; reviewers, approvers and HR see their branches' claims.
+registerDocumentParent('reimbursement', async (id, req) => {
+  const x = await db().reimbursement.findUnique({ where: { id }, select: { number: true, branchId: true, employeeUserId: true, employeeName: true } });
+  if (!x) return null;
+  const mine = Boolean(x.employeeUserId && x.employeeUserId === req.auth!.userId);
+  const others = ['hrm.reimbursement.view', 'hrm.reimbursement.approve', 'hrm.reimbursement.manage'].some((p) => can(req, p));
+  return mine || others ? { label: `${x.number} · ${x.employeeName ?? ''}`.trim(), branchId: x.branchId } : null;
+});

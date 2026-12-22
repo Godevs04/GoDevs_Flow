@@ -19,7 +19,8 @@ import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
-import { attachedCount, branchAllowed, branchFilter, can, DAY, idemKey, myEmployee, rupees, todayIST } from './hr-common';
+import { documentCounts } from '../documents/documents.routes';
+import { branchAllowed, branchFilter, can, DAY, idemKey, myEmployee, rupees, todayIST } from './hr-common';
 import { claimOut, day } from './hr-out';
 
 export const reimbursementsRouter = Router();
@@ -40,7 +41,7 @@ async function loadClaim(req: Request, id = idParam(req, 'id', 'Claim')) {
 }
 
 async function billCount(id: string) {
-  return (await attachedCount('reimbursement', [id])).get(id) ?? 0;
+  return (await documentCounts('reimbursement', [id])).get(id) ?? 0;
 }
 
 /** Who am I as a claimant, and what may I do here. */
@@ -64,7 +65,7 @@ reimbursementsRouter.get('/reimbursements', requireAnyPermission(ANY), async (re
   };
   const where: Prisma.ReimbursementWhereInput = { ...scope, ...(status.length ? { status: { in: status } } : {}) };
   const items = await db().reimbursement.findMany({ where, orderBy: { createdAt: 'desc' }, take: 300 });
-  const bills = await attachedCount('reimbursement', items.map((i) => i.id));
+  const bills = await documentCounts('reimbursement', items.map((i) => i.id));
   // Sum of the approved amount where set, else the bill amount (submitted claims), per status.
   const [withApproved, withoutApproved] = await Promise.all([
     db().reimbursement.groupBy({ by: ['status'], where: { AND: [scope, { approvedMinor: { not: null } }] }, _sum: { approvedMinor: true } }),
