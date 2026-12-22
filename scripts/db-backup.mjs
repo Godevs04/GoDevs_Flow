@@ -44,9 +44,12 @@ async function withClient(url, fn) {
   }
 }
 
-/** Row count and an order-independent checksum of each table's contents (in one snapshot). */
-async function digests(c) {
-  await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+/**
+ * Row count and an order-independent checksum of each table's contents, in one snapshot. With `inTx` the
+ * caller's open REPEATABLE READ transaction is used (so the backup's manifest matches its dump exactly).
+ */
+async function digests(c, inTx = false) {
+  if (!inTx) await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   try {
     // Bypass row-level security when the connecting role is subject to it (the owner usually is not).
     await c.query("SELECT set_config('app.bypass', 'on', true)");
@@ -59,7 +62,7 @@ async function digests(c) {
     }
     return out;
   } finally {
-    await c.query('ROLLBACK');
+    if (!inTx) await c.query('ROLLBACK');
   }
 }
 
@@ -69,13 +72,16 @@ async function backup(url, out) {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'database.dump');
   // --snapshot keeps the dump consistent with the manifest: both read the same exported snapshot.
-  await withClient(url, async (c) => {
+  const tables = await withClient(url, async (c) => {
     await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const { rows } = await c.query('SELECT pg_export_snapshot() AS s');
-    run('pg_dump', ['--format=custom', '--no-owner', `--snapshot=${rows[0].s}`, `--file=${file}`, url]);
-    await c.query('COMMIT');
+    try {
+      const { rows } = await c.query('SELECT pg_export_snapshot() AS s');
+      run('pg_dump', ['--format=custom', '--no-owner', `--snapshot=${rows[0].s}`, `--file=${file}`, url]);
+      return await digests(c, true);
+    } finally {
+      await c.query('COMMIT');
+    }
   });
-  const tables = await withClient(url, digests);
   const manifest = { database: dbName(url), createdAt: new Date().toISOString(), format: 'pg_dump-custom/1', file: 'database.dump', bytes: statSync(file).size, tables };
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   for (const [t, m] of Object.entries(tables)) console.log(`  ${t.padEnd(32)} ${String(m.count).padStart(8)} rows`);

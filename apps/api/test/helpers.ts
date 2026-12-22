@@ -36,6 +36,9 @@ async function admin<T>(fn: (c: pg.Client) => Promise<T>) {
   }
 }
 
+/** The current test file's database (set by useDatabase), for tests that work on the database itself. */
+export const testDb = { name: '', adminUrl: () => withDb(inject('pgAdminUrl'), testDb.name) };
+
 /** Each test file gets its own database, copied from the template built in global-setup. */
 export function useDatabase() {
   let dbName = '';
@@ -55,6 +58,7 @@ export function useDatabase() {
         }
       }
     });
+    testDb.name = dbName;
     await connectDb(withDb(inject('pgAppUrl'), dbName));
     await syncModuleCatalog();
     await db().subscriptionPlan.create({
