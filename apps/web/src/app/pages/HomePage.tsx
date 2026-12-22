@@ -109,7 +109,7 @@ function RecentActivity() {
       ) : (
         <ul className="divide-y divide-line">
           {q.data!.items.map((e) => (
-            <li key={e._id} className="flex gap-3 px-4 py-2.5 text-[13px]">
+            <li key={e.id} className="flex gap-3 px-4 py-2.5 text-[13px]">
               <span className="w-16 shrink-0 text-ink-3 tabular">{relative(e.at)}</span>
               <span className="min-w-0">
                 <span className="font-medium">{e.actorName ?? 'System'}</span> <span className="text-ink-2">{e.summary ?? e.action}</span>
@@ -148,13 +148,13 @@ interface Dashboard {
   days: { date: string; salesMinor: number; bills: number; marginMinor: number }[];
   today: { salesMinor: number; bills: number; marginMinor: number };
   yesterday: { salesMinor: number; bills: number };
-  topItems: { _id: string; name: string; qty: number; amount: number }[];
-  paymentMix: { _id: string; amount: number }[];
+  topItems: { id: string; name: string; qty: number; amount: number }[];
+  paymentMix: { id: string; amount: number }[];
   receivable: { total: number; n: number };
   payable: { total: number; overdue: number };
-  lowStock: { _id: string; name: string; unit: string; qtyMilli: number; reorderLevelMilli: number }[];
-  recent: { _id: string; number: string; date: string; totalMinor: number; kind: string; status: string; customer?: { name?: string }; createdByName?: string }[];
-  openShifts: { _id: string; register: string; openedByName: string; openedAt: string }[];
+  lowStock: { id: string; name: string; unit: string; qtyMilli: number; reorderLevelMilli: number }[];
+  recent: { id: string; number: string; date: string; totalMinor: number; kind: string; status: string; customer?: { name?: string }; createdByName?: string }[];
+  openShifts: { id: string; register: string; openedByName: string; openedAt: string }[];
 }
 
 const QUICK_ACTIONS: { to: string; label: string; detail: string; permission: string; icon: typeof ScanBarcode; tone: string }[] = [
@@ -211,12 +211,12 @@ function BusinessPulse() {
           <BarChart label="Daily sales, last 14 days" height={170} data={d.days.map((x) => ({ key: x.date, label: new Date(x.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: x.salesMinor, sub: `${x.bills} bills` }))} />
         </Panel>
         <Panel title="How customers paid today">
-          <ShareBar parts={d.paymentMix.sort((a, b) => b.amount - a.amount).map((m) => ({ label: m._id, value: m.amount }))} />
+          <ShareBar parts={d.paymentMix.sort((a, b) => b.amount - a.amount).map((m) => ({ label: m.id, value: m.amount }))} />
           {!!d.openShifts.length && (
             <div className="mt-4 border-t border-line pt-3">
               <p className="mb-1.5 text-[12px] font-semibold text-ink-3">Open counters</p>
               {d.openShifts.map((s) => (
-                <p key={s._id} className="flex items-center gap-2 text-[13px]"><StatusDot tone="positive" /> {s.register} · {s.openedByName} <span className="ml-auto text-ink-3">{relative(s.openedAt)}</span></p>
+                <p key={s.id} className="flex items-center gap-2 text-[13px]"><StatusDot tone="positive" /> {s.register} · {s.openedByName} <span className="ml-auto text-ink-3">{relative(s.openedAt)}</span></p>
               ))}
             </div>
           )}
@@ -229,7 +229,7 @@ function BusinessPulse() {
               {d.topItems.map((t, i) => {
                 const max = d.topItems[0]!.amount || 1;
                 return (
-                  <li key={t._id} className="relative px-4 py-2.5 text-[13px]">
+                  <li key={t.id} className="relative px-4 py-2.5 text-[13px]">
                     <motion.span className="absolute inset-y-1 left-0 rounded-r-full bg-brand-soft/70" initial={{ width: 0 }} animate={{ width: `${(t.amount / max) * 100}%` }} transition={{ delay: i * 0.05, duration: 0.5 }} aria-hidden />
                     <span className="relative flex items-center gap-2">
                       <span className="w-4 text-ink-3 tabular">{i + 1}</span>
@@ -247,7 +247,7 @@ function BusinessPulse() {
           {!d.lowStock.length ? <p className="flex items-center justify-center gap-2 px-4 py-8 text-[13px] text-positive"><Check className="size-4" /> Everything is above its reorder level.</p> : (
             <ul className="divide-y divide-line">
               {d.lowStock.map((p) => (
-                <li key={p._id} className="flex items-center gap-2 px-4 py-2.5 text-[13px]">
+                <li key={p.id} className="flex items-center gap-2 px-4 py-2.5 text-[13px]">
                   <StatusDot tone={p.qtyMilli <= 0 ? 'danger' : 'warning'} />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   <span className={clsx('font-semibold tabular', p.qtyMilli <= 0 ? 'text-danger' : 'text-warning')}>{(p.qtyMilli / 1000).toLocaleString('en-IN')} {p.unit}</span>
@@ -261,8 +261,8 @@ function BusinessPulse() {
           {!d.recent.length ? <p className="px-4 py-8 text-center text-[13px] text-ink-3">No bills yet.</p> : (
             <ul className="divide-y divide-line">
               {d.recent.map((r) => (
-                <li key={r._id}>
-                  <Link to={`/app/sales/${r._id}`} className="flex items-center gap-2 px-4 py-2.5 text-[13px] hover:bg-brand-soft/40">
+                <li key={r.id}>
+                  <Link to={`/app/sales/${r.id}`} className="flex items-center gap-2 px-4 py-2.5 text-[13px] hover:bg-brand-soft/40">
                     <span className="min-w-0 flex-1">
                       <span className="block font-mono text-[12px]">{r.number}</span>
                       <span className="block truncate text-2xs text-ink-3">{r.customer?.name ?? 'Walk-in'} · {relative(r.date)}</span>

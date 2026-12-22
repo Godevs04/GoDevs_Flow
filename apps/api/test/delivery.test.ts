@@ -2,15 +2,13 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import { HeadObjectCommand, PutObjectCommand, type GetObjectCommand } from '@aws-sdk/client-s3';
-import mongoose from 'mongoose';
 import { SMTPServer } from 'smtp-server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { drainJobs, setRetryBackoffScale } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
-import { User } from '../src/models';
-import { Notification } from '../src/models/customization';
+import { db } from '../src/db/client';
 import { createSmtpAdapter, createWhatsAppAdapter, normalisePhone, PermanentDeliveryError, setDeliveryAdapter, type DeliveryAdapter } from '../src/modules/customization/delivery.adapters';
-import { deliver } from '../src/modules/customization/notify.service';
+import { deliver, notificationInclude } from '../src/modules/customization/notify.service';
 import { newStorageKey, S3Storage, useStorage, type S3Like } from '../src/modules/documents/storage';
 import { api, auth, businessOrg, product, registerOrg, useDatabase } from './helpers';
 
@@ -86,12 +84,12 @@ const waAdapter = () => createWhatsAppAdapter({ token: 'test-token', phoneNumber
 /** An org whose owner has an email (from registration) and a mobile number. */
 async function orgWithOwner(phone = '98400 12345') {
   const o = await registerOrg();
-  const organizationId = new mongoose.Types.ObjectId(o.orgId);
-  const userId = new mongoose.Types.ObjectId(String(o.session.user.id));
-  await runWithTenant({ organizationId }, () => User.updateOne({ _id: userId }, { $set: { phone } }));
+  const organizationId = o.orgId;
+  const userId = String(o.session.user.id);
+  await runWithTenant({ organizationId }, () => db().user.update({ where: { id: userId }, data: { phone } }));
   const send = (channels: ('in_app' | 'email' | 'whatsapp')[], title = 'Big bill ₹29,500.00 for Karthik') =>
     runWithTenant({ organizationId }, () => deliver([{ kind: 'user', id: userId }], { event: 'sale.created', title, body: 'Invoice INV/26-27/0042', link: '/app/sales/42' }, channels));
-  const notifications = () => runWithTenant({ organizationId }, () => Notification.find({ userId }).sort({ createdAt: -1 }).lean());
+  const notifications = () => runWithTenant({ organizationId }, () => db().notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, include: notificationInclude }));
   return { ...o, organizationId, userId, send, notifications };
 }
 
@@ -253,7 +251,7 @@ describe('S3 document storage adapter', () => {
   it('puts, opens and checks objects under the generated key', async () => {
     const fake = new FakeS3();
     const s3 = new S3Storage(fake, 'gdf-docs', 'prod/');
-    const key = newStorageKey('0123456789abcdef01234567');
+    const key = newStorageKey('01890a5d-ac96-774b-bcce-b302099a8057');
     expect(await s3.exists(key)).toBe(false);
     await s3.put(key, Buffer.from('hello'));
     expect(fake.calls[1]).toMatchObject({ op: 'put', input: { Bucket: 'gdf-docs', Key: `prod/${key}`, ContentLength: 5 } });
@@ -274,7 +272,7 @@ describe('S3 document storage adapter', () => {
       const start = await api().post('/api/v1/exports').set(auth(o.token)).send({ kind: 'statement:trial-balance', params: {} });
       expect(start.status).toBe(202);
       await drainJobs();
-      const link = await api().post(`/api/v1/job-runs/${start.body._id}/link`).set(auth(o.token)).send({});
+      const link = await api().post(`/api/v1/job-runs/${start.body.id}/link`).set(auth(o.token)).send({});
       expect(link.status).toBe(200);
       const file = await api().get(link.body.url);
       expect(file.status).toBe(200);

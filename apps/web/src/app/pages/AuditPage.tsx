@@ -101,7 +101,7 @@ export function AuditPage() {
         ) : items.length === 0 ? (
           <EmptyState icon={<ScrollText className="size-5" />} title="No matching events" />
         ) : (
-          <ul>{items.map((e) => <EventRow key={e._id} e={e} />)}</ul>
+          <ul>{items.map((e) => <EventRow key={e.id} e={e} />)}</ul>
         )}
         {logs.hasNextPage && (
           <div className="border-t border-line p-3 text-center">

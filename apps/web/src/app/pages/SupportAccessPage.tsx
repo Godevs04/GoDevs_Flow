@@ -8,7 +8,7 @@ import { useCan } from '../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Skeleton, Table, Td, Th, toast, Tr } from '../../ui';
 
 interface Grant {
-  _id: string;
+  id: string;
   reason: string;
   hours: number;
   grantedBy?: { name?: string };
@@ -77,7 +77,7 @@ export function SupportAccessPage() {
                   {d.items.map((g) => {
                     const s = grantState(g);
                     return (
-                      <Tr key={g._id}>
+                      <Tr key={g.id}>
                         <Td className="tabular text-ink-2">{dateTime(g.startsAt)}</Td>
                         <Td className="max-w-[320px] truncate" title={g.reason}>{g.reason}</Td>
                         <Td className="text-ink-2">{g.grantedBy?.name ?? '—'}</Td>
@@ -111,7 +111,7 @@ export function SupportAccessPage() {
         </Panel>
       </div>
       <Dialog open={confirmRevoke} onClose={() => setConfirmRevoke(false)} title="Revoke support access?"
-        footer={<><Button onClick={() => setConfirmRevoke(false)}>Keep access</Button><Button variant="danger" loading={revoke.isPending} onClick={() => d.active && revoke.mutate(d.active._id)}>Revoke</Button></>}>
+        footer={<><Button onClick={() => setConfirmRevoke(false)}>Keep access</Button><Button variant="danger" loading={revoke.isPending} onClick={() => d.active && revoke.mutate(d.active.id)}>Revoke</Button></>}>
         TeamGoDevs support loses access immediately.
       </Dialog>
     </div>

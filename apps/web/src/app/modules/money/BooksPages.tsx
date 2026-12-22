@@ -17,14 +17,14 @@ const fieldErrors = (e: unknown, set: (f: Record<string, string>) => void) => (e
 
 // ================================================================ bank reconciliation
 
-interface BankAccountRow { _id: string; code: string; name: string; bookBalanceMinor: number; unmatched: number; matched: number; ignored: number; lastStatementDate?: string }
-interface StatementLine { _id: string; date: string; description: string; reference?: string; amountMinor: number; status: 'unmatched' | 'matched' | 'ignored'; journalId?: string; journalNumber?: string }
-interface BookItem { _id: string; number: string; date: string; memo?: string; source?: { kind?: string; number?: string }; amountMinor: number }
+interface BankAccountRow { id: string; code: string; name: string; bookBalanceMinor: number; unmatched: number; matched: number; ignored: number; lastStatementDate?: string }
+interface StatementLine { id: string; date: string; description: string; reference?: string; amountMinor: number; status: 'unmatched' | 'matched' | 'ignored'; journalId?: string; journalNumber?: string }
+interface BookItem { id: string; number: string; date: string; memo?: string; source?: { kind?: string; number?: string }; amountMinor: number }
 interface Workspace {
-  account: { _id: string; code: string; name: string };
+  account: { id: string; code: string; name: string };
   statement: StatementLine[];
   uncleared: BookItem[];
-  suggestions: Record<string, { _id: string; number: string; date: string; memo?: string }[]>;
+  suggestions: Record<string, { id: string; number: string; date: string; memo?: string }[]>;
   summary: { bookBalanceMinor: number; unclearedDepositsMinor: number; unclearedPaymentsMinor: number; bankOnlyMinor: number; expectedBankBalanceMinor: number };
 }
 
@@ -33,7 +33,7 @@ export function BankReconciliationPage() {
   const qc = useQueryClient();
   const accounts = useQuery({ queryKey: ['bank', 'accounts'], queryFn: () => tenantApi.get<{ items: BankAccountRow[] }>('/bank/accounts') });
   const [picked, setPicked] = useState<string | null>(null);
-  const accountId = picked ?? accounts.data?.items[0]?._id ?? null;
+  const accountId = picked ?? accounts.data?.items[0]?.id ?? null;
   const [asOf, setAsOf] = useState(todayISO());
   const [statementBalance, setStatementBalance] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
@@ -82,8 +82,8 @@ export function BankReconciliationPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label="Bank account" className="flex flex-wrap gap-2">
           {accounts.data.items.map((a) => (
-            <button key={a._id} role="tab" aria-selected={a._id === accountId} onClick={() => setPicked(a._id)}
-              className={cn('glass flex items-center gap-3 rounded-panel px-3.5 py-2 text-left transition', a._id === accountId ? 'ring-2 ring-brand/60' : 'opacity-80 hover:opacity-100')}>
+            <button key={a.id} role="tab" aria-selected={a.id === accountId} onClick={() => setPicked(a.id)}
+              className={cn('glass flex items-center gap-3 rounded-panel px-3.5 py-2 text-left transition', a.id === accountId ? 'ring-2 ring-brand/60' : 'opacity-80 hover:opacity-100')}>
               <Landmark className="size-4 text-brand" />
               <span>
                 <span className="block text-[13px] font-semibold">{a.name}</span>
@@ -137,10 +137,10 @@ export function BankReconciliationPage() {
                   <thead><tr><Th>Date</Th><Th>Narration</Th><Th align="right">Amount</Th><Th>Match</Th></tr></thead>
                   <tbody>
                     {lines.map((l) => (
-                      <StatementRow key={l._id} line={l} suggestions={ws.data!.suggestions[l._id]} uncleared={ws.data!.uncleared} manage={manage} busy={act.isPending}
-                        onMatch={(journalId) => act.mutate({ path: `/bank/lines/${l._id}/match`, body: { journalId } })}
-                        onUnmatch={() => act.mutate({ path: `/bank/lines/${l._id}/unmatch` })}
-                        onIgnore={() => act.mutate({ path: `/bank/lines/${l._id}/ignore`, body: { reason: 'Not a business transaction' } })}
+                      <StatementRow key={l.id} line={l} suggestions={ws.data!.suggestions[l.id]} uncleared={ws.data!.uncleared} manage={manage} busy={act.isPending}
+                        onMatch={(journalId) => act.mutate({ path: `/bank/lines/${l.id}/match`, body: { journalId } })}
+                        onUnmatch={() => act.mutate({ path: `/bank/lines/${l.id}/unmatch` })}
+                        onIgnore={() => act.mutate({ path: `/bank/lines/${l.id}/ignore`, body: { reason: 'Not a business transaction' } })}
                         onBook={() => setBooking(l)} />
                     ))}
                   </tbody>
@@ -155,7 +155,7 @@ export function BankReconciliationPage() {
                   <thead><tr><Th>Date</Th><Th>Entry</Th><Th align="right">Amount</Th></tr></thead>
                   <tbody>
                     {ws.data.uncleared.map((i) => (
-                      <tr key={i._id} className="border-b border-line/70">
+                      <tr key={i.id} className="border-b border-line/70">
                         <Td className="whitespace-nowrap text-ink-2">{date(i.date)}</Td>
                         <Td className="max-w-0 w-full"><span className="font-mono text-2xs text-ink-3">{i.number}</span><span className="block truncate text-[13px]" title={i.memo}>{i.memo}</span></Td>
                         <Td align="right" className="whitespace-nowrap">
@@ -178,7 +178,7 @@ export function BankReconciliationPage() {
 }
 
 function StatementRow({ line, suggestions, uncleared, manage, busy, onMatch, onUnmatch, onIgnore, onBook }: {
-  line: StatementLine; suggestions?: { _id: string; number: string; date: string }[]; uncleared: BookItem[]; manage: boolean; busy: boolean;
+  line: StatementLine; suggestions?: { id: string; number: string; date: string }[]; uncleared: BookItem[]; manage: boolean; busy: boolean;
   onMatch: (journalId: string) => void; onUnmatch: () => void; onIgnore: () => void; onBook: () => void;
 }) {
   const sameAmount = uncleared.filter((u) => u.amountMinor === line.amountMinor);
@@ -200,12 +200,12 @@ function StatementRow({ line, suggestions, uncleared, manage, busy, onMatch, onU
         ) : !manage ? <Badge tone="warning">Unmatched</Badge> : (
           <div className="flex flex-col gap-1.5">
             {suggestions?.length === 1 ? (
-              <Button size="sm" variant="primary" icon={<Link2 className="size-3.5" />} disabled={busy} onClick={() => onMatch(suggestions[0]!._id)}>Match {suggestions[0]!.number}</Button>
+              <Button size="sm" variant="primary" icon={<Link2 className="size-3.5" />} disabled={busy} onClick={() => onMatch(suggestions[0]!.id)}>Match {suggestions[0]!.number}</Button>
             ) : sameAmount.length ? (
               <div className="flex gap-1.5">
                 <Select aria-label={`Book entry for ${line.description}`} className="h-8 min-w-0 flex-1 text-[12.5px]" value={choice} onChange={(e) => setChoice(e.target.value)}>
                   <option value="">{sameAmount.length} entr{sameAmount.length === 1 ? 'y' : 'ies'} with this amount…</option>
-                  {sameAmount.map((u) => <option key={u._id} value={u._id}>{u.number} · {date(u.date)}</option>)}
+                  {sameAmount.map((u) => <option key={u.id} value={u.id}>{u.number} · {date(u.date)}</option>)}
                 </Select>
                 <Button size="sm" disabled={!choice || busy} onClick={() => onMatch(choice)}>Match</Button>
               </div>
@@ -303,7 +303,7 @@ function BookLineDialog({ line, onClose }: { line: StatementLine | null; onClose
   const [memo, setMemo] = useState('');
   const options = (accounts.data?.items ?? []).filter((a) => !['receivable', 'payable', 'inventory', 'bank'].includes(a.subtype ?? ''));
   const go = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string }>(`/bank/lines/${line!._id}/post`, { accountId, memo: memo || undefined }),
+    mutationFn: () => tenantApi.post<{ number: string }>(`/bank/lines/${line!.id}/post`, { accountId, memo: memo || undefined }),
     onSuccess: (j) => { toast.success(`Booked as ${j.number} and matched`); invalidateBooks(qc); setAccountId(''); setMemo(''); onClose(); },
     onError: toast.error,
   });
@@ -317,7 +317,7 @@ function BookLineDialog({ line, onClose }: { line: StatementLine | null; onClose
             {(f) => (
               <Select {...f} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 <option value="">Choose account…</option>
-                {options.map((a) => <option key={a._id} value={a._id}>{a.code} · {a.name}</option>)}
+                {options.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
               </Select>
             )}
           </Field>
@@ -331,11 +331,11 @@ function BookLineDialog({ line, onClose }: { line: StatementLine | null; onClose
 // ================================================================ fixed assets
 
 interface Asset {
-  _id: string; code: string; name: string; category: string; location?: string; serialNo?: string; purchaseDate: string; inUseFrom: string; costMinor: number; salvageMinor: number;
+  id: string; code: string; name: string; category: string; location?: string; serialNo?: string; purchaseDate: string; inUseFrom: string; costMinor: number; salvageMinor: number;
   method: 'slm' | 'wdv'; usefulLifeMonths?: number; wdvRateBps?: number; accumulatedMinor: number; bookValueMinor: number; depreciatedThrough?: string; status: 'active' | 'disposed';
   disposal?: { date: string; proceedsMinor: number; gainLossMinor: number };
 }
-interface Run { _id: string; month: string; totalMinor: number; journalNumber: string; assets: number }
+interface Run { id: string; month: string; totalMinor: number; journalNumber: string; assets: number }
 
 const thisMonth = () => todayISO().slice(0, 7);
 const monthLabel = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
@@ -375,8 +375,8 @@ export function FixedAssetsPage() {
               {list.data.items.map((a, i) => {
                 const used = Math.min(100, Math.round((a.accumulatedMinor / Math.max(1, a.costMinor - a.salvageMinor)) * 100));
                 return (
-                  <motion.tr key={a._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.02 }}
-                    className="cursor-pointer border-b border-line/70 hover:bg-brand-soft/30" onClick={() => setOpen(a._id)}>
+                  <motion.tr key={a.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.02 }}
+                    className="cursor-pointer border-b border-line/70 hover:bg-brand-soft/30" onClick={() => setOpen(a.id)}>
                     <Td className="font-mono whitespace-nowrap text-[12.5px]">{a.code}</Td>
                     <Td><span className="font-medium">{a.name}</span><span className="block text-2xs text-ink-3">{a.category}{a.location ? ` · ${a.location}` : ''}</span></Td>
                     <Td className="whitespace-nowrap text-ink-2">{date(a.inUseFrom)}</Td>
@@ -424,7 +424,7 @@ function AddAssetDrawer({ open, onClose }: { open: boolean; onClose: () => void 
         name: d.name, category: d.category, accountId: d.accountId || undefined, location: d.location || undefined, serialNo: d.serialNo || undefined, purchaseDate: d.purchaseDate,
         inUseFrom: d.inUseFrom || undefined, costMinor: d.costMinor ?? 0, salvageMinor: d.salvageMinor ?? 0, method: d.method,
         usefulLifeMonths: d.method === 'slm' && life > 0 ? life : undefined, wdvRateBps: d.method === 'wdv' && bps > 0 ? bps : undefined,
-        funding: d.funding === 'paid' ? { mode: 'paid', method: d.payMethod } : d.funding === 'payable' ? { mode: 'payable', supplierId: supplier?._id ?? '' } : { mode: 'existing' },
+        funding: d.funding === 'paid' ? { mode: 'paid', method: d.payMethod } : d.funding === 'payable' ? { mode: 'payable', supplierId: supplier?.id ?? '' } : { mode: 'existing' },
       });
     },
     onSuccess: (a) => { toast.success(`${a.code} ${a.name} registered`); invalidateBooks(qc); setD(blank); setSupplier(null); setErrors({}); onClose(); },
@@ -440,7 +440,7 @@ function AddAssetDrawer({ open, onClose }: { open: boolean; onClose: () => void 
         <Field label="Asset account" error={errors.accountId}>{(f) => (
           <Select {...f} value={d.accountId} onChange={(e) => set({ accountId: e.target.value })}>
             <option value="">1500 · Furniture & equipment</option>
-            {fixed.filter((a) => a.code !== '1500').map((a) => <option key={a._id} value={a._id}>{a.code} · {a.name}</option>)}
+            {fixed.filter((a) => a.code !== '1500').map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
           </Select>
         )}</Field>
         <Field label="Location" optional>{(f) => <Input {...f} value={d.location} onChange={(e) => set({ location: e.target.value })} placeholder="Branch or room" />}</Field>
@@ -560,7 +560,7 @@ function AssetDrawer({ id, onClose }: { id: string | null; onClose: () => void }
 
 // ================================================================ periods: lock and year-end close
 
-interface YearRow { _id: string; label: string; start: string; end: string; status: 'closed' | 'reopened'; netProfitMinor: number; journalNumber?: string; closedAt?: string; reopenedAt?: string; reopenReason?: string }
+interface YearRow { id: string; label: string; start: string; end: string; status: 'closed' | 'reopened'; netProfitMinor: number; journalNumber?: string; closedAt?: string; reopenedAt?: string; reopenReason?: string }
 interface Periods { lock: { lockedThrough: string; note?: string } | null; years: YearRow[]; closable: { startYear: number; label: string; start: string; end: string }[]; current: { label: string; start: string; end: string } }
 
 export function PeriodsPage() {
@@ -616,7 +616,7 @@ export function PeriodsPage() {
                 </li>
               ))}
               {q.data.years.map((y) => (
-                <li key={y._id} className={cn('flex items-center gap-3 px-4 py-3', y.status === 'reopened' && 'opacity-70')}>
+                <li key={y.id} className={cn('flex items-center gap-3 px-4 py-3', y.status === 'reopened' && 'opacity-70')}>
                   <span className={cn('size-2.5 rounded-full', y.status === 'closed' ? 'bg-ink-3' : 'bg-line-strong')} />
                   <span className="flex-1">
                     <b>{y.label}</b>
@@ -675,7 +675,7 @@ function ReopenDialog({ year, onClose }: { year: YearRow | null; onClose: () => 
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/books/year-close/${year!._id}/reopen`, { reason }),
+    mutationFn: () => tenantApi.post(`/books/year-close/${year!.id}/reopen`, { reason }),
     onSuccess: () => { toast.success(`${year!.label} reopened`); invalidateBooks(qc); setReason(''); onClose(); },
     onError: toast.error,
   });

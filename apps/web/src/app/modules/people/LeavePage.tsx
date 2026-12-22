@@ -8,9 +8,9 @@ import { useCan } from '../../../lib/session';
 import { Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, toast } from '../../../ui';
 import { LEAVE_LABEL, days, todayISO } from './shared';
 
-interface LeaveRequest { _id: string; employeeId: string; employeeName: string; type: string; from: string; to: string; halfDay: boolean; daysMilli: number; reason?: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; decidedBy?: string; decisionNote?: string; createdAt: string }
-interface Balance { _id: string; name: string; code: string; leaveBalance?: Record<string, number> }
-interface Holiday { _id: string; date: string; name: string; optional: boolean }
+interface LeaveRequest { id: string; employeeId: string; employeeName: string; type: string; from: string; to: string; halfDay: boolean; daysMilli: number; reason?: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; decidedBy?: string; decisionNote?: string; createdAt: string }
+interface Balance { id: string; name: string; code: string; leaveBalance?: Record<string, number> }
+interface Holiday { id: string; date: string; name: string; optional: boolean }
 
 const STATUS_TONE = { pending: 'warning', approved: 'positive', rejected: 'danger', cancelled: 'neutral' } as const;
 
@@ -47,7 +47,7 @@ export function LeavePage() {
                 <thead><tr><Th>Employee</Th><Th>Leave</Th><Th>Dates</Th><Th align="right">Days</Th><Th>Status</Th><Th align="right">Actions</Th></tr></thead>
                 <tbody>
                   {list.data.items.map((l, i) => (
-                    <motion.tr key={l._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.02 }}>
+                    <motion.tr key={l.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.02 }}>
                       <Td className="font-medium">{l.employeeName}<span className="block max-w-[240px] truncate text-2xs font-normal text-ink-3">{l.reason}</span></Td>
                       <Td><Badge tone={l.type === 'unpaid' ? 'danger' : l.type === 'sick' ? 'info' : 'brand'}>{LEAVE_LABEL[l.type] ?? l.type}</Badge>{l.halfDay && <Badge className="ml-1">half day</Badge>}</Td>
                       <Td className="whitespace-nowrap text-ink-2">{date(l.from)}{l.to !== l.from && <> – {date(l.to)}</>}</Td>
@@ -72,7 +72,7 @@ export function LeavePage() {
                 <Table>
                   <thead><tr><Th>Employee</Th><Th align="right">CL</Th><Th align="right">SL</Th><Th align="right">EL</Th></tr></thead>
                   <tbody>{balances.map((b) => (
-                    <Tr key={b._id}><Td>{b.name}</Td>{['casual', 'sick', 'earned'].map((t) => <Td key={t} align="right" className={(b.leaveBalance?.[t] ?? 0) <= 0 ? 'text-ink-3' : 'font-medium'}>{days(b.leaveBalance?.[t] ?? 0)}</Td>)}</Tr>
+                    <Tr key={b.id}><Td>{b.name}</Td>{['casual', 'sick', 'earned'].map((t) => <Td key={t} align="right" className={(b.leaveBalance?.[t] ?? 0) <= 0 ? 'text-ink-3' : 'font-medium'}>{days(b.leaveBalance?.[t] ?? 0)}</Td>)}</Tr>
                   ))}</tbody>
                 </Table>
               </div>
@@ -91,7 +91,7 @@ function ApplyDrawer({ open, onClose, employees }: { open: boolean; onClose: () 
   const blank = { employeeId: '', type: 'casual', from: todayISO(), to: todayISO(), halfDay: false, reason: '' };
   const [d, setD] = useState(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const emp = employees.find((e) => e._id === d.employeeId);
+  const emp = employees.find((e) => e.id === d.employeeId);
   const save = useMutation({
     mutationFn: () => tenantApi.post<LeaveRequest>('/leave', { ...d, to: d.halfDay ? d.from : d.to }),
     onSuccess: (l) => { toast.success(`${days(l.daysMilli)} day(s) requested for ${l.employeeName}`); void qc.invalidateQueries({ queryKey: ['leave'] }); setD(blank); setErrors({}); onClose(); },
@@ -103,7 +103,7 @@ function ApplyDrawer({ open, onClose, employees }: { open: boolean; onClose: () 
       <div className="space-y-3.5">
         <Field label="Employee" error={errors.employeeId}>{(f) => (
           <Select {...f} data-autofocus value={d.employeeId} onChange={(e) => setD({ ...d, employeeId: e.target.value })}>
-            <option value="">Choose…</option>{employees.map((e) => <option key={e._id} value={e._id}>{e.name} · {e.code}</option>)}
+            <option value="">Choose…</option>{employees.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.code}</option>)}
           </Select>
         )}</Field>
         <Field label="Leave type" hint={emp && d.type !== 'unpaid' && d.type !== 'comp_off' ? `Balance: ${days(emp.leaveBalance?.[d.type] ?? 0)} days` : undefined}>{(f) => (
@@ -125,7 +125,7 @@ function ApplyDrawer({ open, onClose, employees }: { open: boolean; onClose: () 
 function DecideDialog({ value, onClose, onDone }: { value: { l: LeaveRequest; d: 'approve' | 'reject' | 'cancel' } | null; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');
   const m = useMutation({
-    mutationFn: () => tenantApi.post<LeaveRequest>(`/leave/${value!.l._id}/${value!.d}`, { note: note || undefined }),
+    mutationFn: () => tenantApi.post<LeaveRequest>(`/leave/${value!.l.id}/${value!.d}`, { note: note || undefined }),
     onSuccess: (l) => { toast.success(`${l.employeeName}'s leave ${l.status}`); setNote(''); onDone(); onClose(); },
     onError: toast.error,
   });
@@ -174,14 +174,14 @@ function Holidays() {
             const dt = new Date(`${h.date}T12:00:00`);
             const past = h.date < today;
             return (
-              <motion.li key={h._id} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}
+              <motion.li key={h.id} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}
                 className={`flex items-center gap-3 rounded-[12px] border border-line bg-solid/70 p-3 ${past ? 'opacity-60' : ''}`}>
                 <span className="flex size-12 flex-col items-center justify-center rounded-[11px] bg-[#efe9ff] text-violet">
                   <span className="text-[17px] leading-5 font-bold tabular">{dt.getDate()}</span>
                   <span className="text-2xs font-semibold uppercase">{dt.toLocaleDateString('en-IN', { month: 'short' })}</span>
                 </span>
                 <span className="flex-1"><span className="block font-medium">{h.name}</span><span className="text-2xs text-ink-3">{dt.toLocaleDateString('en-IN', { weekday: 'long' })}{h.optional ? ' · optional' : ''}</span></span>
-                {can('hrm.holiday.manage') && !past && <button aria-label={`Remove ${h.name}`} onClick={() => del.mutate(h._id)} className="rounded p-1 text-ink-3 hover:bg-danger-soft hover:text-danger"><Trash2 className="size-4" /></button>}
+                {can('hrm.holiday.manage') && !past && <button aria-label={`Remove ${h.name}`} onClick={() => del.mutate(h.id)} className="rounded p-1 text-ink-3 hover:bg-danger-soft hover:text-danger"><Trash2 className="size-4" /></button>}
               </motion.li>
             );
           })}

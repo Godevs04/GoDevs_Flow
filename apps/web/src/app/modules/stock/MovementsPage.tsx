@@ -9,8 +9,8 @@ import { Badge, EmptyState, ErrorState, Input, PageHeader, Pager, Panel, Product
 import { MOVEMENT_LABEL, WarehouseSelect } from './common';
 
 interface Movement {
-  _id: string; date: string; type: string; qtyMilli: number; unitCostMinor: number; valueMinor: number; balanceAfterMilli?: number; serialNos?: string[]; reason?: string;
-  ref?: { kind: string; id: string; number: string }; product?: { _id: string; name: string; sku: string; unit: string }; batchNo?: string; warehouseName?: string;
+  id: string; date: string; type: string; qtyMilli: number; unitCostMinor: number; valueMinor: number; balanceAfterMilli?: number; serialNos?: string[]; reason?: string;
+  ref?: { kind: string; id: string; number: string }; product?: { id: string; name: string; sku: string; unit: string }; batchNo?: string; warehouseName?: string;
 }
 
 /** Links a movement's source document to the screen that shows it. */
@@ -33,8 +33,8 @@ export function MovementsPage() {
   const [to, setTo] = useState('');
   const [pageNo, setPageNo] = useState(1);
   const list = useQuery({
-    queryKey: ['stock-movements', product?._id, warehouseId, type, from, to, pageNo],
-    queryFn: () => tenantApi.get<{ items: Movement[]; total: number; limit: number }>('/stock/movements', { productId: product?._id, warehouseId, type, from, to, page: pageNo, limit: 100 }),
+    queryKey: ['stock-movements', product?.id, warehouseId, type, from, to, pageNo],
+    queryFn: () => tenantApi.get<{ items: Movement[]; total: number; limit: number }>('/stock/movements', { productId: product?.id, warehouseId, type, from, to, page: pageNo, limit: 100 }),
     placeholderData: (p) => p,
   });
   const reset = () => setPageNo(1);
@@ -63,10 +63,10 @@ export function MovementsPage() {
                 const inward = m.qtyMilli > 0;
                 const link = refLink(m.ref);
                 return (
-                  <Tr key={m._id}>
+                  <Tr key={m.id}>
                     <Td className="whitespace-nowrap text-ink-2">{dateTime(m.date)}</Td>
                     <Td>
-                      {m.product ? <Link to={`/app/products/${m.product._id}`} className="font-medium hover:text-brand">{m.product.name}</Link> : '—'}
+                      {m.product ? <Link to={`/app/products/${m.product.id}`} className="font-medium hover:text-brand">{m.product.name}</Link> : '—'}
                       <p className="font-mono text-2xs text-ink-3">{m.product?.sku}{m.batchNo ? ` · batch ${m.batchNo}` : ''}{m.serialNos?.length ? ` · ${m.serialNos.slice(0, 2).join(', ')}${m.serialNos.length > 2 ? '…' : ''}` : ''}</p>
                     </Td>
                     <Td><Badge tone={inward ? 'positive' : m.type === 'wastage' ? 'danger' : 'neutral'}>{MOVEMENT_LABEL[m.type] ?? m.type}</Badge>{m.reason && m.reason !== m.type && <p className="mt-0.5 max-w-[200px] truncate text-2xs text-ink-3" title={m.reason}>{m.reason}</p>}</Td>

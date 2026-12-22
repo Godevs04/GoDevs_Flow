@@ -82,10 +82,10 @@ async function constructionHistory(h: H) {
   const accounts = h.user('accounts@bhavani.demo');
   const branchId = h.branch.get('MAIN')!;
   const central = h.wh.get('MAIN-ST')!;
-  const pid = (n: string) => h.products.get(n)!._id;
-  const sup = (n: string) => h.suppliers.get(n)!._id;
-  const cust = (n: string) => h.customers.get(n)!._id;
-  const emp = (n: string) => ({ kind: 'employee' as const, id: h.employees.get(n)!._id });
+  const pid = (n: string) => h.products.get(n)!.id;
+  const sup = (n: string) => h.suppliers.get(n)!.id;
+  const cust = (n: string) => h.customers.get(n)!.id;
+  const emp = (n: string) => ({ kind: 'employee' as const, id: h.employees.get(n)!.id });
   const iso = (d: number) => h.day(d, 12).toISOString().slice(0, 10);
   const working = (d: number) => h.day(d, 12).getDay() !== 0;
   const step = (base: Date, minutes: number) => setClock(new Date(base.getTime() + minutes * 60_000));
@@ -96,17 +96,17 @@ async function constructionHistory(h: H) {
   const project = (key: string, at: number, body: Record<string, unknown>, milestones: [string, number, number][], tasks: [string, string, string, number | null, string, number?][]) => {
     h.at(h.day(at, 10), `project ${key}`, async () => {
       const p = await pm.post<Doc & { code: string }>('/projects', { branchId, kind: 'construction', status: 'active', manager: emp('Arun Prakash'), ...body });
-      P[key] = { id: p._id, code: p.code, site: '', ms: {}, tasks: {} };
+      P[key] = { id: p.id, code: p.code, site: '', ms: {}, tasks: {} };
       for (const [name, due, amount] of milestones) {
-        const m = await pm.post<Doc>(`/projects/${p._id}/milestones`, { name, dueDate: iso(due), amountMinor: rs(amount) });
-        P[key]!.ms[name] = m._id;
+        const m = await pm.post<Doc>(`/projects/${p.id}/milestones`, { name, dueDate: iso(due), amountMinor: rs(amount) });
+        P[key]!.ms[name] = m.id;
       }
       for (const [title, who, status, due, priority, est] of tasks) {
-        const t = await pm.post<Doc>(`/projects/${p._id}/tasks`, { title, assignee: emp(who), status, dueDate: due == null ? undefined : iso(due), priority, estimateHoursMilli: est ? units(est) : undefined });
-        P[key]!.tasks[title] = t._id;
+        const t = await pm.post<Doc>(`/projects/${p.id}/tasks`, { title, assignee: emp(who), status, dueDate: due == null ? undefined : iso(due), priority, estimateHoursMilli: est ? units(est) : undefined });
+        P[key]!.tasks[title] = t.id;
       }
       if (body.withSite !== false) {
-        const s = await pm.post<{ site: { warehouseId: string } }>(`/construction/projects/${p._id}/site`, { address: body.siteAddress, city: body.siteCity });
+        const s = await pm.post<{ site: { warehouseId: string } }>(`/construction/projects/${p.id}/site`, { address: body.siteAddress, city: body.siteCity });
         P[key]!.site = s.site.warehouseId;
       }
     });
@@ -198,7 +198,7 @@ async function constructionHistory(h: H) {
     const ref = { id: '' };
     h.at(h.day(d, 9, 15), 'material request', async () => {
       const m = await site.post<Doc>('/construction/material-requests', { projectId: P[key]!.id, requiredBy: iso(d + 2), note, lines: lines.map(([n, q]) => ({ productId: pid(n), qtyMilli: units(q) })) });
-      ref.id = m._id;
+      ref.id = m.id;
     });
     return ref;
   };
@@ -209,11 +209,11 @@ async function constructionHistory(h: H) {
       const po = r.document;
       if (po.status === 'pending_approval') {
         step(h.day(d, 12, 30), 90);
-        await owner.post(`/purchase-orders/${po._id}/approve`);
+        await owner.post(`/purchase-orders/${po.id}/approve`);
       }
       if (grnDay == null) return;
       setClock(h.day(grnDay, 15, 10));
-      await site.post('/purchases', { supplierId: sup(supplier), branchId, warehouseId: P[key]!.site, purchaseOrderId: po._id, supplierInvoiceNo: invoice, supplierInvoiceDate: iso(grnDay), lines: lines.map(([n, q, price]) => ({ productId: pid(n), qtyMilli: units(q), unitPriceMinor: rs(price) })) });
+      await site.post('/purchases', { supplierId: sup(supplier), branchId, warehouseId: P[key]!.site, purchaseOrderId: po.id, supplierInvoiceNo: invoice, supplierInvoiceDate: iso(grnDay), lines: lines.map(([n, q, price]) => ({ productId: pid(n), qtyMilli: units(q), unitPriceMinor: rs(price) })) });
     });
   };
   const viaTransfer = (ref: { id: string }, key: string, d: number, lines: Line[], receiveDay: number | null) => {
@@ -221,7 +221,7 @@ async function constructionHistory(h: H) {
       const r = await pm.post<{ document: Doc }>(`/construction/material-requests/${ref.id}/fulfil`, { via: 'transfer', fromWarehouseId: central, lines: lines.map(([n, q]) => ({ productId: pid(n), qtyMilli: units(q) })) });
       if (receiveDay == null) return;
       setClock(h.day(receiveDay, 10, 30));
-      await site.post(`/stock/transfers/${r.document._id}/receive`);
+      await site.post(`/stock/transfers/${r.document.id}/receive`);
       step(h.day(receiveDay, 10, 30), 20);
       await pm.post(`/construction/material-requests/${ref.id}/close`, {}).catch(() => undefined);
     });
@@ -336,17 +336,17 @@ async function constructionHistory(h: H) {
   const B: Record<string, string> = {};
   const wo = (name: string, key: string, d: number, supplier: string, scope: string, value: number) =>
     h.at(h.day(d, 15), 'work order', async () => {
-      C[name] = (await pm.post<Doc>('/construction/contracts', { projectId: P[key]!.id, supplierId: sup(supplier), scope, valueMinor: rs(value), taxRate: 1800, retentionRate: 500 }))._id;
+      C[name] = (await pm.post<Doc>('/construction/contracts', { projectId: P[key]!.id, supplierId: sup(supplier), scope, valueMinor: rs(value), taxRate: 1800, retentionRate: 500 })).id;
     });
   const ra = (name: string, bill: string, d: number, work: number, description: string) =>
     h.at(h.day(d, 12), 'RA bill', async () => {
-      B[bill] = (await pm.post<Doc>(`/construction/contracts/${C[name]}/bills`, { date: iso(d), workDoneMinor: rs(work), description }))._id;
+      B[bill] = (await pm.post<Doc>(`/construction/contracts/${C[name]}/bills`, { date: iso(d), workDoneMinor: rs(work), description })).id;
     });
   const approveRa = (bill: string, d: number) => h.at(h.day(d, 16), 'approve RA bill', () => pm.post(`/construction/ra-bills/${B[bill]}/approve`));
   const payC = (name: string, d: number, amount: number | 'all', reference: string) =>
     h.at(h.day(d, 11, 30), 'contractor payment', async () => {
-      const list = await accounts.get<{ items: { _id: string; outstandingMinor: number }[] }>('/construction/contracts');
-      const c = list.items.find((x) => x._id === C[name]);
+      const list = await accounts.get<{ items: { id: string; outstandingMinor: number }[] }>('/construction/contracts');
+      const c = list.items.find((x) => x.id === C[name]);
       const amt = amount === 'all' ? c?.outstandingMinor ?? 0 : rs(amount);
       if (amt > 0) await accounts.post(`/construction/contracts/${C[name]}/payments`, { amountMinor: amt, method: 'bank', reference });
     });
@@ -376,7 +376,7 @@ async function constructionHistory(h: H) {
   // An unregistered individual (no GSTIN, so no GST and no input credit) for curing and site clearance:
   // TDS is deducted at the individual rate once the bill crosses the limit.
   h.at(h.day(-20, 15, 20), 'work order (unregistered)', async () => {
-    C.curing = (await pm.post<Doc>('/construction/contracts', { projectId: P.wh!.id, supplierId: sup('Thangaraj Labour Contractor'), scope: 'Curing, site clearance and debris removal', valueMinor: rs(90_000), taxRate: 0, retentionRate: 0, contractorType: 'individual_huf' }))._id;
+    C.curing = (await pm.post<Doc>('/construction/contracts', { projectId: P.wh!.id, supplierId: sup('Thangaraj Labour Contractor'), scope: 'Curing, site clearance and debris removal', valueMinor: rs(90_000), taxRate: 0, retentionRate: 0, contractorType: 'individual_huf' })).id;
   });
   ra('curing', 'cu1', -4, 42_000, 'Curing of footings and plinth; clearing of excavated earth');
   approveRa('cu1', -3);

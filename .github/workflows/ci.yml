@@ -13,6 +13,16 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      # API tests build a template database per run and connect as the restricted app role.
+      TEST_PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      TEST_PG_APP_PASSWORD: ci-app-password
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -22,7 +32,14 @@ jobs:
       - run: pnpm -r typecheck
       - run: pnpm lint
       - run: pnpm --filter @godevsflow/api docs:openapi --check
-      # API tests download a MongoDB binary via mongodb-memory-server (replica set).
+      - name: Migrations reproduce the schema
+        working-directory: apps/api
+        env:
+          DATABASE_MIGRATE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gdf_shadow
+        run: |
+          psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE gdf_shadow'
+          node_modules/.bin/prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code
       - run: pnpm -r test
       - run: pnpm -r build
       - name: Dependency audit (high and above)
@@ -32,8 +49,15 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: godevsflow }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
     env:
-      MONGODB_URI: mongodb://127.0.0.1:27017/godevsflow?replicaSet=rs0
+      DATABASE_URL: postgresql://gdf_app:ci-app-password@localhost:5432/godevsflow
+      DATABASE_MIGRATE_URL: postgresql://postgres:postgres@localhost:5432/godevsflow
       AUTH_RATE_LIMIT: 5000
       SEED_PASSWORD: ci-only-demo-password-1
     steps:
@@ -41,11 +65,11 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
-      - name: Start MongoDB single-node replica set
-        run: |
-          docker run -d --name mongo -p 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
-          for i in $(seq 1 30); do docker exec mongo mongosh --quiet --eval 'try { rs.status().ok } catch (e) { rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]}).ok }' && break; sleep 2; done
       - run: pnpm install --frozen-lockfile
+      - name: App role and migrations
+        run: |
+          psql postgresql://postgres:postgres@localhost:5432/godevsflow -c "CREATE ROLE gdf_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-app-password'"
+          pnpm db:migrate
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm db:seed:reset
       - name: Start API and web

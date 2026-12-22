@@ -36,7 +36,7 @@ export function DocumentsPage() {
   });
   const fl = folders.data?.items ?? [];
   const total = fl.reduce((a, f) => a + f.count, 0) + (folders.data?.unfiled ?? 0);
-  const folderName = (id?: string | null) => fl.find((f) => f._id === id)?.name;
+  const folderName = (id?: string | null) => fl.find((f) => f.id === id)?.name;
 
   return (
     <>
@@ -55,7 +55,7 @@ export function DocumentsPage() {
               <ul className="space-y-0.5 text-[13px]">
                 <FolderRow active={folder === 'all'} onClick={() => (setFolder('all'), setPageNo(1))} icon={<Layers className="size-4 text-brand" />} label="All documents" count={total} />
                 <FolderRow active={folder === 'none'} onClick={() => (setFolder('none'), setPageNo(1))} icon={<Inbox className="size-4 text-ink-3" />} label="Unfiled" count={folders.data?.unfiled ?? 0} />
-                {fl.map((f) => <FolderRow key={f._id} active={folder === f._id} onClick={() => (setFolder(f._id), setPageNo(1))} icon={folder === f._id ? <FolderOpen className={cn('size-4', FOLDER_TONE[f.color])} /> : <FolderIcon className={cn('size-4', FOLDER_TONE[f.color])} />} label={f.name} count={f.count} />)}
+                {fl.map((f) => <FolderRow key={f.id} active={folder === f.id} onClick={() => (setFolder(f.id), setPageNo(1))} icon={folder === f.id ? <FolderOpen className={cn('size-4', FOLDER_TONE[f.color])} /> : <FolderIcon className={cn('size-4', FOLDER_TONE[f.color])} />} label={f.name} count={f.count} />)}
               </ul>
             )}
           {can('documents.folder.manage') && <Button size="sm" variant="ghost" className="mt-1 w-full justify-start" icon={<FolderPlus className="size-3.5" />} onClick={() => setNewFolder(true)}>New folder</Button>}
@@ -83,7 +83,7 @@ export function DocumentsPage() {
                     const v = d.versions.find((x) => x.version === d.currentVersion) ?? d.versions.at(-1);
                     const href = entityLink(d.entityType, d.entityId);
                     return (
-                      <tr key={d._id} tabIndex={0} onClick={() => setOpen(d)} onKeyDown={(e) => e.key === 'Enter' && setOpen(d)} className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
+                      <tr key={d.id} tabIndex={0} onClick={() => setOpen(d)} onKeyDown={(e) => e.key === 'Enter' && setOpen(d)} className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                         <Td>
                           <span className="flex items-center gap-2.5">
                             <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand"><FileIcon mime={v?.mime} /></span>
@@ -131,16 +131,16 @@ function DocumentDrawer({ doc, folders, onClose }: { doc: StoredDoc; folders: Fo
   const [note, setNote] = useState(doc.note ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [history, setHistory] = useState(false);
-  const detail = useQuery({ queryKey: ['documents', 'detail', doc._id], queryFn: () => tenantApi.get<{ document: StoredDoc }>(`/documents/${doc._id}`), initialData: { document: doc } });
+  const detail = useQuery({ queryKey: ['documents', 'detail', doc.id], queryFn: () => tenantApi.get<{ document: StoredDoc }>(`/documents/${doc.id}`), initialData: { document: doc } });
   const d = detail.data.document;
   const done = () => qc.invalidateQueries({ queryKey: ['documents'] });
   const save = useMutation({
-    mutationFn: () => tenantApi.patch(`/documents/${doc._id}`, { title, folderId: folderId || null, note: note || undefined }),
+    mutationFn: () => tenantApi.patch(`/documents/${doc.id}`, { title, folderId: folderId || null, note: note || undefined }),
     onSuccess: () => (toast.success('Saved'), done()),
     onError: (e) => toast.error(e instanceof ApiError ? e : e),
   });
-  const version = useMutation({ mutationFn: (f: File) => uploadFile(`/documents/${doc._id}/versions`, f), onSuccess: (x) => (toast.success(`Version ${x.currentVersion} uploaded`), done()), onError: toast.error });
-  const remove = useMutation({ mutationFn: () => tenantApi.del(`/documents/${doc._id}`), onSuccess: () => (toast.success('Document deleted'), done(), onClose()), onError: toast.error });
+  const version = useMutation({ mutationFn: (f: File) => uploadFile(`/documents/${doc.id}/versions`, f), onSuccess: (x) => (toast.success(`Version ${x.currentVersion} uploaded`), done()), onError: toast.error });
+  const remove = useMutation({ mutationFn: () => tenantApi.del(`/documents/${doc.id}`), onSuccess: () => (toast.success('Document deleted'), done(), onClose()), onError: toast.error });
   const v = d.versions.find((x) => x.version === d.currentVersion);
   const href = entityLink(d.entityType, d.entityId);
   const editable = can('documents.document.edit');
@@ -148,13 +148,13 @@ function DocumentDrawer({ doc, folders, onClose }: { doc: StoredDoc; folders: Fo
     <Drawer open onClose={onClose} width={520} title={d.title} subtitle={d.entityType === 'general' ? 'General document' : `${ENTITY_LABEL[d.entityType]} · ${d.entityLabel ?? ''}`}
       footer={<>
         {can('documents.document.delete') && <Button variant="danger" className="mr-auto" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)}>Delete</Button>}
-        <Button icon={<Download className="size-4" />} onClick={() => downloadDoc(d._id).catch(toast.error)}>Download</Button>
+        <Button icon={<Download className="size-4" />} onClick={() => downloadDoc(d.id).catch(toast.error)}>Download</Button>
         {editable && <Button variant="primary" loading={save.isPending} disabled={!title.trim()} onClick={() => save.mutate()}>Save</Button>}
       </>}>
       <div className="space-y-4">
         <Meta items={[['Current file', v?.originalName ?? '—'], ['Size', fileSize(v?.sizeBytes)], ['Type', v?.mime ?? '—'], ['Uploaded', `${dateTime(v?.at)} by ${v?.uploadedByName ?? '—'}`], ['Attached to', href ? <Link to={href} className="text-brand hover:underline">{d.entityLabel}</Link> : (d.entityLabel ?? 'Nothing — general document')]]} />
         <Field label="Title">{(f) => <Input {...f} value={title} disabled={!editable} onChange={(e) => setTitle(e.target.value)} />}</Field>
-        <Field label="Folder">{(f) => <Select {...f} value={folderId} disabled={!editable} onChange={(e) => setFolderId(e.target.value)}><option value="">Unfiled</option>{folders.map((x) => <option key={x._id} value={x._id}>{x.name}</option>)}</Select>}</Field>
+        <Field label="Folder">{(f) => <Select {...f} value={folderId} disabled={!editable} onChange={(e) => setFolderId(e.target.value)}><option value="">Unfiled</option>{folders.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
         <Field label="Note" optional>{(f) => <Input {...f} value={note} disabled={!editable} onChange={(e) => setNote(e.target.value)} placeholder="Valid till, reference number…" />}</Field>
         <div className="rounded-[12px] border border-line bg-white/60 p-3">
           <div className="flex items-center justify-between">

@@ -26,7 +26,7 @@ export interface SaasLine {
 }
 
 export interface SaasPayment {
-  _id: string;
+  id: string;
   method: 'bank_transfer' | 'upi' | 'razorpay' | 'other';
   reference: string;
   amountMinor: number;
@@ -52,7 +52,7 @@ interface Party {
 }
 
 export interface SaasInvoice {
-  _id: string;
+  id: string;
   organizationId: string;
   number: string;
   reason: 'conversion' | 'renewal' | 'plan_change' | 'module_purchase' | 'manual';
@@ -243,7 +243,7 @@ export function PaymentsList({ payments, render }: { payments: SaasPayment[]; re
   return (
     <ul className="flex flex-col gap-3">
       {payments.map((p) => (
-        <li key={p._id} className="rounded-control border border-line p-3 text-[13px]">
+        <li key={p.id} className="rounded-control border border-line p-3 text-[13px]">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{METHOD_LABEL[p.method]} · <span className="font-mono">{p.reference}</span></span>
             <Badge tone={p.status === 'confirmed' ? 'positive' : p.status === 'rejected' ? 'danger' : 'info'}>{p.status}</Badge>

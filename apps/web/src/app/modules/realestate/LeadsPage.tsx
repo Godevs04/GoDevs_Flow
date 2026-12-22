@@ -10,7 +10,7 @@ import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Me
 import { BookingDrawer } from './BookingDrawer';
 import { type Lead, type LeadStage, type Partner, type Project, type Unit, SOURCE_LABEL, STAGES, unitLabel, useProjects } from './shared';
 
-interface LeadsData { items: Lead[]; staff: { _id: string; name: string; designation?: string }[]; partners: Partner[]; sources: string[] }
+interface LeadsData { items: Lead[]; staff: { id: string; name: string; designation?: string }[]; partners: Partner[]; sources: string[] }
 const OPEN: LeadStage[] = ['new', 'contacted', 'visit_scheduled', 'visited', 'negotiation'];
 
 export function LeadsPage() {
@@ -28,12 +28,12 @@ export function LeadsPage() {
   const dq = useDebounced(q);
   const leads = useQuery({ queryKey: ['re-leads', dq, projectId, assignedTo], queryFn: () => tenantApi.get<LeadsData>('/re/leads', { q: dq, projectId: projectId || undefined, assignedTo: assignedTo || undefined }), placeholderData: (p) => p });
   const move = useMutation({
-    mutationFn: (v: { lead: Lead; stage: LeadStage; lostReason?: string }) => tenantApi.post(`/re/leads/${v.lead._id}/stage`, { stage: v.stage, lostReason: v.lostReason }),
+    mutationFn: (v: { lead: Lead; stage: LeadStage; lostReason?: string }) => tenantApi.post(`/re/leads/${v.lead.id}/stage`, { stage: v.stage, lostReason: v.lostReason }),
     onMutate: async (v) => {
       await qc.cancelQueries({ queryKey: ['re-leads'] });
       const key = ['re-leads', dq, projectId, assignedTo];
       const prev = qc.getQueryData<LeadsData>(key);
-      if (prev) qc.setQueryData<LeadsData>(key, { ...prev, items: prev.items.map((l) => (l._id === v.lead._id ? { ...l, stage: v.stage } : l)) });
+      if (prev) qc.setQueryData<LeadsData>(key, { ...prev, items: prev.items.map((l) => (l.id === v.lead.id ? { ...l, stage: v.stage } : l)) });
       return { prev, key };
     },
     onError: (e, _v, c) => { if (c?.prev) qc.setQueryData(c.key, c.prev); toast.error(e); },
@@ -41,12 +41,12 @@ export function LeadsPage() {
   });
   const requestMove = (lead: Lead, stage: LeadStage) => {
     if (lead.stage === stage) return;
-    if (stage === 'booked') { setOpen(lead._id); toast.error(new Error('Book a unit from the lead to move it to Booked')); return; }
+    if (stage === 'booked') { setOpen(lead.id); toast.error(new Error('Book a unit from the lead to move it to Booked')); return; }
     if (stage === 'lost') { setLosing(lead); return; }
     move.mutate({ lead, stage });
   };
   const items = leads.data?.items ?? [];
-  const current = items.find((l) => l._id === open) ?? null;
+  const current = items.find((l) => l.id === open) ?? null;
   const editable = can('real-estate.lead.edit');
   return (
     <>
@@ -54,8 +54,8 @@ export function LeadsPage() {
         actions={can('real-estate.lead.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New lead</Button>} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchInput value={q} onChange={setQ} placeholder="Name, phone or requirement" />
-        <Select aria-label="Project" className="w-48" value={projectId} onChange={(e) => setProjectId(e.target.value)}><option value="">All projects</option>{projects.data?.items.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}</Select>
-        <Select aria-label="Salesperson" className="w-48" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}><option value="">Everyone</option>{leads.data?.staff.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}</Select>
+        <Select aria-label="Project" className="w-48" value={projectId} onChange={(e) => setProjectId(e.target.value)}><option value="">All projects</option>{projects.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+        <Select aria-label="Salesperson" className="w-48" value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}><option value="">Everyone</option>{leads.data?.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
         {leads.data && <span className="ml-auto text-[13px] text-ink-3">{items.filter((l) => OPEN.includes(l.stage)).length} open · {items.filter((l) => l.followUpDue).length} follow-ups due</span>}
       </div>
       {leads.isLoading ? <div className="grid grid-cols-7 gap-3">{STAGES.map((s) => <Skeleton key={s.key} className="h-96" />)}</div>
@@ -70,7 +70,7 @@ export function LeadsPage() {
                 <section key={s.key} aria-label={`${s.label}: ${col.length}`}
                   onDragOver={(e) => { if (dragging && editable && s.key !== 'booked') { e.preventDefault(); setOver(s.key); } }}
                   onDragLeave={() => setOver((o) => (o === s.key ? null : o))}
-                  onDrop={(e) => { e.preventDefault(); const l = items.find((x) => x._id === dragging); setOver(null); setDragging(null); if (l) requestMove(l, s.key); }}
+                  onDrop={(e) => { e.preventDefault(); const l = items.find((x) => x.id === dragging); setOver(null); setDragging(null); if (l) requestMove(l, s.key); }}
                   className={cn('glass flex w-[250px] shrink-0 flex-col rounded-panel transition', over === s.key && 'ring-2 ring-brand/50')}>
                   <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
                     <span className="flex items-center gap-2 text-[13px] font-semibold"><Badge tone={s.tone}>{col.length}</Badge>{s.label}</span>
@@ -78,9 +78,9 @@ export function LeadsPage() {
                   </header>
                   <ol className="flex max-h-[calc(100vh-260px)] min-h-24 flex-col gap-2 overflow-y-auto p-2">
                     {col.map((l) => (
-                      <li key={l._id} draggable={editable && l.stage !== 'booked'} onDragStart={(e) => { setDragging(l._id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => (setDragging(null), setOver(null))}
-                        className={cn('rounded-[12px] border border-white/70 bg-solid/95 p-2.5 shadow-sm', dragging === l._id && 'opacity-50', editable && l.stage !== 'booked' && 'cursor-grab')}>
-                        <button className="block w-full text-left" onClick={() => setOpen(l._id)}>
+                      <li key={l.id} draggable={editable && l.stage !== 'booked'} onDragStart={(e) => { setDragging(l.id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => (setDragging(null), setOver(null))}
+                        className={cn('rounded-[12px] border border-white/70 bg-solid/95 p-2.5 shadow-sm', dragging === l.id && 'opacity-50', editable && l.stage !== 'booked' && 'cursor-grab')}>
+                        <button className="block w-full text-left" onClick={() => setOpen(l.id)}>
                           <span className="flex items-start justify-between gap-1"><span className="font-medium">{l.name}</span>{l.followUpDue && <AlarmClock className="size-3.5 shrink-0 text-danger" aria-label="Follow-up due" />}</span>
                           <span className="block text-2xs text-ink-3">{SOURCE_LABEL[l.source] ?? l.source}{l.assignedName ? ` · ${l.assignedName}` : ''}</span>
                           {l.requirement && <span className="mt-1 line-clamp-2 block text-[12px] text-ink-2">{l.requirement}</span>}
@@ -140,9 +140,9 @@ function NewLeadDrawer({ open, onClose, data, projects }: { open: boolean; onClo
         <Field label="Phone" error={errors.phone}>{(p) => <Input {...p} inputMode="tel" value={f.phone} onChange={set('phone')} />}</Field>
         <Field label="Email" optional error={errors.email}>{(p) => <Input {...p} type="email" value={f.email} onChange={set('email')} />}</Field>
         <Field label="Source">{(p) => <Select {...p} value={f.source} onChange={set('source')}>{(data?.sources ?? Object.keys(SOURCE_LABEL)).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] ?? s}</option>)}</Select>}</Field>
-        {f.source === 'channel_partner' ? <Field label="Channel partner" error={errors.channelPartnerId}>{(p) => <Select {...p} value={f.channelPartnerId} onChange={set('channelPartnerId')}><option value="">Choose</option>{data?.partners.map((x) => <option key={x._id} value={x._id}>{x.name}{x.firm ? ` · ${x.firm}` : ''}</option>)}</Select>}</Field> : <div />}
-        <Field label="Project" optional>{(p) => <Select {...p} value={f.projectId} onChange={set('projectId')}><option value="">Any</option>{projects.map((x) => <option key={x._id} value={x._id}>{x.name}</option>)}</Select>}</Field>
-        <Field label="Assign to" optional>{(p) => <Select {...p} value={f.assignedTo} onChange={set('assignedTo')}><option value="">Unassigned</option>{data?.staff.map((x) => <option key={x._id} value={x._id}>{x.name}</option>)}</Select>}</Field>
+        {f.source === 'channel_partner' ? <Field label="Channel partner" error={errors.channelPartnerId}>{(p) => <Select {...p} value={f.channelPartnerId} onChange={set('channelPartnerId')}><option value="">Choose</option>{data?.partners.map((x) => <option key={x.id} value={x.id}>{x.name}{x.firm ? ` · ${x.firm}` : ''}</option>)}</Select>}</Field> : <div />}
+        <Field label="Project" optional>{(p) => <Select {...p} value={f.projectId} onChange={set('projectId')}><option value="">Any</option>{projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
+        <Field label="Assign to" optional>{(p) => <Select {...p} value={f.assignedTo} onChange={set('assignedTo')}><option value="">Unassigned</option>{data?.staff.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
         <Field label="Requirement" optional className="col-span-2">{(p) => <Input {...p} value={f.requirement} onChange={set('requirement')} placeholder="e.g. 3BHK, east facing, under ₹80 lakh" />}</Field>
         <Field label="Budget" optional>{(p) => <MoneyInput {...p} value={budget} onChange={setBudget} />}</Field>
         <Field label="Next follow-up" optional>{(p) => <Input {...p} type="datetime-local" value={f.nextFollowUp} onChange={set('nextFollowUp')} />}</Field>
@@ -161,15 +161,15 @@ function LeadDrawer({ lead, onClose, data, projects }: { lead: Lead | null; onCl
   const [bookUnit, setBookUnit] = useState<Unit | null>(null);
   const [pickProject, setPickProject] = useState('');
   const refresh = () => qc.invalidateQueries({ queryKey: ['re-leads'] });
-  const schedule = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!._id}/visits`, { scheduledAt: new Date(visitAt).toISOString() }), onSuccess: () => { toast.success('Site visit scheduled'); setVisitAt(''); void refresh(); }, onError: (e) => toast.error(e) });
-  const record = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!._id}/visits/${outcome!.id}`, { status: outcome!.status, feedback: feedback || undefined }), onSuccess: () => { toast.success('Visit recorded'); setOutcome(null); setFeedback(''); void refresh(); }, onError: (e) => toast.error(e) });
-  const assign = useMutation({ mutationFn: (assignedTo: string) => tenantApi.patch(`/re/leads/${lead!._id}`, { assignedTo }), onSuccess: () => { toast.success('Reassigned'); void refresh(); }, onError: (e) => toast.error(e) });
-  const projectForBooking = projects.find((p) => p._id === (pickProject || lead?.projectId)) ?? null;
-  const units = useQuery({ queryKey: ['re-units', projectForBooking?._id, 'bookable'], queryFn: () => tenantApi.get<{ items: Unit[] }>('/re/units', { projectId: projectForBooking!._id, status: 'available,hold' }), enabled: !!lead && !!projectForBooking && can('real-estate.booking.create') && lead.stage !== 'booked' && lead.stage !== 'lost' });
+  const schedule = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!.id}/visits`, { scheduledAt: new Date(visitAt).toISOString() }), onSuccess: () => { toast.success('Site visit scheduled'); setVisitAt(''); void refresh(); }, onError: (e) => toast.error(e) });
+  const record = useMutation({ mutationFn: () => tenantApi.post(`/re/leads/${lead!.id}/visits/${outcome!.id}`, { status: outcome!.status, feedback: feedback || undefined }), onSuccess: () => { toast.success('Visit recorded'); setOutcome(null); setFeedback(''); void refresh(); }, onError: (e) => toast.error(e) });
+  const assign = useMutation({ mutationFn: (assignedTo: string) => tenantApi.patch(`/re/leads/${lead!.id}`, { assignedTo }), onSuccess: () => { toast.success('Reassigned'); void refresh(); }, onError: (e) => toast.error(e) });
+  const projectForBooking = projects.find((p) => p.id === (pickProject || lead?.projectId)) ?? null;
+  const units = useQuery({ queryKey: ['re-units', projectForBooking?.id, 'bookable'], queryFn: () => tenantApi.get<{ items: Unit[] }>('/re/units', { projectId: projectForBooking!.id, status: 'available,hold' }), enabled: !!lead && !!projectForBooking && can('real-estate.booking.create') && lead.stage !== 'booked' && lead.stage !== 'lost' });
   if (!lead) return null;
   const stage = STAGES.find((s) => s.key === lead.stage)!;
   const editable = can('real-estate.lead.edit') && lead.stage !== 'booked' && lead.stage !== 'lost';
-  const bookable = (units.data?.items ?? []).filter((u) => u.status === 'available' || u.hold?.leadId === lead._id);
+  const bookable = (units.data?.items ?? []).filter((u) => u.status === 'available' || u.hold?.leadId === lead.id);
   return (
     <>
       <Drawer open={!bookUnit} onClose={onClose} width={560} title={lead.name} subtitle={`${SOURCE_LABEL[lead.source] ?? lead.source} · added ${date(lead.createdAt)}`}>
@@ -178,16 +178,16 @@ function LeadDrawer({ lead, onClose, data, projects }: { lead: Lead | null; onCl
           <Meta items={[
             ['Phone', lead.phone ? <a key="p" href={`tel:${lead.phone}`} className="inline-flex items-center gap-1 text-brand"><Phone className="size-3" />{lead.phone}</a> : '—'],
             ['Email', lead.email ?? '—'],
-            ['Project', projects.find((p) => p._id === lead.projectId)?.name ?? 'Any'],
+            ['Project', projects.find((p) => p.id === lead.projectId)?.name ?? 'Any'],
             ['Requirement', lead.requirement ?? '—'],
             ['Budget', lead.budgetMinor ? money(lead.budgetMinor) : '—'],
-            ['Channel partner', data?.partners.find((p) => p._id === lead.channelPartnerId)?.name ?? '—'],
+            ['Channel partner', data?.partners.find((p) => p.id === lead.channelPartnerId)?.name ?? '—'],
             ['Next follow-up', lead.nextFollowUp ? dateTime(lead.nextFollowUp) : '—'],
             ...(lead.lostReason ? [['Lost because', lead.lostReason] as [string, string]] : []),
           ]} />
           <Field label="Salesperson">{(p) => (
             <Select {...p} disabled={!editable || assign.isPending} value={lead.assignedTo ?? ''} onChange={(e) => e.target.value && assign.mutate(e.target.value)}>
-              <option value="">Unassigned</option>{data?.staff.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+              <option value="">Unassigned</option>{data?.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select>
           )}</Field>
           <section>
@@ -195,7 +195,7 @@ function LeadDrawer({ lead, onClose, data, projects }: { lead: Lead | null; onCl
             {lead.visits.length ? (
               <ul className="space-y-2">
                 {[...lead.visits].reverse().map((v) => (
-                  <li key={v._id} className="rounded-[12px] border border-line bg-white/60 p-2.5 text-[13px]">
+                  <li key={v.id} className="rounded-[12px] border border-line bg-white/60 p-2.5 text-[13px]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium">{dateTime(v.scheduledAt)}{v.withName ? <span className="font-normal text-ink-3"> · with {v.withName}</span> : null}</span>
                       <Badge tone={v.status === 'done' ? 'positive' : v.status === 'scheduled' ? 'info' : 'neutral'}>{v.status.replace('_', ' ')}</Badge>
@@ -203,9 +203,9 @@ function LeadDrawer({ lead, onClose, data, projects }: { lead: Lead | null; onCl
                     {v.feedback && <p className="mt-1 text-ink-2">{v.feedback}</p>}
                     {v.status === 'scheduled' && can('real-estate.lead.edit') && (
                       <div className="mt-2 flex gap-1.5">
-                        <Button size="sm" onClick={() => setOutcome({ id: v._id, status: 'done' })}>Visited</Button>
-                        <Button size="sm" variant="ghost" onClick={() => setOutcome({ id: v._id, status: 'no_show' })}>No-show</Button>
-                        <Button size="sm" variant="ghost" onClick={() => setOutcome({ id: v._id, status: 'cancelled' })}>Cancelled</Button>
+                        <Button size="sm" onClick={() => setOutcome({ id: v.id, status: 'done' })}>Visited</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setOutcome({ id: v.id, status: 'no_show' })}>No-show</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setOutcome({ id: v.id, status: 'cancelled' })}>Cancelled</Button>
                       </div>
                     )}
                   </li>
@@ -223,10 +223,10 @@ function LeadDrawer({ lead, onClose, data, projects }: { lead: Lead | null; onCl
             <section>
               <h3 className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold tracking-wide text-ink-3 uppercase"><Home className="size-3.5" />Book a unit</h3>
               <div className="flex gap-2">
-                <Select aria-label="Project to book in" className="w-44" value={projectForBooking?._id ?? ''} onChange={(e) => setPickProject(e.target.value)}><option value="">Choose project</option>{projects.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}</Select>
-                <Select aria-label="Unit to book" disabled={!projectForBooking || units.isLoading} value="" onChange={(e) => setBookUnit(bookable.find((u) => u._id === e.target.value) ?? null)}>
+                <Select aria-label="Project to book in" className="w-44" value={projectForBooking?.id ?? ''} onChange={(e) => setPickProject(e.target.value)}><option value="">Choose project</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+                <Select aria-label="Unit to book" disabled={!projectForBooking || units.isLoading} value="" onChange={(e) => setBookUnit(bookable.find((u) => u.id === e.target.value) ?? null)}>
                   <option value="">{units.isLoading ? 'Loading units…' : `${bookable.length} units open — choose`}</option>
-                  {bookable.map((u) => <option key={u._id} value={u._id}>{unitLabel(u)} · {u.type} · {money(u.basePriceMinor)}{u.status === 'hold' ? ' · held for this lead' : ''}</option>)}
+                  {bookable.map((u) => <option key={u.id} value={u.id}>{unitLabel(u)} · {u.type} · {money(u.basePriceMinor)}{u.status === 'hold' ? ' · held for this lead' : ''}</option>)}
                 </Select>
               </div>
             </section>

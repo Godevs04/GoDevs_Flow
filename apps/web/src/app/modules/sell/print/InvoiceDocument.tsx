@@ -423,7 +423,7 @@ export function samplePayload(seller: Seller, upiId?: string, docType = 'sales_i
   const inDays = (n: number) => new Date(now.getTime() + n * 86_400_000).toISOString();
   const customer = { name: 'Lakshmi Narayanan', phone: '98400 12345', gstin: '33ABCDE1234F1Z5', stateCode: '33' };
   const base = (number: string, kind: Invoice['kind'], lines: SampleLine[], more: Partial<Invoice> = {}): Invoice => ({
-    _id: 'sample', number, kind, date: now.toISOString(), branchId: '', customer, placeOfSupply: '33', interState: false, lines, ...summarise(lines),
+    id: 'sample', number, kind, date: now.toISOString(), branchId: '', customer, placeOfSupply: '33', interState: false, lines, ...summarise(lines),
     payments: [], paidMinor: 0, balanceMinor: 0, status: 'unpaid', ...more,
   });
   switch (docType) {

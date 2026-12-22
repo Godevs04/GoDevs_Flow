@@ -1,17 +1,27 @@
 # Local full-stack environment (development / evaluation only).
 #   docker compose up --build
-#   docker compose exec api node dist/seed.js --reset     # demo data (dev only)
-# Production uses the same images with real secrets and a managed MongoDB replica set.
+#   docker compose run --rm api node dist/seed.js --reset     # demo data (dev only)
+# Production uses the same images with real secrets and a managed PostgreSQL 17 (see docs/10-deployment.md).
 name: godevsflow
 
+x-db-env: &db-env
+  # The API connects as the restricted role (row-level security applies); migrations run as the owner.
+  DATABASE_URL: postgresql://gdf_app:${GDF_APP_PASSWORD:-dev-app-password}@postgres:5432/godevsflow
+  DATABASE_MIGRATE_URL: postgresql://godevsflow:${PG_OWNER_PASSWORD:-dev-owner-password}@postgres:5432/godevsflow
+
 services:
-  mongo:
-    image: mongo:8.0
-    command: ["--replSet", "rs0", "--bind_ip_all"]
-    volumes: [mongo-data:/data/db]
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: godevsflow
+      POSTGRES_PASSWORD: ${PG_OWNER_PASSWORD:-dev-owner-password}
+      POSTGRES_DB: godevsflow
+      GDF_APP_PASSWORD: ${GDF_APP_PASSWORD:-dev-app-password}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     healthcheck:
-      # Initialise the single-node replica set on first start (transactions need a replica set).
-      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"]
+      test: ["CMD", "pg_isready", "-U", "godevsflow", "-d", "godevsflow"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -22,21 +32,29 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
 
+  # Applies migrations, then row-level security, grants and CHECK constraints; the API starts after it.
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment: *db-env
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node scripts/apply-rls.mjs"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
   api:
     build: { context: ., dockerfile: apps/api/Dockerfile }
     environment:
+      <<: *db-env
       NODE_ENV: development
-      MONGODB_URI: mongodb://mongo:27017/godevsflow?replicaSet=rs0
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: http://localhost:8080
       TRUST_PROXY: 1
-      SEED_ALLOW_HOSTS: mongo
+      SEED_ALLOW_HOSTS: postgres
       # Set real values (openssl rand -base64 48) for anything beyond local evaluation.
       JWT_SECRET: ${JWT_SECRET:-}
       PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:-}
       SEED_PASSWORD: ${SEED_PASSWORD:-}
     depends_on:
-      mongo: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
   web:
@@ -45,4 +63,4 @@ services:
     depends_on: [api]
 
 volumes:
-  mongo-data:
+  pg-data:

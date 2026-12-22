@@ -62,15 +62,15 @@ export function TripPage() {
               <thead><tr><Th>LR</Th><Th>Consignee</Th><Th align="right">Pkgs / kg</Th><Th align="right">Freight</Th><Th>Status</Th><Th align="right"><span className="sr-only">Actions</span></Th></tr></thead>
               <tbody>
                 {shipments.map((s) => (
-                  <Tr key={s._id}>
-                    <Td><Link to={`/app/logistics/shipments?id=${s._id}`} className="font-mono text-[12px] whitespace-nowrap hover:text-brand">{s.number}</Link></Td>
+                  <Tr key={s.id}>
+                    <Td><Link to={`/app/logistics/shipments?id=${s.id}`} className="font-mono text-[12px] whitespace-nowrap hover:text-brand">{s.number}</Link></Td>
                     <Td className="max-w-[220px]"><span className="block truncate">{s.consignee.name}</span><span className="block truncate text-2xs text-ink-3">{s.destination}{s.pod ? ` · POD ${dateTime(s.pod.at)}` : s.failReason ? ` · ${s.failReason}` : ''}</span></Td>
                     <Td align="right" className="whitespace-nowrap">{s.packages}<span className="block text-2xs text-ink-3">{kg(s.chargedWeightGrams)}</span></Td>
                     <Td align="right" className="whitespace-nowrap">{money(s.freightMinor + s.otherChargesMinor)}<span className="block text-2xs text-ink-3">{TERMS_LABEL[s.freightTerms]}</span></Td>
                     <Td><Badge tone={SHIP_TONE[s.status]}>{SHIP_LABEL[s.status]}</Badge></Td>
                     <Td align="right" className="whitespace-nowrap">
                       {s.status === 'in_transit' && edit && <Button size="sm" variant="primary" icon={<Signature className="size-3.5" />} onClick={() => setPod(s)}>POD</Button>}
-                      {t.status === 'planned' && edit && <button aria-label={`Remove LR ${s.number} from trip`} className="rounded p-1 text-ink-3 hover:text-danger" onClick={() => remove.mutate(s._id)}><X className="size-4" /></button>}
+                      {t.status === 'planned' && edit && <button aria-label={`Remove LR ${s.number} from trip`} className="rounded p-1 text-ink-3 hover:text-danger" onClick={() => remove.mutate(s.id)}><X className="size-4" /></button>}
                     </Td>
                   </Tr>
                 ))}
@@ -118,7 +118,7 @@ function ExpenseDialog({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const [f, setF] = useState({ type: 'fuel', amount: null as number | null, tax: null as number | null, method: 'cash', payee: '', reference: '', note: '', date: new Date().toISOString().slice(0, 10) });
   const [key] = useState(newKey);
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/logistics/trips/${trip._id}/expenses`, { type: f.type, amountMinor: f.amount ?? 0, taxMinor: f.tax ?? 0, method: f.method, payee: f.payee || undefined, reference: f.reference || undefined, note: f.note || undefined, date: f.date }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post(`/logistics/trips/${trip.id}/expenses`, { type: f.type, amountMinor: f.amount ?? 0, taxMinor: f.tax ?? 0, method: f.method, payee: f.payee || undefined, reference: f.reference || undefined, note: f.note || undefined, date: f.date }, { 'idempotency-key': key }),
     onSuccess: () => (toast.success('Expense posted'), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()), onError: toast.error,
   });
   return (
@@ -141,7 +141,7 @@ function CloseTrip({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const qc = useQueryClient();
   const [odo, setOdo] = useState('');
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/logistics/trips/${trip._id}/complete`, { endOdometerKm: Number(odo) }),
+    mutationFn: () => tenantApi.post(`/logistics/trips/${trip.id}/complete`, { endOdometerKm: Number(odo) }),
     onSuccess: () => (toast.success(`Trip ${trip.number} closed`), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()), onError: toast.error,
   });
   const run = Number(odo) - (trip.startOdometerKm ?? 0);

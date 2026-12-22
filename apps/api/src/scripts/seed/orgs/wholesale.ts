@@ -78,15 +78,15 @@ export const cauvery: OrgSpec = {
   extra: (h: H) => { quotationHistory(h); dispatchHistory(h); cauveryCustomization(h); },
 };
 
-type Doc = { _id: string; number: string; totalMinor: number };
+type Doc = { id: string; number: string; totalMinor: number };
 const iso = (d: Date) => d.toLocaleDateString('en-CA');
 
 /** B2B quotes: bulk enquiries from hotels and sub-dealers, quoted at wholesale rates, some won, some lost. */
 function quotationHistory(h: H) {
   const sales = h.user('sales@cauverytraders.demo');
   const branchId = h.branch.get('GDN')!;
-  const id = (n: string) => h.products.get(n)!._id;
-  const cust = (n: string) => h.customers.get(n)!._id;
+  const id = (n: string) => h.products.get(n)!.id;
+  const cust = (n: string) => h.customers.get(n)!.id;
   const quotes: { day: number; customer: string; lines: [string, number, number?][]; flow: ('sent' | 'accepted' | 'declined' | 'convert' | 'cancelled' | 'copy')[]; reason?: string; valid: number; paid?: number; note?: string }[] = [
     { day: -26, customer: 'Hotel Aryaas Madurai', lines: [['Ponni boiled rice 25 kg bag', 40], ['Toor dal 30 kg bag', 10], ['Sunflower oil 15 L tin', 20, 200]], flow: ['sent', 'accepted', 'convert'], valid: 10, paid: 0.5, note: 'Monthly kitchen supply, delivered to hotel store room' },
     { day: -21, customer: 'Kerala Agencies, Kumily', lines: [['Sugar 50 kg bag', 60], ['Basmati rice 25 kg bag', 25]], flow: ['sent', 'declined', 'copy'], reason: 'Got a lower rate from a Kottayam stockist', valid: 7 },
@@ -113,14 +113,14 @@ function quotationHistory(h: H) {
         if (!doc) return;
         if (step === 'convert') {
           const amount = Math.round(doc.totalMinor * (q.paid ?? 0));
-          await h.owner.post(`/quotations/${doc._id}/convert`, { payments: amount ? [{ method: 'bank', amountMinor: amount, reference: `NEFT${String(doc._id).slice(-6).toUpperCase()}` }] : [] });
+          await h.owner.post(`/quotations/${doc.id}/convert`, { payments: amount ? [{ method: 'bank', amountMinor: amount, reference: `NEFT${String(doc.id).slice(-6).toUpperCase()}` }] : [] });
           h.stats.quotesWon = (h.stats.quotesWon ?? 0) + 1;
         } else if (step === 'copy') {
           // The declined quote is copied into a fresh one at today's rates and sent again.
-          const copy = await sales.post<Doc>(`/quotations/${doc._id}/copy`);
-          await sales.post(`/quotations/${copy._id}/status`, { status: 'sent' });
+          const copy = await sales.post<Doc>(`/quotations/${doc.id}/copy`);
+          await sales.post(`/quotations/${copy.id}/status`, { status: 'sent' });
         } else {
-          await sales.post(`/quotations/${doc._id}/status`, { status: step, reason: q.reason });
+          await sales.post(`/quotations/${doc.id}/status`, { status: step, reason: q.reason });
         }
       });
     });
@@ -136,7 +136,7 @@ const RECEIVERS: Record<string, string> = {
 /** Godown evenings: load the day's credit invoices, deliver yesterday's loads in the morning. */
 function dispatchHistory(h: H) {
   const { r, owner } = h;
-  type Pending = { _id: string; number: string; totalMinor: number; ageDays: number; customer?: { name?: string } };
+  type Pending = { id: string; number: string; totalMinor: number; ageDays: number; customer?: { name?: string } };
   type Line = { lineIndex: number; remainingMilli: number };
   for (let d = -30; d <= 0; d++) {
     const evening = d === 0 ? h.today(0.97) : h.day(d, 18, 15);
@@ -145,30 +145,30 @@ function dispatchHistory(h: H) {
       for (const [k, inv] of items.entries()) {
         if (d === 0 && k === 0) continue; // today's last bill waits for tomorrow's lorry
         if (inv.totalMinor < 1_500_000 && r.chance(0.5)) {
-          await owner.post(`/dispatch/invoices/${inv._id}/collected`);
+          await owner.post(`/dispatch/invoices/${inv.id}/collected`);
           continue;
         }
-        const view = await owner.get<{ lines: Line[] }>(`/dispatch/invoices/${inv._id}`);
+        const view = await owner.get<{ lines: Line[] }>(`/dispatch/invoices/${inv.id}`);
         const split = inv.totalMinor > 15_000_000 && r.chance(0.5);
         const lines = view.lines.filter((l) => l.remainingMilli > 0).map((l) => ({ lineIndex: l.lineIndex, qtyMilli: split ? Math.max(1000, Math.floor(l.remainingMilli / 2000) * 1000) : l.remainingMilli }));
         if (!lines.length) continue;
         const [vehicleNo, driverName, driverPhone] = r.pick(VEHICLES);
         const kerala = (inv.customer?.name ?? '').includes('Kerala');
-        const ch = await owner.post<{ _id: string; valueMinor: number }>('/dispatch', {
-          invoiceId: inv._id, lines, packages: lines.reduce((a, l) => a + Math.ceil(l.qtyMilli / 1000), 0),
+        const ch = await owner.post<{ id: string; valueMinor: number }>('/dispatch', {
+          invoiceId: inv.id, lines, packages: lines.reduce((a, l) => a + Math.ceil(l.qtyMilli / 1000), 0),
           ...(kerala ? { transporter: 'Sri Murugan Lorry Service', lrNumber: `SML/${r.int(4100, 4999)}` } : { vehicleNo, driverName, driverPhone }),
         });
         if (d === 0 && k === 1) continue; // prepared, loads in the morning
         const eway = ch.valueMinor > 5_000_000 ? { ewayBillNo: `33${r.int(1000_0000, 9999_9999)}${r.int(10, 99)}` } : {};
-        await owner.post(`/dispatch/${ch._id}/dispatch`, eway);
+        await owner.post(`/dispatch/${ch.id}/dispatch`, eway);
       }
     });
     if (d < 0) {
       h.at(d + 1 === 0 ? h.today(0.25) : h.day(d + 1, 11, 40), 'delivery', async () => {
-        const { items } = await owner.get<{ items: { _id: string; customer?: { name?: string }; date: string }[] }>('/dispatch?status=dispatched&limit=100');
+        const { items } = await owner.get<{ items: { id: string; customer?: { name?: string }; date: string }[] }>('/dispatch?status=dispatched&limit=100');
         for (const [k, c] of items.entries()) {
           if (d === -1 && k < 2) continue; // still on the road
-          await owner.post(`/dispatch/${c._id}/deliver`, { receivedBy: RECEIVERS[c.customer?.name ?? ''] ?? 'Counter staff', note: r.chance(0.1) ? 'One bag torn, replaced from van stock' : undefined });
+          await owner.post(`/dispatch/${c.id}/deliver`, { receivedBy: RECEIVERS[c.customer?.name ?? ''] ?? 'Counter staff', note: r.chance(0.1) ? 'One bag torn, replaced from van stock' : undefined });
         }
       });
     }

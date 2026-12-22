@@ -64,8 +64,8 @@ export function OverviewPage() {
               <thead><tr><Th>Organisation</Th><Th>Industry</Th><Th>Plan</Th><Th>Registered</Th></tr></thead>
               <tbody>
                 {recent.data!.items.map((t) => (
-                  <Tr key={t._id}>
-                    <Td><Link to={`/platform-admin/tenants/${t._id}`} className="font-medium hover:text-brand hover:underline">{t.name}</Link></Td>
+                  <Tr key={t.id}>
+                    <Td><Link to={`/platform-admin/tenants/${t.id}`} className="font-medium hover:text-brand hover:underline">{t.name}</Link></Td>
                     <Td className="text-ink-2">{INDUSTRY_LABEL[t.industry] ?? t.industry}</Td>
                     <Td>
                       {t.status === 'suspended' ? <Badge tone="danger">Suspended</Badge> : <span className="capitalize">{t.subscription?.planCode ?? '—'}{t.subscription?.status === 'trialing' && <span className="text-ink-3"> · trial</span>}</span>}

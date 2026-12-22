@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:db": "node scripts/dev-mongo.mjs",
+    "dev:db": "node scripts/dev-db.mjs",
     "dev:api": "pnpm --filter @godevsflow/api dev",
     "dev:web": "pnpm --filter @godevsflow/web dev",
     "build": "pnpm -r build",
@@ -20,7 +20,9 @@
     "db:seed:reset": "pnpm --filter @godevsflow/api db:seed:reset",
     "db:seed:industry": "pnpm --filter @godevsflow/api db:seed:industry",
     "docs:rbac": "pnpm --filter @godevsflow/api exec tsx ../../scripts/gen-rbac-doc.ts",
-    "docs:pdf": "node scripts/docs-pdf.mjs all"
+    "docs:pdf": "node scripts/docs-pdf.mjs all",
+    "db:migrate": "pnpm --filter @godevsflow/api db:migrate",
+    "db:backup": "node scripts/db-backup.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -31,7 +33,7 @@
     "globals": "^17.15.0",
     "marked": "^18.4.2",
     "mermaid": "^13.0.0",
-    "mongodb": "^7.10.1",
+    "pg": "^8.23.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.76.0"
   }

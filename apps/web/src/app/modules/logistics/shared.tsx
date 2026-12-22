@@ -5,17 +5,17 @@ import { Button, Dialog, Field, Input, toast, type Tone } from '../../../ui';
 
 export interface Party { customerId?: string; name: string; phone?: string; gstin?: string; address?: string; city?: string }
 export interface Shipment {
-  _id: string; number: string; branchId: string; date: string; consignor: Party; consignee: Party; origin: string; destination: string; packages: number; packaging?: string; description?: string;
+  id: string; number: string; branchId: string; date: string; consignor: Party; consignee: Party; origin: string; destination: string; packages: number; packaging?: string; description?: string;
   weightGrams: number; chargedWeightGrams: number; declaredValueMinor: number; invoiceRef?: string; ewayBillNo?: string; freightTerms: 'paid' | 'to_pay' | 'billed'; billToCustomerId?: string; billToName?: string;
   freightMinor: number; otherChargesMinor: number; status: string; tripId?: string; tripNumber?: string; expectedBy?: string;
   pod?: { receiverName: string; receiverPhone?: string; at: string; remarks?: string; recordedBy?: string; packagesReceived?: number }; failReason?: string; invoiceId?: string; invoiceNumber?: string;
   history: { status: string; at: string; by: string; note?: string }[];
 }
-export interface FleetVehicle { _id: string; registrationNo: string; type: string; make?: string; model?: string; capacityKg: number; ownership: string; ownerName?: string; odometerKm: number; fitnessExpiry?: string; insuranceExpiry?: string; permitExpiry?: string; status: string; currentTrip?: { _id: string; number: string; status: string; destination: string } | null }
-export interface Driver { _id: string; name: string; phone?: string; licenseNo?: string; licenseExpiry?: string; employeeId?: string; bataPerDayMinor: number; status: string }
+export interface FleetVehicle { id: string; registrationNo: string; type: string; make?: string; model?: string; capacityKg: number; ownership: string; ownerName?: string; odometerKm: number; fitnessExpiry?: string; insuranceExpiry?: string; permitExpiry?: string; status: string; currentTrip?: { id: string; number: string; status: string; destination: string } | null }
+export interface Driver { id: string; name: string; phone?: string; licenseNo?: string; licenseExpiry?: string; employeeId?: string; bataPerDayMinor: number; status: string }
 export interface TripExpense { expenseId: string; number: string; type: string; amountMinor: number; method: string; date: string; note?: string; status?: string }
 export interface Trip {
-  _id: string; number: string; branchId: string; vehicleId: string; vehicleNo: string; driverId: string; driverName: string; origin: string; destination: string; plannedStart?: string; startedAt?: string; completedAt?: string;
+  id: string; number: string; branchId: string; vehicleId: string; vehicleNo: string; driverId: string; driverName: string; origin: string; destination: string; plannedStart?: string; startedAt?: string; completedAt?: string;
   startOdometerKm?: number; endOdometerKm?: number; status: 'planned' | 'dispatched' | 'completed' | 'cancelled'; shipmentIds: string[]; expenses: TripExpense[]; note?: string; history: { status: string; at: string; by: string; note?: string }[];
   load?: { n: number; delivered: number; weight: number; freight: number }; expenseMinor?: number;
 }
@@ -35,7 +35,7 @@ export function PodDialog({ shipment, onClose, onDone }: { shipment: Shipment; o
   const [mode, setMode] = useState<'delivered' | 'failed'>('delivered');
   const [reason, setReason] = useState('');
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/logistics/shipments/${shipment._id}/status`, mode === 'delivered'
+    mutationFn: () => tenantApi.post(`/logistics/shipments/${shipment.id}/status`, mode === 'delivered'
       ? { status: 'delivered', pod: { receiverName: f.receiverName, receiverPhone: f.receiverPhone || undefined, at: new Date(f.at).toISOString(), packagesReceived: Number(f.packages) || undefined, remarks: f.remarks || undefined } }
       : { status: 'failed', note: reason }),
     onSuccess: () => (toast.success(mode === 'delivered' ? `POD recorded for ${shipment.number}` : 'Failed delivery recorded'), qc.invalidateQueries({ queryKey: ['logistics'] }), onDone?.(), onClose()),

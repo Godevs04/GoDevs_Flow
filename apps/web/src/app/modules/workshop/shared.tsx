@@ -6,17 +6,17 @@ import type { Tone } from '../../../ui';
 import type { AdvanceFields } from '../ops/advances';
 
 export interface Vehicle {
-  _id: string; registrationNo: string; make: string; model: string; variant?: string; fuel?: string; year?: number; colour?: string; vin?: string; engineNo?: string;
+  id: string; registrationNo: string; make: string; model: string; variant?: string; fuel?: string; year?: number; colour?: string; vin?: string; engineNo?: string;
   odometerKm: number; odometerAt?: string; customerId: string; customer: { name: string; phone?: string }; insurer?: string; insuranceExpiry?: string;
   lastServiceAt?: string; nextServiceDate?: string; nextServiceKm?: number; lastReminder?: { at: string; by: string; outcome: string; note?: string }; notes?: string;
-  openJob?: { _id: string; number: string; status: string } | null; visits?: number;
+  openJob?: { id: string; number: string; status: string } | null; visits?: number;
 }
 
 export interface PartLine { productId: string; name: string; qtyMilli: number; unitPriceMinor: number; warrantyCovered?: boolean; warrantyMonths?: number; warrantyKm?: number; issuedAt?: string; issuedBy?: string }
 export interface LabourLine { productId?: string; name: string; hoursMilli: number; unitPriceMinor: number; technicianId?: string; technician?: string; warrantyCovered?: boolean; warrantyMonths?: number; warrantyKm?: number }
 export interface EstimateLog { action: string; at: string; by: string; amountMinor?: number; note?: string }
 export interface WorkshopJob extends AdvanceFields {
-  _id: string; number: string; branchId: string; status: string; customerId?: string; customer: { name: string; phone?: string }; vehicleId: string;
+  id: string; number: string; branchId: string; status: string; customerId?: string; customer: { name: string; phone?: string }; vehicleId: string;
   asset: { brand?: string; model?: string; registrationNo?: string; notes?: string }; odometerKm: number; fuelLevel?: string; complaint: string; diagnosis?: string;
   complaints: { text: string; resolved: boolean }[]; inspection: { item: string; result: 'ok' | 'attention' | 'replace' | 'na'; note?: string }[];
   technicians: { employeeId: string; name: string }[]; priority: string; promisedAt?: string; parts: PartLine[]; labour: LabourLine[]; estimateMinor: number;
@@ -50,7 +50,7 @@ export function Plate({ reg, className }: { reg?: string; className?: string }) 
 /** Technicians who work at the branch (and staff not tied to a branch). */
 export function useTechnicians(branchId?: string | null) {
   const can = useCan();
-  return useQuery({ queryKey: ['workshop', 'technicians', branchId ?? 'all'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; designation?: string; department?: string }[] }>('/workshop/technicians', { branchId: branchId ?? undefined }), enabled: can('automobile.job.view'), staleTime: 300_000 });
+  return useQuery({ queryKey: ['workshop', 'technicians', branchId ?? 'all'], queryFn: () => tenantApi.get<{ items: { id: string; name: string; designation?: string; department?: string }[] }>('/workshop/technicians', { branchId: branchId ?? undefined }), enabled: can('automobile.job.view'), staleTime: 300_000 });
 }
 
 export function useWorkshopSettings() {

@@ -40,7 +40,7 @@ export function JournalsPage() {
           <Tabs value={kind} onChange={(v) => (setKind(v), reset())} items={[{ value: 'all', label: 'All' }, { value: 'auto', label: 'Automatic' }, { value: 'manual', label: 'Manual' }, { value: 'reversal', label: 'Reversals' }]} />
           <Select aria-label="Account" className="w-52" value={accountId} onChange={(e) => (setAccountId(e.target.value), reset())}>
             <option value="">All accounts</option>
-            {accounts.data?.items.map((a) => <option key={a._id} value={a._id}>{a.code} · {a.name}</option>)}
+            {accounts.data?.items.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
           </Select>
           <PeriodPicker value={period} onChange={(v) => (setPeriod(v), reset())} />
         </div>
@@ -52,11 +52,11 @@ export function JournalsPage() {
             <thead><tr><Th className="w-8" /><Th>Date</Th><Th>Entry</Th><Th>Source</Th><Th>Memo</Th><Th align="right">Amount</Th></tr></thead>
             <tbody>
               {list.data.items.map((j) => {
-                const expanded = open === j._id;
+                const expanded = open === j.id;
                 const amount = j.totalMinor ?? sumMinor(j.lines.map((l) => l.debitMinor));
                 return (
-                  <Fragment key={j._id}>
-                    <tr tabIndex={0} onClick={() => setOpen(expanded ? null : j._id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(expanded ? null : j._id)} aria-expanded={expanded}
+                  <Fragment key={j.id}>
+                    <tr tabIndex={0} onClick={() => setOpen(expanded ? null : j.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(expanded ? null : j.id)} aria-expanded={expanded}
                       className={cn('cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none', expanded && 'bg-brand-soft/30')}>
                       <Td className="pr-0"><ChevronRight className={cn('size-4 text-ink-3 transition-transform', expanded && 'rotate-90')} /></Td>
                       <Td className="whitespace-nowrap text-ink-2">{date(j.date)}</Td>
@@ -175,7 +175,7 @@ function JournalEditor({ open, onClose, accounts }: { open: boolean; onClose: ()
                     <option value="">Choose account…</option>
                     {(['asset', 'liability', 'equity', 'income', 'expense'] as const).map((t) => (
                       <optgroup key={t} label={TYPE_LABEL[t]}>
-                        {usable.filter((a) => a.type === t).map((a) => <option key={a._id} value={a._id}>{a.code} · {a.name}</option>)}
+                        {usable.filter((a) => a.type === t).map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
                       </optgroup>
                     ))}
                   </Select>
@@ -212,7 +212,7 @@ function ReverseDialog({ journal, onClose }: { journal: Journal | null; onClose:
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const rev = useMutation({
-    mutationFn: () => tenantApi.post<Journal>(`/journals/${journal!._id}/reverse`, { reason }),
+    mutationFn: () => tenantApi.post<Journal>(`/journals/${journal!.id}/reverse`, { reason }),
     onSuccess: (r) => {
       toast.success(`Reversed by ${r.number}`);
       ['journals', 'accounts', 'ledger', 'financials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));

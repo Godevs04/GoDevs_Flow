@@ -15,8 +15,8 @@ import {
 } from '../../../ui';
 import { METHOD_LABEL, monthStart, STATUS_LABEL, STATUS_TONE, today, type Invoice } from './shared';
 
-type InvoiceRow = Pick<Invoice, '_id' | 'number' | 'kind' | 'date' | 'customer' | 'totalMinor' | 'balanceMinor' | 'status' | 'createdByName' | 'payments' | 'originalNumber'>;
-interface SalesList { items: InvoiceRow[]; total: number; limit: number; sums: { _id: 'invoice' | 'credit_note'; total: number; n: number; due: number }[] }
+type InvoiceRow = Pick<Invoice, 'id' | 'number' | 'kind' | 'date' | 'customer' | 'totalMinor' | 'balanceMinor' | 'status' | 'createdByName' | 'payments' | 'originalNumber'>;
+interface SalesList { items: InvoiceRow[]; total: number; limit: number; sums: { id: 'invoice' | 'credit_note'; total: number; n: number; due: number }[] }
 
 export function SalesPage() {
   const navigate = useNavigate();
@@ -36,8 +36,8 @@ export function SalesPage() {
     placeholderData: (p) => p,
   });
   const sums = useMemo(() => {
-    const inv = list.data?.sums.find((s) => s._id === 'invoice');
-    const cn = list.data?.sums.find((s) => s._id === 'credit_note');
+    const inv = list.data?.sums.find((s) => s.id === 'invoice');
+    const cn = list.data?.sums.find((s) => s.id === 'credit_note');
     return { gross: inv?.total ?? 0, bills: inv?.n ?? 0, returns: cn?.total ?? 0, due: inv?.due ?? 0 };
   }, [list.data]);
   const reset = (fn: () => void) => { fn(); setPageNo(1); };
@@ -78,8 +78,8 @@ export function SalesPage() {
             <thead><tr><Th>Bill</Th><Th>Date</Th><Th>Customer</Th><Th>Paid by</Th><Th>Status</Th><Th align="right">Total</Th><Th align="right">Due</Th></tr></thead>
             <tbody>
               {list.data.items.map((r, i) => (
-                <motion.tr key={r._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
-                  tabIndex={0} onClick={() => navigate(`/app/sales/${r._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/sales/${r._id}`)}
+                <motion.tr key={r.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
+                  tabIndex={0} onClick={() => navigate(`/app/sales/${r.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/sales/${r.id}`)}
                   className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td>
                     <p className={r.status === 'void' ? 'font-mono font-medium text-ink-3 line-through' : 'font-mono font-medium'}>{r.number}</p>
@@ -109,7 +109,7 @@ export function SaleDetailPage() {
   const can = useCan();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<'return' | 'void' | 'pay' | null>(null);
-  const detail = useQuery({ queryKey: ['sale', id], queryFn: () => tenantApi.get<{ invoice: Invoice; returns: { _id: string; number: string; date: string; totalMinor: number; status: string }[] }>(`/sales/${id}`) });
+  const detail = useQuery({ queryKey: ['sale', id], queryFn: () => tenantApi.get<{ invoice: Invoice; returns: { id: string; number: string; date: string; totalMinor: number; status: string }[] }>(`/sales/${id}`) });
   if (detail.isLoading) return <Panel><TableSkeleton rows={6} /></Panel>;
   if (detail.isError) return <><PageHeader title="Bill" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
   const { invoice: inv, returns } = detail.data!;
@@ -123,7 +123,7 @@ export function SaleDetailPage() {
         description={`${dateTime(inv.date)} · billed by ${inv.createdByName ?? '—'}${inv.source?.number ? ` · from ${inv.source.kind?.replace('_', ' ')} ${inv.source.number}` : ''}`}
         meta={<><Badge tone={STATUS_TONE[inv.status]}>{STATUS_LABEL[inv.status]}</Badge>{inv.interState && <Badge tone="info">Inter-state (IGST)</Badge>}{isCn && inv.originalInvoiceId && <Link to={`/app/sales/${inv.originalInvoiceId}`} className="text-[12.5px] text-brand hover:underline">Against {inv.originalNumber}</Link>}</>}
         actions={<>
-          <Button icon={<Printer className="size-4" />} onClick={() => navigate(`/app/print/sale/${inv._id}`)}>Print</Button>
+          <Button icon={<Printer className="size-4" />} onClick={() => navigate(`/app/print/sale/${inv.id}`)}>Print</Button>
           {!isCn && inv.balanceMinor > 0 && inv.customerId && inv.status !== 'void' && can('crm.receipt.create') && <Button icon={<IndianRupee className="size-4" />} onClick={() => setDialog('pay')}>Receive payment</Button>}
           {returnable && can('pos.sale.refund') && <Button icon={<RotateCcw className="size-4" />} onClick={() => setDialog('return')}>Return items</Button>}
           {inv.status !== 'void' && !returns.length && can('pos.sale.void') && <Button variant="danger" icon={<Ban className="size-4" />} onClick={() => setDialog('void')}>Void</Button>}
@@ -174,7 +174,7 @@ export function SaleDetailPage() {
           )}
           {!!returns.length && (
             <Panel flush title="Returns against this bill">
-              <Table><tbody>{returns.map((r) => <Tr key={r._id} onClick={() => navigate(`/app/sales/${r._id}`)}><Td className="font-mono whitespace-nowrap">{r.number}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td align="right" className="font-medium text-danger">−{money(r.totalMinor)}</Td></Tr>)}</tbody></Table>
+              <Table><tbody>{returns.map((r) => <Tr key={r.id} onClick={() => navigate(`/app/sales/${r.id}`)}><Td className="font-mono whitespace-nowrap">{r.number}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td align="right" className="font-medium text-danger">−{money(r.totalMinor)}</Td></Tr>)}</tbody></Table>
             </Panel>
           )}
         </div>
@@ -208,7 +208,7 @@ export function SaleDetailPage() {
             {inv.template?.version && <p className="mt-3 text-2xs text-ink-3">Printed with layout version {inv.template.version}; reprints use the same version.</p>}
           </Panel>
           <CustomFieldsPanel entity="sales_invoice" values={inv.custom} title="Bill details" />
-          <Attachments entityType="invoice" entityId={inv._id} title="Files (delivery proof, signed copies)" />
+          <Attachments entityType="invoice" entityId={inv.id} title="Files (delivery proof, signed copies)" />
         </div>
       </div>
       {dialog === 'return' && <ReturnDialog inv={inv} onClose={() => setDialog(null)} />}
@@ -229,13 +229,13 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
   const [idemKey] = useState(() => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`));
   const lines = Object.entries(qtys).filter(([, v]) => v && v > 0).map(([k, v]) => ({ index: Number(k), qtyMilli: v! }));
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Invoice>(`/sales/${inv._id}/return`, { lines, refundMethod: method, reason, restock }, { 'idempotency-key': idemKey }),
+    mutationFn: () => tenantApi.post<Invoice>(`/sales/${inv.id}/return`, { lines, refundMethod: method, reason, restock }, { 'idempotency-key': idemKey }),
     onSuccess: (cn) => {
       toast.success(`Credit note ${cn.number} for ${money(cn.totalMinor)} issued`);
       void qc.invalidateQueries({ queryKey: ['sales'] });
       void qc.invalidateQueries({ queryKey: ['sale'] });
       void qc.invalidateQueries({ queryKey: ['products'] });
-      void navigate(`/app/sales/${cn._id}`);
+      void navigate(`/app/sales/${cn.id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
@@ -282,8 +282,8 @@ function VoidDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string>();
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/sales/${inv._id}/void`, { reason }),
-    onSuccess: () => (toast.success(`${inv.number} voided`), qc.invalidateQueries({ queryKey: ['sale', inv._id] }), qc.invalidateQueries({ queryKey: ['sales'] }), onClose()),
+    mutationFn: () => tenantApi.post(`/sales/${inv.id}/void`, { reason }),
+    onSuccess: () => (toast.success(`${inv.number} voided`), qc.invalidateQueries({ queryKey: ['sale', inv.id] }), qc.invalidateQueries({ queryKey: ['sales'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields?.reason ? setErr(e.details.fields.reason) : toast.error(e)),
   });
   return (

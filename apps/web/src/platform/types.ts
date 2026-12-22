@@ -1,5 +1,5 @@
 export interface TenantRow {
-  _id: string;
+  id: string;
   name: string;
   slug: string;
   industry: string;
@@ -12,7 +12,7 @@ export interface TenantRow {
 }
 
 export interface Plan {
-  _id: string;
+  id: string;
   code: string;
   name: string;
   description?: string;
@@ -27,7 +27,7 @@ export interface Plan {
 }
 
 export interface ModuleDef {
-  _id: string;
+  id: string;
   moduleId: string;
   name: string;
   description: string;
@@ -46,7 +46,7 @@ export interface TenantDetail {
   organization: TenantRow & { suspendedReason?: string; legalName?: string; phone?: string; currency: string; timezone: string };
   owner: { name: string; email: string } | null;
   subscription: {
-    _id: string;
+    id: string;
     planId: string;
     planCode: string;
     status: string;
@@ -62,7 +62,7 @@ export interface TenantDetail {
 }
 
 export interface PlatformEvent {
-  _id: string;
+  id: string;
   actorName?: string;
   action: string;
   summary?: string;

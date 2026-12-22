@@ -31,9 +31,9 @@ export function PatientsPage() {
               <thead><tr><Th>MRN</Th><Th>Patient</Th><Th>Age / sex</Th><Th>Phone</Th><Th>Allergies</Th><Th align="right">Visits</Th><Th>Last visit</Th></tr></thead>
               <tbody>
                 {list.data!.items.map((p) => (
-                  <Tr key={p._id}>
+                  <Tr key={p.id}>
                     <Td className="font-mono text-2xs">{p.mrn}</Td>
-                    <Td><Link to={`/app/clinic/patients/${p._id}`} className="font-medium text-brand hover:underline">{p.name}</Link></Td>
+                    <Td><Link to={`/app/clinic/patients/${p.id}`} className="font-medium text-brand hover:underline">{p.name}</Link></Td>
                     <Td>{[age(p.dob) != null ? `${age(p.dob)} y` : null, p.gender?.[0]?.toUpperCase()].filter(Boolean).join(' · ') || '—'}</Td>
                     <Td className="tabular">{p.phone ?? '—'}</Td>
                     <Td>{p.allergies?.length ? <span className="text-danger">{p.allergies.join(', ')}</span> : <span className="text-ink-3">None recorded</span>}</Td>
@@ -77,7 +77,7 @@ export function PatientDrawer({ open, onClose, initial, onSaved, seedName }: { o
   const save = useMutation({
     mutationFn: () => {
       const body = { name: f.name, phone: f.phone || undefined, gender: f.gender || undefined, dob: f.dob || undefined, bloodGroup: f.bloodGroup || undefined, address: f.address || undefined, emergencyContact: f.emergencyContact || undefined, allergies: [...allergies, ...(allergy.trim() ? [allergy.trim()] : [])] };
-      return initial ? tenantApi.patch<Patient>(`/clinic/patients/${initial._id}`, body) : tenantApi.post<Patient>('/clinic/patients', body);
+      return initial ? tenantApi.patch<Patient>(`/clinic/patients/${initial.id}`, body) : tenantApi.post<Patient>('/clinic/patients', body);
     },
     onSuccess: (p) => {
       toast.success(initial ? 'Patient updated' : `Registered ${p.mrn}`);
@@ -112,7 +112,7 @@ export function PatientDrawer({ open, onClose, initial, onSaved, seedName }: { o
 }
 
 interface Rec {
-  _id: string; visit?: { number: string; day: string }; doctorName: string; status: 'draft' | 'final'; createdAt: string; diagnosis?: string; complaints?: string;
+  id: string; visit?: { number: string; day: string }; doctorName: string; status: 'draft' | 'final'; createdAt: string; diagnosis?: string; complaints?: string;
   vitals?: { bpSystolic?: number; bpDiastolic?: number; pulse?: number; tempDeciC?: number; spo2?: number; weightGrams?: number };
   prescription: { drug: string; dose?: string; frequency?: string; duration?: string }[]; advice?: string; followUpOn?: string;
 }
@@ -122,12 +122,12 @@ export function PatientProfilePage() {
   const can = useCan();
   const [editing, setEditing] = useState(false);
   const [showClinical, setShowClinical] = useState(false);
-  const r = useQuery({ queryKey: ['clinic-patient', id], queryFn: () => tenantApi.get<{ patient: Patient; customer?: { balanceMinor?: number }; visits: Visit[]; invoices: { _id: string; number: string; totalMinor: number; balanceMinor: number; status: string }[] }>(`/clinic/patients/${id}`) });
+  const r = useQuery({ queryKey: ['clinic-patient', id], queryFn: () => tenantApi.get<{ patient: Patient; customer?: { balanceMinor?: number }; visits: Visit[]; invoices: { id: string; number: string; totalMinor: number; balanceMinor: number; status: string }[] }>(`/clinic/patients/${id}`) });
   const clinical = useQuery({ queryKey: ['clinic-records', id], queryFn: () => tenantApi.get<{ items: Rec[] }>(`/clinic/patients/${id}/records`), enabled: showClinical });
   if (r.isLoading) return <Skeleton className="h-96 rounded-panel" />;
   if (r.isError) return <Panel><ErrorState error={r.error} onRetry={() => r.refetch()} /></Panel>;
   const { patient: p, visits, invoices } = r.data!;
-  const inv = new Map(invoices.map((i) => [i._id, i]));
+  const inv = new Map(invoices.map((i) => [i.id, i]));
   return (
     <>
       <Link to="/app/clinic/patients" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" />Patients</Link>
@@ -148,13 +148,13 @@ export function PatientProfilePage() {
               <tbody>{visits.map((v) => {
                 const i = v.invoiceId ? inv.get(v.invoiceId) : undefined;
                 return (
-                  <Tr key={v._id}>
+                  <Tr key={v.id}>
                     <Td className="whitespace-nowrap">{date(v.day)}{v.start ? <span className="text-ink-3"> · {hhmm(v.start)}</span> : v.token ? <span className="text-ink-3"> · token {v.token}</span> : null}</Td>
                     <Td className="whitespace-nowrap font-mono text-2xs">{v.number}</Td>
                     <Td className="whitespace-nowrap">{v.doctorName}</Td>
                     <Td><Badge tone={VISIT[v.status].tone}>{VISIT[v.status].label}</Badge></Td>
                     <Td className="text-[12.5px] text-ink-2">{['Consultation', ...v.orders.map((o) => o.name)].join(', ')}</Td>
-                    <Td className="whitespace-nowrap">{i ? <Link to={`/app/sales/${i._id}`} className="inline-flex items-center gap-1 text-brand hover:underline">{i.number}<ExternalLink className="size-3" /></Link> : <span className="text-ink-3">—</span>}</Td>
+                    <Td className="whitespace-nowrap">{i ? <Link to={`/app/sales/${i.id}`} className="inline-flex items-center gap-1 text-brand hover:underline">{i.number}<ExternalLink className="size-3" /></Link> : <span className="text-ink-3">—</span>}</Td>
                   </Tr>
                 );
               })}</tbody>
@@ -169,7 +169,7 @@ export function PatientProfilePage() {
             : clinical.isLoading ? <Skeleton className="h-40" /> : clinical.isError ? <ErrorState error={clinical.error} onRetry={() => clinical.refetch()} /> : !clinical.data!.items.length ? <EmptyState title="No consultation records yet" /> : (
               <ol className="relative space-y-4 border-l border-line pl-5">
                 {clinical.data!.items.map((c) => (
-                  <li key={c._id} className="relative">
+                  <li key={c.id} className="relative">
                     <span className="absolute top-1.5 -left-[25px] size-2.5 rounded-full bg-violet ring-4 ring-violet/15" aria-hidden />
                     <p className="text-[12.5px] text-ink-3">{date(c.visit?.day ?? c.createdAt)} · {c.doctorName} · {c.visit?.number}{c.status === 'draft' && <Badge tone="warning" className="ml-2">Draft</Badge>}</p>
                     <p className="font-medium">{c.diagnosis || 'No diagnosis recorded'}</p>

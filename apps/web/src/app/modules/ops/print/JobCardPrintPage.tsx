@@ -14,7 +14,7 @@ interface PrintLine { kind: 'part' | 'labour'; name: string; hsn?: string; unit?
 interface Payload {
   seller: Seller; terms?: string;
   job: {
-    _id: string; number: string; status: string; createdAt: string; promisedAt?: string; customer: { name: string; phone?: string }; complaint: string; diagnosis?: string;
+    id: string; number: string; status: string; createdAt: string; promisedAt?: string; customer: { name: string; phone?: string }; complaint: string; diagnosis?: string;
     complaints?: { text: string }[]; inspection?: { item: string; result: string; note?: string }[]; technicians?: { name: string }[]; technician?: string;
     asset?: { kind?: string; brand?: string; model?: string; serialNo?: string; registrationNo?: string; notes?: string }; odometerKm?: number; fuelLevel?: string; priority?: string;
     estimate?: { status?: string; revision?: number; approvedMinor?: number; decidedBy?: string; decidedAt?: string; via?: string };

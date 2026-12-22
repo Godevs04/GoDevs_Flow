@@ -108,7 +108,7 @@ function NewRoleDrawer({ open, onClose, onCreated }: { open: boolean; onClose: (
     mutationFn: () => tenantApi.post<Role>('/roles', { name, description, permissions: [] }),
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: ['roles'] });
-      onCreated(r._id);
+      onCreated(r.id);
       onClose();
       toast.success(`Role ${r.name} created. Choose its permissions.`);
     },
@@ -140,15 +140,15 @@ export function RolesPage() {
   const [draft, setDraft] = useState<Set<string> | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const selected = roles.data?.items.find((r) => r._id === selectedId) ?? roles.data?.items[0];
+  const selected = roles.data?.items.find((r) => r.id === selectedId) ?? roles.data?.items[0];
 
-  useEffect(() => setDraft(null), [selected?._id]);
+  useEffect(() => setDraft(null), [selected?.id]);
   const grants = draft ?? new Set(selected?.permissions ?? []);
   const dirty = draft !== null;
   const readOnly = !can('core.role.manage') || Boolean(selected?.locked);
 
   const save = useMutation({
-    mutationFn: () => tenantApi.patch<Role>(`/roles/${selected!._id}`, { permissions: [...grants].sort() }),
+    mutationFn: () => tenantApi.patch<Role>(`/roles/${selected!.id}`, { permissions: [...grants].sort() }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['roles'] });
       setDraft(null);
@@ -157,7 +157,7 @@ export function RolesPage() {
     onError: (e) => toast.error(e),
   });
   const remove = useMutation({
-    mutationFn: () => tenantApi.del(`/roles/${selected!._id}`),
+    mutationFn: () => tenantApi.del(`/roles/${selected!.id}`),
     onSuccess: async () => {
       setConfirmDelete(false);
       setSelectedId(null);
@@ -185,12 +185,12 @@ export function RolesPage() {
             ) : (
               <ul role="listbox" aria-label="Roles" className="p-1">
                 {roles.data!.items.map((r) => (
-                  <li key={r._id}>
+                  <li key={r.id}>
                     <button
                       role="option"
-                      aria-selected={selected?._id === r._id}
-                      onClick={() => setSelectedId(r._id)}
-                      className={clsx('flex w-full items-center gap-2 rounded-control px-3 py-2 text-left', selected?._id === r._id ? 'bg-brand-soft' : 'hover:bg-canvas')}
+                      aria-selected={selected?.id === r.id}
+                      onClick={() => setSelectedId(r.id)}
+                      className={clsx('flex w-full items-center gap-2 rounded-control px-3 py-2 text-left', selected?.id === r.id ? 'bg-brand-soft' : 'hover:bg-canvas')}
                     >
                       <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
                       {r.locked && <Lock className="size-3.5 text-ink-3" aria-label="Locked" />}

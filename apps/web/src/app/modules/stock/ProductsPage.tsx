@@ -16,7 +16,7 @@ import {
 } from '../../../ui';
 import { useBatches } from './common';
 
-export interface Category { _id: string; name: string; productCount?: number; nonReturnable?: boolean }
+export interface Category { id: string; name: string; productCount?: number; nonReturnable?: boolean }
 export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown>; nonReturnable?: boolean };
 
 const KIND_LABEL: Record<string, string> = {
@@ -48,7 +48,7 @@ export function ProductsPage() {
     queryFn: () => tenantApi.get<{ items: Product[]; total: number; limit: number }>('/products', { q: dq, kind: kind === 'all' ? undefined : kind, categoryId, page: pageNo, limit: 50 }),
     placeholderData: (p) => p,
   });
-  const catName = new Map((cats.data?.items ?? []).map((c) => [c._id, c.name]));
+  const catName = new Map((cats.data?.items ?? []).map((c) => [c.id, c.name]));
 
   return (
     <>
@@ -69,7 +69,7 @@ export function ProductsPage() {
           ]} />
           <Select aria-label="Category" value={categoryId} onChange={(e) => (setCategoryId(e.target.value), setPageNo(1))} className="w-44">
             <option value="">All categories</option>
-            {cats.data?.items.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+            {cats.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
           <span className="ml-auto text-[12.5px] text-ink-3 tabular">{list.data ? `${list.data.total.toLocaleString('en-IN')} items` : ''}</span>
         </div>
@@ -83,8 +83,8 @@ export function ProductsPage() {
               {list.data.items.map((p, i) => {
                 const tone = stockTone(p);
                 return (
-                  <motion.tr key={p._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
-                    onClick={() => navigate(`/app/products/${p._id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/products/${p._id}`)}
+                  <motion.tr key={p.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
+                    onClick={() => navigate(`/app/products/${p.id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/products/${p.id}`)}
                     className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                     <Td>
                       <p className="font-medium">{p.name}</p>
@@ -123,7 +123,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
   const [errors, setErrors] = useState<Record<string, string>>({});
   const customDefs = useCustomFieldDefs('product');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const key = product === 'new' ? 'new' : product?._id ?? null;
+  const key = product === 'new' ? 'new' : product?.id ?? null;
   if (key !== loadedFor) {
     setLoadedFor(key);
     setErrors({});
@@ -141,12 +141,12 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         drug: activeModules.includes('pharmacy') && d.drug?.genericName ? { genericName: d.drug.genericName, schedule: d.drug.schedule || undefined, manufacturer: d.drug.manufacturer || undefined } : null,
         custom: customPayload(customDefs.data, d.custom),
       };
-      return product === 'new' ? tenantApi.post<Product>('/products', body) : tenantApi.patch<Product>(`/products/${(product as Product)._id}`, body);
+      return product === 'new' ? tenantApi.post<Product>('/products', body) : tenantApi.patch<Product>(`/products/${(product as Product).id}`, body);
     },
     onSuccess: (p) => {
       toast.success(product === 'new' ? `${p.name} added` : 'Item updated');
       void qc.invalidateQueries({ queryKey: ['products'] });
-      void qc.invalidateQueries({ queryKey: ['product', p._id] });
+      void qc.invalidateQueries({ queryKey: ['product', p.id] });
       onClose();
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
@@ -165,7 +165,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         <Field label="Category" optional>{(f) => (
           <Select {...f} value={d.categoryId ?? ''} onChange={(e) => set({ categoryId: e.target.value })}>
             <option value="">—</option>
-            {categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         )}</Field>
         <Field label="SKU" optional hint="Blank = auto" error={errors.sku}>{(f) => <Input {...f} className="font-mono uppercase" value={d.sku ?? ''} onChange={(e) => set({ sku: e.target.value })} />}</Field>
@@ -237,7 +237,7 @@ interface ProductDetail {
   product: Product;
   stock: { warehouseId: string; qtyMilli: number; reservedMilli?: number }[];
   serials: { serialNo: string }[];
-  variants: { _id: string; name: string; sku: string; attributes?: Record<string, string>; salePriceMinor: number }[];
+  variants: { id: string; name: string; sku: string; attributes?: Record<string, string>; salePriceMinor: number }[];
 }
 
 export function ProductDetailPage() {
@@ -250,7 +250,7 @@ export function ProductDetailPage() {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const detail = useQuery({ queryKey: ['product', id], queryFn: () => tenantApi.get<ProductDetail>(`/products/${id}`) });
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories') });
-  const whs = useQuery({ queryKey: ['warehouses'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; code: string }[] }>('/warehouses') });
+  const whs = useQuery({ queryKey: ['warehouses'], queryFn: () => tenantApi.get<{ items: { id: string; name: string; code: string }[] }>('/warehouses') });
   const batchStock = useBatches(detail.data?.product.tracking === 'batch');
   const archive = useMutation({
     mutationFn: () => tenantApi.post(`/products/${id}/archive`),
@@ -260,8 +260,8 @@ export function ProductDetailPage() {
   if (detail.isLoading) return <Panel><TableSkeleton rows={4} /></Panel>;
   if (detail.isError) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
   const { product: p, stock, serials, variants } = detail.data!;
-  const batches = (batchStock.data?.items ?? []).filter((b) => b.product?._id === p._id);
-  const whName = new Map((whs.data?.items ?? []).map((w) => [w._id, `${w.name}`]));
+  const batches = (batchStock.data?.items ?? []).filter((b) => b.product?.id === p.id);
+  const whName = new Map((whs.data?.items ?? []).map((w) => [w.id, `${w.name}`]));
   const total = stock.reduce((a, s) => a + s.qtyMilli, 0);
   return (
     <>
@@ -299,7 +299,7 @@ export function ProductDetailPage() {
           {!!variants.length && (
             <Panel title="Variants" flush>
               <Table><thead><tr><Th>Variant</Th><Th>SKU</Th><Th align="right">Price</Th></tr></thead>
-                <tbody>{variants.map((v) => <Tr key={v._id} onClick={() => navigate(`/app/products/${v._id}`)}><Td>{v.attributes ? Object.values(v.attributes).join(' / ') : v.name}</Td><Td className="font-mono whitespace-nowrap text-ink-2">{v.sku}</Td><Td align="right">{money(v.salePriceMinor)}</Td></Tr>)}</tbody></Table>
+                <tbody>{variants.map((v) => <Tr key={v.id} onClick={() => navigate(`/app/products/${v.id}`)}><Td>{v.attributes ? Object.values(v.attributes).join(' / ') : v.name}</Td><Td className="font-mono whitespace-nowrap text-ink-2">{v.sku}</Td><Td align="right">{money(v.salePriceMinor)}</Td></Tr>)}</tbody></Table>
             </Panel>
           )}
         </div>
@@ -321,11 +321,11 @@ export function ProductDetailPage() {
           ]} />
         </Panel>
         <CustomFieldsPanel entity="product" values={p.custom} />
-        <Attachments entityType="product" entityId={p._id} title="Files (spec sheets, photos, certificates)" />
+        <Attachments entityType="product" entityId={p.id} title="Files (spec sheets, photos, certificates)" />
         </div>
       </div>
       <ProductDrawer product={editing ? p : null} onClose={() => setEditing(false)} categories={cats.data?.items ?? []} />
-      <VariantDialog open={variantOpen} onClose={() => setVariantOpen(false)} productId={p._id} />
+      <VariantDialog open={variantOpen} onClose={() => setVariantOpen(false)} productId={p.id} />
       <Dialog open={confirmArchive} onClose={() => setConfirmArchive(false)} title={`Archive ${p.name}?`} tone="danger"
         footer={<><Button onClick={() => setConfirmArchive(false)}>Keep</Button><Button variant="danger" loading={archive.isPending} onClick={() => archive.mutate()}>Archive</Button></>}>
         It disappears from billing and search. Past bills, stock history and reports keep it.

@@ -13,10 +13,10 @@ import {
 } from '../../../ui';
 
 type CStatus = 'prepared' | 'dispatched' | 'delivered' | 'cancelled';
-interface PendingInv { _id: string; number: string; date: string; customer?: { name?: string; phone?: string }; totalMinor: number; balanceMinor: number; state: 'pending' | 'partial'; items: number; ageDays: number }
+interface PendingInv { id: string; number: string; date: string; customer?: { name?: string; phone?: string }; totalMinor: number; balanceMinor: number; state: 'pending' | 'partial'; items: number; ageDays: number }
 interface DLine { lineIndex: number; name: string; sku?: string; unit?: string; invoicedMilli: number; dispatchedMilli: number; remainingMilli: number }
 interface Challan {
-  _id: string; number: string; date: string; invoiceId: string; invoiceNumber: string; customer?: { name?: string; phone?: string; gstin?: string }; shipTo?: string;
+  id: string; number: string; date: string; invoiceId: string; invoiceNumber: string; customer?: { name?: string; phone?: string; gstin?: string }; shipTo?: string;
   lines?: { lineIndex: number; name: string; unit?: string; qtyMilli: number; valueMinor: number }[]; valueMinor: number; packages?: number; weightKg?: number;
   transporter?: string; vehicleNo?: string; driverName?: string; driverPhone?: string; lrNumber?: string; ewayBillNo?: string; ewayExemptReason?: string; note?: string;
   status: CStatus; dispatchedAt?: string; deliveredAt?: string; receivedBy?: string; deliveryNote?: string; cancelReason?: string; createdByName?: string;
@@ -62,8 +62,8 @@ export function DispatchPage() {
           ) : (
             <ul className="max-h-[560px] divide-y divide-line/70 overflow-y-auto">
               {waiting.map((i, k) => (
-                <motion.li key={i._id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(k, 10) * 0.02 }}>
-                  <button type="button" onClick={() => setInvoiceId(i._id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-brand-soft/30">
+                <motion.li key={i.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(k, 10) * 0.02 }}>
+                  <button type="button" onClick={() => setInvoiceId(i.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-brand-soft/30">
                     <span className={cn('grid size-9 shrink-0 place-items-center rounded-[10px] text-[12px] font-semibold tabular', i.ageDays >= 3 ? 'bg-warning/15 text-warning' : 'bg-sunken text-ink-2')} title="Days since invoice">{i.ageDays}d</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium">{i.customer?.name}</span>
@@ -94,7 +94,7 @@ export function DispatchPage() {
               <thead><tr><Th>Challan</Th><Th>Customer</Th><Th>Vehicle</Th><Th>E-way bill</Th><Th align="right">Value</Th><Th>Status</Th></tr></thead>
               <tbody>
                 {list.data.items.map((c) => (
-                  <tr key={c._id} onClick={() => setChallanId(c._id)} className="cursor-pointer border-b border-line/70 hover:bg-brand-soft/30">
+                  <tr key={c.id} onClick={() => setChallanId(c.id)} className="cursor-pointer border-b border-line/70 hover:bg-brand-soft/30">
                     <Td className="whitespace-nowrap"><span className="font-mono text-[12.5px]">{c.number}</span><span className="block text-2xs text-ink-3">{date(c.date)} · {c.invoiceNumber}</span></Td>
                     <Td className="font-medium">{c.customer?.name}</Td>
                     <Td className="whitespace-nowrap">{c.vehicleNo ? <span className="rounded-[6px] border border-line-strong bg-solid px-1.5 py-0.5 font-mono text-[12px] tracking-wide">{c.vehicleNo}</span> : <span className="text-ink-3">{c.transporter ?? '—'}</span>}</Td>
@@ -151,11 +151,11 @@ function LoadDrawer({ invoiceId, onClose, onCreated }: { invoiceId: string; onCl
     mutationFn: async (thenDispatch: boolean) => {
       const ch = await tenantApi.post<Challan>('/dispatch', { invoiceId, lines, shipTo: shipTo || undefined, ...t });
       if (thenDispatch) {
-        try { await tenantApi.post(`/dispatch/${ch._id}/dispatch`, t); } catch (e) { toast.error(e); }
+        try { await tenantApi.post(`/dispatch/${ch.id}/dispatch`, t); } catch (e) { toast.error(e); }
       }
       return ch;
     },
-    onSuccess: (ch) => { toast.success(`Challan ${ch.number} prepared`); void refresh(qc); onCreated(ch._id); },
+    onSuccess: (ch) => { toast.success(`Challan ${ch.number} prepared`); void refresh(qc); onCreated(ch.id); },
     onError: (e) => { const f = fieldErrors(e); if (f) setErrors(f); toast.error(e); },
   });
   const collected = useMutation({
@@ -191,7 +191,7 @@ function LoadDrawer({ invoiceId, onClose, onCreated }: { invoiceId: string; onCl
           {!!v.data.challans.length && (
             <div>
               <p className="mb-2 text-[12px] font-semibold tracking-wide text-ink-3 uppercase">Earlier loads</p>
-              <ul className="space-y-1 text-[13px]">{v.data.challans.map((c) => <li key={c._id} className="flex items-center gap-2"><span className="font-mono text-[12px]">{c.number}</span><Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge><span className="text-ink-3">{date(c.date)}</span></li>)}</ul>
+              <ul className="space-y-1 text-[13px]">{v.data.challans.map((c) => <li key={c.id} className="flex items-center gap-2"><span className="font-mono text-[12px]">{c.number}</span><Badge tone={STATUS[c.status].tone}>{STATUS[c.status].label}</Badge><span className="text-ink-3">{date(c.date)}</span></li>)}</ul>
             </div>
           )}
         </div>
@@ -223,7 +223,7 @@ function ChallanDrawer({ id, onClose }: { id: string | null; onClose: () => void
     <Drawer open={id !== null} onClose={onClose} width={620} title={x?.number ?? 'Challan'} subtitle={x ? `${x.customer?.name ?? ''} · against ${x.invoiceNumber}` : undefined}
       footer={x && (
         <div className="flex w-full flex-wrap items-center gap-2">
-          <Link to={`/app/print/challan/${x._id}`}><Button icon={<Printer className="size-4" />}>Print challan</Button></Link>
+          <Link to={`/app/print/challan/${x.id}`}><Button icon={<Printer className="size-4" />}>Print challan</Button></Link>
           <span className="flex-1" />
           {can('wholesale.dispatch.manage') && ['prepared', 'dispatched'].includes(x.status) && <Button variant="danger" icon={<XCircle className="size-4" />} onClick={() => setMode('cancel')}>Cancel</Button>}
           {can('wholesale.dispatch.create') && x.status === 'prepared' && <Button variant="primary" icon={<Truck className="size-4" />} onClick={() => setMode('send')}>Send out</Button>}

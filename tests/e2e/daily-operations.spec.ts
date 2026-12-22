@@ -53,7 +53,7 @@ test('restaurant: seat a table, send KOT, kitchen marks ready live, bill settles
   await expect(page.getByText(/KOT\/RSP\//).first()).toBeVisible();
 
   // kitchen screen in a separate browser: the ticket arrives and is bumped
-  const kitchenCtx = await browser.newContext({ baseURL: 'http://127.0.0.1:5173', viewport: { width: 1440, height: 900 } });
+  const kitchenCtx = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1440, height: 900 } });
   const kitchen = await kitchenCtx.newPage();
   await tenantLogin(kitchen, 'kitchen@annapoorna.demo');
   await kitchen.goto('/app/kitchen');
@@ -112,7 +112,7 @@ test('supermarket receives a batch from a supplier and the stock ledger shows it
   await page.getByLabel('Expiry date').first().fill('2027-09-30');
   await page.getByLabel('Rate before GST').first().fill('58');
   await page.getByRole('button', { name: 'Post receipt' }).click();
-  await page.waitForURL(/\/app\/purchases\/[a-f0-9]{24}$/);
+  await page.waitForURL(/\/app\/purchases\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   await expect(page.getByText('Sambar powder')).toBeVisible();
   await page.goto('/app/stock/movements');
   await expect(page.getByText('Sambar powder').first()).toBeVisible();

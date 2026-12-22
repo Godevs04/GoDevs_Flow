@@ -10,7 +10,7 @@ import { Badge, Button, ErrorState, Select, Skeleton, toast } from '../../../../
 import { saveBlob } from '../shared';
 import { InvoiceDocument, resolveTemplate, type PrintPayload, type PrintTemplate } from './InvoiceDocument';
 
-interface TemplateRow { _id: string; name: string; docType: string; version: number; isDefault?: boolean }
+interface TemplateRow { id: string; name: string; docType: string; version: number; isDefault?: boolean }
 
 /**
  * Print-ready view of an issued invoice / credit note. On screen it shows a toolbar and a true-size
@@ -84,7 +84,7 @@ export function PrintSalePage({ source = 'sale' }: { source?: 'sale' | 'quotatio
           {!!templates.data?.items.length && (
             <Select aria-label="Layout" className="w-64" value={templateId ?? ''} onChange={(e) => { const p = new URLSearchParams(params); if (e.target.value) p.set('template', e.target.value); else p.delete('template'); p.delete('auto'); setParams(p, { replace: true }); }}>
               <option value="">Layout used when issued</option>
-              {templates.data.items.map((t) => <option key={t._id} value={t._id}>{t.name} (v{t.version})</option>)}
+              {templates.data.items.map((t) => <option key={t.id} value={t.id}>{t.name} (v{t.version})</option>)}
             </Select>
           )}
           <div className="flex items-center rounded-control border border-line-strong/70 bg-solid/80">

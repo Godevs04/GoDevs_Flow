@@ -11,7 +11,7 @@ import { AllergyBadge, NotEmrNote, VISIT, hhmm, useClinicServices, type Visit } 
 interface Rx { productId?: string | null; drug: string; dose?: string; frequency?: string; duration?: string; instructions?: string }
 interface Vitals { bpSystolic?: number | null; bpDiastolic?: number | null; pulse?: number | null; respRate?: number | null; spo2?: number | null; tempDeciC?: number | null; weightGrams?: number | null; heightCm?: number | null }
 interface Record_ {
-  _id: string; status: 'draft' | 'final'; vitals?: Vitals; complaints?: string; history?: string; examination?: string; diagnosis?: string; notes?: string; advice?: string; followUpOn?: string | null;
+  id: string; status: 'draft' | 'final'; vitals?: Vitals; complaints?: string; history?: string; examination?: string; diagnosis?: string; notes?: string; advice?: string; followUpOn?: string | null;
   prescription: Rx[]; finalisedAt?: string; finalisedBy?: string; addenda: { at: string; by: string; text: string }[]; doctorName?: string; updatedByName?: string;
 }
 
@@ -49,7 +49,7 @@ export function ConsultationPage() {
   const [loadedFor, setLoadedFor] = useState('');
   useEffect(() => {
     const rec = r.data?.record;
-    const key = `${r.data?.visit._id}:${rec?._id ?? 'none'}`;
+    const key = `${r.data?.visit.id}:${rec?.id ?? 'none'}`;
     if (!r.data || loadedFor === key) return;
     setLoadedFor(key);
     setVitals(toText(rec?.vitals));
@@ -128,7 +128,7 @@ export function ConsultationPage() {
                       <Field label={`Medicine ${i + 1}`} className="col-span-12 md:col-span-4" error={errors[`prescription.${i}.drug`]}>{(p) => editable ? (
                         <div className="space-y-1">
                           <Input {...p} value={x.drug} placeholder="Name and strength" onChange={(e) => setRx(rx.map((y, j) => (j === i ? { ...y, drug: e.target.value, productId: null } : y)))} />
-                          <ProductPicker kinds="medicine,standard" value={null} placeholder="…or pick from the catalogue" onChange={(prod) => prod && setRx(rx.map((y, j) => (j === i ? { ...y, drug: prod.name, productId: prod._id } : y)))} />
+                          <ProductPicker kinds="medicine,standard" value={null} placeholder="…or pick from the catalogue" onChange={(prod) => prod && setRx(rx.map((y, j) => (j === i ? { ...y, drug: prod.name, productId: prod.id } : y)))} />
                         </div>
                       ) : <p className="py-1.5 text-[13px] font-medium">{x.drug}{x.productId && <Badge tone="accent" className="ml-1">In stock list</Badge>}</p>}</Field>
                       <Field label="Dose" className="col-span-4 md:col-span-2">{(p) => <Input {...p} disabled={!editable} value={x.dose ?? ''} placeholder="1 tab" onChange={(e) => setRx(rx.map((y, j) => (j === i ? { ...y, dose: e.target.value } : y)))} />}</Field>
@@ -148,14 +148,14 @@ export function ConsultationPage() {
             <Panel title={<span className="inline-flex items-center gap-1.5"><FlaskConical className="size-4 text-info" />Tests & procedures</span>}>
               <p className="mb-2 text-2xs text-ink-3">Ordered items go to reception for billing on this visit. Only their names are shared.</p>
               <ul className="mb-2 space-y-1">
-                {orders.map((oid) => { const s = services.data?.items.find((x) => x._id === oid); return (
+                {orders.map((oid) => { const s = services.data?.items.find((x) => x.id === oid); return (
                   <li key={oid} className="flex items-center justify-between rounded-[10px] bg-sunken/60 px-2.5 py-1.5 text-[13px]">{s?.name ?? v.orders.find((o) => o.productId === oid)?.name}{editable && <button aria-label="Remove" onClick={() => setOrders(orders.filter((x) => x !== oid))}><Trash2 className="size-3.5 text-ink-3 hover:text-danger" /></button>}</li>
                 ); })}
                 {!orders.length && <li className="text-[13px] text-ink-3">None ordered.</li>}
               </ul>
               {editable && <Select aria-label="Order a test or procedure" value="" onChange={(e) => e.target.value && setOrders([...orders, e.target.value])}>
                 <option value="">Order a test or procedure…</option>
-                {(services.data?.items ?? []).filter((s) => !orders.includes(s._id)).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+                {(services.data?.items ?? []).filter((s) => !orders.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </Select>}
             </Panel>
             <Panel title="Follow-up">

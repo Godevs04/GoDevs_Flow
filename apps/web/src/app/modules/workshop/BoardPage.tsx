@@ -12,7 +12,7 @@ import { ADVANCE_METHODS, type AdvanceMethod } from '../ops/advances';
 import { ESTIMATE, km, Plate, useTechnicians, useWorkshopSettings, type Vehicle, type WorkshopJob } from './shared';
 
 interface Card {
-  _id: string; number: string; status: string; customer: { name: string; phone?: string }; asset: WorkshopJob['asset']; odometerKm: number; complaints: { text: string }[];
+  id: string; number: string; status: string; customer: { name: string; phone?: string }; asset: WorkshopJob['asset']; odometerKm: number; complaints: { text: string }[];
   technicians: { name: string }[]; priority: string; promisedAt?: string; estimateMinor: number; estimate: { status: string; approvedMinor?: number }; insurance: boolean;
   partsPending: number; partsIssued: number; labourHoursMilli: number; overdue: boolean;
 }
@@ -80,8 +80,8 @@ export function WorkshopBoardPage() {
                   <div className="flex-1 space-y-2 px-2 pb-2">
                     <AnimatePresence>
                       {col.map((j) => (
-                        <motion.div key={j._id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                          <Link to={`/app/workshop/jobs/${j._id}`} className={cn('block rounded-[12px] border bg-white/90 p-2.5 shadow-sm transition hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none', j.overdue ? 'border-danger/50' : 'border-white')}>
+                        <motion.div key={j.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                          <Link to={`/app/workshop/jobs/${j.id}`} className={cn('block rounded-[12px] border bg-white/90 p-2.5 shadow-sm transition hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none', j.overdue ? 'border-danger/50' : 'border-white')}>
                             <div className="flex items-center justify-between gap-1">
                               <Plate reg={j.asset.registrationNo} />
                               <span className="font-mono text-2xs text-ink-3">{j.number.split('/').pop()}</span>
@@ -162,7 +162,7 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
   const reset = () => (setVehicle(null), setOdo(''), setComplaints(['']), setInspection([]), setTechIds([]), setPromised(''), setPriority('normal'), setAdvance(null), setErrors({}));
   const create = useMutation({
     mutationFn: () => tenantApi.post<WorkshopJob>('/workshop/jobs', {
-      branchId, vehicleId: vehicle?._id, odometerKm: Number(odo.replace(/\D/g, '')) || 0, fuelLevel: fuel, complaints: complaints.map((c) => c.trim()).filter(Boolean),
+      branchId, vehicleId: vehicle?.id, odometerKm: Number(odo.replace(/\D/g, '')) || 0, fuelLevel: fuel, complaints: complaints.map((c) => c.trim()).filter(Boolean),
       inspection, technicianIds: techIds, priority, promisedAt: promised ? new Date(promised).toISOString() : undefined, advanceMinor: advance ?? 0, advanceMethod: advMethod,
     }),
     onSuccess: (j) => {
@@ -170,7 +170,7 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
       void qc.invalidateQueries({ queryKey: ['workshop'] });
       reset();
       onClose();
-      void navigate(`/app/workshop/jobs/${j._id}`);
+      void navigate(`/app/workshop/jobs/${j.id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),
   });
@@ -219,7 +219,7 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
           <h3 className="mb-1.5 text-[13px] font-semibold">Technicians</h3>
           {techs.isError ? <p className="text-[12px] text-ink-3">Technician list unavailable.</p> : (
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {techs.data?.items.map((t) => <Checkbox key={t._id} label={t.name} description={t.designation} checked={techIds.includes(t._id)} onChange={(e) => setTechIds(e.target.checked ? [...techIds, t._id] : techIds.filter((x) => x !== t._id))} />)}
+              {techs.data?.items.map((t) => <Checkbox key={t.id} label={t.name} description={t.designation} checked={techIds.includes(t.id)} onChange={(e) => setTechIds(e.target.checked ? [...techIds, t.id] : techIds.filter((x) => x !== t.id))} />)}
               {techs.data && !techs.data.items.length && <p className="text-[12px] text-ink-3">Add technicians as employees in People.</p>}
             </div>
           )}

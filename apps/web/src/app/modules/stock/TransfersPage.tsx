@@ -10,7 +10,7 @@ import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Pa
 import { BatchSelect, WarehouseSelect, statusLabel, statusTone, useDefaultWarehouse, useWarehouses, SerialPicker } from './common';
 
 interface Transfer {
-  _id: string; number: string; date: string; fromWarehouseId: string; toWarehouseId: string; status: 'in_transit' | 'received' | 'cancelled'; note?: string; receivedAt?: string;
+  id: string; number: string; date: string; fromWarehouseId: string; toWarehouseId: string; status: 'in_transit' | 'received' | 'cancelled'; note?: string; receivedAt?: string;
   lines: { productId: string; name: string; sku: string; batchNo?: string; serialNos?: string[]; qtyMilli: number }[];
 }
 
@@ -23,14 +23,14 @@ export function TransfersPage() {
   const [open, setOpen] = useState(params.get('new') === '1');
   const [acting, setActing] = useState<{ t: Transfer; action: 'receive' | 'cancel' } | null>(null);
   const whs = useWarehouses();
-  const whName = new Map((whs.data ?? []).map((w) => [w._id, w.name]));
+  const whName = new Map((whs.data ?? []).map((w) => [w.id, w.name]));
   const list = useQuery({
     queryKey: ['stock-transfers', status, pageNo],
     queryFn: () => tenantApi.get<{ items: Transfer[]; total: number; limit: number }>('/stock/transfers', { status: status === 'all' ? undefined : status, page: pageNo }),
     placeholderData: (p) => p,
   });
   const act = useMutation({
-    mutationFn: (x: { t: Transfer; action: 'receive' | 'cancel' }) => tenantApi.post<Transfer>(`/stock/transfers/${x.t._id}/${x.action}`),
+    mutationFn: (x: { t: Transfer; action: 'receive' | 'cancel' }) => tenantApi.post<Transfer>(`/stock/transfers/${x.t.id}/${x.action}`),
     onSuccess: (t, x) => {
       toast.success(x.action === 'receive' ? `${t.number} received into ${whName.get(t.toWarehouseId) ?? 'destination'}` : `${t.number} cancelled; stock returned`);
       ['stock-transfers', 'stock', 'products', 'stock-movements', 'stock-batches', 'stock-serials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
@@ -57,7 +57,7 @@ export function TransfersPage() {
         ) : (
           <div className="divide-y divide-line">
             {list.data.items.map((t, i) => (
-              <motion.div key={t._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.02 }} className="px-4 py-3">
+              <motion.div key={t.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.02 }} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="font-mono font-semibold">{t.number}</span>
                   <Badge tone={statusTone(t.status)}>{statusLabel(t.status)}</Badge>
@@ -112,12 +112,12 @@ function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void 
     if (open) { setLines([newLine()]); setNote(''); setErrors({}); setTo(''); }
   }, [open]);
   useEffect(() => {
-    if (!from && def) setFrom(def._id);
+    if (!from && def) setFrom(def.id);
   }, [def, from]);
   const upd = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const valid = lines.filter((l) => l.product && l.qtyMilli);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Transfer>('/stock/transfers', { fromWarehouseId: from, toWarehouseId: to, note: note || undefined, lines: valid.map((l) => ({ productId: l.product!._id, qtyMilli: l.qtyMilli!, batchId: l.batchId || undefined, ...(l.product!.tracking === 'serial' ? { serialNos: l.serialNos } : {}) })) }),
+    mutationFn: () => tenantApi.post<Transfer>('/stock/transfers', { fromWarehouseId: from, toWarehouseId: to, note: note || undefined, lines: valid.map((l) => ({ productId: l.product!.id, qtyMilli: l.qtyMilli!, batchId: l.batchId || undefined, ...(l.product!.tracking === 'serial' ? { serialNos: l.serialNos } : {}) })) }),
     onSuccess: (t) => {
       toast.success(`${t.number} dispatched`);
       ['stock-transfers', 'stock', 'products', 'stock-movements', 'stock-batches', 'stock-serials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
@@ -143,8 +143,8 @@ function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void 
                 onKeyDown={(e) => { if (e.key === 'Enter' && i === lines.length - 1 && l.product && l.qtyMilli) { e.preventDefault(); setLines([...lines, newLine()]); } }} />
               <Button size="sm" variant="ghost" className="mt-1" aria-label="Remove line" icon={<Trash2 className="size-3.5" />} onClick={() => setLines(lines.length > 1 ? lines.filter((x) => x.key !== l.key) : [newLine()])} />
             </div>
-            {l.product?.tracking === 'batch' && <div className="mt-2"><BatchSelect productId={l.product._id} warehouseId={from} value={l.batchId} onChange={(v) => upd(l.key, { batchId: v })} /></div>}
-            {l.product?.tracking === 'serial' && <div className="mt-2"><SerialPicker productId={l.product._id} warehouseId={from} value={l.serialNos} label="Units to send" onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} /></div>}
+            {l.product?.tracking === 'batch' && <div className="mt-2"><BatchSelect productId={l.product.id} warehouseId={from} value={l.batchId} onChange={(v) => upd(l.key, { batchId: v })} /></div>}
+            {l.product?.tracking === 'serial' && <div className="mt-2"><SerialPicker productId={l.product.id} warehouseId={from} value={l.serialNos} label="Units to send" onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} /></div>}
           </div>
         ))}
       </div>

@@ -29,7 +29,7 @@ export function ApprovalsPage() {
     refetchInterval: 60_000,
   });
   const items = q.data?.items ?? [];
-  const sel = items.find((t) => t._id === selId) ?? items[0];
+  const sel = items.find((t) => t.id === selId) ?? items[0];
   const boxes: { value: Box; label: string; count?: number }[] = [
     { value: 'mine', label: 'Waiting for me', count: q.data?.counts.mine },
     { value: 'tasks', label: 'My tasks', count: q.data?.counts.tasks },
@@ -49,8 +49,8 @@ export function ApprovalsPage() {
             : (
               <ul className="divide-y divide-line">
                 {items.map((t) => (
-                  <li key={t._id}>
-                    <button onClick={() => setSelId(t._id)} aria-current={sel?._id === t._id || undefined} className={clsx('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors', sel?._id === t._id ? 'bg-brand-soft/60' : 'hover:bg-sunken/70')}>
+                  <li key={t.id}>
+                    <button onClick={() => setSelId(t.id)} aria-current={sel?.id === t.id || undefined} className={clsx('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors', sel?.id === t.id ? 'bg-brand-soft/60' : 'hover:bg-sunken/70')}>
                       <span className={clsx('mt-1 size-2 shrink-0 rounded-full', t.status === 'pending' ? (t.escalatedAt ? 'bg-danger' : 'bg-warning') : t.status === 'rejected' ? 'bg-danger' : 'bg-positive')} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
@@ -68,7 +68,7 @@ export function ApprovalsPage() {
             )}
           {q.data && q.data.total > q.data.limit && <div className="border-t border-line p-2"><Pager page={page} total={q.data.total} limit={q.data.limit} onPage={setPage} /></div>}
         </div>
-        <div className="min-w-0 bg-solid/40">{sel ? <Detail key={sel._id} task={sel} onDone={() => (qc.invalidateQueries({ queryKey: ['approvals'] }), qc.invalidateQueries({ queryKey: ['notifications'] }), qc.invalidateQueries({ queryKey: ['widget', 'pending_approvals'] }))} /> : <p className="p-6 text-[13px] text-ink-3">Select an item to see the details.</p>}</div>
+        <div className="min-w-0 bg-solid/40">{sel ? <Detail key={sel.id} task={sel} onDone={() => (qc.invalidateQueries({ queryKey: ['approvals'] }), qc.invalidateQueries({ queryKey: ['notifications'] }), qc.invalidateQueries({ queryKey: ['widget', 'pending_approvals'] }))} /> : <p className="p-6 text-[13px] text-ink-3">Select an item to see the details.</p>}</div>
       </div>
     </div>
   );
@@ -79,7 +79,7 @@ function Detail({ task, onDone }: { task: WorkflowTask & { payload?: Record<stri
   const [comment, setComment] = useState('');
   const [error, setError] = useState<string | undefined>();
   const decide = useMutation({
-    mutationFn: (d: 'approve' | 'reject' | 'done') => tenantApi.post<{ outcome?: string }>(`/approvals/${task._id}/${d}`, { comment: comment.trim() || undefined }),
+    mutationFn: (d: 'approve' | 'reject' | 'done') => tenantApi.post<{ outcome?: string }>(`/approvals/${task.id}/${d}`, { comment: comment.trim() || undefined }),
     onSuccess: (r, d) => (toast.success(r.outcome ?? (d === 'approve' ? 'Approved' : d === 'reject' ? 'Rejected' : 'Marked done')), setComment(''), onDone()),
     onError: (e) => (setError(e instanceof Error ? e.message : String(e)), toast.error(e)),
   });

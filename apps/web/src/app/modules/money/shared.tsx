@@ -5,7 +5,7 @@ import { money } from '../../../lib/format';
 import { Button, Select } from '../../../ui';
 
 export interface Account {
-  _id: string;
+  id: string;
   code: string;
   name: string;
   type: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
@@ -18,7 +18,7 @@ export interface Account {
 
 export interface JournalLine { accountId: string; accountCode?: string; accountName?: string; debitMinor: number; creditMinor: number; note?: string; partyType?: string }
 export interface Journal {
-  _id: string;
+  id: string;
   number: string;
   date: string;
   kind: 'auto' | 'manual' | 'reversal';

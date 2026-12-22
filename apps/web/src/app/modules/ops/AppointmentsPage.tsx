@@ -10,8 +10,8 @@ import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, PartyPicker, ProductPicker, Select, Skeleton, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, toast, useNow, type PartyLite } from '../../../ui';
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
 
-interface Appt { _id: string; customer: { name: string; phone?: string }; services: { productId: string; name: string; minutes: number; priceMinor: number }[]; staffId?: string; staffName?: string; start: string; end: string; status: 'booked' | 'confirmed' | 'arrived' | 'completed' | 'cancelled' | 'no_show'; note?: string; invoiceId?: string }
-interface Staff { _id: string; name: string; designation?: string }
+interface Appt { id: string; customer: { name: string; phone?: string }; services: { productId: string; name: string; minutes: number; priceMinor: number }[]; staffId?: string; staffName?: string; start: string; end: string; status: 'booked' | 'confirmed' | 'arrived' | 'completed' | 'cancelled' | 'no_show'; note?: string; invoiceId?: string }
+interface Staff { id: string; name: string; designation?: string }
 
 const DAY_START = 8;
 const DAY_END = 21;
@@ -40,8 +40,8 @@ export function AppointmentsPage() {
   const shift = (n: number) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); setDay(isoDay(d)); };
   const rows = useMemo(() => {
     const staff = list.data?.staff ?? [];
-    const out = staff.map((s) => ({ id: s._id, name: s.name, sub: s.designation, items: (list.data?.items ?? []).filter((a) => a.staffId === s._id) }));
-    const un = (list.data?.items ?? []).filter((a) => !a.staffId || !staff.some((s) => s._id === a.staffId));
+    const out = staff.map((s) => ({ id: s.id, name: s.name, sub: s.designation, items: (list.data?.items ?? []).filter((a) => a.staffId === s.id) }));
+    const un = (list.data?.items ?? []).filter((a) => !a.staffId || !staff.some((s) => s.id === a.staffId));
     if (un.length || !staff.length) out.push({ id: '', name: 'Any staff', sub: 'Not assigned', items: un });
     return out;
   }, [list.data]);
@@ -92,7 +92,7 @@ export function AppointmentsPage() {
                       const left = ((s.getHours() + s.getMinutes() / 60) - DAY_START) * HOUR_W;
                       const width = Math.max(40, ((e.getTime() - s.getTime()) / 3600_000) * HOUR_W - 4);
                       return (
-                        <motion.button key={a._id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={() => setOpen(a)} style={{ left: left + 2, width }}
+                        <motion.button key={a.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={() => setOpen(a)} style={{ left: left + 2, width }}
                           className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-[10px] bg-gradient-to-r px-2 py-1 text-left text-white shadow-md transition hover:brightness-110', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
                           <p className="truncate text-[12.5px] font-semibold">{a.customer.name}</p>
                           <p className="truncate text-2xs text-white/85">{time(a.start)} · {a.services.map((x) => x.name).join(', ')}</p>
@@ -120,7 +120,7 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
   const [customer, setCustomer] = useState<PartyLite | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [services, setServices] = useState<{ _id: string; name: string; salePriceMinor: number; minutes: number }[]>([]);
+  const [services, setServices] = useState<{ id: string; name: string; salePriceMinor: number; minutes: number }[]>([]);
   const [staffId, setStaffId] = useState('');
   const [when, setWhen] = useState({ day, time: '10:00' });
   const [note, setNote] = useState('');
@@ -129,8 +129,8 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
   const minutes = services.reduce((a, s) => a + s.minutes, 0);
   const book = useMutation({
     mutationFn: () => tenantApi.post('/appointments', {
-      branchId, customerId: customer?._id, customer: customer ? undefined : { name: name || undefined, phone: phone || undefined },
-      serviceIds: services.map((s) => s._id), staffId: staffId || undefined, start: new Date(`${when.day}T${when.time}:00`).toISOString(), note: note || undefined,
+      branchId, customerId: customer?.id, customer: customer ? undefined : { name: name || undefined, phone: phone || undefined },
+      serviceIds: services.map((s) => s.id), staffId: staffId || undefined, start: new Date(`${when.day}T${when.time}:00`).toISOString(), note: note || undefined,
     }),
     onSuccess: () => {
       toast.success('Appointment booked');
@@ -155,12 +155,12 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
         </>}
         <Field label="Services" className="col-span-2" error={errors.serviceIds}>{(p) => (
           <div className="space-y-2">
-            <ProductPicker id={p.id} kinds="service" value={null} placeholder="Add a service" onChange={(x) => x && !services.some((s) => s._id === x._id) && setServices([...services, { _id: x._id, name: x.name, salePriceMinor: x.salePriceMinor, minutes: Number(x.attributes?.minutes) || 30 }])} />
-            <div className="flex flex-wrap gap-1.5">{services.map((s) => <Badge key={s._id} tone="brand">{s.name} · {s.minutes}m<button aria-label={`Remove ${s.name}`} onClick={() => setServices(services.filter((x) => x._id !== s._id))}><X className="size-3" /></button></Badge>)}</div>
+            <ProductPicker id={p.id} kinds="service" value={null} placeholder="Add a service" onChange={(x) => x && !services.some((s) => s.id === x.id) && setServices([...services, { id: x.id, name: x.name, salePriceMinor: x.salePriceMinor, minutes: Number(x.attributes?.minutes) || 30 }])} />
+            <div className="flex flex-wrap gap-1.5">{services.map((s) => <Badge key={s.id} tone="brand">{s.name} · {s.minutes}m<button aria-label={`Remove ${s.name}`} onClick={() => setServices(services.filter((x) => x.id !== s.id))}><X className="size-3" /></button></Badge>)}</div>
           </div>
         )}</Field>
         <Field label="Staff" optional error={errors.staffId} className="col-span-2">{(p) => (
-          <Select {...p} value={staffId} onChange={(e) => setStaffId(e.target.value)}><option value="">Any available</option>{staff.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}</Select>
+          <Select {...p} value={staffId} onChange={(e) => setStaffId(e.target.value)}><option value="">Any available</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
         )}</Field>
         <Field label="Date" error={errors.start}>{(p) => <Input {...p} type="date" value={when.day} onChange={(e) => setWhen({ ...when, day: e.target.value })} />}</Field>
         <Field label="Time">{(p) => <Input {...p} type="time" step={900} value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} />}</Field>
@@ -175,20 +175,20 @@ function ApptDialog({ appt, onClose }: { appt: Appt; onClose: () => void }) {
   const qc = useQueryClient();
   const total = appt.services.reduce((a, s) => a + s.priceMinor, 0);
   const [billing, setBilling] = useState(false);
-  const quote = useBillQuote(`/appointments/${appt._id}/bill`, {}, billing && !appt.invoiceId);
+  const quote = useBillQuote(`/appointments/${appt.id}/bill`, {}, billing && !appt.invoiceId);
   const due = quote.data?.totalMinor ?? total;
   const [rows, setRows] = useState<PayRow[]>([{ method: 'cash', amountMinor: total }]);
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const [key] = useState(newKey);
-  const [inv, setInv] = useState<{ _id: string; number: string; totalMinor: number } | null>(null);
+  const [inv, setInv] = useState<{ id: string; number: string; totalMinor: number } | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['appointments'] });
   const status = useMutation({
-    mutationFn: (s: string) => tenantApi.post(`/appointments/${appt._id}/status`, { status: s }),
+    mutationFn: (s: string) => tenantApi.post(`/appointments/${appt.id}/status`, { status: s }),
     onSuccess: () => (refresh(), toast.success('Updated'), onClose()),
     onError: toast.error,
   });
   const bill = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number }>(`/appointments/${appt._id}/bill`, { payments: toPayments(rows).payments }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string; totalMinor: number }>(`/appointments/${appt.id}/bill`, { payments: toPayments(rows).payments }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), refresh(), toast.success(`Invoice ${r.number}`)),
     onError: toast.error,
   });
@@ -196,7 +196,7 @@ function ApptDialog({ appt, onClose }: { appt: Appt; onClose: () => void }) {
   const next: { s: string; label: string }[] = appt.status === 'booked' ? [{ s: 'confirmed', label: 'Confirm' }, { s: 'arrived', label: 'Arrived' }] : appt.status === 'confirmed' ? [{ s: 'arrived', label: 'Arrived' }] : [];
   return (
     <Dialog open onClose={onClose} wide={billing} title={`${appt.customer.name} · ${time(appt.start)}–${time(appt.end)}`}
-      footer={inv ? <><Link to={`/app/sales/${inv._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>
+      footer={inv ? <><Link to={`/app/sales/${inv.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>
         : billing ? <><Button onClick={() => setBilling(false)}>Back</Button><Button variant="primary" loading={bill.isPending} onClick={() => bill.mutate()}>Create invoice</Button></>
         : <>
           {!closed && can('services.appointment.edit') && <>

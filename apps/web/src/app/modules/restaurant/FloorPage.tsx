@@ -10,11 +10,11 @@ import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Skeleton, Tabs, minutesSince, toast, useNow } from '../../../ui';
 import { useRealtime } from './realtime';
 
-interface OrderSummary { _id: string; number: string; covers?: number; openedAt: string; waiterName?: string; amountMinor: number; itemCount: number; unsent: number; cooking: number; ready: number }
-export interface TableRow { _id: string; name: string; seats: number; floorId: string; shape: string; status: 'free' | 'occupied' | 'billing' | 'reserved'; order: OrderSummary | null; reservation: Reservation | null }
-interface Reservation { _id: string; name: string; phone?: string; at: string; covers: number; tableId?: string; note?: string; status: string }
+interface OrderSummary { id: string; number: string; covers?: number; openedAt: string; waiterName?: string; amountMinor: number; itemCount: number; unsent: number; cooking: number; ready: number }
+export interface TableRow { id: string; name: string; seats: number; floorId: string; shape: string; status: 'free' | 'occupied' | 'billing' | 'reserved'; order: OrderSummary | null; reservation: Reservation | null }
+interface Reservation { id: string; name: string; phone?: string; at: string; covers: number; tableId?: string; note?: string; status: string }
 interface Takeaway extends OrderSummary { token?: number; type: 'takeaway' | 'delivery'; customer?: { name?: string; phone?: string } }
-export interface FloorData { floors: { _id: string; name: string }[]; tables: TableRow[]; takeaway: Takeaway[]; reservations: Reservation[] }
+export interface FloorData { floors: { id: string; name: string }[]; tables: TableRow[]; takeaway: Takeaway[]; reservations: Reservation[] }
 
 const STATUS_STYLE: Record<string, { ring: string; bg: string; label: string; dot: string }> = {
   free: { ring: 'border-emerald-300/70', bg: 'from-emerald-50/90 to-white/70', label: 'Free', dot: 'bg-emerald-500' },
@@ -46,13 +46,13 @@ export function FloorPage() {
   const live = useRealtime(branchId, 'floor', () => qc.invalidateQueries({ queryKey: ['restaurant-floor'] }));
 
   const data = floor.data;
-  const activeFloor = floorId ?? data?.floors[0]?._id ?? null;
+  const activeFloor = floorId ?? data?.floors[0]?.id ?? null;
   const tables = (data?.tables ?? []).filter((t) => t.floorId === activeFloor);
   const counts = (data?.tables ?? []).reduce<Record<string, number>>((a, t) => ((a[t.status] = (a[t.status] ?? 0) + 1), a), {});
   const openAmount = (data?.tables ?? []).reduce((a, t) => a + (t.order?.amountMinor ?? 0), 0) + (data?.takeaway ?? []).reduce((a, t) => a + t.amountMinor, 0);
 
   const openTable = (t: TableRow) => {
-    if (t.order) void navigate(`/app/restaurant/order/${t.order._id}`);
+    if (t.order) void navigate(`/app/restaurant/order/${t.order.id}`);
     else if (can('restaurant.order.create')) setNewOrder({ type: 'dine_in', table: t });
   };
 
@@ -82,14 +82,14 @@ export function FloorPage() {
         ) : (
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="space-y-4">
-              {data!.floors.length > 1 && <Tabs value={activeFloor ?? ''} onChange={setFloorId} items={data!.floors.map((f) => ({ value: f._id, label: f.name, count: data!.tables.filter((t) => t.floorId === f._id && t.status !== 'free').length }))} />}
+              {data!.floors.length > 1 && <Tabs value={activeFloor ?? ''} onChange={setFloorId} items={data!.floors.map((f) => ({ value: f.id, label: f.name, count: data!.tables.filter((t) => t.floorId === f.id && t.status !== 'free').length }))} />}
               {!tables.length ? <Panel><EmptyState title="No tables on this floor" action={can('restaurant.table.manage') && <Button onClick={() => setLayoutOpen(true)}>Add tables</Button>} /></Panel> : (
                 <motion.div layout className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-6">
                   {tables.map((t, i) => {
                     const s = STATUS_STYLE[t.status] ?? STATUS_STYLE.free!;
                     const mins = t.order ? minutesSince(t.order.openedAt, now) : null;
                     return (
-                      <motion.button key={t._id} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
+                      <motion.button key={t.id} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                         onClick={() => openTable(t)} aria-label={`Table ${t.name}, ${s.label}`}
                         className={cn('glass relative flex min-h-[132px] flex-col rounded-[16px] border-2 bg-gradient-to-br p-3 text-left', s.ring, s.bg, t.shape === 'round' && 'rounded-[28px]')}>
                         <div className="flex items-center justify-between">
@@ -121,8 +121,8 @@ export function FloorPage() {
                   <ul className="divide-y divide-line">
                     <AnimatePresence initial={false}>
                       {data!.takeaway.map((o) => (
-                        <motion.li key={o._id} layout initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
-                          <button onClick={() => navigate(`/app/restaurant/order/${o._id}`)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-brand-soft/40">
+                        <motion.li key={o.id} layout initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
+                          <button onClick={() => navigate(`/app/restaurant/order/${o.id}`)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-brand-soft/40">
                             <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-[12px] text-[15px] font-bold text-white', o.type === 'delivery' ? 'money-gradient' : 'brand-gradient')}>{o.token ?? '—'}</span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[13px] font-medium">{o.customer?.name || (o.type === 'delivery' ? 'Delivery' : 'Takeaway')}</span>
@@ -155,13 +155,13 @@ function ReservationsPanel({ reservations, tables }: { reservations: Reservation
     onSuccess: () => (qc.invalidateQueries({ queryKey: ['restaurant-floor'] }), toast.success('Reservation updated')),
     onError: toast.error,
   });
-  const tname = new Map(tables.map((t) => [t._id, t.name]));
+  const tname = new Map(tables.map((t) => [t.id, t.name]));
   return (
     <Panel title="Coming up (next 12 h)" flush>
       {!reservations.length ? <p className="px-4 py-5 text-[13px] text-ink-3">No reservations booked.</p> : (
         <ul className="divide-y divide-line">
           {reservations.map((r) => (
-            <li key={r._id} className="px-4 py-2.5">
+            <li key={r.id} className="px-4 py-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[13px] font-medium">{r.name} <span className="font-normal text-ink-3">· {r.covers} pax{r.tableId ? ` · ${tname.get(r.tableId) ?? ''}` : ''}</span></p>
                 <span className="text-[12.5px] font-semibold text-sky-700 tabular">{new Date(r.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -169,9 +169,9 @@ function ReservationsPanel({ reservations, tables }: { reservations: Reservation
               {r.note && <p className="text-2xs text-ink-3">{r.note}</p>}
               {can('restaurant.order.create') && (
                 <div className="mt-1.5 flex gap-1">
-                  <Button size="sm" onClick={() => act.mutate({ id: r._id, status: 'seated' })}>Seated</Button>
-                  <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: r._id, status: 'no_show' })}>No-show</Button>
-                  <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: r._id, status: 'cancelled' })}>Cancel</Button>
+                  <Button size="sm" onClick={() => act.mutate({ id: r.id, status: 'seated' })}>Seated</Button>
+                  <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: r.id, status: 'no_show' })}>No-show</Button>
+                  <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: r.id, status: 'cancelled' })}>Cancel</Button>
                 </div>
               )}
             </li>
@@ -191,8 +191,8 @@ function NewOrderDialog({ state, onClose, branchId }: { state: { type: 'dine_in'
   const [address, setAddress] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; token?: number }>('/restaurant/orders', {
-      branchId, type: state!.type, tableId: state!.table?._id, covers: state!.type === 'dine_in' ? Number(covers) || undefined : undefined,
+    mutationFn: () => tenantApi.post<{ id: string; token?: number }>('/restaurant/orders', {
+      branchId, type: state!.type, tableId: state!.table?.id, covers: state!.type === 'dine_in' ? Number(covers) || undefined : undefined,
       customer: name || phone || address ? { name: name || undefined, phone: phone || undefined, address: address || undefined } : undefined,
     }),
     onSuccess: (o) => {
@@ -200,7 +200,7 @@ function NewOrderDialog({ state, onClose, branchId }: { state: { type: 'dine_in'
       if (o.token) toast.success(`Token ${o.token}`);
       onClose();
       setName(''); setPhone(''); setAddress(''); setErrors({});
-      void navigate(`/app/restaurant/order/${o._id}`);
+      void navigate(`/app/restaurant/order/${o.id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
@@ -253,7 +253,7 @@ function ReservationDrawer({ open, onClose, branchId, tables }: { open: boolean;
         <Field label="Date & time" error={errors.at}>{(p) => <Input {...p} type="datetime-local" value={f.at} onChange={(e) => setF({ ...f, at: e.target.value })} />}</Field>
         <Field label="Table" optional>{(p) => (
           <Select {...p} value={f.tableId} onChange={(e) => setF({ ...f, tableId: e.target.value })}>
-            <option value="">Any</option>{tables.map((t) => <option key={t._id} value={t._id}>{t.name} · {t.seats} seats</option>)}
+            <option value="">Any</option>{tables.map((t) => <option key={t.id} value={t.id}>{t.name} · {t.seats} seats</option>)}
           </Select>
         )}</Field>
         <Field label="Note" optional className="col-span-2">{(p) => <Input {...p} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Birthday, window seat…" />}</Field>
@@ -262,21 +262,21 @@ function ReservationDrawer({ open, onClose, branchId, tables }: { open: boolean;
   );
 }
 
-function LayoutDrawer({ open, onClose, branchId, floors }: { open: boolean; onClose: () => void; branchId: string | null; floors: { _id: string; name: string }[] }) {
+function LayoutDrawer({ open, onClose, branchId, floors }: { open: boolean; onClose: () => void; branchId: string | null; floors: { id: string; name: string }[] }) {
   const qc = useQueryClient();
   const [floorName, setFloorName] = useState('');
   const [t, setT] = useState({ floorId: '', prefix: 'T', from: '1', count: '4', seats: '4', shape: 'square' });
   const done = () => qc.invalidateQueries({ queryKey: ['restaurant-floor'] });
   const addFloor = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string }>('/restaurant/floors', { branchId, name: floorName, sort: floors.length }),
-    onSuccess: (f) => (toast.success(`Floor ${floorName} added`), setFloorName(''), setT((x) => ({ ...x, floorId: f._id })), done()),
+    mutationFn: () => tenantApi.post<{ id: string }>('/restaurant/floors', { branchId, name: floorName, sort: floors.length }),
+    onSuccess: (f) => (toast.success(`Floor ${floorName} added`), setFloorName(''), setT((x) => ({ ...x, floorId: f.id })), done()),
     onError: toast.error,
   });
   const addTables = useMutation({
     mutationFn: async () => {
       const n = Math.min(40, Number(t.count) || 0);
       const start = Number(t.from) || 1;
-      for (let i = 0; i < n; i++) await tenantApi.post('/restaurant/tables', { branchId, floorId: t.floorId || floors[0]?._id, name: `${t.prefix}${start + i}`, seats: Number(t.seats) || 4, shape: t.shape });
+      for (let i = 0; i < n; i++) await tenantApi.post('/restaurant/tables', { branchId, floorId: t.floorId || floors[0]?.id, name: `${t.prefix}${start + i}`, seats: Number(t.seats) || 4, shape: t.shape });
       return n;
     },
     onSuccess: (n) => (toast.success(`${n} tables added`), done()),
@@ -287,15 +287,15 @@ function LayoutDrawer({ open, onClose, branchId, floors }: { open: boolean; onCl
       <div className="space-y-6">
         <section>
           <h3 className="mb-2 text-[13px] font-semibold">Floors</h3>
-          <div className="mb-2 flex flex-wrap gap-1.5">{floors.map((f) => <Badge key={f._id}>{f.name}</Badge>)}{!floors.length && <span className="text-[13px] text-ink-3">None yet</span>}</div>
+          <div className="mb-2 flex flex-wrap gap-1.5">{floors.map((f) => <Badge key={f.id}>{f.name}</Badge>)}{!floors.length && <span className="text-[13px] text-ink-3">None yet</span>}</div>
           <div className="flex gap-2"><Input aria-label="Floor name" placeholder="Ground floor" value={floorName} onChange={(e) => setFloorName(e.target.value)} /><Button disabled={!floorName.trim()} loading={addFloor.isPending} onClick={() => addFloor.mutate()}>Add floor</Button></div>
         </section>
         <section>
           <h3 className="mb-2 text-[13px] font-semibold">Add tables in bulk</h3>
           <div className="grid grid-cols-3 gap-3">
             <Field label="Floor" className="col-span-3">{(p) => (
-              <Select {...p} value={t.floorId || floors[0]?._id || ''} onChange={(e) => setT({ ...t, floorId: e.target.value })}>
-                {floors.map((f) => <option key={f._id} value={f._id}>{f.name}</option>)}
+              <Select {...p} value={t.floorId || floors[0]?.id || ''} onChange={(e) => setT({ ...t, floorId: e.target.value })}>
+                {floors.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </Select>
             )}</Field>
             <Field label="Name prefix">{(p) => <Input {...p} value={t.prefix} onChange={(e) => setT({ ...t, prefix: e.target.value })} />}</Field>

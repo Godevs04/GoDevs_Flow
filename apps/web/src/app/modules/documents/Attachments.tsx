@@ -36,12 +36,12 @@ export function Attachments({ entityType, entityId, title = 'Attachments' }: { e
     onError: toast.error,
   });
   const newVersion = useMutation({
-    mutationFn: ({ doc, f }: { doc: StoredDoc; f: File }) => uploadFile(`/documents/${doc._id}/versions`, f),
+    mutationFn: ({ doc, f }: { doc: StoredDoc; f: File }) => uploadFile(`/documents/${doc.id}/versions`, f),
     onSuccess: (d) => (toast.success(`${d.title}: version ${d.currentVersion} uploaded`), done()),
     onError: toast.error,
   });
   const remove = useMutation({
-    mutationFn: (d: StoredDoc) => tenantApi.del(`/documents/${d._id}`),
+    mutationFn: (d: StoredDoc) => tenantApi.del(`/documents/${d.id}`),
     onSuccess: () => (toast.success('Document deleted'), setDeleting(null), done()),
     onError: toast.error,
   });
@@ -67,15 +67,15 @@ export function Attachments({ entityType, entityId, title = 'Attachments' }: { e
             {items.map((d) => {
               const v = d.versions.find((x) => x.version === d.currentVersion) ?? d.versions.at(-1);
               return (
-                <li key={d._id} className="flex items-center gap-2.5 px-1 py-2 text-[13px]">
+                <li key={d.id} className="flex items-center gap-2.5 px-1 py-2 text-[13px]">
                   <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand"><FileIcon mime={v?.mime} /></span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{d.title}</p>
                     <p className="truncate text-2xs text-ink-3">{v?.originalName} · {fileSize(v?.sizeBytes)} · {v?.uploadedByName} · {dateTime(v?.at)}</p>
                   </div>
                   {d.currentVersion > 1 && <button className="rounded" onClick={() => setHistory(d)} aria-label={`Version history of ${d.title}`}><Badge tone="violet">v{d.currentVersion}</Badge></button>}
-                  <Button size="sm" variant="ghost" aria-label={`Download ${d.title}`} icon={<Download className="size-3.5" />} onClick={() => downloadDoc(d._id).catch(toast.error)} />
-                  {can('documents.document.edit') && <Button size="sm" variant="ghost" aria-label={`Upload a new version of ${d.title}`} icon={<History className="size-3.5" />} loading={newVersion.isPending && newVersion.variables?.doc._id === d._id} onClick={() => (setVersionFor(d), versionInput.current?.click())} />}
+                  <Button size="sm" variant="ghost" aria-label={`Download ${d.title}`} icon={<Download className="size-3.5" />} onClick={() => downloadDoc(d.id).catch(toast.error)} />
+                  {can('documents.document.edit') && <Button size="sm" variant="ghost" aria-label={`Upload a new version of ${d.title}`} icon={<History className="size-3.5" />} loading={newVersion.isPending && newVersion.variables?.doc.id === d.id} onClick={() => (setVersionFor(d), versionInput.current?.click())} />}
                   {can('documents.document.delete') && <Button size="sm" variant="ghost" aria-label={`Delete ${d.title}`} icon={<Trash2 className="size-3.5" />} onClick={() => setDeleting(d)} />}
                 </li>
               );
@@ -99,7 +99,7 @@ export function VersionHistory({ doc, onClose }: { doc: StoredDoc; onClose: () =
           <li key={v.version} className="flex items-center gap-2 rounded-[10px] bg-sunken/70 px-3 py-2 text-[13px]">
             <Badge tone={v.version === doc.currentVersion ? 'positive' : 'neutral'}>v{v.version}</Badge>
             <span className="min-w-0 flex-1"><span className="block truncate">{v.originalName}</span><span className="text-2xs text-ink-3">{fileSize(v.sizeBytes)} · {v.uploadedByName} · {dateTime(v.at)}</span></span>
-            <Button size="sm" variant="ghost" aria-label={`Download version ${v.version}`} icon={<Download className="size-3.5" />} onClick={() => downloadDoc(doc._id, v.version).catch(toast.error)} />
+            <Button size="sm" variant="ghost" aria-label={`Download version ${v.version}`} icon={<Download className="size-3.5" />} onClick={() => downloadDoc(doc.id, v.version).catch(toast.error)} />
           </li>
         ))}
       </ol>

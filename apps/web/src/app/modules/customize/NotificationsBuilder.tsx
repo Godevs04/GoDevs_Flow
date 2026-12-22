@@ -37,7 +37,7 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
       onSuccess: (r) => (toast.success(`Notification rules saved as v${r.version}`), setErrors({})),
       onError: (e) => (setErrors(fieldErrors(e)), toast.error(e)),
     });
-  const name = (r: Recipient) => (r.kind === 'role' ? catalog.roles.find((x) => x._id === r.id)?.name : catalog.users.find((x) => x._id === r.id)?.name) ?? 'Unknown';
+  const name = (r: Recipient) => (r.kind === 'role' ? catalog.roles.find((x) => x.id === r.id)?.name : catalog.users.find((x) => x.id === r.id)?.name) ?? 'Unknown';
   const sections: [string, string[]][] = [
     ['Business events', catalog.triggers.filter((t) => t.active).map((t) => t.key)],
     ['Approvals, tasks and forms', Object.keys(SYSTEM_EVENTS)],
@@ -98,8 +98,8 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
                             upsert(ev as Rule['event'], { recipients: [...(r?.recipients ?? []), { kind, id }], channels: r?.channels.length ? r.channels : ['in_app'] });
                           }}>
                             <option value="">+ Add</option>
-                            <optgroup label="Role">{catalog.roles.map((x) => <option key={x._id} value={`role:${x._id}`}>{x.name}</option>)}</optgroup>
-                            <optgroup label="Person">{catalog.users.map((x) => <option key={x._id} value={`user:${x._id}`}>{x.name}</option>)}</optgroup>
+                            <optgroup label="Role">{catalog.roles.map((x) => <option key={x.id} value={`role:${x.id}`}>{x.name}</option>)}</optgroup>
+                            <optgroup label="Person">{catalog.users.map((x) => <option key={x.id} value={`user:${x.id}`}>{x.name}</option>)}</optgroup>
                           </Select>
                         )}
                       </div>

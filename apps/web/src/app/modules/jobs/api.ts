@@ -2,7 +2,7 @@ import { tenantApi } from '../../../lib/api';
 
 /** A background job the signed-in user started (exports and similar). */
 export interface JobRun {
-  _id: string;
+  id: string;
   type: string;
   label: string;
   status: 'queued' | 'running' | 'succeeded' | 'failed';

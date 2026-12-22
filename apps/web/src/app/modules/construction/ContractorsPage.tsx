@@ -9,13 +9,13 @@ import { newKey } from '../restaurant/payments';
 import { Figure, ProjectSelect, ReasonDialog, isoDay, rupees } from '../projects/shared';
 
 interface Bill {
-  _id: string; number: string; raNo: number; date: string; description?: string; workDoneMinor: number; taxMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; retentionMinor: number; netPayableMinor: number;
+  id: string; number: string; raNo: number; date: string; description?: string; workDoneMinor: number; taxMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; retentionMinor: number; netPayableMinor: number;
   status: 'submitted' | 'approved' | 'rejected' | 'reversed'; approvedBy?: { name: string }; itc?: boolean; tdsSection?: string; tdsRate?: number; tdsBaseMinor?: number; tdsMinor?: number; reversal?: { reason: string; at: string; by?: { name: string } };
 }
 type ContractorType = 'individual_huf' | 'other' | 'none';
 const CONTRACTOR_TYPE: Record<ContractorType, string> = { individual_huf: 'Individual / HUF', other: 'Firm / company', none: 'No TDS' };
 interface Contract {
-  _id: string; number: string; projectId: string; project?: { code: string; name: string }; supplier: { name: string; gstin?: string }; scope: string; valueMinor: number; taxRate: number; retentionRate: number; status: string;
+  id: string; number: string; projectId: string; project?: { code: string; name: string }; supplier: { name: string; gstin?: string }; scope: string; valueMinor: number; taxRate: number; retentionRate: number; status: string;
   billedMinor: number; retentionHeldMinor: number; retentionReleasedMinor: number; payableMinor: number; paidMinor: number; outstandingMinor: number; retentionBalanceMinor: number; tdsMinor?: number; claimedMinor?: number; balanceToBillMinor?: number;
   contractorType?: ContractorType; closed?: { at: string; reason: string; by?: { name: string } }; revisions?: { at: string; fromValueMinor: number; toValueMinor: number; fromScope?: string; toScope?: string; reason: string; by?: { name: string } }[];
   payments: { number?: string; date: string; amountMinor: number; method?: string; reference?: string; kind: 'payment' | 'retention_release'; tdsToDateMinor?: number }[]; bills: Bill[];
@@ -49,7 +49,7 @@ export function ContractorsPage() {
       )}
       {list.isLoading ? <Skeleton className="h-64 rounded-panel" /> : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel>
         : !items.length ? <Panel><EmptyState icon={<FilePenLine className="size-6" />} title="No work orders" body="Issue a work order to a contractor (shuttering, plumbing, electrical…) and bill their work against it." /></Panel>
-        : <div className="space-y-4">{items.map((c) => <ContractCard key={c._id} c={c} />)}</div>}
+        : <div className="space-y-4">{items.map((c) => <ContractCard key={c.id} c={c} />)}</div>}
       {creating && <NewContract initialProject={projectId} onClose={() => setCreating(false)} />}
       {settings && <TdsSettings onClose={() => setSettings(false)} />}
     </>
@@ -104,7 +104,7 @@ function ContractCard({ c }: { c: Contract }) {
           <Table>
             <thead><tr><Th>RA bill</Th><Th>Date</Th><Th>Work</Th><Th align="right">Work done</Th><Th align="right">GST</Th><Th align="right">Retention</Th><Th align="right">TDS</Th><Th align="right">Net payable</Th><Th /></tr></thead>
             <tbody>{c.bills.map((b) => (
-              <Tr key={b._id}>
+              <Tr key={b.id}>
                 <Td className="font-mono text-[12px] whitespace-nowrap">{b.number}</Td>
                 <Td className="text-[12.5px]">{date(b.date)}</Td>
                 <Td className="max-w-[220px] truncate text-[12.5px]" title={b.description}>{b.description ?? '—'}</Td>
@@ -116,8 +116,8 @@ function ContractCard({ c }: { c: Contract }) {
                 <Td align="right">
                   {b.status === 'submitted' && can('construction.contract.approve') ? (
                     <span className="inline-flex gap-1">
-                      <Button size="sm" variant="ghost" aria-label={`Reject ${b.number}`} icon={<X className="size-3.5" />} onClick={() => act.mutate({ id: b._id, a: 'reject' })} />
-                      <Button size="sm" variant="primary" icon={<Check className="size-3.5" />} loading={act.isPending && act.variables?.id === b._id} onClick={() => act.mutate({ id: b._id, a: 'approve' })}>Approve</Button>
+                      <Button size="sm" variant="ghost" aria-label={`Reject ${b.number}`} icon={<X className="size-3.5" />} onClick={() => act.mutate({ id: b.id, a: 'reject' })} />
+                      <Button size="sm" variant="primary" icon={<Check className="size-3.5" />} loading={act.isPending && act.variables?.id === b.id} onClick={() => act.mutate({ id: b.id, a: 'approve' })}>Approve</Button>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1">
@@ -140,9 +140,9 @@ function ContractCard({ c }: { c: Contract }) {
       {billing && <RaBillDialog c={c} onClose={() => setBilling(false)} />}
       {paying && <PayDialog c={c} kind={paying} onClose={() => setPaying(null)} />}
       {revising && <ReviseDialog c={c} onClose={() => setRevising(false)} />}
-      {closing && <ReasonDialog title={`Close ${c.number}`} confirm="Close work order" path={`/construction/contracts/${c._id}/close`} invalidate={['construction']} onClose={() => setClosing(false)}
+      {closing && <ReasonDialog title={`Close ${c.number}`} confirm="Close work order" path={`/construction/contracts/${c.id}/close`} invalidate={['construction']} onClose={() => setClosing(false)}
         body={<p>No more RA bills can be raised on this work order. Payments of what is owed and release of retention ({money(c.retentionBalanceMinor)} held) stay open.</p>} />}
-      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/ra-bills/${reversing._id}/reverse`} invalidate={['construction', 'projects']} onClose={() => setReversing(null)}
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/ra-bills/${reversing.id}/reverse`} invalidate={['construction', 'projects']} onClose={() => setReversing(null)}
         body={<p>The bill's journal is reversed — contractor payable, GST credit, retention and TDS — and the subcontract cost comes off the project. Only a bill nothing has been paid against can be reversed.</p>} />}
     </article>
   );
@@ -160,7 +160,7 @@ function RaBillDialog({ c, onClose }: { c: Contract; onClose: () => void }) {
   const tds = settings.data?.tds194c;
   const tdsRate = !tds?.enabled || c.contractorType === 'none' ? 0 : c.contractorType === 'individual_huf' ? tds.individualRate : tds.otherRate;
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Bill>(`/construction/contracts/${c._id}/bills`, { date: f.date, workDoneMinor: work, description: f.description || undefined }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<Bill>(`/construction/contracts/${c.id}/bills`, { date: f.date, workDoneMinor: work, description: f.description || undefined }, { 'idempotency-key': key }),
     onSuccess: (b) => (toast.success(`${b.number} submitted for approval`), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -192,8 +192,8 @@ function PayDialog({ c, kind, onClose }: { c: Contract; kind: 'payment' | 'reten
   const [key] = useState(newKey);
   const save = useMutation({
     mutationFn: () => kind === 'payment'
-      ? tenantApi.post(`/construction/contracts/${c._id}/payments`, { amountMinor: amount ?? 0, method, reference: reference || undefined }, { 'idempotency-key': key })
-      : tenantApi.post(`/construction/contracts/${c._id}/release-retention`, { amountMinor: amount ?? 0, note: reference || undefined }, { 'idempotency-key': key }),
+      ? tenantApi.post(`/construction/contracts/${c.id}/payments`, { amountMinor: amount ?? 0, method, reference: reference || undefined }, { 'idempotency-key': key })
+      : tenantApi.post(`/construction/contracts/${c.id}/release-retention`, { amountMinor: amount ?? 0, note: reference || undefined }, { 'idempotency-key': key }),
     onSuccess: () => (toast.success(kind === 'payment' ? 'Payment recorded' : 'Retention released — now payable'), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: toast.error,
   });
@@ -217,7 +217,7 @@ function NewContract({ initialProject, onClose }: { initialProject: string; onCl
   const [f, setF] = useState({ scope: '', value: null as number | null, taxRate: 1800, retentionRate: 500, contractorType: '' as ContractorType | '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string }>('/construction/contracts', { projectId, supplierId: supplier?._id, scope: f.scope, valueMinor: f.value ?? 0, taxRate: f.taxRate, retentionRate: f.retentionRate, contractorType: f.contractorType || undefined }),
+    mutationFn: () => tenantApi.post<{ number: string }>('/construction/contracts', { projectId, supplierId: supplier?.id, scope: f.scope, valueMinor: f.value ?? 0, taxRate: f.taxRate, retentionRate: f.retentionRate, contractorType: f.contractorType || undefined }),
     onSuccess: (c) => (toast.success(`Work order ${c.number} issued`), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -251,7 +251,7 @@ function ReviseDialog({ c, onClose }: { c: Contract; onClose: () => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const floor = c.claimedMinor ?? c.billedMinor;
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/construction/contracts/${c._id}/revise`, { valueMinor: value !== c.valueMinor ? value ?? 0 : undefined, scope: scope !== c.scope ? scope : undefined, reason }),
+    mutationFn: () => tenantApi.post(`/construction/contracts/${c.id}/revise`, { valueMinor: value !== c.valueMinor ? value ?? 0 : undefined, scope: scope !== c.scope ? scope : undefined, reason }),
     onSuccess: () => (toast.success('Work order revised'), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });

@@ -13,13 +13,13 @@ import {
 } from '../../../ui';
 import { days, monthLabel, shiftMonth, thisMonth, type Employee } from './shared';
 
-interface Run { _id: string; period: string; status: 'draft' | 'approved' | 'paid' | 'cancelled'; employeeCount?: number; grossMinor?: number; deductionsMinor?: number; netMinor?: number; employerMinor?: number; settingsVersion?: number; approvedBy?: string; approvedAt?: string; paidAt?: string; paidVia?: string }
+interface Run { id: string; period: string; status: 'draft' | 'approved' | 'paid' | 'cancelled'; employeeCount?: number; grossMinor?: number; deductionsMinor?: number; netMinor?: number; employerMinor?: number; settingsVersion?: number; approvedBy?: string; approvedAt?: string; paidAt?: string; paidVia?: string }
 type Line = { code: string; name: string; amountMinor: number };
-interface Payslip { _id: string; runId: string; period: string; employeeId: string; employee: { code: string; name: string; designation?: string; department?: string; pan?: string; uan?: string; bankAccount?: string }; daysInMonth: number; paidDaysMilli: number; lopDaysMilli: number; earnings: Line[]; deductions: Line[]; employer: Line[]; reimbursements?: Line[]; reimbursementMinor?: number; grossMinor: number; totalDeductionsMinor: number; netMinor: number }
+interface Payslip { id: string; runId: string; period: string; employeeId: string; employee: { code: string; name: string; designation?: string; department?: string; pan?: string; uan?: string; bankAccount?: string }; daysInMonth: number; paidDaysMilli: number; lopDaysMilli: number; earnings: Line[]; deductions: Line[]; employer: Line[]; reimbursements?: Line[]; reimbursementMinor?: number; grossMinor: number; totalDeductionsMinor: number; netMinor: number }
 interface Component { code: string; name: string; kind: 'earning' | 'deduction'; calc: 'fixed' | 'percent_of_basic' | 'percent_of_ctc' | 'balance'; amountMinor?: number; rate?: number; pfWage?: boolean; prorate?: boolean }
 interface Statutory { pf: { enabled: boolean; employeeRate: number; employerRate: number; wageCeilingMinor: number | null; capAtCeiling: boolean }; esi: { enabled: boolean; employeeRate: number; employerRate: number; grossThresholdMinor: number }; pt: { enabled: boolean; slabs: { upToMinor: number | null; amountMinor: number }[] } }
 interface Settings { components: Component[]; statutory: Statutory; daysBasis: 'calendar' | '30' | '26'; version: number; saved: boolean }
-interface Advance { _id: string; employeeId: string; employeeName: string; date: string; amountMinor: number; monthlyRecoveryMinor: number; recoveredMinor: number; method: string; status: 'open' | 'closed'; note?: string }
+interface Advance { id: string; employeeId: string; employeeName: string; date: string; amountMinor: number; monthlyRecoveryMinor: number; recoveredMinor: number; method: string; status: 'open' | 'closed'; note?: string }
 
 const RUN_TONE = { draft: 'warning', approved: 'info', paid: 'positive', cancelled: 'neutral' } as const;
 
@@ -53,7 +53,7 @@ function Runs() {
   const q = useQuery({ queryKey: ['payroll-runs'], queryFn: () => tenantApi.get<{ items: Run[]; settings: Settings }>('/payroll/runs') });
   const create = useMutation({
     mutationFn: () => tenantApi.post<Run>('/payroll/runs', { period }),
-    onSuccess: (r) => { toast.success(`Draft payroll for ${monthLabel(r.period)} ready to review`); void qc.invalidateQueries({ queryKey: ['payroll-runs'] }); void navigate(`/app/payroll/runs/${r._id}`); },
+    onSuccess: (r) => { toast.success(`Draft payroll for ${monthLabel(r.period)} ready to review`); void qc.invalidateQueries({ queryKey: ['payroll-runs'] }); void navigate(`/app/payroll/runs/${r.id}`); },
     onError: toast.error,
   });
   const runs = (q.data?.items ?? []).filter((r) => r.status !== 'cancelled');
@@ -89,7 +89,7 @@ function Runs() {
           <Table>
             <thead><tr><Th>Month</Th><Th>Status</Th><Th align="right">Employees</Th><Th align="right">Gross</Th><Th align="right">Deductions</Th><Th align="right">Net pay</Th></tr></thead>
             <tbody>{runs.map((r) => (
-              <Tr key={r._id} onClick={() => navigate(`/app/payroll/runs/${r._id}`)}>
+              <Tr key={r.id} onClick={() => navigate(`/app/payroll/runs/${r.id}`)}>
                 <Td className="font-medium">{monthLabel(r.period)}</Td>
                 <Td><Badge tone={RUN_TONE[r.status]}>{r.status}</Badge>{r.paidAt && <span className="ml-1.5 text-2xs text-ink-3">{date(r.paidAt)} via {r.paidVia}</span>}</Td>
                 <Td align="right">{r.employeeCount}</Td>
@@ -159,13 +159,13 @@ export function PayrollRunPage() {
           <thead><tr><Th>Employee</Th><Th align="right">Paid days</Th><Th align="right">Gross</Th><Th align="right">PF</Th><Th align="right">ESI</Th><Th align="right">PT</Th><Th align="right">TDS</Th><Th align="right">Advance</Th><Th align="right">Net pay</Th><Th className="w-10" /></tr></thead>
           <tbody>
             {payslips.map((p, i) => (
-              <motion.tr key={p._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 20) * 0.015 }} className="transition-colors hover:bg-brand-soft/30">
+              <motion.tr key={p.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 20) * 0.015 }} className="transition-colors hover:bg-brand-soft/30">
                 <Td><span className="font-medium">{p.employee.name}</span><span className="block text-2xs text-ink-3">{p.employee.code}{p.employee.designation ? ` · ${p.employee.designation}` : ''}</span></Td>
                 <Td align="right">{days(p.paidDaysMilli)}<span className="text-ink-3">/{p.daysInMonth}</span>{p.lopDaysMilli > 0 && <span className="block text-2xs text-danger">{days(p.lopDaysMilli)} LOP</span>}</Td>
                 <Td align="right">{money(p.grossMinor)}</Td>
                 {['PF', 'ESI', 'PT', 'TDS', 'ADV'].map((c) => <Td key={c} align="right" className="text-ink-2">{find(p.deductions, c) ? money(find(p.deductions, c)) : <span className="text-ink-3">—</span>}</Td>)}
                 <Td align="right" className="font-semibold">{money(p.netMinor)}</Td>
-                <Td>{can('payroll.payslip.view') && <Link to={`/app/payroll/payslips/${p._id}`} aria-label={`Payslip for ${p.employee.name}`} className="inline-flex rounded p-1 text-ink-3 hover:bg-brand-soft hover:text-brand"><FileText className="size-4" /></Link>}</Td>
+                <Td>{can('payroll.payslip.view') && <Link to={`/app/payroll/payslips/${p.id}`} aria-label={`Payslip for ${p.employee.name}`} className="inline-flex rounded p-1 text-ink-3 hover:bg-brand-soft hover:text-brand"><FileText className="size-4" /></Link>}</Td>
               </motion.tr>
             ))}
             <tr className="bg-brand-soft/40 font-semibold">
@@ -283,7 +283,7 @@ function Advances() {
           <tbody>{q.data.items.map((a) => {
             const pctDone = a.amountMinor ? Math.min(100, Math.round((a.recoveredMinor / a.amountMinor) * 100)) : 0;
             return (
-              <Tr key={a._id}>
+              <Tr key={a.id}>
                 <Td className="font-medium">{a.employeeName}{a.note && <span className="block text-2xs font-normal text-ink-3">{a.note}</span>}</Td>
                 <Td className="text-ink-2">{date(a.date)} · {a.method}</Td>
                 <Td align="right">{money(a.amountMinor)}</Td>
@@ -321,7 +321,7 @@ function AdvanceDrawer({ open, onClose }: { open: boolean; onClose: () => void }
       <div className="space-y-3.5">
         <Field label="Employee" error={errors.employeeId}>{(f) => (
           <Select {...f} data-autofocus value={d.employeeId} onChange={(e) => setD({ ...d, employeeId: e.target.value })}>
-            <option value="">{emps.isLoading ? 'Loading…' : 'Choose…'}</option>{emps.data?.items.map((e) => <option key={e._id} value={e._id}>{e.name} · {e.code}</option>)}
+            <option value="">{emps.isLoading ? 'Loading…' : 'Choose…'}</option>{emps.data?.items.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.code}</option>)}
           </Select>
         )}</Field>
         <div className="grid grid-cols-2 gap-3">

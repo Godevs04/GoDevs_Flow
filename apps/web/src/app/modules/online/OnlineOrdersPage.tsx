@@ -68,7 +68,7 @@ export function OnlineOrdersPage() {
                   <div className="flex-1 space-y-2 px-3 pb-3">
                     <AnimatePresence>
                       {col.map((o) => (
-                        <motion.button key={o._id} layout layoutId={o._id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpen(o._id)}
+                        <motion.button key={o.id} layout layoutId={o.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpen(o.id)}
                           className="block w-full rounded-[12px] border border-white bg-white/85 p-3 text-left shadow-sm transition hover:border-brand/40 focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -107,7 +107,7 @@ function ClosedTable({ items, onOpen, q }: { items: OnlineOrder[]; onOpen: (id: 
           <thead><tr><Th>Order</Th><Th>Customer</Th><Th>Placed</Th><Th>Status</Th><Th>Payment</Th><Th>Invoice</Th><Th align="right">Total</Th></tr></thead>
           <tbody>
             {items.map((o) => (
-              <tr key={o._id} tabIndex={0} onClick={() => onOpen(o._id)} onKeyDown={(e) => e.key === 'Enter' && onOpen(o._id)} className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
+              <tr key={o.id} tabIndex={0} onClick={() => onOpen(o.id)} onKeyDown={(e) => e.key === 'Enter' && onOpen(o.id)} className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                 <Td className="font-mono text-[12.5px] font-medium whitespace-nowrap">{o.number}</Td>
                 <Td><span className="font-medium">{o.customer.name}</span><span className="block text-2xs text-ink-3">{o.shipTo.city}, {o.shipTo.state}</span></Td>
                 <Td className="whitespace-nowrap text-ink-2">{date(o.placedAt)}</Td>
@@ -124,7 +124,7 @@ function ClosedTable({ items, onOpen, q }: { items: OnlineOrder[]; onOpen: (id: 
   );
 }
 
-interface Detail { order: OnlineOrder; reservations: { productId: string; qtyMilli: number; status: string; expiresAt?: string }[]; serialChoices?: Record<string, string[]>; invoice: { _id: string; number: string; totalMinor: number; balanceMinor: number; status: string } | null; creditNotes: { _id: string; number: string; totalMinor: number }[]; branchName?: string }
+interface Detail { order: OnlineOrder; reservations: { productId: string; qtyMilli: number; status: string; expiresAt?: string }[]; serialChoices?: Record<string, string[]>; invoice: { id: string; number: string; totalMinor: number; balanceMinor: number; status: string } | null; creditNotes: { id: string; number: string; totalMinor: number }[]; branchName?: string }
 
 type Action = 'ship' | 'deliver' | 'cancel' | 'rto' | 'return' | 'payment' | 'refund' | 'pack' | null;
 
@@ -181,11 +181,11 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
               <div className="rounded-[12px] border border-line bg-white/60 p-3 text-[13px]">
                 <p className="mb-1 text-2xs font-semibold tracking-wide text-ink-3 uppercase">Billing & dispatch</p>
-                {d.data?.invoice ? <p>Invoice <Link className="font-mono text-brand hover:underline" to={`/app/sales/${d.data.invoice._id}`}>{d.data.invoice.number}</Link>{d.data.invoice.balanceMinor > 0 && <span className="text-warning"> · {money(d.data.invoice.balanceMinor)} due</span>}</p> : <p className="text-ink-3">Invoice is issued when the parcel ships.</p>}
+                {d.data?.invoice ? <p>Invoice <Link className="font-mono text-brand hover:underline" to={`/app/sales/${d.data.invoice.id}`}>{d.data.invoice.number}</Link>{d.data.invoice.balanceMinor > 0 && <span className="text-warning"> · {money(d.data.invoice.balanceMinor)} due</span>}</p> : <p className="text-ink-3">Invoice is issued when the parcel ships.</p>}
                 {o.courier?.awb && <p className="mt-1">{o.courier.name} · <span className="font-mono">{o.courier.awb}</span>{o.courier.trackingUrl && <a className="ml-1 inline-flex items-center gap-0.5 text-brand hover:underline" href={o.courier.trackingUrl} target="_blank" rel="noreferrer noopener">Track <ExternalLink className="size-3" /></a>}</p>}
                 {o.payment?.reference && <p className="mt-1 text-ink-2">Payment: {o.payment.method?.toUpperCase()} {o.payment.reference}{o.payment.by ? ` · ${o.payment.by}` : ''}{o.payment.receiptNumber && <> · receipt <span className="font-mono">{o.payment.receiptNumber}</span></>}</p>}
                 {o.refund?.reference && <p className="mt-1 text-ink-2">Refund: {o.refund.method?.toUpperCase()} {o.refund.reference}{o.refund.amountMinor ? ` · ${money(o.refund.amountMinor)}` : ''}{o.refund.journalId ? ' · posted to the books' : ''}</p>}
-                {!!d.data?.creditNotes.length && <p className="mt-1">Credit notes: {d.data.creditNotes.map((c) => <Link key={c._id} className="mr-1 font-mono text-brand hover:underline" to={`/app/sales/${c._id}`}>{c.number}</Link>)}</p>}
+                {!!d.data?.creditNotes.length && <p className="mt-1">Credit notes: {d.data.creditNotes.map((c) => <Link key={c.id} className="mr-1 font-mono text-brand hover:underline" to={`/app/sales/${c.id}`}>{c.number}</Link>)}</p>}
                 {o.cancelReason && <p className="mt-1 text-ink-2">Cancelled: {o.cancelReason}</p>}
               </div>
             </div>
@@ -219,7 +219,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 ))}
               </ol>
             </section>
-            <Attachments entityType="online_order" entityId={o._id} title="Files (courier slips, photos)" />
+            <Attachments entityType="online_order" entityId={o.id} title="Files (courier slips, photos)" />
           </div>
         )}
       {o && action === 'ship' && <ShipDialog order={o} onClose={() => setAction(null)} onDone={refresh} />}
@@ -256,7 +256,7 @@ function ShipDialog({ order, onClose, onDone }: { order: OnlineOrder; onClose: (
   const [awb, setAwb] = useState('');
   const [trackingUrl, setUrl] = useState('');
   const ship = useMutation({
-    mutationFn: () => tenantApi.post<{ invoice: { number: string } }>(`/online-orders/${order._id}/ship`, { courierName, awb, trackingUrl: trackingUrl || undefined }),
+    mutationFn: () => tenantApi.post<{ invoice: { number: string } }>(`/online-orders/${order.id}/ship`, { courierName, awb, trackingUrl: trackingUrl || undefined }),
     onSuccess: (r) => (toast.success(`Shipped · invoice ${r.invoice.number}`), onDone(), onClose()),
     onError: toast.error,
   });
@@ -276,7 +276,7 @@ function DeliverDialog({ order, balance, onClose, onDone }: { order: OnlineOrder
   const [codMethod, setMethod] = useState<'bank' | 'cash' | 'upi'>('bank');
   const [reference, setRef] = useState('');
   const go = useMutation({
-    mutationFn: () => tenantApi.post<{ receipt: { number: string } | null }>(`/online-orders/${order._id}/deliver`, order.paymentMethod === 'cod' ? { codMethod, reference: reference || undefined } : {}),
+    mutationFn: () => tenantApi.post<{ receipt: { number: string } | null }>(`/online-orders/${order.id}/deliver`, order.paymentMethod === 'cod' ? { codMethod, reference: reference || undefined } : {}),
     onSuccess: (r) => (toast.success(r.receipt ? `Delivered · receipt ${r.receipt.number}` : 'Delivered'), onDone(), onClose()),
     onError: toast.error,
   });
@@ -299,7 +299,7 @@ function ReasonDialog({ order, kind, paid, onClose, onDone }: { order: OnlineOrd
   const [refundMethod, setRefund] = useState('upi');
   const [key] = useState(newKey);
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/online-orders/${order._id}/${kind}`, kind === 'rto' ? { reason, refundMethod: paid ? refundMethod : undefined } : { reason }, kind === 'rto' ? { 'idempotency-key': key } : undefined),
+    mutationFn: () => tenantApi.post(`/online-orders/${order.id}/${kind}`, kind === 'rto' ? { reason, refundMethod: paid ? refundMethod : undefined } : { reason }, kind === 'rto' ? { 'idempotency-key': key } : undefined),
     onSuccess: () => (toast.success(kind === 'cancel' ? 'Order cancelled' : 'Marked returned to origin; credit note issued'), onDone(), onClose()),
     onError: toast.error,
   });
@@ -325,7 +325,7 @@ function ReturnDialog({ order, onClose, onDone }: { order: OnlineOrder; onClose:
   const [key] = useState(newKey);
   const lines = qty.map((q, index) => ({ index, qtyMilli: q * 1000 })).filter((l) => l.qtyMilli > 0);
   const go = useMutation({
-    mutationFn: () => tenantApi.post<{ creditNote: { number: string } }>(`/online-orders/${order._id}/return`, { lines, refundMethod, reason, restock }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ creditNote: { number: string } }>(`/online-orders/${order.id}/return`, { lines, refundMethod, reason, restock }, { 'idempotency-key': key }),
     onSuccess: (r) => (toast.success(`Credit note ${r.creditNote.number} issued`), onDone(), onClose()),
     onError: toast.error,
   });
@@ -360,7 +360,7 @@ function PackDialog({ order, choices, onClose, onDone }: { order: OnlineOrder; c
   const need = (i: string) => Math.round(order.lines[Number(i)]!.qtyMilli / 1000);
   const ready = idx.every((i) => (picked[i]?.length ?? 0) === need(i));
   const go = useMutation({
-    mutationFn: () => tenantApi.post<OnlineOrder>(`/online-orders/${order._id}/pack`, { serials: idx.map((i) => ({ index: Number(i), serialNos: picked[i] ?? [] })) }),
+    mutationFn: () => tenantApi.post<OnlineOrder>(`/online-orders/${order.id}/pack`, { serials: idx.map((i) => ({ index: Number(i), serialNos: picked[i] ?? [] })) }),
     onSuccess: (o) => (toast.success(`${o.number} packed`), onDone(), onClose()),
     onError: toast.error,
   });
@@ -400,7 +400,7 @@ function PaymentDialog({ order, kind, onClose, onDone }: { order: OnlineOrder; k
   const [method, setMethod] = useState('upi');
   const [reference, setRef] = useState('');
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/online-orders/${order._id}/${kind === 'payment' ? 'payment' : 'refund-payment'}`, { method, reference }),
+    mutationFn: () => tenantApi.post(`/online-orders/${order.id}/${kind === 'payment' ? 'payment' : 'refund-payment'}`, { method, reference }),
     onSuccess: () => (toast.success(kind === 'payment' ? 'Payment confirmed' : 'Refund recorded'), onDone(), onClose()),
     onError: toast.error,
   });

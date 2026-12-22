@@ -33,7 +33,7 @@ interface Bill {
 }
 
 interface SaleResult {
-  _id: string;
+  id: string;
   number: string;
   totalMinor: number;
   paidMinor: number;
@@ -80,7 +80,7 @@ export function PosPage() {
   const scanRef = useRef<HTMLInputElement>(null);
   const canPrice = can('catalog.price.edit');
 
-  const registers = useQuery({ queryKey: ['registers', branchId], queryFn: () => tenantApi.get<{ mine: { _id: string; register: string; openedAt: string } | null }>('/registers'), enabled: can('pos.register.view') });
+  const registers = useQuery({ queryKey: ['registers', branchId], queryFn: () => tenantApi.get<{ mine: { id: string; register: string; openedAt: string } | null }>('/registers'), enabled: can('pos.register.view') });
   const shift = registers.data?.mine ?? null;
 
   useEffect(() => localStorage.setItem(HELD_KEY, JSON.stringify(held)), [held]);
@@ -93,12 +93,12 @@ export function PosPage() {
       return;
     }
     setBill((b) => {
-      const existing = b.lines.find((l) => l.product._id === p._id && p.tracking !== 'serial' && !p.isWeighed && !opts.qtyMilli);
+      const existing = b.lines.find((l) => l.product.id === p.id && p.tracking !== 'serial' && !p.isWeighed && !opts.qtyMilli);
       if (existing) {
         setSelected(existing.key);
         return { ...b, lines: b.lines.map((l) => (l === existing ? { ...l, qtyMilli: l.qtyMilli + 1000 } : l)) };
       }
-      const sameSerialLine = p.tracking === 'serial' ? b.lines.find((l) => l.product._id === p._id) : undefined;
+      const sameSerialLine = p.tracking === 'serial' ? b.lines.find((l) => l.product.id === p.id) : undefined;
       if (sameSerialLine && opts.serialNo) {
         if (sameSerialLine.serialNos.includes(opts.serialNo)) {
           toast.error(`${opts.serialNo} is already on this bill`);
@@ -408,7 +408,7 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
         {items.length > 0 && q && (
           <motion.ul initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="listbox" className="absolute right-3 left-3 z-20 mt-1.5 overflow-hidden rounded-[14px] border border-white/70 bg-solid p-1 shadow-[var(--shadow-lift)]">
             {items.map((p, i) => (
-              <li key={p._id} role="option" aria-selected={i === active}>
+              <li key={p.id} role="option" aria-selected={i === active}>
                 <button onMouseEnter={() => setActive(i)} onClick={() => (onAdd(p), setQ(''), inputRef.current?.focus())} className={cn('flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left', i === active && 'bg-brand-soft/70')}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{p.name}</span>
@@ -430,22 +430,22 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
 function QuickPick({ onAdd }: { onAdd: (p: ProductLite) => void }) {
   const [open, setOpen] = useState(true);
   const [cat, setCat] = useState('');
-  const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; productCount?: number }[] }>('/categories') });
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: { id: string; name: string; productCount?: number }[] }>('/categories') });
   const list = useQuery({ queryKey: ['pos-quick', cat], queryFn: () => tenantApi.get<{ items: ProductLite[] }>('/products', { categoryId: cat, limit: 24, sellable: 'true' }), enabled: open });
   const cs = (cats.data?.items ?? []).filter((c) => (c.productCount ?? 0) > 0);
   return (
     <div className="border-t border-line">
       <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2">
         <button onClick={() => setOpen((o) => !o)} className="mr-1 flex items-center gap-1 text-[12px] font-semibold text-ink-3 hover:text-ink"><Sparkles className="size-3.5" /> Quick pick</button>
-        {open && [{ _id: '', name: 'All' }, ...cs].map((c) => (
-          <button key={c._id || 'all'} onClick={() => setCat(c._id)} className={cn('h-7 shrink-0 rounded-full px-3 text-[12.5px] font-medium transition', cat === c._id ? 'brand-gradient text-white shadow-sm' : 'bg-white/70 text-ink-2 hover:bg-white')}>{c.name}</button>
+        {open && [{ id: '', name: 'All' }, ...cs].map((c) => (
+          <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-7 shrink-0 rounded-full px-3 text-[12.5px] font-medium transition', cat === c.id ? 'brand-gradient text-white shadow-sm' : 'bg-white/70 text-ink-2 hover:bg-white')}>{c.name}</button>
         ))}
       </div>
       {open && (
         <div className="grid max-h-[190px] grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 overflow-y-auto px-3 pb-3">
           {list.isLoading && Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-[62px] rounded-[12px]" />)}
           {list.data?.items.map((p) => (
-            <motion.button key={p._id} whileTap={{ scale: 0.96 }} onClick={() => onAdd(p)} className="flex h-[62px] flex-col justify-between rounded-[12px] border border-white/80 bg-white/75 p-2 text-left shadow-[0_2px_8px_-4px_rgb(20_24_50/0.15)] transition hover:border-brand/40 hover:bg-white">
+            <motion.button key={p.id} whileTap={{ scale: 0.96 }} onClick={() => onAdd(p)} className="flex h-[62px] flex-col justify-between rounded-[12px] border border-white/80 bg-white/75 p-2 text-left shadow-[0_2px_8px_-4px_rgb(20_24_50/0.15)] transition hover:border-brand/40 hover:bg-white">
               <span className="line-clamp-2 text-[12.5px] leading-4 font-medium">
                 {p.menu?.foodType && <span className={cn('mr-1 inline-block size-2 rounded-[2px] border', p.menu.foodType === 'veg' ? 'border-positive bg-positive' : 'border-danger bg-danger')} />}
                 {p.name}
@@ -515,7 +515,7 @@ function CustomerBox({ customer, onChange }: { customer: PartyLite | null; onCha
 
 function SerialDialog({ product, onClose, onAdd }: { product: ProductLite | null; onClose: () => void; onAdd: (p: ProductLite, serial: string) => void }) {
   const [s, setS] = useState('');
-  const serials = useQuery({ queryKey: ['product', product?._id], queryFn: () => tenantApi.get<{ serials: { serialNo: string }[] }>(`/products/${product!._id}`), enabled: !!product });
+  const serials = useQuery({ queryKey: ['product', product?.id], queryFn: () => tenantApi.get<{ serials: { serialNo: string }[] }>(`/products/${product!.id}`), enabled: !!product });
   if (!product) return null;
   return (
     <Dialog open onClose={onClose} title={`Serial / IMEI for ${product.name}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!s.trim()} onClick={() => (onAdd(product, s.trim().toUpperCase()), setS(''))}>Add</Button></>}>
@@ -572,8 +572,8 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
         .filter((p) => p.amountMinor > 0);
       return tenantApi.post<SaleResult>('/sales', {
         branchId,
-        customerId: bill.customer?._id,
-        lines: bill.lines.map((l) => ({ productId: l.product._id, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate || undefined, serialNos: l.serialNos.length ? l.serialNos : undefined })),
+        customerId: bill.customer?.id,
+        lines: bill.lines.map((l) => ({ productId: l.product.id, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate || undefined, serialNos: l.serialNos.length ? l.serialNos : undefined })),
         billDiscountMinor: bill.billDiscountMinor || undefined,
         payments,
         tenderedMinor: cash || undefined,
@@ -653,8 +653,8 @@ function DoneDialog({ result, onNew }: { result: SaleResult | null; onNew: () =>
   return (
     <Dialog open onClose={onNew} title="Sale saved"
       footer={<>
-        {can('pos.sale.print') && <Button icon={<Printer className="size-4" />} onClick={() => window.open(`/app/print/sale/${result._id}`, '_blank', 'noopener')}>Print</Button>}
-        <Link to={`/app/sales/${result._id}`}><Button icon={<ReceiptText className="size-4" />}>Open invoice</Button></Link>
+        {can('pos.sale.print') && <Button icon={<Printer className="size-4" />} onClick={() => window.open(`/app/print/sale/${result.id}`, '_blank', 'noopener')}>Print</Button>}
+        <Link to={`/app/sales/${result.id}`}><Button icon={<ReceiptText className="size-4" />}>Open invoice</Button></Link>
         <Button variant="primary" onClick={onNew}>New bill <Kbd>Enter</Kbd></Button>
       </>}>
       <div className="flex items-center gap-4">

@@ -58,7 +58,7 @@ export function scheduleBooks(h: H) {
   h.at(dayAt(-3, 18), 'bank statement', async () => {
     const bank = h.accounts.get('1010')!;
     const upto = dayAt(-4, 12);
-    const ws = await owner.get<{ uncleared: { _id: string; number: string; date: string; memo?: string; amountMinor: number }[] }>(`/bank/${bank}/workspace?to=${iso(upto)}`);
+    const ws = await owner.get<{ uncleared: { id: string; number: string; date: string; memo?: string; amountMinor: number }[] }>(`/bank/${bank}/workspace?to=${iso(upto)}`);
     const items = ws.uncleared;
     // The latest payment is a cheque the supplier has not presented yet.
     const pending = [...items].reverse().find((i) => i.amountMinor < 0);
@@ -71,9 +71,9 @@ export function scheduleBooks(h: H) {
     if (!lines.length) return;
     await owner.post(`/bank/${bank}/import`, { lines });
     await owner.post(`/bank/${bank}/auto-match`);
-    const after = await owner.get<{ statement: { _id: string; description: string; status: string }[] }>(`/bank/${bank}/workspace?to=${iso(upto)}`);
+    const after = await owner.get<{ statement: { id: string; description: string; status: string }[] }>(`/bank/${bank}/workspace?to=${iso(upto)}`);
     const sms = after.statement.find((l) => l.description.startsWith('SMS ALERT') && l.status === 'unmatched');
-    if (sms) await owner.post(`/bank/lines/${sms._id}/post`, { accountId: h.accounts.get('6900'), memo: 'Bank SMS alert charges' });
+    if (sms) await owner.post(`/bank/lines/${sms.id}/post`, { accountId: h.accounts.get('6900'), memo: 'Bank SMS alert charges' });
   });
 
   // The wholesaler has filed last month's GST return and locked the month.
