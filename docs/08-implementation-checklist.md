@@ -98,6 +98,7 @@ All 18 packs in the catalogue are implemented, tested and publishable, each with
 | Subscription invoices (GST 18 %, SAC 998315, CGST+SGST/IGST), renewals on the scheduler, past due → grace → suspension → reactivation, plan change with proration in paise | ✅ | saas-billing.test — full payment only |
 | Marketplace checkout with dependencies, bank/UPI reference confirmed by TeamGoDevs, entitlements activated on payment | ✅ | Razorpay adapter refuses until configured ⛔ |
 | Public homepage at `/`: brand, product families, industry picker, live plans and add-on prices (`GET /public/catalog`, published and on-sale only), sign-up with the chosen plan (`planCode`), in-app "Recommended for your business" leading to the order | ✅ | public.test; no fabricated statistics or testimonials |
+| UI redesign "Workspace" after the product owner's reference: light tokens, kit, shell (sidebar, breadcrumbs), Home, POS, platform console, and every industry screen; soft timeline bars; brand-kit logo, favicon and app icons | ✅ | docs/06 rev 4; lint 0, typecheck, E2E 21/21; 139 user-guide screenshots recaptured |
 | Time-limited, owner-granted, audited support access (read-only, 9 record types) | ✅ | saas-billing.test |
 | Dedicated deployment and release registry (no credentials stored) | ✅ | |
 

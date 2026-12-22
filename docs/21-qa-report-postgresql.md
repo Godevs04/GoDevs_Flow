@@ -117,3 +117,20 @@ only. With it in place, the read mix is throttled with 429s, as intended.
   seed. It comes from the adapter's batching, not our code. `pg` is pinned to 8.x until the adapter is updated (risk 12 in doc 09).
 - **External integrations** (payment gateway, SMTP, WhatsApp, S3 storage) remain **BLOCKED** pending credentials. Their
   code paths are tested with fakes only.
+
+## UI redesign pass (2026-12-22)
+
+The interface was redesigned to the product owner's reference ("Workspace", [doc 06](06-design-system.md) revision 4)
+in three waves: tokens/kit/shell/Home, then the daily screens, then the industry packs and the platform console.
+
+| Check | Result |
+|---|---|
+| `pnpm lint` (`--max-warnings=0`) | 0 problems |
+| Web typecheck | clean |
+| Playwright E2E (21 tests) | 21 passed. Two assertions were updated for intended UI changes: the greeting has no full stop, and the plan name now shows in the sidebar trial card. |
+| Visual sweep: 17 businesses, 6 screens each (Home plus the industry-specific screens) | Reviewed on contact sheets. Defects found and fixed: solid gradient blocks on the clinic reception, clinic queue and crop timeline (now soft tinted bars), and white-on-tint token badges. |
+| User-guide screenshots | 139 recaptured against a freshly reseeded database (18 organisations), 0 capture errors. The landing hero and pricing shots are now part of `scripts/capture-screens.mjs`, so they no longer go stale. |
+| PDFs | Engineering and User Guide rebuilt. |
+
+CoolCare Services refusing sign-in during the sweep is intended: it is the demo's suspended tenant.
+The kitchen display keeps its dark theme on purpose, as a wall screen viewed from a distance.

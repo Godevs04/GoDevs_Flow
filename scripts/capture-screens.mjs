@@ -146,6 +146,14 @@ if (!only.length || only.includes('platform')) {
   await page.goto(`${WEB}/login`);
   await page.waitForTimeout(700);
   await page.screenshot({ path: join(OUT, 'login.png') });
+  // public homepage: the hero, then the pricing section
+  await page.goto(`${WEB}/`);
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: join(OUT, 'landing-home.png') });
+  await page.evaluate(() => { const el = document.getElementById('pricing'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 96); });
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: join(OUT, 'landing-pricing.png') });
   await page.close();
 }
 await browser.close();
