@@ -130,7 +130,7 @@ model SalesInvoiceLine {
   id               String   @id @default(uuid(7)) @db.Uuid
   organizationId   String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
   invoiceId        String   @db.Uuid
-  /// Position on the invoice (0-based): returns and challans address lines by it.
+  /// Position on the invoice, 1-based. The API addresses lines 0-based (return `index`, challan `lineIndex`) = lineNo - 1.
   lineNo           Int
   productId        String?  @db.Uuid
   name             String
