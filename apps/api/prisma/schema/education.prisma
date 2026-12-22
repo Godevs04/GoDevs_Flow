@@ -1,0 +1,370 @@
+// Education pack (coaching centres and institutes): courses with a default fee plan, batches with
+// capacity, students linked to a CRM fee payer, enrolments with instalments, concessions, fee receipts
+// (each one a fully paid GST invoice) and refunds (credit notes), and per-session attendance.
+//
+// Instalments not yet collected are a plan, not a receivable: nothing reaches the ledger until money is
+// received. The API returns gst as `{ mode, rate, sac }`, guardian as `{ name, relation, phone }`, the
+// transfer link as `transfer: {...}` and child tables under their old array names (plan, instalments,
+// concessions, receipts, refunds, marks) — see modules/education/views.ts.
+
+enum EduGstMode {
+  exempt
+  taxable
+}
+
+enum EduCourseStatus {
+  active
+  archived
+}
+
+enum EduBatchStatus {
+  upcoming
+  running
+  completed
+  cancelled
+}
+
+enum EduStudentStatus {
+  active
+  completed
+  left
+}
+
+enum EduEnrolmentStatus {
+  active
+  completed
+  dropped
+  transferred
+}
+
+enum EduConcessionKind {
+  concession
+  scholarship
+}
+
+enum EduMarkStatus {
+  present
+  absent
+  late
+  excused
+}
+
+model EduCourse {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code           String
+  name           String
+  description    String?
+  durationMonths Int?
+  /// Full course fee, customer-facing (GST-inclusive when taxable).
+  feeMinor       BigInt
+  /// GST position chosen by the institute (API `gst: { mode, rate, sac }`); the rate is its own setting.
+  gstMode        EduGstMode      @default(taxable)
+  gstRate        Int             @default(0)
+  gstSac         String?
+  /// Service product the fee is invoiced on (kept in step with the GST setting).
+  productId      String?         @db.Uuid
+  status         EduCourseStatus @default(active)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  product    Product?        @relation(fields: [organizationId, productId], references: [organizationId, id])
+  plan       EduCoursePlan[]
+  batches    EduBatch[]
+  enrolments EduEnrolment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, status, name])
+  @@map("edu_courses")
+}
+
+/// Default instalment plan offered at admission (amounts sum to the course fee).
+model EduCoursePlan {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  courseId       String @db.Uuid
+  lineNo         Int
+  label          String
+  dueAfterDays   Int
+  amountMinor    BigInt
+
+  course EduCourse @relation(fields: [organizationId, courseId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([courseId, lineNo])
+  @@index([organizationId, courseId])
+  @@map("edu_course_plans")
+}
+
+model EduBatch {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code           String
+  name           String
+  branchId       String         @db.Uuid
+  courseId       String         @db.Uuid
+  courseName     String?
+  startDate      DateTime?      @db.Timestamptz(3)
+  endDate        DateTime?      @db.Timestamptz(3)
+  /// Days of week the batch meets (0 = Sunday).
+  days           Int[]          @default([1, 2, 3, 4, 5])
+  startTime      String?
+  endTime        String?
+  room           String?
+  /// Employees teaching the batch (an array: no foreign key; names snapshotted alongside).
+  facultyIds     String[]       @default([]) @db.Uuid
+  facultyNames   String[]       @default([])
+  capacity       Int
+  /// Active enrolments; incremented atomically against capacity (CHECK 0 ≤ enrolledCount ≤ capacity).
+  enrolledCount  Int            @default(0)
+  status         EduBatchStatus @default(running)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  branch     Branch            @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  course     EduCourse         @relation(fields: [organizationId, courseId], references: [organizationId, id])
+  enrolments EduEnrolment[]
+  sessions   EduClassSession[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, courseId])
+  @@map("edu_batches")
+}
+
+model EduStudent {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organizationId   String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  admissionNo      String
+  branchId         String           @db.Uuid
+  name             String
+  dob              DateTime?        @db.Timestamptz(3)
+  gender           String?
+  phone            String?
+  email            String?
+  school           String?
+  /// API `guardian: { name, relation, phone }`.
+  guardianName     String?
+  guardianRelation String?
+  guardianPhone    String?
+  address          String?
+  /// The CRM customer who pays the fees (usually the guardian); fee invoices are issued to them.
+  customerId       String           @db.Uuid
+  status           EduStudentStatus @default(active)
+  admittedAt       DateTime         @default(now()) @db.Timestamptz(3)
+  notes            String?
+  createdBy        String?          @db.Uuid
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+
+  branch     Branch              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer   Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  enrolments EduEnrolment[]
+  marks      EduAttendanceMark[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, admissionNo])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, customerId])
+  @@index([organizationId, name])
+  @@map("edu_students")
+}
+
+/// One student in one batch. At most one active enrolment per student and batch (partial unique index in
+/// prisma/constraints/education.sql).
+model EduEnrolment {
+  id                             String             @id @default(uuid(7)) @db.Uuid
+  organizationId                 String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  studentId                      String             @db.Uuid
+  studentName                    String?
+  admissionNo                    String?
+  customerId                     String             @db.Uuid
+  branchId                       String             @db.Uuid
+  batchId                        String             @db.Uuid
+  batchName                      String?
+  courseId                       String             @db.Uuid
+  courseName                     String?
+  status                         EduEnrolmentStatus @default(active)
+  enrolledAt                     DateTime           @default(now()) @db.Timestamptz(3)
+  feeMinor                       BigInt
+  concessionMinor                BigInt             @default(0)
+  /// What the student owes in all (fee less concessions, less refunds once closed).
+  netFeeMinor                    BigInt
+  paidMinor                      BigInt             @default(0)
+  droppedAt                      DateTime?          @db.Timestamptz(3)
+  dropReason                     String?
+  /// Batch transfer (API `transfer: {...}`): on the old enrolment, where the student went; on the new
+  /// one, where they came from and what was carried over.
+  transferToEnrolmentId          String?            @db.Uuid
+  transferToBatchName            String?
+  transferFromEnrolmentId        String?            @db.Uuid
+  transferFromBatchName          String?
+  transferCarriedPaidMinor       BigInt?
+  transferCarriedConcessionMinor BigInt?
+  transferAt                     DateTime?          @db.Timestamptz(3)
+  transferBy                     String?
+  transferReason                 String?
+  createdBy                      String?            @db.Uuid
+  createdAt                      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt                      DateTime           @updatedAt @db.Timestamptz(3)
+
+  student         EduStudent          @relation(fields: [organizationId, studentId], references: [organizationId, id])
+  customer        Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  branch          Branch              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  batch           EduBatch            @relation(fields: [organizationId, batchId], references: [organizationId, id])
+  course          EduCourse           @relation(fields: [organizationId, courseId], references: [organizationId, id])
+  transferTo      EduEnrolment?       @relation("EduTransferTo", fields: [organizationId, transferToEnrolmentId], references: [organizationId, id])
+  transferredFrom EduEnrolment[]      @relation("EduTransferTo")
+  transferFrom    EduEnrolment?       @relation("EduTransferFrom", fields: [organizationId, transferFromEnrolmentId], references: [organizationId, id])
+  transferredTo   EduEnrolment[]      @relation("EduTransferFrom")
+  instalments     EduInstalment[]
+  concessions     EduConcession[]
+  receipts        EduFeeReceipt[]
+  refunds         EduRefund[]
+  attendanceMarks EduAttendanceMark[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, studentId])
+  @@index([organizationId, batchId, status])
+  @@index([organizationId, branchId, status])
+  @@map("edu_enrolments")
+}
+
+model EduInstalment {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  enrolmentId    String    @db.Uuid
+  lineNo         Int
+  label          String
+  dueDate        DateTime? @db.Timestamptz(3)
+  /// After concessions.
+  amountMinor    BigInt
+  paidMinor      BigInt    @default(0)
+
+  enrolment   EduEnrolment              @relation(fields: [organizationId, enrolmentId], references: [organizationId, id], onDelete: Cascade)
+  allocations EduFeeReceiptAllocation[]
+
+  @@unique([organizationId, id])
+  @@unique([enrolmentId, lineNo])
+  @@index([organizationId, enrolmentId])
+  @@index([organizationId, dueDate])
+  @@map("edu_instalments")
+}
+
+model EduConcession {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  enrolmentId    String            @db.Uuid
+  kind           EduConcessionKind
+  reason         String
+  amountMinor    BigInt
+  at             DateTime          @default(now()) @db.Timestamptz(3)
+  by             String?
+
+  enrolment EduEnrolment @relation(fields: [organizationId, enrolmentId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, enrolmentId])
+  @@map("edu_concessions")
+}
+
+/// A fee collection: one fully paid GST invoice to the payer, split across the instalments it settled.
+model EduFeeReceipt {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  enrolmentId    String   @db.Uuid
+  invoiceId      String   @db.Uuid
+  number         String
+  date           DateTime @db.Timestamptz(3)
+  amountMinor    BigInt
+
+  enrolment   EduEnrolment              @relation(fields: [organizationId, enrolmentId], references: [organizationId, id], onDelete: Cascade)
+  invoice     SalesInvoice              @relation("EduFeeReceiptInvoice", fields: [organizationId, invoiceId], references: [organizationId, id])
+  allocations EduFeeReceiptAllocation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, invoiceId])
+  @@index([organizationId, enrolmentId])
+  @@map("edu_fee_receipts")
+}
+
+model EduFeeReceiptAllocation {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  receiptId      String @db.Uuid
+  instalmentId   String @db.Uuid
+  label          String
+  amountMinor    BigInt
+
+  receipt    EduFeeReceipt @relation(fields: [organizationId, receiptId], references: [organizationId, id], onDelete: Cascade)
+  instalment EduInstalment @relation(fields: [organizationId, instalmentId], references: [organizationId, id])
+
+  @@index([organizationId, receiptId])
+  @@index([organizationId, instalmentId])
+  @@map("edu_fee_receipt_allocations")
+}
+
+/// Fee refunded to a student who left (or the excess after moving to a cheaper course): a credit note.
+model EduRefund {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  enrolmentId    String   @db.Uuid
+  creditNoteId   String   @db.Uuid
+  number         String
+  invoiceNumber  String
+  date           DateTime @db.Timestamptz(3)
+  amountMinor    BigInt
+  method         String
+  reason         String
+  by             String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  enrolment  EduEnrolment @relation(fields: [organizationId, enrolmentId], references: [organizationId, id], onDelete: Cascade)
+  creditNote SalesInvoice @relation("EduRefundCreditNote", fields: [organizationId, creditNoteId], references: [organizationId, id])
+
+  @@index([organizationId, enrolmentId])
+  @@map("edu_refunds")
+}
+
+/// One class session of a batch on a calendar day, with every student's mark.
+model EduClassSession {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  batchId        String    @db.Uuid
+  branchId       String    @db.Uuid
+  /// Local calendar day (API: "YYYY-MM-DD").
+  date           DateTime  @db.Date
+  topic          String?
+  takenBy        String?   @db.Uuid
+  takenByName    String?
+  takenAt        DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  batch  EduBatch            @relation(fields: [organizationId, batchId], references: [organizationId, id])
+  branch Branch              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  marks  EduAttendanceMark[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, batchId, date])
+  @@index([organizationId, branchId, date])
+  @@map("edu_class_sessions")
+}
+
+model EduAttendanceMark {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  sessionId      String        @db.Uuid
+  studentId      String        @db.Uuid
+  enrolmentId    String        @db.Uuid
+  status         EduMarkStatus
+
+  session   EduClassSession @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Cascade)
+  student   EduStudent      @relation(fields: [organizationId, studentId], references: [organizationId, id])
+  enrolment EduEnrolment    @relation(fields: [organizationId, enrolmentId], references: [organizationId, id])
+
+  @@unique([sessionId, studentId])
+  @@index([organizationId, sessionId])
+  @@index([organizationId, studentId])
+  @@map("edu_attendance_marks")
+}

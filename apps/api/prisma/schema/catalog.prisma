@@ -135,6 +135,10 @@ model Product {
   purchaseOrderLines PurchaseOrderLine[]
   receiptLines       PurchaseReceiptLine[]
 
+  // education and real-estate packs
+  eduCourses EduCourse[]
+  reProjects ReProject[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])

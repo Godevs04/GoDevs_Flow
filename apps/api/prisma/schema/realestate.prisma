@@ -1,0 +1,493 @@
+// Real-estate pack (a developer or agency selling units): projects with a milestone payment plan, unit
+// inventory with holds and blocks, channel partners, leads with site visits, and bookings with a payment
+// schedule, document checklist, commissions and payouts.
+//
+// Money owed by a buyer lives in the ledger, not here: each milestone is billed as a demand note (a GST
+// invoice on the buyer's receivable account) and receipts are CRM customer receipts allocated to it. A
+// booking keeps only references to those documents. The API returns gst as `{ mode, rate, sac }`, a hold
+// as `hold: {...}`, the buyer as `customer: { name, phone }`, a cancellation as `cancel: {...}` and child
+// tables under their old array names (milestones, visits, history, schedule, interestFor, documents,
+// commissions, payouts) — see modules/realestate/views.ts.
+
+enum ReGstMode {
+  exempt
+  taxable
+}
+
+enum ReProjectKind {
+  apartments
+  villas
+  plots
+  commercial
+}
+
+enum ReProjectStatus {
+  launched
+  under_construction
+  ready
+  closed
+}
+
+enum ReUnitStatus {
+  available
+  hold
+  blocked
+  booked
+  sold
+}
+
+enum RePartnerStatus {
+  active
+  inactive
+}
+
+enum ReLeadSource {
+  walk_in
+  website
+  phone
+  referral
+  channel_partner
+  property_portal
+  hoarding
+  social
+  other
+}
+
+enum ReLeadStage {
+  new
+  contacted
+  visit_scheduled
+  visited
+  negotiation
+  booked
+  lost
+}
+
+enum ReVisitStatus {
+  scheduled
+  done
+  no_show
+  cancelled
+}
+
+enum ReBookingStatus {
+  active
+  sold
+  cancelled
+}
+
+enum ReScheduleKind {
+  milestone
+  interest
+}
+
+enum ReDocumentStatus {
+  pending
+  received
+  verified
+  not_applicable
+}
+
+enum ReCommissionParty {
+  salesperson
+  channel_partner
+}
+
+enum ReCommissionStatus {
+  active
+  payable
+  reversed
+}
+
+model ReProject {
+  id                        String          @id @default(uuid(7)) @db.Uuid
+  organizationId            String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code                      String
+  name                      String
+  branchId                  String          @db.Uuid
+  kind                      ReProjectKind   @default(apartments)
+  location                  String?
+  city                      String?
+  /// Authority registration number as entered by the developer (stored, not verified).
+  registrationNo            String?
+  blocks                    String[]        @default([])
+  /// GST treatment for demand notes (API `gst: { mode, rate, sac }`); GST is added over the milestone amount.
+  gstMode                   ReGstMode       @default(taxable)
+  gstRate                   Int             @default(0)
+  gstSac                    String?
+  defaultBookingAmountMinor BigInt          @default(0)
+  productId                 String?         @db.Uuid
+  status                    ReProjectStatus @default(under_construction)
+  createdAt                 DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime        @updatedAt @db.Timestamptz(3)
+
+  branch     Branch               @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  product    Product?             @relation(fields: [organizationId, productId], references: [organizationId, id])
+  milestones ReProjectMilestone[]
+  units      ReUnit[]
+  leads      ReLead[]
+  bookings   ReBooking[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, branchId])
+  @@map("re_projects")
+}
+
+/// Default payment plan: shares (basis points, summing to 10000) of the agreement value after the booking amount.
+model ReProjectMilestone {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  projectId      String @db.Uuid
+  lineNo         Int
+  key            String
+  label          String
+  shareRate      Int
+
+  project ReProject @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([projectId, lineNo])
+  @@unique([projectId, key])
+  @@index([organizationId, projectId])
+  @@map("re_project_milestones")
+}
+
+/// A unit (flat, villa, plot). Booking takes it with a conditional update on `status`, so two buyers can
+/// never book the same unit; a partial unique index on live bookings backs that up.
+model ReUnit {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  projectId      String       @db.Uuid
+  branchId       String       @db.Uuid
+  block          String
+  floor          Int
+  number         String
+  type           String?
+  facing         String?
+  carpetSqft     Int?
+  superSqft      Int?
+  basePriceMinor BigInt
+  status         ReUnitStatus @default(available)
+  /// Hold (API `hold: { until, leadId, name, by, at }`); set only while status = hold.
+  holdUntil      DateTime?    @db.Timestamptz(3)
+  holdLeadId     String?      @db.Uuid
+  holdName       String?
+  holdBy         String?
+  holdAt         DateTime?    @db.Timestamptz(3)
+  blockedReason  String?
+  bookingId      String?      @db.Uuid
+  bookingNumber  String?
+  customerName   String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  project  ReProject   @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  branch   Branch      @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  holdLead ReLead?     @relation("ReUnitHoldLead", fields: [organizationId, holdLeadId], references: [organizationId, id])
+  booking  ReBooking?  @relation("ReUnitCurrentBooking", fields: [organizationId, bookingId], references: [organizationId, id])
+  bookings ReBooking[] @relation("ReBookingUnit")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, projectId, block, number])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, branchId])
+  @@index([organizationId, status, holdUntil])
+  @@map("re_units")
+}
+
+model ReChannelPartner {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  /// The branch (sales office) the partner works with (NULL: created before partners were branch-scoped).
+  branchId       String?         @db.Uuid
+  firm           String?
+  phone          String?
+  registrationNo String?
+  /// Commission on the agreement value, basis points (100 = 1%).
+  rate           Int             @default(0)
+  status         RePartnerStatus @default(active)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  branch   Branch?     @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  leads    ReLead[]
+  bookings ReBooking[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, name])
+  @@index([organizationId, branchId])
+  @@map("re_channel_partners")
+}
+
+model ReLead {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  organizationId   String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId         String       @db.Uuid
+  projectId        String?      @db.Uuid
+  name             String
+  phone            String?
+  email            String?
+  source           ReLeadSource @default(walk_in)
+  channelPartnerId String?      @db.Uuid
+  /// Salesperson (an employee). FK to employees added when hr.prisma lands.
+  assignedTo       String?      @db.Uuid
+  assignedName     String?
+  requirement      String?
+  budgetMinor      BigInt?
+  stage            ReLeadStage  @default(new)
+  lostReason       String?
+  nextFollowUp     DateTime?    @db.Timestamptz(3)
+  customerId       String?      @db.Uuid
+  bookingId        String?      @db.Uuid
+  createdBy        String?      @db.Uuid
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+
+  branch         Branch            @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  project        ReProject?        @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  channelPartner ReChannelPartner? @relation(fields: [organizationId, channelPartnerId], references: [organizationId, id])
+  customer       Customer?         @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  booking        ReBooking?        @relation("ReLeadCurrentBooking", fields: [organizationId, bookingId], references: [organizationId, id])
+  visits         ReSiteVisit[]
+  history        ReLeadHistory[]
+  heldUnits      ReUnit[]          @relation("ReUnitHoldLead")
+  bookings       ReBooking[]       @relation("ReBookingLead")
+
+  @@unique([organizationId, id])
+  @@index([organizationId, branchId, stage])
+  @@index([organizationId, phone])
+  @@index([organizationId, assignedTo])
+  @@map("re_leads")
+}
+
+model ReSiteVisit {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  leadId         String        @db.Uuid
+  scheduledAt    DateTime      @db.Timestamptz(3)
+  status         ReVisitStatus @default(scheduled)
+  doneAt         DateTime?     @db.Timestamptz(3)
+  withName       String?
+  feedback       String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+
+  lead ReLead @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, leadId])
+  @@map("re_site_visits")
+}
+
+model ReLeadHistory {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  leadId         String   @db.Uuid
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  by             String?
+  stage          String
+  note           String?
+
+  lead ReLead @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, leadId, at])
+  @@map("re_lead_history")
+}
+
+/// At most one live booking per unit (partial unique index in prisma/constraints/realestate.sql).
+model ReBooking {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number              String
+  branchId            String          @db.Uuid
+  projectId           String          @db.Uuid
+  projectName         String?
+  unitId              String          @db.Uuid
+  unitLabel           String?
+  customerId          String          @db.Uuid
+  /// Buyer snapshot (API `customer: { name, phone }`).
+  customerName        String?
+  customerPhone       String?
+  leadId              String?         @db.Uuid
+  /// An employee. FK to employees added when hr.prisma lands.
+  salesPersonId       String?         @db.Uuid
+  salesPersonName     String?
+  channelPartnerId    String?         @db.Uuid
+  channelPartnerName  String?
+  basePriceMinor      BigInt
+  discountMinor       BigInt          @default(0)
+  /// Consideration for the unit, before GST. Sum of the milestone rows of the schedule.
+  agreementValueMinor BigInt
+  bookingAmountMinor  BigInt          @default(0)
+  status              ReBookingStatus @default(active)
+  /// True while the booking holds its unit (active or sold); false once cancelled.
+  live                Boolean         @default(true)
+  bookedAt            DateTime        @default(now()) @db.Timestamptz(3)
+  agreementDate       DateTime?       @db.Timestamptz(3)
+  /// Cancellation (API `cancel: { at, reason, by, refundMethod }`).
+  cancelAt            DateTime?       @db.Timestamptz(3)
+  cancelReason        String?
+  cancelBy            String?
+  cancelRefundMethod  String?
+  notes               String?
+  createdBy           String?         @db.Uuid
+  createdAt           DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
+
+  branch         Branch              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  project        ReProject           @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  unit           ReUnit              @relation("ReBookingUnit", fields: [organizationId, unitId], references: [organizationId, id])
+  customer       Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  lead           ReLead?             @relation("ReBookingLead", fields: [organizationId, leadId], references: [organizationId, id])
+  channelPartner ReChannelPartner?   @relation(fields: [organizationId, channelPartnerId], references: [organizationId, id])
+  schedule       ReScheduleRow[]
+  documents      ReBookingDocument[]
+  commissions    ReCommission[]
+  receiptKeys    ReReceiptKey[]
+  currentOfUnits ReUnit[]            @relation("ReUnitCurrentBooking")
+  currentOfLeads ReLead[]            @relation("ReLeadCurrentBooking")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, unitId])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, customerId])
+  @@index([organizationId, branchId, bookedAt(sort: Desc)])
+  @@map("re_bookings")
+}
+
+/// One row of a booking's payment schedule: a milestone, or a late-payment interest demand (never part of
+/// the agreement value). Paid and outstanding are read from the demand invoice.
+model ReScheduleRow {
+  id                  String         @id @default(uuid(7)) @db.Uuid
+  organizationId      String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  bookingId           String         @db.Uuid
+  lineNo              Int
+  kind                ReScheduleKind @default(milestone)
+  /// booking, a milestone key, or interest_<n> (unique per booking, so interest is raised once per turn).
+  key                 String
+  label               String
+  shareRate           Int            @default(0)
+  amountMinor         BigInt
+  /// Set when the demand note (invoice) is raised.
+  demandInvoiceId     String?        @db.Uuid
+  demandNumber        String?
+  demandedAt          DateTime?      @db.Timestamptz(3)
+  dueDate             DateTime?      @db.Timestamptz(3)
+  /// Milestone rows: late-payment interest has been raised up to this day.
+  interestChargedUpTo DateTime?      @db.Timestamptz(3)
+
+  booking     ReBooking          @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Cascade)
+  demand      SalesInvoice?      @relation("ReDemandInvoice", fields: [organizationId, demandInvoiceId], references: [organizationId, id])
+  interestFor ReInterestDetail[]
+
+  @@unique([organizationId, id])
+  @@unique([bookingId, lineNo])
+  @@unique([bookingId, key])
+  @@unique([organizationId, demandInvoiceId])
+  @@index([organizationId, bookingId])
+  @@map("re_schedule_rows")
+}
+
+/// What an interest row was worked out on.
+model ReInterestDetail {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  scheduleRowId  String   @db.Uuid
+  seq            Int
+  demandNumber   String
+  from           DateTime @db.Timestamptz(3)
+  to             DateTime @db.Timestamptz(3)
+  days           Int
+  interestMinor  BigInt
+
+  row ReScheduleRow @relation(fields: [organizationId, scheduleRowId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([scheduleRowId, seq])
+  @@index([organizationId, scheduleRowId])
+  @@map("re_interest_details")
+}
+
+model ReBookingDocument {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  bookingId      String           @db.Uuid
+  lineNo         Int
+  key            String
+  label          String
+  status         ReDocumentStatus @default(pending)
+  note           String?
+  at             DateTime?        @db.Timestamptz(3)
+  by             String?
+
+  booking ReBooking @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([bookingId, key])
+  @@index([organizationId, bookingId])
+  @@map("re_booking_documents")
+}
+
+/// Commission entitlement, earned in proportion to money collected against the agreement value.
+/// `partyId` is an employee (salesperson) or a channel partner, so it carries no foreign key.
+model ReCommission {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  bookingId      String             @db.Uuid
+  lineNo         Int
+  party          ReCommissionParty
+  partyId        String             @db.Uuid
+  name           String
+  rate           Int
+  amountMinor    BigInt
+  status         ReCommissionStatus @default(active)
+  approvedMinor  BigInt             @default(0)
+  paidMinor      BigInt             @default(0)
+  tdsMinor       BigInt             @default(0)
+
+  booking ReBooking            @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Cascade)
+  payouts ReCommissionPayout[]
+
+  @@unique([organizationId, id])
+  @@unique([bookingId, lineNo])
+  @@index([organizationId, partyId])
+  @@map("re_commissions")
+}
+
+model ReCommissionPayout {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  commissionId   String   @db.Uuid
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  grossMinor     BigInt
+  tdsMinor       BigInt   @default(0)
+  netMinor       BigInt
+  method         String
+  reference      String?
+  journalId      String?  @db.Uuid
+  by             String?
+  idempotencyKey String?
+
+  commission ReCommission  @relation(fields: [organizationId, commissionId], references: [organizationId, id], onDelete: Cascade)
+  journal    JournalEntry? @relation("ReCommissionPayoutJournal", fields: [organizationId, journalId], references: [organizationId, id])
+
+  @@unique([commissionId, idempotencyKey])
+  @@index([organizationId, commissionId])
+  @@index([organizationId, at])
+  @@map("re_commission_payouts")
+}
+
+/// Idempotency keys of receipts recorded against a booking's demands.
+model ReReceiptKey {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  bookingId      String @db.Uuid
+  key            String
+  receiptId      String @db.Uuid
+
+  booking ReBooking       @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Cascade)
+  receipt CustomerReceipt @relation("ReReceiptKeyReceipt", fields: [organizationId, receiptId], references: [organizationId, id])
+
+  @@unique([bookingId, key])
+  @@index([organizationId, bookingId])
+  @@map("re_receipt_keys")
+}

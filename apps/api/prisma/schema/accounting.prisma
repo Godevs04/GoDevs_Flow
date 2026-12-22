@@ -69,6 +69,9 @@ model JournalEntry {
   lines           JournalLine[]
   bankMatches     BankStatementLine[]
 
+  // real-estate pack
+  reCommissionPayouts ReCommissionPayout[] @relation("ReCommissionPayoutJournal")
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, postingKey])

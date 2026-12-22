@@ -114,6 +114,11 @@ model SalesInvoice {
   quotations      Quotation[]
   challans        DeliveryChallan[]
 
+  // education and real-estate packs
+  eduFeeReceipts EduFeeReceipt[] @relation("EduFeeReceiptInvoice")
+  eduRefunds     EduRefund[]     @relation("EduRefundCreditNote")
+  reDemandRows   ReScheduleRow[] @relation("ReDemandInvoice")
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])
@@ -250,6 +255,9 @@ model CustomerReceipt {
   branch      Branch?                     @relation(fields: [organizationId, branchId], references: [organizationId, id])
   customer    Customer                    @relation(fields: [organizationId, customerId], references: [organizationId, id])
   allocations CustomerReceiptAllocation[]
+
+  // real-estate pack
+  reReceiptKeys ReReceiptKey[] @relation("ReReceiptKeyReceipt")
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

@@ -211,6 +211,19 @@ model Branch {
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
 
+  // education pack
+  eduBatches       EduBatch[]
+  eduStudents      EduStudent[]
+  eduEnrolments    EduEnrolment[]
+  eduClassSessions EduClassSession[]
+
+  // real-estate pack
+  reProjects        ReProject[]
+  reUnits           ReUnit[]
+  reChannelPartners ReChannelPartner[]
+  reLeads           ReLead[]
+  reBookings        ReBooking[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
