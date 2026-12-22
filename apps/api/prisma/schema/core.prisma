@@ -211,6 +211,14 @@ model Branch {
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
 
+  // hotel
+  hotelRoomTypes        HotelRoomType[]
+  hotelRooms            HotelRoom[]
+  hotelRoomNights       HotelRoomNight[]
+  hotelReservations     HotelReservation[]
+  hotelHousekeepingLogs HotelHousekeepingLog[]
+  hotelRoomInventory    HotelRoomInventoryNight[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")

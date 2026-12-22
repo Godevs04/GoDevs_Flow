@@ -35,6 +35,8 @@ model Customer {
   receipts   CustomerReceipt[]
   quotations Quotation[]
   challans   DeliveryChallan[]
+  // hotel
+  hotelReservations HotelReservation[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, phone])

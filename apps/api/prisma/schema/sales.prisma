@@ -113,6 +113,8 @@ model SalesInvoice {
   allocations     CustomerReceiptAllocation[]
   quotations      Quotation[]
   challans        DeliveryChallan[]
+  // hotel
+  hotelReservations HotelReservation[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
@@ -250,6 +252,8 @@ model CustomerReceipt {
   branch      Branch?                     @relation(fields: [organizationId, branchId], references: [organizationId, id])
   customer    Customer                    @relation(fields: [organizationId, customerId], references: [organizationId, id])
   allocations CustomerReceiptAllocation[]
+  // hotel
+  hotelDeposits HotelDeposit[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

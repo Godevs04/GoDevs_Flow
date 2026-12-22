@@ -1,0 +1,411 @@
+// Hotel & hospitality pack: room types, rooms, reservations with their folio, the room-night ledgers that
+// make double-booking impossible, housekeeping, GST slab settings and the nightly room-inventory snapshot.
+//
+// Stay dates and nights are hotel business dates as 'YYYY-MM-DD' text (India time; format enforced by
+// prisma/constraints/hotel.sql). Text keeps the API's date strings unchanged and sorts like a date. A stay
+// occupies the nights checkIn <= night < checkOut.
+
+enum HotelRoomStatus {
+  vacant_clean
+  vacant_dirty
+  occupied
+  out_of_order
+}
+
+enum HotelStayStatus {
+  booked
+  checked_in
+  checked_out
+  cancelled
+  no_show
+}
+
+enum HotelChargeKind {
+  room
+  extra_bed
+  laundry
+  minibar
+  fnb
+  other
+  cancellation
+}
+
+enum HotelIdProof {
+  aadhaar
+  passport
+  driving_licence
+  voter_id
+  pan
+  other
+}
+
+enum HotelBookingSource {
+  walk_in
+  phone
+  website
+  ota
+  corporate
+  travel_agent
+}
+
+enum HotelHousekeepingAction {
+  status
+  assign
+  checkout
+  checkin
+}
+
+model HotelRoomType {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId          String    @db.Uuid
+  name              String
+  code              String
+  /// Rack rate per night, GST-exclusive.
+  rateMinor         BigInt
+  extraBedRateMinor BigInt    @default(0)
+  maxOccupancy      Int       @default(2)
+  maxExtraBeds      Int       @default(1)
+  description       String?
+  /// The service product room nights are invoiced on; its SAC and GST rate are the tenant's choice.
+  productId         String    @db.Uuid
+  archivedAt        DateTime? @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  branch       Branch                   @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  product      Product                  @relation(fields: [organizationId, productId], references: [organizationId, id])
+  rooms        HotelRoom[]
+  reservations HotelReservation[]
+  typeNights   HotelRoomTypeNight[]
+  inventory    HotelRoomInventoryType[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, branchId, code])
+  @@index([organizationId, branchId, rateMinor])
+  @@map("hotel_room_types")
+}
+
+model HotelRoom {
+  id                   String          @id @default(uuid(7)) @db.Uuid
+  organizationId       String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId             String          @db.Uuid
+  number               String
+  roomTypeId           String          @db.Uuid
+  floor                String          @default("Ground")
+  status               HotelRoomStatus @default(vacant_clean)
+  // Housekeeping state (API: `hk: { assigneeId, assigneeName, assignedAt, note, since }`).
+  /// Plain id for now: FK to employees added when hr.prisma lands.
+  hkAssigneeId         String?         @db.Uuid
+  hkAssigneeName       String?
+  hkAssignedAt         DateTime?       @db.Timestamptz(3)
+  hkNote               String?
+  hkSince              DateTime?       @db.Timestamptz(3)
+  currentReservationId String?         @db.Uuid
+  archivedAt           DateTime?       @db.Timestamptz(3)
+  createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime        @updatedAt @db.Timestamptz(3)
+
+  branch             Branch                 @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  roomType           HotelRoomType          @relation(fields: [organizationId, roomTypeId], references: [organizationId, id])
+  currentReservation HotelReservation?      @relation("RoomCurrentStay", fields: [organizationId, currentReservationId], references: [organizationId, id], onDelete: Restrict)
+  reservations       HotelReservation[]     @relation("ReservationRoom")
+  nights             HotelRoomNight[]
+  housekeepingLogs   HotelHousekeepingLog[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, branchId, number])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, roomTypeId])
+  @@map("hotel_rooms")
+}
+
+/// One row per room per night held by a reservation. The unique (room, night) key is the double-booking guard.
+model HotelRoomNight {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String   @db.Uuid
+  roomId         String   @db.Uuid
+  night          String
+  reservationId  String   @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  branch      Branch           @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  room        HotelRoom        @relation(fields: [organizationId, roomId], references: [organizationId, id])
+  reservation HotelReservation @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, roomId, night])
+  @@index([organizationId, reservationId])
+  @@map("hotel_room_nights")
+}
+
+/// Reservations held per room type per night (allocated or not); never exceeds the type's sellable rooms.
+model HotelRoomTypeNight {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  roomTypeId     String   @db.Uuid
+  night          String
+  held           Int      @default(0)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  roomType HotelRoomType @relation(fields: [organizationId, roomTypeId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, roomTypeId, night])
+  @@map("hotel_room_type_nights")
+}
+
+model HotelReservation {
+  id                  String             @id @default(uuid(7)) @db.Uuid
+  organizationId      String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number              String
+  branchId            String             @db.Uuid
+  customerId          String             @db.Uuid
+  /// API: `guest: { name, phone }` (copied from the customer at booking).
+  guestName           String?
+  guestPhone          String?
+  roomTypeId          String             @db.Uuid
+  roomTypeName        String?
+  roomId              String?            @db.Uuid
+  roomNumber          String?
+  checkIn             String
+  checkOut            String
+  nights              Int
+  adults              Int                @default(1)
+  children            Int                @default(0)
+  extraBeds           Int                @default(0)
+  /// Agreed tariff per night, GST-exclusive.
+  rateMinor           BigInt
+  extraBedRateMinor   BigInt             @default(0)
+  source              HotelBookingSource @default(phone)
+  note                String?
+  status              HotelStayStatus    @default(booked)
+  /// API: `idProof: { type, number }`.
+  idProofType         HotelIdProof?
+  idProofNumber       String?
+  guestsCount         Int?
+  checkedInAt         DateTime?          @db.Timestamptz(3)
+  checkedOutAt        DateTime?          @db.Timestamptz(3)
+  depositMinor        BigInt             @default(0)
+  depositAppliedMinor BigInt             @default(0)
+  refundedMinor       BigInt             @default(0)
+  invoiceId           String?            @db.Uuid
+  invoiceNumber       String?
+  /// Every invoice raised for the stay (check-out, retention charge), oldest first.
+  invoiceIds          String[]           @default([]) @db.Uuid
+  idempotencyKey      String?
+  createdBy           String?            @db.Uuid
+  createdAt           DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @db.Timestamptz(3)
+
+  branch     Branch                  @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer   Customer                @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  roomType   HotelRoomType           @relation(fields: [organizationId, roomTypeId], references: [organizationId, id])
+  room       HotelRoom?              @relation("ReservationRoom", fields: [organizationId, roomId], references: [organizationId, id], onDelete: Restrict)
+  invoice    SalesInvoice?           @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  occupying  HotelRoom[]             @relation("RoomCurrentStay")
+  roomNights HotelRoomNight[]
+  charges    HotelCharge[]
+  deposits   HotelDeposit[]
+  refunds    HotelRefund[]
+  history    HotelReservationEvent[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, branchId, status, checkIn])
+  @@index([organizationId, branchId, status, checkOut])
+  @@index([organizationId, customerId])
+  @@index([organizationId, roomId, status])
+  @@map("hotel_reservations")
+}
+
+/// Folio line. Room and extra-bed charges carry the night they are for; a room night is posted at most once
+/// per stay (partial unique index in prisma/constraints/hotel.sql). Corrections void a charge, never delete it.
+model HotelCharge {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  reservationId  String          @db.Uuid
+  kind           HotelChargeKind
+  night          String?
+  date           DateTime        @default(now()) @db.Timestamptz(3)
+  productId      String          @db.Uuid
+  name           String
+  qtyMilli       Int
+  unitPriceMinor BigInt
+  amountMinor    BigInt
+  note           String?
+  /// Record the charge came from (API: `ref: { kind, id, number }`), e.g. a restaurant order posted to the room.
+  refKind        String?
+  refId          String?         @db.Uuid
+  refNumber      String?
+  postedBy       String?
+  voidedAt       DateTime?       @db.Timestamptz(3)
+  voidedBy       String?
+  voidReason     String?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+
+  reservation HotelReservation @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Cascade)
+  product     Product          @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, reservationId])
+  @@index([organizationId, productId])
+  @@index([organizationId, refId])
+  @@index([organizationId, kind, night])
+  @@map("hotel_charges")
+}
+
+/// An advance taken against a reservation: a real customer receipt. `key` makes collection idempotent.
+model HotelDeposit {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  reservationId  String   @db.Uuid
+  key            String
+  receiptId      String   @db.Uuid
+  number         String
+  amountMinor    BigInt
+  method         String
+  reference      String?
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  by             String?
+
+  reservation HotelReservation @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Cascade)
+  receipt     CustomerReceipt  @relation(fields: [organizationId, receiptId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, reservationId, key])
+  @@map("hotel_deposits")
+}
+
+/// Unused advance paid back to the guest (a journal: receivable debit, cash/bank credit).
+model HotelRefund {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  reservationId  String   @db.Uuid
+  key            String
+  journalId      String?  @db.Uuid
+  amountMinor    BigInt
+  method         String
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  by             String?
+  note           String?
+
+  reservation HotelReservation @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Cascade)
+  journal     JournalEntry?    @relation(fields: [organizationId, journalId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, reservationId, key])
+  @@map("hotel_refunds")
+}
+
+/// Status history of a reservation (API: `history: [{ status, at, by, note }]`).
+model HotelReservationEvent {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  reservationId  String          @db.Uuid
+  status         HotelStayStatus
+  at             DateTime        @default(now()) @db.Timestamptz(3)
+  by             String?
+  note           String?
+
+  reservation HotelReservation @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, reservationId, at])
+  @@map("hotel_reservation_events")
+}
+
+model HotelHousekeepingLog {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  organizationId String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String                  @db.Uuid
+  roomId         String                  @db.Uuid
+  roomNumber     String?
+  from           HotelRoomStatus?
+  to             HotelRoomStatus?
+  action         HotelHousekeepingAction @default(status)
+  assigneeName   String?
+  note           String?
+  by             String?
+  at             DateTime                @default(now()) @db.Timestamptz(3)
+
+  branch Branch    @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  room   HotelRoom @relation(fields: [organizationId, roomId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, branchId, at(sort: Desc)])
+  @@index([organizationId, roomId, at(sort: Desc)])
+  @@map("hotel_housekeeping_logs")
+}
+
+/// Hotel settings (one per organisation, created by the first save). The GST slab table decides the GST
+/// rate of a room night from the tariff charged for it (room + extra beds, before GST): the first slab
+/// whose upToMinor is at least the tariff applies; the last slab has no upper limit. No row means the
+/// defaults in hotel.service.ts; a row with no slabs means "use the GST rate set on the room type".
+model HotelSettings {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  updatedBy      String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  gstSlabs HotelGstSlab[]
+
+  @@unique([organizationId, id])
+  @@map("hotel_settings")
+}
+
+model HotelGstSlab {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  settingsId     String  @db.Uuid
+  lineNo         Int
+  /// Upper tariff limit per night (paise); NULL on the last slab (no limit).
+  upToMinor      BigInt?
+  /// GST rate in basis points (1800 = 18%).
+  taxRate        Int
+
+  settings HotelSettings @relation(fields: [organizationId, settingsId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, settingsId, lineNo])
+  @@map("hotel_gst_slabs")
+}
+
+/// Rooms on the books for one branch on one night, written by the night audit, so occupancy for past
+/// nights is measured against the rooms that existed (and were in service) then, not today's count.
+model HotelRoomInventoryNight {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String   @db.Uuid
+  night          String
+  rooms          Int
+  outOfOrder     Int      @default(0)
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  branch Branch                   @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  byType HotelRoomInventoryType[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, branchId, night])
+  @@index([organizationId, night])
+  @@map("hotel_room_inventory_nights")
+}
+
+model HotelRoomInventoryType {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  inventoryId    String @db.Uuid
+  roomTypeId     String @db.Uuid
+  rooms          Int
+  outOfOrder     Int    @default(0)
+
+  inventory HotelRoomInventoryNight @relation(fields: [organizationId, inventoryId], references: [organizationId, id], onDelete: Cascade)
+  roomType  HotelRoomType           @relation(fields: [organizationId, roomTypeId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, inventoryId, roomTypeId])
+  @@map("hotel_room_inventory_types")
+}

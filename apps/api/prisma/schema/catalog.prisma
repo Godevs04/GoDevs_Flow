@@ -134,6 +134,8 @@ model Product {
   challanLines       DeliveryChallanLine[]
   purchaseOrderLines PurchaseOrderLine[]
   receiptLines       PurchaseReceiptLine[]
+  hotelRoomTypes     HotelRoomType[]
+  hotelCharges       HotelCharge[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
