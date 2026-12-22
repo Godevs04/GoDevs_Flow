@@ -114,6 +114,12 @@ model SalesInvoice {
   quotations      Quotation[]
   challans        DeliveryChallan[]
 
+  // healthcare & salon packs
+  clinicVisits     ClinicVisit[]
+  salonPackages    SalonPackage[]           @relation("SalonPackageSales")
+  salonMemberships SalonMembership[]        @relation("SalonMembershipSales")
+  salonRedemptions SalonPackageRedemption[] @relation("SalonPackageRedemptions")
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])

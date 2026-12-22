@@ -1,0 +1,233 @@
+// Salon & spa pack. Services are catalogue products of kind `service` (duration in the product's
+// `attributes.minutes`, as the shared appointment book reads it); bookings use the shared appointments
+// table. These add what a salon needs on top: commission rates, prepaid packages, memberships and client
+// preferences.
+
+/// Per-service commission rate (basis points). Services without one fall back to the stylist's own rate.
+model SalonServiceConfig {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String   @db.Uuid
+  commissionRate Int      @default(0)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  product Product @relation("SalonServiceConfigs", fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, productId])
+  @@map("salon_service_configs")
+}
+
+/// A package the salon sells, e.g. "Facial pack — 5 sessions". Billed through its own service product.
+model SalonPackagePlan {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  productId      String   @db.Uuid
+  validityDays   Int      @default(180)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  product  Product                @relation("SalonPackagePlans", fields: [organizationId, productId], references: [organizationId, id])
+  items    SalonPackagePlanItem[]
+  packages SalonPackage[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, name])
+  @@map("salon_package_plans")
+}
+
+model SalonPackagePlanItem {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  planId         String @db.Uuid
+  lineNo         Int
+  serviceId      String @db.Uuid
+  name           String
+  sessions       Int
+
+  plan    SalonPackagePlan @relation(fields: [organizationId, planId], references: [organizationId, id], onDelete: Cascade)
+  service Product          @relation("SalonPackagePlanItems", fields: [organizationId, serviceId], references: [organizationId, id])
+
+  @@unique([planId, lineNo])
+  @@index([organizationId, planId])
+  @@map("salon_package_plan_items")
+}
+
+enum SalonPackageStatus {
+  active
+  exhausted
+  cancelled
+}
+
+/// A package sold to a client: prepaid sessions with what is left.
+model SalonPackage {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  planId         String             @db.Uuid
+  name           String
+  branchId       String             @db.Uuid
+  customerId     String             @db.Uuid
+  /// Client snapshot: API `customer: { name, phone }`.
+  customerName   String?
+  customerPhone  String?
+  priceMinor     BigInt             @default(0)
+  taxableMinor   BigInt             @default(0)
+  invoiceId      String?            @db.Uuid
+  invoiceNumber  String?
+  soldAt         DateTime           @default(now()) @db.Timestamptz(3)
+  expiresAt      DateTime?          @db.Timestamptz(3)
+  status         SalonPackageStatus @default(active)
+  createdBy      String?            @db.Uuid
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+
+  plan        SalonPackagePlan         @relation(fields: [organizationId, planId], references: [organizationId, id])
+  branch      Branch                   @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer    Customer                 @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  invoice     SalesInvoice?            @relation("SalonPackageSales", fields: [organizationId, invoiceId], references: [organizationId, id])
+  items       SalonPackageItem[]
+  redemptions SalonPackageRedemption[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, customerId, status])
+  @@index([organizationId, branchId, soldAt(sort: Desc)])
+  @@index([organizationId, invoiceId])
+  @@map("salon_packages")
+}
+
+model SalonPackageItem {
+  id                String @id @default(uuid(7)) @db.Uuid
+  organizationId    String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  packageId         String @db.Uuid
+  lineNo            Int
+  serviceId         String @db.Uuid
+  name              String
+  sessions          Int
+  used              Int    @default(0)
+  /// Taxable value of one session (package taxable value spread over its sessions), used for commission.
+  sessionValueMinor BigInt @default(0)
+
+  package SalonPackage @relation(fields: [organizationId, packageId], references: [organizationId, id], onDelete: Cascade)
+  service Product      @relation("SalonPackageItems", fields: [organizationId, serviceId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([packageId, lineNo])
+  @@index([organizationId, packageId])
+  @@map("salon_package_items")
+}
+
+/// A session drawn from a package on a bill. Append-only.
+model SalonPackageRedemption {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  organizationId    String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  packageId         String   @db.Uuid
+  at                DateTime @default(now()) @db.Timestamptz(3)
+  serviceId         String   @db.Uuid
+  name              String
+  staffId           String?  @db.Uuid // FK to employees added when hr.prisma lands
+  staffName         String?
+  invoiceId         String   @db.Uuid
+  invoiceNumber     String
+  appointmentId     String?  @db.Uuid // FK to appointments added when the services pack schema lands
+  sessionValueMinor BigInt   @default(0)
+
+  package SalonPackage @relation(fields: [organizationId, packageId], references: [organizationId, id], onDelete: Cascade)
+  service Product      @relation("SalonPackageRedemptions", fields: [organizationId, serviceId], references: [organizationId, id])
+  invoice SalesInvoice @relation("SalonPackageRedemptions", fields: [organizationId, invoiceId], references: [organizationId, id])
+
+  @@index([organizationId, packageId, at])
+  @@index([organizationId, invoiceId])
+  @@map("salon_package_redemptions")
+}
+
+enum SalonDiscountScope {
+  services
+  all
+}
+
+model SalonMembershipPlan {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  productId      String             @db.Uuid
+  /// Discount in basis points (1000 = 10%) applied at billing.
+  discountRate   Int
+  appliesTo      SalonDiscountScope @default(services)
+  validityDays   Int                @default(365)
+  active         Boolean            @default(true)
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+
+  product     Product           @relation("SalonMembershipPlans", fields: [organizationId, productId], references: [organizationId, id])
+  memberships SalonMembership[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, name])
+  @@map("salon_membership_plans")
+}
+
+enum SalonMembershipStatus {
+  active
+  cancelled
+}
+
+model SalonMembership {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organizationId String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  planId         String                @db.Uuid
+  name           String
+  branchId       String?               @db.Uuid
+  customerId     String                @db.Uuid
+  /// Client snapshot: API `customer: { name, phone }`.
+  customerName   String?
+  customerPhone  String?
+  discountRate   Int
+  appliesTo      SalonDiscountScope
+  startsAt       DateTime              @db.Timestamptz(3)
+  endsAt         DateTime              @db.Timestamptz(3)
+  invoiceId      String?               @db.Uuid
+  invoiceNumber  String?
+  status         SalonMembershipStatus @default(active)
+  createdBy      String?               @db.Uuid
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @db.Timestamptz(3)
+
+  plan     SalonMembershipPlan @relation(fields: [organizationId, planId], references: [organizationId, id])
+  branch   Branch?             @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  invoice  SalesInvoice?       @relation("SalonMembershipSales", fields: [organizationId, invoiceId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, customerId, endsAt(sort: Desc)])
+  @@index([organizationId, invoiceId])
+  @@map("salon_memberships")
+}
+
+model SalonClientProfile {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  organizationId     String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  customerId         String   @db.Uuid
+  preferredStaffId   String?  @db.Uuid // FK to employees added when hr.prisma lands
+  preferredStaffName String?
+  hairType           String?
+  skinType           String?
+  preferences        String?
+  /// Product sensitivities the stylist must know (e.g. ammonia hair colour).
+  sensitivities      String?
+  updatedByName      String?
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, customerId])
+  @@map("salon_client_profiles")
+}
