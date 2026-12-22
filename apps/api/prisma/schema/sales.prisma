@@ -131,6 +131,10 @@ model SalesInvoice {
   jobCards            JobCard[]             @relation("JobCardInvoice")
   appointments        Appointment[]         @relation("AppointmentInvoice")
 
+  // ecommerce
+  onlineOrders      OnlineOrder[]           @relation("OnlineOrderInvoice")
+  onlineCreditNotes OnlineOrderCreditNote[] @relation("OnlineOrderCreditNote")
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])
@@ -272,6 +276,9 @@ model CustomerReceipt {
 
   // industry packs (restaurant, retail, manufacturing, services)
   jobAdvances JobAdvance[] @relation("JobAdvanceReceipt")
+
+  // ecommerce
+  onlineOrders OnlineOrder[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

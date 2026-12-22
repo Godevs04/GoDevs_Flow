@@ -19,18 +19,18 @@ const address = { line1: '14, North Mada Street', city: 'Chennai', stateCode: '3
 async function shop(opts: { stock?: number; online?: boolean } = {}) {
   const o = await businessOrg();
   const saree = await product(o.token, { name: 'Silk saree', salePriceMinor: 1_200_000, taxRate: 500, hsn: '50072090' });
-  await openingStock(o.token, o.warehouseId, [{ productId: saree._id, qtyMilli: (opts.stock ?? 3) * 1000, unitCostMinor: 800_000 }]);
+  await openingStock(o.token, o.warehouseId, [{ productId: saree.id, qtyMilli: (opts.stock ?? 3) * 1000, unitCostMinor: 800_000 }]);
   const slug = `holds-${randomUUID().slice(0, 8)}`;
   const sf = await api().put('/api/v1/storefront').set(A(o)).send({ slug, enabled: true, displayName: 'Shop', branchId: o.branchId, warehouseId: o.warehouseId, codEnabled: true, codMaxMinor: 0, onlinePayEnabled: opts.online ?? true, shippingFeeMinor: 0, freeShippingAboveMinor: 0 });
   expect(sf.status).toBe(200);
-  const l = await api().put(`/api/v1/online-listings/${saree._id}`).set(A(o)).send({ published: true, title: 'Silk saree' });
+  const l = await api().put(`/api/v1/online-listings/${saree.id}`).set(A(o)).send({ published: true, title: 'Silk saree' });
   expect(l.status).toBe(200);
   return { o, slug, saree, key: l.body.variants[0].key as string, publicId: l.body.publicId as string };
 }
 type Shop = Awaited<ReturnType<typeof shop>>;
 const place = (s: Shop, body: Record<string, unknown> = {}) => api().post(`/api/v1/store/${s.slug}/orders`).send({ checkoutKey: randomUUID(), items: [{ key: s.key, qty: 1 }], customer, address, paymentMethod: 'cod', ...body });
 const available = async (s: Shop) => (await api().get(`/api/v1/store/${s.slug}/products/${s.publicId}`)).body.variants[0].available as number;
-const orderId = async (s: Shop, number: string) => (await api().get(`/api/v1/online-orders?q=${encodeURIComponent(number)}`).set(A(s.o))).body.items[0]._id as string;
+const orderId = async (s: Shop, number: string) => (await api().get(`/api/v1/online-orders?q=${encodeURIComponent(number)}`).set(A(s.o))).body.items[0].id as string;
 const balance = async (o: Org, id: string) => (await api().get(`/api/v1/customers/${id}`).set(A(o))).body.customer.balanceMinor as number;
 const detail = async (s: Shop, id: string) => (await api().get(`/api/v1/online-orders/${id}`).set(A(s.o))).body;
 
@@ -73,7 +73,7 @@ describe('stock held at checkout', () => {
     expect(await releaseExpiredHolds(later)).toBe(0);
     expect(await available(s)).toBe(1);
     expect((await detail(s, await orderId(s, cod.body.number))).reservations[0].status).toBe('active');
-    expect((await detail(s, onlineId)).reservations[0].expiresAt).toBeUndefined();
+    expect((await detail(s, onlineId)).reservations[0].expiresAt).toBeNull();
   });
 });
 
@@ -130,7 +130,7 @@ describe('prepaid order ledger trail', () => {
     const ship = await api().post(`/api/v1/online-orders/${id}/ship`).set(A(s.o)).send({ courierName: 'DTDC', awb: 'D99887766' });
     expect(ship.status).toBe(201);
     expect(ship.body.invoice.balanceMinor).toBe(0);
-    const inv = (await api().get(`/api/v1/sales/${ship.body.invoice._id}`).set(A(s.o))).body.invoice;
+    const inv = (await api().get(`/api/v1/sales/${ship.body.invoice.id}`).set(A(s.o))).body.invoice;
     expect(inv.status).toBe('paid');
     expect(inv.paidMinor).toBe(inv.totalMinor);
     const custId = (await detail(s, id)).order.customerId as string;
@@ -148,11 +148,11 @@ describe('serial-tracked items online', () => {
     const o = await businessOrg();
     const phone = await product(o.token, { name: 'Smartphone X1', salePriceMinor: 1_500_000, taxRate: 1800, tracking: 'serial', warrantyMonths: 12 });
     const sup = await api().post('/api/v1/suppliers').set(A(o)).send({ name: 'Mobile Distributors' });
-    const grn = await api().post('/api/v1/purchases').set(A(o)).send({ supplierId: sup.body._id, branchId: o.branchId, lines: [{ productId: phone._id, qtyMilli: 2000, unitPriceMinor: 1_000_000, serialNos: ['IMEI-1001', 'IMEI-1002'] }] });
-    expect(grn.status).toBe(201);
+    const grn = await api().post('/api/v1/purchases').set(A(o)).send({ supplierId: sup.body.id, branchId: o.branchId, lines: [{ productId: phone.id, qtyMilli: 2000, unitPriceMinor: 1_000_000, serialNos: ['IMEI-1001', 'IMEI-1002'] }] });
+    expect(grn.status, JSON.stringify(grn.body)).toBe(201);
     const slug = `ser-${randomUUID().slice(0, 8)}`;
     await api().put('/api/v1/storefront').set(A(o)).send({ slug, enabled: true, displayName: 'Phones', branchId: o.branchId, warehouseId: o.warehouseId, codEnabled: true, codMaxMinor: 0, onlinePayEnabled: false, shippingFeeMinor: 0, freeShippingAboveMinor: 0 });
-    const l = await api().put(`/api/v1/online-listings/${phone._id}`).set(A(o)).send({ published: true, title: 'Smartphone X1' });
+    const l = await api().put(`/api/v1/online-listings/${phone.id}`).set(A(o)).send({ published: true, title: 'Smartphone X1' });
     expect(l.status).toBe(200);
     const s = { o, slug, key: l.body.variants[0].key as string, publicId: l.body.publicId as string } as unknown as Shop;
     const p = await place(s);
@@ -167,7 +167,7 @@ describe('serial-tracked items online', () => {
     expect(packed.body.lines[0].serialNos).toEqual(['IMEI-1002']);
     const ship = await api().post(`/api/v1/online-orders/${id}/ship`).set(A(o)).send({ courierName: 'Bluedart', awb: 'BD12345' });
     expect(ship.status).toBe(201);
-    const inv = (await api().get(`/api/v1/sales/${ship.body.invoice._id}`).set(A(o))).body.invoice;
+    const inv = (await api().get(`/api/v1/sales/${ship.body.invoice.id}`).set(A(o))).body.invoice;
     expect(inv.lines[0].serialNos).toEqual(['IMEI-1002']);
     const serial = await api().get('/api/v1/serials/IMEI-1002').set(A(o));
     expect(JSON.stringify(serial.body)).toMatch(/sold/);

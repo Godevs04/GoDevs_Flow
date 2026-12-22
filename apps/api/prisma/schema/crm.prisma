@@ -56,6 +56,9 @@ model Customer {
   jobCards         JobCard[]
   appointments     Appointment[]
 
+  // ecommerce
+  onlineOrders OnlineOrder[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, phone])
   @@index([organizationId, name])

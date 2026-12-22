@@ -74,6 +74,9 @@ model JournalEntry {
   // industry packs (restaurant, retail, manufacturing, services)
   jobAdvanceRefunds JobAdvanceRefund[] @relation("JobAdvanceRefundJournal")
 
+  // ecommerce
+  onlineOrderRefunds OnlineOrder[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, postingKey])

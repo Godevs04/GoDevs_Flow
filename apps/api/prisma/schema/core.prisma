@@ -219,6 +219,10 @@ model Branch {
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
 
+  // ecommerce
+  storefronts  Storefront[]
+  onlineOrders OnlineOrder[]
+
   // jobs.prisma
   nightAuditSchedules NightAuditSchedule[]
   nightAuditRuns      NightAuditRun[]
@@ -309,6 +313,9 @@ model Warehouse {
 
   // industry packs (restaurant, retail, manufacturing, services)
   workOrders WorkOrder[]
+  // ecommerce
+  storefronts  Storefront[]
+  onlineOrders OnlineOrder[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

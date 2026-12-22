@@ -158,6 +158,11 @@ model Product {
   jobCardLabour        JobCardLabour[]       @relation("JobCardLabour")
   appointmentServices  AppointmentService[]  @relation("AppointmentService")
 
+  // ecommerce
+  onlineListings        OnlineListing[]
+  onlineListingVariants OnlineListingVariant[] @relation("OnlineListingVariantProduct")
+  onlineOrderLines      OnlineOrderLine[]      @relation("OnlineOrderLineProduct")
+
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])
