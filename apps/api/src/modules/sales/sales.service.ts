@@ -1,5 +1,6 @@
 import { calculateDocument, effectivePrice, stateCodeOf, type CalcLineInput, grossWithWastage, wholeQtyError } from '@godevsflow/shared/billing';
-import { db, inTransaction, Prisma } from '../../db/client';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
+import { requireTenant } from '../../lib/tenant-context';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
@@ -201,8 +202,13 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     if (balance > 0) {
       if (!customer) throw new AppError('VALIDATION_FAILED', 'Select a customer to bill on credit', { fields: { customerId: 'Required for credit sales' } });
       const limit = customer.creditLimitMinor;
-      if ((limit === 0 || customer.balanceMinor + balance > limit) && !ctx.can('wholesale.credit.approve')) {
-        throw new AppError('CREDIT_LIMIT', limit === 0 ? `${customer.name} has no credit limit. Collect payment or set a limit.` : `This bill takes ${customer.name} over their credit limit`, { limitMinor: limit, balanceMinor: customer.balanceMinor });
+      // Lock the customer row and re-read the balance: two credit bills at once must not both fit under the limit.
+      // The lock is held until this sale commits (its balance increase is part of the same transaction).
+      const [locked] = await rawQuery<{ balanceMinor: bigint }>(Prisma.sql`
+        SELECT "balanceMinor" FROM customers WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${customer.id}::uuid FOR UPDATE`);
+      const owed = locked ? Number(locked.balanceMinor) : customer.balanceMinor;
+      if ((limit === 0 || owed + balance > limit) && !ctx.can('wholesale.credit.approve')) {
+        throw new AppError('CREDIT_LIMIT', limit === 0 ? `${customer.name} has no credit limit. Collect payment or set a limit.` : `This bill takes ${customer.name} over their credit limit`, { limitMinor: limit, balanceMinor: owed });
       }
     }
 

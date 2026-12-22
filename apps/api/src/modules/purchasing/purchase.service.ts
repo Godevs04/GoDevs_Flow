@@ -84,6 +84,8 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     }
 
     const po = input.purchaseOrderId ? await tx.purchaseOrder.findFirst({ where: { id: input.purchaseOrderId, supplierId: supplier.id }, include: { lines: { orderBy: { lineNo: 'asc' } } } }) : null;
+    // Receipts against one order queue on its row, so the received quantities and the status are decided one at a time.
+    if (po) await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${po.id}::uuid FOR UPDATE`);
     if (input.purchaseOrderId) {
       if (!po) throw notFound('Purchase order');
       if (!['approved', 'partially_received'].includes(po.status)) throw new AppError('INVALID_STATE', 'Only approved purchase orders can be received');

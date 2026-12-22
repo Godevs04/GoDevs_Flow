@@ -12,7 +12,7 @@ import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import { db, inTransaction, Prisma, rawQuery } from '../src/db/client';
 import { runWithTenant, withoutTenant } from '../src/lib/tenant-context';
-import { api, auth, businessOrg, openingStock, product, testDb, useDatabase } from './helpers';
+import { api, auth, businessOrg, login, openingStock, PASSWORD, product, roleId, testDb, useDatabase } from './helpers';
 
 useDatabase();
 
@@ -170,6 +170,44 @@ describe('concurrency', () => {
   });
 });
 
+describe('concurrency: shared balances', () => {
+  it('lets simultaneous credit bills share a customer’s limit, never exceed it', async () => {
+    const o = await businessOrg();
+    const p = await product(o.token, { name: 'Cement bag', salePriceMinor: 4_000, taxRate: 0 });
+    await openingStock(o.token, o.warehouseId, [{ productId: p.id, qtyMilli: 20_000, unitCostMinor: 3_000 }]);
+    const c = await api().post(`${V}/customers`).set(auth(o.token)).send({ name: 'Credit shop', phone: '9876500077', creditLimitMinor: 10_000 });
+    expect(c.status).toBe(201);
+    // A cashier cannot approve over-limit credit (the owner can), so the limit applies to them.
+    const email = `cashier-${Date.now()}@example.test`;
+    const u = await api().post(`${V}/users`).set(auth(o.token)).send({ name: 'Cash Ier', email, password: PASSWORD, roleIds: [await roleId(o.token, 'cashier')], branchAccess: { all: true, branchIds: [] } });
+    expect(u.status).toBe(201);
+    const cashier = await login(email);
+    const bill = () => api().post(`${V}/sales`).set(auth(cashier)).send({ branchId: o.branchId, customerId: c.body.id, lines: [{ productId: p.id, qtyMilli: 1_000 }], payments: [] });
+    const res = await Promise.all(Array.from({ length: 4 }, bill));
+    expect(res.filter((r) => r.status === 201)).toHaveLength(2); // 2 × ₹40 fits ₹100; a third would not
+    for (const r of res.filter((x) => x.status !== 201)) expect(r.body.error.code).toBe('CREDIT_LIMIT');
+    const after = await api().get(`${V}/customers/${c.body.id}`).set(auth(o.token));
+    expect(after.body.customer.balanceMinor).toBe(8_000);
+  });
+
+  it('settles a purchase order’s status correctly when two receipts for different lines arrive together', async () => {
+    const o = await businessOrg();
+    const a = await product(o.token, { name: 'Line A', salePriceMinor: 2_000, taxRate: 0 });
+    const b = await product(o.token, { name: 'Line B', salePriceMinor: 2_000, taxRate: 0 });
+    const s = await api().post(`${V}/suppliers`).set(auth(o.token)).send({ name: 'Twin Traders', phone: '9876500088' });
+    expect(s.status).toBe(201);
+    const po = await api().post(`${V}/purchase-orders`).set(auth(o.token)).send({ supplierId: s.body.id, branchId: o.branchId, lines: [{ productId: a.id, qtyMilli: 5_000, unitPriceMinor: 1_000 }, { productId: b.id, qtyMilli: 5_000, unitPriceMinor: 1_000 }] });
+    expect(po.status).toBe(201);
+    expect((await api().post(`${V}/purchase-orders/${po.body.id}/approve`).set(auth(o.token))).status).toBe(200);
+    const receive = (productId: string) => api().post(`${V}/purchases`).set(auth(o.token)).send({ supplierId: s.body.id, branchId: o.branchId, purchaseOrderId: po.body.id, lines: [{ productId, qtyMilli: 5_000, unitPriceMinor: 1_000 }] });
+    const [ra, rb] = await Promise.all([receive(a.id), receive(b.id)]);
+    expect([ra.status, rb.status]).toEqual([201, 201]);
+    const row = await asTenant(o.orgId, () => db().purchaseOrder.findUnique({ where: { id: po.body.id }, include: { lines: true } }));
+    expect(row?.status).toBe('received');
+    expect(row?.lines.map((l) => l.receivedQtyMilli)).toEqual([5_000, 5_000]);
+  });
+});
+
 describe('ledgers reconcile', () => {
   it('keeps stock balances equal to the movement ledger, and every journal entry balanced', async () => {
     const o = await businessOrg();
@@ -255,6 +293,8 @@ describe('backup and restore', () => {
   it('backs up, restores into an empty database, and verifies every table’s rows and checksum', async () => {
     const serverMajor = await admin(async (c) => Number((await c.query('SHOW server_version_num')).rows[0].server_version_num) / 10_000 | 0);
     if (!toolMajor || toolMajor < serverMajor) {
+      // In CI the drill must run (the workflow installs matching client tools); locally, say so and skip.
+      if (process.env.CI) throw new Error(`backup drill cannot run: pg_dump ${toolMajor || 'missing'} < server ${serverMajor}`);
       console.warn(`backup drill skipped: pg_dump ${toolMajor || 'missing'} < server ${serverMajor}`);
       return;
     }
