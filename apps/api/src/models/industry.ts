@@ -8,12 +8,8 @@ import { ObjectId, tenantModel } from './tenant-model';
 const userRef = { type: ObjectId, ref: 'User' };
 
 // ------------------------------------------------------------------ restaurant
-
-export const Floor = tenantModel('Floor', 'floors', {
-  branchId: { type: ObjectId, required: true },
-  name: { type: String, required: true },
-  sort: { type: Number, default: 0 },
-}, [[{ branchId: 1, name: 1 }, { unique: true }]]);
+// Floors, table reservations, alterations, BOMs and work orders are on PostgreSQL (prisma/schema). The
+// Mongoose definitions below remain only while the hotel, salon and automobile packs still import them.
 
 export const DiningTable = tenantModel('DiningTable', 'diningTables', {
   branchId: { type: ObjectId, required: true },
@@ -66,17 +62,6 @@ export const RestaurantOrder = tenantModel('RestaurantOrder', 'restaurantOrders'
   createdByName: String,
 }, [[{ number: 1 }, { unique: true }], [{ branchId: 1, status: 1 }], [{ 'items.status': 1 }]]);
 
-export const Reservation = tenantModel('Reservation', 'reservations', {
-  branchId: { type: ObjectId, required: true },
-  name: { type: String, required: true },
-  phone: String,
-  at: { type: Date, required: true },
-  covers: Number,
-  tableId: ObjectId,
-  note: String,
-  status: { type: String, enum: ['booked', 'seated', 'cancelled', 'no_show'], default: 'booked' },
-}, [[{ branchId: 1, at: 1 }]]);
-
 /**
  * Customer advances taken against a job (job cards, alterations): real receipts on account, applied
  * to the delivery invoice, refunded or kept on account on cancellation (sales/advances.service.ts).
@@ -90,69 +75,6 @@ const advanceDef = {
   /** Left on the customer's account when the job closed without using it. */
   advanceKeptMinor: { type: Number, default: 0 },
 } as const;
-
-// ------------------------------------------------------------------ boutique: alterations & tailoring
-
-export const Alteration = tenantModel('Alteration', 'alterations', {
-  number: { type: String, required: true },
-  branchId: { type: ObjectId, required: true },
-  customerId: ObjectId,
-  customer: { _id: false, name: String, phone: String },
-  invoiceId: ObjectId,
-  invoiceNumber: String,
-  kind: { type: String, enum: ['alteration', 'stitching'], default: 'alteration' },
-  items: [{ _id: false, garment: String, work: String, measurements: { type: Map, of: String }, chargeMinor: Number }],
-  tailor: String,
-  dueDate: Date,
-  status: { type: String, enum: ['received', 'in_progress', 'ready', 'delivered', 'cancelled'], default: 'received' },
-  chargeMinor: { type: Number, default: 0 },
-  advanceMinor: { type: Number, default: 0 },
-  /** GST invoice issued for the work on delivery (distinct from `invoiceId`, the bill the garment was bought on). */
-  billInvoiceId: ObjectId,
-  billInvoiceNumber: String,
-  note: String,
-  history: [{ _id: false, status: String, at: Date, by: String, note: String }],
-  cancelReason: String,
-  createdBy: userRef,
-  ...advanceDef,
-}, [[{ number: 1 }, { unique: true }], [{ status: 1, dueDate: 1 }]]);
-
-// ------------------------------------------------------------------ manufacturing
-
-export const Bom = tenantModel('Bom', 'boms', {
-  productId: { type: ObjectId, required: true },
-  name: String,
-  outputQtyMilli: { type: Number, default: 1000 },
-  components: [{ _id: false, productId: { type: ObjectId, required: true }, qtyMilli: { type: Number, required: true }, scrapRate: { type: Number, default: 0 } }],
-  operations: [{ _id: false, name: String, workCentre: String, minutes: Number, costMinor: { type: Number, default: 0 } }],
-  overheadMinor: { type: Number, default: 0 },
-  version: { type: Number, default: 1 },
-  status: { type: String, enum: ['active', 'archived'], default: 'active' },
-}, [[{ productId: 1, status: 1 }]]);
-
-export const WorkOrder = tenantModel('WorkOrder', 'workOrders', {
-  number: { type: String, required: true },
-  branchId: { type: ObjectId, required: true },
-  warehouseId: { type: ObjectId, required: true },
-  bomId: { type: ObjectId, required: true },
-  productId: { type: ObjectId, required: true },
-  productName: String,
-  plannedQtyMilli: { type: Number, required: true },
-  producedQtyMilli: { type: Number, default: 0 },
-  rejectedQtyMilli: { type: Number, default: 0 },
-  status: { type: String, enum: ['planned', 'released', 'in_progress', 'completed', 'cancelled'], default: 'planned' },
-  startDate: Date,
-  dueDate: Date,
-  workCentre: String,
-  materials: [{ _id: false, productId: ObjectId, name: String, requiredQtyMilli: Number, issuedQtyMilli: { type: Number, default: 0 }, costMinor: { type: Number, default: 0 } }],
-  operations: [{ _id: false, name: String, workCentre: String, done: { type: Boolean, default: false } }],
-  qc: [{ _id: false, at: Date, by: String, passedQtyMilli: Number, rejectedQtyMilli: Number, note: String }],
-  materialCostMinor: { type: Number, default: 0 },
-  absorbedCostMinor: { type: Number, default: 0 },
-  conversionCostMinor: { type: Number, default: 0 },
-  note: String,
-  createdBy: userRef,
-}, [[{ number: 1 }, { unique: true }], [{ status: 1 }]]);
 
 // ------------------------------------------------------------------ service businesses (job cards, appointments)
 
