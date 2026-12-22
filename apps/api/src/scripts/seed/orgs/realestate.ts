@@ -63,7 +63,7 @@ async function realEstateHistory(h: H) {
   const accounts = h.user('accounts@kovaiprime.demo');
   const branchId = h.branch.get('MAIN')!;
   await owner.patch('/settings/business', { loyaltyPointsPer100: 0 });
-  const emp = (n: string) => h.employees.get(n)!._id;
+  const emp = (n: string) => h.employees.get(n)!.id;
   await owner.patch(`/employees/${emp('Ganesh Kumar')}`, { isCommissionEarner: true, commissionRate: 25 });
   for (const n of ['Vinoth Raj', 'Preethi S', 'Arun Prasad']) await owner.patch(`/employees/${emp(n)}`, { isCommissionEarner: true, commissionRate: 50 });
   const execs = ['Vinoth Raj', 'Preethi S', 'Arun Prasad'];
@@ -100,10 +100,10 @@ async function realEstateHistory(h: H) {
     [vista, { block: 'C2', fromFloor: 0, toFloor: 4, perFloor: 2, startNo: 1, type: '3BHK', facing: 'North', carpetSqft: 1_180, superSqft: 1_560, ratePerSqftMinor: rs(5_900), floorRiseMinor: rs(40) }],
     [vista, { block: 'C2', fromFloor: 0, toFloor: 4, perFloor: 2, startNo: 3, type: '2BHK', facing: 'South', carpetSqft: 880, superSqft: 1_180, ratePerSqftMinor: rs(5_750), floorRiseMinor: rs(40) }],
   ];
-  for (const [p, body] of runs) await owner.post(`/re/projects/${p._id}/units`, body);
-  const unitsOf = async (p: Doc) => (await owner.get<{ items: (Doc & { number: string; block: string; status: string; type: string; floor: number; basePriceMinor: number })[] }>(`/re/units?projectId=${p._id}`)).items;
+  for (const [p, body] of runs) await owner.post(`/re/projects/${p.id}/units`, body);
+  const unitsOf = async (p: Doc) => (await owner.get<{ items: (Doc & { number: string; block: string; status: string; type: string; floor: number; basePriceMinor: number })[] }>(`/re/units?projectId=${p.id}`)).items;
   const landowner = (await unitsOf(meadows)).find((u) => u.block === 'B' && u.number === '101')!;
-  await owner.post(`/re/units/${landowner._id}/block`, { reason: 'Landowner share under the joint development agreement' });
+  await owner.post(`/re/units/${landowner.id}/block`, { reason: 'Landowner share under the joint development agreement' });
 
   // ---- leads
   interface LeadPlan { day: number; name: string; phone: string; source: string; exec: string; partner?: Doc; project: Doc; path: 'cold' | 'contacted' | 'visit' | 'noshow' | 'negotiation' | 'lost' | 'book'; bookDay?: number; id?: string; visitId?: string }
@@ -126,10 +126,10 @@ async function realEstateHistory(h: H) {
   for (const [i, l] of plans.entries()) {
     h.at(h.day(l.day, 10 + (i % 8), (i * 7) % 60), 'lead', async () => {
       const x = await sales.post<Doc>('/re/leads', {
-        branchId, projectId: l.project._id, name: l.name, phone: l.phone, source: l.source, channelPartnerId: l.partner?._id, assignedTo: emp(l.exec),
+        branchId, projectId: l.project.id, name: l.name, phone: l.phone, source: l.source, channelPartnerId: l.partner?.id, assignedTo: emp(l.exec),
         requirement: r.pick(REQS), budgetMinor: rs(r.int(55, 95) * 100_000), nextFollowUp: h.day(Math.min(l.day + 1, 2), 11).toISOString(),
       });
-      l.id = x._id;
+      l.id = x.id;
     });
     if (l.path === 'cold') continue;
     const t = (d: number, hr: number) => (l.day + d >= 0 ? h.today(Math.min(0.95, 0.3 + i / 200 + d / 50)) : h.day(l.day + d, hr, (i * 11) % 60));
@@ -142,8 +142,8 @@ async function realEstateHistory(h: H) {
     }
     const visitDay = l.day + 3;
     h.at(t(2, 11), 'visit scheduled', async () => {
-      const x = await sales.post<{ visits: { _id: string }[] }>(`/re/leads/${l.id}/visits`, { scheduledAt: h.day(Math.min(visitDay, 1), 11, 0).toISOString(), withName: l.exec });
-      l.visitId = x.visits.at(-1)!._id;
+      const x = await sales.post<{ visits: { id: string }[] }>(`/re/leads/${l.id}/visits`, { scheduledAt: h.day(Math.min(visitDay, 1), 11, 0).toISOString(), withName: l.exec });
+      l.visitId = x.visits.at(-1)!.id;
     });
     if (visitDay >= 0) continue;
     h.at(h.day(visitDay, 12, 30), 'site visit', () => sales.post(`/re/leads/${l.id}/visits/${l.visitId}`, l.path === 'noshow'
@@ -159,7 +159,7 @@ async function realEstateHistory(h: H) {
 
   // ---- bookings
   const bookingPlans = plans.filter((l) => l.path === 'book');
-  type Bk = { id?: string; schedule?: { _id: string; key: string; amountMinor: number }[]; project: Doc; day: number; exec: string; bankLoan: boolean };
+  type Bk = { id?: string; schedule?: { id: string; key: string; amountMinor: number }[]; project: Doc; day: number; exec: string; bankLoan: boolean };
   const bookings: Bk[] = [];
   const wantType = ['2BHK', '3BHK', '2BHK', '2BHK', '3BHK'];
   for (const [k, l] of bookingPlans.entries()) {
@@ -173,18 +173,18 @@ async function realEstateHistory(h: H) {
       const part = k % 5 === 3;
       const paid = part ? bookingAmount / 2 : bookingAmount + gst;
       // Hold first (the buyer asked for two days to arrange the cheque), then book.
-      await sales.post(`/re/units/${unit._id}/hold`, { hours: 48, leadId: l.id, name: l.name });
-      const x = await sales.post<Doc & { schedule: { _id: string; key: string; amountMinor: number }[] }>('/re/bookings', {
-        unitId: unit._id, leadId: l.id, customer: { name: l.name, phone: l.phone }, salesPersonId: emp(l.exec), channelPartnerId: l.partner?._id,
+      await sales.post(`/re/units/${unit.id}/hold`, { hours: 48, leadId: l.id, name: l.name });
+      const x = await sales.post<Doc & { schedule: { id: string; key: string; amountMinor: number }[] }>('/re/bookings', {
+        unitId: unit.id, leadId: l.id, customer: { name: l.name, phone: l.phone }, salesPersonId: emp(l.exec), channelPartnerId: l.partner?.id,
         discountMinor: rs(r.pick([0, 50_000, 100_000, 150_000])), bookingAmountMinor: rs(bookingAmount),
         payments: [{ method: 'bank', amountMinor: rs(paid), reference: `CHQ ${r.int(100000, 999999)} — ${r.pick(['HDFC Bank', 'SBI', 'Indian Bank', 'ICICI Bank', 'Canara Bank'])}` }],
         notes: l.partner ? `Introduced by ${l.partner.name}` : undefined,
       });
-      b.id = x._id;
+      b.id = x.id;
       b.schedule = x.schedule;
       if (part) {
         setClock(l.bookDay! + 4 >= 0 ? h.today(0.7) : h.day(l.bookDay! + 4, 11));
-        await accounts.post(`/re/bookings/${x._id}/receipts`, { scheduleId: x.schedule[0]!._id, amountMinor: rs(bookingAmount / 2 + gst), method: 'bank', reference: `NEFT${r.int(100000, 999999)}`, note: 'Balance booking amount' });
+        await accounts.post(`/re/bookings/${x.id}/receipts`, { scheduleId: x.schedule[0]!.id, amountMinor: rs(bookingAmount / 2 + gst), method: 'bank', reference: `NEFT${r.int(100000, 999999)}`, note: 'Balance booking amount' });
       }
     });
     // KYC documents collected a couple of days later.
@@ -195,17 +195,17 @@ async function realEstateHistory(h: H) {
     // Agreement milestone demand a week after booking; receipts mostly on time, some late or short.
     const demandDay = l.bookDay! + 7;
     if (demandDay > -1) continue;
-    h.at(h.day(demandDay, 11, 30 + k), 'agreement demand', () => crm.post(`/re/bookings/${b.id}/demands`, { scheduleId: b.schedule!.find((s) => s.key === 'agreement')!._id, dueDays: 15 }));
+    h.at(h.day(demandDay, 11, 30 + k), 'agreement demand', () => crm.post(`/re/bookings/${b.id}/demands`, { scheduleId: b.schedule!.find((s) => s.key === 'agreement')!.id, dueDays: 15 }));
     const behaviour = k % 5;
     const payDay = demandDay + (behaviour === 2 ? 25 : 12);
     if (behaviour !== 4 && payDay <= 0) {
       h.at(payDay === 0 ? h.today(0.5) : h.day(payDay, 14, k), 'agreement receipt', async () => {
-        const d = await accounts.get<{ schedule: { _id: string; key: string; demand?: { balanceMinor: number } }[] }>(`/re/bookings/${b.id}`);
+        const d = await accounts.get<{ schedule: { id: string; key: string; demand?: { balanceMinor: number } }[] }>(`/re/bookings/${b.id}`);
         const row = d.schedule.find((s) => s.key === 'agreement')!;
         const due = row.demand?.balanceMinor ?? 0;
         if (!due) return;
         const amt = behaviour === 3 ? Math.round(due * 0.6 / 100) * 100 : due;
-        await accounts.post(`/re/bookings/${b.id}/receipts`, { scheduleId: row._id, amountMinor: amt, method: 'bank', reference: b.bankLoan ? `Loan disbursal ${r.pick(['HDFC', 'SBI', 'LIC HFL'])} ${r.int(10000, 99999)}` : `RTGS${r.int(100000, 999999)}` });
+        await accounts.post(`/re/bookings/${b.id}/receipts`, { scheduleId: row.id, amountMinor: amt, method: 'bank', reference: b.bankLoan ? `Loan disbursal ${r.pick(['HDFC', 'SBI', 'LIC HFL'])} ${r.int(10000, 99999)}` : `RTGS${r.int(100000, 999999)}` });
       });
     }
     // Agreement registered for the early, fully paid buyers.
@@ -215,10 +215,10 @@ async function realEstateHistory(h: H) {
   }
   // Foundation completed at Prime Meadows: demand raised to every active buyer there.
   h.at(h.day(-9, 10, 30), 'foundation demands', async () => {
-    const list = await crm.get<{ items: { _id: string; status: string; projectId: string; schedule: { _id: string; key: string; demandInvoiceId?: string }[] }[] }>(`/re/bookings?projectId=${meadows._id}&status=active,sold`);
+    const list = await crm.get<{ items: { id: string; status: string; projectId: string; schedule: { id: string; key: string; demandInvoiceId?: string }[] }[] }>(`/re/bookings?projectId=${meadows.id}&status=active,sold`);
     for (const b of list.items) {
       const row = b.schedule.find((s) => s.key === 'foundation');
-      if (row && !row.demandInvoiceId) await crm.post(`/re/bookings/${b._id}/demands`, { scheduleId: row._id, dueDays: 21 });
+      if (row && !row.demandInvoiceId) await crm.post(`/re/bookings/${b.id}/demands`, { scheduleId: row.id, dueDays: 21 });
     }
   });
   // One cancellation: home loan was not sanctioned. The branch manager handles it.
@@ -241,17 +241,17 @@ async function realEstateHistory(h: H) {
   });
   // Commission month-end: the accountant approves what has been earned on collections and pays it.
   h.at(h.today(0.48), 'commission payouts', async () => {
-    const list = await accounts.get<{ items: { bookingId: string; _id: string; party: string; accruedMinor: number; approvedMinor: number; bookingStatus: string }[] }>('/re/commissions');
+    const list = await accounts.get<{ items: { bookingId: string; id: string; party: string; accruedMinor: number; approvedMinor: number; bookingStatus: string }[] }>('/re/commissions');
     const due = list.items.filter((c) => c.bookingStatus !== 'cancelled' && c.accruedMinor > c.approvedMinor);
     for (const c of [...due.filter((x) => x.party === 'channel_partner'), ...due.filter((x) => x.party !== 'channel_partner').slice(0, 2)]) {
-      await accounts.post(`/re/bookings/${c.bookingId}/commissions/${c._id}/approve`);
-      await accounts.post(`/re/bookings/${c.bookingId}/commissions/${c._id}/pay`, { method: 'bank', reference: `NEFT${r.int(100000, 999999)}` });
+      await accounts.post(`/re/bookings/${c.bookingId}/commissions/${c.id}/approve`);
+      await accounts.post(`/re/bookings/${c.bookingId}/commissions/${c.id}/pay`, { method: 'bank', reference: `NEFT${r.int(100000, 999999)}` });
     }
   });
   // Two units on hold today for buyers arranging their booking cheques.
   h.at(h.today(0.6), 'holds', async () => {
     const free = (await unitsOf(meadows)).filter((u) => u.status === 'available');
     const fresh = plans.filter((p) => p.path === 'negotiation' && p.id).slice(-2);
-    for (const [i, p] of fresh.entries()) if (free[i * 5]) await sales.post(`/re/units/${free[i * 5]!._id}/hold`, { hours: 48, leadId: p.id, name: p.name });
+    for (const [i, p] of fresh.entries()) if (free[i * 5]) await sales.post(`/re/units/${free[i * 5]!.id}/hold`, { hours: 48, leadId: p.id, name: p.name });
   });
 }
