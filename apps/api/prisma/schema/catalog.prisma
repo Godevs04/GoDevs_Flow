@@ -135,6 +135,11 @@ model Product {
   purchaseOrderLines PurchaseOrderLine[]
   receiptLines       PurchaseReceiptLine[]
 
+  // ecommerce
+  onlineListings        OnlineListing[]
+  onlineListingVariants OnlineListingVariant[] @relation("OnlineListingVariantProduct")
+  onlineOrderLines      OnlineOrderLine[]      @relation("OnlineOrderLineProduct")
+
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])

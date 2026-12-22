@@ -211,6 +211,10 @@ model Branch {
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
 
+  // ecommerce
+  storefronts  Storefront[]
+  onlineOrders OnlineOrder[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -251,6 +255,10 @@ model Warehouse {
   salesInvoices     SalesInvoice[]
   purchaseOrders    PurchaseOrder[]
   purchaseReceipts  PurchaseReceipt[]
+
+  // ecommerce
+  storefronts  Storefront[]
+  onlineOrders OnlineOrder[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

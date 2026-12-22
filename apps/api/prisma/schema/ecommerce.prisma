@@ -1,0 +1,322 @@
+// E-commerce pack: storefront settings, online catalogue listings, coupons and online orders. Stock holds
+// at checkout use StockReservation / ReservedStock (inventory.prisma). Money is BigInt paise; quantities
+// are milli-units.
+
+/// One per organisation. `slug` is the public storefront address: unique across ALL tenants, because the
+/// public API resolves the tenant from the slug alone.
+model Storefront {
+  id                     String   @id @default(uuid(7)) @db.Uuid
+  organizationId         String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  slug                   String   @unique
+  enabled                Boolean  @default(false)
+  displayName            String
+  tagline                String?
+  /// Branch that issues the GST invoice and the stock location sold online.
+  branchId               String   @db.Uuid
+  warehouseId            String   @db.Uuid
+  codEnabled             Boolean  @default(true)
+  /// 0 = no limit.
+  codMaxMinor            BigInt   @default(0)
+  onlinePayEnabled       Boolean  @default(false)
+  shippingFeeMinor       BigInt   @default(0)
+  /// 0 = never free.
+  freeShippingAboveMinor BigInt   @default(0)
+  supportPhone           String?
+  supportEmail           String?
+  returnPolicy           String?
+  accent                 String   @default("#7c3aed")
+  createdAt              DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @db.Timestamptz(3)
+
+  branch    Branch    @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@map("storefronts")
+}
+
+/// A catalogue item offered online. `productId` is the variant-group parent (or a standalone item); the
+/// sellable items are its `variants`, each with its own publish flag and random public key.
+model OnlineListing {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String    @db.Uuid
+  /// Random public identifier the storefront uses instead of internal ids.
+  publicId       String
+  published      Boolean   @default(false)
+  title          String
+  description    String?
+  images         String[]  @default([])
+  sort           Int       @default(0)
+  publishedAt    DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  product    Product                @relation(fields: [organizationId, productId], references: [organizationId, id])
+  variants   OnlineListingVariant[]
+  orderLines OnlineOrderLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, productId])
+  @@unique([organizationId, publicId])
+  @@index([organizationId, published, sort])
+  @@map("online_listings")
+}
+
+/// A sellable item of a listing (embedded `variants` array in the API).
+model OnlineListingVariant {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  listingId      String  @db.Uuid
+  lineNo         Int
+  productId      String  @db.Uuid
+  /// Random public key the cart uses.
+  key            String
+  label          String?
+  published      Boolean @default(true)
+
+  listing OnlineListing @relation(fields: [organizationId, listingId], references: [organizationId, id], onDelete: Cascade)
+  product Product       @relation("OnlineListingVariantProduct", fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@unique([organizationId, listingId, productId])
+  @@index([organizationId, listingId, lineNo])
+  @@map("online_listing_variants")
+}
+
+enum CouponKind {
+  percent
+  flat
+}
+
+model Coupon {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  organizationId   String     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code             String
+  description      String?
+  kind             CouponKind
+  /// Basis points (1000 = 10%) for percent coupons.
+  rate             Int        @default(0)
+  flatMinor        BigInt     @default(0)
+  maxDiscountMinor BigInt     @default(0)
+  minOrderMinor    BigInt     @default(0)
+  validFrom        DateTime?  @db.Timestamptz(3)
+  validTo          DateTime?  @db.Timestamptz(3)
+  /// 0 = unlimited.
+  usageLimit       Int        @default(0)
+  perCustomerLimit Int        @default(0)
+  usedCount        Int        @default(0)
+  active           Boolean    @default(true)
+  createdBy        String?    @db.Uuid
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
+
+  uses   CouponUse[]
+  orders OnlineOrder[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, active, createdAt(sort: Desc)])
+  @@map("coupons")
+}
+
+/// Per-customer coupon redemptions (customer = checkout phone). Incremented with a conditional
+/// INSERT … ON CONFLICT inside the order transaction, so simultaneous checkouts cannot both pass a limit.
+model CouponUse {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  couponId       String   @db.Uuid
+  phone          String
+  count          Int      @default(0)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  coupon Coupon @relation(fields: [organizationId, couponId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, couponId, phone])
+  @@map("coupon_uses")
+}
+
+enum OnlineOrderStatus {
+  new
+  confirmed
+  packed
+  shipped
+  delivered
+  cancelled
+  rto
+  returned
+}
+
+enum OnlinePaymentStatus {
+  cod_pending
+  cod_collected
+  pending
+  paid
+  refund_pending
+  refunded
+  not_applicable
+}
+
+enum OnlinePaymentMethod {
+  cod
+  online
+}
+
+enum OnlineCreditNoteKind {
+  rto
+  return
+}
+
+/// An order placed on the storefront. The API nests `customer { name, phone, email }`,
+/// `payment { gateway, gatewayRef, method, reference, amountMinor, at, by, receiptId, receiptNumber }`,
+/// `refund { method, reference, amountMinor, at, by, journalId }` and `courier { name, awb, trackingUrl }`,
+/// and returns the child tables as `lines`, `creditNotes` and `history`.
+model OnlineOrder {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  organizationId     String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number             String
+  /// Unguessable token the shopper uses to look the order up; never an internal id.
+  publicToken        String
+  /// Client-generated key that makes checkout retries idempotent.
+  checkoutKey        String?
+  status             OnlineOrderStatus   @default(new)
+  branchId           String              @db.Uuid
+  warehouseId        String              @db.Uuid
+  customerId         String              @db.Uuid
+  customerName       String
+  customerPhone      String
+  customerEmail      String?
+  /// { line1, line2, landmark, city, state, stateCode, postalCode }: delivery address, read and written whole.
+  shipTo             Json
+  couponId           String?             @db.Uuid
+  couponCode         String?
+  subtotalMinor      BigInt              @default(0)
+  discountMinor      BigInt              @default(0)
+  shippingMinor      BigInt              @default(0)
+  taxMinor           BigInt              @default(0)
+  roundOffMinor      BigInt              @default(0)
+  totalMinor         BigInt              @default(0)
+  interState         Boolean             @default(false)
+  paymentMethod      OnlinePaymentMethod
+  paymentStatus      OnlinePaymentStatus
+  payGateway         String?
+  payGatewayRef      String?
+  payMethod          String?
+  payReference       String?
+  payAmountMinor     BigInt?
+  payAt              DateTime?           @db.Timestamptz(3)
+  payBy              String?
+  /// The customer receipt (advance) posted when an online payment was confirmed.
+  payReceiptId       String?             @db.Uuid
+  payReceiptNumber   String?
+  /// Refund of a prepaid order cancelled before dispatch; refundJournalId is its ledger posting.
+  refundMethod       String?
+  refundReference    String?
+  refundAmountMinor  BigInt?
+  refundAt           DateTime?           @db.Timestamptz(3)
+  refundBy           String?
+  refundJournalId    String?             @db.Uuid
+  /// True while the order holds stock.
+  reserved           Boolean             @default(false)
+  invoiceId          String?             @db.Uuid
+  invoiceNumber      String?
+  courierName        String?
+  courierAwb         String?
+  courierTrackingUrl String?
+  cancelReason       String?
+  note               String?
+  placedAt           DateTime            @db.Timestamptz(3)
+  confirmedBy        String?             @db.Uuid
+  createdAt          DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @db.Timestamptz(3)
+
+  branch        Branch                  @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse     Warehouse               @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  customer      Customer                @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  coupon        Coupon?                 @relation(fields: [organizationId, couponId], references: [organizationId, id])
+  invoice       SalesInvoice?           @relation("OnlineOrderInvoice", fields: [organizationId, invoiceId], references: [organizationId, id])
+  payReceipt    CustomerReceipt?        @relation(fields: [organizationId, payReceiptId], references: [organizationId, id])
+  refundJournal JournalEntry?           @relation(fields: [organizationId, refundJournalId], references: [organizationId, id])
+  lines         OnlineOrderLine[]
+  creditNotes   OnlineOrderCreditNote[]
+  history       OnlineOrderEvent[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, publicToken])
+  @@unique([organizationId, checkoutKey])
+  @@index([organizationId, status, placedAt(sort: Desc)])
+  @@index([organizationId, branchId, placedAt(sort: Desc)])
+  @@index([organizationId, placedAt(sort: Desc)])
+  @@index([organizationId, customerId])
+  @@index([organizationId, couponId, customerPhone])
+  @@map("online_orders")
+}
+
+model OnlineOrderLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  orderId        String   @db.Uuid
+  lineNo         Int
+  productId      String   @db.Uuid
+  listingId      String?  @db.Uuid
+  name           String
+  variantLabel   String?
+  sku            String?
+  image          String?
+  qtyMilli       Int
+  unitPriceMinor BigInt
+  mrpMinor       BigInt?
+  discountMinor  BigInt   @default(0)
+  totalMinor     BigInt
+  /// Serial numbers chosen at packing for serial-tracked items; billed on the invoice at dispatch.
+  serialNos      String[] @default([])
+
+  order   OnlineOrder    @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  product Product        @relation("OnlineOrderLineProduct", fields: [organizationId, productId], references: [organizationId, id])
+  listing OnlineListing? @relation(fields: [organizationId, listingId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, orderId, lineNo])
+  @@index([organizationId, productId])
+  @@map("online_order_lines")
+}
+
+/// Credit notes raised against the order's invoice (RTO or customer return).
+model OnlineOrderCreditNote {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  organizationId String               @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  orderId        String               @db.Uuid
+  creditNoteId   String               @db.Uuid
+  number         String
+  totalMinor     BigInt
+  kind           OnlineCreditNoteKind
+  at             DateTime             @default(now()) @db.Timestamptz(3)
+
+  order      OnlineOrder  @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+  creditNote SalesInvoice @relation("OnlineOrderCreditNote", fields: [organizationId, creditNoteId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, orderId, at])
+  @@map("online_order_credit_notes")
+}
+
+/// Status timeline and notes of an order (`history` in the API). Append-only.
+model OnlineOrderEvent {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  orderId        String            @db.Uuid
+  status         OnlineOrderStatus
+  at             DateTime          @default(now()) @db.Timestamptz(3)
+  by             String?
+  note           String?
+
+  order OnlineOrder @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, orderId, at])
+  @@map("online_order_events")
+}

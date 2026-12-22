@@ -36,6 +36,9 @@ model Customer {
   quotations Quotation[]
   challans   DeliveryChallan[]
 
+  // ecommerce
+  onlineOrders OnlineOrder[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, phone])
   @@index([organizationId, name])
