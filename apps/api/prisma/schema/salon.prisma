@@ -129,16 +129,18 @@ model SalonPackageRedemption {
   at                DateTime @default(now()) @db.Timestamptz(3)
   serviceId         String   @db.Uuid
   name              String
-  staffId           String?  @db.Uuid // FK to employees added when hr.prisma lands
+  staffId           String?  @db.Uuid
   staffName         String?
   invoiceId         String   @db.Uuid
   invoiceNumber     String
-  appointmentId     String?  @db.Uuid // FK to appointments added when the services pack schema lands
+  appointmentId     String?  @db.Uuid
   sessionValueMinor BigInt   @default(0)
 
-  package SalonPackage @relation(fields: [organizationId, packageId], references: [organizationId, id], onDelete: Cascade)
-  service Product      @relation("SalonPackageRedemptions", fields: [organizationId, serviceId], references: [organizationId, id])
-  invoice SalesInvoice @relation("SalonPackageRedemptions", fields: [organizationId, invoiceId], references: [organizationId, id])
+  package     SalonPackage @relation(fields: [organizationId, packageId], references: [organizationId, id], onDelete: Cascade)
+  service     Product      @relation("SalonPackageRedemptions", fields: [organizationId, serviceId], references: [organizationId, id])
+  invoice     SalesInvoice @relation("SalonPackageRedemptions", fields: [organizationId, invoiceId], references: [organizationId, id])
+  staff       Employee?    @relation(fields: [organizationId, staffId], references: [organizationId, id])
+  appointment Appointment? @relation(fields: [organizationId, appointmentId], references: [organizationId, id])
 
   @@index([organizationId, packageId, at])
   @@index([organizationId, invoiceId])
@@ -214,7 +216,7 @@ model SalonClientProfile {
   id                 String   @id @default(uuid(7)) @db.Uuid
   organizationId     String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
   customerId         String   @db.Uuid
-  preferredStaffId   String?  @db.Uuid // FK to employees added when hr.prisma lands
+  preferredStaffId   String?  @db.Uuid
   preferredStaffName String?
   hairType           String?
   skinType           String?
@@ -225,7 +227,8 @@ model SalonClientProfile {
   createdAt          DateTime @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime @updatedAt @db.Timestamptz(3)
 
-  customer Customer @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Cascade)
+  customer       Customer  @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Cascade)
+  preferredStaff Employee? @relation(fields: [organizationId, preferredStaffId], references: [organizationId, id])
 
   @@unique([organizationId, id])
   @@unique([organizationId, customerId])

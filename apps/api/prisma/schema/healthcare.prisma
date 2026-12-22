@@ -29,7 +29,7 @@ model ClinicSettings {
 model Doctor {
   id                   String   @id @default(uuid(7)) @db.Uuid
   organizationId       String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
-  employeeId           String   @db.Uuid // FK to employees added when hr.prisma lands
+  employeeId           String   @db.Uuid
   name                 String
   userId               String?  @db.Uuid
   branchId             String   @db.Uuid
@@ -45,6 +45,7 @@ model Doctor {
   createdAt            DateTime @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime @updatedAt @db.Timestamptz(3)
 
+  employee Employee             @relation(fields: [organizationId, employeeId], references: [organizationId, id])
   user     User?                @relation(fields: [organizationId, userId], references: [organizationId, id])
   branch   Branch               @relation(fields: [organizationId, branchId], references: [organizationId, id])
   /// API: `schedule: [{ weekday, start, end }]`.

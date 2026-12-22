@@ -87,6 +87,11 @@ model Employee {
   performanceReviews PerformanceReview[]
   exitSettlements    ExitSettlement[]
 
+  // healthcare & salon packs
+  doctor           Doctor?
+  salonRedemptions SalonPackageRedemption[]
+  salonPreferredBy SalonClientProfile[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, status, name])
