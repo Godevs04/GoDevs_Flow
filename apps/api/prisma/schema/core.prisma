@@ -245,6 +245,18 @@ model Branch {
   reimbursements  Reimbursement[]
   exitSettlements ExitSettlement[]
 
+  // projects, construction, agriculture
+  projects          Project[]
+  materialRequests  MaterialRequest[]
+  siteIssues        SiteIssue[]
+  contracts         Contract[]
+  labourSheets      LabourSheet[]
+  plots             Plot[]
+  cropCycles        CropCycle[]
+  inputApplications InputApplication[]
+  harvests          Harvest[]
+  equipment         Equipment[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -285,6 +297,14 @@ model Warehouse {
   salesInvoices     SalesInvoice[]
   purchaseOrders    PurchaseOrder[]
   purchaseReceipts  PurchaseReceipt[]
+
+  // projects, construction, agriculture
+  siteOfProject     Project?
+  materialRequests  MaterialRequest[]
+  siteIssues        SiteIssue[]
+  cropCycles        CropCycle[]
+  inputApplications InputApplication[]
+  harvests          Harvest[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

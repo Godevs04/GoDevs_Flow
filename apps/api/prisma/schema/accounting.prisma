@@ -140,6 +140,9 @@ model Expense {
   branch  Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
   account Account @relation(fields: [organizationId, accountId], references: [organizationId, id])
 
+  // projects, construction, agriculture
+  projectCosts ProjectCost[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@index([organizationId, date(sort: Desc)])

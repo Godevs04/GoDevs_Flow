@@ -1,0 +1,483 @@
+// Construction pack: material requests to the site store, material consumed at site, contractor work orders
+// with running-account (RA) bills, retention, TDS u/s 194C and payments, the site labour register and daily
+// progress reports. Money moves through the ordinary ledgers (stock movements, journal, supplier ledger);
+// costs land in project_costs.
+//
+// API shapes (modules/construction/views.ts): child tables under their old array names (lines, fulfilments,
+// revisions, payments, activities); people as { kind: 'user', id, name } (requestedBy, approvedBy, by);
+// a reversal as `reversal: { at, by, reason }`; a closed work order as `closed: { at, by, reason }`.
+
+/// Posted records that can be reversed (reversal posts contra entries; nothing is deleted).
+enum PackPostedStatus {
+  posted
+  reversed
+}
+
+enum MaterialRequestStatus {
+  submitted
+  approved
+  rejected
+  partly_ordered
+  ordered
+  closed
+  cancelled
+}
+
+model MaterialRequest {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  organizationId  String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number          String
+  projectId       String                @db.Uuid
+  branchId        String                @db.Uuid
+  warehouseId     String                @db.Uuid
+  requiredBy      DateTime?             @db.Timestamptz(3)
+  /// `partly_ordered` until every line is ordered or transferred in full.
+  status          MaterialRequestStatus @default(submitted)
+  note            String?
+  decisionNote    String?
+  requestedById   String?               @db.Uuid
+  requestedByName String?
+  approvedById    String?               @db.Uuid
+  approvedByName  String?
+  approvedAt      DateTime?             @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @db.Timestamptz(3)
+
+  project     Project                     @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  branch      Branch                      @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse   Warehouse                   @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  lines       MaterialRequestLine[]
+  fulfilments MaterialRequestFulfilment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("material_requests")
+}
+
+model MaterialRequestLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  requestId      String  @db.Uuid
+  lineNo         Int
+  productId      String  @db.Uuid
+  name           String
+  sku            String?
+  unit           String?
+  qtyMilli       Int
+  note           String?
+
+  request MaterialRequest @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade)
+  product Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([requestId, lineNo])
+  @@unique([requestId, productId])
+  @@index([organizationId, requestId])
+  @@map("material_request_lines")
+}
+
+enum MaterialFulfilmentKind {
+  purchase_order
+  transfer
+}
+
+/// A purchase order or stock transfer raised against a request, with the quantities it covers. Exactly one
+/// of purchaseOrderId / transferId is set, matching `kind` (prisma/constraints/construction.sql). API:
+/// `{ kind, id, number, at, lines: [{ productId, qtyMilli }] }`.
+model MaterialRequestFulfilment {
+  id              String                 @id @default(uuid(7)) @db.Uuid
+  organizationId  String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  requestId       String                 @db.Uuid
+  seq             Int
+  kind            MaterialFulfilmentKind
+  purchaseOrderId String?                @db.Uuid
+  transferId      String?                @db.Uuid
+  number          String
+  at              DateTime               @default(now()) @db.Timestamptz(3)
+
+  request       MaterialRequest                 @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder?                  @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id])
+  transfer      StockTransfer?                  @relation(fields: [organizationId, transferId], references: [organizationId, id])
+  lines         MaterialRequestFulfilmentLine[]
+
+  @@unique([organizationId, id])
+  @@unique([requestId, seq])
+  @@index([organizationId, requestId])
+  @@index([organizationId, purchaseOrderId])
+  @@index([organizationId, transferId])
+  @@map("material_request_fulfilments")
+}
+
+model MaterialRequestFulfilmentLine {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  fulfilmentId   String @db.Uuid
+  lineNo         Int
+  productId      String @db.Uuid
+  qtyMilli       Int
+
+  fulfilment MaterialRequestFulfilment @relation(fields: [organizationId, fulfilmentId], references: [organizationId, id], onDelete: Cascade)
+  product    Product                   @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([fulfilmentId, lineNo])
+  @@index([organizationId, fulfilmentId])
+  @@map("material_request_fulfilment_lines")
+}
+
+/// Material consumed at site: a stock issue from the site store, charged to the project at average cost.
+model SiteIssue {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  projectId      String           @db.Uuid
+  branchId       String           @db.Uuid
+  warehouseId    String           @db.Uuid
+  date           DateTime         @default(now()) @db.Timestamptz(3)
+  activity       String?
+  valueMinor     BigInt           @default(0)
+  note           String?
+  status         PackPostedStatus @default(posted)
+  reversedAt     DateTime?        @db.Timestamptz(3)
+  reversedById   String?          @db.Uuid
+  reversedByName String?
+  reversalReason String?
+  idempotencyKey String?
+  createdBy      String?          @db.Uuid
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  project   Project         @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  branch    Branch          @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse Warehouse       @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  lines     SiteIssueLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, projectId, date(sort: Desc)])
+  @@map("site_issues")
+}
+
+model SiteIssueLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  issueId        String  @db.Uuid
+  lineNo         Int
+  productId      String  @db.Uuid
+  name           String
+  sku            String?
+  unit           String?
+  qtyMilli       Int
+  unitCostMinor  BigInt  @default(0)
+  valueMinor     BigInt  @default(0)
+
+  issue   SiteIssue @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  product Product   @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([issueId, lineNo])
+  @@index([organizationId, issueId])
+  @@map("site_issue_lines")
+}
+
+enum ContractorType {
+  individual_huf
+  other
+  none
+}
+
+enum ContractStatus {
+  active
+  closed
+}
+
+/// A contractor work order. Running totals (billed, retention, payable, paid, TDS) move with each approved
+/// bill, retention release and payment, in the same transaction.
+model Contract {
+  id                     String         @id @default(uuid(7)) @db.Uuid
+  organizationId         String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number                 String
+  projectId              String         @db.Uuid
+  branchId               String         @db.Uuid
+  supplierId             String         @db.Uuid
+  /// Contractor snapshot (API `supplier: { name, gstin, stateCode }`).
+  supplierName           String?
+  supplierGstin          String?
+  supplierStateCode      String?
+  scope                  String
+  valueMinor             BigInt
+  taxRate                Int            @default(0)
+  retentionRate          Int            @default(0)
+  /// TDS u/s 194C: the rate follows the contractor type (pack settings); `none` = not deducted.
+  contractorType         ContractorType @default(other)
+  status                 ContractStatus @default(active)
+  closedAt               DateTime?      @db.Timestamptz(3)
+  closedById             String?        @db.Uuid
+  closedByName           String?
+  closedReason           String?
+  /// TDS deducted on approved bills (payable to the government, not the contractor).
+  tdsMinor               BigInt         @default(0)
+  billedMinor            BigInt         @default(0)
+  retentionHeldMinor     BigInt         @default(0)
+  retentionReleasedMinor BigInt         @default(0)
+  /// Net payable booked to the contractor (bills net of retention and TDS, plus released retention).
+  payableMinor           BigInt         @default(0)
+  paidMinor              BigInt         @default(0)
+  raSeq                  Int            @default(0)
+  createdBy              String?        @db.Uuid
+  createdAt              DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @db.Timestamptz(3)
+
+  project   Project            @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  branch    Branch             @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  supplier  Supplier           @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  revisions ContractRevision[]
+  payments  ContractPayment[]
+  bills     RaBill[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, projectId])
+  @@index([organizationId, supplierId])
+  @@map("contracts")
+}
+
+/// Amendments to a work order's value or scope, oldest first.
+model ContractRevision {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  contractId     String   @db.Uuid
+  at             DateTime @default(now()) @db.Timestamptz(3)
+  byId           String?  @db.Uuid
+  byName         String?
+  fromValueMinor BigInt
+  toValueMinor   BigInt
+  fromScope      String
+  toScope        String
+  reason         String
+
+  contract Contract @relation(fields: [organizationId, contractId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, contractId, at])
+  @@map("contract_revisions")
+}
+
+enum ContractPaymentKind {
+  payment
+  retention_release
+}
+
+/// Payments to the contractor and retention releases on a work order. An idempotency key is unique per work order.
+model ContractPayment {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  contractId     String              @db.Uuid
+  kind           ContractPaymentKind @default(payment)
+  paymentId      String?             @db.Uuid
+  number         String?
+  date           DateTime            @default(now()) @db.Timestamptz(3)
+  amountMinor    BigInt
+  method         String?
+  reference      String?
+  idempotencyKey String?
+  /// TDS deducted on the work order up to this payment (shown on the payment advice).
+  tdsToDateMinor BigInt?
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+
+  contract Contract         @relation(fields: [organizationId, contractId], references: [organizationId, id], onDelete: Cascade)
+  payment  SupplierPayment? @relation(fields: [organizationId, paymentId], references: [organizationId, id])
+
+  @@unique([contractId, idempotencyKey])
+  @@index([organizationId, contractId, date])
+  @@index([organizationId, paymentId])
+  @@map("contract_payments")
+}
+
+enum RaBillStatus {
+  submitted
+  approved
+  rejected
+  reversed
+}
+
+/// Running-account bill against a work order.
+model RaBill {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  organizationId  String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number          String
+  raNo            Int
+  contractId      String       @db.Uuid
+  projectId       String       @db.Uuid
+  supplierId      String       @db.Uuid
+  date            DateTime     @default(now()) @db.Timestamptz(3)
+  periodFrom      DateTime?    @db.Timestamptz(3)
+  periodTo        DateTime?    @db.Timestamptz(3)
+  description     String?
+  workDoneMinor   BigInt
+  interState      Boolean      @default(false)
+  cgstMinor       BigInt       @default(0)
+  sgstMinor       BigInt       @default(0)
+  igstMinor       BigInt       @default(0)
+  taxMinor        BigInt       @default(0)
+  /// Input GST is claimed only when the contractor has a valid GSTIN; otherwise GST is part of the cost.
+  itc             Boolean      @default(true)
+  contractorGstin String?
+  /// TDS u/s 194C: rate (basis points), the amount it was worked out on (may include earlier bills once the
+  /// yearly limit is crossed) and the deduction.
+  tdsSection      String?
+  tdsRate         Int          @default(0)
+  tdsBaseMinor    BigInt       @default(0)
+  tdsMinor        BigInt       @default(0)
+  /// Set on an earlier bill of the year whose TDS was caught up by a later bill crossing the yearly limit.
+  tdsCoveredById  String?      @db.Uuid
+  retentionMinor  BigInt       @default(0)
+  /// Work done + GST − retention − TDS.
+  netPayableMinor BigInt       @default(0)
+  status          RaBillStatus @default(submitted)
+  approvedById    String?      @db.Uuid
+  approvedByName  String?
+  approvedAt      DateTime?    @db.Timestamptz(3)
+  reversedAt      DateTime?    @db.Timestamptz(3)
+  reversedById    String?      @db.Uuid
+  reversedByName  String?
+  reversalReason  String?
+  idempotencyKey  String?
+  createdBy       String?      @db.Uuid
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+
+  contract     Contract @relation(fields: [organizationId, contractId], references: [organizationId, id])
+  project      Project  @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  supplier     Supplier @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  tdsCoveredBy RaBill?  @relation("TdsCatchUp", fields: [organizationId, tdsCoveredById], references: [organizationId, id])
+  tdsCovers    RaBill[] @relation("TdsCatchUp")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([contractId, raNo])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, supplierId, status, date])
+  @@index([organizationId, tdsCoveredById])
+  @@map("ra_bills")
+}
+
+enum LabourTrade {
+  mason
+  helper
+  carpenter
+  bar_bender
+  electrician
+  plumber
+  painter
+  welder
+  operator
+  other
+}
+
+enum LabourPayMethod {
+  cash
+  bank
+  upi
+  payable
+}
+
+/// A day's labour at site by trade, paid on the day or booked payable to a labour contractor (supplier).
+model LabourSheet {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  projectId      String           @db.Uuid
+  branchId       String           @db.Uuid
+  date           DateTime         @db.Timestamptz(3)
+  totalMinor     BigInt           @default(0)
+  method         LabourPayMethod
+  supplierId     String?          @db.Uuid
+  supplierName   String?
+  note           String?
+  status         PackPostedStatus @default(posted)
+  reversedAt     DateTime?        @db.Timestamptz(3)
+  reversedById   String?          @db.Uuid
+  reversedByName String?
+  reversalReason String?
+  idempotencyKey String?
+  createdBy      String?          @db.Uuid
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  project  Project           @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  branch   Branch            @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  supplier Supplier?         @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  lines    LabourSheetLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, projectId, date(sort: Desc)])
+  @@map("labour_sheets")
+}
+
+model LabourSheetLine {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  sheetId        String      @db.Uuid
+  lineNo         Int
+  trade          LabourTrade
+  headcount      Int
+  wageMinor      BigInt
+  amountMinor    BigInt
+
+  sheet LabourSheet @relation(fields: [organizationId, sheetId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([sheetId, lineNo])
+  @@unique([sheetId, trade])
+  @@index([organizationId, sheetId])
+  @@map("labour_sheet_lines")
+}
+
+enum SiteWeather {
+  sunny
+  cloudy
+  light_rain
+  heavy_rain
+  hot
+}
+
+/// Daily progress report: one per project and day.
+model DailyProgress {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  projectId      String      @db.Uuid
+  date           DateTime    @db.Timestamptz(3)
+  weather        SiteWeather @default(sunny)
+  notes          String?
+  hindrances     String?
+  byId           String?     @db.Uuid
+  byName         String?
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  project    Project                 @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  activities DailyProgressActivity[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, projectId, date])
+  @@index([organizationId, date(sort: Desc)])
+  @@map("daily_progress")
+}
+
+model DailyProgressActivity {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  reportId       String  @db.Uuid
+  lineNo         Int
+  name           String
+  percent        Int
+  note           String?
+
+  report DailyProgress @relation(fields: [organizationId, reportId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([reportId, lineNo])
+  @@index([organizationId, reportId])
+  @@map("daily_progress_activities")
+}

@@ -1,0 +1,283 @@
+// Projects & tasks (universal pack): projects, milestones, a kanban of tasks, timesheets and the project cost
+// ledger shared with construction and agriculture; plus the organisation settings of the projects,
+// construction, agriculture, real-estate and education packs.
+//
+// Small value objects are columns; the API returns them nested (modules/projects/views.ts):
+// customer → { name, phone }, manager/assignee/person → { kind, id, name }, budget → { labourMinor… },
+// site → { warehouseId, name, address, city }, source → { kind, id, number }.
+// A person is a user or an HR employee (kind + id): polymorphic, so no foreign key.
+
+enum ProjectKind {
+  general
+  construction
+}
+
+enum ProjectStatus {
+  planning
+  active
+  on_hold
+  completed
+  cancelled
+}
+
+enum ProjectPersonKind {
+  user
+  employee
+}
+
+model Project {
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  organizationId         String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code                   String
+  name                   String
+  kind                   ProjectKind        @default(general)
+  branchId               String             @db.Uuid
+  customerId             String?            @db.Uuid
+  /// Client snapshot (API `customer: { name, phone }`).
+  customerName           String?
+  customerPhone          String?
+  /// API `manager: { kind, id, name }`.
+  managerKind            ProjectPersonKind?
+  managerId              String?            @db.Uuid
+  managerName            String?
+  startDate              DateTime?          @db.Timestamptz(3)
+  endDate                DateTime?          @db.Timestamptz(3)
+  /// Total approved budget and its split by cost head (API `budget: { labourMinor, … }`).
+  budgetMinor            BigInt             @default(0)
+  budgetLabourMinor      BigInt             @default(0)
+  budgetMaterialMinor    BigInt             @default(0)
+  budgetSubcontractMinor BigInt             @default(0)
+  budgetExpenseMinor     BigInt             @default(0)
+  /// Value of the contract with the client (pre-tax), for profitability.
+  contractValueMinor     BigInt             @default(0)
+  status                 ProjectStatus      @default(planning)
+  description            String?
+  /// Construction: the site is an inventory location in the project's branch (API `site: { … }`).
+  siteWarehouseId        String?            @db.Uuid
+  siteName               String?
+  siteAddress            String?
+  siteCity               String?
+  billingProductId       String?            @db.Uuid
+  taskSeq                Int                @default(0)
+  createdBy              String?            @db.Uuid
+  createdAt              DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(3)
+
+  branch           Branch            @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer         Customer?         @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  siteWarehouse    Warehouse?        @relation(fields: [organizationId, siteWarehouseId], references: [organizationId, id])
+  billingProduct   Product?          @relation("ProjectBillingProduct", fields: [organizationId, billingProductId], references: [organizationId, id])
+  milestones       Milestone[]
+  tasks            ProjectTask[]
+  timesheets       Timesheet[]
+  costs            ProjectCost[]
+  materialRequests MaterialRequest[]
+  siteIssues       SiteIssue[]
+  contracts        Contract[]
+  raBills          RaBill[]
+  labourSheets     LabourSheet[]
+  dailyProgress    DailyProgress[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@unique([organizationId, siteWarehouseId])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, customerId])
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@map("projects")
+}
+
+enum MilestoneStatus {
+  pending
+  completed
+  billed
+}
+
+model Milestone {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  projectId      String          @db.Uuid
+  name           String
+  dueDate        DateTime?       @db.Timestamptz(3)
+  /// Amount billable to the client when this milestone is reached (pre-tax).
+  amountMinor    BigInt          @default(0)
+  status         MilestoneStatus @default(pending)
+  completedAt    DateTime?       @db.Timestamptz(3)
+  invoiceId      String?         @db.Uuid
+  invoiceNumber  String?
+  billedAt       DateTime?       @db.Timestamptz(3)
+  sort           Int             @default(0)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  project Project       @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  invoice SalesInvoice? @relation(fields: [organizationId, invoiceId], references: [organizationId, id])
+  tasks   ProjectTask[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, projectId, sort])
+  @@index([organizationId, invoiceId])
+  @@map("milestones")
+}
+
+enum ProjectTaskStatus {
+  todo
+  in_progress
+  review
+  done
+}
+
+enum ProjectTaskPriority {
+  low
+  normal
+  high
+  urgent
+}
+
+model ProjectTask {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  organizationId     String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  projectId          String              @db.Uuid
+  number             String
+  title              String
+  description        String?
+  milestoneId        String?             @db.Uuid
+  /// API `assignee: { kind, id, name }`.
+  assigneeKind       ProjectPersonKind?
+  assigneeId         String?             @db.Uuid
+  assigneeName       String?
+  dueDate            DateTime?           @db.Timestamptz(3)
+  priority           ProjectTaskPriority @default(normal)
+  status             ProjectTaskStatus   @default(todo)
+  /// Order inside its kanban column.
+  rank               Int                 @default(0)
+  estimateHoursMilli Int?
+  completedAt        DateTime?           @db.Timestamptz(3)
+  createdBy          String?             @db.Uuid
+  createdAt          DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @db.Timestamptz(3)
+
+  project    Project     @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  milestone  Milestone?  @relation(fields: [organizationId, milestoneId], references: [organizationId, id])
+  timesheets Timesheet[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, projectId, number])
+  @@index([organizationId, projectId, status, rank])
+  @@index([organizationId, assigneeId, status])
+  @@map("project_tasks")
+}
+
+model Timesheet {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  projectId      String            @db.Uuid
+  taskId         String?           @db.Uuid
+  taskTitle      String?
+  date           DateTime          @db.Timestamptz(3)
+  /// API `person: { kind, id, name }` (a user, or an HR employee).
+  personKind     ProjectPersonKind
+  personId       String            @db.Uuid
+  personName     String
+  hoursMilli     Int
+  /// Cost of one hour of this person's time.
+  costRateMinor  BigInt            @default(0)
+  costMinor      BigInt            @default(0)
+  note           String?
+  createdBy      String?           @db.Uuid
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  project Project      @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  task    ProjectTask? @relation(fields: [organizationId, taskId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, projectId, date(sort: Desc)])
+  @@index([organizationId, personId, date(sort: Desc)])
+  @@index([organizationId, taskId])
+  @@map("timesheets")
+}
+
+enum ProjectCostKind {
+  material
+  labour
+  subcontract
+  expense
+}
+
+enum ProjectCostStatus {
+  posted
+  void
+}
+
+/// Cost ledger of a project (or a crop cycle): one row per posted source document — a stock issue, an
+/// accounting expense, a labour sheet or a contractor bill. Budget vs actual reads from here and from
+/// timesheets; the general ledger already holds the matching journal. Exactly one of projectId and
+/// cropCycleId is set (prisma/constraints/projects.sql).
+model ProjectCost {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  projectId      String?           @db.Uuid
+  cropCycleId    String?           @db.Uuid
+  kind           ProjectCostKind
+  category       String?
+  date           DateTime          @default(now()) @db.Timestamptz(3)
+  amountMinor    BigInt
+  description    String?
+  /// The posted document (API `source: { kind, id, number }`).
+  sourceKind     String?
+  sourceId       String?           @db.Uuid
+  sourceNumber   String?
+  expenseId      String?           @db.Uuid
+  equipmentId    String?           @db.Uuid
+  status         ProjectCostStatus @default(posted)
+  idempotencyKey String?
+  createdBy      String?           @db.Uuid
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  project   Project?   @relation(fields: [organizationId, projectId], references: [organizationId, id])
+  cropCycle CropCycle? @relation(fields: [organizationId, cropCycleId], references: [organizationId, id])
+  expense   Expense?   @relation(fields: [organizationId, expenseId], references: [organizationId, id])
+  equipment Equipment? @relation(fields: [organizationId, equipmentId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, projectId, date(sort: Desc)])
+  @@index([organizationId, cropCycleId, date(sort: Desc)])
+  @@index([organizationId, sourceId])
+  @@index([organizationId, expenseId])
+  @@index([organizationId, equipmentId])
+  @@map("project_costs")
+}
+
+// ------------------------------------------------------------------ pack settings
+
+/// Organisation settings for the projects, construction, agriculture, real-estate and education packs (one
+/// row per tenant). A NULL column means "not set": modules/projects/pack-settings.ts fills in
+/// PACK_SETTING_DEFAULTS. Statutory rates are the organisation's own settings, not hard-coded law.
+model PackSettings {
+  id                          String   @id @default(uuid(7)) @db.Uuid
+  organizationId              String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  /// TDS u/s 194C on contractor bills.
+  tds194cEnabled              Boolean?
+  tds194cIndividualRate       Int?
+  tds194cOtherRate            Int?
+  tds194cSingleThresholdMinor BigInt?
+  tds194cAnnualThresholdMinor BigInt?
+  /// TDS u/s 194H on commission.
+  tds194hEnabled              Boolean?
+  tds194hRate                 Int?
+  tds194hAnnualThresholdMinor BigInt?
+  /// Late-payment interest on real-estate demands.
+  lateInterestAnnualRate      Int?
+  lateInterestGraceDays       Int?
+  attendanceEditDays          Int?
+  updatedById                 String?  @db.Uuid
+  updatedByName               String?
+  createdAt                   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@map("pack_settings")
+}

@@ -231,6 +231,9 @@ model StockTransfer {
   toBranch      Branch              @relation("TransferToBranch", fields: [organizationId, toBranchId], references: [organizationId, id])
   lines         StockTransferLine[]
 
+  // projects, construction, agriculture
+  materialFulfilments MaterialRequestFulfilment[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@index([organizationId, status, date(sort: Desc)])

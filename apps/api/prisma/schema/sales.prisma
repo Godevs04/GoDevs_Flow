@@ -119,6 +119,10 @@ model SalesInvoice {
   eduRefunds     EduRefund[]     @relation("EduRefundCreditNote")
   reDemandRows   ReScheduleRow[] @relation("ReDemandInvoice")
 
+  // projects, construction, agriculture
+  milestones Milestone[]
+  cropSales  CropSale[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])

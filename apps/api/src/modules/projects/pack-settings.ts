@@ -4,13 +4,12 @@
  * demands, and the attendance re-marking window. Statutory figures are settings, never hard-coded law.
  */
 import type { Request } from 'express';
-import type { ClientSession } from 'mongoose';
 import { z } from 'zod';
+import { db } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { parsePatch } from '../../lib/http';
 import { minor, rate } from '../../lib/z';
-import { PackSettings } from '../../models/projects';
 
 /**
  * Starting values for a new organisation.
@@ -28,19 +27,28 @@ export const PACK_SETTING_DEFAULTS = {
 };
 export type PackSettingValues = typeof PACK_SETTING_DEFAULTS;
 
-export async function loadPackSettings(session?: ClientSession): Promise<PackSettingValues> {
-  const s = await PackSettings.findOne({}, null, { session }).lean();
+/** The organisation's pack settings, with defaults for anything not set. Reads in the open transaction, if any. */
+export async function loadPackSettings(): Promise<PackSettingValues> {
+  const s = await db().packSettings.findFirst();
   const d = PACK_SETTING_DEFAULTS;
   return {
     tds194c: {
-      enabled: s?.tds194c?.enabled ?? d.tds194c.enabled, individualRate: s?.tds194c?.individualRate ?? d.tds194c.individualRate, otherRate: s?.tds194c?.otherRate ?? d.tds194c.otherRate,
-      singleThresholdMinor: s?.tds194c?.singleThresholdMinor ?? d.tds194c.singleThresholdMinor, annualThresholdMinor: s?.tds194c?.annualThresholdMinor ?? d.tds194c.annualThresholdMinor,
+      enabled: s?.tds194cEnabled ?? d.tds194c.enabled, individualRate: s?.tds194cIndividualRate ?? d.tds194c.individualRate, otherRate: s?.tds194cOtherRate ?? d.tds194c.otherRate,
+      singleThresholdMinor: s?.tds194cSingleThresholdMinor ?? d.tds194c.singleThresholdMinor, annualThresholdMinor: s?.tds194cAnnualThresholdMinor ?? d.tds194c.annualThresholdMinor,
     },
-    tds194h: { enabled: s?.tds194h?.enabled ?? d.tds194h.enabled, rate: s?.tds194h?.rate ?? d.tds194h.rate, annualThresholdMinor: s?.tds194h?.annualThresholdMinor ?? d.tds194h.annualThresholdMinor },
-    lateInterest: { annualRate: s?.lateInterest?.annualRate ?? d.lateInterest.annualRate, graceDays: s?.lateInterest?.graceDays ?? d.lateInterest.graceDays },
+    tds194h: { enabled: s?.tds194hEnabled ?? d.tds194h.enabled, rate: s?.tds194hRate ?? d.tds194h.rate, annualThresholdMinor: s?.tds194hAnnualThresholdMinor ?? d.tds194h.annualThresholdMinor },
+    lateInterest: { annualRate: s?.lateInterestAnnualRate ?? d.lateInterest.annualRate, graceDays: s?.lateInterestGraceDays ?? d.lateInterest.graceDays },
     attendanceEditDays: s?.attendanceEditDays ?? d.attendanceEditDays,
   };
 }
+
+/** Section.key of the settings → its column. */
+const COLUMN: Record<string, string> = {
+  'tds194c.enabled': 'tds194cEnabled', 'tds194c.individualRate': 'tds194cIndividualRate', 'tds194c.otherRate': 'tds194cOtherRate',
+  'tds194c.singleThresholdMinor': 'tds194cSingleThresholdMinor', 'tds194c.annualThresholdMinor': 'tds194cAnnualThresholdMinor',
+  'tds194h.enabled': 'tds194hEnabled', 'tds194h.rate': 'tds194hRate', 'tds194h.annualThresholdMinor': 'tds194hAnnualThresholdMinor',
+  'lateInterest.annualRate': 'lateInterestAnnualRate', 'lateInterest.graceDays': 'lateInterestGraceDays', attendanceEditDays: 'attendanceEditDays',
+};
 
 const pct = rate.max(3000, 'Above 30% — check the rate');
 export const packSettingsSchema = z.object({
@@ -61,7 +69,8 @@ export async function savePackSettings(req: Request, keys: (keyof PackSettingVal
     else set[section] = value;
   }
   if (!Object.keys(set).length) throw new AppError('VALIDATION_FAILED', 'Nothing to change');
-  await PackSettings.updateOne({}, { $set: { ...set, updatedBy: { kind: 'user', id: req.auth!.userId, name: req.auth!.userName } } }, { upsert: true });
+  const data = { ...Object.fromEntries(Object.entries(set).map(([k, v]) => [COLUMN[k]!, v])), updatedById: req.auth!.userId, updatedByName: req.auth!.userName };
+  await db().packSettings.upsert({ where: { organizationId: req.auth!.organizationId }, update: data, create: data });
   await audit(req, { action: 'pack_settings.updated', entity: 'packSettings', summary: `Settings changed: ${Object.keys(set).join(', ')}` });
   return loadPackSettings();
 }

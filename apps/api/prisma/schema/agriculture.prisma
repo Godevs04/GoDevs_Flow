@@ -1,0 +1,294 @@
+// Agriculture pack: plots, crop cycles, inputs applied (stock issues), harvests into stock, produce sales
+// (GST invoices through billing) and equipment. Costs of a cycle land in project_costs (cropCycleId).
+// API shapes (modules/agriculture/views.ts): lines under `lines`, a reversal as `reversal: { at, by, reason }`.
+
+enum PlotIrrigation {
+  borewell
+  canal
+  drip
+  sprinkler
+  rainfed
+  open_well
+}
+
+enum PlotTenure {
+  owned
+  leased
+}
+
+model Plot {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code           String
+  name           String
+  branchId       String         @db.Uuid
+  village        String?
+  surveyNo       String?
+  areaMilliAcres Int
+  soil           String?
+  irrigation     PlotIrrigation @default(borewell)
+  tenure         PlotTenure     @default(owned)
+  archivedAt     DateTime?      @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  branch            Branch             @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  cycles            CropCycle[]
+  inputApplications InputApplication[]
+  harvests          Harvest[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, branchId])
+  @@map("plots")
+}
+
+enum CropSeason {
+  kharif
+  rabi
+  summer
+  annual
+  perennial
+}
+
+enum CropCycleStatus {
+  planned
+  growing
+  harvesting
+  closed
+  failed
+}
+
+model CropCycle {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number              String
+  plotId              String          @db.Uuid
+  branchId            String          @db.Uuid
+  warehouseId         String          @db.Uuid
+  crop                String
+  variety             String?
+  season              CropSeason      @default(kharif)
+  areaMilliAcres      Int
+  sowingDate          DateTime        @db.Timestamptz(3)
+  expectedHarvestDate DateTime?       @db.Timestamptz(3)
+  expectedYieldMilli  BigInt?
+  produceProductId    String?         @db.Uuid
+  status              CropCycleStatus @default(growing)
+  closedAt            DateTime?       @db.Timestamptz(3)
+  note                String?
+  createdAt           DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
+
+  plot              Plot               @relation(fields: [organizationId, plotId], references: [organizationId, id])
+  branch            Branch             @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse         Warehouse          @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  produceProduct    Product?           @relation("CropProduce", fields: [organizationId, produceProductId], references: [organizationId, id])
+  costs             ProjectCost[]
+  inputApplications InputApplication[]
+  harvests          Harvest[]
+  sales             CropSale[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, plotId, sowingDate(sort: Desc)])
+  @@index([organizationId, branchId, sowingDate(sort: Desc)])
+  @@index([organizationId, status])
+  @@map("crop_cycles")
+}
+
+enum InputMethod {
+  basal
+  top_dressing
+  spray
+  drip
+  seed_treatment
+  sowing
+  other
+}
+
+/// Inputs applied to a crop: a stock issue from the farm store, costed to the cycle.
+model InputApplication {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  cycleId        String           @db.Uuid
+  plotId         String?          @db.Uuid
+  branchId       String           @db.Uuid
+  warehouseId    String           @db.Uuid
+  date           DateTime         @default(now()) @db.Timestamptz(3)
+  method         InputMethod      @default(other)
+  valueMinor     BigInt           @default(0)
+  note           String?
+  status         PackPostedStatus @default(posted)
+  reversedAt     DateTime?        @db.Timestamptz(3)
+  reversedById   String?          @db.Uuid
+  reversedByName String?
+  reversalReason String?
+  createdBy      String?          @db.Uuid
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  cycle     CropCycle              @relation(fields: [organizationId, cycleId], references: [organizationId, id])
+  plot      Plot?                  @relation(fields: [organizationId, plotId], references: [organizationId, id])
+  branch    Branch                 @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse Warehouse              @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  lines     InputApplicationLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, cycleId, date(sort: Desc)])
+  @@map("input_applications")
+}
+
+model InputApplicationLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  applicationId  String  @db.Uuid
+  lineNo         Int
+  productId      String  @db.Uuid
+  name           String
+  sku            String?
+  unit           String?
+  qtyMilli       Int
+  unitCostMinor  BigInt  @default(0)
+  valueMinor     BigInt  @default(0)
+
+  application InputApplication @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
+  product     Product          @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([applicationId, lineNo])
+  @@index([organizationId, applicationId])
+  @@map("input_application_lines")
+}
+
+/// Produce harvested into the farm store.
+model Harvest {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  cycleId        String           @db.Uuid
+  plotId         String?          @db.Uuid
+  branchId       String           @db.Uuid
+  warehouseId    String           @db.Uuid
+  date           DateTime         @default(now()) @db.Timestamptz(3)
+  /// Total of the lines (can pass 2.1 billion milli-units).
+  qtyMilli       BigInt           @default(0)
+  valueMinor     BigInt           @default(0)
+  note           String?
+  status         PackPostedStatus @default(posted)
+  reversedAt     DateTime?        @db.Timestamptz(3)
+  reversedById   String?          @db.Uuid
+  reversedByName String?
+  reversalReason String?
+  idempotencyKey String?
+  createdBy      String?          @db.Uuid
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  cycle     CropCycle     @relation(fields: [organizationId, cycleId], references: [organizationId, id])
+  plot      Plot?         @relation(fields: [organizationId, plotId], references: [organizationId, id])
+  branch    Branch        @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse Warehouse     @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  lines     HarvestLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, cycleId, date(sort: Desc)])
+  @@map("harvests")
+}
+
+model HarvestLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  harvestId      String  @db.Uuid
+  lineNo         Int
+  productId      String  @db.Uuid
+  name           String
+  unit           String?
+  grade          String?
+  qtyMilli       Int
+  unitCostMinor  BigInt  @default(0)
+  valueMinor     BigInt  @default(0)
+
+  harvest Harvest @relation(fields: [organizationId, harvestId], references: [organizationId, id], onDelete: Cascade)
+  product Product @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([harvestId, lineNo])
+  @@index([organizationId, harvestId])
+  @@index([organizationId, productId])
+  @@map("harvest_lines")
+}
+
+/// A produce sale invoice attributed to a crop cycle (or to no cycle) for the crop P&L.
+model CropSale {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  cycleId        String?  @db.Uuid
+  invoiceId      String   @db.Uuid
+  invoiceNumber  String?
+  date           DateTime @default(now()) @db.Timestamptz(3)
+  customerName   String?
+  qtyMilli       BigInt   @default(0)
+  taxableMinor   BigInt   @default(0)
+  totalMinor     BigInt   @default(0)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  cycle   CropCycle?   @relation(fields: [organizationId, cycleId], references: [organizationId, id])
+  invoice SalesInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, invoiceId])
+  @@index([organizationId, cycleId, date(sort: Desc)])
+  @@map("crop_sales")
+}
+
+enum EquipmentKind {
+  tractor
+  power_tiller
+  sprayer
+  pump
+  harvester
+  boiler
+  polisher
+  vehicle
+  other
+}
+
+enum EquipmentOwnership {
+  owned
+  hired
+}
+
+enum EquipmentStatus {
+  in_use
+  idle
+  under_repair
+  disposed
+}
+
+/// Farm machines; each belongs to a farm (branch).
+model Equipment {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code           String
+  name           String
+  kind           EquipmentKind      @default(other)
+  branchId       String?            @db.Uuid
+  ownership      EquipmentOwnership @default(owned)
+  purchaseDate   DateTime?          @db.Timestamptz(3)
+  costMinor      BigInt?
+  status         EquipmentStatus    @default(in_use)
+  note           String?
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+
+  branch Branch?       @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  costs  ProjectCost[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, branchId])
+  @@map("equipment")
+}
