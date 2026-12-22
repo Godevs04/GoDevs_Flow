@@ -344,6 +344,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
 }
 
 export interface ReturnInput {
+  /** `index` is the 0-based position of the invoice line (its 1-based lineNo - 1). */
   lines: { index: number; qtyMilli: number }[];
   refundMethod: 'cash' | 'upi' | 'card' | 'bank' | 'store_credit' | 'adjust_balance';
   reason: string;
@@ -353,7 +354,8 @@ export interface ReturnInput {
   allowNonReturnable?: boolean;
 }
 
-/** Sales return → credit note. Restores stock (to the original batches/serials), reverses revenue, tax and cost proportionally. */
+/** Sales return → credit note. Restores stock (to the original batches/serials), reverses revenue, tax and cost proportionally.
+ * Lines are addressed by `index`, 0-based (the invoice line's lineNo - 1). */
 export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInput) {
   return inTransaction(async (tx) => {
     if (input.idempotencyKey) {

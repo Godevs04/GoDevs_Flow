@@ -292,6 +292,7 @@ model Branch {
   inputApplications InputApplication[]
   harvests          Harvest[]
   equipment         Equipment[]
+  // hrm and payroll
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

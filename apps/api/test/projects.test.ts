@@ -13,13 +13,13 @@ async function addUser(ownerToken: string, roleKey: string) {
   const email = `${roleKey}-${Math.random().toString(36).slice(2, 8)}@example.test`;
   const res = await api().post('/api/v1/users').set(auth(ownerToken)).send({ name: `User ${roleKey}`, email, password: PASSWORD, roleIds: [await roleId(ownerToken, roleKey)], branchAccess: { all: true, branchIds: [] } });
   if (res.status !== 201) throw new Error(JSON.stringify(res.body));
-  return { id: res.body._id as string, token: await login(email) };
+  return { id: res.body.id as string, token: await login(email) };
 }
 
 async function client(token: string, name = 'Sri Murugan Textiles') {
   const c = await api().post('/api/v1/customers').set(auth(token)).send({ name, phone: `98${Math.floor(Math.random() * 1e8)}`, creditLimitMinor: 50_000_000, address: { city: 'Erode', state: 'Tamil Nadu' } });
   expect(c.status).toBe(201);
-  return c.body._id as string;
+  return c.body.id as string;
 }
 
 describe('projects & tasks', () => {
@@ -35,36 +35,36 @@ describe('projects & tasks', () => {
     expect(p.status).toBe(201);
     expect(p.body.code).toMatch(/^PRJ-\d{4}$/);
     expect(p.body.budgetMinor).toBe(2_500_000);
-    const pid = p.body._id as string;
+    const pid = p.body.id as string;
 
     // tasks and the board
-    const t1 = await api().post(`/api/v1/projects/${pid}/tasks`).set(auth(o.token)).send({ title: 'Requirement workshop', assignee: { kind: 'employee', id: emp.body._id }, priority: 'high', dueDate: daysAgo(2) });
+    const t1 = await api().post(`/api/v1/projects/${pid}/tasks`).set(auth(o.token)).send({ title: 'Requirement workshop', assignee: { kind: 'employee', id: emp.body.id }, priority: 'high', dueDate: daysAgo(2) });
     const t2 = await api().post(`/api/v1/projects/${pid}/tasks`).set(auth(o.token)).send({ title: 'Data migration' });
     expect(t1.status).toBe(201);
     expect(t1.body.number).toBe(`${p.body.code}-1`);
     expect(t1.body.assignee.name).toBe('Karthik R');
-    const mv = await api().post(`/api/v1/tasks/${t2.body._id}/move`).set(auth(o.token)).send({ status: 'in_progress', index: 0 });
+    const mv = await api().post(`/api/v1/tasks/${t2.body.id}/move`).set(auth(o.token)).send({ status: 'in_progress', index: 0 });
     expect(mv.status).toBe(200);
     expect(mv.body.status).toBe('in_progress');
-    await api().post(`/api/v1/tasks/${t1.body._id}/move`).set(auth(o.token)).send({ status: 'done' });
+    await api().post(`/api/v1/tasks/${t1.body.id}/move`).set(auth(o.token)).send({ status: 'done' });
     const tasks = await api().get(`/api/v1/projects/${pid}/tasks`).set(auth(o.token));
-    expect(tasks.body.items.find((t: { _id: string }) => t._id === t1.body._id).completedAt).toBeTruthy();
+    expect(tasks.body.items.find((t: { id: string }) => t.id === t1.body.id).completedAt).toBeTruthy();
 
     // timesheet: cost rate defaults from the employee's CTC (₹41,600 / 208 h = ₹200/h)
-    const ts = await api().post('/api/v1/timesheets').set(auth(o.token)).send({ projectId: pid, taskId: t1.body._id, date: daysAgo(1), person: { kind: 'employee', id: emp.body._id }, hoursMilli: 7_500 });
+    const ts = await api().post('/api/v1/timesheets').set(auth(o.token)).send({ projectId: pid, taskId: t1.body.id, date: daysAgo(1), person: { kind: 'employee', id: emp.body.id }, hoursMilli: 7_500 });
     expect(ts.status).toBe(201);
     expect(ts.body.costRateMinor).toBe(20_000);
     expect(ts.body.costMinor).toBe(150_000);
-    const over = await api().post('/api/v1/timesheets').set(auth(o.token)).send({ projectId: pid, date: daysAgo(1), person: { kind: 'employee', id: emp.body._id }, hoursMilli: 17_000 });
+    const over = await api().post('/api/v1/timesheets').set(auth(o.token)).send({ projectId: pid, date: daysAgo(1), person: { kind: 'employee', id: emp.body.id }, hoursMilli: 17_000 });
     expect(over.status).toBe(422);
 
     // project expense through the accounting expense mechanism (idempotent)
     const acc = (await api().get('/api/v1/accounts').set(auth(o.token))).body.items.find((a: { code: string }) => a.code === '6300');
     const key = `exp-${Math.random()}`;
-    const e1 = await api().post(`/api/v1/projects/${pid}/expenses`).set(auth(o.token)).set('idempotency-key', key).send({ date: daysAgo(1), accountId: acc._id, payee: 'KPN Travels', amountMinor: 118_000, taxMinor: 18_000, method: 'upi', note: 'Site visit travel' });
+    const e1 = await api().post(`/api/v1/projects/${pid}/expenses`).set(auth(o.token)).set('idempotency-key', key).send({ date: daysAgo(1), accountId: acc.id, payee: 'KPN Travels', amountMinor: 118_000, taxMinor: 18_000, method: 'upi', note: 'Site visit travel' });
     expect(e1.status).toBe(201);
-    const e2 = await api().post(`/api/v1/projects/${pid}/expenses`).set(auth(o.token)).set('idempotency-key', key).send({ date: daysAgo(1), accountId: acc._id, payee: 'KPN Travels', amountMinor: 118_000, taxMinor: 18_000, method: 'upi' });
-    expect(e2.body._id).toBe(e1.body._id);
+    const e2 = await api().post(`/api/v1/projects/${pid}/expenses`).set(auth(o.token)).set('idempotency-key', key).send({ date: daysAgo(1), accountId: acc.id, payee: 'KPN Travels', amountMinor: 118_000, taxMinor: 18_000, method: 'upi' });
+    expect(e2.body.id).toBe(e1.body.id);
     const expenses = await api().get('/api/v1/expenses').set(auth(o.token));
     expect(expenses.body.items.filter((x: { note?: string }) => x.note?.startsWith(p.body.code))).toHaveLength(1);
 
@@ -76,24 +76,24 @@ describe('projects & tasks', () => {
     // milestones: cannot bill before completion; preview; bill; retry with the same key returns the same invoice
     const m = await api().post(`/api/v1/projects/${pid}/milestones`).set(auth(o.token)).send({ name: 'Go-live', amountMinor: 1_000_000, dueDate: today() });
     expect(m.status).toBe(201);
-    const early = await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/bill`).set(auth(o.token)).send({});
+    const early = await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/bill`).set(auth(o.token)).send({});
     expect(early.status).toBe(409);
-    const preview = await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/bill`).set(auth(o.token)).send({ preview: true });
+    const preview = await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/bill`).set(auth(o.token)).send({ preview: true });
     expect(preview.body.taxableMinor).toBe(1_000_000);
     expect(preview.body.totalMinor).toBe(1_180_000);
-    expect((await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/complete`).set(auth(o.token))).status).toBe(200);
+    expect((await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/complete`).set(auth(o.token))).status).toBe(200);
     const bkey = `bill-${Math.random()}`;
-    const inv = await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/bill`).set(auth(o.token)).set('idempotency-key', bkey).send({ payments: [{ method: 'bank', amountMinor: 500_000, reference: 'NEFT-77' }] });
+    const inv = await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/bill`).set(auth(o.token)).set('idempotency-key', bkey).send({ payments: [{ method: 'bank', amountMinor: 500_000, reference: 'NEFT-77' }] });
     expect(inv.status).toBe(201);
     expect(inv.body.number).toMatch(/^INV\//);
     expect(inv.body.cgstMinor).toBe(90_000);
     expect(inv.body.sgstMinor).toBe(90_000);
     expect(inv.body.balanceMinor).toBe(680_000);
     expect(inv.body.lines[0].hsn).toBe('998311');
-    const again = await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/bill`).set(auth(o.token)).set('idempotency-key', bkey).send({});
+    const again = await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/bill`).set(auth(o.token)).set('idempotency-key', bkey).send({});
     expect(again.status).toBe(201);
-    expect(again.body._id).toBe(inv.body._id);
-    const twice = await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/bill`).set(auth(o.token)).set('idempotency-key', `other-${Math.random()}`).send({});
+    expect(again.body.id).toBe(inv.body.id);
+    const twice = await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/bill`).set(auth(o.token)).set('idempotency-key', `other-${Math.random()}`).send({});
     expect(twice.status).toBe(409);
     const cust = await api().get(`/api/v1/customers/${customerId}`).set(auth(o.token));
     expect(cust.body.customer?.balanceMinor ?? cust.body.balanceMinor).toBe(680_000);
@@ -103,17 +103,17 @@ describe('projects & tasks', () => {
     expect(detail.body.actuals.costMinor).toBe(250_000);
 
     // void the project expense: the ledger reverses and the actuals drop
-    expect((await api().post(`/api/v1/projects/${pid}/costs/${e1.body._id}/void`).set(auth(o.token))).status).toBe(200);
-    expect((await api().post(`/api/v1/projects/${pid}/costs/${e1.body._id}/void`).set(auth(o.token))).status).toBe(409);
+    expect((await api().post(`/api/v1/projects/${pid}/costs/${e1.body.id}/void`).set(auth(o.token))).status).toBe(200);
+    expect((await api().post(`/api/v1/projects/${pid}/costs/${e1.body.id}/void`).set(auth(o.token))).status).toBe(409);
     expect((await api().get(`/api/v1/projects/${pid}`).set(auth(o.token))).body.actuals.expenseMinor).toBe(0);
     expect(await tb(o.token)).toBe(true);
 
     // voiding the milestone invoice puts the milestone back to completed, so it can be billed again
-    expect((await api().post(`/api/v1/sales/${inv.body._id}/void`).set(auth(o.token)).send({ reason: 'Wrong stage billed' })).status).toBe(200);
+    expect((await api().post(`/api/v1/sales/${inv.body.id}/void`).set(auth(o.token)).send({ reason: 'Wrong stage billed' })).status).toBe(200);
     expect((await api().get(`/api/v1/projects/${pid}`).set(auth(o.token))).body.actuals.billedMinor).toBe(0);
-    const rebill = await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/bill`).set(auth(o.token)).set('idempotency-key', `rebill-${Math.random()}`).send({});
+    const rebill = await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/bill`).set(auth(o.token)).set('idempotency-key', `rebill-${Math.random()}`).send({});
     expect(rebill.status).toBe(201);
-    expect(rebill.body._id).not.toBe(inv.body._id);
+    expect(rebill.body.id).not.toBe(inv.body.id);
     expect(await tb(o.token)).toBe(true);
 
     // status machine
@@ -127,9 +127,9 @@ describe('projects & tasks', () => {
     const b = await businessOrg();
     const p = await api().post('/api/v1/projects').set(auth(a.token)).send({ name: 'Warehouse racking', branchId: a.branchId });
     expect(p.status).toBe(201);
-    expect((await api().get(`/api/v1/projects/${p.body._id}`).set(auth(b.token))).status).toBe(404);
+    expect((await api().get(`/api/v1/projects/${p.body.id}`).set(auth(b.token))).status).toBe(404);
     expect((await api().get('/api/v1/projects').set(auth(b.token))).body.items).toHaveLength(0);
-    expect((await api().post(`/api/v1/projects/${p.body._id}/tasks`).set(auth(b.token)).send({ title: 'Sneak' })).status).toBe(404);
+    expect((await api().post(`/api/v1/projects/${p.body.id}/tasks`).set(auth(b.token)).send({ title: 'Sneak' })).status).toBe(404);
 
     const cashier = await addUser(a.token, 'cashier');
     const denied = await api().get('/api/v1/projects').set(auth(cashier.token));
@@ -140,8 +140,8 @@ describe('projects & tasks', () => {
     // site engineers book time but cannot see costs or bill
     const list = await api().get('/api/v1/projects').set(auth(site.token));
     expect(list.body.items[0].actuals).toBeNull();
-    expect((await api().get(`/api/v1/projects/${p.body._id}/costs`).set(auth(site.token))).status).toBe(403);
-    expect((await api().post(`/api/v1/projects/${p.body._id}/milestones/000000000000000000000000/bill`).set(auth(site.token)).send({})).status).toBe(403);
+    expect((await api().get(`/api/v1/projects/${p.body.id}/costs`).set(auth(site.token))).status).toBe(403);
+    expect((await api().post(`/api/v1/projects/${p.body.id}/milestones/00000000-0000-7000-8000-000000000000/bill`).set(auth(site.token)).send({})).status).toBe(403);
   });
 });
 
@@ -151,54 +151,54 @@ describe('construction', () => {
     const customerId = await client(o.token, 'Erode Textile Park Trust');
     const cement = await product(o.token, { name: 'OPC 53 cement', unit: 'bag', kind: 'raw_material', salePriceMinor: 0, purchasePriceMinor: 38_000, taxRate: 2800, priceIncludesTax: false });
     const steel = await product(o.token, { name: 'TMT bar 12 mm', unit: 'kg', kind: 'raw_material', salePriceMinor: 0, purchasePriceMinor: 6_200, taxRate: 1800, priceIncludesTax: false });
-    await openingStock(o.token, o.warehouseId, [{ productId: cement._id, qtyMilli: 500_000, unitCostMinor: 38_000 }]);
+    await openingStock(o.token, o.warehouseId, [{ productId: cement.id, qtyMilli: 500_000, unitCostMinor: 38_000 }]);
 
     const p = await api().post('/api/v1/projects').set(auth(o.token)).send({ name: 'G+3 residence, Perundurai Road', kind: 'construction', branchId: o.branchId, customerId, status: 'active', contractValueMinor: 6_500_000_00, budget: { labourMinor: 90_000_00, materialMinor: 250_000_00, subcontractMinor: 120_000_00, expenseMinor: 20_000_00 } });
     expect(p.status).toBe(201);
-    const pid = p.body._id as string;
-    const noSite = await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: cement._id, qtyMilli: 50_000 }] });
+    const pid = p.body.id as string;
+    const noSite = await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: cement.id, qtyMilli: 50_000 }] });
     expect(noSite.status).toBe(409);
     const site = await api().post(`/api/v1/construction/projects/${pid}/site`).set(auth(o.token)).send({ address: 'Perundurai Road', city: 'Erode' });
     expect(site.status).toBe(201);
     const siteWh = site.body.site.warehouseId as string;
-    expect((await api().get('/api/v1/warehouses').set(auth(o.token))).body.items.some((w: { _id: string }) => w._id === siteWh)).toBe(true);
+    expect((await api().get('/api/v1/warehouses').set(auth(o.token))).body.items.some((w: { id: string }) => w.id === siteWh)).toBe(true);
     expect((await api().post(`/api/v1/construction/projects/${pid}/site`).set(auth(o.token)).send({})).status).toBe(409);
 
     // request → approve → transfer from the central store → receive at site
-    const mr = await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, requiredBy: today(), lines: [{ productId: cement._id, qtyMilli: 120_000 }, { productId: steel._id, qtyMilli: 2_000_000 }] });
+    const mr = await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, requiredBy: today(), lines: [{ productId: cement.id, qtyMilli: 120_000 }, { productId: steel.id, qtyMilli: 2_000_000 }] });
     expect(mr.status).toBe(201);
-    const early = await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: cement._id, qtyMilli: 120_000 }] });
+    const early = await api().post(`/api/v1/construction/material-requests/${mr.body.id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: cement.id, qtyMilli: 120_000 }] });
     expect(early.status).toBe(409);
-    expect((await api().post(`/api/v1/construction/material-requests/${mr.body._id}/approve`).set(auth(o.token)).send({})).status).toBe(200);
-    expect((await api().post(`/api/v1/construction/material-requests/${mr.body._id}/approve`).set(auth(o.token)).send({})).status).toBe(409);
-    const tr = await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: cement._id, qtyMilli: 120_000 }] });
+    expect((await api().post(`/api/v1/construction/material-requests/${mr.body.id}/approve`).set(auth(o.token)).send({})).status).toBe(200);
+    expect((await api().post(`/api/v1/construction/material-requests/${mr.body.id}/approve`).set(auth(o.token)).send({})).status).toBe(409);
+    const tr = await api().post(`/api/v1/construction/material-requests/${mr.body.id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: cement.id, qtyMilli: 120_000 }] });
     expect(tr.status).toBe(201);
     expect(tr.body.request.status).toBe('partly_ordered');
     expect(tr.body.request.lines.map((l: { orderedMilli: number }) => l.orderedMilli)).toEqual([120_000, 0]);
-    expect((await api().post(`/api/v1/stock/transfers/${tr.body.document._id}/receive`).set(auth(o.token))).status).toBe(200);
-    expect(await qtyAt(o.token, cement._id, siteWh)).toBe(120_000);
-    expect(await qtyAt(o.token, cement._id, o.warehouseId)).toBe(380_000);
+    expect((await api().post(`/api/v1/stock/transfers/${tr.body.document.id}/receive`).set(auth(o.token))).status).toBe(200);
+    expect(await qtyAt(o.token, cement.id, siteWh)).toBe(120_000);
+    expect(await qtyAt(o.token, cement.id, o.warehouseId)).toBe(380_000);
 
     // steel by purchase order delivered to the site; goods receipt through the normal purchasing flow
     const sup = await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Kongu Steels', gstin: '33AABCK1234L1Z5', paymentTermsDays: 30 });
-    const po = await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'purchase_order', supplierId: sup.body._id, lines: [{ productId: steel._id, qtyMilli: 2_000_000, unitPriceMinor: 6_200 }] });
+    const po = await api().post(`/api/v1/construction/material-requests/${mr.body.id}/fulfil`).set(auth(o.token)).send({ via: 'purchase_order', supplierId: sup.body.id, lines: [{ productId: steel.id, qtyMilli: 2_000_000, unitPriceMinor: 6_200 }] });
     expect(po.status).toBe(201);
     expect(po.body.document.warehouseId).toBe(siteWh);
     expect(po.body.document.status).toBe('approved');
     expect(po.body.request.status).toBe('ordered');
-    const grn = await api().post('/api/v1/purchases').set(auth(o.token)).send({ supplierId: sup.body._id, branchId: o.branchId, warehouseId: siteWh, purchaseOrderId: po.body.document._id, supplierInvoiceNo: 'KS/221', lines: [{ productId: steel._id, qtyMilli: 2_000_000, unitPriceMinor: 6_200 }] });
+    const grn = await api().post('/api/v1/purchases').set(auth(o.token)).send({ supplierId: sup.body.id, branchId: o.branchId, warehouseId: siteWh, purchaseOrderId: po.body.document.id, supplierInvoiceNo: 'KS/221', lines: [{ productId: steel.id, qtyMilli: 2_000_000, unitPriceMinor: 6_200 }] });
     expect(grn.status).toBe(201);
-    expect(await qtyAt(o.token, steel._id, siteWh)).toBe(2_000_000);
+    expect(await qtyAt(o.token, steel.id, siteWh)).toBe(2_000_000);
 
     // consumption at site is a stock issue charged to the project (idempotent)
     const ikey = `iss-${Math.random()}`;
-    const iss = await api().post('/api/v1/construction/issues').set(auth(o.token)).set('idempotency-key', ikey).send({ projectId: pid, activity: 'Footing concrete', lines: [{ productId: cement._id, qtyMilli: 40_000 }, { productId: steel._id, qtyMilli: 500_000 }] });
+    const iss = await api().post('/api/v1/construction/issues').set(auth(o.token)).set('idempotency-key', ikey).send({ projectId: pid, activity: 'Footing concrete', lines: [{ productId: cement.id, qtyMilli: 40_000 }, { productId: steel.id, qtyMilli: 500_000 }] });
     expect(iss.status).toBe(201);
     expect(iss.body.valueMinor).toBe(40 * 38_000 + 500 * 6_200);
-    const iss2 = await api().post('/api/v1/construction/issues').set(auth(o.token)).set('idempotency-key', ikey).send({ projectId: pid, lines: [{ productId: cement._id, qtyMilli: 40_000 }] });
-    expect(iss2.body._id).toBe(iss.body._id);
-    expect(await qtyAt(o.token, cement._id, siteWh)).toBe(80_000);
-    const tooMuch = await api().post('/api/v1/construction/issues').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: cement._id, qtyMilli: 999_000 }] });
+    const iss2 = await api().post('/api/v1/construction/issues').set(auth(o.token)).set('idempotency-key', ikey).send({ projectId: pid, lines: [{ productId: cement.id, qtyMilli: 40_000 }] });
+    expect(iss2.body.id).toBe(iss.body.id);
+    expect(await qtyAt(o.token, cement.id, siteWh)).toBe(80_000);
+    const tooMuch = await api().post('/api/v1/construction/issues').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: cement.id, qtyMilli: 999_000 }] });
     expect(tooMuch.status).toBe(409);
     expect(tooMuch.body.error.code).toBe('INSUFFICIENT_STOCK');
 
@@ -211,9 +211,9 @@ describe('construction', () => {
 
     // contractor work order, RA bill (GST + 5% retention), approval, payment, retention release
     const con = await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Velmurugan Shuttering Works', gstin: '33AAFFV1234M1Z2' });
-    const wo = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: con.body._id, scope: 'Centering & shuttering, ground + 3', valueMinor: 1_000_000_00, taxRate: 1800, retentionRate: 500 });
+    const wo = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: con.body.id, scope: 'Centering & shuttering, ground + 3', valueMinor: 1_000_000_00, taxRate: 1800, retentionRate: 500 });
     expect(wo.status).toBe(201);
-    const ra = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 400_000_00, description: 'Footings and plinth beam' });
+    const ra = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 400_000_00, description: 'Footings and plinth beam' });
     expect(ra.status).toBe(201);
     expect(ra.body.number).toBe(`${wo.body.number}/RA-1`);
     expect(ra.body.taxMinor).toBe(72_000_00);
@@ -222,20 +222,20 @@ describe('construction', () => {
     expect(ra.body.tdsMinor).toBe(8_000_00);
     expect(ra.body.itc).toBe(true);
     expect(ra.body.netPayableMinor).toBe(444_000_00);
-    const overBill = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 700_000_00 });
+    const overBill = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 700_000_00 });
     expect(overBill.status).toBe(422);
-    expect((await api().post(`/api/v1/construction/ra-bills/${ra.body._id}/approve`).set(auth(o.token))).status).toBe(200);
-    expect((await api().post(`/api/v1/construction/ra-bills/${ra.body._id}/approve`).set(auth(o.token))).status).toBe(409);
-    expect((await api().get(`/api/v1/suppliers/${con.body._id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(444_000_00);
+    expect((await api().post(`/api/v1/construction/ra-bills/${ra.body.id}/approve`).set(auth(o.token))).status).toBe(200);
+    expect((await api().post(`/api/v1/construction/ra-bills/${ra.body.id}/approve`).set(auth(o.token))).status).toBe(409);
+    expect((await api().get(`/api/v1/suppliers/${con.body.id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(444_000_00);
     const pkey = `pay-${Math.random()}`;
-    const pay = await api().post(`/api/v1/construction/contracts/${wo.body._id}/payments`).set(auth(o.token)).set('idempotency-key', pkey).send({ amountMinor: 300_000_00, method: 'bank', reference: 'NEFT-881' });
+    const pay = await api().post(`/api/v1/construction/contracts/${wo.body.id}/payments`).set(auth(o.token)).set('idempotency-key', pkey).send({ amountMinor: 300_000_00, method: 'bank', reference: 'NEFT-881' });
     expect(pay.status).toBe(201);
-    await api().post(`/api/v1/construction/contracts/${wo.body._id}/payments`).set(auth(o.token)).set('idempotency-key', pkey).send({ amountMinor: 300_000_00, method: 'bank' });
-    expect((await api().post(`/api/v1/construction/contracts/${wo.body._id}/payments`).set(auth(o.token)).send({ amountMinor: 200_000_00, method: 'bank' })).status).toBe(422);
-    const rel = await api().post(`/api/v1/construction/contracts/${wo.body._id}/release-retention`).set(auth(o.token)).send({ amountMinor: 20_000_00 });
+    await api().post(`/api/v1/construction/contracts/${wo.body.id}/payments`).set(auth(o.token)).set('idempotency-key', pkey).send({ amountMinor: 300_000_00, method: 'bank' });
+    expect((await api().post(`/api/v1/construction/contracts/${wo.body.id}/payments`).set(auth(o.token)).send({ amountMinor: 200_000_00, method: 'bank' })).status).toBe(422);
+    const rel = await api().post(`/api/v1/construction/contracts/${wo.body.id}/release-retention`).set(auth(o.token)).send({ amountMinor: 20_000_00 });
     expect(rel.status).toBe(200);
     expect(rel.body.payableMinor - rel.body.paidMinor).toBe(164_000_00);
-    expect((await api().get(`/api/v1/suppliers/${con.body._id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(164_000_00);
+    expect((await api().get(`/api/v1/suppliers/${con.body.id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(164_000_00);
 
     // DPR: one per day
     const dpr = await api().post('/api/v1/construction/dpr').set(auth(o.token)).send({ projectId: pid, date: today(), weather: 'sunny', activities: [{ name: 'Footings', percent: 100 }, { name: 'Plinth beam', percent: 40 }], notes: 'Plinth beam shuttering in progress' });
@@ -244,7 +244,7 @@ describe('construction', () => {
 
     // dashboard: budget vs actual and profitability from the records above
     const dash = await api().get('/api/v1/construction/dashboard').set(auth(o.token));
-    const row = dash.body.items.find((x: { _id: string }) => x._id === pid);
+    const row = dash.body.items.find((x: { id: string }) => x.id === pid);
     expect(row.progress).toBe(70);
     expect(row.money.materialMinor).toBe(iss.body.valueMinor);
     expect(row.money.siteLabourMinor).toBe(720_000);
@@ -257,8 +257,8 @@ describe('construction', () => {
     const eng = await addUser(o.token, 'site_engineer');
     expect((await api().get('/api/v1/projects').set(auth(eng.token))).status).toBe(200);
     expect((await api().get('/api/v1/construction/dashboard').set(auth(eng.token))).status).toBe(200);
-    const ra2 = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 100_000_00 });
-    expect((await api().post(`/api/v1/construction/ra-bills/${ra2.body._id}/approve`).set(auth(eng.token))).status).toBe(403);
+    const ra2 = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 100_000_00 });
+    expect((await api().post(`/api/v1/construction/ra-bills/${ra2.body.id}/approve`).set(auth(eng.token))).status).toBe(403);
 
     // another tenant sees none of it
     const other = await businessOrg();
@@ -276,18 +276,18 @@ describe('agriculture', () => {
     expect(produce.status).toBe(201);
     expect(produce.body.taxRate).toBe(0);
     const dap = await product(o.token, { name: 'DAP 50 kg', unit: 'bag', kind: 'raw_material', purchasePriceMinor: 135_000, taxRate: 500, priceIncludesTax: false });
-    await openingStock(o.token, o.warehouseId, [{ productId: dap._id, qtyMilli: 20_000, unitCostMinor: 135_000 }]);
+    await openingStock(o.token, o.warehouseId, [{ productId: dap.id, qtyMilli: 20_000, unitCostMinor: 135_000 }]);
 
-    const tooBig = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body._id, crop: 'Turmeric', areaMilliAcres: 4_000, sowingDate: daysAgo(200) });
+    const tooBig = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body.id, crop: 'Turmeric', areaMilliAcres: 4_000, sowingDate: daysAgo(200) });
     expect(tooBig.status).toBe(422);
-    const cy = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body._id, crop: 'Turmeric', variety: 'Erode local', season: 'annual', areaMilliAcres: 3_000, sowingDate: daysAgo(200), expectedHarvestDate: daysAgo(-30), expectedYieldMilli: 60_000_000, produceProductId: produce.body._id });
+    const cy = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body.id, crop: 'Turmeric', variety: 'Erode local', season: 'annual', areaMilliAcres: 3_000, sowingDate: daysAgo(200), expectedHarvestDate: daysAgo(-30), expectedYieldMilli: 60_000_000, produceProductId: produce.body.id });
     expect(cy.status).toBe(201);
-    const cid = cy.body._id as string;
+    const cid = cy.body.id as string;
 
-    const inp = await api().post('/api/v1/agriculture/inputs').set(auth(o.token)).send({ cycleId: cid, date: daysAgo(150), method: 'basal', lines: [{ productId: dap._id, qtyMilli: 6_000 }] });
+    const inp = await api().post('/api/v1/agriculture/inputs').set(auth(o.token)).send({ cycleId: cid, date: daysAgo(150), method: 'basal', lines: [{ productId: dap.id, qtyMilli: 6_000 }] });
     expect(inp.status).toBe(201);
     expect(inp.body.valueMinor).toBe(810_000);
-    expect(await qtyAt(o.token, dap._id, o.warehouseId)).toBe(14_000);
+    expect(await qtyAt(o.token, dap.id, o.warehouseId)).toBe(14_000);
 
     const ex = await api().post('/api/v1/agriculture/expenses').set(auth(o.token)).send({ cycleId: cid, date: daysAgo(100), head: 'labour', payee: 'Weeding gang', amountMinor: 1_500_000, method: 'cash' });
     expect(ex.status).toBe(201);
@@ -297,36 +297,36 @@ describe('agriculture', () => {
 
     // harvest into stock (idempotent)
     const hkey = `hrv-${Math.random()}`;
-    const h = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).set('idempotency-key', hkey).send({ cycleId: cid, date: daysAgo(5), lines: [{ productId: produce.body._id, grade: 'A', qtyMilli: 18_000_000 }] });
+    const h = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).set('idempotency-key', hkey).send({ cycleId: cid, date: daysAgo(5), lines: [{ productId: produce.body.id, grade: 'A', qtyMilli: 18_000_000 }] });
     expect(h.status).toBe(201);
-    const h2 = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).set('idempotency-key', hkey).send({ cycleId: cid, lines: [{ productId: produce.body._id, qtyMilli: 18_000_000 }] });
-    expect(h2.body._id).toBe(h.body._id);
-    expect(await qtyAt(o.token, produce.body._id, o.warehouseId)).toBe(18_000_000);
-    const moves = await api().get(`/api/v1/stock/movements?productId=${produce.body._id}`).set(auth(o.token));
+    const h2 = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).set('idempotency-key', hkey).send({ cycleId: cid, lines: [{ productId: produce.body.id, qtyMilli: 18_000_000 }] });
+    expect(h2.body.id).toBe(h.body.id);
+    expect(await qtyAt(o.token, produce.body.id, o.warehouseId)).toBe(18_000_000);
+    const moves = await api().get(`/api/v1/stock/movements?productId=${produce.body.id}`).set(auth(o.token));
     expect(moves.body.items[0].type).toBe('production_receipt');
 
     // produce sale via the billing service, attributed to the cycle
     const buyer = await client(o.token, 'Erode Turmeric Merchants');
-    const q = await api().post('/api/v1/agriculture/sales').set(auth(o.token)).send({ branchId: o.branchId, warehouseId: o.warehouseId, customerId: buyer, cycleId: cid, lines: [{ productId: produce.body._id, qtyMilli: 10_000_000, unitPriceMinor: 9_500 }], preview: true });
+    const q = await api().post('/api/v1/agriculture/sales').set(auth(o.token)).send({ branchId: o.branchId, warehouseId: o.warehouseId, customerId: buyer, cycleId: cid, lines: [{ productId: produce.body.id, qtyMilli: 10_000_000, unitPriceMinor: 9_500 }], preview: true });
     expect(q.body.totalMinor).toBe(95_000_000);
     expect(q.body.taxMinor).toBe(0);
-    const sale = await api().post('/api/v1/agriculture/sales').set(auth(o.token)).set('idempotency-key', `sale-${Math.random()}`).send({ branchId: o.branchId, warehouseId: o.warehouseId, customerId: buyer, cycleId: cid, lines: [{ productId: produce.body._id, qtyMilli: 10_000_000, unitPriceMinor: 9_500 }], payments: [{ method: 'bank', amountMinor: 50_000_00 }] });
+    const sale = await api().post('/api/v1/agriculture/sales').set(auth(o.token)).set('idempotency-key', `sale-${Math.random()}`).send({ branchId: o.branchId, warehouseId: o.warehouseId, customerId: buyer, cycleId: cid, lines: [{ productId: produce.body.id, qtyMilli: 10_000_000, unitPriceMinor: 9_500 }], payments: [{ method: 'bank', amountMinor: 50_000_00 }] });
     expect(sale.status).toBe(201);
     expect(sale.body.number).toMatch(/^INV\//);
     expect(sale.body.lines[0].hsn).toBe('0910');
-    expect(await qtyAt(o.token, produce.body._id, o.warehouseId)).toBe(8_000_000);
+    expect(await qtyAt(o.token, produce.body.id, o.warehouseId)).toBe(8_000_000);
 
     // procurement from a farmer through purchasing
-    const proc = await api().post('/api/v1/agriculture/procurements').set(auth(o.token)).send({ branchId: o.branchId, warehouseId: o.warehouseId, farmer: { name: 'Palanisamy K', phone: '9443012345', village: 'Sivagiri' }, lines: [{ productId: produce.body._id, qtyMilli: 2_000_000, unitPriceMinor: 8_800, grade: 'B' }], paid: { method: 'cash', amountMinor: 10_000_00 } });
+    const proc = await api().post('/api/v1/agriculture/procurements').set(auth(o.token)).send({ branchId: o.branchId, warehouseId: o.warehouseId, farmer: { name: 'Palanisamy K', phone: '9443012345', village: 'Sivagiri' }, lines: [{ productId: produce.body.id, qtyMilli: 2_000_000, unitPriceMinor: 8_800, grade: 'B' }], paid: { method: 'cash', amountMinor: 10_000_00 } });
     expect(proc.status).toBe(201);
     expect(proc.body.supplierInvoiceNo).toMatch(/^FP\//);
     expect(proc.body.balanceMinor).toBe(17_600_000 - 10_000_00);
-    expect(await qtyAt(o.token, produce.body._id, o.warehouseId)).toBe(10_000_000);
+    expect(await qtyAt(o.token, produce.body.id, o.warehouseId)).toBe(10_000_000);
     expect((await api().get('/api/v1/agriculture/procurements').set(auth(o.token))).body.items).toHaveLength(1);
 
     // cycle P&L from the records
     const pnl = await api().get('/api/v1/agriculture/pnl').set(auth(o.token));
-    const row = pnl.body.items.find((x: { _id: string }) => x._id === cid);
+    const row = pnl.body.items.find((x: { id: string }) => x.id === cid);
     expect(row.inputsMinor).toBe(810_000);
     expect(row.labourMinor).toBe(1_500_000);
     expect(row.expensesMinor).toBe(300_000);
@@ -338,7 +338,7 @@ describe('agriculture', () => {
 
     // state machine: close the cycle; no more harvests
     expect((await api().post(`/api/v1/agriculture/cycles/${cid}/status`).set(auth(o.token)).send({ status: 'closed' })).status).toBe(200);
-    expect((await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cid, lines: [{ productId: produce.body._id, qtyMilli: 1_000 }] })).status).toBe(409);
+    expect((await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cid, lines: [{ productId: produce.body.id, qtyMilli: 1_000 }] })).status).toBe(409);
     expect((await api().post(`/api/v1/agriculture/cycles/${cid}/status`).set(auth(o.token)).send({ status: 'growing' })).status).toBe(409);
 
     // permissions and tenancy
@@ -347,7 +347,7 @@ describe('agriculture', () => {
     const fm = await addUser(o.token, 'farm_manager');
     expect((await api().get('/api/v1/agriculture/pnl').set(auth(fm.token))).status).toBe(200);
     const other = await businessOrg();
-    expect((await api().post('/api/v1/agriculture/inputs').set(auth(other.token)).send({ cycleId: cid, lines: [{ productId: dap._id, qtyMilli: 1_000 }] })).status).toBe(404);
+    expect((await api().post('/api/v1/agriculture/inputs').set(auth(other.token)).send({ cycleId: cid, lines: [{ productId: dap.id, qtyMilli: 1_000 }] })).status).toBe(404);
     expect((await api().get('/api/v1/agriculture/overview').set(auth(other.token))).body.cycles).toHaveLength(0);
   });
 });

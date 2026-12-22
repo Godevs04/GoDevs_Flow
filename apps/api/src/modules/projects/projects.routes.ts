@@ -9,6 +9,7 @@ import { branchScope, dateRange, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr, PAY_METHOD } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
+import { registerDocumentParent } from '../documents/documents.routes';
 import { createSale, quoteSale } from '../sales/sales.service';
 import { hourlyCost, recordExpense, serviceProduct, voidedExpenseIds, voidProjectExpense } from './costing';
 import { costOut, projectOut, sourceColumns, taskOut, timesheetOut } from './views';
@@ -18,22 +19,20 @@ const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? r
 const idemKey = (req: Request) => req.get('idempotency-key')?.slice(0, 80) || undefined;
 const midnight = (s: string) => new Date(`${s}T00:00:00`);
 
+// Attachments on a project: label = project name; visible to users with access to the project's branch.
+registerDocumentParent('project', async (id) => {
+  const x = await db().project.findUnique({ where: { id }, select: { name: true, branchId: true } });
+  return x ? { label: x.name, branchId: x.branchId } : null;
+});
+
 export const PROJECT_STATUS = ['planning', 'active', 'on_hold', 'completed', 'cancelled'] as const;
 export const TASK_STATUS = ['todo', 'in_progress', 'review', 'done'] as const;
 
 // ---------------------------------------------------------------- people (users and HR employees)
 
-interface EmployeeRow { id: string; name: string; designation: string | null; monthlyCtcMinor: number | null; userId: string | null; status: string }
-interface EmployeeTable {
-  findFirst(args: { where: Record<string, unknown>; select?: Record<string, true> }): Promise<Partial<EmployeeRow> | null>;
-  findMany(args: { where: Record<string, unknown>; select?: Record<string, true>; orderBy?: Record<string, 'asc' | 'desc'>; take?: number }): Promise<Partial<EmployeeRow>[]>;
-}
-/**
- * Employees belong to the HR module (hr.prisma). Typed here by the few columns this pack reads, so the
- * pack does not depend on the rest of the HR schema.
- */
-const employees = () => (db() as unknown as { employee: EmployeeTable }).employee;
-const CURRENT = { status: { not: 'exited' } };
+/** Employees (HR module) who can still be assigned work: not exited. */
+const employees = () => db().employee;
+const CURRENT = { status: { not: 'exited' as const } };
 
 /** A project the caller may see (branch access), or 404. */
 export async function loadProject(req: Request, id: string) {
@@ -58,7 +57,7 @@ export async function resolvePerson(p?: z.infer<typeof personInput> | null) {
   }
   const e = await employees().findFirst({ where: { id: p.id, ...CURRENT }, select: { id: true, name: true } });
   if (!e) throw new AppError('VALIDATION_FAILED', 'Choose a current employee', { fields: { assignee: 'Employee not found' } });
-  return { kind: 'employee' as const, id: e.id!, name: e.name! };
+  return { kind: 'employee' as const, id: e.id, name: e.name };
 }
 
 export interface Actuals { hoursMilli: number; labourMinor: number; siteLabourMinor: number; materialMinor: number; subcontractMinor: number; expenseMinor: number; costMinor: number; billedMinor: number; unbilledMinor: number }

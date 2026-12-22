@@ -45,9 +45,9 @@ describe('TDS helper', () => {
 async function site(o: Org) {
   const p = await api().post('/api/v1/projects').set(auth(o.token)).send({ name: 'Warehouse shed, Avinashi Road', kind: 'construction', branchId: o.branchId, status: 'active' });
   expect(p.status).toBe(201);
-  const s = await api().post(`/api/v1/construction/projects/${p.body._id}/site`).set(auth(o.token)).send({});
+  const s = await api().post(`/api/v1/construction/projects/${p.body.id}/site`).set(auth(o.token)).send({});
   expect(s.status).toBe(201);
-  return { pid: p.body._id as string, code: p.body.code as string, siteWh: s.body.site.warehouseId as string };
+  return { pid: p.body.id as string, code: p.body.code as string, siteWh: s.body.site.warehouseId as string };
 }
 
 describe('construction gaps', () => {
@@ -63,19 +63,19 @@ describe('construction gaps', () => {
 
     // an unregistered individual mason gang: GST (if any) is cost, no ITC; small bills below the limits carry no TDS
     const gang = await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Murugan labour gang' });
-    const wo = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: gang.body._id, scope: 'Brickwork', valueMinor: 20_000_000, taxRate: 500, retentionRate: 0, contractorType: 'individual_huf' });
+    const wo = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: gang.body.id, scope: 'Brickwork', valueMinor: 20_000_000, taxRate: 500, retentionRate: 0, contractorType: 'individual_huf' });
     expect(wo.status).toBe(201);
-    const b1 = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 2_500_000 });
+    const b1 = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 2_500_000 });
     expect(b1.body).toMatchObject({ itc: false, tdsMinor: 0, taxMinor: 125_000, netPayableMinor: 2_625_000 });
-    expect((await api().post(`/api/v1/construction/ra-bills/${b1.body._id}/approve`).set(auth(o.token))).status).toBe(200);
+    expect((await api().post(`/api/v1/construction/ra-bills/${b1.body.id}/approve`).set(auth(o.token))).status).toBe(200);
     // the second bill takes the year to ₹50,000+: TDS at 1% on both bills (catch-up)
-    const b2 = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 2_600_000 });
-    const a2 = await api().post(`/api/v1/construction/ra-bills/${b2.body._id}/approve`).set(auth(o.token));
+    const b2 = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 2_600_000 });
+    const a2 = await api().post(`/api/v1/construction/ra-bills/${b2.body.id}/approve`).set(auth(o.token));
     expect(a2.status).toBe(200);
     expect(a2.body).toMatchObject({ tdsSection: '194C', tdsRate: 100, tdsBaseMinor: 5_100_000, tdsMinor: 51_000, netPayableMinor: 2_600_000 + 130_000 - 51_000 });
     // a third bill: no second catch-up
-    const b3 = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 1_000_000 });
-    const a3 = await api().post(`/api/v1/construction/ra-bills/${b3.body._id}/approve`).set(auth(o.token));
+    const b3 = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 1_000_000 });
+    const a3 = await api().post(`/api/v1/construction/ra-bills/${b3.body.id}/approve`).set(auth(o.token));
     expect(a3.body).toMatchObject({ tdsBaseMinor: 1_000_000, tdsMinor: 10_000 });
     expect(await accountBal(o.token, '2475')).toBe(61_000);
     expect(await accountBal(o.token, '1301') + await accountBal(o.token, '1302')).toBe(0); // no input credit taken
@@ -84,12 +84,12 @@ describe('construction gaps', () => {
 
     // a registered firm: input GST booked, 2% TDS on a bill above ₹30,000
     const firm = await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Kongu Structurals', gstin: '33AABFK1234L1Z5' });
-    const wo2 = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: firm.body._id, scope: 'Roof trusses', valueMinor: 50_000_000, taxRate: 1800, retentionRate: 500 });
+    const wo2 = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: firm.body.id, scope: 'Roof trusses', valueMinor: 50_000_000, taxRate: 1800, retentionRate: 500 });
     expect(wo2.body.contractorType).toBe('other');
-    const rb = await api().post(`/api/v1/construction/contracts/${wo2.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 10_000_000 });
-    const ra = await api().post(`/api/v1/construction/ra-bills/${rb.body._id}/approve`).set(auth(o.token));
+    const rb = await api().post(`/api/v1/construction/contracts/${wo2.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 10_000_000 });
+    const ra = await api().post(`/api/v1/construction/ra-bills/${rb.body.id}/approve`).set(auth(o.token));
     expect(ra.body).toMatchObject({ itc: true, tdsMinor: 200_000, retentionMinor: 500_000, netPayableMinor: 10_000_000 + 1_800_000 - 500_000 - 200_000 });
-    const pay = await api().post(`/api/v1/construction/contracts/${wo2.body._id}/payments`).set(auth(o.token)).send({ amountMinor: 5_000_000, method: 'bank' });
+    const pay = await api().post(`/api/v1/construction/contracts/${wo2.body.id}/payments`).set(auth(o.token)).send({ amountMinor: 5_000_000, method: 'bank' });
     expect(pay.status).toBe(201);
     expect(pay.body.tdsMinor).toBe(200_000);
     expect(pay.body.payments.at(-1).tdsToDateMinor).toBe(200_000);
@@ -100,48 +100,48 @@ describe('construction gaps', () => {
     const o = await businessOrg();
     const { pid, siteWh } = await site(o);
     const sand = await product(o.token, { name: 'M-sand', unit: 'cft', kind: 'raw_material', purchasePriceMinor: 6_000, taxRate: 500, priceIncludesTax: false });
-    await openingStock(o.token, o.warehouseId, [{ productId: sand._id, qtyMilli: 1_000_000, unitCostMinor: 6_000 }]);
-    const mr = await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: sand._id, qtyMilli: 300_000 }] });
-    expect((await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: sand._id, qtyMilli: 1_000 }, { productId: sand._id, qtyMilli: 2_000 }] })).status).toBe(422);
-    await api().post(`/api/v1/construction/material-requests/${mr.body._id}/approve`).set(auth(o.token)).send({});
-    const t1 = await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand._id, qtyMilli: 200_000 }] });
+    await openingStock(o.token, o.warehouseId, [{ productId: sand.id, qtyMilli: 1_000_000, unitCostMinor: 6_000 }]);
+    const mr = await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: sand.id, qtyMilli: 300_000 }] });
+    expect((await api().post('/api/v1/construction/material-requests').set(auth(o.token)).send({ projectId: pid, lines: [{ productId: sand.id, qtyMilli: 1_000 }, { productId: sand.id, qtyMilli: 2_000 }] })).status).toBe(422);
+    await api().post(`/api/v1/construction/material-requests/${mr.body.id}/approve`).set(auth(o.token)).send({});
+    const t1 = await api().post(`/api/v1/construction/material-requests/${mr.body.id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand.id, qtyMilli: 200_000 }] });
     expect(t1.status).toBe(201);
     expect(t1.body.request.status).toBe('partly_ordered');
     expect(t1.body.request.lines[0]).toMatchObject({ qtyMilli: 300_000, orderedMilli: 200_000, receivedMilli: 0, outstandingMilli: 100_000 });
-    const over = await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand._id, qtyMilli: 150_000 }] });
+    const over = await api().post(`/api/v1/construction/material-requests/${mr.body.id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand.id, qtyMilli: 150_000 }] });
     expect(over.status).toBe(422);
-    expect(await qtyAt(o.token, sand._id, o.warehouseId)).toBe(800_000); // the refused transfer left stock alone
-    await api().post(`/api/v1/stock/transfers/${t1.body.document._id}/receive`).set(auth(o.token));
-    const t2 = await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand._id, qtyMilli: 100_000 }] });
+    expect(await qtyAt(o.token, sand.id, o.warehouseId)).toBe(800_000); // the refused transfer left stock alone
+    await api().post(`/api/v1/stock/transfers/${t1.body.document.id}/receive`).set(auth(o.token));
+    const t2 = await api().post(`/api/v1/construction/material-requests/${mr.body.id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand.id, qtyMilli: 100_000 }] });
     expect(t2.body.request.status).toBe('ordered');
     const list = await api().get(`/api/v1/construction/material-requests?projectId=${pid}`).set(auth(o.token));
     expect(list.body.items[0].lines[0]).toMatchObject({ orderedMilli: 300_000, receivedMilli: 200_000, outstandingMilli: 0 });
-    expect((await api().post(`/api/v1/construction/material-requests/${mr.body._id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand._id, qtyMilli: 1_000 }] })).status).toBe(422);
-    expect(await qtyAt(o.token, sand._id, siteWh)).toBe(200_000);
+    expect((await api().post(`/api/v1/construction/material-requests/${mr.body.id}/fulfil`).set(auth(o.token)).send({ via: 'transfer', fromWarehouseId: o.warehouseId, lines: [{ productId: sand.id, qtyMilli: 1_000 }] })).status).toBe(422);
+    expect(await qtyAt(o.token, sand.id, siteWh)).toBe(200_000);
   });
 
   it('reverses site issues, labour sheets and unpaid RA bills with stock and ledger in step; revises and closes work orders', async () => {
     const o = await businessOrg();
     const { pid, siteWh } = await site(o);
     const cement = await product(o.token, { name: 'PPC cement', unit: 'bag', kind: 'raw_material', purchasePriceMinor: 36_000, taxRate: 2800, priceIncludesTax: false });
-    await openingStock(o.token, siteWh, [{ productId: cement._id, qtyMilli: 100_000, unitCostMinor: 36_000 }]);
-    const iss = await api().post('/api/v1/construction/issues').set(auth(o.token)).send({ projectId: pid, activity: 'Plinth', lines: [{ productId: cement._id, qtyMilli: 30_000 }] });
+    await openingStock(o.token, siteWh, [{ productId: cement.id, qtyMilli: 100_000, unitCostMinor: 36_000 }]);
+    const iss = await api().post('/api/v1/construction/issues').set(auth(o.token)).send({ projectId: pid, activity: 'Plinth', lines: [{ productId: cement.id, qtyMilli: 30_000 }] });
     expect(iss.status).toBe(201);
-    expect(await qtyAt(o.token, cement._id, siteWh)).toBe(70_000);
+    expect(await qtyAt(o.token, cement.id, siteWh)).toBe(70_000);
     const eng = await addUser(o, 'site_engineer');
-    expect((await api().post(`/api/v1/construction/issues/${iss.body._id}/reverse`).set(auth(eng.token)).send({ reason: 'Entered twice' })).status).toBe(403);
-    expect((await api().post(`/api/v1/construction/issues/${iss.body._id}/reverse`).set(auth(o.token)).send({ reason: '' })).status).toBe(422);
-    const rev = await api().post(`/api/v1/construction/issues/${iss.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Entered twice' });
+    expect((await api().post(`/api/v1/construction/issues/${iss.body.id}/reverse`).set(auth(eng.token)).send({ reason: 'Entered twice' })).status).toBe(403);
+    expect((await api().post(`/api/v1/construction/issues/${iss.body.id}/reverse`).set(auth(o.token)).send({ reason: '' })).status).toBe(422);
+    const rev = await api().post(`/api/v1/construction/issues/${iss.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Entered twice' });
     expect(rev.status).toBe(200);
     expect(rev.body.status).toBe('reversed');
     expect(rev.body.reversal.reason).toBe('Entered twice');
-    expect(await qtyAt(o.token, cement._id, siteWh)).toBe(100_000);
-    expect((await api().post(`/api/v1/construction/issues/${iss.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Again' })).status).toBe(409);
+    expect(await qtyAt(o.token, cement.id, siteWh)).toBe(100_000);
+    expect((await api().post(`/api/v1/construction/issues/${iss.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Again' })).status).toBe(409);
     expect((await api().get(`/api/v1/projects/${pid}`).set(auth(o.token))).body.actuals.materialMinor).toBe(0);
-    expect((await api().get(`/api/v1/products/${cement._id}`).set(auth(o.token))).body.product?.avgCostMinor ?? 36_000).toBe(36_000);
+    expect((await api().get(`/api/v1/products/${cement.id}`).set(auth(o.token))).body.product?.avgCostMinor ?? 36_000).toBe(36_000);
 
     const lab = await api().post('/api/v1/construction/labour').set(auth(o.token)).send({ projectId: pid, date: localDay(), method: 'cash', lines: [{ trade: 'mason', headcount: 2, wageMinor: 90_000 }] });
-    const lr = await api().post(`/api/v1/construction/labour/${lab.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Wrong site' });
+    const lr = await api().post(`/api/v1/construction/labour/${lab.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Wrong site' });
     expect(lr.status).toBe(200);
     expect((await api().get(`/api/v1/projects/${pid}`).set(auth(o.token))).body.actuals.siteLabourMinor).toBe(0);
     const labList = await api().get(`/api/v1/construction/labour?projectId=${pid}`).set(auth(o.token));
@@ -150,41 +150,41 @@ describe('construction gaps', () => {
 
     // work order: revise (not below billed), RA bill reversal while unpaid, then close
     const con = await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Sri Vinayaga Fabricators', gstin: '33AAKPV1234M1Z2' });
-    const wo = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: con.body._id, scope: 'MS gates', valueMinor: 10_000_000, taxRate: 1800, retentionRate: 500 });
+    const wo = await api().post('/api/v1/construction/contracts').set(auth(o.token)).send({ projectId: pid, supplierId: con.body.id, scope: 'MS gates', valueMinor: 10_000_000, taxRate: 1800, retentionRate: 500 });
     expect(wo.body.contractorType).toBe('individual_huf'); // PAN's 4th letter P
-    const rb = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 6_000_000 });
-    await api().post(`/api/v1/construction/ra-bills/${rb.body._id}/approve`).set(auth(o.token));
-    expect((await api().post(`/api/v1/construction/contracts/${wo.body._id}/revise`).set(auth(o.token)).send({ valueMinor: 5_000_000, reason: 'Scope cut' })).status).toBe(422);
-    const revd = await api().post(`/api/v1/construction/contracts/${wo.body._id}/revise`).set(auth(o.token)).send({ valueMinor: 12_000_000, scope: 'MS gates and grills', reason: 'Grills added' });
+    const rb = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 6_000_000 });
+    await api().post(`/api/v1/construction/ra-bills/${rb.body.id}/approve`).set(auth(o.token));
+    expect((await api().post(`/api/v1/construction/contracts/${wo.body.id}/revise`).set(auth(o.token)).send({ valueMinor: 5_000_000, reason: 'Scope cut' })).status).toBe(422);
+    const revd = await api().post(`/api/v1/construction/contracts/${wo.body.id}/revise`).set(auth(o.token)).send({ valueMinor: 12_000_000, scope: 'MS gates and grills', reason: 'Grills added' });
     expect(revd.status).toBe(200);
     expect(revd.body.revisions[0]).toMatchObject({ fromValueMinor: 10_000_000, toValueMinor: 12_000_000, toScope: 'MS gates and grills', reason: 'Grills added' });
-    expect((await api().post(`/api/v1/construction/ra-bills/${rb.body._id}/reverse`).set(auth(eng.token)).send({ reason: 'Measured wrongly' })).status).toBe(403);
-    const rr = await api().post(`/api/v1/construction/ra-bills/${rb.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Measured wrongly' });
+    expect((await api().post(`/api/v1/construction/ra-bills/${rb.body.id}/reverse`).set(auth(eng.token)).send({ reason: 'Measured wrongly' })).status).toBe(403);
+    const rr = await api().post(`/api/v1/construction/ra-bills/${rb.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Measured wrongly' });
     expect(rr.status).toBe(200);
     const after = (await api().get(`/api/v1/construction/contracts?projectId=${pid}`).set(auth(o.token))).body.items[0];
     expect(after).toMatchObject({ billedMinor: 0, payableMinor: 0, retentionHeldMinor: 0, tdsMinor: 0, claimedMinor: 0 });
-    expect((await api().get(`/api/v1/suppliers/${con.body._id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(0);
+    expect((await api().get(`/api/v1/suppliers/${con.body.id}`).set(auth(o.token))).body.supplier.balanceMinor).toBe(0);
     expect(await accountBal(o.token, '2475')).toBe(0);
     // a paid bill cannot be reversed
-    const rb2 = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 4_000_000 });
-    const ap2 = await api().post(`/api/v1/construction/ra-bills/${rb2.body._id}/approve`).set(auth(o.token));
-    await api().post(`/api/v1/construction/contracts/${wo.body._id}/payments`).set(auth(o.token)).send({ amountMinor: ap2.body.netPayableMinor, method: 'bank' });
-    expect((await api().post(`/api/v1/construction/ra-bills/${rb2.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Late correction' })).status).toBe(409);
+    const rb2 = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 4_000_000 });
+    const ap2 = await api().post(`/api/v1/construction/ra-bills/${rb2.body.id}/approve`).set(auth(o.token));
+    await api().post(`/api/v1/construction/contracts/${wo.body.id}/payments`).set(auth(o.token)).send({ amountMinor: ap2.body.netPayableMinor, method: 'bank' });
+    expect((await api().post(`/api/v1/construction/ra-bills/${rb2.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Late correction' })).status).toBe(409);
     // closing: refused while a bill waits; afterwards no bills, retention can still be released
-    const pending = await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 1_000_000 });
-    expect((await api().post(`/api/v1/construction/contracts/${wo.body._id}/close`).set(auth(o.token)).send({ reason: 'Work complete' })).status).toBe(409);
-    await api().post(`/api/v1/construction/ra-bills/${pending.body._id}/reject`).set(auth(o.token));
-    const closed = await api().post(`/api/v1/construction/contracts/${wo.body._id}/close`).set(auth(o.token)).send({ reason: 'Work complete' });
+    const pending = await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 1_000_000 });
+    expect((await api().post(`/api/v1/construction/contracts/${wo.body.id}/close`).set(auth(o.token)).send({ reason: 'Work complete' })).status).toBe(409);
+    await api().post(`/api/v1/construction/ra-bills/${pending.body.id}/reject`).set(auth(o.token));
+    const closed = await api().post(`/api/v1/construction/contracts/${wo.body.id}/close`).set(auth(o.token)).send({ reason: 'Work complete' });
     expect(closed.status).toBe(200);
     expect(closed.body.closed.reason).toBe('Work complete');
-    expect((await api().post(`/api/v1/construction/contracts/${wo.body._id}/bills`).set(auth(o.token)).send({ workDoneMinor: 100_000 })).status).toBe(409);
-    expect((await api().post(`/api/v1/construction/contracts/${wo.body._id}/revise`).set(auth(o.token)).send({ valueMinor: 13_000_000, reason: 'Late add' })).status).toBe(409);
-    expect((await api().post(`/api/v1/construction/contracts/${wo.body._id}/release-retention`).set(auth(o.token)).send({ amountMinor: 200_000 })).status).toBe(200);
+    expect((await api().post(`/api/v1/construction/contracts/${wo.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 100_000 })).status).toBe(409);
+    expect((await api().post(`/api/v1/construction/contracts/${wo.body.id}/revise`).set(auth(o.token)).send({ valueMinor: 13_000_000, reason: 'Late add' })).status).toBe(409);
+    expect((await api().post(`/api/v1/construction/contracts/${wo.body.id}/release-retention`).set(auth(o.token)).send({ amountMinor: 200_000 })).status).toBe(200);
     expect(await tb(o.token)).toBe(true);
 
     const other = await businessOrg();
-    expect((await api().post(`/api/v1/construction/ra-bills/${rb2.body._id}/reverse`).set(auth(other.token)).send({ reason: 'Intruder' })).status).toBe(404);
-    expect((await api().post(`/api/v1/construction/issues/${iss.body._id}/reverse`).set(auth(other.token)).send({ reason: 'Intruder' })).status).toBe(404);
+    expect((await api().post(`/api/v1/construction/ra-bills/${rb2.body.id}/reverse`).set(auth(other.token)).send({ reason: 'Intruder' })).status).toBe(404);
+    expect((await api().post(`/api/v1/construction/issues/${iss.body.id}/reverse`).set(auth(other.token)).send({ reason: 'Intruder' })).status).toBe(404);
   });
 });
 
@@ -192,7 +192,7 @@ describe('projects gaps', () => {
   it('locks milestones on closed projects and lets owners (or project editors) edit their time entries', async () => {
     const o = await businessOrg();
     const p = await api().post('/api/v1/projects').set(auth(o.token)).send({ name: 'Website revamp', branchId: o.branchId, status: 'active' });
-    const pid = p.body._id as string;
+    const pid = p.body.id as string;
     const m = await api().post(`/api/v1/projects/${pid}/milestones`).set(auth(o.token)).send({ name: 'Design sign-off', amountMinor: 100_000 });
     const eng = await addUser(o, 'site_engineer');
     const mine = await api().post('/api/v1/timesheets').set(auth(eng.token)).send({ projectId: pid, date: localDay(-1), person: { kind: 'user', id: eng.id }, hoursMilli: 4_000 });
@@ -200,21 +200,21 @@ describe('projects gaps', () => {
     const ownerEntry = await api().post('/api/v1/timesheets').set(auth(o.token)).send({ projectId: pid, date: localDay(-1), person: { kind: 'user', id: o.session.user.id }, hoursMilli: 2_000, costRateMinor: 50_000 });
     expect(ownerEntry.status).toBe(201);
 
-    const edit = await api().patch(`/api/v1/timesheets/${mine.body._id}`).set(auth(eng.token)).send({ hoursMilli: 5_500, note: 'Includes review' });
+    const edit = await api().patch(`/api/v1/timesheets/${mine.body.id}`).set(auth(eng.token)).send({ hoursMilli: 5_500, note: 'Includes review' });
     expect(edit.status).toBe(200);
     expect(edit.body).toMatchObject({ hoursMilli: 5_500, note: 'Includes review' });
     expect(edit.body.costMinor).toBeUndefined(); // cost hidden from those who cannot see costs
-    expect((await api().patch(`/api/v1/timesheets/${mine.body._id}`).set(auth(eng.token)).send({ hoursMilli: 25_000 })).status).toBe(422);
-    expect((await api().patch(`/api/v1/timesheets/${mine.body._id}`).set(auth(eng.token)).send({ costRateMinor: 1 })).status).toBe(403);
-    expect((await api().patch(`/api/v1/timesheets/${ownerEntry.body._id}`).set(auth(eng.token)).send({ hoursMilli: 1_000 })).status).toBe(403);
-    const byEditor = await api().patch(`/api/v1/timesheets/${mine.body._id}`).set(auth(o.token)).send({ hoursMilli: 6_000 });
+    expect((await api().patch(`/api/v1/timesheets/${mine.body.id}`).set(auth(eng.token)).send({ hoursMilli: 25_000 })).status).toBe(422);
+    expect((await api().patch(`/api/v1/timesheets/${mine.body.id}`).set(auth(eng.token)).send({ costRateMinor: 1 })).status).toBe(403);
+    expect((await api().patch(`/api/v1/timesheets/${ownerEntry.body.id}`).set(auth(eng.token)).send({ hoursMilli: 1_000 })).status).toBe(403);
+    const byEditor = await api().patch(`/api/v1/timesheets/${mine.body.id}`).set(auth(o.token)).send({ hoursMilli: 6_000 });
     expect(byEditor.status).toBe(200);
     expect(byEditor.body.costMinor).toBe(Math.round((byEditor.body.costRateMinor * 6_000) / 1000));
 
     expect((await api().patch(`/api/v1/projects/${pid}`).set(auth(o.token)).send({ status: 'completed' })).status).toBe(200);
-    expect((await api().patch(`/api/v1/projects/${pid}/milestones/${m.body._id}`).set(auth(o.token)).send({ amountMinor: 200_000 })).status).toBe(409);
-    expect((await api().post(`/api/v1/projects/${pid}/milestones/${m.body._id}/complete`).set(auth(o.token))).status).toBe(409);
-    expect((await api().patch(`/api/v1/timesheets/${mine.body._id}`).set(auth(eng.token)).send({ hoursMilli: 1_000 })).status).toBe(409);
+    expect((await api().patch(`/api/v1/projects/${pid}/milestones/${m.body.id}`).set(auth(o.token)).send({ amountMinor: 200_000 })).status).toBe(409);
+    expect((await api().post(`/api/v1/projects/${pid}/milestones/${m.body.id}/complete`).set(auth(o.token))).status).toBe(409);
+    expect((await api().patch(`/api/v1/timesheets/${mine.body.id}`).set(auth(eng.token)).send({ hoursMilli: 1_000 })).status).toBe(409);
   });
 });
 
@@ -226,40 +226,40 @@ describe('agriculture gaps', () => {
     const banana = await api().post('/api/v1/agriculture/produce').set(auth(o.token)).send({ name: 'Banana (nendran)', unit: 'kg', hsn: '0803', taxRate: 0, salePriceMinor: 4_000 });
     expect(banana.status).toBe(201);
     const chips = await product(o.token, { name: 'Banana chips 200 g', unit: 'pcs', salePriceMinor: 6_000, taxRate: 500, priceIncludesTax: false, hsn: '2008' });
-    await openingStock(o.token, o.warehouseId, [{ productId: chips._id, qtyMilli: 50_000, unitCostMinor: 3_000 }]);
+    await openingStock(o.token, o.warehouseId, [{ productId: chips.id, qtyMilli: 50_000, unitCostMinor: 3_000 }]);
     const urea = await product(o.token, { name: 'Urea 45 kg', unit: 'bag', kind: 'raw_material', purchasePriceMinor: 27_000, taxRate: 500, priceIncludesTax: false });
-    await openingStock(o.token, o.warehouseId, [{ productId: urea._id, qtyMilli: 10_000, unitCostMinor: 27_000 }]);
+    await openingStock(o.token, o.warehouseId, [{ productId: urea.id, qtyMilli: 10_000, unitCostMinor: 27_000 }]);
     const plot = await api().post('/api/v1/agriculture/plots').set(auth(o.token)).send({ code: 'B1', name: 'River field', branchId: o.branchId, areaMilliAcres: 2_000 });
-    const cy = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body._id, crop: 'Banana', season: 'annual', areaMilliAcres: 2_000, sowingDate: localDay(-300), produceProductId: banana.body._id });
-    const cid = cy.body._id as string;
+    const cy = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body.id, crop: 'Banana', season: 'annual', areaMilliAcres: 2_000, sowingDate: localDay(-300), produceProductId: banana.body.id });
+    const cid = cy.body.id as string;
 
-    const inp = await api().post('/api/v1/agriculture/inputs').set(auth(o.token)).send({ cycleId: cid, date: localDay(-100), lines: [{ productId: urea._id, qtyMilli: 4_000 }] });
-    expect(await qtyAt(o.token, urea._id, o.warehouseId)).toBe(6_000);
-    const ir = await api().post(`/api/v1/agriculture/inputs/${inp.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Applied to the wrong plot' });
+    const inp = await api().post('/api/v1/agriculture/inputs').set(auth(o.token)).send({ cycleId: cid, date: localDay(-100), lines: [{ productId: urea.id, qtyMilli: 4_000 }] });
+    expect(await qtyAt(o.token, urea.id, o.warehouseId)).toBe(6_000);
+    const ir = await api().post(`/api/v1/agriculture/inputs/${inp.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Applied to the wrong plot' });
     expect(ir.status).toBe(200);
-    expect(await qtyAt(o.token, urea._id, o.warehouseId)).toBe(10_000);
-    const inp2 = await api().post('/api/v1/agriculture/inputs').set(auth(o.token)).send({ cycleId: cid, date: localDay(-90), lines: [{ productId: urea._id, qtyMilli: 2_000 }] });
+    expect(await qtyAt(o.token, urea.id, o.warehouseId)).toBe(10_000);
+    const inp2 = await api().post('/api/v1/agriculture/inputs').set(auth(o.token)).send({ cycleId: cid, date: localDay(-90), lines: [{ productId: urea.id, qtyMilli: 2_000 }] });
     expect(inp2.body.valueMinor).toBe(54_000);
     await api().post('/api/v1/agriculture/expenses').set(auth(o.token)).send({ cycleId: cid, date: localDay(-60), head: 'labour', payee: 'Harvest gang', amountMinor: 46_000, method: 'cash' });
 
-    const h1 = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cid, date: localDay(-3), lines: [{ productId: banana.body._id, qtyMilli: 1_000_000 }] });
-    const h2 = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cid, date: localDay(-2), lines: [{ productId: banana.body._id, qtyMilli: 500_000 }] });
-    expect(await qtyAt(o.token, banana.body._id, o.warehouseId)).toBe(1_500_000);
+    const h1 = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cid, date: localDay(-3), lines: [{ productId: banana.body.id, qtyMilli: 1_000_000 }] });
+    const h2 = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cid, date: localDay(-2), lines: [{ productId: banana.body.id, qtyMilli: 500_000 }] });
+    expect(await qtyAt(o.token, banana.body.id, o.warehouseId)).toBe(1_500_000);
     // sale of 1,200 kg of banana plus chips on the same invoice; 200 kg returned
     const buyer = await api().post('/api/v1/customers').set(auth(o.token)).send({ name: 'Kerala Traders', phone: '9447012345', creditLimitMinor: 100_000_000 });
-    const sale = await api().post('/api/v1/agriculture/sales').set(auth(o.token)).send({ branchId: o.branchId, warehouseId: o.warehouseId, customerId: buyer.body._id, cycleId: cid, lines: [{ productId: banana.body._id, qtyMilli: 1_200_000, unitPriceMinor: 4_000 }, { productId: chips._id, qtyMilli: 10_000, unitPriceMinor: 6_000 }], payments: [] });
+    const sale = await api().post('/api/v1/agriculture/sales').set(auth(o.token)).send({ branchId: o.branchId, warehouseId: o.warehouseId, customerId: buyer.body.id, cycleId: cid, lines: [{ productId: banana.body.id, qtyMilli: 1_200_000, unitPriceMinor: 4_000 }, { productId: chips.id, qtyMilli: 10_000, unitPriceMinor: 6_000 }], payments: [] });
     expect(sale.status).toBe(201);
     // the second harvest's produce is no longer all in the store (only 300 kg left)
-    expect((await api().post(`/api/v1/agriculture/harvests/${h2.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Counted twice' })).status).toBe(409);
-    const cn = await api().post(`/api/v1/sales/${sale.body._id}/return`).set(auth(o.token)).send({ lines: [{ index: 0, qtyMilli: 200_000 }], refundMethod: 'adjust_balance', reason: 'Over-ripe' });
+    expect((await api().post(`/api/v1/agriculture/harvests/${h2.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Counted twice' })).status).toBe(409);
+    const cn = await api().post(`/api/v1/sales/${sale.body.id}/return`).set(auth(o.token)).send({ lines: [{ index: 0, qtyMilli: 200_000 }], refundMethod: 'adjust_balance', reason: 'Over-ripe' });
     expect(cn.status).toBe(201);
     // with the return back in stock, 500 kg are on hand again and the second harvest can be reversed
-    const hr = await api().post(`/api/v1/agriculture/harvests/${h2.body._id}/reverse`).set(auth(o.token)).send({ reason: 'Counted twice' });
+    const hr = await api().post(`/api/v1/agriculture/harvests/${h2.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Counted twice' });
     expect(hr.status).toBe(200);
-    expect(await qtyAt(o.token, banana.body._id, o.warehouseId)).toBe(0);
+    expect(await qtyAt(o.token, banana.body.id, o.warehouseId)).toBe(0);
     expect(h1.status).toBe(201);
 
-    const row = (await api().get('/api/v1/agriculture/pnl').set(auth(o.token))).body.items.find((x: { _id: string }) => x._id === cid);
+    const row = (await api().get('/api/v1/agriculture/pnl').set(auth(o.token))).body.items.find((x: { id: string }) => x.id === cid);
     expect(row.harvestedMilli).toBe(1_000_000);
     expect(row.grossSalesMinor).toBe(4_800_000); // banana lines only, chips excluded
     expect(row.returnsMinor).toBe(800_000);
@@ -277,18 +277,18 @@ describe('agriculture gaps', () => {
     const o = await businessOrg();
     const paddy = await api().post('/api/v1/agriculture/produce').set(auth(o.token)).send({ name: 'Paddy (ponni)', unit: 'kg', hsn: '1006', taxRate: 0 });
     const plot = await api().post('/api/v1/agriculture/plots').set(auth(o.token)).send({ code: 'P9', name: 'Canal field', branchId: o.branchId, areaMilliAcres: 1_000 });
-    const cy = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body._id, crop: 'Paddy', areaMilliAcres: 1_000, sowingDate: localDay(-120), produceProductId: paddy.body._id });
-    await api().post('/api/v1/agriculture/expenses').set(auth(o.token)).send({ cycleId: cy.body._id, date: localDay(-50), head: 'labour', amountMinor: 3_000_000, method: 'cash' });
-    await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cy.body._id, date: localDay(-1), lines: [{ productId: paddy.body._id, qtyMilli: 2_000_000 }] });
-    const row = (await api().get('/api/v1/agriculture/pnl').set(auth(o.token))).body.items.find((x: { _id: string }) => x._id === cy.body._id);
+    const cy = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body.id, crop: 'Paddy', areaMilliAcres: 1_000, sowingDate: localDay(-120), produceProductId: paddy.body.id });
+    await api().post('/api/v1/agriculture/expenses').set(auth(o.token)).send({ cycleId: cy.body.id, date: localDay(-50), head: 'labour', amountMinor: 3_000_000, method: 'cash' });
+    await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cy.body.id, date: localDay(-1), lines: [{ productId: paddy.body.id, qtyMilli: 2_000_000 }] });
+    const row = (await api().get('/api/v1/agriculture/pnl').set(auth(o.token))).body.items.find((x: { id: string }) => x.id === cy.body.id);
     expect(row).toMatchObject({ revenueMinor: 0, profitMinor: -3_000_000, unsoldMilli: 2_000_000, unsoldValueMinor: 3_000_000 });
 
     const north = await api().post('/api/v1/branches').set(auth(o.token)).send({ name: 'North farm', code: 'NFARM' });
     expect(north.status).toBe(201);
     expect((await api().post('/api/v1/agriculture/equipment').set(auth(o.token)).send({ code: 'TR-1', name: 'Mahindra 575', kind: 'tractor' })).status).toBe(422);
     expect((await api().post('/api/v1/agriculture/equipment').set(auth(o.token)).send({ code: 'TR-1', name: 'Mahindra 575', kind: 'tractor', branchId: o.branchId })).status).toBe(201);
-    expect((await api().post('/api/v1/agriculture/equipment').set(auth(o.token)).send({ code: 'TR-2', name: 'Sonalika DI', kind: 'tractor', branchId: north.body._id })).status).toBe(201);
-    const fm = await addUser(o, 'farm_manager', [north.body._id]);
+    expect((await api().post('/api/v1/agriculture/equipment').set(auth(o.token)).send({ code: 'TR-2', name: 'Sonalika DI', kind: 'tractor', branchId: north.body.id })).status).toBe(201);
+    const fm = await addUser(o, 'farm_manager', [north.body.id]);
     const seen = await api().get('/api/v1/agriculture/equipment').set(auth(fm.token));
     expect(seen.body.items.map((e: { code: string }) => e.code)).toEqual(['TR-2']);
     expect((await api().post('/api/v1/agriculture/equipment').set(auth(fm.token)).send({ code: 'TR-3', name: 'Intruder', branchId: o.branchId })).status).toBe(403);

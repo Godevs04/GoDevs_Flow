@@ -1,94 +1,120 @@
 import { Router, type Request } from 'express';
-import { Types, type ClientSession } from 'mongoose';
 import { z } from 'zod';
 import { calculateDocument, stateCodeOf } from '@godevsflow/shared/billing';
 import { GSTIN_RE } from '@godevsflow/shared/schemas';
+import { db, Prisma, rawExecute, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { newId } from '../../lib/ids';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
-import { branchScope, dateRange, oid } from '../../lib/list';
+import { branchScope, dateRange, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
+import { requireTenant } from '../../lib/tenant-context';
 import { dateStr, minor, objectId, optStr, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { Branch, Subscription, Warehouse } from '../../models';
-import { Product, PurchaseOrder, StockBalance, StockTransfer, Supplier } from '../../models/business';
-import { Contract, DailyProgress, LABOUR_TRADES, LabourSheet, MaterialRequest, Project, ProjectCost, RaBill, SiteIssue } from '../../models/projects';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { dispatchTransfer } from '../inventory/operations.service';
-import { branchContext } from '../sales/sales.service';
 import { actor, ensurePackAccounts, issueStock, PACK_ACCOUNTS, paySupplierDirect, returnIssuedStock } from '../projects/costing';
 import { fyStart, loadPackSettings, savePackSettings, tdsOn } from '../projects/pack-settings';
-import { assertOpen, loadProject, projectActuals } from '../projects/projects.routes';
+import { assertOpen, loadProject, projectActuals, type ProjectRow } from '../projects/projects.routes';
+import { projectOut, reversalColumns, sourceColumns } from '../projects/views';
+import {
+  CONTRACT_INCLUDE, contractOut, DPR_INCLUDE, dprOut, findContract, findLabourSheet, findMr, findSiteIssue, labourSheetOut, LINES, MR_INCLUDE, mrOut, raBillOut, siteIssueOut, type MrRow,
+} from './views';
 
 export const constructionRouter = Router();
 const idemKey = (req: Request) => req.get('idempotency-key')?.slice(0, 80) || undefined;
 const day = (s: string) => new Date(`${s}T12:00:00`);
-const who = (req: Request) => ({ kind: 'user' as const, id: req.auth!.userId, name: req.auth!.userName });
+const byColumns = (req: Request) => ({ byId: req.auth!.userId, byName: req.auth!.userName });
 const rupees = (m: number) => `₹${(m / 100).toFixed(2)}`;
 const reasonSchema = z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) });
-/** Posted (not reversed) records; older records carry no status. */
-const LIVE = { $ne: 'reversed' };
+
+export const LABOUR_TRADES = ['mason', 'helper', 'carpenter', 'bar_bender', 'electrician', 'plumber', 'painter', 'welder', 'operator', 'other'] as const;
 
 /** A construction project with a site (stock location), or a clear error. */
-async function siteProject(req: Request, id: string | Types.ObjectId) {
+async function siteProject(req: Request, id: string) {
   const p = await loadProject(req, id);
-  if (!p.site?.warehouseId) throw new AppError('INVALID_STATE', `Set up the site for ${p.code} first`, { fields: { projectId: 'No site yet' } });
-  return p;
+  if (!p.siteWarehouseId) throw new AppError('INVALID_STATE', `Set up the site for ${p.code} first`, { fields: { projectId: 'No site yet' } });
+  return p as ProjectRow & { siteWarehouseId: string };
 }
 
 /** Projects the caller can see, for scoping list endpoints. */
-async function visibleProjects(req: Request, extra: Record<string, unknown> = {}) {
-  return Project.find({ ...branchScope(req), ...extra }, { code: 1, name: 1, site: 1, branchId: 1, status: 1 }).lean();
+async function visibleProjects(req: Request) {
+  return db().project.findMany({ where: branchScope(req), select: { id: true, code: true, name: true } });
 }
-function projectFilter(req: Request, projects: { _id: Types.ObjectId }[]) {
-  const ids = projects.map((p) => p._id);
-  const want = oid(req.query.projectId);
-  return { projectId: want ? (ids.some((i) => String(i) === String(want)) ? want : { $in: [] }) : { $in: ids } };
+function projectFilter(req: Request, projects: { id: string }[]) {
+  const ids = projects.map((p) => p.id);
+  const want = uid(req.query.projectId);
+  return { projectId: want ? (ids.includes(want) ? want : { in: [] as string[] }) : { in: ids } };
+}
+const namesOf = (projects: { id: string; code: string; name: string }[]) => new Map(projects.map((p) => [p.id, { code: p.code, name: p.name }]));
+
+const branchCode = async (branchId: string) => (await db().branch.findUnique({ where: { id: branchId }, select: { code: true } }))?.code;
+
+/** The GST state of the selling (here: buying) branch, from its GSTIN or address, else the organisation's. */
+async function branchState(branchId: string) {
+  const branch = await db().branch.findUnique({ where: { id: branchId }, select: { gstin: true, address: true } });
+  const fromBranch = stateCodeOf(branch?.gstin) ?? stateCodeOf((branch?.address as { state?: string } | null)?.state);
+  if (fromBranch) return fromBranch;
+  const org = await db().organization.findUnique({ where: { id: requireTenant().organizationId }, select: { gstin: true, address: true } });
+  return stateCodeOf(org?.gstin) ?? stateCodeOf((org?.address as { state?: string } | null)?.state);
+}
+
+/** Serialises writers on one row (work order, material request) for the rest of the transaction. */
+async function lockRow(table: 'contracts' | 'material_requests', id: string) {
+  await rawQuery(Prisma.sql`SELECT id FROM ${Prisma.raw(table)} WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
 }
 
 // ---------------------------------------------------------------- dashboard and sites
 
 constructionRouter.get('/construction/dashboard', requirePermission('construction.site.view'), async (req, res) => {
-  const projects = await Project.find({ ...branchScope(req), kind: 'construction' }).sort({ status: 1, createdAt: -1 }).limit(200).lean();
-  const ids = projects.map((p) => p._id);
+  const projects = await db().project.findMany({ where: { ...branchScope(req), kind: 'construction' }, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], take: 200 });
+  const ids = projects.map((p) => p.id);
+  const sites = projects.map((p) => p.siteWarehouseId).filter((x): x is string => Boolean(x));
   const ctx = await ctxFrom(req);
   const [actuals, dprs, stock, labour, pendingMr, pendingRa] = await Promise.all([
     projectActuals(ids),
-    DailyProgress.find({ projectId: { $in: ids } }).sort({ date: -1 }).lean(),
-    StockBalance.aggregate<{ _id: Types.ObjectId; v: number; n: number }>([
-      { $match: { warehouseId: { $in: projects.map((p) => p.site?.warehouseId).filter(Boolean) }, qtyMilli: { $gt: 0 } } },
-      { $lookup: { from: 'products', localField: 'productId', foreignField: '_id', as: 'p' } }, { $unwind: '$p' },
-      { $group: { _id: '$warehouseId', v: { $sum: { $round: [{ $divide: [{ $multiply: ['$qtyMilli', { $ifNull: ['$p.avgCostMinor', 0] }] }, 1000] }, 0] } }, n: { $sum: 1 } } },
-    ]),
-    LabourSheet.aggregate<{ _id: Types.ObjectId; heads: number; amount: number; last: Date }>([
-      { $match: { projectId: { $in: ids }, status: LIVE, date: { $gte: new Date(Date.now() - 7 * 86_400_000) } } }, { $unwind: '$lines' },
-      { $group: { _id: '$projectId', heads: { $sum: '$lines.headcount' }, amount: { $sum: '$lines.amountMinor' }, last: { $max: '$date' } } },
-    ]),
-    MaterialRequest.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { projectId: { $in: ids }, status: 'submitted' } }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]),
-    RaBill.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { projectId: { $in: ids }, status: 'submitted' } }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]),
+    db().dailyProgress.findMany({ where: { projectId: { in: ids } }, include: DPR_INCLUDE, orderBy: { date: 'desc' } }),
+    db().stockBalance.findMany({ where: { warehouseId: { in: sites }, qtyMilli: { gt: 0 } }, select: { warehouseId: true, qtyMilli: true, product: { select: { avgCostMinor: true } } } }),
+    db().labourSheet.findMany({ where: { projectId: { in: ids }, status: 'posted', date: { gte: new Date(Date.now() - 7 * 86_400_000) } }, select: { projectId: true, lines: { select: { headcount: true, amountMinor: true } } } }),
+    db().materialRequest.groupBy({ by: ['projectId'], where: { projectId: { in: ids }, status: 'submitted' }, _count: { _all: true } }),
+    db().raBill.groupBy({ by: ['projectId'], where: { projectId: { in: ids }, status: 'submitted' }, _count: { _all: true } }),
   ]);
   const canCost = ctx.can('projects.cost.view');
-  const stockBy = new Map(stock.map((s) => [String(s._id), s]));
+  const stockBy = new Map<string, { v: number; n: number }>();
+  for (const s of stock) {
+    const x = stockBy.get(s.warehouseId) ?? { v: 0, n: 0 };
+    x.v += Math.round((s.qtyMilli * (s.product?.avgCostMinor ?? 0)) / 1000);
+    x.n += 1;
+    stockBy.set(s.warehouseId, x);
+  }
+  const labourBy = new Map<string, { heads: number; amount: number }>();
+  for (const sh of labour) {
+    const x = labourBy.get(sh.projectId) ?? { heads: 0, amount: 0 };
+    for (const l of sh.lines) { x.heads += l.headcount; x.amount += l.amountMinor; }
+    labourBy.set(sh.projectId, x);
+  }
   res.json({
     canSeeCosts: canCost,
-    items: projects.map((p) => {
-      const id = String(p._id);
-      const latest = dprs.find((d) => String(d.projectId) === id);
+    items: projects.map((raw) => {
+      const p = projectOut(raw);
+      const mine = dprs.filter((d) => d.projectId === raw.id);
+      const latest = mine[0];
       // Overall progress: latest reported % for each activity across all DPRs, averaged.
       const pct = new Map<string, number>();
-      for (const d of dprs.filter((x) => String(x.projectId) === id).reverse()) for (const a of d.activities) if (a.name) pct.set(a.name, a.percent ?? 0);
+      for (const d of [...mine].reverse()) for (const a of d.activities) if (a.name) pct.set(a.name, a.percent ?? 0);
       const progress = pct.size ? Math.round([...pct.values()].reduce((a, b) => a + b, 0) / pct.size) : null;
-      const s = p.site?.warehouseId ? stockBy.get(String(p.site.warehouseId)) : undefined;
-      const l = labour.find((x) => String(x._id) === id);
+      const s = raw.siteWarehouseId ? stockBy.get(raw.siteWarehouseId) : undefined;
+      const l = labourBy.get(raw.id);
       return {
-        _id: p._id, code: p.code, name: p.name, status: p.status, customer: p.customer, site: p.site, startDate: p.startDate, endDate: p.endDate,
+        id: raw.id, code: raw.code, name: raw.name, status: raw.status, customer: p.customer, site: p.site, startDate: raw.startDate, endDate: raw.endDate,
         progress, activities: [...pct.entries()].map(([name, percent]) => ({ name, percent })),
         lastReport: latest ? { date: latest.date, weather: latest.weather, notes: latest.notes, hindrances: latest.hindrances } : null,
         siteStock: { items: s?.n ?? 0, valueMinor: canCost ? s?.v ?? 0 : undefined },
         labour7d: { manDays: l?.heads ?? 0, amountMinor: canCost ? l?.amount ?? 0 : undefined },
-        pendingRequests: pendingMr.find((x) => String(x._id) === id)?.n ?? 0, pendingBills: pendingRa.find((x) => String(x._id) === id)?.n ?? 0,
-        money: canCost ? { budgetMinor: p.budgetMinor, budget: p.budget, contractValueMinor: p.contractValueMinor, ...actuals.get(id)! } : null,
+        pendingRequests: pendingMr.find((x) => x.projectId === raw.id)?._count._all ?? 0, pendingBills: pendingRa.find((x) => x.projectId === raw.id)?._count._all ?? 0,
+        money: canCost ? { budgetMinor: raw.budgetMinor, budget: p.budget, contractValueMinor: raw.contractValueMinor, ...actuals.get(raw.id)! } : null,
       };
     }),
   });
@@ -98,80 +124,82 @@ constructionRouter.get('/construction/dashboard', requirePermission('constructio
 constructionRouter.post('/construction/projects/:id/site', requirePermission('construction.site.manage'), async (req, res) => {
   const p = await loadProject(req, idParam(req, 'id', 'Project'));
   assertOpen(p);
-  if (p.site?.warehouseId) throw new AppError('INVALID_STATE', `${p.code} already has a site (${p.site.name})`);
+  if (p.siteWarehouseId) throw new AppError('INVALID_STATE', `${p.code} already has a site (${p.siteName})`);
   const input = parse(z.object({ name: z.string().trim().min(2).max(80).optional(), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,20}$/, 'Letters, digits and dashes').optional(), address: optStr(200), city: optStr(60) }), req.body);
-  const sub = await Subscription.findOne({}).lean();
-  const limit = sub?.limits?.warehouses;
-  if (limit != null && (await Warehouse.countDocuments({ archivedAt: null })) >= limit) throw new AppError('LIMIT_REACHED', `Your plan allows ${limit} warehouses. Upgrade to add a site store.`, { kind: 'warehouses', limit });
+  const sub = await db().subscription.findFirst({ select: { warehousesLimit: true } });
+  const limit = sub?.warehousesLimit;
+  if (limit != null && (await db().warehouse.count({ where: { archivedAt: null } })) >= limit) throw new AppError('LIMIT_REACHED', `Your plan allows ${limit} warehouses. Upgrade to add a site store.`, { kind: 'warehouses', limit });
   const name = input.name ?? `Site — ${p.name}`.slice(0, 80);
   const code = input.code ?? `SITE-${p.code}`.slice(0, 20);
-  if (await Warehouse.exists({ code })) throw new AppError('CONFLICT', `Location code ${code} is already used`, { fields: { code: 'Already used' } });
-  const out = await inTransaction(async (session) => {
-    const [w] = await Warehouse.create([{ name, code, branchId: p.branchId, type: 'warehouse' }], { session });
-    const x = await Project.findOneAndUpdate({ _id: p._id, 'site.warehouseId': null }, { $set: { kind: 'construction', site: { warehouseId: w!._id, name, address: input.address, city: input.city } } }, { returnDocument: 'after', session }).lean();
-    if (!x) throw new AppError('CONFLICT', 'The project changed; reload');
-    return x;
+  const taken = () => new AppError('CONFLICT', `Location code ${code} is already used`, { fields: { code: 'Already used' } });
+  if (await db().warehouse.findFirst({ where: { code }, select: { id: true } })) throw taken();
+  const out = await inTransaction(async () => {
+    const w = await db().warehouse.create({ data: { name, code, branchId: p.branchId, type: 'warehouse' } });
+    const r = await db().project.updateMany({ where: { id: p.id, siteWarehouseId: null }, data: { kind: 'construction', siteWarehouseId: w.id, siteName: name, siteAddress: input.address ?? null, siteCity: input.city ?? null } });
+    if (r.count !== 1) throw new AppError('CONFLICT', 'The project changed; reload');
+    return (await db().project.findUnique({ where: { id: p.id } }))!;
+  }).catch((e: unknown) => {
+    if (isDuplicateKey(e)) throw taken();
+    throw e;
   });
-  await audit(req, { action: 'site.created', entity: 'project', entityId: p._id, branchId: p.branchId as Types.ObjectId, summary: `${p.code}: site store ${name} (${code}) created` });
-  res.status(201).json(out);
+  await audit(req, { action: 'site.created', entity: 'project', entityId: p.id, branchId: p.branchId, summary: `${p.code}: site store ${name} (${code}) created` });
+  res.status(201).json(projectOut(out));
 });
 
 constructionRouter.get('/construction/projects/:id/site-stock', requirePermission('construction.material.view'), async (req, res) => {
   const p = await siteProject(req, idParam(req, 'id', 'Project'));
-  const bal = await StockBalance.find({ warehouseId: p.site!.warehouseId, qtyMilli: { $ne: 0 } }).lean();
-  const products = new Map((await Product.find({ _id: { $in: bal.map((b) => b.productId) } }, { name: 1, sku: 1, unit: 1, avgCostMinor: 1 }).lean()).map((x) => [String(x._id), x]));
+  const bal = await db().stockBalance.findMany({ where: { warehouseId: p.siteWarehouseId, qtyMilli: { not: 0 } }, select: { productId: true, qtyMilli: true } });
+  const products = new Map((await db().product.findMany({ where: { id: { in: bal.map((b) => b.productId) } }, select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true } })).map((x) => [x.id, x]));
   const canCost = (await ctxFrom(req)).can('projects.cost.view');
   const items = bal.map((b) => {
-    const x = products.get(String(b.productId));
+    const x = products.get(b.productId);
     return { productId: b.productId, name: x?.name, sku: x?.sku, unit: x?.unit, qtyMilli: b.qtyMilli, valueMinor: canCost ? Math.round(((x?.avgCostMinor ?? 0) * b.qtyMilli) / 1000) : undefined };
   }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  res.json({ warehouseId: p.site!.warehouseId, items });
+  res.json({ warehouseId: p.siteWarehouseId, items });
 });
 
 // ---------------------------------------------------------------- material requests
 
 const mrLine = z.object({ productId: objectId, qtyMilli, note: optStr(120) });
 
-type MrDoc = { lines: { productId?: Types.ObjectId | null; qtyMilli?: number | null }[]; fulfilments: { kind?: string | null; id?: Types.ObjectId | null; lines: { productId?: Types.ObjectId | null; qtyMilli?: number | null }[] }[] };
-
 /**
  * Per line of a request: quantity requested, ordered or transferred against it, and received at site.
  * Read from the purchase orders and transfers themselves, so a cancelled order frees its quantity
  * (less anything already received) and receipts show up as soon as they are posted.
  */
-async function requestProgress(mrs: MrDoc[], session?: ClientSession) {
-  const poIds = mrs.flatMap((m) => m.fulfilments.filter((f) => f.kind === 'purchase_order').map((f) => f.id));
-  const trIds = mrs.flatMap((m) => m.fulfilments.filter((f) => f.kind === 'transfer').map((f) => f.id));
+async function requestProgress(mrs: MrRow[]) {
+  const poIds = mrs.flatMap((m) => m.fulfilments.map((f) => f.purchaseOrderId).filter((x): x is string => Boolean(x)));
+  const trIds = mrs.flatMap((m) => m.fulfilments.map((f) => f.transferId).filter((x): x is string => Boolean(x)));
   const [pos, trs] = await Promise.all([
-    PurchaseOrder.find({ _id: { $in: poIds } }, { status: 1, lines: 1 }, { session }).lean(),
-    StockTransfer.find({ _id: { $in: trIds } }, { status: 1 }, { session }).lean(),
+    db().purchaseOrder.findMany({ where: { id: { in: poIds } }, select: { id: true, status: true, lines: { select: { productId: true, receivedQtyMilli: true } } } }),
+    db().stockTransfer.findMany({ where: { id: { in: trIds } }, select: { id: true, status: true } }),
   ]);
-  const po = new Map(pos.map((x) => [String(x._id), x]));
-  const tr = new Map(trs.map((x) => [String(x._id), x]));
+  const po = new Map(pos.map((x) => [x.id, x]));
+  const tr = new Map(trs.map((x) => [x.id, x]));
   return mrs.map((m) => {
-    // Quantities per product, then spread over the request's lines in order (a product may appear twice).
+    // Quantities per product, then spread over the request's lines in order.
     const ordered = new Map<string, number>();
     const received = new Map<string, number>();
     const add = (map: Map<string, number>, k: string, q: number) => map.set(k, (map.get(k) ?? 0) + q);
     for (const f of m.fulfilments) {
       for (const l of f.lines) {
-        const k = String(l.productId);
-        const q = l.qtyMilli ?? 0;
+        const k = l.productId;
+        const q = l.qtyMilli;
         if (f.kind === 'purchase_order') {
-          const doc = po.get(String(f.id));
-          const got = Math.min(q, doc?.lines.filter((x) => String(x.productId) === k).reduce((a, x) => a + (x.receivedQtyMilli ?? 0), 0) ?? 0);
+          const doc = f.purchaseOrderId ? po.get(f.purchaseOrderId) : undefined;
+          const got = Math.min(q, doc?.lines.filter((x) => x.productId === k).reduce((a, x) => a + x.receivedQtyMilli, 0) ?? 0);
           add(ordered, k, doc?.status === 'cancelled' ? got : q);
           add(received, k, got);
         } else {
-          const doc = tr.get(String(f.id));
+          const doc = f.transferId ? tr.get(f.transferId) : undefined;
           add(ordered, k, doc?.status === 'cancelled' ? 0 : q);
           if (doc?.status === 'received') add(received, k, q);
         }
       }
     }
     return m.lines.map((l) => {
-      const k = String(l.productId);
-      const want = l.qtyMilli ?? 0;
+      const k = l.productId;
+      const want = l.qtyMilli;
       const o = Math.min(want, ordered.get(k) ?? 0);
       const r = Math.min(want, received.get(k) ?? 0);
       ordered.set(k, (ordered.get(k) ?? 0) - o);
@@ -181,14 +209,25 @@ async function requestProgress(mrs: MrDoc[], session?: ClientSession) {
   });
 }
 
+/** A request in the API shape, each line with its ordered / received / outstanding quantities. */
+async function mrWithProgress(mrs: MrRow[]) {
+  const progress = await requestProgress(mrs);
+  return mrs.map((m, i) => {
+    const out = mrOut(m);
+    return { ...out, lines: out.lines.map((l, j) => ({ ...l, ...progress[i]![j]! })) };
+  });
+}
+
+const loadMr = findMr;
+
 constructionRouter.get('/construction/material-requests', requirePermission('construction.material.view'), async (req, res) => {
   const projects = await visibleProjects(req);
-  const filter: Record<string, unknown> = { ...projectFilter(req, projects) };
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
-  const items = await MaterialRequest.find(filter).sort({ createdAt: -1 }).limit(300).lean();
-  const progress = await requestProgress(items);
-  const names = new Map(projects.map((p) => [String(p._id), { code: p.code, name: p.name }]));
-  res.json({ items: items.map((m, i) => ({ ...m, project: names.get(String(m.projectId)), lines: m.lines.map((l, j) => ({ ...l, ...progress[i]![j]! })) })) });
+  const where: Prisma.MaterialRequestWhereInput = { ...projectFilter(req, projects) };
+  if (typeof req.query.status === 'string' && req.query.status) where.status = { in: req.query.status.split(',') as Prisma.EnumMaterialRequestStatusFilter['in'] & string[] };
+  const items = await db().materialRequest.findMany({ where, include: MR_INCLUDE, orderBy: { createdAt: 'desc' }, take: 300 });
+  const names = namesOf(projects);
+  const out = await mrWithProgress(items);
+  res.json({ items: out.map((m) => ({ ...m, project: names.get(m.projectId) })) });
 });
 
 constructionRouter.post('/construction/material-requests', requirePermission('construction.material.create'), async (req, res) => {
@@ -196,27 +235,32 @@ constructionRouter.post('/construction/material-requests', requirePermission('co
   const p = await siteProject(req, input.projectId);
   assertOpen(p);
   if (new Set(input.lines.map((l) => l.productId)).size !== input.lines.length) throw new AppError('VALIDATION_FAILED', 'Each material appears once per request; add the quantities together', { fields: { lines: 'Repeated item' } });
-  const products = new Map((await Product.find({ _id: { $in: input.lines.map((l) => l.productId) } }).lean()).map((x) => [String(x._id), x]));
+  const products = new Map((await db().product.findMany({ where: { id: { in: input.lines.map((l) => l.productId) } } })).map((x) => [x.id, x]));
   const lines = input.lines.map((l, i) => {
     const x = products.get(l.productId);
     if (!x || x.kind === 'service' || x.trackInventory === false) throw new AppError('VALIDATION_FAILED', `Line ${i + 1} is not a stocked material`, { fields: { [`lines.${i}.productId`]: 'Not a stocked item' } });
-    return { productId: x._id, name: x.name, sku: x.sku, unit: x.unit, qtyMilli: l.qtyMilli, note: l.note };
+    return { lineNo: i + 1, productId: x.id, name: x.name, sku: x.sku, unit: x.unit, qtyMilli: l.qtyMilli, note: l.note };
   });
-  const branch = await Branch.findById(p.branchId, { code: 1 }).lean();
-  const mr = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const number = await nextNumber(session, 'MR', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
-    const [x] = await MaterialRequest.create([{ number, projectId: p._id, branchId: p.branchId, warehouseId: p.site!.warehouseId, requiredBy: input.requiredBy ? day(input.requiredBy) : undefined, lines, note: input.note, requestedBy: who(req) }], { session });
-    return x!;
+  const scope = await branchCode(p.branchId);
+  const ctx = await ctxFrom(req);
+  const mr = await inTransaction(async () => {
+    const number = await nextNumber('MR', { scope, fyStartMonth: ctx.settings.fyStartMonth });
+    return db().materialRequest.create({
+      data: {
+        number, projectId: p.id, branchId: p.branchId, warehouseId: p.siteWarehouseId, requiredBy: input.requiredBy ? day(input.requiredBy) : undefined, note: input.note,
+        requestedById: req.auth!.userId, requestedByName: req.auth!.userName, lines: { create: lines },
+      },
+      include: MR_INCLUDE,
+    });
   });
-  await audit(req, { action: 'material_request.created', entity: 'materialRequest', entityId: mr._id, summary: `${mr.number} for ${p.code}: ${lines.length} item(s)` });
-  res.status(201).json(mr);
+  await audit(req, { action: 'material_request.created', entity: 'materialRequest', entityId: mr.id, summary: `${mr.number} for ${p.code}: ${lines.length} item(s)` });
+  res.status(201).json(mrOut(mr));
 });
 
 async function loadRequest(req: Request) {
-  const mr = await MaterialRequest.findById(idParam(req, 'id', 'Material request')).lean();
+  const mr = await loadMr(idParam(req, 'id', 'Material request'));
   if (!mr) throw notFound('Material request');
-  const p = await loadProject(req, mr.projectId as Types.ObjectId);
+  const p = await loadProject(req, mr.projectId);
   return { mr, p };
 }
 
@@ -224,10 +268,13 @@ for (const action of ['approve', 'reject'] as const) {
   constructionRouter.post(`/construction/material-requests/:id/${action}`, requirePermission('construction.material.approve'), async (req, res) => {
     const { mr, p } = await loadRequest(req);
     const { note } = parse(z.object({ note: optStr(300) }), req.body);
-    const out = await MaterialRequest.findOneAndUpdate({ _id: mr._id, status: 'submitted' }, { $set: { status: action === 'approve' ? 'approved' : 'rejected', decisionNote: note, approvedBy: who(req), approvedAt: new Date() } }, { returnDocument: 'after' }).lean();
-    if (!out) throw new AppError('INVALID_STATE', `Only submitted requests can be ${action === 'approve' ? 'approved' : 'rejected'}`);
-    await audit(req, { action: `material_request.${action}d`, entity: 'materialRequest', entityId: mr._id, summary: `${mr.number} (${p.code}) ${action}d` });
-    res.json(out);
+    const r = await db().materialRequest.updateMany({
+      where: { id: mr.id, status: 'submitted' },
+      data: { status: action === 'approve' ? 'approved' : 'rejected', decisionNote: note ?? null, approvedById: req.auth!.userId, approvedByName: req.auth!.userName, approvedAt: new Date() },
+    });
+    if (r.count !== 1) throw new AppError('INVALID_STATE', `Only submitted requests can be ${action === 'approve' ? 'approved' : 'rejected'}`);
+    await audit(req, { action: `material_request.${action}d`, entity: 'materialRequest', entityId: mr.id, summary: `${mr.number} (${p.code}) ${action}d` });
+    res.json(mrOut((await loadMr(mr.id))!));
   });
 }
 
@@ -245,88 +292,102 @@ constructionRouter.post('/construction/material-requests/:id/fulfil', requirePer
     z.object({ via: z.literal('purchase_order'), supplierId: objectId, expectedDate: dateStr.optional(), lines: z.array(z.object({ productId: objectId, qtyMilli, unitPriceMinor: minor, taxRate: rate.optional() })).min(1).max(100) }),
     z.object({ via: z.literal('transfer'), fromWarehouseId: objectId, lines: z.array(z.object({ productId: objectId, qtyMilli })).min(1).max(100) }),
   ]), req.body);
-  const allowed = new Set(mr.lines.map((l) => String(l.productId)));
+  const allowed = new Set(mr.lines.map((l) => l.productId));
   for (const l of input.lines) if (!allowed.has(l.productId)) throw new AppError('VALIDATION_FAILED', 'Only items on the request can be supplied against it');
-  const ctx0 = await ctxFrom(req);
-  if (input.via === 'purchase_order' && !ctx0.can('purchasing.order.create')) throw new AppError('FORBIDDEN', 'You cannot raise purchase orders', { permission: 'purchasing.order.create' });
-  if (input.via === 'transfer' && !ctx0.can('inventory.transfer.create')) throw new AppError('FORBIDDEN', 'You cannot transfer stock', { permission: 'inventory.transfer.create' });
-  const result = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    // Re-read inside the transaction: the outstanding check and the status change must see the same request.
-    const cur = await MaterialRequest.findById(mr._id, null, { session }).lean();
+  const ctx = await ctxFrom(req);
+  if (input.via === 'purchase_order' && !ctx.can('purchasing.order.create')) throw new AppError('FORBIDDEN', 'You cannot raise purchase orders', { permission: 'purchasing.order.create' });
+  if (input.via === 'transfer' && !ctx.can('inventory.transfer.create')) throw new AppError('FORBIDDEN', 'You cannot transfer stock', { permission: 'inventory.transfer.create' });
+  const site = p.siteWarehouseId!;
+  const result = await inTransaction(async () => {
+    // Lock and re-read: the outstanding check and the status change must see the same request.
+    await lockRow('material_requests', mr.id);
+    const cur = await loadMr(mr.id);
     if (!cur || !FULFILLABLE.includes(cur.status)) throw new AppError('CONFLICT', 'The request changed; reload');
-    const before = (await requestProgress([cur], session))[0]!;
+    const before = (await requestProgress([cur]))[0]!;
     const outstanding = new Map<string, number>();
-    cur.lines.forEach((l, i) => outstanding.set(String(l.productId), (outstanding.get(String(l.productId)) ?? 0) + before[i]!.outstandingMilli));
+    cur.lines.forEach((l, i) => outstanding.set(l.productId, (outstanding.get(l.productId) ?? 0) + before[i]!.outstandingMilli));
     const asked = new Map<string, number>();
     for (const l of input.lines) asked.set(l.productId, (asked.get(l.productId) ?? 0) + l.qtyMilli);
     for (const [k, q] of asked) {
       const left = outstanding.get(k) ?? 0;
       if (q > left) {
-        const name = cur.lines.find((l) => String(l.productId) === k)?.name ?? 'an item';
+        const name = cur.lines.find((l) => l.productId === k)?.name ?? 'an item';
         throw new AppError('VALIDATION_FAILED', `Only ${left / 1000} of ${name} is still outstanding on ${cur.number}`, { fields: { lines: `More than outstanding for ${name}` }, productId: k, outstandingMilli: left });
       }
     }
-    let doc: { kind: 'purchase_order' | 'transfer'; id: Types.ObjectId; number: string; doc: unknown };
+    let doc: { kind: 'purchase_order' | 'transfer'; id: string; number: string; doc: unknown };
     if (input.via === 'purchase_order') {
-      const supplier = await Supplier.findById(input.supplierId, null, { session }).lean();
+      const supplier = await db().supplier.findUnique({ where: { id: input.supplierId } });
       if (!supplier) throw notFound('Supplier');
-      const { sellerState } = await branchContext(ctx, String(p.branchId), String(p.site!.warehouseId));
+      const sellerState = await branchState(p.branchId);
       const interState = Boolean(supplier.stateCode && sellerState && supplier.stateCode !== sellerState);
-      const products = new Map((await Product.find({ _id: { $in: input.lines.map((l) => l.productId) } }, null, { session }).lean()).map((x) => [String(x._id), x]));
+      const products = new Map((await db().product.findMany({ where: { id: { in: input.lines.map((l) => l.productId) } } })).map((x) => [x.id, x]));
       const calc = calculateDocument(input.lines.map((l) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, taxRate: l.taxRate ?? products.get(l.productId)?.taxRate ?? 0, priceIncludesTax: false })), { interState });
-      const branch = await Branch.findById(p.branchId, { code: 1 }, { session }).lean();
-      const number = await nextNumber(session, 'PO', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
-      const approve = ctx0.can('purchasing.order.approve');
-      const [po] = await PurchaseOrder.create([{
-        number, supplierId: supplier._id, supplier: { name: supplier.name, phone: supplier.phone, gstin: supplier.gstin, stateCode: supplier.stateCode },
-        branchId: p.branchId, warehouseId: p.site!.warehouseId, interState, expectedDate: input.expectedDate ? day(input.expectedDate) : undefined, note: `${cur.number} · ${p.code} site`,
-        lines: input.lines.map((l, i) => {
-          const x = products.get(l.productId)!;
-          return { productId: x._id, name: x.name, sku: x.sku, hsn: x.hsn, unit: x.unit, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, priceIncludesTax: false, ...calc.lines[i] };
-        }),
-        subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor, igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
-        status: approve ? 'approved' : 'pending_approval', approvedBy: approve ? ctx.userId : undefined, approvedAt: approve ? new Date() : undefined, createdBy: ctx.userId,
-      }], { session });
-      doc = { kind: 'purchase_order', id: po!._id, number: String(po!.number), doc: po! };
+      const number = await nextNumber('PO', { scope: await branchCode(p.branchId), fyStartMonth: ctx.settings.fyStartMonth });
+      const approve = ctx.can('purchasing.order.approve');
+      const po = await db().purchaseOrder.create({
+        data: {
+          number, supplierId: supplier.id, supplierName: supplier.name, supplierPhone: supplier.phone, supplierGstin: supplier.gstin, supplierStateCode: supplier.stateCode,
+          branchId: p.branchId, warehouseId: site, interState, expectedDate: input.expectedDate ? day(input.expectedDate) : undefined, note: `${cur.number} · ${p.code} site`,
+          lines: {
+            create: input.lines.map((l, i) => {
+              const x = products.get(l.productId)!;
+              return { lineNo: i + 1, productId: x.id, name: x.name, sku: x.sku, hsn: x.hsn, unit: x.unit, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, priceIncludesTax: false, ...calc.lines[i]! };
+            }),
+          },
+          subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor, igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
+          status: approve ? 'approved' : 'pending_approval', approvedBy: approve ? ctx.userId : undefined, approvedAt: approve ? new Date() : undefined, createdBy: ctx.userId,
+        },
+        include: { lines: { orderBy: { lineNo: 'asc' } } },
+      });
+      doc = { kind: 'purchase_order', id: po.id, number: po.number, doc: po };
     } else {
-      const from = await Warehouse.findOne({ _id: input.fromWarehouseId, ...branchScope(req) }, null, { session }).lean();
+      const from = await db().warehouse.findFirst({ where: { id: input.fromWarehouseId, ...branchScope(req) }, select: { id: true } });
       if (!from) throw notFound('Source location');
-      const t = await dispatchTransfer(ctx, { fromWarehouseId: input.fromWarehouseId, toWarehouseId: String(p.site!.warehouseId), note: `${cur.number} · ${p.code} site`, lines: input.lines });
-      doc = { kind: 'transfer', id: t._id, number: t.number, doc: t };
+      const t = await dispatchTransfer(ctx, { fromWarehouseId: input.fromWarehouseId, toWarehouseId: site, note: `${cur.number} · ${p.code} site`, lines: input.lines });
+      doc = { kind: 'transfer', id: t.id, number: t.number, doc: t };
     }
-    const fulfilment = { kind: doc.kind, id: doc.id, number: doc.number, at: new Date(), lines: input.lines.map((l) => ({ productId: new Types.ObjectId(l.productId), qtyMilli: l.qtyMilli })) };
+    await db().materialRequestFulfilment.create({
+      data: {
+        requestId: cur.id, seq: cur.fulfilments.length + 1, kind: doc.kind, number: doc.number,
+        ...(doc.kind === 'purchase_order' ? { purchaseOrderId: doc.id } : { transferId: doc.id }),
+        lines: { create: input.lines.map((l, i) => ({ lineNo: i + 1, productId: l.productId, qtyMilli: l.qtyMilli })) },
+      },
+    });
     const full = [...outstanding].every(([k, left]) => left - (asked.get(k) ?? 0) <= 0);
-    const out = await MaterialRequest.findOneAndUpdate(
-      { _id: cur._id, status: cur.status, fulfilments: { $size: cur.fulfilments.length } },
-      { $set: { status: full ? 'ordered' : 'partly_ordered' }, $push: { fulfilments: fulfilment } },
-      { returnDocument: 'after', session },
-    ).lean();
-    if (!out) throw new AppError('CONFLICT', 'The request changed; reload');
-    return { ...doc, request: out };
+    await db().materialRequest.update({ where: { id: cur.id }, data: { status: full ? 'ordered' : 'partly_ordered' } });
+    return { ...doc, request: (await loadMr(cur.id))! };
   });
-  await audit(req, { action: 'material_request.fulfilled', entity: 'materialRequest', entityId: mr._id, summary: `${mr.number}: ${result.kind === 'transfer' ? 'transfer' : 'purchase order'} ${result.number}` });
-  const progress = (await requestProgress([result.request]))[0]!;
-  res.status(201).json({ request: { ...result.request, lines: result.request.lines.map((l, j) => ({ ...l, ...progress[j]! })) }, document: result.doc });
+  await audit(req, { action: 'material_request.fulfilled', entity: 'materialRequest', entityId: mr.id, summary: `${mr.number}: ${result.kind === 'transfer' ? 'transfer' : 'purchase order'} ${result.number}` });
+  const [request] = await mrWithProgress([result.request]);
+  res.status(201).json({ request, document: result.doc });
 });
 
 constructionRouter.post('/construction/material-requests/:id/close', requirePermission('construction.material.approve'), async (req, res) => {
   const { mr } = await loadRequest(req);
-  const out = await MaterialRequest.findOneAndUpdate({ _id: mr._id, status: { $in: ['approved', 'partly_ordered', 'ordered', 'submitted'] } }, { $set: { status: mr.status === 'submitted' ? 'cancelled' : 'closed' } }, { returnDocument: 'after' }).lean();
-  if (!out) throw new AppError('INVALID_STATE', 'This request is already closed');
-  await audit(req, { action: 'material_request.closed', entity: 'materialRequest', entityId: mr._id, summary: `${mr.number} ${out.status}` });
-  res.json(out);
+  const status = mr.status === 'submitted' ? 'cancelled' : 'closed';
+  const r = await db().materialRequest.updateMany({ where: { id: mr.id, status: { in: ['approved', 'partly_ordered', 'ordered', 'submitted'] } }, data: { status } });
+  if (r.count !== 1) throw new AppError('INVALID_STATE', 'This request is already closed');
+  await audit(req, { action: 'material_request.closed', entity: 'materialRequest', entityId: mr.id, summary: `${mr.number} ${status}` });
+  res.json(mrOut((await loadMr(mr.id))!));
 });
 
 // ---------------------------------------------------------------- material issues (consumption at site)
 
 constructionRouter.get('/construction/issues', requirePermission('construction.material.view'), async (req, res) => {
   const projects = await visibleProjects(req);
-  const items = await SiteIssue.find({ ...projectFilter(req, projects), ...dateRange(req) }).sort({ date: -1 }).limit(300).lean();
+  const items = await db().siteIssue.findMany({ where: { ...projectFilter(req, projects), ...dateRange(req) }, include: LINES, orderBy: { date: 'desc' }, take: 300 });
   const canCost = (await ctxFrom(req)).can('projects.cost.view');
-  const names = new Map(projects.map((p) => [String(p._id), { code: p.code, name: p.name }]));
-  res.json({ items: items.map((x) => ({ ...x, project: names.get(String(x.projectId)), valueMinor: canCost ? x.valueMinor : undefined, lines: x.lines.map((l) => ({ ...l, unitCostMinor: canCost ? l.unitCostMinor : undefined, valueMinor: canCost ? l.valueMinor : undefined })) })) });
+  const names = namesOf(projects);
+  res.json({
+    items: items.map((raw) => {
+      const x = siteIssueOut(raw);
+      return { ...x, project: names.get(x.projectId), valueMinor: canCost ? x.valueMinor : undefined, lines: x.lines.map((l) => ({ ...l, unitCostMinor: canCost ? l.unitCostMinor : undefined, valueMinor: canCost ? l.valueMinor : undefined })) };
+    }),
+  });
 });
+
+const loadIssue = findSiteIssue;
 
 /** Material consumed at site: a real stock issue from the site store, charged to the project at average cost. */
 constructionRouter.post('/construction/issues', requirePermission('construction.material.create'), async (req, res) => {
@@ -334,50 +395,65 @@ constructionRouter.post('/construction/issues', requirePermission('construction.
   const p = await siteProject(req, input.projectId);
   assertOpen(p);
   const key = idemKey(req);
-  if (key) {
-    const prior = await SiteIssue.findOne({ idempotencyKey: key }).lean();
-    if (prior) return void res.status(201).json(prior);
-  }
-  const branch = await Branch.findById(p.branchId, { code: 1 }).lean();
+  const prior = () => (key ? loadIssue({ idempotencyKey: key }) : null);
+  const done = await prior();
+  if (done) return void res.status(201).json(siteIssueOut(done));
+  const scope = await branchCode(p.branchId);
   const date = input.date ? day(input.date) : new Date();
   if (+date > Date.now() + 86_400_000) throw new AppError('VALIDATION_FAILED', 'Consumption cannot be dated in the future', { fields: { date: 'In the future' } });
-  const issue = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const number = await nextNumber(session, 'ISS', { scope: branch?.code, date, fyStartMonth: ctx.settings.fyStartMonth });
-    const id = new Types.ObjectId();
+  const ctx = await ctxFrom(req);
+  const issue = await inTransaction(async () => {
+    const number = await nextNumber('ISS', { scope, date, fyStartMonth: ctx.settings.fyStartMonth });
+    const id = newId();
     const ref = { kind: 'site_issue', id, number };
-    const r = await issueStock(ctx, { warehouseId: p.site!.warehouseId as Types.ObjectId, lines: input.lines, ref, reason: `${p.code}${input.activity ? ` — ${input.activity}` : ''}`, debitAccount: PACK_ACCOUNTS.projectMaterials.code, memo: `Material used at ${p.code} site (${number})`, date });
-    const [x] = await SiteIssue.create([{ _id: id, number, projectId: p._id, branchId: p.branchId, warehouseId: p.site!.warehouseId, date, activity: input.activity, lines: r.lines, valueMinor: r.valueMinor, note: input.note, idempotencyKey: key, createdBy: ctx.userId }], { session });
-    await ProjectCost.create([{ projectId: p._id, kind: 'material', category: input.activity, date, amountMinor: r.valueMinor, description: r.lines.map((l) => `${l.name} ${l.qtyMilli / 1000} ${l.unit ?? ''}`.trim()).join(', ').slice(0, 300), source: ref, createdBy: ctx.userId }], { session });
-    return x!;
+    const r = await issueStock(ctx, { warehouseId: p.siteWarehouseId, lines: input.lines, ref, reason: `${p.code}${input.activity ? ` — ${input.activity}` : ''}`, debitAccount: PACK_ACCOUNTS.projectMaterials.code, memo: `Material used at ${p.code} site (${number})`, date });
+    const x = await db().siteIssue.create({
+      data: {
+        id, number, projectId: p.id, branchId: p.branchId, warehouseId: p.siteWarehouseId, date, activity: input.activity, valueMinor: r.valueMinor, note: input.note, idempotencyKey: key, createdBy: ctx.userId,
+        lines: { create: r.lines.map((l, i) => ({ lineNo: i + 1, productId: l.productId, name: l.name, sku: l.sku, unit: l.unit, qtyMilli: l.qtyMilli, unitCostMinor: l.unitCostMinor, valueMinor: l.valueMinor })) },
+      },
+      include: LINES,
+    });
+    await db().projectCost.create({
+      data: {
+        projectId: p.id, kind: 'material', category: input.activity, date, amountMinor: r.valueMinor, ...sourceColumns(ref), createdBy: ctx.userId,
+        description: r.lines.map((l) => `${l.name} ${l.qtyMilli / 1000} ${l.unit ?? ''}`.trim()).join(', ').slice(0, 300),
+      },
+    });
+    return x;
+  }).catch(async (e: unknown) => {
+    // The same request raced itself: return what the first one posted.
+    const first = isDuplicateKey(e) ? await prior() : null;
+    if (first) return first;
+    throw e;
   });
-  await audit(req, { action: 'site.material_issued', entity: 'project', entityId: p._id, summary: `${issue.number}: ${issue.lines.length} item(s) used at ${p.code}` });
-  res.status(201).json(issue);
+  await audit(req, { action: 'site.material_issued', entity: 'project', entityId: p.id, summary: `${issue.number}: ${issue.lines.length} item(s) used at ${p.code}` });
+  res.status(201).json(siteIssueOut(issue));
 });
 
 /** Voids the project cost rows a reversed document had posted. */
-async function voidCosts(ctx: Ctx, sourceId: Types.ObjectId) {
-  await ProjectCost.updateMany({ 'source.id': sourceId, status: 'posted' }, { $set: { status: 'void' } }, { session: ctx.session });
+async function voidCosts(sourceId: string) {
+  await db().projectCost.updateMany({ where: { sourceId, status: 'posted' }, data: { status: 'void' } });
 }
 
 /** Reverses a site issue: the material goes back into the site store at the cost it left with, the journal is reversed and the project cost dropped. */
 constructionRouter.post('/construction/issues/:id/reverse', requirePermission('construction.material.void'), async (req, res) => {
   const { reason } = parse(reasonSchema, req.body);
-  const x = await SiteIssue.findById(idParam(req, 'id', 'Site issue')).lean();
+  const x = await loadIssue({ id: idParam(req, 'id', 'Site issue') });
   if (!x) throw notFound('Site issue');
-  const p = await loadProject(req, x.projectId as Types.ObjectId);
+  const p = await loadProject(req, x.projectId);
   assertOpen(p);
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const done = await SiteIssue.findOneAndUpdate({ _id: x._id, status: LIVE }, { $set: { status: 'reversed', reversal: { at: new Date(), by: actor(ctx), reason } } }, { returnDocument: 'after', session }).lean();
-    if (!done) throw new AppError('INVALID_STATE', `${x.number} is already reversed`);
-    await returnIssuedStock(ctx, { warehouseId: x.warehouseId as Types.ObjectId, lines: x.lines, ref: { kind: 'site_issue_reversal', id: x._id, number: x.number }, reason: `Reversal of ${x.number}: ${reason}` });
-    await reverseSource(ctx, x._id, `Reversal of site issue ${x.number}: ${reason}`);
-    await voidCosts(ctx, x._id);
-    return done;
+  const ctx = await ctxFrom(req);
+  const out = await inTransaction(async () => {
+    const r = await db().siteIssue.updateMany({ where: { id: x.id, status: 'posted' }, data: { status: 'reversed', ...reversalColumns(actor(ctx), reason) } });
+    if (r.count !== 1) throw new AppError('INVALID_STATE', `${x.number} is already reversed`);
+    await returnIssuedStock(ctx, { warehouseId: x.warehouseId, lines: x.lines, ref: { kind: 'site_issue_reversal', id: x.id, number: x.number }, reason: `Reversal of ${x.number}: ${reason}` });
+    await reverseSource(ctx, x.id, `Reversal of site issue ${x.number}: ${reason}`);
+    await voidCosts(x.id);
+    return (await loadIssue({ id: x.id }))!;
   });
-  await audit(req, { action: 'site.material_issue_reversed', entity: 'project', entityId: p._id, summary: `${x.number} reversed (${p.code}): ${reason}` });
-  res.json(out);
+  await audit(req, { action: 'site.material_issue_reversed', entity: 'project', entityId: p.id, summary: `${x.number} reversed (${p.code}): ${reason}` });
+  res.json(siteIssueOut(out));
 });
 
 // ---------------------------------------------------------------- contractors: work orders, RA bills, retention, payments
@@ -394,19 +470,29 @@ constructionRouter.patch('/construction/settings', requirePermission('constructi
 
 const validGstin = (g?: string | null) => Boolean(g && GSTIN_RE.test(g.toUpperCase()));
 /** PAN's fourth letter is the holder type: P (individual) or H (HUF) take the lower 194C rate. */
-const typeFromGstin = (g?: string | null) => (g && g.length >= 6 ? (['P', 'H'].includes(g.charAt(5).toUpperCase()) ? 'individual_huf' : 'other') : undefined);
+const typeFromGstin = (g?: string | null) => (g && g.length >= 6 ? (['P', 'H'].includes(g.charAt(5).toUpperCase()) ? 'individual_huf' as const : 'other' as const) : undefined);
 
 constructionRouter.get('/construction/contracts', requirePermission('construction.contract.view'), async (req, res) => {
   const projects = await visibleProjects(req);
-  const filter = projectFilter(req, projects);
-  const [items, bills] = await Promise.all([Contract.find(filter).sort({ createdAt: -1 }).limit(300).lean(), RaBill.find(filter).sort({ date: -1 }).limit(1000).lean()]);
-  const names = new Map(projects.map((p) => [String(p._id), { code: p.code, name: p.name }]));
-  res.json({ items: items.map((c) => {
-    const mine = bills.filter((b) => String(b.contractId) === String(c._id));
-    const claimed = mine.filter((b) => ['submitted', 'approved'].includes(b.status)).reduce((a, b) => a + b.workDoneMinor, 0);
-    return { ...c, project: names.get(String(c.projectId)), outstandingMinor: c.payableMinor - c.paidMinor, retentionBalanceMinor: c.retentionHeldMinor - c.retentionReleasedMinor, claimedMinor: claimed, balanceToBillMinor: c.valueMinor - claimed, bills: mine };
-  }) });
+  const where = projectFilter(req, projects);
+  const [items, bills] = await Promise.all([
+    db().contract.findMany({ where, include: CONTRACT_INCLUDE, orderBy: { createdAt: 'desc' }, take: 300 }),
+    db().raBill.findMany({ where, orderBy: { date: 'desc' }, take: 1000 }),
+  ]);
+  const names = namesOf(projects);
+  res.json({
+    items: items.map((c) => {
+      const mine = bills.filter((b) => b.contractId === c.id);
+      const claimed = mine.filter((b) => b.status === 'submitted' || b.status === 'approved').reduce((a, b) => a + b.workDoneMinor, 0);
+      return {
+        ...contractOut(c), project: names.get(c.projectId), outstandingMinor: c.payableMinor - c.paidMinor, retentionBalanceMinor: c.retentionHeldMinor - c.retentionReleasedMinor,
+        claimedMinor: claimed, balanceToBillMinor: c.valueMinor - claimed, bills: mine.map(raBillOut),
+      };
+    }),
+  });
 });
+
+const loadContractRow = findContract;
 
 constructionRouter.post('/construction/contracts', requirePermission('construction.contract.create'), async (req, res) => {
   const input = parse(z.object({
@@ -415,30 +501,36 @@ constructionRouter.post('/construction/contracts', requirePermission('constructi
   }), req.body);
   const p = await loadProject(req, input.projectId);
   assertOpen(p);
-  const s = await Supplier.findOne({ _id: input.supplierId, archivedAt: null }).lean();
+  const s = await db().supplier.findFirst({ where: { id: input.supplierId, archivedAt: null } });
   if (!s) throw notFound('Contractor');
   const contractorType = input.contractorType ?? typeFromGstin(s.gstin) ?? 'other';
-  const branch = await Branch.findById(p.branchId, { code: 1 }).lean();
-  const c = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const number = await nextNumber(session, 'WO', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
-    const [x] = await Contract.create([{ number, projectId: p._id, branchId: p.branchId, supplierId: s._id, supplier: { name: s.name, gstin: s.gstin, stateCode: s.stateCode ?? stateCodeOf(s.gstin) }, scope: input.scope, valueMinor: input.valueMinor, taxRate: input.taxRate, retentionRate: input.retentionRate, contractorType, createdBy: ctx.userId }], { session });
-    return x!;
+  const scope = await branchCode(p.branchId);
+  const ctx = await ctxFrom(req);
+  const c = await inTransaction(async () => {
+    const number = await nextNumber('WO', { scope, fyStartMonth: ctx.settings.fyStartMonth });
+    return db().contract.create({
+      data: {
+        number, projectId: p.id, branchId: p.branchId, supplierId: s.id, supplierName: s.name, supplierGstin: s.gstin, supplierStateCode: s.stateCode ?? stateCodeOf(s.gstin) ?? null,
+        scope: input.scope, valueMinor: input.valueMinor, taxRate: input.taxRate, retentionRate: input.retentionRate, contractorType, createdBy: ctx.userId,
+      },
+      include: CONTRACT_INCLUDE,
+    });
   });
-  await audit(req, { action: 'contract.created', entity: 'contract', entityId: c._id, summary: `Work order ${c.number}: ${s.name} — ${input.scope} (${rupees(input.valueMinor)})` });
-  res.status(201).json(c);
+  await audit(req, { action: 'contract.created', entity: 'contract', entityId: c.id, summary: `Work order ${c.number}: ${s.name} — ${input.scope} (${rupees(input.valueMinor)})` });
+  res.status(201).json(contractOut(c));
 });
 
 async function loadContract(req: Request, id = idParam(req, 'id', 'Work order')) {
-  const c = await Contract.findById(id).lean();
+  const c = await loadContractRow(id);
   if (!c) throw notFound('Work order');
-  const p = await loadProject(req, c.projectId as Types.ObjectId);
+  const p = await loadProject(req, c.projectId);
   return { c, p };
 }
 
 /** Value of bills that count against the work order: submitted and approved (not rejected or reversed). */
-async function claimedOn(contractId: Types.ObjectId, session?: ClientSession) {
-  return (await RaBill.aggregate<{ t: number }>([{ $match: { contractId, status: { $in: ['submitted', 'approved'] } } }, { $group: { _id: null, t: { $sum: '$workDoneMinor' } } }]).session(session ?? null))[0]?.t ?? 0;
+async function claimedOn(contractId: string) {
+  const r = await db().raBill.aggregate({ where: { contractId, status: { in: ['submitted', 'approved'] } }, _sum: { workDoneMinor: true } });
+  return Number(r._sum.workDoneMinor ?? 0);
 }
 
 /** Amends a work order's value or scope with a reason; the history is kept. The value cannot go below what has been billed. */
@@ -448,30 +540,28 @@ constructionRouter.post('/construction/contracts/:id/revise', requirePermission(
   if (c.status !== 'active') throw new AppError('INVALID_STATE', 'A closed work order cannot be revised');
   if (input.valueMinor === undefined && input.scope === undefined) throw new AppError('VALIDATION_FAILED', 'Change the value or the scope', { fields: { valueMinor: 'Nothing to revise' } });
   const value = input.valueMinor ?? c.valueMinor;
-  const out = await inTransaction(async (session) => {
-    const claimed = await claimedOn(c._id, session);
+  const out = await inTransaction(async () => {
+    await lockRow('contracts', c.id);
+    const claimed = await claimedOn(c.id);
     if (value < claimed) throw new AppError('VALIDATION_FAILED', `${rupees(claimed)} is already billed on ${c.number}; the value cannot be lower`, { fields: { valueMinor: 'Below the amount billed' }, claimedMinor: claimed });
-    const x = await Contract.findOneAndUpdate(
-      { _id: c._id, status: 'active', valueMinor: c.valueMinor, scope: c.scope },
-      { $set: { valueMinor: value, scope: input.scope ?? c.scope }, $push: { revisions: { at: new Date(), by: who(req), fromValueMinor: c.valueMinor, toValueMinor: value, fromScope: c.scope, toScope: input.scope ?? c.scope, reason: input.reason } } },
-      { returnDocument: 'after', session },
-    ).lean();
-    if (!x) throw new AppError('CONFLICT', 'The work order changed; reload');
-    return x;
+    const r = await db().contract.updateMany({ where: { id: c.id, status: 'active', valueMinor: c.valueMinor, scope: c.scope }, data: { valueMinor: value, scope: input.scope ?? c.scope } });
+    if (r.count !== 1) throw new AppError('CONFLICT', 'The work order changed; reload');
+    await db().contractRevision.create({ data: { contractId: c.id, ...byColumns(req), fromValueMinor: c.valueMinor, toValueMinor: value, fromScope: c.scope, toScope: input.scope ?? c.scope, reason: input.reason } });
+    return (await loadContractRow(c.id))!;
   });
-  await audit(req, { action: 'contract.revised', entity: 'contract', entityId: c._id, summary: `${c.number} (${p.code}) revised ${rupees(c.valueMinor)} → ${rupees(value)}: ${input.reason}` });
-  res.json(out);
+  await audit(req, { action: 'contract.revised', entity: 'contract', entityId: c.id, summary: `${c.number} (${p.code}) revised ${rupees(c.valueMinor)} → ${rupees(value)}: ${input.reason}` });
+  res.json(contractOut(out));
 });
 
 /** Closes a work order: no more RA bills. Payments of what is due and retention release continue. */
 constructionRouter.post('/construction/contracts/:id/close', requirePermission('construction.contract.approve'), async (req, res) => {
   const { c, p } = await loadContract(req);
   const { reason } = parse(reasonSchema, req.body);
-  if (await RaBill.exists({ contractId: c._id, status: 'submitted' })) throw new AppError('INVALID_STATE', 'Approve or reject the bills waiting on this work order first');
-  const out = await Contract.findOneAndUpdate({ _id: c._id, status: 'active' }, { $set: { status: 'closed', closed: { at: new Date(), by: who(req), reason } } }, { returnDocument: 'after' }).lean();
-  if (!out) throw new AppError('INVALID_STATE', 'This work order is already closed');
-  await audit(req, { action: 'contract.closed', entity: 'contract', entityId: c._id, summary: `${c.number} (${p.code}) closed: ${reason}` });
-  res.json(out);
+  if (await db().raBill.findFirst({ where: { contractId: c.id, status: 'submitted' }, select: { id: true } })) throw new AppError('INVALID_STATE', 'Approve or reject the bills waiting on this work order first');
+  const r = await db().contract.updateMany({ where: { id: c.id, status: 'active' }, data: { status: 'closed', closedAt: new Date(), closedById: req.auth!.userId, closedByName: req.auth!.userName, closedReason: reason } });
+  if (r.count !== 1) throw new AppError('INVALID_STATE', 'This work order is already closed');
+  await audit(req, { action: 'contract.closed', entity: 'contract', entityId: c.id, summary: `${c.number} (${p.code}) closed: ${reason}` });
+  res.json(contractOut((await loadContractRow(c.id))!));
 });
 
 /**
@@ -479,19 +569,22 @@ constructionRouter.post('/construction/contracts/:id/close', requirePermission('
  * 194C is worked out on the work done (GST excluded) at the rate for the contractor type, once the
  * single-bill or yearly limit is crossed; crossing the yearly limit catches up earlier bills of the year.
  */
-async function billTaxes(ctx: Ctx, c: { supplierId: unknown; contractorType?: string | null }, bill: { _id?: Types.ObjectId; date: Date; workDoneMinor: number }) {
-  const supplier = await Supplier.findById(c.supplierId, { gstin: 1 }, { session: ctx.session }).lean();
+async function billTaxes(ctx: Ctx, c: { supplierId: string; contractorType: string }, bill: { id?: string; date: Date; workDoneMinor: number }) {
+  const supplier = await db().supplier.findUnique({ where: { id: c.supplierId }, select: { gstin: true } });
   const itc = validGstin(supplier?.gstin);
-  const cfg = (await loadPackSettings(ctx.session)).tds194c;
-  const none = { itc, gstin: itc ? supplier!.gstin!.toUpperCase() : undefined, tdsRate: 0, tdsBaseMinor: 0, tdsMinor: 0, covered: [] as Types.ObjectId[] };
+  const cfg = (await loadPackSettings()).tds194c;
+  const none = { itc, gstin: itc ? supplier!.gstin!.toUpperCase() : null, tdsRate: 0, tdsBaseMinor: 0, tdsMinor: 0, covered: [] as string[] };
   if (!cfg.enabled || c.contractorType === 'none') return none;
   const r = c.contractorType === 'individual_huf' ? cfg.individualRate : cfg.otherRate;
   const from = fyStart(bill.date, ctx.settings.fyStartMonth);
   const to = new Date(from.getFullYear() + 1, from.getMonth(), 1);
-  const prior = await RaBill.find({ supplierId: c.supplierId as Types.ObjectId, status: 'approved', date: { $gte: from, $lt: to }, ...(bill._id ? { _id: { $ne: bill._id } } : {}) }, { workDoneMinor: 1, tdsMinor: 1, tdsCoveredBy: 1 }, { session: ctx.session }).lean();
-  const untaxed = prior.filter((b) => !b.tdsMinor && !b.tdsCoveredBy);
+  const prior = await db().raBill.findMany({
+    where: { supplierId: c.supplierId, status: 'approved', date: { gte: from, lt: to }, ...(bill.id ? { id: { not: bill.id } } : {}) },
+    select: { id: true, workDoneMinor: true, tdsMinor: true, tdsCoveredById: true },
+  });
+  const untaxed = prior.filter((b) => !b.tdsMinor && !b.tdsCoveredById);
   const t = tdsOn({ amountMinor: bill.workDoneMinor, rate: r, singleThresholdMinor: cfg.singleThresholdMinor, annualThresholdMinor: cfg.annualThresholdMinor, priorTotalMinor: prior.reduce((a, b) => a + b.workDoneMinor, 0), priorUntaxedMinor: untaxed.reduce((a, b) => a + b.workDoneMinor, 0) });
-  return { ...none, tdsRate: t.tdsMinor ? r : 0, tdsBaseMinor: t.baseMinor, tdsMinor: t.tdsMinor, covered: t.baseMinor > bill.workDoneMinor ? untaxed.map((b) => b._id) : [] };
+  return { ...none, tdsRate: t.tdsMinor ? r : 0, tdsBaseMinor: t.baseMinor, tdsMinor: t.tdsMinor, covered: t.baseMinor > bill.workDoneMinor ? untaxed.map((b) => b.id) : [] };
 }
 
 /** Running-account bill against a work order: work done this period, GST on it, retention held back, TDS deducted. */
@@ -500,35 +593,45 @@ constructionRouter.post('/construction/contracts/:id/bills', requirePermission('
   if (c.status !== 'active') throw new AppError('INVALID_STATE', 'This work order is closed');
   const input = parse(z.object({ date: dateStr.optional(), periodFrom: dateStr.optional(), periodTo: dateStr.optional(), description: optStr(300), workDoneMinor: minor.refine((v) => v > 0, 'Enter the value of work done') }), req.body);
   const key = idemKey(req);
-  if (key) {
-    const prior = await RaBill.findOne({ idempotencyKey: key }).lean();
-    if (prior) return void res.status(201).json(prior);
-  }
-  const claimed = await claimedOn(c._id);
-  if (claimed + input.workDoneMinor > c.valueMinor) throw new AppError('VALIDATION_FAILED', `Bills would exceed the work order value (${rupees(c.valueMinor - claimed)} left)`, { fields: { workDoneMinor: 'More than the balance of the work order' } });
+  const prior = () => (key ? db().raBill.findFirst({ where: { idempotencyKey: key } }) : null);
+  const done = await prior();
+  if (done) return void res.status(201).json(raBillOut(done));
   const date = input.date ? day(input.date) : new Date();
-  const bill = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const { sellerState } = await branchContext(ctx, String(p.branchId));
-    const interState = Boolean(c.supplier?.stateCode && sellerState && c.supplier.stateCode !== sellerState);
-    const calc = calculateDocument([{ qtyMilli: 1000, unitPriceMinor: input.workDoneMinor, taxRate: c.taxRate ?? 0, priceIncludesTax: false }], { interState, roundToRupee: false });
-    const retention = Math.round((input.workDoneMinor * (c.retentionRate ?? 0)) / 10_000);
+  const ctx = await ctxFrom(req);
+  const bill = await inTransaction(async () => {
+    // The sequence bump locks the work order: concurrent bills are numbered and checked against its value in turn.
+    const { raSeq, valueMinor } = await db().contract.update({ where: { id: c.id }, data: { raSeq: { increment: 1 } }, select: { raSeq: true, valueMinor: true } });
+    const claimed = await claimedOn(c.id);
+    if (claimed + input.workDoneMinor > valueMinor) throw new AppError('VALIDATION_FAILED', `Bills would exceed the work order value (${rupees(valueMinor - claimed)} left)`, { fields: { workDoneMinor: 'More than the balance of the work order' } });
+    const sellerState = await branchState(p.branchId);
+    const interState = Boolean(c.supplierStateCode && sellerState && c.supplierStateCode !== sellerState);
+    const calc = calculateDocument([{ qtyMilli: 1000, unitPriceMinor: input.workDoneMinor, taxRate: c.taxRate, priceIncludesTax: false }], { interState, roundToRupee: false });
+    const retention = Math.round((input.workDoneMinor * c.retentionRate) / 10_000);
     // TDS shown here is an estimate; it is worked out again when the bill is approved (the credit date).
     const tax = await billTaxes(ctx, c, { date, workDoneMinor: input.workDoneMinor });
-    const seq = await Contract.findOneAndUpdate({ _id: c._id }, { $inc: { raSeq: 1 } }, { returnDocument: 'after', session }).lean();
-    const number = `${c.number}/RA-${seq!.raSeq}`;
-    const [b] = await RaBill.create([{
-      number, raNo: seq!.raSeq, contractId: c._id, projectId: p._id, supplierId: c.supplierId, date,
-      periodFrom: input.periodFrom ? day(input.periodFrom) : undefined, periodTo: input.periodTo ? day(input.periodTo) : undefined, description: input.description,
-      workDoneMinor: input.workDoneMinor, interState, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor, igstMinor: calc.igstMinor, taxMinor: calc.taxMinor,
-      itc: tax.itc, contractorGstin: tax.gstin, tdsSection: tax.tdsMinor ? '194C' : undefined, tdsRate: tax.tdsRate, tdsBaseMinor: tax.tdsBaseMinor, tdsMinor: tax.tdsMinor,
-      retentionMinor: retention, netPayableMinor: input.workDoneMinor + calc.taxMinor - retention - tax.tdsMinor, idempotencyKey: key, createdBy: ctx.userId,
-    }], { session });
-    return b!;
+    return db().raBill.create({
+      data: {
+        number: `${c.number}/RA-${raSeq}`, raNo: raSeq, contractId: c.id, projectId: p.id, supplierId: c.supplierId, date,
+        periodFrom: input.periodFrom ? day(input.periodFrom) : undefined, periodTo: input.periodTo ? day(input.periodTo) : undefined, description: input.description,
+        workDoneMinor: input.workDoneMinor, interState, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor, igstMinor: calc.igstMinor, taxMinor: calc.taxMinor,
+        itc: tax.itc, contractorGstin: tax.gstin, tdsSection: tax.tdsMinor ? '194C' : null, tdsRate: tax.tdsRate, tdsBaseMinor: tax.tdsBaseMinor, tdsMinor: tax.tdsMinor,
+        retentionMinor: retention, netPayableMinor: input.workDoneMinor + calc.taxMinor - retention - tax.tdsMinor, idempotencyKey: key, createdBy: ctx.userId,
+      },
+    });
+  }).catch(async (e: unknown) => {
+    const first = isDuplicateKey(e) ? await prior() : null;
+    if (first) return first;
+    throw e;
   });
-  await audit(req, { action: 'ra_bill.submitted', entity: 'contract', entityId: c._id, summary: `${bill.number} for ${rupees(input.workDoneMinor)} work done` });
-  res.status(201).json(bill);
+  await audit(req, { action: 'ra_bill.submitted', entity: 'contract', entityId: c.id, summary: `${bill.number} for ${rupees(input.workDoneMinor)} work done` });
+  res.status(201).json(raBillOut(bill));
 });
+
+async function loadBill(req: Request) {
+  const b = await db().raBill.findUnique({ where: { id: idParam(req, 'id', 'RA bill') } });
+  if (!b) throw notFound('RA bill');
+  return b;
+}
 
 /**
  * Approving an RA bill books it: subcontract cost and (for a GST-registered contractor) input GST against
@@ -536,46 +639,49 @@ constructionRouter.post('/construction/contracts/:id/bills', requirePermission('
  * For an unregistered contractor GST is part of the cost and no credit is taken.
  */
 constructionRouter.post('/construction/ra-bills/:id/approve', requirePermission('construction.contract.approve'), async (req, res) => {
-  const b = await RaBill.findById(idParam(req, 'id', 'RA bill')).lean();
-  if (!b) throw notFound('RA bill');
-  const { c, p } = await loadContract(req, b.contractId as Types.ObjectId);
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const tax = await billTaxes(ctx, c, { _id: b._id, date: b.date ?? new Date(), workDoneMinor: b.workDoneMinor });
+  const b = await loadBill(req);
+  const { c, p } = await loadContract(req, b.contractId);
+  const ctx = await ctxFrom(req);
+  const out = await inTransaction(async () => {
+    await lockRow('contracts', c.id);
+    const tax = await billTaxes(ctx, c, { id: b.id, date: b.date, workDoneMinor: b.workDoneMinor });
     const net = b.workDoneMinor + b.taxMinor - b.retentionMinor - tax.tdsMinor;
-    const x = await RaBill.findOneAndUpdate({ _id: b._id, status: 'submitted' }, {
-      $set: { status: 'approved', approvedBy: who(req), approvedAt: new Date(), itc: tax.itc, contractorGstin: tax.gstin, tdsSection: tax.tdsMinor ? '194C' : undefined, tdsRate: tax.tdsRate, tdsBaseMinor: tax.tdsBaseMinor, tdsMinor: tax.tdsMinor, netPayableMinor: net },
-    }, { returnDocument: 'after', session }).lean();
-    if (!x) throw new AppError('INVALID_STATE', 'Only submitted bills can be approved');
-    if (tax.covered.length) await RaBill.updateMany({ _id: { $in: tax.covered } }, { $set: { tdsCoveredBy: b._id } }, { session });
+    const r = await db().raBill.updateMany({
+      where: { id: b.id, status: 'submitted' },
+      data: {
+        status: 'approved', approvedById: req.auth!.userId, approvedByName: req.auth!.userName, approvedAt: new Date(), itc: tax.itc, contractorGstin: tax.gstin,
+        tdsSection: tax.tdsMinor ? '194C' : null, tdsRate: tax.tdsRate, tdsBaseMinor: tax.tdsBaseMinor, tdsMinor: tax.tdsMinor, netPayableMinor: net,
+      },
+    });
+    if (r.count !== 1) throw new AppError('INVALID_STATE', 'Only submitted bills can be approved');
+    if (tax.covered.length) await db().raBill.updateMany({ where: { id: { in: tax.covered } }, data: { tdsCoveredById: b.id } });
     await ensurePackAccounts(ctx);
-    const party = { type: 'supplier' as const, id: c.supplierId as Types.ObjectId };
-    const ref = { kind: 'ra_bill', id: b._id, number: b.number };
+    const party = { type: 'supplier' as const, id: c.supplierId };
+    const ref = { kind: 'ra_bill', id: b.id, number: b.number };
     const cost = b.workDoneMinor + (tax.itc ? 0 : b.taxMinor);
     await postJournal(ctx, {
-      date: b.date ?? undefined, memo: `RA bill ${b.number} — ${c.supplier?.name ?? ''} (${p.code})${tax.tdsMinor ? ` · TDS 194C ${rupees(tax.tdsMinor)}` : ''}`, source: ref, postingKey: `ra-bill:${b._id}`, branchId: p.branchId as Types.ObjectId,
+      date: b.date, memo: `RA bill ${b.number} — ${c.supplierName ?? ''} (${p.code})${tax.tdsMinor ? ` · TDS 194C ${rupees(tax.tdsMinor)}` : ''}`, source: ref, postingKey: `ra-bill:${b.id}`, branchId: p.branchId,
       lines: [
         { account: PACK_ACCOUNTS.subcontract.code, debit: cost },
         ...(tax.itc ? [{ account: '1301', debit: b.cgstMinor }, { account: '1302', debit: b.sgstMinor }, { account: '1303', debit: b.igstMinor }] : []),
         { account: '2000', credit: net, party }, { account: PACK_ACCOUNTS.retention.code, credit: b.retentionMinor }, { account: PACK_ACCOUNTS.tds194c.code, credit: tax.tdsMinor },
       ],
     });
-    await Contract.updateOne({ _id: c._id }, { $inc: { billedMinor: b.workDoneMinor, retentionHeldMinor: b.retentionMinor, payableMinor: net, tdsMinor: tax.tdsMinor } }, { session });
-    await ProjectCost.create([{ projectId: p._id, kind: 'subcontract', category: c.scope, date: b.date ?? new Date(), amountMinor: cost, description: `${c.supplier?.name ?? ''} — ${c.scope}`.slice(0, 300), source: ref, createdBy: ctx.userId }], { session });
-    return x;
+    await db().contract.update({ where: { id: c.id }, data: { billedMinor: { increment: b.workDoneMinor }, retentionHeldMinor: { increment: b.retentionMinor }, payableMinor: { increment: net }, tdsMinor: { increment: tax.tdsMinor } } });
+    await db().projectCost.create({ data: { projectId: p.id, kind: 'subcontract', category: c.scope, date: b.date, amountMinor: cost, description: `${c.supplierName ?? ''} — ${c.scope}`.slice(0, 300), ...sourceColumns(ref), createdBy: ctx.userId } });
+    return (await db().raBill.findUnique({ where: { id: b.id } }))!;
   });
-  await audit(req, { action: 'ra_bill.approved', entity: 'contract', entityId: c._id, summary: `${b.number} approved: net ${rupees(out.netPayableMinor)}, retention ${rupees(b.retentionMinor)}, TDS ${rupees(out.tdsMinor)}${out.itc ? '' : ', GST to cost (no GSTIN)'}` });
-  res.json(out);
+  await audit(req, { action: 'ra_bill.approved', entity: 'contract', entityId: c.id, summary: `${b.number} approved: net ${rupees(out.netPayableMinor)}, retention ${rupees(b.retentionMinor)}, TDS ${rupees(out.tdsMinor)}${out.itc ? '' : ', GST to cost (no GSTIN)'}` });
+  res.json(raBillOut(out));
 });
 
 constructionRouter.post('/construction/ra-bills/:id/reject', requirePermission('construction.contract.approve'), async (req, res) => {
-  const b = await RaBill.findById(idParam(req, 'id', 'RA bill')).lean();
-  if (!b) throw notFound('RA bill');
-  await loadContract(req, b.contractId as Types.ObjectId);
-  const out = await RaBill.findOneAndUpdate({ _id: b._id, status: 'submitted' }, { $set: { status: 'rejected' } }, { returnDocument: 'after' }).lean();
-  if (!out) throw new AppError('INVALID_STATE', 'Only submitted bills can be rejected');
-  await audit(req, { action: 'ra_bill.rejected', entity: 'contract', entityId: b.contractId as Types.ObjectId, summary: `${b.number} rejected` });
-  res.json(out);
+  const b = await loadBill(req);
+  await loadContract(req, b.contractId);
+  const r = await db().raBill.updateMany({ where: { id: b.id, status: 'submitted' }, data: { status: 'rejected' } });
+  if (r.count !== 1) throw new AppError('INVALID_STATE', 'Only submitted bills can be rejected');
+  await audit(req, { action: 'ra_bill.rejected', entity: 'contract', entityId: b.contractId, summary: `${b.number} rejected` });
+  res.json(raBillOut((await db().raBill.findUnique({ where: { id: b.id } }))!));
 });
 
 /**
@@ -585,49 +691,59 @@ constructionRouter.post('/construction/ra-bills/:id/reject', requirePermission('
  */
 constructionRouter.post('/construction/ra-bills/:id/reverse', requirePermission('construction.contract.void'), async (req, res) => {
   const { reason } = parse(reasonSchema, req.body);
-  const b = await RaBill.findById(idParam(req, 'id', 'RA bill')).lean();
-  if (!b) throw notFound('RA bill');
-  const { c, p } = await loadContract(req, b.contractId as Types.ObjectId);
+  const b = await loadBill(req);
+  const { c, p } = await loadContract(req, b.contractId);
   if (b.status !== 'approved') throw new AppError('INVALID_STATE', b.status === 'submitted' ? 'Reject a bill that has not been approved' : `This bill is ${b.status}`);
   if (c.payableMinor - c.paidMinor < b.netPayableMinor) throw new AppError('INVALID_STATE', `${c.number} has been paid out of this bill (${rupees(c.payableMinor - c.paidMinor)} unpaid, bill ${rupees(b.netPayableMinor)}). Recover the payment first.`);
   if (c.retentionHeldMinor - c.retentionReleasedMinor < b.retentionMinor) throw new AppError('INVALID_STATE', 'Retention from this bill has already been released');
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const x = await RaBill.findOneAndUpdate({ _id: b._id, status: 'approved' }, { $set: { status: 'reversed', reversal: { at: new Date(), by: actor(ctx), reason } } }, { returnDocument: 'after', session }).lean();
-    if (!x) throw new AppError('CONFLICT', 'The bill changed; reload');
-    const r = await Contract.updateOne(
-      { _id: c._id, $expr: { $and: [{ $gte: [{ $subtract: ['$payableMinor', '$paidMinor'] }, b.netPayableMinor] }, { $gte: [{ $subtract: ['$retentionHeldMinor', '$retentionReleasedMinor'] }, b.retentionMinor] }] } },
-      { $inc: { billedMinor: -b.workDoneMinor, retentionHeldMinor: -b.retentionMinor, payableMinor: -b.netPayableMinor, tdsMinor: -(b.tdsMinor ?? 0) } },
-      { session },
-    );
-    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The work order was paid just now; reload');
-    await RaBill.updateMany({ tdsCoveredBy: b._id }, { $unset: { tdsCoveredBy: 1 } }, { session });
-    await reverseSource(ctx, b._id, `Reversal of RA bill ${b.number}: ${reason}`);
-    await voidCosts(ctx, b._id);
-    return x;
+  const ctx = await ctxFrom(req);
+  const out = await inTransaction(async () => {
+    const r = await db().raBill.updateMany({ where: { id: b.id, status: 'approved' }, data: { status: 'reversed', ...reversalColumns(actor(ctx), reason) } });
+    if (r.count !== 1) throw new AppError('CONFLICT', 'The bill changed; reload');
+    // Conditional: refused when a payment or retention release landed since the checks above.
+    const n = await rawExecute(Prisma.sql`
+      UPDATE contracts SET "billedMinor" = "billedMinor" - ${b.workDoneMinor}, "retentionHeldMinor" = "retentionHeldMinor" - ${b.retentionMinor},
+        "payableMinor" = "payableMinor" - ${b.netPayableMinor}, "tdsMinor" = "tdsMinor" - ${b.tdsMinor}, "updatedAt" = now()
+      WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${c.id}::uuid
+        AND "payableMinor" - "paidMinor" >= ${b.netPayableMinor} AND "retentionHeldMinor" - "retentionReleasedMinor" >= ${b.retentionMinor}`);
+    if (n !== 1) throw new AppError('CONFLICT', 'The work order was paid just now; reload');
+    await db().raBill.updateMany({ where: { tdsCoveredById: b.id }, data: { tdsCoveredById: null } });
+    await reverseSource(ctx, b.id, `Reversal of RA bill ${b.number}: ${reason}`);
+    await voidCosts(b.id);
+    return (await db().raBill.findUnique({ where: { id: b.id } }))!;
   });
-  await audit(req, { action: 'ra_bill.reversed', entity: 'contract', entityId: c._id, summary: `${b.number} (${p.code}) reversed: ${reason}` });
-  res.json(out);
+  await audit(req, { action: 'ra_bill.reversed', entity: 'contract', entityId: c.id, summary: `${b.number} (${p.code}) reversed: ${reason}` });
+  res.json(raBillOut(out));
 });
+
+/** A retry with the same idempotency key on a work order returns the work order as it stands. */
+const hasPayment = (contractId: string, key: string) => db().contractPayment.findFirst({ where: { contractId, idempotencyKey: key }, select: { id: true } });
 
 constructionRouter.post('/construction/contracts/:id/release-retention', requirePermission('construction.payment.create'), async (req, res) => {
   const { c, p } = await loadContract(req);
   const { amountMinor, note } = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Enter the amount'), note: optStr(200) }), req.body);
   const key = idemKey(req);
-  if (key && c.payments.some((x) => x.idempotencyKey === key)) return void res.json(c);
+  if (key && c.payments.some((x) => x.idempotencyKey === key)) return void res.json(contractOut(c));
   const held = c.retentionHeldMinor - c.retentionReleasedMinor;
   if (amountMinor > held) throw new AppError('VALIDATION_FAILED', `Only ${rupees(held)} of retention is held`, { fields: { amountMinor: 'More than retention held' } });
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const r = await Contract.updateOne({ _id: c._id, retentionReleasedMinor: c.retentionReleasedMinor }, { $inc: { retentionReleasedMinor: amountMinor, payableMinor: amountMinor }, $push: { payments: { kind: 'retention_release', date: new Date(), amountMinor, reference: note, idempotencyKey: key } } }, { session });
-    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The work order changed; reload');
+  const ctx = await ctxFrom(req);
+  const out = await inTransaction(async () => {
+    const r = await db().contract.updateMany({ where: { id: c.id, retentionReleasedMinor: c.retentionReleasedMinor }, data: { retentionReleasedMinor: { increment: amountMinor }, payableMinor: { increment: amountMinor } } });
+    if (r.count !== 1) throw new AppError('CONFLICT', 'The work order changed; reload');
+    await db().contractPayment.create({ data: { contractId: c.id, kind: 'retention_release', amountMinor, reference: note, idempotencyKey: key } });
     await ensurePackAccounts(ctx);
-    const id = new Types.ObjectId();
-    await postJournal(ctx, { memo: `Retention released — ${c.number} ${c.supplier?.name ?? ''}${note ? ` (${note})` : ''}`, source: { kind: 'retention_release', id, number: c.number }, postingKey: `retention:${id}`, branchId: p.branchId as Types.ObjectId, lines: [{ account: PACK_ACCOUNTS.retention.code, debit: amountMinor }, { account: '2000', credit: amountMinor, party: { type: 'supplier', id: c.supplierId as Types.ObjectId } }] });
-    return Contract.findById(c._id, null, { session }).lean();
+    const id = newId();
+    await postJournal(ctx, {
+      memo: `Retention released — ${c.number} ${c.supplierName ?? ''}${note ? ` (${note})` : ''}`, source: { kind: 'retention_release', id, number: c.number }, postingKey: `retention:${id}`, branchId: p.branchId,
+      lines: [{ account: PACK_ACCOUNTS.retention.code, debit: amountMinor }, { account: '2000', credit: amountMinor, party: { type: 'supplier', id: c.supplierId } }],
+    });
+    return (await loadContractRow(c.id))!;
+  }).catch(async (e: unknown) => {
+    if (key && isDuplicateKey(e) && (await hasPayment(c.id, key))) return (await loadContractRow(c.id))!;
+    throw e;
   });
-  await audit(req, { action: 'contract.retention_released', entity: 'contract', entityId: c._id, summary: `${c.number}: retention ${rupees(amountMinor)} released` });
-  res.json(out);
+  await audit(req, { action: 'contract.retention_released', entity: 'contract', entityId: c.id, summary: `${c.number}: retention ${rupees(amountMinor)} released` });
+  res.json(contractOut(out));
 });
 
 /** Pays the contractor what is due. TDS was deducted when bills were approved; the payment advice shows TDS deducted to date. */
@@ -635,38 +751,46 @@ constructionRouter.post('/construction/contracts/:id/payments', requirePermissio
   const { c } = await loadContract(req);
   const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Enter the amount'), method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), reference: optStr(80) }), req.body);
   const key = idemKey(req);
-  if (key && c.payments.some((x) => x.idempotencyKey === key)) return void res.status(201).json(c);
+  if (key && c.payments.some((x) => x.idempotencyKey === key)) return void res.status(201).json(contractOut(c));
   const due = c.payableMinor - c.paidMinor;
   if (input.amountMinor > due) throw new AppError('VALIDATION_FAILED', `Only ${rupees(due)} is payable on this work order`, { fields: { amountMinor: 'More than the amount payable' } });
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const r = await Contract.updateOne({ _id: c._id, paidMinor: c.paidMinor }, { $inc: { paidMinor: input.amountMinor } }, { session });
-    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The work order changed; reload');
-    const tds = c.tdsMinor ?? 0;
-    const pay = await paySupplierDirect(ctx, { supplierId: c.supplierId as Types.ObjectId, amountMinor: input.amountMinor, method: input.method, reference: input.reference, note: `Work order ${c.number}${tds ? ` (net of TDS u/s 194C ${rupees(tds)} deducted to date)` : ''}` });
-    await Contract.updateOne({ _id: c._id }, { $push: { payments: { kind: 'payment', paymentId: pay._id, number: pay.number, date: new Date(), amountMinor: input.amountMinor, method: input.method, reference: input.reference, idempotencyKey: key, tdsToDateMinor: tds } } }, { session });
-    return Contract.findById(c._id, null, { session }).lean();
+  const ctx = await ctxFrom(req);
+  const out = await inTransaction(async () => {
+    const r = await db().contract.updateMany({ where: { id: c.id, paidMinor: c.paidMinor }, data: { paidMinor: { increment: input.amountMinor } } });
+    if (r.count !== 1) throw new AppError('CONFLICT', 'The work order changed; reload');
+    const tds = c.tdsMinor;
+    const pay = await paySupplierDirect(ctx, { supplierId: c.supplierId, amountMinor: input.amountMinor, method: input.method, reference: input.reference, note: `Work order ${c.number}${tds ? ` (net of TDS u/s 194C ${rupees(tds)} deducted to date)` : ''}` });
+    await db().contractPayment.create({ data: { contractId: c.id, kind: 'payment', paymentId: pay.id, number: pay.number, amountMinor: input.amountMinor, method: input.method, reference: input.reference, idempotencyKey: key, tdsToDateMinor: tds } });
+    return (await loadContractRow(c.id))!;
+  }).catch(async (e: unknown) => {
+    if (key && isDuplicateKey(e) && (await hasPayment(c.id, key))) return (await loadContractRow(c.id))!;
+    throw e;
   });
-  await audit(req, { action: 'contract.paid', entity: 'contract', entityId: c._id, summary: `${c.number}: paid ${rupees(input.amountMinor)} to ${c.supplier?.name ?? ''}` });
-  res.status(201).json(out);
+  await audit(req, { action: 'contract.paid', entity: 'contract', entityId: c.id, summary: `${c.number}: paid ${rupees(input.amountMinor)} to ${c.supplierName ?? ''}` });
+  res.status(201).json(contractOut(out));
 });
 
 // ---------------------------------------------------------------- labour register
 
 constructionRouter.get('/construction/labour', requirePermission('construction.labour.view'), async (req, res) => {
   const projects = await visibleProjects(req);
-  const filter = { ...projectFilter(req, projects), ...dateRange(req) };
+  const where: Prisma.LabourSheetWhereInput = { ...projectFilter(req, projects), ...dateRange(req) };
   const canCost = (await ctxFrom(req)).can('projects.cost.view');
   const [items, byTrade] = await Promise.all([
-    LabourSheet.find(filter).sort({ date: -1, createdAt: -1 }).limit(400).lean(),
-    LabourSheet.aggregate<{ _id: string; heads: number; amount: number }>([{ $match: { ...filter, status: LIVE } }, { $unwind: '$lines' }, { $group: { _id: '$lines.trade', heads: { $sum: '$lines.headcount' }, amount: { $sum: '$lines.amountMinor' } } }, { $sort: { heads: -1 } }]),
+    db().labourSheet.findMany({ where, include: LINES, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 400 }),
+    db().labourSheetLine.groupBy({ by: ['trade'], where: { sheet: { ...where, status: 'posted' } }, _sum: { headcount: true, amountMinor: true }, orderBy: { _sum: { headcount: 'desc' } } }),
   ]);
-  const names = new Map(projects.map((p) => [String(p._id), { code: p.code, name: p.name }]));
+  const names = namesOf(projects);
   res.json({
-    items: items.map((x) => ({ ...x, project: names.get(String(x.projectId)), totalMinor: canCost ? x.totalMinor : undefined })),
-    byTrade: byTrade.map((t) => ({ trade: t._id, manDays: t.heads, amountMinor: canCost ? t.amount : undefined })), trades: LABOUR_TRADES, canSeeCosts: canCost,
+    items: items.map((raw) => {
+      const x = labourSheetOut(raw);
+      return { ...x, project: names.get(x.projectId), totalMinor: canCost ? x.totalMinor : undefined };
+    }),
+    byTrade: byTrade.map((t) => ({ trade: t.trade, manDays: t._sum.headcount ?? 0, amountMinor: canCost ? Number(t._sum.amountMinor ?? 0) : undefined })), trades: LABOUR_TRADES, canSeeCosts: canCost,
   });
 });
+
+const loadSheet = findLabourSheet;
 
 /** A day's labour at site by trade (headcount × daily wage), paid on the day or booked to the labour contractor; charged to the project. */
 constructionRouter.post('/construction/labour', requirePermission('construction.labour.create'), async (req, res) => {
@@ -678,34 +802,40 @@ constructionRouter.post('/construction/labour', requirePermission('construction.
   assertOpen(p);
   if (new Set(input.lines.map((l) => l.trade)).size !== input.lines.length) throw new AppError('VALIDATION_FAILED', 'Each trade appears once per sheet');
   if (input.method === 'payable' && !input.supplierId) throw new AppError('VALIDATION_FAILED', 'Choose the labour contractor to book wages to', { fields: { supplierId: 'Required when wages are payable' } });
-  const supplier = input.supplierId ? await Supplier.findById(input.supplierId, { name: 1 }).lean() : null;
+  const supplier = input.supplierId ? await db().supplier.findUnique({ where: { id: input.supplierId }, select: { id: true, name: true } }) : null;
   if (input.supplierId && !supplier) throw notFound('Labour contractor');
   const date = day(input.date);
   if (+date > Date.now() + 86_400_000) throw new AppError('VALIDATION_FAILED', 'Labour cannot be recorded for a future day', { fields: { date: 'In the future' } });
   const key = idemKey(req);
-  if (key) {
-    const prior = await LabourSheet.findOne({ idempotencyKey: key }).lean();
-    if (prior) return void res.status(201).json(prior);
-  }
-  const lines = input.lines.map((l) => ({ ...l, amountMinor: l.headcount * l.wageMinor }));
+  const prior = () => (key ? loadSheet({ idempotencyKey: key }) : null);
+  const done = await prior();
+  if (done) return void res.status(201).json(labourSheetOut(done));
+  const lines = input.lines.map((l, i) => ({ lineNo: i + 1, ...l, amountMinor: l.headcount * l.wageMinor }));
   const total = lines.reduce((a, l) => a + l.amountMinor, 0);
-  const branch = await Branch.findById(p.branchId, { code: 1 }).lean();
-  const sheet = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const number = await nextNumber(session, 'LAB', { scope: branch?.code, date, fyStartMonth: ctx.settings.fyStartMonth });
-    const id = new Types.ObjectId();
+  const scope = await branchCode(p.branchId);
+  const ctx = await ctxFrom(req);
+  const sheet = await inTransaction(async () => {
+    const number = await nextNumber('LAB', { scope, date, fyStartMonth: ctx.settings.fyStartMonth });
+    const id = newId();
     const ref = { kind: 'labour_sheet', id, number };
-    const [x] = await LabourSheet.create([{ _id: id, number, projectId: p._id, branchId: p.branchId, date, lines, totalMinor: total, method: input.method, supplierId: supplier?._id, supplierName: supplier?.name, note: input.note, idempotencyKey: key, createdBy: ctx.userId }], { session });
+    const x = await db().labourSheet.create({
+      data: { id, number, projectId: p.id, branchId: p.branchId, date, totalMinor: total, method: input.method, supplierId: supplier?.id, supplierName: supplier?.name, note: input.note, idempotencyKey: key, createdBy: ctx.userId, lines: { create: lines } },
+      include: LINES,
+    });
     await ensurePackAccounts(ctx);
     await postJournal(ctx, {
-      date, memo: `Site labour ${number} — ${p.code}${supplier ? ` (${supplier.name})` : ''}`, source: ref, postingKey: `labour:${id}`, branchId: p.branchId as Types.ObjectId,
-      lines: [{ account: PACK_ACCOUNTS.projectLabour.code, debit: total }, input.method === 'payable' ? { account: '2000', credit: total, party: { type: 'supplier', id: supplier!._id } } : { account: METHOD_ACCOUNT[input.method]!, credit: total }],
+      date, memo: `Site labour ${number} — ${p.code}${supplier ? ` (${supplier.name})` : ''}`, source: ref, postingKey: `labour:${id}`, branchId: p.branchId,
+      lines: [{ account: PACK_ACCOUNTS.projectLabour.code, debit: total }, input.method === 'payable' ? { account: '2000', credit: total, party: { type: 'supplier', id: supplier!.id } } : { account: METHOD_ACCOUNT[input.method]!, credit: total }],
     });
-    await ProjectCost.create([{ projectId: p._id, kind: 'labour', category: 'site labour', date, amountMinor: total, description: lines.map((l) => `${l.headcount} ${l.trade.replace('_', ' ')}`).join(', '), source: ref, createdBy: ctx.userId }], { session });
-    return x!;
+    await db().projectCost.create({ data: { projectId: p.id, kind: 'labour', category: 'site labour', date, amountMinor: total, description: lines.map((l) => `${l.headcount} ${l.trade.replace('_', ' ')}`).join(', '), ...sourceColumns(ref), createdBy: ctx.userId } });
+    return x;
+  }).catch(async (e: unknown) => {
+    const first = isDuplicateKey(e) ? await prior() : null;
+    if (first) return first;
+    throw e;
   });
-  await audit(req, { action: 'site.labour_recorded', entity: 'project', entityId: p._id, summary: `${sheet.number}: ${lines.reduce((a, l) => a + l.headcount, 0)} workers at ${p.code}` });
-  res.status(201).json(sheet);
+  await audit(req, { action: 'site.labour_recorded', entity: 'project', entityId: p.id, summary: `${sheet.number}: ${lines.reduce((a, l) => a + l.headcount, 0)} workers at ${p.code}` });
+  res.status(201).json(labourSheetOut(sheet));
 });
 
 /**
@@ -715,35 +845,42 @@ constructionRouter.post('/construction/labour', requirePermission('construction.
  */
 constructionRouter.post('/construction/labour/:id/reverse', requirePermission('construction.labour.void'), async (req, res) => {
   const { reason } = parse(reasonSchema, req.body);
-  const x = await LabourSheet.findById(idParam(req, 'id', 'Labour sheet')).lean();
+  const x = await loadSheet({ id: idParam(req, 'id', 'Labour sheet') });
   if (!x) throw notFound('Labour sheet');
-  const p = await loadProject(req, x.projectId as Types.ObjectId);
+  const p = await loadProject(req, x.projectId);
   assertOpen(p);
   if (x.method === 'payable' && x.supplierId) {
-    const s = await Supplier.findById(x.supplierId, { balanceMinor: 1, name: 1 }).lean();
+    const s = await db().supplier.findUnique({ where: { id: x.supplierId }, select: { balanceMinor: true, name: true } });
     if ((s?.balanceMinor ?? 0) < x.totalMinor) throw new AppError('INVALID_STATE', `${s?.name ?? 'The contractor'} has been paid out of these wages; recover the payment first`);
   }
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const done = await LabourSheet.findOneAndUpdate({ _id: x._id, status: LIVE }, { $set: { status: 'reversed', reversal: { at: new Date(), by: actor(ctx), reason } } }, { returnDocument: 'after', session }).lean();
-    if (!done) throw new AppError('INVALID_STATE', `${x.number} is already reversed`);
-    await reverseSource(ctx, x._id, `Reversal of labour sheet ${x.number}: ${reason}`);
-    await voidCosts(ctx, x._id);
-    return done;
+  const ctx = await ctxFrom(req);
+  const out = await inTransaction(async () => {
+    const r = await db().labourSheet.updateMany({ where: { id: x.id, status: 'posted' }, data: { status: 'reversed', ...reversalColumns(actor(ctx), reason) } });
+    if (r.count !== 1) throw new AppError('INVALID_STATE', `${x.number} is already reversed`);
+    await reverseSource(ctx, x.id, `Reversal of labour sheet ${x.number}: ${reason}`);
+    await voidCosts(x.id);
+    return (await loadSheet({ id: x.id }))!;
   });
-  await audit(req, { action: 'site.labour_reversed', entity: 'project', entityId: p._id, summary: `${x.number} reversed (${p.code}): ${reason}` });
-  res.json(out);
+  await audit(req, { action: 'site.labour_reversed', entity: 'project', entityId: p.id, summary: `${x.number} reversed (${p.code}): ${reason}` });
+  res.json(labourSheetOut(out));
 });
 
 // ---------------------------------------------------------------- daily progress reports
 
 constructionRouter.get('/construction/dpr', requirePermission('construction.dpr.view'), async (req, res) => {
   const projects = await visibleProjects(req);
-  const filter = { ...projectFilter(req, projects), ...dateRange(req) };
-  const items = await DailyProgress.find(filter).sort({ date: -1 }).limit(120).lean();
-  const labour = await LabourSheet.aggregate<{ _id: { p: Types.ObjectId; d: Date }; heads: number }>([{ $match: { projectId: { $in: [...new Set(items.map((i) => String(i.projectId)))].map((x) => new Types.ObjectId(x)) }, date: { $in: items.map((i) => i.date) }, status: LIVE } }, { $unwind: '$lines' }, { $group: { _id: { p: '$projectId', d: '$date' }, heads: { $sum: '$lines.headcount' } } }]);
-  const names = new Map(projects.map((p) => [String(p._id), { code: p.code, name: p.name }]));
-  res.json({ items: items.map((x) => ({ ...x, project: names.get(String(x.projectId)), manpower: labour.find((l) => String(l._id.p) === String(x.projectId) && +l._id.d === +x.date)?.heads ?? 0 })) });
+  const items = await db().dailyProgress.findMany({ where: { ...projectFilter(req, projects), ...dateRange(req) }, include: DPR_INCLUDE, orderBy: { date: 'desc' }, take: 120 });
+  const sheets = await db().labourSheet.findMany({
+    where: { projectId: { in: [...new Set(items.map((i) => i.projectId))] }, date: { in: items.map((i) => i.date) }, status: 'posted' },
+    select: { projectId: true, date: true, lines: { select: { headcount: true } } },
+  });
+  const heads = new Map<string, number>();
+  for (const s of sheets) {
+    const k = `${s.projectId}|${+s.date}`;
+    heads.set(k, (heads.get(k) ?? 0) + s.lines.reduce((a, l) => a + l.headcount, 0));
+  }
+  const names = namesOf(projects);
+  res.json({ items: items.map((x) => ({ ...dprOut(x), project: names.get(x.projectId), manpower: heads.get(`${x.projectId}|${+x.date}`) ?? 0 })) });
 });
 
 const dprSchema = z.object({
@@ -751,6 +888,7 @@ const dprSchema = z.object({
   activities: z.array(z.object({ name: z.string().trim().min(2).max(80), percent: z.number().int().min(0).max(100), note: optStr(200) })).min(1, 'Report at least one activity').max(40),
   notes: optStr(1000), hindrances: optStr(500),
 });
+const activityRows = (a: z.infer<typeof dprSchema>['activities']) => a.map((x, i) => ({ lineNo: i + 1, name: x.name, percent: x.percent, note: x.note }));
 
 constructionRouter.post('/construction/dpr', requirePermission('construction.dpr.create'), async (req, res) => {
   const input = parse(dprSchema.extend({ projectId: objectId, date: dateStr }), req.body);
@@ -759,8 +897,11 @@ constructionRouter.post('/construction/dpr', requirePermission('construction.dpr
   const date = day(input.date);
   if (+date > Date.now() + 86_400_000) throw new AppError('VALIDATION_FAILED', 'A progress report cannot be for a future day', { fields: { date: 'In the future' } });
   try {
-    const [d] = await DailyProgress.create([{ projectId: p._id, date, weather: input.weather, activities: input.activities, notes: input.notes, hindrances: input.hindrances, by: who(req) }]);
-    res.status(201).json(d);
+    const d = await db().dailyProgress.create({
+      data: { projectId: p.id, date, weather: input.weather, notes: input.notes, hindrances: input.hindrances, ...byColumns(req), activities: { create: activityRows(input.activities) } },
+      include: DPR_INCLUDE,
+    });
+    res.status(201).json(dprOut(d));
   } catch (e) {
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', `A progress report for ${input.date} already exists; edit it instead`, { fields: { date: 'Already reported' } });
     throw e;
@@ -768,12 +909,19 @@ constructionRouter.post('/construction/dpr', requirePermission('construction.dpr
 });
 
 constructionRouter.patch('/construction/dpr/:id', requirePermission('construction.dpr.create'), async (req, res) => {
-  const d = await DailyProgress.findById(idParam(req, 'id', 'Progress report')).lean();
+  const d = await db().dailyProgress.findUnique({ where: { id: idParam(req, 'id', 'Progress report') } });
   if (!d) throw notFound('Progress report');
-  const p = await loadProject(req, d.projectId as Types.ObjectId);
+  const p = await loadProject(req, d.projectId);
   assertOpen(p);
   if (Date.now() - +d.date > 3 * 86_400_000) throw new AppError('INVALID_STATE', 'Reports older than three days are locked');
   const input = parse(dprSchema, req.body);
-  const out = await DailyProgress.findOneAndUpdate({ _id: d._id }, { $set: { ...input, by: who(req) } }, { returnDocument: 'after' }).lean();
-  res.json(out);
+  const out = await inTransaction(async () => {
+    await db().dailyProgressActivity.deleteMany({ where: { reportId: d.id } });
+    return db().dailyProgress.update({
+      where: { id: d.id },
+      data: { weather: input.weather, notes: input.notes ?? null, hindrances: input.hindrances ?? null, ...byColumns(req), activities: { create: activityRows(input.activities) } },
+      include: DPR_INCLUDE,
+    });
+  });
+  res.json(dprOut(out));
 });
