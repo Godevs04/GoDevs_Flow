@@ -18,6 +18,11 @@ REVOKE ALL ON TABLE public._prisma_migrations FROM :"app_role";
 
 -- Audit trails are append-only for the application.
 REVOKE UPDATE, DELETE ON TABLE public.audit_logs, public.platform_audit_logs FROM :"app_role";
+-- Ledgers are append-only: corrections are new reversing rows. A journal entry may only be linked to the
+-- entry that reverses it.
+REVOKE UPDATE, DELETE ON TABLE public.stock_movements, public.journal_lines FROM :"app_role";
+REVOKE UPDATE, DELETE ON TABLE public.journal_entries FROM :"app_role";
+GRANT UPDATE ("reversedBy") ON TABLE public.journal_entries TO :"app_role";
 
 CREATE OR REPLACE FUNCTION public.gdf_tenant_visible(org uuid) RETURNS boolean
   LANGUAGE sql STABLE AS $$
