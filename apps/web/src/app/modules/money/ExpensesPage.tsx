@@ -12,7 +12,7 @@ import {
 import { Amt, PeriodPicker, periodRange, todayISO, type Account, type PeriodKey } from './shared';
 
 interface Expense {
-  _id: string; number: string; date: string; accountId: string; account?: { code: string; name: string }; payee?: string; amountMinor: number; taxMinor: number;
+  id: string; number: string; date: string; accountId: string; account?: { code: string; name: string }; payee?: string; amountMinor: number; taxMinor: number;
   method: string; reference?: string; note?: string; status: 'posted' | 'void';
 }
 
@@ -59,7 +59,7 @@ export function ExpensesPage() {
             <thead><tr><Th>Date</Th><Th>Number</Th><Th>Account</Th><Th>Payee</Th><Th>Paid by</Th><Th align="right">GST</Th><Th align="right">Amount</Th><Th className="w-10" /></tr></thead>
             <tbody>
               {list.data.items.map((e, i) => (
-                <motion.tr key={e._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} className={e.status === 'void' ? 'opacity-55' : ''}>
+                <motion.tr key={e.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} className={e.status === 'void' ? 'opacity-55' : ''}>
                   <Td className="whitespace-nowrap text-ink-2">{date(e.date)}</Td>
                   <Td className="font-mono whitespace-nowrap text-[12.5px]">{e.number}{e.status === 'void' && <Badge tone="danger" className="ml-1.5">void</Badge>}</Td>
                   <Td>{e.account ? <><span className="font-mono text-2xs text-ink-3">{e.account.code}</span> {e.account.name}</> : '—'}</Td>
@@ -115,7 +115,7 @@ function ExpenseDrawer({ open, onClose }: { open: boolean; onClose: () => void }
         <Field label="Expense account" error={errors.accountId}>{(f) => (
           <Select {...f} data-autofocus value={d.accountId} onChange={(e) => set({ accountId: e.target.value })}>
             <option value="">{accounts.isLoading ? 'Loading…' : 'Choose…'}</option>
-            {expenseAccounts.map((a) => <option key={a._id} value={a._id}>{a.code} · {a.name}</option>)}
+            {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
           </Select>
         )}</Field>
         <Field label="Supplier" optional className="col-span-2" hint="Pick a supplier, or just type the payee below">{(f) => <PartyPicker kind="suppliers" id={f.id} value={supplier} onChange={(p) => { setSupplier(p); if (p) set({ payee: p.name }); }} />}</Field>
@@ -138,7 +138,7 @@ function ExpenseDrawer({ open, onClose }: { open: boolean; onClose: () => void }
 function VoidDialog({ expense, onClose }: { expense: Expense | null; onClose: () => void }) {
   const qc = useQueryClient();
   const v = useMutation({
-    mutationFn: () => tenantApi.post(`/expenses/${expense!._id}/void`),
+    mutationFn: () => tenantApi.post(`/expenses/${expense!.id}/void`),
     onSuccess: () => { toast.success(`${expense!.number} voided`); ['expenses', 'accounts', 'journals', 'financials', 'ledger'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); onClose(); },
     onError: toast.error,
   });

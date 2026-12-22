@@ -25,7 +25,7 @@ export function ExportButton({ kind, params, disabled, label = 'Export CSV', siz
   const start = useMutation({
     mutationFn: () => startExport(kind, params),
     onSuccess: (run) => {
-      setCurrent(run._id);
+      setCurrent(run.id);
       setOpen(true);
       void qc.invalidateQueries({ queryKey: ['job-runs'] });
     },
@@ -53,14 +53,14 @@ function ExportsDrawer({ open, onClose, currentId }: { open: boolean; onClose: (
   const announced = useRef<string | null>(null);
   const run = current.data;
   useEffect(() => {
-    if (!run || isActive(run) || announced.current === run._id) return;
-    announced.current = run._id;
+    if (!run || isActive(run) || announced.current === run.id) return;
+    announced.current = run.id;
     if (run.status === 'succeeded') toast.success(`${run.label} is ready to download`);
     else toast.error(new Error(run.error ?? 'The export failed'));
     void qc.invalidateQueries({ queryKey: ['job-runs', 'list'] });
   }, [run, qc]);
 
-  const others = (recent.data?.items ?? []).filter((r) => r._id !== currentId);
+  const others = (recent.data?.items ?? []).filter((r) => r.id !== currentId);
   return (
     <Drawer open={open} onClose={onClose} title="Exports" subtitle="Large files are prepared in the background. Files stay available for 24 hours.">
       {currentId && (
@@ -76,14 +76,14 @@ function ExportsDrawer({ open, onClose, currentId }: { open: boolean; onClose: (
       ) : !others.length ? (
         <EmptyState icon={<FileDown className="size-6" />} title="No other exports yet" body="Exports you start from reports and statements appear here." />
       ) : (
-        <ul className="space-y-2">{others.map((r) => <li key={r._id}><RunCard run={r} /></li>)}</ul>
+        <ul className="space-y-2">{others.map((r) => <li key={r.id}><RunCard run={r} /></li>)}</ul>
       )}
     </Drawer>
   );
 }
 
 function RunCard({ run, highlight }: { run: JobRun; highlight?: boolean }) {
-  const download = useMutation({ mutationFn: () => downloadRun(run._id), onError: toast.error });
+  const download = useMutation({ mutationFn: () => downloadRun(run.id), onError: toast.error });
   const s = STATUS[run.status];
   const canDownload = run.status === 'succeeded' && run.file && !run.file.expired;
   return (

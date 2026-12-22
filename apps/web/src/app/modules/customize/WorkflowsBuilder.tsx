@@ -268,8 +268,8 @@ export function RecipientPicker({ value, onChange, catalog, usersOnly, label = '
         onChange({ kind, id });
       }}>
         <option value="">Choose…</option>
-        {!usersOnly && <optgroup label="Anyone with role">{catalog.roles.map((r) => <option key={r._id} value={`role:${r._id}`}>{r.name}</option>)}</optgroup>}
-        <optgroup label="Person">{catalog.users.map((u) => <option key={u._id} value={`user:${u._id}`}>{u.name}</option>)}</optgroup>
+        {!usersOnly && <optgroup label="Anyone with role">{catalog.roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.name}</option>)}</optgroup>}
+        <optgroup label="Person">{catalog.users.map((u) => <option key={u.id} value={`user:${u.id}`}>{u.name}</option>)}</optgroup>
       </Select>
     )}</Field>
   );
@@ -313,7 +313,7 @@ function ActionCard({ action, index, catalog, errors, blockable, fields, onChang
             <div className="flex flex-wrap items-center gap-1.5">
               {action.to.map((r, i) => (
                 <span key={i} className="inline-flex items-center gap-1 rounded-full bg-sunken py-0.5 pr-1 pl-2.5 text-[12.5px]">
-                  {r.kind === 'role' ? catalog.roles.find((x) => x._id === r.id)?.name : catalog.users.find((x) => x._id === r.id)?.name}
+                  {r.kind === 'role' ? catalog.roles.find((x) => x.id === r.id)?.name : catalog.users.find((x) => x.id === r.id)?.name}
                   <span className="text-2xs text-ink-3">{r.kind}</span>
                   <button type="button" aria-label="Remove recipient" onClick={() => onChange({ ...action, to: action.to.filter((_, j) => j !== i) })} className="rounded-full p-0.5 text-ink-3 hover:text-danger"><Trash2 className="size-3" /></button>
                 </span>
@@ -324,8 +324,8 @@ function ActionCard({ action, index, catalog, errors, blockable, fields, onChang
                 onChange({ ...action, to: [...action.to, { kind, id }] });
               }}>
                 <option value="">+ Add recipient</option>
-                <optgroup label="Role">{catalog.roles.map((r) => <option key={r._id} value={`role:${r._id}`}>{r.name}</option>)}</optgroup>
-                <optgroup label="Person">{catalog.users.map((u) => <option key={u._id} value={`user:${u._id}`}>{u.name}</option>)}</optgroup>
+                <optgroup label="Role">{catalog.roles.map((r) => <option key={r.id} value={`role:${r.id}`}>{r.name}</option>)}</optgroup>
+                <optgroup label="Person">{catalog.users.map((u) => <option key={u.id} value={`user:${u.id}`}>{u.name}</option>)}</optgroup>
               </Select>
             </div>
             {e('to') && <p className="mt-1 text-[12px] text-danger">{e('to')}</p>}
@@ -351,7 +351,7 @@ function describeCond(c: Condition, fields: readonly TriggerField[]): string {
 
 function WorkflowSummary({ wf, catalog }: { wf: WorkflowConfig; catalog: Catalog }) {
   const t = TRIGGERS[wf.trigger];
-  const who = (r: Recipient) => (r.kind === 'role' ? `${catalog.roles.find((x) => x._id === r.id)?.name ?? 'a role'} (role)` : catalog.users.find((x) => x._id === r.id)?.name ?? 'a person');
+  const who = (r: Recipient) => (r.kind === 'role' ? `${catalog.roles.find((x) => x.id === r.id)?.name ?? 'a role'} (role)` : catalog.users.find((x) => x.id === r.id)?.name ?? 'a person');
   return (
     <div className="space-y-1.5">
       <p className="font-medium">{wf.name} {wf.enabled === false && <Badge tone="warning">Off</Badge>}</p>
@@ -368,7 +368,7 @@ function WorkflowSummary({ wf, catalog }: { wf: WorkflowConfig; catalog: Catalog
 
 const RUN_LABEL: Record<string, string> = { approval: 'Approval requested', task: 'Task assigned', notify: 'Notification sent', skipped: 'Skipped (already pending)' };
 
-interface Run { _id: string; trigger: string; entityLabel?: string; matched: boolean; actions?: string[]; createdAt: string; error?: string }
+interface Run { id: string; trigger: string; entityLabel?: string; matched: boolean; actions?: string[]; createdAt: string; error?: string }
 
 function Runs({ wfKey, saved }: { wfKey: string; saved: boolean }) {
   const q = useQuery({ queryKey: ['workflow-runs', wfKey], queryFn: () => tenantApi.get<{ items: Run[] }>(`/customization/workflows/${wfKey}/runs`), enabled: saved });
@@ -376,7 +376,7 @@ function Runs({ wfKey, saved }: { wfKey: string; saved: boolean }) {
   return (
     <ul className="flex-1 divide-y divide-line overflow-y-auto">
       {q.data.items.map((r) => (
-        <li key={r._id} className="flex items-start gap-3 px-4 py-2.5 text-[13px]">
+        <li key={r.id} className="flex items-start gap-3 px-4 py-2.5 text-[13px]">
           <span className={clsx('mt-1.5 size-2 shrink-0 rounded-full', r.error ? 'bg-danger' : r.matched ? 'bg-positive' : 'bg-ink-3/40')} />
           <span className="min-w-0 flex-1">
             <span className="font-medium">{r.entityLabel ?? r.trigger}</span>

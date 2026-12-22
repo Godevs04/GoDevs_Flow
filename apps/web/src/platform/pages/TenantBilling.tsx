@@ -61,7 +61,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
     <Panel
       flush
       title="Billing"
-      actions={canOperate && plans && <Button size="sm" onClick={() => (setPlanId(plans[0]?._id ?? ''), setConvert(subscriptionStatus === 'trialing'), setOpen(true))}>Change plan (invoiced)</Button>}
+      actions={canOperate && plans && <Button size="sm" onClick={() => (setPlanId(plans[0]?.id ?? ''), setConvert(subscriptionStatus === 'trialing'), setOpen(true))}>Change plan (invoiced)</Button>}
     >
       <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-line px-4 py-3 text-[13px]">
         <span>Credit balance <span className="font-medium tabular">{money(b.account.creditMinor)}</span></span>
@@ -74,7 +74,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
           <thead><tr><Th>Invoice</Th><Th>For</Th><Th>Issued</Th><Th align="right">Total</Th><Th>Status</Th></tr></thead>
           <tbody>
             {b.invoices.map((i) => (
-              <Tr key={i._id} onClick={() => navigate(`/platform-admin/billing/invoices/${i._id}`)}>
+              <Tr key={i.id} onClick={() => navigate(`/platform-admin/billing/invoices/${i.id}`)}>
                 <Td className="font-mono text-[12.5px]">{i.number}</Td>
                 <Td className="text-ink-2">{REASON_LABEL[i.reason]}</Td>
                 <Td className="tabular text-ink-2">{date(i.issueDate)}</Td>
@@ -90,7 +90,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
           <p className="mb-2 text-[12px] font-semibold text-ink-3 uppercase">Marketplace orders</p>
           <ul className="flex flex-col gap-1.5 text-[13px]">
             {b.orders.map((o) => (
-              <li key={o._id} className="flex items-center gap-2">
+              <li key={o.id} className="flex items-center gap-2">
                 <span className="font-mono text-[12px]">{o.number}</span>
                 <span className="text-ink-2">{o.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ')}</span>
                 <Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge>
@@ -103,7 +103,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
         footer={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!quote.data} loading={apply.isPending} onClick={() => apply.mutate()}>Apply change</Button></>}>
         <p className="mb-3">Upgrades are charged pro rata for the rest of the period; downgrades become credit for the next invoice. For a manual override without an invoice, use the Subscription panel above.</p>
         <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
-          <Field label="Plan">{(p) => <Select {...p} value={planId} onChange={(e) => setPlanId(e.target.value)}>{(plans ?? []).filter((x) => x.status === 'active').map((x) => <option key={x._id} value={x._id}>{x.name} — {money(x.priceMonthlyMinor)}/mo</option>)}</Select>}</Field>
+          <Field label="Plan">{(p) => <Select {...p} value={planId} onChange={(e) => setPlanId(e.target.value)}>{(plans ?? []).filter((x) => x.status === 'active').map((x) => <option key={x.id} value={x.id}>{x.name} — {money(x.priceMonthlyMinor)}/mo</option>)}</Select>}</Field>
           <Field label="Billing">{(p) => <Select {...p} value={interval} onChange={(e) => setBillingInterval(e.target.value as 'monthly' | 'annual')}><option value="monthly">Monthly</option><option value="annual">Annual</option></Select>}</Field>
         </div>
         {subscriptionStatus === 'trialing' && <Checkbox className="mt-3" checked={convert} onChange={(e) => setConvert(e.target.checked)} label="Convert the trial to a paid subscription now" description="Unticked: only switches the plan being trialled, with no charge." />}

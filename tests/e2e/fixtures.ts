@@ -45,10 +45,10 @@ export async function archiveTestBranches(email: string, prefix: string) {
   if (!login.ok) throw new Error(`login for cleanup failed: ${login.status}`);
   const { accessToken } = (await login.json()) as { accessToken: string };
   const headers = { authorization: `Bearer ${accessToken}`, 'x-gdf-client': 'web', 'content-type': 'application/json' };
-  const list = (await (await fetch(`${API}/branches`, { headers })).json()) as { items?: { _id: string; name: string; archivedAt?: string }[] } | { _id: string; name: string; archivedAt?: string }[];
+  const list = (await (await fetch(`${API}/branches`, { headers })).json()) as { items?: { id: string; name: string; archivedAt?: string }[] } | { id: string; name: string; archivedAt?: string }[];
   const items = Array.isArray(list) ? list : (list.items ?? []);
   for (const b of items.filter((x) => x.name.startsWith(prefix) && !x.archivedAt)) {
-    const r = await fetch(`${API}/branches/${b._id}`, { method: 'PATCH', headers, body: JSON.stringify({ archived: true }) });
+    const r = await fetch(`${API}/branches/${b.id}`, { method: 'PATCH', headers, body: JSON.stringify({ archived: true }) });
     if (!r.ok) throw new Error(`archiving ${b.name} failed: ${r.status}`);
   }
 }

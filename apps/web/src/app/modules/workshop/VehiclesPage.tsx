@@ -10,10 +10,10 @@ import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, Meta, Page
 import { ESTIMATE, FUELS, km, Plate, STATUS_LABEL, type PartLine, type LabourLine, type Vehicle, type Warranty } from './shared';
 
 interface HistoryJob {
-  _id: string; number: string; status: string; createdAt: string; odometerKm?: number; complaints?: { text: string }[]; complaint?: string; diagnosis?: string; parts: PartLine[]; labour: LabourLine[];
+  id: string; number: string; status: string; createdAt: string; odometerKm?: number; complaints?: { text: string }[]; complaint?: string; diagnosis?: string; parts: PartLine[]; labour: LabourLine[];
   estimateMinor: number; invoiceId?: string; invoiceNumber?: string; technicians?: { name: string }[]; estimate?: { status: string }; insurance?: { claimNo?: string; insurer?: string };
 }
-interface VehicleView { vehicle: Vehicle; jobs: HistoryJob[]; warranties: Warranty[]; reminders: { _id: string; at: string; by: string; channel: string; outcome: string; note?: string }[] }
+interface VehicleView { vehicle: Vehicle; jobs: HistoryJob[]; warranties: Warranty[]; reminders: { id: string; at: string; by: string; channel: string; outcome: string; note?: string }[] }
 
 export function dueTone(v: Pick<Vehicle, 'nextServiceDate'>) {
   if (!v.nextServiceDate) return 'text-ink-3';
@@ -48,7 +48,7 @@ export function VehiclesPage() {
               <thead><tr><Th>Registration</Th><Th>Vehicle</Th><Th>Owner</Th><Th align="right">Odometer</Th><Th>Last service</Th><Th>Next due</Th><Th align="right">Visits</Th><Th>Now</Th></tr></thead>
               <tbody>
                 {list.data!.items.map((v) => (
-                  <Tr key={v._id} onClick={() => setOpenId(v._id)}>
+                  <Tr key={v.id} onClick={() => setOpenId(v.id)}>
                     <Td><Plate reg={v.registrationNo} /></Td>
                     <Td><span className="font-medium">{v.make} {v.model}</span> <span className="text-ink-3">{[v.variant, v.fuel, v.year].filter(Boolean).join(' · ')}</span></Td>
                     <Td>{v.customer.name}<span className="block text-2xs text-ink-3">{v.customer.phone}</span></Td>
@@ -66,7 +66,7 @@ export function VehiclesPage() {
         )}
       </Panel>
       <VehicleDrawer id={openId} onClose={() => setOpenId(null)} onEdit={(v) => setEditing(v)} />
-      {editing && <VehicleForm vehicle={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(v) => (setEditing(null), setOpenId(v._id))} />}
+      {editing && <VehicleForm vehicle={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(v) => (setEditing(null), setOpenId(v.id))} />}
     </>
   );
 }
@@ -82,8 +82,8 @@ function VehicleDrawer({ id, onClose, onEdit }: { id: string | null; onClose: ()
       footer={v && <>
         {can('automobile.vehicle.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => onEdit(v)}>Edit</Button>}
         {can('automobile.job.create') && (v.openJob
-          ? <Link to={`/app/workshop/jobs/${v.openJob._id}`}><Button variant="primary" icon={<Wrench className="size-4" />}>Open job {v.openJob.number}</Button></Link>
-          : <Button variant="primary" icon={<Wrench className="size-4" />} onClick={() => navigate(`/app/workshop?new=${v._id}`)}>New job card</Button>)}
+          ? <Link to={`/app/workshop/jobs/${v.openJob.id}`}><Button variant="primary" icon={<Wrench className="size-4" />}>Open job {v.openJob.number}</Button></Link>
+          : <Button variant="primary" icon={<Wrench className="size-4" />} onClick={() => navigate(`/app/workshop?new=${v.id}`)}>New job card</Button>)}
       </>}>
       {res.isLoading ? <TableSkeleton rows={6} cols={2} /> : res.isError ? <ErrorState error={res.error} onRetry={() => res.refetch()} /> : d && v && (
         <div className="space-y-5">
@@ -107,10 +107,10 @@ function VehicleDrawer({ id, onClose, onEdit }: { id: string | null; onClose: ()
             {!d.jobs.length ? <p className="text-[12.5px] text-ink-3">No visits yet.</p> : (
               <ol className="relative space-y-3 border-l border-line pl-4">
                 {d.jobs.map((j) => (
-                  <li key={j._id} className="relative">
+                  <li key={j.id} className="relative">
                     <span className={cn('absolute top-1.5 -left-[21px] size-2.5 rounded-full ring-4 ring-white', j.status === 'delivered' ? 'bg-positive' : j.status === 'cancelled' ? 'bg-ink-3' : 'bg-violet')} />
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <Link to={`/app/workshop/jobs/${j._id}`} className="text-[13px] font-semibold hover:text-brand">{date(j.createdAt)} · <span className="font-mono text-[12px]">{j.number}</span></Link>
+                      <Link to={`/app/workshop/jobs/${j.id}`} className="text-[13px] font-semibold hover:text-brand">{date(j.createdAt)} · <span className="font-mono text-[12px]">{j.number}</span></Link>
                       <span className="flex items-center gap-1.5 text-[12px] text-ink-3">{km(j.odometerKm)}<Badge tone={j.status === 'delivered' ? 'positive' : 'neutral'}>{STATUS_LABEL[j.status]}</Badge>{j.estimate && j.status !== 'delivered' && <Badge tone={ESTIMATE[j.estimate.status]?.tone}>{ESTIMATE[j.estimate.status]?.label}</Badge>}</span>
                     </div>
                     <p className="text-[12.5px] text-ink-2">{j.complaints?.map((c) => c.text).join(' · ') || j.complaint}</p>
@@ -134,7 +134,7 @@ function VehicleDrawer({ id, onClose, onEdit }: { id: string | null; onClose: ()
           {!!d.reminders.length && (
             <section>
               <h3 className="mb-1 text-[13px] font-semibold">Reminder calls</h3>
-              <ul className="space-y-1 text-[12.5px]">{d.reminders.map((r) => <li key={r._id}>{dateTime(r.at)} · {r.channel} · <b className="font-medium">{r.outcome.replace('_', ' ')}</b> <span className="text-ink-3">· {r.by}{r.note ? ` · ${r.note}` : ''}</span></li>)}</ul>
+              <ul className="space-y-1 text-[12.5px]">{d.reminders.map((r) => <li key={r.id}>{dateTime(r.at)} · {r.channel} · <b className="font-medium">{r.outcome.replace('_', ' ')}</b> <span className="text-ink-3">· {r.by}{r.note ? ` · ${r.note}` : ''}</span></li>)}</ul>
             </section>
           )}
         </div>
@@ -146,7 +146,7 @@ function VehicleDrawer({ id, onClose, onEdit }: { id: string | null; onClose: ()
 function VehicleForm({ vehicle, onClose, onSaved }: { vehicle: Vehicle | null; onClose: () => void; onSaved: (v: Vehicle) => void }) {
   const branchId = useTenant((s) => s.branchId);
   const qc = useQueryClient();
-  const [owner, setOwner] = useState<PartyLite | null>(vehicle ? { _id: vehicle.customerId, name: vehicle.customer.name, phone: vehicle.customer.phone } : null);
+  const [owner, setOwner] = useState<PartyLite | null>(vehicle ? { id: vehicle.customerId, name: vehicle.customer.name, phone: vehicle.customer.phone } : null);
   const [f, setF] = useState({
     registrationNo: vehicle?.registrationNo ?? '', make: vehicle?.make ?? '', model: vehicle?.model ?? '', variant: vehicle?.variant ?? '', fuel: vehicle?.fuel ?? 'petrol', year: vehicle?.year ? String(vehicle.year) : '',
     colour: vehicle?.colour ?? '', vin: vehicle?.vin ?? '', engineNo: vehicle?.engineNo ?? '', odometerKm: vehicle ? String(vehicle.odometerKm) : '', insurer: vehicle?.insurer ?? '', insuranceExpiry: vehicle?.insuranceExpiry?.slice(0, 10) ?? '',
@@ -159,9 +159,9 @@ function VehicleForm({ vehicle, onClose, onSaved }: { vehicle: Vehicle | null; o
       const body = {
         registrationNo: f.registrationNo, make: f.make, model: f.model, variant: f.variant || undefined, fuel: f.fuel || undefined, year: f.year ? Number(f.year) : undefined, colour: f.colour || undefined,
         vin: f.vin || undefined, engineNo: f.engineNo || undefined, odometerKm: f.odometerKm ? Number(f.odometerKm.replace(/\D/g, '')) : undefined, insurer: f.insurer || undefined, insuranceExpiry: f.insuranceExpiry || undefined,
-        customerId: owner?._id, customer: owner ? undefined : { name: f.name || undefined, phone: f.phone || undefined },
+        customerId: owner?.id, customer: owner ? undefined : { name: f.name || undefined, phone: f.phone || undefined },
       };
-      return vehicle ? tenantApi.patch<Vehicle>(`/workshop/vehicles/${vehicle._id}`, body) : tenantApi.post<Vehicle>('/workshop/vehicles', { ...body, branchId: branchId ?? undefined });
+      return vehicle ? tenantApi.patch<Vehicle>(`/workshop/vehicles/${vehicle.id}`, body) : tenantApi.post<Vehicle>('/workshop/vehicles', { ...body, branchId: branchId ?? undefined });
     },
     onSuccess: (v) => (toast.success(`${v.registrationNo} saved`), qc.invalidateQueries({ queryKey: ['workshop'] }), onSaved(v)),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),

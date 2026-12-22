@@ -10,11 +10,11 @@ import { newKey } from '../restaurant/payments';
 export type RoomStatus = 'vacant_clean' | 'vacant_dirty' | 'occupied' | 'out_of_order';
 export type StayStatus = 'booked' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
 
-export interface RoomType { _id: string; name: string; code: string; rateMinor: number; extraBedRateMinor: number; maxOccupancy: number; maxExtraBeds: number; taxRate: number; sac?: string; rooms: number; description?: string; productId: string }
-export interface Room { _id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; hk?: { assigneeId?: string; assigneeName?: string; assignedAt?: string; note?: string; since?: string } }
-export interface Charge { _id: string; kind: string; night?: string; date: string; productId: string; name: string; qtyMilli: number; unitPriceMinor: number; amountMinor: number; note?: string; ref?: { kind: string; id: string; number: string }; postedBy?: string; voidedAt?: string; voidedBy?: string; voidReason?: string }
+export interface RoomType { id: string; name: string; code: string; rateMinor: number; extraBedRateMinor: number; maxOccupancy: number; maxExtraBeds: number; taxRate: number; sac?: string; rooms: number; description?: string; productId: string }
+export interface Room { id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; hk?: { assigneeId?: string; assigneeName?: string; assignedAt?: string; note?: string; since?: string } }
+export interface Charge { id: string; kind: string; night?: string; date: string; productId: string; name: string; qtyMilli: number; unitPriceMinor: number; amountMinor: number; note?: string; ref?: { kind: string; id: string; number: string }; postedBy?: string; voidedAt?: string; voidedBy?: string; voidReason?: string }
 export interface Stay {
-  _id: string; number: string; branchId: string; customerId: string; guest: { name: string; phone?: string }; roomTypeId: string; roomTypeName: string; roomId?: string; roomNumber?: string;
+  id: string; number: string; branchId: string; customerId: string; guest: { name: string; phone?: string }; roomTypeId: string; roomTypeName: string; roomId?: string; roomNumber?: string;
   checkIn: string; checkOut: string; nights: number; adults: number; children: number; extraBeds?: number; rateMinor: number; extraBedRateMinor?: number; source: string; note?: string; status: StayStatus;
   idProof?: { type: string; number: string }; guestsCount?: number; checkedInAt?: string; checkedOutAt?: string;
   deposits?: { number: string; amountMinor: number; method: string; reference?: string; at: string; by?: string }[]; refunds?: { amountMinor: number; method: string; at: string; note?: string }[];
@@ -83,26 +83,26 @@ export function BookingDrawer({ preset, onClose }: { preset: BookingPreset | nul
   const [key, setKey] = useState(newKey);
   useEffect(() => {
     if (!preset) return;
-    const t = types.data?.items.find((x) => x._id === preset.roomTypeId) ?? types.data?.items[0];
+    const t = types.data?.items.find((x) => x.id === preset.roomTypeId) ?? types.data?.items[0];
     const ci = preset.checkIn && preset.checkIn >= today ? preset.checkIn : today;
-    setF((x) => ({ ...x, roomTypeId: t?._id ?? '', roomId: preset.roomId ?? '', checkIn: ci, checkOut: preset.checkOut && preset.checkOut > ci ? preset.checkOut : addDays(ci, 1), source: preset.walkIn ? 'walk_in' : 'phone' }));
+    setF((x) => ({ ...x, roomTypeId: t?.id ?? '', roomId: preset.roomId ?? '', checkIn: ci, checkOut: preset.checkOut && preset.checkOut > ci ? preset.checkOut : addDays(ci, 1), source: preset.walkIn ? 'walk_in' : 'phone' }));
     setRate(t?.rateMinor ?? null);
     setErrors({});
     setKey(newKey());
   }, [preset, types.data, today]);
-  const type = types.data?.items.find((t) => t._id === f.roomTypeId);
+  const type = types.data?.items.find((t) => t.id === f.roomTypeId);
   const nights = nightsBetween(f.checkIn, f.checkOut);
   const avail = useQuery({
     queryKey: ['hotel', 'availability', branchId, f.checkIn, f.checkOut],
-    queryFn: () => tenantApi.get<{ types: { _id: string; minFree: number }[]; rooms: { _id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; free: boolean }[] }>('/hotel/availability', { branchId: branchId ?? undefined, from: f.checkIn, to: f.checkOut }),
+    queryFn: () => tenantApi.get<{ types: { id: string; minFree: number }[]; rooms: { id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; free: boolean }[] }>('/hotel/availability', { branchId: branchId ?? undefined, from: f.checkIn, to: f.checkOut }),
     enabled: Boolean(preset && nights > 0),
   });
   const freeRooms = useMemo(() => (avail.data?.rooms ?? []).filter((r) => r.roomTypeId === f.roomTypeId && r.free), [avail.data, f.roomTypeId]);
-  const typeFree = avail.data?.types.find((t) => t._id === f.roomTypeId)?.minFree;
+  const typeFree = avail.data?.types.find((t) => t.id === f.roomTypeId)?.minFree;
   const save = useMutation({
     mutationFn: async () => {
       const s = await tenantApi.post<Stay>('/hotel/reservations', {
-        branchId, customerId: guest?._id, customer: guest ? undefined : { name: name || undefined, phone: phone || undefined, gstin: gstin || undefined },
+        branchId, customerId: guest?.id, customer: guest ? undefined : { name: name || undefined, phone: phone || undefined, gstin: gstin || undefined },
         roomTypeId: f.roomTypeId, roomId: f.roomId || undefined, checkIn: f.checkIn, checkOut: f.checkOut, adults: f.adults, children: f.children,
         rateMinor: rate != null && rate !== type?.rateMinor ? rate : undefined, source: f.source, note: f.note || undefined,
         deposit: deposit ? { amountMinor: deposit, method: depMethod, reference: depRef || undefined } : undefined,
@@ -114,7 +114,7 @@ export function BookingDrawer({ preset, onClose }: { preset: BookingPreset | nul
       void qc.invalidateQueries({ queryKey: ['hotel'] });
       setGuest(null); setName(''); setPhone(''); setGstin(''); setDeposit(null); setDepRef('');
       onClose();
-      if (preset?.walkIn) void navigate(`/app/stays/${s._id}?checkin=1`);
+      if (preset?.walkIn) void navigate(`/app/stays/${s.id}?checkin=1`);
     },
     onError: (e) => {
       if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields as Record<string, string>);
@@ -141,14 +141,14 @@ export function BookingDrawer({ preset, onClose }: { preset: BookingPreset | nul
           <Field label="Arrival" error={errors.checkIn}>{(p) => <Input {...p} type="date" min={today} value={f.checkIn} onChange={(e) => e.target.value && setF({ ...f, checkIn: e.target.value, checkOut: f.checkOut > e.target.value ? f.checkOut : addDays(e.target.value, 1), roomId: '' })} />}</Field>
           <Field label="Departure" error={errors.checkOut}>{(p) => <Input {...p} type="date" min={addDays(f.checkIn, 1)} value={f.checkOut} onChange={(e) => e.target.value && setF({ ...f, checkOut: e.target.value, roomId: '' })} />}</Field>
           <Field label="Room type" error={errors.roomTypeId} hint={typeFree != null ? `${typeFree} free for every night of this stay` : undefined}>{(p) => (
-            <Select {...p} value={f.roomTypeId} onChange={(e) => { const t = types.data?.items.find((x) => x._id === e.target.value); setF({ ...f, roomTypeId: e.target.value, roomId: '' }); setRate(t?.rateMinor ?? null); }}>
-              {types.data?.items.map((t) => <option key={t._id} value={t._id}>{t.name} — {money(t.rateMinor)}</option>)}
+            <Select {...p} value={f.roomTypeId} onChange={(e) => { const t = types.data?.items.find((x) => x.id === e.target.value); setF({ ...f, roomTypeId: e.target.value, roomId: '' }); setRate(t?.rateMinor ?? null); }}>
+              {types.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name} — {money(t.rateMinor)}</option>)}
             </Select>
           )}</Field>
           <Field label="Room" optional error={errors.roomId} hint="Leave open to allocate at check-in">{(p) => (
             <Select {...p} value={f.roomId} onChange={(e) => setF({ ...f, roomId: e.target.value })}>
               <option value="">Allocate later</option>
-              {freeRooms.map((r) => <option key={r._id} value={r._id}>{r.number} · {r.floor}{r.status === 'vacant_dirty' ? ' (being cleaned)' : ''}</option>)}
+              {freeRooms.map((r) => <option key={r.id} value={r.id}>{r.number} · {r.floor}{r.status === 'vacant_dirty' ? ' (being cleaned)' : ''}</option>)}
             </Select>
           )}</Field>
           <Field label="Adults" error={errors.adults}>{(p) => <Input {...p} type="number" min={1} max={12} value={f.adults} onChange={(e) => setF({ ...f, adults: Math.max(1, Number(e.target.value) || 1) })} />}</Field>

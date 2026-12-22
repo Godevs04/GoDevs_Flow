@@ -12,7 +12,7 @@ import { COMMISSION_STAGE, pct } from './shared';
 interface Report {
   collectedMinor: number; refundedMinor: number;
   items: { date: string; number: string; kind: string; method: string; reference?: string; amountMinor: number; bookingNumber: string; projectName?: string; unitLabel?: string; customerName?: string; milestone: string }[];
-  refunds: { _id: string; number: string; date: string; totalMinor: number }[];
+  refunds: { id: string; number: string; date: string; totalMinor: number }[];
   byProject: { name: string; collectedMinor: number; demandedMinor: number; outstandingMinor: number; overdueMinor: number }[];
   ageing: Record<'notDue' | 'd0_30' | 'd31_60' | 'd61_90' | 'd90p', number>;
   overdue: { invoiceId: string; number: string; bookingId: string; bookingNumber: string; projectName?: string; unitLabel?: string; customerName?: string; customerPhone?: string; milestone: string; dueDate: string; daysOverdue: number; balanceMinor: number }[];

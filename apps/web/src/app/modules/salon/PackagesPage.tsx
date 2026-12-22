@@ -10,8 +10,8 @@ import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, MoneyInput
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
 import { useSalonServices, type Membership, type Pkg } from './shared';
 
-interface PkgPlan { _id: string; name: string; priceMinor: number; taxRate: number; validityDays: number; active: boolean; items: { serviceId: string; name: string; sessions: number }[] }
-interface MemPlan { _id: string; name: string; feeMinor: number; taxRate: number; discountRate: number; appliesTo: 'services' | 'all'; validityDays: number; active: boolean }
+interface PkgPlan { id: string; name: string; priceMinor: number; taxRate: number; validityDays: number; active: boolean; items: { serviceId: string; name: string; sessions: number }[] }
+interface MemPlan { id: string; name: string; feeMinor: number; taxRate: number; discountRate: number; appliesTo: 'services' | 'all'; validityDays: number; active: boolean }
 
 export function SalonPackagesPage() {
   const can = useCan();
@@ -46,7 +46,7 @@ function SoldPackages() {
               const total = p.items.reduce((a, i) => a + i.sessions, 0);
               const used = p.items.reduce((a, i) => a + i.used, 0);
               return (
-                <Tr key={p._id}>
+                <Tr key={p.id}>
                   <Td><p className="font-medium">{p.name}</p><p className="font-mono text-2xs text-ink-3">{p.number}</p></Td>
                   <Td>{p.customer.name}<p className="text-2xs text-ink-3">{p.customer.phone}</p></Td>
                   <Td>
@@ -80,7 +80,7 @@ function Members() {
         <Table>
           <thead><tr><Th>Member</Th><Th>Plan</Th><Th align="right">Discount</Th><Th>From</Th><Th>Until</Th><Th>Invoice</Th></tr></thead>
           <tbody>{r.data!.items.map((m) => (
-            <Tr key={m._id}>
+            <Tr key={m.id}>
               <Td className="font-medium">{m.customer.name}<p className="text-2xs font-normal text-ink-3">{m.number}</p></Td>
               <Td><Badge tone="violet"><Crown className="size-3" />{m.name}</Badge></Td>
               <Td align="right">{pct(m.discountRate)} {m.appliesTo === 'all' ? 'on all' : 'on services'}</Td>
@@ -105,7 +105,7 @@ function Plans() {
   const [pkgPrice, setPkgPrice] = useState<number | null>(null);
   const [memForm, setMemForm] = useState({ name: '', discount: '10', appliesTo: 'services', validity: '365' });
   const [fee, setFee] = useState<number | null>(null);
-  const toggle = useMutation({ mutationFn: (p: PkgPlan) => tenantApi.patch(`/salon/package-plans/${p._id}`, { active: !p.active }), onSuccess: () => qc.invalidateQueries({ queryKey: ['salon-package-plans'] }), onError: toast.error });
+  const toggle = useMutation({ mutationFn: (p: PkgPlan) => tenantApi.patch(`/salon/package-plans/${p.id}`, { active: !p.active }), onSuccess: () => qc.invalidateQueries({ queryKey: ['salon-package-plans'] }), onError: toast.error });
   const addPkg = useMutation({
     mutationFn: () => tenantApi.post('/salon/package-plans', { name: pkgForm.name, priceMinor: pkgPrice ?? 0, validityDays: Number(pkgForm.validity), items: pkgForm.items.filter((i) => i.serviceId).map((i) => ({ serviceId: i.serviceId, sessions: Number(i.sessions) })) }),
     onSuccess: () => { toast.success('Package plan added'); setPkgForm({ name: '', validity: '180', items: [{ serviceId: '', sessions: '5' }] }); setPkgPrice(null); void qc.invalidateQueries({ queryKey: ['salon-package-plans'] }); },
@@ -116,7 +116,7 @@ function Plans() {
     onSuccess: () => { toast.success('Membership plan added'); setMemForm({ name: '', discount: '10', appliesTo: 'services', validity: '365' }); setFee(null); void qc.invalidateQueries({ queryKey: ['salon-membership-plans'] }); },
     onError: toast.error,
   });
-  const listValue = (p: PkgPlan) => p.items.reduce((a, i) => a + i.sessions * (services.data?.items.find((s) => s._id === i.serviceId)?.salePriceMinor ?? 0), 0);
+  const listValue = (p: PkgPlan) => p.items.reduce((a, i) => a + i.sessions * (services.data?.items.find((s) => s.id === i.serviceId)?.salePriceMinor ?? 0), 0);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Panel title="Session packages" flush>
@@ -124,7 +124,7 @@ function Plans() {
           <ul className="divide-y divide-line">{pk.data!.items.map((p) => {
             const lv = listValue(p);
             return (
-              <li key={p._id} className={cn('flex items-center gap-3 px-4 py-2.5', !p.active && 'opacity-55')}>
+              <li key={p.id} className={cn('flex items-center gap-3 px-4 py-2.5', !p.active && 'opacity-55')}>
                 <div className="min-w-0 flex-1"><p className="font-medium">{p.name}</p><p className="text-2xs text-ink-3">{p.items.map((i) => `${i.sessions} × ${i.name}`).join(' + ')} · valid {p.validityDays} days</p></div>
                 <div className="text-right"><p className="font-semibold tabular">{money(p.priceMinor)}</p>{lv > p.priceMinor && <p className="text-2xs text-positive">saves {money(lv - p.priceMinor)}</p>}</div>
                 {can('salon.package.manage') && <Button size="sm" variant="ghost" onClick={() => toggle.mutate(p)}>{p.active ? 'Retire' : 'Reactivate'}</Button>}
@@ -139,7 +139,7 @@ function Plans() {
               <Input aria-label="Package name" className="col-span-3" placeholder="e.g. Hair spa × 6" value={pkgForm.name} onChange={(e) => setPkgForm({ ...pkgForm, name: e.target.value })} />
               {pkgForm.items.map((it, i) => (
                 <div key={i} className="col-span-3 flex gap-2">
-                  <Select aria-label="Service" value={it.serviceId} onChange={(e) => setPkgForm({ ...pkgForm, items: pkgForm.items.map((x, j) => (j === i ? { ...x, serviceId: e.target.value } : x)) })}><option value="">Service…</option>{(services.data?.items ?? []).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}</Select>
+                  <Select aria-label="Service" value={it.serviceId} onChange={(e) => setPkgForm({ ...pkgForm, items: pkgForm.items.map((x, j) => (j === i ? { ...x, serviceId: e.target.value } : x)) })}><option value="">Service…</option>{(services.data?.items ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
                   <Input aria-label="Sessions" type="number" min={1} max={100} className="w-24" value={it.sessions} onChange={(e) => setPkgForm({ ...pkgForm, items: pkgForm.items.map((x, j) => (j === i ? { ...x, sessions: e.target.value } : x)) })} />
                   {pkgForm.items.length > 1 && <button aria-label="Remove" onClick={() => setPkgForm({ ...pkgForm, items: pkgForm.items.filter((_, j) => j !== i) })}><Trash2 className="size-4 text-ink-3" /></button>}
                 </div>
@@ -155,7 +155,7 @@ function Plans() {
       <Panel title="Memberships" flush>
         {mp.isLoading ? <TableSkeleton cols={3} /> : mp.isError ? <ErrorState error={mp.error} /> : !mp.data!.items.length ? <EmptyState title="No membership plans" /> : (
           <ul className="divide-y divide-line">{mp.data!.items.map((m) => (
-            <li key={m._id} className="flex items-center gap-3 px-4 py-2.5">
+            <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
               <span className="flex size-9 items-center justify-center rounded-[10px] bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white"><Crown className="size-4" /></span>
               <div className="min-w-0 flex-1"><p className="font-medium">{m.name}</p><p className="text-2xs text-ink-3">{pct(m.discountRate)} off {m.appliesTo === 'all' ? 'services and products' : 'services'} · {m.validityDays} days</p></div>
               <p className="font-semibold tabular">{money(m.feeMinor)}</p>
@@ -189,7 +189,7 @@ function SellDialog({ kind, onClose }: { kind: 'package' | 'membership' | null; 
   const plans = useQuery({ queryKey: [kind === 'package' ? 'salon-package-plans' : 'salon-membership-plans'], queryFn: () => tenantApi.get<{ items: (PkgPlan | MemPlan)[] }>(kind === 'package' ? '/salon/package-plans' : '/salon/membership-plans'), enabled: Boolean(kind) });
   useEffect(() => { if (kind) { setCustomer(null); setPlanId(''); setDone(null); setKey(newKey()); setRows([{ method: 'upi', amountMinor: 0 }]); } }, [kind]);
   const path = kind === 'package' ? '/salon/packages' : '/salon/memberships';
-  const body = useMemo(() => ({ branchId, planId, customerId: customer?._id }), [branchId, planId, customer]);
+  const body = useMemo(() => ({ branchId, planId, customerId: customer?.id }), [branchId, planId, customer]);
   const quote = useBillQuote(path, body, Boolean(kind && planId && customer && !done));
   const due = quote.data?.totalMinor ?? 0;
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
@@ -209,7 +209,7 @@ function SellDialog({ kind, onClose }: { kind: 'package' | 'membership' | null; 
           <Field label={kind === 'package' ? 'Package' : 'Membership plan'}>{(p) => (
             <Select {...p} value={planId} onChange={(e) => setPlanId(e.target.value)}>
               <option value="">Choose…</option>
-              {(plans.data?.items ?? []).filter((x) => x.active).map((x) => <option key={x._id} value={x._id}>{x.name} · {money('priceMinor' in x ? x.priceMinor : x.feeMinor)}</option>)}
+              {(plans.data?.items ?? []).filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name} · {money('priceMinor' in x ? x.priceMinor : x.feeMinor)}</option>)}
             </Select>
           )}</Field>
           <div className="rounded-[12px] bg-sunken/70 p-3">{quote.isError ? <ErrorState error={quote.error} /> : planId && customer ? <QuoteBreakup q={quote.data} /> : <p className="text-[12.5px] text-ink-3">Choose the client and the plan.</p>}</div>

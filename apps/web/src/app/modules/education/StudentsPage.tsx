@@ -36,7 +36,7 @@ export function StudentsPage() {
         <SearchInput value={q} onChange={(v) => (setQ(v), setPage(1))} placeholder="Name, admission no. or phone" />
         <Select aria-label="Batch" className="w-56" value={batchId} onChange={(e) => (setBatchId(e.target.value), setPage(1))}>
           <option value="">All batches</option>
-          {batches.data?.items.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
+          {batches.data?.items.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </Select>
       </div>
       <Panel flush>
@@ -51,7 +51,7 @@ export function StudentsPage() {
                 <thead><tr><Th>Adm. no</Th><Th>Student</Th><Th>Batch</Th><Th>Guardian / phone</Th><Th align="right">Fee balance</Th><Th align="right">Overdue</Th></tr></thead>
                 <tbody>
                   {items.map((s) => (
-                    <Tr key={s._id} onClick={() => navigate(`/app/students/${s._id}`)}>
+                    <Tr key={s.id} onClick={() => navigate(`/app/students/${s.id}`)}>
                       <Td className="font-mono text-2xs text-ink-3">{s.admissionNo}</Td>
                       <Td><span className="font-medium">{s.name}</span>{s.school && <span className="block text-2xs text-ink-3">{s.school}</span>}</Td>
                       <Td className="text-[13px]">{s.batches.join(', ') || <span className="text-ink-3">—</span>}</Td>
@@ -85,8 +85,8 @@ export function AdmissionDrawer({ open, onClose, batches }: { open: boolean; onC
   const [plan, setPlan] = useState<'course' | 'one_time' | 'custom'>('course');
   const [custom, setCustom] = useState<CustomRow[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const batch = batches.find((b) => b._id === batchId);
-  const course = courses.data?.items.find((c) => c._id === batch?.courseId);
+  const batch = batches.find((b) => b.id === batchId);
+  const course = courses.data?.items.find((c) => c.id === batch?.courseId);
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const preview = useMemo(() => {
     if (!course) return [];
@@ -111,7 +111,7 @@ export function AdmissionDrawer({ open, onClose, batches }: { open: boolean; onC
       void qc.invalidateQueries({ queryKey: ['edu-batches'] });
       setF(blank); setBatchId(''); setPlan('course'); setCustom([]); setErrors({});
       onClose();
-      void navigate(r.enrolment ? `/app/fee-counter?student=${r.student._id}` : `/app/students/${r.student._id}`);
+      void navigate(r.enrolment ? `/app/fee-counter?student=${r.student.id}` : `/app/students/${r.student.id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields as Record<string, string>) : undefined, toast.error(e)),
   });
@@ -139,7 +139,7 @@ export function AdmissionDrawer({ open, onClose, batches }: { open: boolean; onC
             {(p) => (
               <Select {...p} value={batchId} onChange={(e) => (setBatchId(e.target.value), setCustom([]), setPlan('course'))}>
                 <option value="">Admit without a batch for now</option>
-                {batches.map((b) => <option key={b._id} value={b._id} disabled={b.enrolledCount >= b.capacity}>{b.name} · {timing(b)} · {b.capacity - b.enrolledCount} seats left</option>)}
+                {batches.map((b) => <option key={b.id} value={b.id} disabled={b.enrolledCount >= b.capacity}>{b.name} · {timing(b)} · {b.capacity - b.enrolledCount} seats left</option>)}
               </Select>
             )}
           </Field>

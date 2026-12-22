@@ -46,7 +46,7 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
     const branchAccess = { all: v.allBranches, branchIds: v.allBranches ? [] : v.branchIds };
     try {
       if (user) {
-        await tenantApi.patch(`/users/${user._id}`, { name: v.name, phone: v.phone, roleIds: v.roleIds, branchAccess, ...(user._id !== me ? { status: v.status } : {}) });
+        await tenantApi.patch(`/users/${user.id}`, { name: v.name, phone: v.phone, roleIds: v.roleIds, branchAccess, ...(user.id !== me ? { status: v.status } : {}) });
       } else {
         await tenantApi.post('/users', { name: v.name, email: v.email, phone: v.phone, password: v.password, roleIds: v.roleIds, branchAccess });
       }
@@ -91,7 +91,7 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
           <legend className="text-[13px] font-medium text-ink-2">Roles</legend>
           <div className="mt-2 grid gap-2 rounded-control border border-line p-3 sm:grid-cols-2">
             {roles.filter((r) => r.key !== 'owner').map((r) => (
-              <Checkbox key={r._id} value={r._id} {...register('roleIds')} label={r.name} description={r.system ? undefined : 'Custom role'} />
+              <Checkbox key={r.id} value={r.id} {...register('roleIds')} label={r.name} description={r.system ? undefined : 'Custom role'} />
             ))}
           </div>
           {e.roleIds && <p role="alert" className="mt-1 text-[12px] text-danger">{e.roleIds.message}</p>}
@@ -103,14 +103,14 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
             <Checkbox {...register('allBranches')} label="All branches" description="Including branches added later" />
             {!allBranches && (
               <div className="anim-fade mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-2">
-                {branches.map((b) => <Checkbox key={b._id} value={b._id} {...register('branchIds')} label={`${b.name}`} description={b.code} />)}
+                {branches.map((b) => <Checkbox key={b.id} value={b.id} {...register('branchIds')} label={`${b.name}`} description={b.code} />)}
               </div>
             )}
           </div>
           {e.branchIds && <p role="alert" className="mt-1 text-[12px] text-danger">{e.branchIds.message}</p>}
         </fieldset>
 
-        {user && user._id !== me && (
+        {user && user.id !== me && (
           <Field label="Status" hint="Disabled users are signed out everywhere immediately.">
             {(p) => (
               <Select {...p} {...register('status')}>
@@ -148,8 +148,8 @@ export function UsersPage() {
   });
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => tenantApi.get<{ items: Role[] }>('/roles'), enabled: can('core.role.view') });
   const branches = useQuery({ queryKey: ['branches'], queryFn: () => tenantApi.get<{ items: Branch[] }>('/branches'), enabled: can('core.branch.view') });
-  const roleName = new Map((roles.data?.items ?? []).map((r) => [r._id, r.name]));
-  const branchCode = new Map((branches.data?.items ?? []).map((b) => [b._id, b.code]));
+  const roleName = new Map((roles.data?.items ?? []).map((r) => [r.id, r.name]));
+  const branchCode = new Map((branches.data?.items ?? []).map((b) => [b.id, b.code]));
   const pages = users.data ? Math.max(1, Math.ceil(users.data.total / users.data.pageSize)) : 1;
 
   return (
@@ -185,7 +185,7 @@ export function UsersPage() {
             </thead>
             <tbody>
               {users.data!.items.map((u) => (
-                <Tr key={u._id} onClick={can('core.user.edit') && roles.data && branches.data ? () => setEditing(u) : undefined}>
+                <Tr key={u.id} onClick={can('core.user.edit') && roles.data && branches.data ? () => setEditing(u) : undefined}>
                   <Td>
                     <span className="flex items-center gap-2.5">
                       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[11px] font-semibold text-ink-2">{initials(u.name)}</span>

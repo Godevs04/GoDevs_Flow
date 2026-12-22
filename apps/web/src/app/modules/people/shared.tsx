@@ -1,7 +1,7 @@
 import { cn } from '../../../lib/cn';
 
 export interface Employee {
-  _id: string;
+  id: string;
   code: string;
   name: string;
   phone?: string;

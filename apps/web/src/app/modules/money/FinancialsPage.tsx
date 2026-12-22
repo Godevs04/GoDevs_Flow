@@ -204,14 +204,14 @@ function CashFlow({ from, to }: { from: string; to: string }) {
 
 // ---------------------------------------------------------------- GST
 
-type GstRow = { _id: { rate: number; kind: string; b2b?: string }; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
-interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { _id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; netPayableMinor: number }
+type GstRow = { id: { rate: number; kind: string; b2b?: string }; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
+interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; netPayableMinor: number }
 
 const KIND_LABEL: Record<string, string> = { sale: 'Sales', invoice: 'Sales', credit_note: 'Credit notes', purchase: 'Purchases', receipt: 'Purchases', return: 'Purchase returns' };
 
 function GstTable({ rows, negKind, showB2b }: { rows: GstRow[]; negKind: string; showB2b?: boolean }) {
   if (!rows.length) return <EmptyState title="Nothing in this period" />;
-  const sign = (r: GstRow) => (r._id.kind === negKind ? -1 : 1);
+  const sign = (r: GstRow) => (r.id.kind === negKind ? -1 : 1);
   const tot = (k: 'taxable' | 'cgst' | 'sgst' | 'igst' | 'cess') => sumMinor(rows.map((r) => sign(r) * r[k]));
   return (
     <Table>
@@ -219,7 +219,7 @@ function GstTable({ rows, negKind, showB2b }: { rows: GstRow[]; negKind: string;
       <tbody>
         {rows.map((r, i) => (
           <Tr key={i}>
-            <Td className="font-medium">{pct(r._id.rate)}</Td><Td className="text-ink-2">{KIND_LABEL[r._id.kind] ?? r._id.kind}</Td>{showB2b && <Td className="text-ink-2">{r._id.b2b}</Td>}
+            <Td className="font-medium">{pct(r.id.rate)}</Td><Td className="text-ink-2">{KIND_LABEL[r.id.kind] ?? r.id.kind}</Td>{showB2b && <Td className="text-ink-2">{r.id.b2b}</Td>}
             {(['taxable', 'cgst', 'sgst', 'igst', 'cess'] as const).map((k) => <Td key={k} align="right"><Amt v={sign(r) * r[k]} blankZero /></Td>)}
           </Tr>
         ))}
@@ -253,7 +253,7 @@ function GstSummary({ from, to }: { from: string; to: string }) {
                   <thead><tr><Th>HSN / SAC</Th><Th align="right">Rate</Th><Th align="right">Quantity</Th><Th align="right">Taxable value</Th><Th align="right">Total tax</Th></tr></thead>
                   <tbody>
                     {d.hsn.map((h, i) => (
-                      <Tr key={i}><Td className="font-mono whitespace-nowrap">{h._id.hsn || <span className="font-sans text-warning">Missing HSN</span>}</Td><Td align="right">{pct(h._id.rate)}</Td><Td align="right">{qty(h.qtyMilli)}</Td><Td align="right"><Amt v={h.taxable} /></Td><Td align="right"><Amt v={h.tax} /></Td></Tr>
+                      <Tr key={i}><Td className="font-mono whitespace-nowrap">{h.id.hsn || <span className="font-sans text-warning">Missing HSN</span>}</Td><Td align="right">{pct(h.id.rate)}</Td><Td align="right">{qty(h.qtyMilli)}</Td><Td align="right"><Amt v={h.taxable} /></Td><Td align="right"><Amt v={h.tax} /></Td></Tr>
                     ))}
                   </tbody>
                 </Table>

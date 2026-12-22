@@ -61,7 +61,7 @@ export function ExpiryPage() {
                   <motion.tr key={`${r.batchId}-${r.warehouseId}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 15) * 0.012 }}
                     className={r.daysLeft !== null && r.daysLeft < 0 ? 'bg-danger-soft/40' : ''}>
                     <Td>
-                      {r.product ? <Link to={`/app/products/${r.product._id}`} className="font-medium hover:text-brand">{r.product.name}</Link> : '—'}
+                      {r.product ? <Link to={`/app/products/${r.product.id}`} className="font-medium hover:text-brand">{r.product.name}</Link> : '—'}
                       <p className="text-2xs text-ink-3">{r.product?.drug?.genericName ?? r.product?.sku}{r.product?.drug?.schedule && r.product.drug.schedule !== 'OTC' ? ` · Sch ${r.product.drug.schedule}` : ''}</p>
                     </Td>
                     <Td className="font-mono whitespace-nowrap">{r.batchNo}</Td>

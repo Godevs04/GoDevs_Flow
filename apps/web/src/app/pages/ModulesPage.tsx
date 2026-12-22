@@ -15,7 +15,7 @@ interface MarketItem {
   priceMinor: number;
   quote: { moduleIds: string[]; amountMinor: number; totalMinor: number } | null;
   unavailableReason: string | null;
-  openOrder: { _id: string; number: string; status: 'awaiting_payment' | 'payment_submitted'; invoiceId?: string } | null;
+  openOrder: { id: string; number: string; status: 'awaiting_payment' | 'payment_submitted'; invoiceId?: string } | null;
 }
 
 const CATEGORY_LABEL: Record<string, string> = { foundation: 'Foundation', operations: 'Operations', finance: 'Finance', people: 'People', industry: 'Industry packs' };

@@ -14,12 +14,12 @@ const useDocsOn = () => useTenant((s) => (s.session?.activeModules ?? []).includ
 
 type Status = 'submitted' | 'approved' | 'rejected' | 'paid' | 'cancelled';
 export interface Claim {
-  _id: string; number: string; employeeId: string; employeeName: string; employeeCode?: string; category: string; expenseDate: string; description: string;
+  id: string; number: string; employeeId: string; employeeName: string; employeeCode?: string; category: string; expenseDate: string; description: string;
   amountMinor: number; gstMinor?: number; vendorName?: string; vendorGstin?: string; claimInputCredit?: boolean; status: Status; approvedMinor?: number;
   payout?: 'payroll' | 'direct'; submittedByName?: string; decidedByName?: string; decidedAt?: string; decisionNote?: string; payrollPeriod?: string; payrollRunId?: string;
   exitId?: string; paidAt?: string; paidVia?: string; paymentReference?: string; bills?: number; createdAt: string;
 }
-interface Me { employee: { _id: string; name: string; code: string } | null; can: { submitOwn: boolean; manage: boolean; approve: boolean; reject: boolean; seeAll: boolean }; payrollActive: boolean }
+interface Me { employee: { id: string; name: string; code: string } | null; can: { submitOwn: boolean; manage: boolean; approve: boolean; reject: boolean; seeAll: boolean }; payrollActive: boolean }
 
 const TONE = { submitted: 'warning', approved: 'info', rejected: 'danger', paid: 'positive', cancelled: 'neutral' } as const;
 const STATUS_LABEL: Record<Status, string> = { submitted: 'Awaiting approval', approved: 'Approved', rejected: 'Rejected', paid: 'Paid', cancelled: 'Cancelled' };
@@ -80,8 +80,8 @@ export function ReimbursementsPage() {
             <thead><tr><Th>Claim</Th><Th>Employee</Th><Th>For</Th><Th align="right">Amount</Th><Th>Status</Th><Th>Payment</Th></tr></thead>
             <tbody>
               {list.data.items.map((c) => (
-                <Tr key={c._id} onClick={() => open(c._id)} selected={openId === c._id}>
-                  <Td className="font-medium whitespace-nowrap"><button type="button" className="text-left hover:text-brand focus-visible:underline focus-visible:outline-none" onClick={(e) => { e.stopPropagation(); open(c._id); }}>{c.number}</button><span className="block text-2xs font-normal text-ink-3">{date(c.expenseDate)}</span></Td>
+                <Tr key={c.id} onClick={() => open(c.id)} selected={openId === c.id}>
+                  <Td className="font-medium whitespace-nowrap"><button type="button" className="text-left hover:text-brand focus-visible:underline focus-visible:outline-none" onClick={(e) => { e.stopPropagation(); open(c.id); }}>{c.number}</button><span className="block text-2xs font-normal text-ink-3">{date(c.expenseDate)}</span></Td>
                   <Td>{c.employeeName}<span className="block text-2xs text-ink-3">{c.employeeCode}</span></Td>
                   <Td><Badge tone="violet">{CLAIM_CATEGORY[c.category] ?? c.category}</Badge><span className="block max-w-[260px] truncate text-2xs text-ink-3">{c.description}</span></Td>
                   <Td align="right" className="font-medium tabular">{money(c.approvedMinor ?? c.amountMinor)}{c.approvedMinor != null && c.approvedMinor !== c.amountMinor && <span className="block text-2xs font-normal text-ink-3 line-through">{money(c.amountMinor)}</span>}</Td>
@@ -107,13 +107,13 @@ function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creat
   const [d, setD] = useState(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const forOthers = me.can.manage && can('hrm.employee.view');
-  const emps = useQuery({ queryKey: ['employees', 'pick'], enabled: creating && forOthers, queryFn: () => tenantApi.get<{ items: { _id: string; name: string; code: string; status: string }[] }>('/employees', { status: 'active,on_notice', limit: 500 }) });
+  const emps = useQuery({ queryKey: ['employees', 'pick'], enabled: creating && forOthers, queryFn: () => tenantApi.get<{ items: { id: string; name: string; code: string; status: string }[] }>('/employees', { status: 'active,on_notice', limit: 500 }) });
   const save = useMutation({
     mutationFn: () => tenantApi.post<Claim>('/reimbursements', {
       employeeId: d.employeeId || undefined, category: d.category, expenseDate: d.expenseDate, description: d.description, amountMinor: d.amountMinor ?? 0, gstMinor: d.gstMinor ?? 0,
       vendorName: d.vendorName || undefined, vendorGstin: d.vendorGstin || undefined, claimInputCredit: d.claimInputCredit,
     }),
-    onSuccess: (c) => { toast.success(docsOn ? `${c.number} submitted. Attach the bill next.` : `${c.number} submitted. Hand the paper bill to your approver.`); void qc.invalidateQueries({ queryKey: ['reimbursements'] }); setD(blank); setErrors({}); onCreated(c._id); },
+    onSuccess: (c) => { toast.success(docsOn ? `${c.number} submitted. Attach the bill next.` : `${c.number} submitted. Hand the paper bill to your approver.`); void qc.invalidateQueries({ queryKey: ['reimbursements'] }); setD(blank); setErrors({}); onCreated(c.id); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -125,7 +125,7 @@ function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creat
           <Field label="Claim for" error={errors.employeeId} hint={me.employee ? 'Leave as yourself, or choose a colleague to claim on their behalf.' : undefined}>{(f) => (
             <Select {...f} value={d.employeeId} onChange={(e) => set('employeeId', e.target.value)}>
               <option value="">{me.employee ? `Myself (${me.employee.name})` : 'Choose…'}</option>
-              {(emps.data?.items ?? []).filter((e) => e._id !== me.employee?._id).map((e) => <option key={e._id} value={e._id}>{e.name} · {e.code}</option>)}
+              {(emps.data?.items ?? []).filter((e) => e.id !== me.employee?.id).map((e) => <option key={e.id} value={e.id}>{e.name} · {e.code}</option>)}
             </Select>
           )}</Field>
         )}
@@ -178,12 +178,12 @@ function ClaimDetail({ id, me, onClose }: { id: string; me: Me; onClose: () => v
             ...(c.decisionNote ? [['Note', c.decisionNote] as [string, string]] : []),
             ...(c.payout ? [['Paid', c.status === 'paid' ? `${c.paidVia ?? ''} ${c.paidAt ? `on ${date(c.paidAt)}` : ''}`.trim() : c.payout === 'payroll' ? (c.payrollPeriod ? `With ${c.payrollPeriod} salary` : 'With the next salary') : 'Directly'] as [string, string]] : []),
           ]} />
-          {docsOn ? <Attachments entityType="reimbursement" entityId={c._id} title="Bill" /> : <p className="text-[12.5px] text-ink-3">Keep the paper bill with the claim. Switch on the Documents module to attach scanned bills.</p>}
+          {docsOn ? <Attachments entityType="reimbursement" entityId={c.id} title="Bill" /> : <p className="text-[12.5px] text-ink-3">Keep the paper bill with the claim. Switch on the Documents module to attach scanned bills.</p>}
         </div>
       )}
       {c && action === 'approve' && <ApproveDialog claim={c} payrollActive={me.payrollActive} onClose={() => setAction(null)} onDone={done} />}
-      {c && action === 'reject' && <NoteDialog title={`Reject ${c.number}?`} verb="Reject" path={`/reimbursements/${c._id}/reject`} required onClose={() => setAction(null)} onDone={done} />}
-      {c && action === 'cancel' && <NoteDialog title={`Cancel ${c.number}?`} verb="Cancel claim" path={`/reimbursements/${c._id}/cancel`} onClose={() => setAction(null)} onDone={done} />}
+      {c && action === 'reject' && <NoteDialog title={`Reject ${c.number}?`} verb="Reject" path={`/reimbursements/${c.id}/reject`} required onClose={() => setAction(null)} onDone={done} />}
+      {c && action === 'cancel' && <NoteDialog title={`Cancel ${c.number}?`} verb="Cancel claim" path={`/reimbursements/${c.id}/cancel`} onClose={() => setAction(null)} onDone={done} />}
       {c && action === 'pay' && <PayDialog claim={c} onClose={() => setAction(null)} onDone={done} />}
     </Drawer>
   );
@@ -195,7 +195,7 @@ function ApproveDialog({ claim, payrollActive, onClose, onDone }: { claim: Claim
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const m = useMutation({
-    mutationFn: () => tenantApi.post<Claim>(`/reimbursements/${claim._id}/approve`, { approvedMinor: amount ?? undefined, payout, note: note || undefined }),
+    mutationFn: () => tenantApi.post<Claim>(`/reimbursements/${claim.id}/approve`, { approvedMinor: amount ?? undefined, payout, note: note || undefined }),
     onSuccess: (c) => { toast.success(`${c.number} approved`); onDone(); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
@@ -234,7 +234,7 @@ function PayDialog({ claim, onClose, onDone }: { claim: Claim; onClose: () => vo
   const [reference, setReference] = useState('');
   const [key] = useState(newKey);
   const m = useMutation({
-    mutationFn: () => tenantApi.post<Claim>(`/reimbursements/${claim._id}/pay`, { method, reference: reference || undefined }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<Claim>(`/reimbursements/${claim.id}/pay`, { method, reference: reference || undefined }, { 'idempotency-key': key }),
     onSuccess: (c) => { toast.success(`${c.number} paid`); onDone(); },
     onError: toast.error,
   });

@@ -8,7 +8,7 @@ export interface Address {
 }
 
 export interface Branch {
-  _id: string;
+  id: string;
   name: string;
   code: string;
   gstin?: string;
@@ -20,7 +20,7 @@ export interface Branch {
 }
 
 export interface Warehouse {
-  _id: string;
+  id: string;
   name: string;
   code: string;
   branchId: string;
@@ -28,7 +28,7 @@ export interface Warehouse {
 }
 
 export interface Role {
-  _id: string;
+  id: string;
   name: string;
   key: string;
   description?: string;
@@ -39,7 +39,7 @@ export interface Role {
 }
 
 export interface UserRow {
-  _id: string;
+  id: string;
   name: string;
   email: string;
   phone?: string;
@@ -51,7 +51,7 @@ export interface UserRow {
 }
 
 export interface AuditEvent {
-  _id: string;
+  id: string;
   actorType: 'user' | 'platform' | 'system';
   actorName?: string;
   action: string;
@@ -76,7 +76,7 @@ export interface ModuleRow {
 }
 
 export interface Organization {
-  _id: string;
+  id: string;
   name: string;
   legalName?: string;
   gstin?: string;

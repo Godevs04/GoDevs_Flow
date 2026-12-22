@@ -11,14 +11,14 @@ import type { Category } from './ProductsPage';
 import { WarehouseSelect, statusLabel, statusTone, useDefaultWarehouse, useWarehouses } from './common';
 
 interface CountLine { productId: string; name: string; sku: string; batchId?: string; batchNo?: string; systemQtyMilli: number; countedQtyMilli?: number | null }
-interface StockCount { _id: string; number: string; date: string; warehouseId: string; status: 'draft' | 'posted'; note?: string; adjustmentId?: string; lines?: CountLine[] }
+interface StockCount { id: string; number: string; date: string; warehouseId: string; status: 'draft' | 'posted'; note?: string; adjustmentId?: string; lines?: CountLine[] }
 
 export function CountsPage() {
   const can = useCan();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const whs = useWarehouses();
-  const whName = new Map((whs.data ?? []).map((w) => [w._id, w.name]));
+  const whName = new Map((whs.data ?? []).map((w) => [w.id, w.name]));
   const list = useQuery({ queryKey: ['stock-counts'], queryFn: () => tenantApi.get<{ items: StockCount[] }>('/stock/counts') });
   return (
     <>
@@ -32,7 +32,7 @@ export function CountsPage() {
           <Table>
             <thead><tr><Th>Number</Th><Th>Started</Th><Th>Location</Th><Th>Status</Th><Th>Note</Th></tr></thead>
             <tbody>{list.data.items.map((c) => (
-              <Tr key={c._id} onClick={() => navigate(`/app/stock/counts/${c._id}`)}>
+              <Tr key={c.id} onClick={() => navigate(`/app/stock/counts/${c.id}`)}>
                 <Td className="font-mono whitespace-nowrap font-medium">{c.number}</Td><Td className="text-ink-2">{dateTime(c.date)}</Td><Td>{whName.get(c.warehouseId) ?? '—'}</Td>
                 <Td><Badge tone={statusTone(c.status)}>{c.status === 'draft' ? 'Counting' : 'Posted'}</Badge></Td><Td className="text-ink-3">{c.note ?? ''}</Td>
               </Tr>
@@ -53,10 +53,10 @@ function StartCountDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const [categoryId, setCategoryId] = useState('');
   const [note, setNote] = useState('');
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories'), enabled: open });
-  const wh = warehouseId || def?._id || '';
+  const wh = warehouseId || def?.id || '';
   const start = useMutation({
     mutationFn: () => tenantApi.post<StockCount>('/stock/counts', { warehouseId: wh, categoryId: categoryId || undefined, note: note || undefined }),
-    onSuccess: (c) => (toast.success(`${c.number} started with ${c.lines?.length ?? 0} lines`), qc.invalidateQueries({ queryKey: ['stock-counts'] }), onClose(), navigate(`/app/stock/counts/${c._id}`)),
+    onSuccess: (c) => (toast.success(`${c.number} started with ${c.lines?.length ?? 0} lines`), qc.invalidateQueries({ queryKey: ['stock-counts'] }), onClose(), navigate(`/app/stock/counts/${c.id}`)),
     onError: toast.error,
   });
   return (
@@ -66,7 +66,7 @@ function StartCountDialog({ open, onClose }: { open: boolean; onClose: () => voi
         <Field label="Location">{(f) => <WarehouseSelect id={f.id} invalid={f.invalid} value={wh} onChange={setWarehouseId} />}</Field>
         <Field label="Category" optional hint="Leave blank to count everything at this location">{(f) => (
           <Select {...f} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">All categories</option>{cats.data?.items.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+            <option value="">All categories</option>{cats.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         )}</Field>
         <Field label="Note" optional>{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Month-end count, aisle 3" />}</Field>
@@ -118,7 +118,7 @@ export function CountDetailPage() {
   const s = q.trim().toLowerCase();
   const shown = lines.filter((l) => (!s || l.name.toLowerCase().includes(s) || l.sku.toLowerCase().includes(s) || l.batchNo?.toLowerCase().includes(s))
     && (view === 'all' || (view === 'pending' ? l.counted == null : l.counted != null && l.counted !== l.systemQtyMilli)));
-  const wh = whs.data?.find((w) => w._id === c.warehouseId);
+  const wh = whs.data?.find((w) => w.id === c.warehouseId);
 
   return (
     <>

@@ -34,7 +34,7 @@ function Doctors() {
         <Table>
           <thead><tr><Th>Doctor</Th><Th align="right">Fee</Th><Th align="right">Follow-up</Th><Th align="right">Slot</Th><Th>Week</Th><Th /></tr></thead>
           <tbody>{list.data!.items.map((d) => (
-            <Tr key={d._id}>
+            <Tr key={d.id}>
               <Td><p className="font-medium">{d.name}{!d.active && <Badge className="ml-2">Inactive</Badge>}</p><p className="text-2xs text-ink-3">{[d.specialty, d.qualification, d.registrationNo && `Reg. ${d.registrationNo}`].filter(Boolean).join(' · ')}</p></Td>
               <Td align="right" className="tabular">{money(d.consultationFeeMinor)}</Td>
               <Td align="right" className="tabular">{d.followUpDays && d.followUpFeeMinor != null ? `${money(d.followUpFeeMinor)} within ${d.followUpDays} d` : '—'}</Td>
@@ -61,7 +61,7 @@ function WeekStrip({ schedule }: { schedule: Doctor['schedule'] }) {
   );
 }
 
-interface Emp { _id: string; name: string; designation?: string; code?: string }
+interface Emp { id: string; name: string; designation?: string; code?: string }
 type Session = { weekday: number; start: string; end: string };
 
 function DoctorDrawer({ state, onClose, branchId }: { state: Doctor | 'new' | null; onClose: () => void; branchId: string | null }) {
@@ -74,12 +74,12 @@ function DoctorDrawer({ state, onClose, branchId }: { state: Doctor | 'new' | nu
   const [fuFee, setFuFee] = useState<number | null>(null);
   const [sched, setSched] = useState<Session[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const users = useQuery({ queryKey: ['users-lite'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; email: string }[] }>('/users', { pageSize: 100 }), enabled: Boolean(state) && can('core.user.view') });
+  const users = useQuery({ queryKey: ['users-lite'], queryFn: () => tenantApi.get<{ items: { id: string; name: string; email: string }[] }>('/users', { pageSize: 100 }), enabled: Boolean(state) && can('core.user.view') });
   useEffect(() => {
     if (!state) return;
     setErrors({});
     if (editing) {
-      setEmp({ _id: editing.employeeId, name: editing.name });
+      setEmp({ id: editing.employeeId, name: editing.name });
       setF({ specialty: editing.specialty ?? '', qualification: editing.qualification ?? '', registrationNo: editing.registrationNo ?? '', slotMinutes: String(editing.slotMinutes), followUpDays: String(editing.followUpDays ?? 0), userId: editing.userId ?? '', active: editing.active });
       setFee(editing.consultationFeeMinor); setFuFee(editing.followUpFeeMinor ?? null); setSched(editing.schedule);
     } else {
@@ -90,7 +90,7 @@ function DoctorDrawer({ state, onClose, branchId }: { state: Doctor | 'new' | nu
   const save = useMutation({
     mutationFn: () => {
       const body = { branchId, specialty: f.specialty || undefined, qualification: f.qualification || undefined, registrationNo: f.registrationNo || undefined, consultationFeeMinor: fee ?? 0, followUpFeeMinor: fuFee ?? undefined, followUpDays: Number(f.followUpDays) || 0, slotMinutes: Number(f.slotMinutes) || 15, schedule: sched, userId: f.userId || undefined, active: f.active };
-      return editing ? tenantApi.patch(`/clinic/doctors/${editing._id}`, body) : tenantApi.post('/clinic/doctors', { ...body, employeeId: emp?._id });
+      return editing ? tenantApi.patch(`/clinic/doctors/${editing.id}`, body) : tenantApi.post('/clinic/doctors', { ...body, employeeId: emp?.id });
     },
     onSuccess: () => { toast.success('Doctor saved'); void qc.invalidateQueries({ queryKey: ['clinic-doctors'] }); void qc.invalidateQueries({ queryKey: ['clinic-day'] }); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
@@ -111,7 +111,7 @@ function DoctorDrawer({ state, onClose, branchId }: { state: Doctor | 'new' | nu
         <Field label="Consultation fee" error={errors.consultationFeeMinor}>{(p) => <MoneyInput {...p} value={fee} onChange={setFee} />}</Field>
         <Field label="Follow-up fee" optional hint="Charged for a repeat visit within the window">{(p) => <MoneyInput {...p} value={fuFee} onChange={setFuFee} />}</Field>
         <Field label="Follow-up window (days)" optional>{(p) => <Input {...p} type="number" min={0} max={60} value={f.followUpDays} onChange={set('followUpDays')} />}</Field>
-        {can('core.user.view') && <Field label="Login (for “my queue”)" optional>{(p) => <Select {...p} value={f.userId} onChange={set('userId')}><option value="">—</option>{(users.data?.items ?? []).map((u) => <option key={u._id} value={u._id}>{u.name} · {u.email}</option>)}</Select>}</Field>}
+        {can('core.user.view') && <Field label="Login (for “my queue”)" optional>{(p) => <Select {...p} value={f.userId} onChange={set('userId')}><option value="">—</option>{(users.data?.items ?? []).map((u) => <option key={u.id} value={u.id}>{u.name} · {u.email}</option>)}</Select>}</Field>}
         {editing && <label className="col-span-2 flex items-center gap-2 text-[13px]"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Taking appointments</label>}
         <div className="col-span-2">
           <div className="mb-1.5 flex items-center justify-between"><p className="text-[13px] font-medium text-ink-2">Weekly sessions</p><Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setSched([...sched, { weekday: 1, start: '17:00', end: '20:00' }])}>Add session</Button></div>
@@ -151,7 +151,7 @@ function Services({ canAdd }: { canAdd: boolean }) {
         {list.isLoading ? <TableSkeleton cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data!.items.length ? <EmptyState icon={<FlaskConical className="size-6" />} title="No tests or procedures yet" body="Add what the clinic bills besides the consultation." /> : (
           <Table>
             <thead><tr><Th>Service</Th><Th>Type</Th><Th>SAC</Th><Th align="right">GST</Th><Th align="right">Price</Th></tr></thead>
-            <tbody>{list.data!.items.map((s) => <Tr key={s._id}><Td className="font-medium">{s.name}</Td><Td>{TYPE[s.attributes?.clinicType ?? ''] ?? 'Service'}</Td><Td className="tabular">{s.hsn ?? '—'}</Td><Td align="right">{pct(s.taxRate)}</Td><Td align="right" className="tabular">{money(s.salePriceMinor)}</Td></Tr>)}</tbody>
+            <tbody>{list.data!.items.map((s) => <Tr key={s.id}><Td className="font-medium">{s.name}</Td><Td>{TYPE[s.attributes?.clinicType ?? ''] ?? 'Service'}</Td><Td className="tabular">{s.hsn ?? '—'}</Td><Td align="right">{pct(s.taxRate)}</Td><Td align="right" className="tabular">{money(s.salePriceMinor)}</Td></Tr>)}</tbody>
           </Table>
         )}
       </Panel>

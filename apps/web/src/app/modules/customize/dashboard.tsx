@@ -202,18 +202,18 @@ function WidgetBody({ type, data }: { type: WidgetType; data: any }) {
       return !data.items.length ? <Empty>No sales in this period.</Empty> : (
         <ol className="divide-y divide-line">
           {data.items.map((t: any, i: number) => (
-            <li key={String(t._id)} className="flex items-center gap-2 px-4 py-2 text-[13px]"><span className="w-4 text-ink-3 tabular">{i + 1}</span><span className="min-w-0 flex-1 truncate">{t.name}</span><span className="text-ink-3 tabular">{qty(t.qty)}</span><span className="w-20 text-right font-semibold tabular">{money(t.amount)}</span></li>
+            <li key={String(t.id)} className="flex items-center gap-2 px-4 py-2 text-[13px]"><span className="w-4 text-ink-3 tabular">{i + 1}</span><span className="min-w-0 flex-1 truncate">{t.name}</span><span className="text-ink-3 tabular">{qty(t.qty)}</span><span className="w-20 text-right font-semibold tabular">{money(t.amount)}</span></li>
           ))}
         </ol>
       );
     case 'payment_mix':
-      return !data.items.length ? <Empty>No payments in this period.</Empty> : <div className="p-4"><ShareBar parts={data.items.map((m: any) => ({ label: m._id, value: m.amount }))} /></div>;
+      return !data.items.length ? <Empty>No payments in this period.</Empty> : <div className="p-4"><ShareBar parts={data.items.map((m: any) => ({ label: m.id, value: m.amount }))} /></div>;
     case 'low_stock':
       return !data.items.length ? <p className="flex items-center justify-center gap-2 px-4 py-8 text-[13px] text-positive"><Check className="size-4" /> Everything is above its reorder level.</p> : (
         <ul className="divide-y divide-line">
           <li className="px-4 py-1.5 text-[12px] text-ink-3">{data.count} item(s) at or below reorder level</li>
           {data.items.map((p: any) => (
-            <li key={String(p._id)} className="flex items-center gap-2 px-4 py-2 text-[13px]"><StatusDot tone={p.qtyMilli <= 0 ? 'danger' : 'warning'} /><span className="min-w-0 flex-1 truncate">{p.name}</span><span className={clsx('font-semibold tabular', p.qtyMilli <= 0 ? 'text-danger' : 'text-warning')}>{qty(p.qtyMilli)} {p.unit}</span><span className="w-16 text-right text-2xs text-ink-3">min {qty(p.reorderLevelMilli)}</span></li>
+            <li key={String(p.id)} className="flex items-center gap-2 px-4 py-2 text-[13px]"><StatusDot tone={p.qtyMilli <= 0 ? 'danger' : 'warning'} /><span className="min-w-0 flex-1 truncate">{p.name}</span><span className={clsx('font-semibold tabular', p.qtyMilli <= 0 ? 'text-danger' : 'text-warning')}>{qty(p.qtyMilli)} {p.unit}</span><span className="w-16 text-right text-2xs text-ink-3">min {qty(p.reorderLevelMilli)}</span></li>
           ))}
         </ul>
       );
@@ -225,7 +225,7 @@ function WidgetBody({ type, data }: { type: WidgetType; data: any }) {
             <span className="text-[12px] text-ink-3">{type === 'receivables' ? `${data.count} customer(s) owe you` : data.overdueMinor ? <span className="text-danger">{money(data.overdueMinor)} overdue</span> : 'nothing overdue'}</span></div>
           {data.items.length > 0 && (
             <ul className="divide-y divide-line border-t border-line">
-              {data.items.map((c: any) => <li key={String(c._id)} className="flex items-center gap-2 px-4 py-2 text-[13px]"><span className="min-w-0 flex-1 truncate">{c.name}</span><span className="font-semibold tabular">{money(c.balanceMinor)}</span></li>)}
+              {data.items.map((c: any) => <li key={String(c.id)} className="flex items-center gap-2 px-4 py-2 text-[13px]"><span className="min-w-0 flex-1 truncate">{c.name}</span><span className="font-semibold tabular">{money(c.balanceMinor)}</span></li>)}
             </ul>
           )}
         </div>
@@ -235,7 +235,7 @@ function WidgetBody({ type, data }: { type: WidgetType; data: any }) {
         <ul className="divide-y divide-line">
           <li className="px-4 py-1.5 text-[12px] text-ink-3">{data.count} waiting for your decision</li>
           {data.items.map((t: any) => (
-            <li key={String(t._id)}><Link to="/app/approvals" className="flex items-center gap-2 px-4 py-2 text-[13px] hover:bg-brand-soft/40"><StatusDot tone={t.escalatedAt ? 'danger' : 'warning'} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{t.entityLabel}</span><span className="block truncate text-2xs text-ink-3">{t.workflowName} · {t.requestedByName} · {relative(t.createdAt)}</span></span></Link></li>
+            <li key={String(t.id)}><Link to="/app/approvals" className="flex items-center gap-2 px-4 py-2 text-[13px] hover:bg-brand-soft/40"><StatusDot tone={t.escalatedAt ? 'danger' : 'warning'} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{t.entityLabel}</span><span className="block truncate text-2xs text-ink-3">{t.workflowName} · {t.requestedByName} · {relative(t.createdAt)}</span></span></Link></li>
           ))}
         </ul>
       );
@@ -248,7 +248,7 @@ function WidgetBody({ type, data }: { type: WidgetType; data: any }) {
       );
     case 'recent_activity':
       return !data.items.length ? <Empty>No activity yet.</Empty> : (
-        <ul className="divide-y divide-line">{data.items.map((a: any) => <li key={String(a._id)} className="px-4 py-2 text-[13px]"><span className="block truncate">{a.summary ?? a.action}</span><span className="block text-2xs text-ink-3">{a.actorName ?? 'System'} · {relative(a.at)}</span></li>)}</ul>
+        <ul className="divide-y divide-line">{data.items.map((a: any) => <li key={String(a.id)} className="px-4 py-2 text-[13px]"><span className="block truncate">{a.summary ?? a.action}</span><span className="block text-2xs text-ink-3">{a.actorName ?? 'System'} · {relative(a.at)}</span></li>)}</ul>
       );
     default:
       return null;

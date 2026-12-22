@@ -12,9 +12,9 @@ import { SHIP_LABEL, SHIP_TONE, tonnes } from './shared';
 interface Report {
   from: string; to: string; days: number;
   byStatus: { status: string; shipments: number; weightGrams: number; freightMinor: number; packages: number }[];
-  trips: { _id: string; number: string; vehicleNo: string; driverName: string; route: string; status: string; startedAt: string; shipments: number; weightGrams: number; freightMinor: number; expenseMinor: number; expenseByType: Record<string, number>; profitMinor: number; km: number | null }[];
+  trips: { id: string; number: string; vehicleNo: string; driverName: string; route: string; status: string; startedAt: string; shipments: number; weightGrams: number; freightMinor: number; expenseMinor: number; expenseByType: Record<string, number>; profitMinor: number; km: number | null }[];
   totals: { freightMinor: number; expenseMinor: number; profitMinor: number; km: number };
-  vehicles: { _id: string; registrationNo: string; type: string; capacityKg: number; status: string; trips: number; km: number; daysOnTrip: number; utilisationPct: number; freightMinor: number; expenseMinor: number; avgLoadPct: number | null }[];
+  vehicles: { id: string; registrationNo: string; type: string; capacityKg: number; status: string; trips: number; km: number; daysOnTrip: number; utilisationPct: number; freightMinor: number; expenseMinor: number; avgLoadPct: number | null }[];
 }
 const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 const ORDER = ['booked', 'picked_up', 'in_transit', 'delivered', 'failed', 'returned', 'cancelled'];
@@ -48,7 +48,7 @@ export function LogisticsReportsPage() {
                   <thead><tr><Th>Vehicle</Th><Th align="right">Trips</Th><Th align="right">km</Th><Th>Days on trip</Th><Th align="right">Avg load</Th><Th align="right">Freight</Th><Th align="right">Expenses</Th><Th align="right">Contribution</Th></tr></thead>
                   <tbody>
                     {d.vehicles.map((v) => (
-                      <Tr key={v._id}>
+                      <Tr key={v.id}>
                         <Td><span className="font-mono font-semibold">{v.registrationNo}</span><span className="block text-2xs text-ink-3">{v.type} · {v.capacityKg.toLocaleString('en-IN')} kg</span></Td>
                         <Td align="right">{v.trips}</Td>
                         <Td align="right">{v.km.toLocaleString('en-IN')}</Td>
@@ -88,8 +88,8 @@ export function LogisticsReportsPage() {
                 <thead><tr><Th>Trip</Th><Th>Route</Th><Th>Vehicle · driver</Th><Th align="right">LR</Th><Th align="right">km</Th><Th align="right">Freight</Th><Th>Expenses</Th><Th align="right">Profit</Th></tr></thead>
                 <tbody>
                   {d.trips.map((t) => (
-                    <Tr key={t._id}>
-                      <Td><Link to={`/app/logistics/trips/${t._id}`} className="font-mono text-[12px] whitespace-nowrap hover:text-brand">{t.number}</Link><span className="block text-2xs text-ink-3">{date(t.startedAt)}{t.status === 'dispatched' ? ' · on road' : ''}</span></Td>
+                    <Tr key={t.id}>
+                      <Td><Link to={`/app/logistics/trips/${t.id}`} className="font-mono text-[12px] whitespace-nowrap hover:text-brand">{t.number}</Link><span className="block text-2xs text-ink-3">{date(t.startedAt)}{t.status === 'dispatched' ? ' · on road' : ''}</span></Td>
                       <Td>{t.route}</Td>
                       <Td>{t.vehicleNo}<span className="block text-2xs text-ink-3">{t.driverName}</span></Td>
                       <Td align="right">{t.shipments}</Td>

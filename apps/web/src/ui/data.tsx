@@ -261,7 +261,7 @@ interface PickerProps<T> {
 }
 
 /** Async combobox over a list endpoint (`{ items }`), keyboard navigable. */
-export function EntityPicker<T extends { _id: string }>({ path, value, onChange, render, label, placeholder = 'Search…', query, invalid, id, className, footer }: PickerProps<T>) {
+export function EntityPicker<T extends { id: string }>({ path, value, onChange, render, label, placeholder = 'Search…', query, invalid, id, className, footer }: PickerProps<T>) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
@@ -302,7 +302,7 @@ export function EntityPicker<T extends { _id: string }>({ path, value, onChange,
           {list.isLoading && <p className="px-3 py-3 text-[13px] text-ink-3">Searching…</p>}
           {!list.isLoading && !items.length && <p className="px-3 py-3 text-[13px] text-ink-3">No match{q ? ` for “${q}”` : ''}.</p>}
           {items.map((it, i) => (
-            <button type="button" key={it._id} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => pick(it)} className={cn('flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[13px]', i === active && 'bg-brand-soft/70')}>
+            <button type="button" key={it.id} role="option" aria-selected={i === active} onMouseEnter={() => setActive(i)} onClick={() => pick(it)} className={cn('flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[13px]', i === active && 'bg-brand-soft/70')}>
               {render(it)}
             </button>
           ))}
@@ -313,7 +313,7 @@ export function EntityPicker<T extends { _id: string }>({ path, value, onChange,
   );
 }
 
-export interface ProductLite { _id: string; name: string; sku: string; barcode?: string; unit: string; salePriceMinor: number; mrpMinor?: number; purchasePriceMinor?: number; avgCostMinor?: number; taxRate: number; priceIncludesTax: boolean; kind: string; tracking: 'none' | 'batch' | 'serial'; stockMilli?: number; hsn?: string; trackInventory?: boolean; drug?: { schedule?: string; genericName?: string }; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] }; attributes?: Record<string, string>; categoryId?: string; isWeighed?: boolean; wholesalePriceMinor?: number; offer?: { priceMinor: number } | null; warrantyMonths?: number; status?: string; reorderLevelMilli?: number; cessRate?: number }
+export interface ProductLite { id: string; name: string; sku: string; barcode?: string; unit: string; salePriceMinor: number; mrpMinor?: number; purchasePriceMinor?: number; avgCostMinor?: number; taxRate: number; priceIncludesTax: boolean; kind: string; tracking: 'none' | 'batch' | 'serial'; stockMilli?: number; hsn?: string; trackInventory?: boolean; drug?: { schedule?: string; genericName?: string }; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] }; attributes?: Record<string, string>; categoryId?: string; isWeighed?: boolean; wholesalePriceMinor?: number; offer?: { priceMinor: number } | null; warrantyMonths?: number; status?: string; reorderLevelMilli?: number; cessRate?: number }
 
 export function ProductPicker({ value, onChange, kinds, id, invalid, placeholder = 'Search item, SKU or barcode', className }: { value: ProductLite | null; onChange: (p: ProductLite | null) => void; kinds?: string; id?: string; invalid?: boolean; placeholder?: string; className?: string }) {
   return (
@@ -328,7 +328,7 @@ export function ProductPicker({ value, onChange, kinds, id, invalid, placeholder
   );
 }
 
-export interface PartyLite { _id: string; name: string; phone?: string; gstin?: string; balanceMinor?: number; creditLimitMinor?: number; priceTier?: string; loyaltyPoints?: number; measurements?: Record<string, string> }
+export interface PartyLite { id: string; name: string; phone?: string; gstin?: string; balanceMinor?: number; creditLimitMinor?: number; priceTier?: string; loyaltyPoints?: number; measurements?: Record<string, string> }
 
 export function PartyPicker({ kind, value, onChange, id, invalid, placeholder, footer }: { kind: 'customers' | 'suppliers'; value: PartyLite | null; onChange: (p: PartyLite | null) => void; id?: string; invalid?: boolean; placeholder?: string; footer?: PickerProps<PartyLite>['footer'] }) {
   return (

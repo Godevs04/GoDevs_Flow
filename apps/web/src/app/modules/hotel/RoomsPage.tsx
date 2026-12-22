@@ -16,7 +16,7 @@ export function RoomsPage() {
   const rooms = useQuery({ queryKey: ['hotel', 'rooms', branchId], queryFn: () => tenantApi.get<{ items: Room[] }>('/hotel/rooms', { branchId: branchId ?? undefined }) });
   const [typeEdit, setTypeEdit] = useState<RoomType | 'new' | null>(null);
   const [roomEdit, setRoomEdit] = useState<Room | 'new' | null>(null);
-  const tname = new Map((types.data?.items ?? []).map((t) => [t._id, t.name]));
+  const tname = new Map((types.data?.items ?? []).map((t) => [t.id, t.name]));
   const manage = can('hotel.room.manage');
   return (
     <>
@@ -34,7 +34,7 @@ export function RoomsPage() {
             <Table>
               <thead><tr><Th>Type</Th><Th align="right">Tariff / night</Th><Th align="right">GST</Th><Th align="right">Extra bed</Th><Th align="right">Sleeps</Th><Th align="right">Rooms</Th>{manage && <Th className="w-10"><span className="sr-only">Edit</span></Th>}</tr></thead>
               <tbody>{types.data!.items.map((t) => (
-                <Tr key={t._id}>
+                <Tr key={t.id}>
                   <Td><span className="font-medium">{t.name}</span> <span className="font-mono text-2xs text-ink-3">{t.code}</span>{t.description && <span className="block text-2xs text-ink-3">{t.description}</span>}</Td>
                   <Td align="right" className="font-medium">{money(t.rateMinor)}</Td>
                   <Td align="right">{pct(t.taxRate)} <span className="block text-2xs text-ink-3">SAC {t.sac ?? '—'}</span></Td>
@@ -55,7 +55,7 @@ export function RoomsPage() {
             <Table>
               <thead><tr><Th>Room</Th><Th>Type</Th><Th>Floor</Th><Th>Status</Th>{manage && <Th className="w-16"><span className="sr-only">Actions</span></Th>}</tr></thead>
               <tbody>{rooms.data!.items.map((r) => (
-                <Tr key={r._id}>
+                <Tr key={r.id}>
                   <Td className="font-semibold">{r.number}</Td><Td>{tname.get(r.roomTypeId) ?? '—'}</Td><Td>{r.floor}</Td>
                   <Td><Badge tone={ROOM_STATUS[r.status].tone}>{ROOM_STATUS[r.status].label}</Badge></Td>
                   {manage && <Td><button aria-label={`Edit room ${r.number}`} onClick={() => setRoomEdit(r)} className="rounded p-1 text-ink-3 hover:text-brand"><Pencil className="size-3.5" /></button></Td>}
@@ -80,7 +80,7 @@ function TypeDialog({ value, onClose }: { value: RoomType | null; onClose: () =>
   const save = useMutation({
     mutationFn: () => {
       const body = { name: f.name, rateMinor: f.rateMinor, extraBedRateMinor: f.extraBedRateMinor ?? 0, maxOccupancy: f.maxOccupancy, maxExtraBeds: f.maxExtraBeds, taxRate: f.taxRate === '' ? undefined : Number(f.taxRate), sac: f.sac, description: f.description || undefined };
-      return value ? tenantApi.patch(`/hotel/room-types/${value._id}`, body) : tenantApi.post('/hotel/room-types', { ...body, branchId, code: f.code });
+      return value ? tenantApi.patch(`/hotel/room-types/${value.id}`, body) : tenantApi.post('/hotel/room-types', { ...body, branchId, code: f.code });
     },
     onSuccess: () => (toast.success('Room type saved'), qc.invalidateQueries({ queryKey: ['hotel'] }), onClose()),
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields as Record<string, string>); toast.error(e); },
@@ -111,22 +111,22 @@ function TypeDialog({ value, onClose }: { value: RoomType | null; onClose: () =>
 function RoomDialog({ value, types, onClose }: { value: Room | null; types: RoomType[]; onClose: () => void }) {
   const qc = useQueryClient();
   const branchId = useTenant((s) => s.branchId);
-  const [f, setF] = useState({ number: value?.number ?? '', roomTypeId: value?.roomTypeId ?? types[0]?._id ?? '', floor: value?.floor ?? 'Ground' });
+  const [f, setF] = useState({ number: value?.number ?? '', roomTypeId: value?.roomTypeId ?? types[0]?.id ?? '', floor: value?.floor ?? 'Ground' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const done = () => (qc.invalidateQueries({ queryKey: ['hotel'] }), onClose());
   const save = useMutation({
-    mutationFn: () => (value ? tenantApi.patch(`/hotel/rooms/${value._id}`, { roomTypeId: f.roomTypeId, floor: f.floor }) : tenantApi.post('/hotel/rooms', { ...f, branchId })),
+    mutationFn: () => (value ? tenantApi.patch(`/hotel/rooms/${value.id}`, { roomTypeId: f.roomTypeId, floor: f.floor }) : tenantApi.post('/hotel/rooms', { ...f, branchId })),
     onSuccess: () => (toast.success('Room saved'), done()),
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields as Record<string, string>); toast.error(e); },
   });
-  const retire = useMutation({ mutationFn: () => tenantApi.del(`/hotel/rooms/${value!._id}`), onSuccess: () => (toast.success('Room retired'), done()), onError: toast.error });
+  const retire = useMutation({ mutationFn: () => tenantApi.del(`/hotel/rooms/${value!.id}`), onSuccess: () => (toast.success('Room retired'), done()), onError: toast.error });
   return (
     <Dialog open onClose={onClose} title={value ? `Room ${value.number}` : 'New room'}
       footer={<>{value && <Button variant="ghost" className="mr-auto text-danger" icon={<Trash2 className="size-4" />} loading={retire.isPending} onClick={() => retire.mutate()}>Retire</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.number || !f.roomTypeId} onClick={() => save.mutate()}>Save</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Room number" error={errors.number}>{(p) => <Input {...p} autoFocus={!value} disabled={Boolean(value)} value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} placeholder="204" />}</Field>
         <Field label="Floor" error={errors.floor}>{(p) => <Input {...p} value={f.floor} onChange={(e) => setF({ ...f, floor: e.target.value })} placeholder="Second" />}</Field>
-        <Field label="Room type" className="col-span-2" error={errors.roomTypeId}>{(p) => <Select {...p} value={f.roomTypeId} onChange={(e) => setF({ ...f, roomTypeId: e.target.value })}>{types.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}</Select>}</Field>
+        <Field label="Room type" className="col-span-2" error={errors.roomTypeId}>{(p) => <Select {...p} value={f.roomTypeId} onChange={(e) => setF({ ...f, roomTypeId: e.target.value })}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>}</Field>
       </div>
     </Dialog>
   );

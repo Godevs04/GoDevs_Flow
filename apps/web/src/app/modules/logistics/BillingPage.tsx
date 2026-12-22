@@ -59,33 +59,33 @@ function PayerShipments({ payer }: { payer: Payer }) {
   const branchId = useTenant((s) => s.branchId);
   const list = useQuery({ queryKey: ['logistics', 'shipments', 'unbilled', payer.customerId, branchId], queryFn: () => tenantApi.get<{ items: Shipment[] }>('/logistics/shipments', { billTo: payer.customerId, unbilled: '1', branchId: branchId ?? undefined, status: 'booked,picked_up,in_transit,delivered,failed,returned', limit: 200 }) });
   const [sel, setSel] = useState<string[]>([]);
-  useEffect(() => setSel((list.data?.items ?? []).filter((s) => s.status === 'delivered').map((s) => s._id)), [list.data]);
+  useEffect(() => setSel((list.data?.items ?? []).filter((s) => s.status === 'delivered').map((s) => s.id)), [list.data]);
   const [quote, setQuote] = useState<BillQuote | null>(null);
   const [rows, setRows] = useState<PayRow[]>([{ method: 'bank', amountMinor: 0 }]);
   const [key, setKey] = useState(newKey);
-  const [done, setDone] = useState<{ _id: string; number: string; totalMinor: number } | null>(null);
+  const [done, setDone] = useState<{ id: string; number: string; totalMinor: number } | null>(null);
   const preview = useMutation({
     mutationFn: () => tenantApi.post<BillQuote>('/logistics/billing/consolidated', { customerId: payer.customerId, shipmentIds: sel, payments: [], preview: true }),
     onSuccess: (q) => (setQuote(q), setRows([{ method: 'bank', amountMinor: 0 }]), setKey(newKey())), onError: toast.error,
   });
   const bill = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number }>('/logistics/billing/consolidated', { customerId: payer.customerId, shipmentIds: sel, payments: toPayments(rows, quote!.totalMinor).payments }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string; totalMinor: number }>('/logistics/billing/consolidated', { customerId: payer.customerId, shipmentIds: sel, payments: toPayments(rows, quote!.totalMinor).payments }, { 'idempotency-key': key }),
     onSuccess: (r) => (setQuote(null), setDone(r), toast.success(`Invoice ${r.number} created`), qc.invalidateQueries({ queryKey: ['logistics'] })), onError: toast.error,
   });
   const items = list.data?.items ?? [];
-  const total = items.filter((s) => sel.includes(s._id)).reduce((a, s) => a + s.freightMinor + s.otherChargesMinor, 0);
+  const total = items.filter((s) => sel.includes(s.id)).reduce((a, s) => a + s.freightMinor + s.otherChargesMinor, 0);
   const c = payer.customer;
   return (
     <Panel flush title={payer.name} actions={<span className="text-[12px] text-ink-3">{c?.gstin ? `GSTIN ${c.gstin} · ` : ''}Balance {money(c?.balanceMinor ?? 0)}{c?.creditLimitMinor ? ` of ${money(c.creditLimitMinor)} limit` : ' · no credit limit'}</span>}>
       {list.isLoading ? <TableSkeleton rows={5} cols={6} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : (
         <>
           <Table>
-            <thead><tr><Th className="w-10"><input type="checkbox" className="size-4 accent-brand" aria-label="Select all" checked={!!items.length && sel.length === items.length} onChange={(e) => setSel(e.target.checked ? items.map((s) => s._id) : [])} /></Th><Th>LR</Th><Th>Date</Th><Th>Route</Th><Th align="right">Weight</Th><Th>Status</Th><Th align="right">Freight</Th></tr></thead>
+            <thead><tr><Th className="w-10"><input type="checkbox" className="size-4 accent-brand" aria-label="Select all" checked={!!items.length && sel.length === items.length} onChange={(e) => setSel(e.target.checked ? items.map((s) => s.id) : [])} /></Th><Th>LR</Th><Th>Date</Th><Th>Route</Th><Th align="right">Weight</Th><Th>Status</Th><Th align="right">Freight</Th></tr></thead>
             <tbody>
               {items.map((s) => (
-                <Tr key={s._id}>
-                  <Td><input type="checkbox" className="size-4 accent-brand" aria-label={`Bill LR ${s.number}`} checked={sel.includes(s._id)} onChange={(e) => setSel(e.target.checked ? [...sel, s._id] : sel.filter((x) => x !== s._id))} /></Td>
-                  <Td className="font-mono text-[12px] whitespace-nowrap"><Link to={`/app/logistics/shipments?id=${s._id}`} className="hover:text-brand">{s.number}</Link></Td>
+                <Tr key={s.id}>
+                  <Td><input type="checkbox" className="size-4 accent-brand" aria-label={`Bill LR ${s.number}`} checked={sel.includes(s.id)} onChange={(e) => setSel(e.target.checked ? [...sel, s.id] : sel.filter((x) => x !== s.id))} /></Td>
+                  <Td className="font-mono text-[12px] whitespace-nowrap"><Link to={`/app/logistics/shipments?id=${s.id}`} className="hover:text-brand">{s.number}</Link></Td>
                   <Td className="whitespace-nowrap text-ink-2">{date(s.date)}</Td>
                   <Td><span className="whitespace-nowrap">{s.origin} → {s.destination}</span><span className="block truncate text-2xs text-ink-3">to {s.consignee.name}</span></Td>
                   <Td align="right" className="whitespace-nowrap">{kg(s.chargedWeightGrams)}</Td>
@@ -98,7 +98,7 @@ function PayerShipments({ payer }: { payer: Payer }) {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-3">
             <span className="text-[13px]">{sel.length} selected · <b className="tabular">{money(total)}</b> before GST <span className="text-ink-3">(delivered consignments are pre-selected)</span></span>
             <span className="flex gap-2">
-              {done && <Link to={`/app/sales/${done._id}`}><Button icon={<ExternalLink className="size-4" />}>Open {done.number}</Button></Link>}
+              {done && <Link to={`/app/sales/${done.id}`}><Button icon={<ExternalLink className="size-4" />}>Open {done.number}</Button></Link>}
               <Button variant="primary" disabled={!sel.length} loading={preview.isPending} onClick={() => preview.mutate()}>{sel.length > 1 ? `Consolidated invoice for ${sel.length} LR` : 'Invoice'}</Button>
             </span>
           </div>

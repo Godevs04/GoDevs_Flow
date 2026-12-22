@@ -11,9 +11,9 @@ import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, 
 import { useFloor } from './FloorPage';
 import { PaymentsEditor, newKey, toPayments, type PayRow, QuoteBreakup, useBillQuote } from './payments';
 
-interface OrderItem { _id: string; productId: string; name: string; qtyMilli: number; unitPriceMinor: number; modifiers: { name: string; priceMinor: number }[]; note?: string; station?: string; foodType?: string; status: 'new' | 'sent' | 'preparing' | 'ready' | 'served' | 'cancelled'; kotNo?: string; billedInvoiceId?: string; totalMinor: number; cancelReason?: string }
-interface Order { _id: string; number: string; token?: number; branchId: string; type: 'dine_in' | 'takeaway' | 'delivery'; tableId?: string; tableName?: string; covers?: number; customer?: { name?: string; phone?: string; address?: string }; waiterName?: string; status: 'open' | 'billed' | 'cancelled'; items: OrderItem[]; kots: { no: string; at: string; station: string }[]; openedAt: string; amountMinor: number; itemCount: number; unsent: number; invoiceNumber?: string; invoiceId?: string }
-interface Invoice { _id: string; number: string; totalMinor: number; balanceMinor?: number; changeMinor?: number }
+interface OrderItem { id: string; productId: string; name: string; qtyMilli: number; unitPriceMinor: number; modifiers: { name: string; priceMinor: number }[]; note?: string; station?: string; foodType?: string; status: 'new' | 'sent' | 'preparing' | 'ready' | 'served' | 'cancelled'; kotNo?: string; billedInvoiceId?: string; totalMinor: number; cancelReason?: string }
+interface Order { id: string; number: string; token?: number; branchId: string; type: 'dine_in' | 'takeaway' | 'delivery'; tableId?: string; tableName?: string; covers?: number; customer?: { name?: string; phone?: string; address?: string }; waiterName?: string; status: 'open' | 'billed' | 'cancelled'; items: OrderItem[]; kots: { no: string; at: string; station: string }[]; openedAt: string; amountMinor: number; itemCount: number; unsent: number; invoiceNumber?: string; invoiceId?: string }
+interface Invoice { id: string; number: string; totalMinor: number; balanceMinor?: number; changeMinor?: number }
 
 const STATUS_TONE: Record<string, { label: string; cls: string }> = {
   new: { label: 'Not sent', cls: 'bg-danger-soft text-danger' },
@@ -49,7 +49,7 @@ export function OrderPage() {
 
   const order = useQuery({ queryKey: ['restaurant-order', id], queryFn: () => tenantApi.get<Order>(`/restaurant/orders/${id}`), refetchInterval: 15_000 });
   const menu = useQuery({ queryKey: ['menu-items'], queryFn: () => tenantApi.get<{ items: ProductLite[] }>('/products', { kind: 'menu_item', limit: 500 }), staleTime: 120_000 });
-  const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string }[] }>('/categories') });
+  const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: { id: string; name: string }[] }>('/categories') });
   const refresh = () => (qc.invalidateQueries({ queryKey: ['restaurant-order', id] }), qc.invalidateQueries({ queryKey: ['restaurant-floor'] }));
   const onErr = (e: unknown) => toast.error(e);
 
@@ -76,13 +76,13 @@ export function OrderPage() {
   }, [menu.data, q, cat]);
   const usedCats = useMemo(() => {
     const ids = new Set((menu.data?.items ?? []).map((p) => p.categoryId));
-    return (cats.data?.items ?? []).filter((c) => ids.has(c._id));
+    return (cats.data?.items ?? []).filter((c) => ids.has(c.id));
   }, [menu.data, cats.data]);
 
   const pick = (p: ProductLite) => {
     if (!can('restaurant.order.edit')) return toast.error('Your role cannot add items to orders');
     if (p.menu?.modifiers?.length) setModFor(p);
-    else add.mutate({ productId: p._id });
+    else add.mutate({ productId: p.id });
   };
 
   const o = order.data;
@@ -122,8 +122,8 @@ export function OrderPage() {
           </div>
         </div>
         <div className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2">
-          {[{ _id: '', name: 'All' }, ...usedCats].map((c) => (
-            <button key={c._id || 'all'} onClick={() => setCat(c._id)} className={cn('h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition', cat === c._id ? 'brand-gradient text-white shadow-sm' : 'bg-white/70 text-ink-2 hover:bg-white')}>{c.name}</button>
+          {[{ id: '', name: 'All' }, ...usedCats].map((c) => (
+            <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition', cat === c.id ? 'brand-gradient text-white shadow-sm' : 'bg-white/70 text-ink-2 hover:bg-white')}>{c.name}</button>
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -133,7 +133,7 @@ export function OrderPage() {
             : (
               <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
                 {items.map((p) => (
-                  <motion.button key={p._id} whileTap={{ scale: 0.96 }} disabled={!open || add.isPending} onClick={() => pick(p)}
+                  <motion.button key={p.id} whileTap={{ scale: 0.96 }} disabled={!open || add.isPending} onClick={() => pick(p)}
                     className="flex min-h-[78px] flex-col rounded-[12px] border border-white/80 bg-white/75 p-2.5 text-left shadow-[0_1px_2px_rgb(20_24_50/0.05)] transition hover:border-brand/40 hover:bg-white hover:shadow-md disabled:opacity-60">
                     <span className="flex items-start gap-1.5"><FoodDot type={p.menu?.foodType} /><span className="line-clamp-2 text-[13px] leading-4 font-medium">{p.name}</span></span>
                     <span className="mt-auto flex items-center justify-between pt-1.5 text-[12.5px]">
@@ -172,7 +172,7 @@ export function OrderPage() {
               <ul>
                 <AnimatePresence initial={false}>
                   {g.rows.map((i) => (
-                    <motion.li key={i._id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                    <motion.li key={i.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                       <div className="flex items-start gap-2 rounded-[10px] px-2 py-2 hover:bg-white/60">
                         <span className="pt-0.5"><FoodDot type={i.foodType} /></span>
                         <div className="min-w-0 flex-1">
@@ -183,9 +183,9 @@ export function OrderPage() {
                         </div>
                         {i.status === 'new' && open ? (
                           <div className="flex items-center rounded-[9px] border border-line-strong bg-solid">
-                            <button aria-label={`Decrease ${i.name}`} className="flex size-8 items-center justify-center text-ink-2 hover:text-brand" onClick={() => (i.qtyMilli <= 1000 ? remove.mutate({ itemId: i._id }) : patch.mutate({ itemId: i._id, qtyMilli: i.qtyMilli - 1000 }))}>{i.qtyMilli <= 1000 ? <Trash2 className="size-3.5" /> : <Minus className="size-3.5" />}</button>
+                            <button aria-label={`Decrease ${i.name}`} className="flex size-8 items-center justify-center text-ink-2 hover:text-brand" onClick={() => (i.qtyMilli <= 1000 ? remove.mutate({ itemId: i.id }) : patch.mutate({ itemId: i.id, qtyMilli: i.qtyMilli - 1000 }))}>{i.qtyMilli <= 1000 ? <Trash2 className="size-3.5" /> : <Minus className="size-3.5" />}</button>
                             <span className="w-6 text-center text-[13px] font-semibold tabular">{qty(i.qtyMilli)}</span>
-                            <button aria-label={`Increase ${i.name}`} className="flex size-8 items-center justify-center text-ink-2 hover:text-brand" onClick={() => patch.mutate({ itemId: i._id, qtyMilli: i.qtyMilli + 1000 })}><Plus className="size-3.5" /></button>
+                            <button aria-label={`Increase ${i.name}`} className="flex size-8 items-center justify-center text-ink-2 hover:text-brand" onClick={() => patch.mutate({ itemId: i.id, qtyMilli: i.qtyMilli + 1000 })}><Plus className="size-3.5" /></button>
                           </div>
                         ) : <span className="pt-0.5 text-[13px] font-semibold tabular">× {qty(i.qtyMilli)}</span>}
                         <div className="w-[74px] text-right">
@@ -218,11 +218,11 @@ export function OrderPage() {
         </footer>
       </section>
 
-      <ModifierDialog product={modFor} onClose={() => setModFor(null)} onAdd={(mods) => (add.mutate({ productId: modFor!._id, modifiers: mods }), setModFor(null))} />
-      <NoteDialog item={noteFor} onClose={() => setNoteFor(null)} onSave={(note) => (patch.mutate({ itemId: noteFor!._id, note }), setNoteFor(null))} />
+      <ModifierDialog product={modFor} onClose={() => setModFor(null)} onAdd={(mods) => (add.mutate({ productId: modFor!.id, modifiers: mods }), setModFor(null))} />
+      <NoteDialog item={noteFor} onClose={() => setNoteFor(null)} onSave={(note) => (patch.mutate({ itemId: noteFor!.id, note }), setNoteFor(null))} />
       <ReasonDialog open={Boolean(cancelItem)} title={`Cancel ${cancelItem?.name ?? ''}?`} body="It has already gone to the kitchen. The kitchen screen will drop it." loading={remove.isPending}
-        onClose={() => setCancelItem(null)} onConfirm={(reason) => remove.mutate({ itemId: cancelItem!._id, reason })} />
-      <CancelOrderDialog open={cancelOrder} onClose={() => setCancelOrder(false)} orderId={o._id} onDone={() => navigate('/app/restaurant')} />
+        onClose={() => setCancelItem(null)} onConfirm={(reason) => remove.mutate({ itemId: cancelItem!.id, reason })} />
+      <CancelOrderDialog open={cancelOrder} onClose={() => setCancelOrder(false)} orderId={o.id} onDone={() => navigate('/app/restaurant')} />
       <MoveDialog mode={moveOpen} onClose={() => setMoveOpen(null)} order={o} onDone={refresh} />
       {billOpen && <BillDialog order={o} onClose={() => setBillOpen(false)} onBilled={refresh} />}
     </div>
@@ -287,15 +287,15 @@ function MoveDialog({ mode, onClose, order, onDone }: { mode: 'transfer' | 'merg
   const [target, setTarget] = useState('');
   useEffect(() => setTarget(''), [mode]);
   const m = useMutation({
-    mutationFn: () => (mode === 'transfer' ? tenantApi.post(`/restaurant/orders/${order._id}/transfer`, { tableId: target }) : tenantApi.post(`/restaurant/orders/${order._id}/merge`, { fromOrderId: target })),
+    mutationFn: () => (mode === 'transfer' ? tenantApi.post(`/restaurant/orders/${order.id}/transfer`, { tableId: target }) : tenantApi.post(`/restaurant/orders/${order.id}/merge`, { fromOrderId: target })),
     onSuccess: () => (toast.success(mode === 'transfer' ? 'Moved to the new table' : 'Orders merged'), onDone(), onClose()),
     onError: toast.error,
   });
   if (!mode) return null;
   const free = (floor.data?.tables ?? []).filter((t) => t.status === 'free' || t.status === 'reserved');
   const others = [
-    ...(floor.data?.tables ?? []).filter((t) => t.order && t.order._id !== order._id).map((t) => ({ id: t.order!._id, label: `Table ${t.name} · ${money(t.order!.amountMinor)}` })),
-    ...(floor.data?.takeaway ?? []).filter((t) => t._id !== order._id).map((t) => ({ id: t._id, label: `Token ${t.token ?? '—'} · ${money(t.amountMinor)}` })),
+    ...(floor.data?.tables ?? []).filter((t) => t.order && t.order.id !== order.id).map((t) => ({ id: t.order!.id, label: `Table ${t.name} · ${money(t.order!.amountMinor)}` })),
+    ...(floor.data?.takeaway ?? []).filter((t) => t.id !== order.id).map((t) => ({ id: t.id, label: `Token ${t.token ?? '—'} · ${money(t.amountMinor)}` })),
   ];
   return (
     <Dialog open onClose={onClose} title={mode === 'transfer' ? 'Move to another table' : 'Merge another order into this one'}
@@ -303,7 +303,7 @@ function MoveDialog({ mode, onClose, order, onDone }: { mode: 'transfer' | 'merg
       {floor.isLoading ? <Skeleton className="h-9" /> : mode === 'transfer' ? (
         !free.length ? <p>No free tables right now.</p> : (
           <div className="grid grid-cols-4 gap-2">
-            {free.map((t) => <button key={t._id} onClick={() => setTarget(t._id)} className={cn('h-14 rounded-[12px] border text-[15px] font-semibold transition', target === t._id ? 'brand-gradient border-transparent text-white' : 'border-line-strong bg-solid hover:border-brand/40')}>{t.name}<span className="block text-2xs font-normal opacity-70">{t.seats} seats</span></button>)}
+            {free.map((t) => <button key={t.id} onClick={() => setTarget(t.id)} className={cn('h-14 rounded-[12px] border text-[15px] font-semibold transition', target === t.id ? 'brand-gradient border-transparent text-white' : 'border-line-strong bg-solid hover:border-brand/40')}>{t.name}<span className="block text-2xs font-normal opacity-70">{t.seats} seats</span></button>)}
           </div>
         )
       ) : !others.length ? <p>There are no other open orders.</p> : (
@@ -323,13 +323,13 @@ function BillDialog({ order, onClose, onBilled }: { order: Order; onClose: () =>
   const navigate = useNavigate();
   const branchName = useTenant((s) => s.session?.branches.find((b) => b.id === order.branchId)?.name);
   const billable = order.items.filter((i) => i.status !== 'cancelled' && !i.billedInvoiceId);
-  const [sel, setSel] = useState<string[]>(billable.filter((i) => i.status !== 'new').map((i) => i._id));
+  const [sel, setSel] = useState<string[]>(billable.filter((i) => i.status !== 'new').map((i) => i.id));
   const [customer, setCustomer] = useState<PartyLite | null>(null);
   const [discount, setDiscount] = useState<number | null>(null);
-  const chosen = billable.filter((i) => sel.includes(i._id));
+  const chosen = billable.filter((i) => sel.includes(i.id));
   const subtotal = chosen.reduce((a, i) => a + i.totalMinor, 0);
   const split0 = chosen.length !== billable.length;
-  const quote = useBillQuote(`/restaurant/orders/${order._id}/bill`, { itemIds: split0 ? sel : undefined, customerId: customer?._id, billDiscountMinor: discount || undefined }, chosen.length > 0 && !chosen.some((i) => i.status === 'new'));
+  const quote = useBillQuote(`/restaurant/orders/${order.id}/bill`, { itemIds: split0 ? sel : undefined, customerId: customer?.id, billDiscountMinor: discount || undefined }, chosen.length > 0 && !chosen.some((i) => i.status === 'new'));
   const due = quote.data?.totalMinor ?? Math.max(0, subtotal - (discount ?? 0));
   const [rows, setRows] = useState<PayRow[]>([{ method: 'cash', amountMinor: due }]);
   const [key] = useState(newKey);
@@ -339,8 +339,8 @@ function BillDialog({ order, onClose, onBilled }: { order: Order; onClose: () =>
   const bill = useMutation({
     mutationFn: () => {
       const { payments, tenderedMinor } = toPayments(rows, due);
-      return tenantApi.post<Invoice>(`/restaurant/orders/${order._id}/bill`, {
-        itemIds: split ? sel : undefined, customerId: customer?._id, billDiscountMinor: discount || undefined, payments, tenderedMinor,
+      return tenantApi.post<Invoice>(`/restaurant/orders/${order.id}/bill`, {
+        itemIds: split ? sel : undefined, customerId: customer?.id, billDiscountMinor: discount || undefined, payments, tenderedMinor,
       }, { 'idempotency-key': key });
     },
     onSuccess: (inv) => (setResult(inv), toast.success(`Invoice ${inv.number} created`), onBilled()),
@@ -350,7 +350,7 @@ function BillDialog({ order, onClose, onBilled }: { order: Order; onClose: () =>
   if (result) {
     const done = () => (onClose(), split ? undefined : navigate('/app/restaurant'));
     return (
-      <Dialog open onClose={done} title="Bill settled" footer={<><Link to={`/app/sales/${result._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={done}>{split ? 'Back to order' : 'Back to floor'}</Button></>}>
+      <Dialog open onClose={done} title="Bill settled" footer={<><Link to={`/app/sales/${result.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={done}>{split ? 'Back to order' : 'Back to floor'}</Button></>}>
         <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="py-2 text-center">
           <p className="text-[13px] text-ink-3">{branchName} · {result.number}</p>
           <p className="mt-1 text-[32px] font-semibold tracking-tight tabular">{money(result.totalMinor)}</p>
@@ -368,12 +368,12 @@ function BillDialog({ order, onClose, onBilled }: { order: Order; onClose: () =>
         <div>
           <div className="mb-1.5 flex items-center justify-between">
             <p className="text-[12px] font-semibold text-ink-3 uppercase">Items {split && <Badge tone="violet">split bill</Badge>}</p>
-            <button className="text-[12px] text-brand" onClick={() => setSel(sel.length === billable.length ? [] : billable.map((i) => i._id))}>{sel.length === billable.length ? 'Select none' : 'Select all'}</button>
+            <button className="text-[12px] text-brand" onClick={() => setSel(sel.length === billable.length ? [] : billable.map((i) => i.id))}>{sel.length === billable.length ? 'Select none' : 'Select all'}</button>
           </div>
           <ul className="max-h-72 space-y-1 overflow-y-auto">
             {billable.map((i) => (
-              <li key={i._id} className="flex items-center gap-2 text-[13px]">
-                <Checkbox className="flex-1" checked={sel.includes(i._id)} onChange={(e) => setSel(e.target.checked ? [...sel, i._id] : sel.filter((x) => x !== i._id))}
+              <li key={i.id} className="flex items-center gap-2 text-[13px]">
+                <Checkbox className="flex-1" checked={sel.includes(i.id)} onChange={(e) => setSel(e.target.checked ? [...sel, i.id] : sel.filter((x) => x !== i.id))}
                   label={<span>{qty(i.qtyMilli)} × {i.name}{i.status === 'new' && <span className="ml-1 text-2xs text-danger">not sent</span>}</span>} />
                 <span className="tabular">{money(i.totalMinor)}</span>
               </li>

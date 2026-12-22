@@ -20,7 +20,7 @@ interface InvoiceList {
 }
 
 export interface MarketplaceOrderRow {
-  _id: string;
+  id: string;
   number: string;
   organizationId: string;
   organization?: { name: string; slug: string } | null;
@@ -32,7 +32,7 @@ export interface MarketplaceOrderRow {
   activatedAt?: string;
   cancelReason?: string;
   invoiceId?: string;
-  invoice?: Pick<SaasInvoice, '_id' | 'number' | 'totalMinor' | 'status' | 'payments' | 'dueDate'> | null;
+  invoice?: Pick<SaasInvoice, 'id' | 'number' | 'totalMinor' | 'status' | 'payments' | 'dueDate'> | null;
 }
 
 export const ORDER_STATUS: Record<MarketplaceOrderRow['status'], { label: string; tone: Tone }> = {
@@ -116,7 +116,7 @@ function InvoicesTab() {
             <thead><tr><Th>Invoice</Th><Th>Tenant</Th><Th>For</Th><Th>Issued</Th><Th>Due</Th><Th align="right">Total</Th><Th>Status</Th></tr></thead>
             <tbody>
               {list.data!.items.map((i) => (
-                <Tr key={i._id} onClick={() => navigate(`/platform-admin/billing/invoices/${i._id}`)}>
+                <Tr key={i.id} onClick={() => navigate(`/platform-admin/billing/invoices/${i.id}`)}>
                   <Td className="font-mono text-[12.5px]">{i.number}</Td>
                   <Td>{i.organization?.name ?? '—'}</Td>
                   <Td className="text-ink-2">{REASON_LABEL[i.reason]}</Td>
@@ -150,7 +150,7 @@ function OrdersTab() {
   const [reason, setReason] = useState('');
   const orders = useQuery({ queryKey: ['p', 'billing', 'orders', status], queryFn: () => platformApi.get<{ items: MarketplaceOrderRow[] }>('/billing/orders', { status }) });
   const doCancel = useMutation({
-    mutationFn: () => platformApi.post(`/billing/orders/${cancel!._id}/cancel`, { reason }),
+    mutationFn: () => platformApi.post(`/billing/orders/${cancel!.id}/cancel`, { reason }),
     onSuccess: async () => (setCancel(null), setReason(''), await qc.invalidateQueries({ queryKey: ['p', 'billing'] }), toast.success('Order cancelled and its invoice voided')),
     onError: (e) => toast.error(e),
   });
@@ -170,7 +170,7 @@ function OrdersTab() {
           <thead><tr><Th>Order</Th><Th>Tenant</Th><Th>Modules</Th><Th>Placed</Th><Th align="right">Invoice total</Th><Th>Status</Th><Th align="right">Actions</Th></tr></thead>
           <tbody>
             {orders.data!.items.map((o) => (
-              <Tr key={o._id}>
+              <Tr key={o.id}>
                 <Td className="font-mono text-[12.5px]">{o.number}</Td>
                 <Td>{o.organization?.name ?? '—'}<span className="block text-[12px] text-ink-3">by {o.requestedBy?.name ?? '—'}</span></Td>
                 <Td className="text-ink-2">{moduleNames(o.moduleIds)}</Td>
@@ -308,8 +308,8 @@ export function InvoiceDetailPage() {
                 payments={data.payments}
                 render={(p) => operate && p.status === 'submitted' && (
                   <div className="mt-2 flex gap-2">
-                    <Button size="sm" variant="primary" loading={confirm.isPending} onClick={() => confirm.mutate({ paymentId: p._id })}>Confirm received</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setReject(p._id)}>Not received</Button>
+                    <Button size="sm" variant="primary" loading={confirm.isPending} onClick={() => confirm.mutate({ paymentId: p.id })}>Confirm received</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setReject(p.id)}>Not received</Button>
                   </div>
                 )}
               />

@@ -9,7 +9,7 @@ import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Me
 import { METHOD_LABEL } from './shared';
 
 interface Shift {
-  _id: string; branchId: string; register: string; status: 'open' | 'closed'; openedByName?: string; openedAt: string; openingFloatMinor: number;
+  id: string; branchId: string; register: string; status: 'open' | 'closed'; openedByName?: string; openedAt: string; openingFloatMinor: number;
   cashMovements?: { kind: 'in' | 'out'; amountMinor: number; reason: string; at: string; by?: string }[];
   closedByName?: string; closedAt?: string; countedCashMinor?: number; expectedCashMinor?: number; differenceMinor?: number; totals?: Record<string, number>; billCount?: number; note?: string;
 }
@@ -28,8 +28,8 @@ export function RegistersPage() {
       <PageHeader title="Cash registers" description="Open a shift with a float, record cash taken in or paid out, and close with a counted drawer." />
       {list.isLoading ? <Skeleton className="mb-4 h-44 w-full rounded-panel" /> : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : (
         <AnimatePresence mode="wait">
-          <motion.div key={list.data?.mine?._id ?? 'none'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="mb-4">
-            {list.data?.mine ? <MyShift shiftId={list.data.mine._id} /> : <OpenShift />}
+          <motion.div key={list.data?.mine?.id ?? 'none'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="mb-4">
+            {list.data?.mine ? <MyShift shiftId={list.data.mine.id} /> : <OpenShift />}
           </motion.div>
         </AnimatePresence>
       )}
@@ -39,7 +39,7 @@ export function RegistersPage() {
             <thead><tr><Th>Register</Th><Th>Cashier</Th><Th>Opened</Th><Th>Closed</Th><Th align="right">Bills</Th><Th align="right">Expected cash</Th><Th align="right">Counted</Th><Th>Result</Th></tr></thead>
             <tbody>
               {list.data.items.map((s) => (
-                <Tr key={s._id} onClick={() => setViewing(s._id)}>
+                <Tr key={s.id} onClick={() => setViewing(s.id)}>
                   <Td><p className="font-medium">{s.register}</p><p className="text-2xs text-ink-3">{bName.get(s.branchId) ?? ''}</p></Td>
                   <Td>{s.openedByName ?? '—'}</Td>
                   <Td className="whitespace-nowrap text-ink-2">{dateTime(s.openedAt)}</Td>
@@ -153,7 +153,7 @@ function CloseDialog({ shift, expected, onClose, onDone }: { shift: Shift; expec
   const [counted, setCounted] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Shift>(`/registers/${shift._id}/close`, { countedCashMinor: counted ?? 0, note: note || undefined }),
+    mutationFn: () => tenantApi.post<Shift>(`/registers/${shift.id}/close`, { countedCashMinor: counted ?? 0, note: note || undefined }),
     onSuccess: (s) => (toast.success(`${s.register} closed — ${diffLabel(s.differenceMinor ?? 0).toLowerCase()}`), onDone()),
     onError: toast.error,
   });

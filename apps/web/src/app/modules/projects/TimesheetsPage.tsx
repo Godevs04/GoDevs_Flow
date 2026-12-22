@@ -9,7 +9,7 @@ import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, QtyInput, Select, Table, TableSkeleton, Td, Th, Tr, qty, toast } from '../../../ui';
 import { PersonSelect, ProjectSelect, isoDay, personKey, toPerson, usePeople } from './shared';
 
-interface Entry { _id: string; projectId: string; project?: { code: string; name: string }; taskId?: string; taskTitle?: string; date: string; person: { kind: string; id: string; name: string }; hoursMilli: number; costRateMinor?: number; costMinor?: number; note?: string }
+interface Entry { id: string; projectId: string; project?: { code: string; name: string }; taskId?: string; taskTitle?: string; date: string; person: { kind: string; id: string; name: string }; hoursMilli: number; costRateMinor?: number; costMinor?: number; note?: string }
 
 const monday = (d: Date) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -73,7 +73,7 @@ export function TimesheetsPage() {
             <Table>
               <thead><tr><Th>Day</Th><Th>Person</Th><Th>Project · task</Th><Th align="right">Hours</Th>{list.data?.canSeeCosts && <Th align="right">Cost</Th>}<Th /></tr></thead>
               <tbody>{items.map((e) => (
-                <Tr key={e._id}>
+                <Tr key={e.id}>
                   <Td className="text-[12.5px] whitespace-nowrap">{dayLabel(new Date(e.date))}</Td>
                   <Td className="text-[12.5px]">{e.person.name}</Td>
                   <Td className="text-[12.5px]"><span className="font-mono text-2xs text-ink-3">{e.project?.code}</span> {e.taskTitle ?? <span className="text-ink-3">General</span>}{e.note && <span className="block text-2xs text-ink-3">{e.note}</span>}</Td>
@@ -82,7 +82,7 @@ export function TimesheetsPage() {
                   <Td align="right">{mayEdit(e) && (
                     <span className="inline-flex gap-2">
                       <button aria-label="Edit entry" className="text-ink-3 hover:text-brand" onClick={() => setEditing(e)}><Pencil className="size-4" /></button>
-                      <button aria-label="Remove entry" className="text-ink-3 hover:text-danger" onClick={() => remove.mutate(e._id)}><Trash2 className="size-4" /></button>
+                      <button aria-label="Remove entry" className="text-ink-3 hover:text-danger" onClick={() => remove.mutate(e.id)}><Trash2 className="size-4" /></button>
                     </span>
                   )}</Td>
                 </Tr>
@@ -112,7 +112,7 @@ function EditEntry({ entry, canCost, onClose }: { entry: Entry; canCost: boolean
   const qc = useQueryClient();
   const [f, setF] = useState({ date: isoDay(new Date(entry.date)), taskId: entry.taskId ?? '', hours: entry.hoursMilli as number | null, rate: entry.costRateMinor ?? null, note: entry.note ?? '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const tasks = useQuery({ queryKey: ['tasks', entry.projectId], queryFn: () => tenantApi.get<{ items: { _id: string; number: string; title: string; status: string }[] }>(`/projects/${entry.projectId}/tasks`) });
+  const tasks = useQuery({ queryKey: ['tasks', entry.projectId], queryFn: () => tenantApi.get<{ items: { id: string; number: string; title: string; status: string }[] }>(`/projects/${entry.projectId}/tasks`) });
   const save = useMutation({
     mutationFn: () => {
       const body: Record<string, unknown> = {};
@@ -121,7 +121,7 @@ function EditEntry({ entry, canCost, onClose }: { entry: Entry; canCost: boolean
       if (f.hours !== entry.hoursMilli) body.hoursMilli = f.hours ?? 0;
       if (canCost && f.rate != null && f.rate !== entry.costRateMinor) body.costRateMinor = f.rate;
       if (f.note !== (entry.note ?? '')) body.note = f.note;
-      return tenantApi.patch(`/timesheets/${entry._id}`, body);
+      return tenantApi.patch(`/timesheets/${entry.id}`, body);
     },
     onSuccess: () => { toast.success('Entry updated'); void qc.invalidateQueries({ queryKey: ['timesheets'] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); onClose(); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
@@ -132,7 +132,7 @@ function EditEntry({ entry, canCost, onClose }: { entry: Entry; canCost: boolean
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date" error={errors.date}>{(p) => <Input {...p} type="date" max={isoDay()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
         <Field label="Hours" error={errors.hoursMilli}>{(p) => <QtyInput {...p} unit="h" value={f.hours} onChange={(v) => setF({ ...f, hours: v })} />}</Field>
-        <Field label="Task" optional className="col-span-2">{(p) => <Select {...p} value={f.taskId} onChange={(e) => setF({ ...f, taskId: e.target.value })}><option value="">General project work</option>{tasks.data?.items.filter((t) => t.status !== 'done' || t._id === f.taskId).map((t) => <option key={t._id} value={t._id}>{t.number} · {t.title}</option>)}</Select>}</Field>
+        <Field label="Task" optional className="col-span-2">{(p) => <Select {...p} value={f.taskId} onChange={(e) => setF({ ...f, taskId: e.target.value })}><option value="">General project work</option>{tasks.data?.items.filter((t) => t.status !== 'done' || t.id === f.taskId).map((t) => <option key={t.id} value={t.id}>{t.number} · {t.title}</option>)}</Select>}</Field>
         {canCost && <Field label="Rate per hour" error={errors.costRateMinor}>{(p) => <MoneyInput {...p} value={f.rate} onChange={(v) => setF({ ...f, rate: v })} />}</Field>}
         <Field label="Note" optional className={canCost ? '' : 'col-span-2'}>{(p) => <Input {...p} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
       </div>
@@ -146,7 +146,7 @@ function Entry({ defaultPerson, initialProject, canCost }: { defaultPerson: stri
   const [f, setF] = useState({ projectId: initialProject, taskId: '', person: '', date: isoDay(), hours: null as number | null, rate: null as number | null, note: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const person = f.person || defaultPerson;
-  const tasks = useQuery({ queryKey: ['tasks', f.projectId], queryFn: () => tenantApi.get<{ items: { _id: string; number: string; title: string; status: string }[] }>(`/projects/${f.projectId}/tasks`), enabled: Boolean(f.projectId) });
+  const tasks = useQuery({ queryKey: ['tasks', f.projectId], queryFn: () => tenantApi.get<{ items: { id: string; number: string; title: string; status: string }[] }>(`/projects/${f.projectId}/tasks`), enabled: Boolean(f.projectId) });
   const save = useMutation({
     mutationFn: () => tenantApi.post('/timesheets', { projectId: f.projectId, taskId: f.taskId || undefined, person: toPerson(person), date: f.date, hoursMilli: f.hours ?? 0, costRateMinor: canCost && f.rate != null ? f.rate : undefined, note: f.note || undefined }),
     onSuccess: () => { toast.success('Time booked'); setF({ ...f, hours: null, note: '' }); setErrors({}); void qc.invalidateQueries({ queryKey: ['timesheets'] }); void qc.invalidateQueries({ queryKey: ['tasks'] }); },
@@ -157,7 +157,7 @@ function Entry({ defaultPerson, initialProject, canCost }: { defaultPerson: stri
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Project" error={errors.projectId}>{(p) => <ProjectSelect id={p.id} value={f.projectId} onChange={(id) => setF({ ...f, projectId: id, taskId: '' })} />}</Field>
-          <Field label="Task" optional>{(p) => <Select {...p} value={f.taskId} disabled={!f.projectId} onChange={(e) => setF({ ...f, taskId: e.target.value })}><option value="">General project work</option>{tasks.data?.items.filter((t) => t.status !== 'done' || t._id === f.taskId).map((t) => <option key={t._id} value={t._id}>{t.number} · {t.title}</option>)}</Select>}</Field>
+          <Field label="Task" optional>{(p) => <Select {...p} value={f.taskId} disabled={!f.projectId} onChange={(e) => setF({ ...f, taskId: e.target.value })}><option value="">General project work</option>{tasks.data?.items.filter((t) => t.status !== 'done' || t.id === f.taskId).map((t) => <option key={t.id} value={t.id}>{t.number} · {t.title}</option>)}</Select>}</Field>
           <Field label="Person" error={errors.person}>{(p) => <PersonSelect id={p.id} value={person} allowEmpty={!person} placeholder="Choose" onChange={(k) => setF({ ...f, person: k })} />}</Field>
         </div>
         <div className={canCost ? 'grid items-start gap-3 md:grid-cols-[160px_120px_160px_1fr_auto]' : 'grid items-start gap-3 md:grid-cols-[160px_120px_1fr_auto]'}>

@@ -65,8 +65,8 @@ export function EmployeesPage() {
             <thead><tr><Th>Employee</Th><Th>Role</Th><Th>Type</Th><Th>Joined</Th><Th>Status</Th>{canPay && <Th align="right">Monthly CTC</Th>}<CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((e, i) => (
-                <motion.tr key={e._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
-                  onClick={() => navigate(`/app/employees/${e._id}`)} onKeyDown={(ev) => ev.key === 'Enter' && navigate(`/app/employees/${e._id}`)}
+                <motion.tr key={e.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
+                  onClick={() => navigate(`/app/employees/${e.id}`)} onKeyDown={(ev) => ev.key === 'Enter' && navigate(`/app/employees/${e.id}`)}
                   className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td>
                     <span className="flex items-center gap-3">
@@ -94,7 +94,7 @@ export function EmployeesPage() {
 
 // ---------------------------------------------------------------- editor
 
-type Draft = Omit<Employee, '_id' | 'status' | 'documents' | 'leaveBalance'>;
+type Draft = Omit<Employee, 'id' | 'status' | 'documents' | 'leaveBalance'>;
 const blank = (): Draft => ({ code: '', name: '', joinDate: todayISO(), employmentType: 'full_time', monthlyCtcMinor: 0, pfApplicable: true, esiApplicable: true, ptApplicable: true, tdsMonthlyMinor: 0, weeklyOff: [0], bank: {}, ids: {}, isCommissionEarner: false, commissionRate: 0 });
 
 export function EmployeeDrawer({ employee, onClose, departments }: { employee: Employee | 'new' | null; onClose: () => void; departments: string[] }) {
@@ -108,9 +108,9 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
   const [errors, setErrors] = useState<Record<string, string>>({});
   const customDefs = useCustomFieldDefs('employee');
   const canLink = can('core.user.view');
-  const users = useQuery({ queryKey: ['users', 'link-pick'], enabled: employee !== null && canLink, queryFn: () => tenantApi.get<{ items: { _id: string; name: string; email: string; status: string }[] }>('/users', { pageSize: 100 }) });
+  const users = useQuery({ queryKey: ['users', 'link-pick'], enabled: employee !== null && canLink, queryFn: () => tenantApi.get<{ items: { id: string; name: string; email: string; status: string }[] }>('/users', { pageSize: 100 }) });
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const key = isNew ? 'new' : employee?._id ?? null;
+  const key = isNew ? 'new' : employee?.id ?? null;
   if (key !== loadedFor) {
     setLoadedFor(key);
     setErrors({});
@@ -132,12 +132,12 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
         bank: { accountName: d.bank?.accountName || undefined, accountNo: d.bank?.accountNo ?? '', ifsc: d.bank?.ifsc ?? '' },
         ids: { pan: d.ids?.pan ?? '', uan: d.ids?.uan || undefined, esiNo: d.ids?.esiNo || undefined }, commissionRate: d.commissionRate ?? 0,
       });
-      return isNew ? tenantApi.post<Employee>('/employees', body) : tenantApi.patch<Employee>(`/employees/${(employee as Employee)._id}`, body);
+      return isNew ? tenantApi.post<Employee>('/employees', body) : tenantApi.patch<Employee>(`/employees/${(employee as Employee).id}`, body);
     },
     onSuccess: (e) => {
       toast.success(isNew ? `${e.name} added as ${e.code}` : 'Employee updated');
       void qc.invalidateQueries({ queryKey: ['employees'] });
-      void qc.invalidateQueries({ queryKey: ['employee', e._id] });
+      void qc.invalidateQueries({ queryKey: ['employee', e.id] });
       onClose();
     },
     onError: (e) => {
@@ -196,7 +196,7 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
             <Field label="Login" optional hint="Lets this person submit expense claims and fill in their reviews" error={errors.userId}>{(f) => (
               <Select {...f} value={d.userId ?? ''} onChange={(e) => set({ userId: e.target.value || null })}>
                 <option value="">Not linked</option>
-                {(users.data?.items ?? []).filter((u) => u.status === 'active' || u._id === d.userId).map((u) => <option key={u._id} value={u._id}>{u.name} · {u.email}</option>)}
+                {(users.data?.items ?? []).filter((u) => u.status === 'active' || u.id === d.userId).map((u) => <option key={u.id} value={u.id}>{u.name} · {u.email}</option>)}
               </Select>
             )}</Field>
           )}
@@ -245,7 +245,7 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
 interface Detail {
   employee: Employee;
   attendance: { date: string; status: AttStatus; checkIn?: string; checkOut?: string }[];
-  leaves: { _id: string; type: string; from: string; to: string; daysMilli: number; status: string; reason?: string }[];
+  leaves: { id: string; type: string; from: string; to: string; daysMilli: number; status: string; reason?: string }[];
 }
 
 export function EmployeeDetailPage() {
@@ -280,7 +280,7 @@ export function EmployeeDetailPage() {
           <div className="flex gap-2">
             {can('hrm.employee.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
             {can('hrm.exit.create') && e.status !== 'exited' ? (
-              <Link to={`/app/exits?employee=${e._id}`} className="inline-flex h-9 items-center gap-1.5 rounded-control border border-danger/30 bg-danger-soft px-3 text-[13px] font-medium text-danger hover:bg-danger/10 focus-visible:ring-4 focus-visible:ring-danger/20 focus-visible:outline-none"><LogOut className="size-4" />Exit &amp; settlement</Link>
+              <Link to={`/app/exits?employee=${e.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-control border border-danger/30 bg-danger-soft px-3 text-[13px] font-medium text-danger hover:bg-danger/10 focus-visible:ring-4 focus-visible:ring-danger/20 focus-visible:outline-none"><LogOut className="size-4" />Exit &amp; settlement</Link>
             ) : can('hrm.employee.delete') && e.status !== 'exited' && <Button variant="danger" icon={<LogOut className="size-4" />} onClick={() => setExiting(true)}>Exit</Button>}
           </div>
         </div>
@@ -304,7 +304,7 @@ export function EmployeeDetailPage() {
               <Table>
                 <thead><tr><Th>Type</Th><Th>Dates</Th><Th align="right">Days</Th><Th>Status</Th></tr></thead>
                 <tbody>{leaves.map((l) => (
-                  <Tr key={l._id}><Td>{LEAVE_LABEL[l.type] ?? l.type}</Td><Td className="text-ink-2">{date(l.from)}{l.to !== l.from && ` – ${date(l.to)}`}<span className="block text-2xs text-ink-3">{l.reason}</span></Td><Td align="right">{days(l.daysMilli)}</Td>
+                  <Tr key={l.id}><Td>{LEAVE_LABEL[l.type] ?? l.type}</Td><Td className="text-ink-2">{date(l.from)}{l.to !== l.from && ` – ${date(l.to)}`}<span className="block text-2xs text-ink-3">{l.reason}</span></Td><Td align="right">{days(l.daysMilli)}</Td>
                     <Td><Badge tone={l.status === 'approved' ? 'positive' : l.status === 'pending' ? 'warning' : 'neutral'}>{l.status}</Badge></Td></Tr>
                 ))}</tbody>
               </Table>
@@ -323,7 +323,7 @@ export function EmployeeDetailPage() {
               </ul>
             )}
           </Panel>
-          <Attachments entityType="employee" entityId={e._id} title="Files (ID proofs, letters, certificates)" />
+          <Attachments entityType="employee" entityId={e.id} title="Files (ID proofs, letters, certificates)" />
         </div>
         <div className="space-y-4">
           <Panel title="Leave balance">
@@ -356,7 +356,7 @@ export function EmployeeDetailPage() {
       </div>
       <EmployeeDrawer employee={editing ? e : null} onClose={() => setEditing(false)} departments={[]} />
       <ExitDialog employee={exiting ? e : null} onClose={() => setExiting(false)} />
-      <DocumentDialog open={docOpen} onClose={() => setDocOpen(false)} employeeId={e._id} />
+      <DocumentDialog open={docOpen} onClose={() => setDocOpen(false)} employeeId={e.id} />
     </>
   );
 }
@@ -365,7 +365,7 @@ function ExitDialog({ employee, onClose }: { employee: Employee | null; onClose:
   const qc = useQueryClient();
   const [d, setD] = useState({ exitDate: todayISO(), reason: '', notice: true });
   const m = useMutation({
-    mutationFn: () => tenantApi.post<Employee>(`/employees/${employee!._id}/exit`, d),
+    mutationFn: () => tenantApi.post<Employee>(`/employees/${employee!.id}/exit`, d),
     onSuccess: (e) => { toast.success(d.notice ? `${e.name} is now on notice` : `${e.name} marked as exited`); void qc.invalidateQueries({ queryKey: ['employee'] }); void qc.invalidateQueries({ queryKey: ['employees'] }); onClose(); },
     onError: toast.error,
   });

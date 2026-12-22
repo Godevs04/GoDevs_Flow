@@ -17,7 +17,7 @@ import { newKey, PaymentsEditor, QuoteBreakup, toPayments, useBillQuote, type Pa
 type Status = 'draft' | 'sent' | 'accepted' | 'declined' | 'converted' | 'cancelled';
 interface QLine { productId: string; name: string; sku?: string; hsn?: string; unit?: string; qtyMilli: number; unitPriceMinor: number; listPriceMinor?: number; discountRate?: number; discountMinor?: number; taxRate: number; taxableMinor: number; totalMinor: number }
 interface Quote {
-  _id: string; number: string; revision: number; date: string; validUntil: string; branchId: string; customerId: string; customer?: { name?: string; phone?: string; gstin?: string };
+  id: string; number: string; revision: number; date: string; validUntil: string; branchId: string; customerId: string; customer?: { name?: string; phone?: string; gstin?: string };
   interState: boolean; lines: QLine[]; subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number;
   roundOffMinor: number; totalMinor: number; billDiscountMinor?: number; notes?: string; terms?: string; status: Status; expired?: boolean; sentAt?: string; decidedAt?: string; declineReason?: string;
   convertedInvoiceId?: string; convertedInvoiceNumber?: string; createdByName?: string; copiedFrom?: { id: string; number: string }; cancelledAt?: string;
@@ -74,7 +74,7 @@ export function QuotationsPage() {
             <thead><tr><Th>Number</Th><Th>Date</Th><Th>Customer</Th><Th>Valid until</Th><Th align="right">Value</Th><Th>Status</Th></tr></thead>
             <tbody>
               {list.data.items.map((x, i) => (
-                <motion.tr key={x._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.015 }} onClick={() => setOpenId(x._id)}
+                <motion.tr key={x.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.015 }} onClick={() => setOpenId(x.id)}
                   className="cursor-pointer border-b border-line/70 hover:bg-brand-soft/30">
                   <Td className="font-mono whitespace-nowrap text-[12.5px]">{x.number}{x.revision > 1 && <span className="ml-1 text-2xs text-ink-3">R{x.revision}</span>}</Td>
                   <Td className="whitespace-nowrap text-ink-2">{date(x.date)}</Td>
@@ -102,19 +102,19 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
   const qc = useQueryClient();
   const can = useCan();
   const branchId = useTenant((s) => s.branchId);
-  const [customer, setCustomer] = useState<PartyLite | null>(quote ? { _id: quote.customerId, name: quote.customer?.name ?? '', phone: quote.customer?.phone, gstin: quote.customer?.gstin } : null);
+  const [customer, setCustomer] = useState<PartyLite | null>(quote ? { id: quote.customerId, name: quote.customer?.name ?? '', phone: quote.customer?.phone, gstin: quote.customer?.gstin } : null);
   const [validUntil, setValidUntil] = useState(quote && !quote.expired ? quote.validUntil.slice(0, 10) : inDays(15));
-  const [lines, setLines] = useState<ELine[]>(quote ? quote.lines.map((l) => ({ key: Math.random(), product: { _id: l.productId, name: l.name, sku: l.sku ?? '', unit: l.unit ?? 'pcs', salePriceMinor: l.listPriceMinor ?? l.unitPriceMinor, taxRate: l.taxRate, priceIncludesTax: true, kind: 'standard', tracking: 'none' }, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0 })) : [newLine()]);
+  const [lines, setLines] = useState<ELine[]>(quote ? quote.lines.map((l) => ({ key: Math.random(), product: { id: l.productId, name: l.name, sku: l.sku ?? '', unit: l.unit ?? 'pcs', salePriceMinor: l.listPriceMinor ?? l.unitPriceMinor, taxRate: l.taxRate, priceIncludesTax: true, kind: 'standard', tracking: 'none' }, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0 })) : [newLine()]);
   const [notes, setNotes] = useState(quote?.notes ?? '');
   const [terms, setTerms] = useState(quote?.terms ?? 'Prices valid until the date shown. Delivery within 7 days of confirmation. Freight extra unless stated.');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const canPrice = can('catalog.price.edit');
   const ready = lines.filter((l) => l.product && l.qtyMilli);
   const body = useMemo(() => ({
-    branchId: quote?.branchId ?? branchId, customerId: customer?._id, validUntil,
-    lines: ready.map((l) => ({ productId: l.product!._id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor ?? undefined, discountRate: l.discountRate || undefined })),
+    branchId: quote?.branchId ?? branchId, customerId: customer?.id, validUntil,
+    lines: ready.map((l) => ({ productId: l.product!.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor ?? undefined, discountRate: l.discountRate || undefined })),
     notes: notes || undefined, terms: terms || undefined,
-  }), [quote?.branchId, branchId, customer?._id, validUntil, ready, notes, terms]);
+  }), [quote?.branchId, branchId, customer?.id, validUntil, ready, notes, terms]);
   const previewKey = useDebounced(JSON.stringify(body.lines) + body.customerId, 300);
   const preview = useQuery({
     queryKey: ['quotations', 'preview', previewKey],
@@ -124,8 +124,8 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
     retry: false,
   });
   const save = useMutation({
-    mutationFn: () => (quote ? tenantApi.put<Quote>(`/quotations/${quote._id}`, body) : tenantApi.post<Quote>('/quotations', body)),
-    onSuccess: (r) => { toast.success(quote ? `${r.number} revised (R${r.revision})` : `Quotation ${r.number} saved`); invalidate(qc); onSaved(r._id); },
+    mutationFn: () => (quote ? tenantApi.put<Quote>(`/quotations/${quote.id}`, body) : tenantApi.post<Quote>('/quotations', body)),
+    onSuccess: (r) => { toast.success(quote ? `${r.number} revised (R${r.revision})` : `Quotation ${r.number} saved`); invalidate(qc); onSaved(r.id); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields as Record<string, string>) : toast.error(e)),
   });
   const upd = (key: number, patch: Partial<ELine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -206,7 +206,7 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
   });
   const copy = useMutation({
     mutationFn: () => tenantApi.post<Quote>(`/quotations/${id}/copy`),
-    onSuccess: (r) => { toast.success(`New quotation ${r.number} made from ${x?.number}`); invalidate(qc); onOpen(r._id); },
+    onSuccess: (r) => { toast.success(`New quotation ${r.number} made from ${x?.number}`); invalidate(qc); onOpen(r.id); },
     onError: toast.error,
   });
   const edit = can('pos.quotation.edit');
@@ -214,7 +214,7 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
     <Drawer open={id !== null} onClose={onClose} width={640} title={x ? `${x.number}${x.revision > 1 ? ` · R${x.revision}` : ''}` : 'Quotation'} subtitle={x?.customer?.name}
       footer={x && (
         <div className="flex w-full flex-wrap items-center gap-2">
-          {can('pos.quotation.print') && <Link to={`/app/print/quotation/${x._id}`}><Button icon={<Printer className="size-4" />}>Print / PDF</Button></Link>}
+          {can('pos.quotation.print') && <Link to={`/app/print/quotation/${x.id}`}><Button icon={<Printer className="size-4" />}>Print / PDF</Button></Link>}
           <span className="flex-1" />
           {edit && ['draft', 'sent'].includes(x.status) && <Button icon={<FilePen className="size-4" />} onClick={() => onRevise(x)}>Revise</Button>}
           {edit && x.status === 'draft' && <Button variant="primary" icon={<Send className="size-4" />} loading={act.isPending} onClick={() => act.mutate({ status: 'sent' })}>Mark sent</Button>}
@@ -279,19 +279,19 @@ function ConvertDialog({ quote, onClose }: { quote: Quote; onClose: () => void }
   const [taxRates, setTaxRates] = useState<'current' | 'quoted'>('current');
   const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const bill = useBillQuote(`/quotations/${quote._id}/convert`, { taxRates });
+  const bill = useBillQuote(`/quotations/${quote.id}/convert`, { taxRates });
   const changes = ((bill.data as { rateChanges?: RateChange[] } | undefined)?.rateChanges) ?? [];
   const [touched, setTouched] = useState(false);
   useEffect(() => { if (bill.data && !touched) setRows([{ method: 'bank', amountMinor: bill.data.totalMinor }]); }, [bill.data, touched]);
-  const [done, setDone] = useState<{ _id: string; number: string } | null>(null);
+  const [done, setDone] = useState<{ id: string; number: string } | null>(null);
   const go = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string }>(`/quotations/${quote._id}/convert`, { payments: toPayments(rows).payments, taxRates, custom }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string }>(`/quotations/${quote.id}/convert`, { payments: toPayments(rows).payments, taxRates, custom }, { 'idempotency-key': key }),
     onSuccess: (inv) => { setDone(inv); invalidate(qc); toast.success(`Invoice ${inv.number} raised`); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields as Record<string, string>), toast.error(e)) : toast.error(e)),
   });
   return (
     <Dialog open onClose={onClose} wide title={done ? 'Invoice raised' : `Invoice ${quote.customer?.name ?? ''}`}
-      footer={done ? <><Button onClick={onClose}>Close</Button><Link to={`/app/print/sale/${done._id}`}><Button variant="primary" icon={<Printer className="size-4" />}>Print invoice</Button></Link></> : (
+      footer={done ? <><Button onClick={onClose}>Close</Button><Link to={`/app/print/sale/${done.id}`}><Button variant="primary" icon={<Printer className="size-4" />}>Print invoice</Button></Link></> : (
         <><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={go.isPending} disabled={!bill.data} onClick={() => go.mutate()}>Raise invoice</Button></>
       )}>
       {done ? (

@@ -26,7 +26,7 @@ export function AttendancePage() {
 
 // ---------------------------------------------------------------- day
 
-interface DayRow { employee: { _id: string; name: string; code: string; designation?: string; department?: string }; mark: { status: AttStatus; checkIn?: string; checkOut?: string; overtimeMinutes?: number; note?: string; markedBy?: string } | null; suggested: AttStatus | null; leaveType?: string }
+interface DayRow { employee: { id: string; name: string; code: string; designation?: string; department?: string }; mark: { status: AttStatus; checkIn?: string; checkOut?: string; overtimeMinutes?: number; note?: string; markedBy?: string } | null; suggested: AttStatus | null; leaveType?: string }
 type Entry = { status: AttStatus | null; checkIn: string; checkOut: string };
 
 function DayView() {
@@ -36,7 +36,7 @@ function DayView() {
   const [edits, setEdits] = useState<Record<string, Entry>>({});
   const q = useQuery({ queryKey: ['attendance', 'day', day], queryFn: () => tenantApi.get<{ date: string; holiday: { name: string } | null; rows: DayRow[] }>('/attendance', { date: day }) });
   const rows = q.data?.rows ?? [];
-  const current = (r: DayRow): Entry => edits[r.employee._id] ?? { status: r.mark?.status ?? null, checkIn: r.mark?.checkIn ?? '', checkOut: r.mark?.checkOut ?? '' };
+  const current = (r: DayRow): Entry => edits[r.employee.id] ?? { status: r.mark?.status ?? null, checkIn: r.mark?.checkIn ?? '', checkOut: r.mark?.checkOut ?? '' };
   const dirty = Object.keys(edits).filter((id) => edits[id]!.status);
   const anyMarked = rows.some((r) => r.mark);
   const canWrite = anyMarked ? can('hrm.attendance.edit') || can('hrm.attendance.create') : can('hrm.attendance.create');
@@ -52,7 +52,7 @@ function DayView() {
     const next: Record<string, Entry> = { ...edits };
     for (const r of rows) {
       const cur = current(r);
-      if (!cur.status) next[r.employee._id] = { ...cur, status: r.suggested ?? 'present' };
+      if (!cur.status) next[r.employee.id] = { ...cur, status: r.suggested ?? 'present' };
     }
     setEdits(next);
   };
@@ -84,16 +84,16 @@ function DayView() {
           <tbody>
             {rows.map((r) => {
               const cur = current(r);
-              const changed = Boolean(edits[r.employee._id]);
+              const changed = Boolean(edits[r.employee.id]);
               return (
-                <Tr key={r.employee._id} className={changed ? 'bg-brand-soft/25' : undefined}>
+                <Tr key={r.employee.id} className={changed ? 'bg-brand-soft/25' : undefined}>
                   <Td><span className="font-medium">{r.employee.name}</span><span className="block text-2xs text-ink-3">{r.employee.code}{r.employee.designation ? ` · ${r.employee.designation}` : ''}</span></Td>
                   <Td>
                     <div role="radiogroup" aria-label={`Status for ${r.employee.name}`} className="flex gap-1">
                       {(['present', 'absent', 'half_day', 'leave', 'week_off', 'holiday'] as AttStatus[]).map((s) => {
                         const on = cur.status === s;
                         return (
-                          <button key={s} role="radio" aria-checked={on} disabled={!canWrite || future} title={ATT[s].label} onClick={() => setEntry(r.employee._id, { status: s }, r)}
+                          <button key={s} role="radio" aria-checked={on} disabled={!canWrite || future} title={ATT[s].label} onClick={() => setEntry(r.employee.id, { status: s }, r)}
                             className={cn('h-7 min-w-8 rounded-[7px] border px-1.5 text-[11px] font-bold transition', on ? `${ATT[s].cls} shadow-sm ring-2 ring-current/20` : 'border-line bg-solid/70 text-ink-3 hover:border-line-strong disabled:opacity-50', !on && r.suggested === s && 'border-dashed border-brand/50 text-brand')}>
                             {ATT[s].short}
                           </button>
@@ -101,8 +101,8 @@ function DayView() {
                       })}
                     </div>
                   </Td>
-                  <Td><input type="time" aria-label="Check in" disabled={!canWrite || future} value={cur.checkIn} onChange={(e) => setEntry(r.employee._id, { checkIn: e.target.value }, r)} className="h-8 rounded-[8px] border border-line-strong bg-solid/80 px-2 text-[12.5px] tabular disabled:opacity-50" /></Td>
-                  <Td><input type="time" aria-label="Check out" disabled={!canWrite || future} value={cur.checkOut} onChange={(e) => setEntry(r.employee._id, { checkOut: e.target.value }, r)} className="h-8 rounded-[8px] border border-line-strong bg-solid/80 px-2 text-[12.5px] tabular disabled:opacity-50" /></Td>
+                  <Td><input type="time" aria-label="Check in" disabled={!canWrite || future} value={cur.checkIn} onChange={(e) => setEntry(r.employee.id, { checkIn: e.target.value }, r)} className="h-8 rounded-[8px] border border-line-strong bg-solid/80 px-2 text-[12.5px] tabular disabled:opacity-50" /></Td>
+                  <Td><input type="time" aria-label="Check out" disabled={!canWrite || future} value={cur.checkOut} onChange={(e) => setEntry(r.employee.id, { checkOut: e.target.value }, r)} className="h-8 rounded-[8px] border border-line-strong bg-solid/80 px-2 text-[12.5px] tabular disabled:opacity-50" /></Td>
                   <Td className="text-[12.5px] text-ink-3">
                     {r.leaveType && <Badge tone="info">{LEAVE_LABEL[r.leaveType] ?? r.leaveType} leave approved</Badge>}
                     {r.mark?.note && <span className="ml-1">{r.mark.note}</span>}
@@ -126,7 +126,7 @@ function shiftDay(d: string, by: number) {
 
 // ---------------------------------------------------------------- month
 
-interface MonthData { month: string; employees: { _id: string; name: string; code: string; designation?: string }[]; grid: Record<string, Record<string, AttStatus>>; holidays: { date: string; name: string }[] }
+interface MonthData { month: string; employees: { id: string; name: string; code: string; designation?: string }[]; grid: Record<string, Record<string, AttStatus>>; holidays: { date: string; name: string }[] }
 
 function MonthGrid() {
   const can = useCan();
@@ -189,11 +189,11 @@ function MonthGrid() {
             </thead>
             <tbody>
               {q.data.employees.map((e) => {
-                const row = q.data!.grid[e._id] ?? {};
+                const row = q.data!.grid[e.id] ?? {};
                 const p = Object.values(row).filter((s) => s === 'present').length + Object.values(row).filter((s) => s === 'half_day').length / 2;
                 const a = Object.values(row).filter((s) => s === 'absent').length;
                 return (
-                  <tr key={e._id} className="group">
+                  <tr key={e.id} className="group">
                     <td className="sticky left-0 z-[1] border-b border-line bg-solid/95 px-4 py-1.5 group-hover:bg-brand-soft/60">
                       <span className="block font-medium">{e.name}</span><span className="block text-2xs text-ink-3">{e.code}</span>
                     </td>
@@ -201,7 +201,7 @@ function MonthGrid() {
                       const s = row[d];
                       return (
                         <td key={d} className={cn('border-b border-line px-0.5 py-1 text-center', holidays.has(d) && 'bg-[#efe9ff]/40')}>
-                          <button aria-label={`${e.name} ${d}: ${s ? ATT[s].label : 'not marked'}`} disabled={d > today} onClick={() => cycle(e._id, d, s)}
+                          <button aria-label={`${e.name} ${d}: ${s ? ATT[s].label : 'not marked'}`} disabled={d > today} onClick={() => cycle(e.id, d, s)}
                             className="rounded-[7px] transition hover:scale-110 focus-visible:outline-2 disabled:cursor-default disabled:opacity-30">
                             <AttChip status={s} className="size-6 text-[10px]" />
                           </button>

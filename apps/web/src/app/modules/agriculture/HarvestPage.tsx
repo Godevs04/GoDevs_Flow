@@ -10,9 +10,9 @@ import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type Pa
 import { ReasonDialog, isoDay } from '../projects/shared';
 import { CycleSelect, useFarm, type Cycle } from './shared';
 
-interface HarvestRow { _id: string; number: string; cycle?: { number: string; crop: string }; date: string; lines: { name: string; unit?: string; grade?: string; qtyMilli: number; valueMinor?: number }[]; qtyMilli: number; valueMinor: number; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string } }
-interface SaleRow { _id: string; invoiceId: string; invoiceNumber: string; date: string; customerName?: string; qtyMilli: number; taxableMinor: number; totalMinor: number; cycle?: { number: string; crop: string }; invoice?: { status: string; balanceMinor: number } }
-interface Proc { _id: string; number: string; date: string; supplier: { name: string }; supplierInvoiceNo: string; lines: { name: string; qtyMilli: number; unitPriceMinor: number; unit?: string }[]; totalMinor: number; paidMinor: number; balanceMinor: number; note?: string }
+interface HarvestRow { id: string; number: string; cycle?: { number: string; crop: string }; date: string; lines: { name: string; unit?: string; grade?: string; qtyMilli: number; valueMinor?: number }[]; qtyMilli: number; valueMinor: number; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string } }
+interface SaleRow { id: string; invoiceId: string; invoiceNumber: string; date: string; customerName?: string; qtyMilli: number; taxableMinor: number; totalMinor: number; cycle?: { number: string; crop: string }; invoice?: { status: string; balanceMinor: number } }
+interface Proc { id: string; number: string; date: string; supplier: { name: string }; supplierInvoiceNo: string; lines: { name: string; qtyMilli: number; unitPriceMinor: number; unit?: string }[]; totalMinor: number; paidMinor: number; balanceMinor: number; note?: string }
 
 export function HarvestPage() {
   const can = useCan();
@@ -44,7 +44,7 @@ function Harvests({ cycleId }: { cycleId: string }) {
         <Table>
           <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Crop</Th><Th>Produce by grade</Th><Th align="right">Quantity</Th><Th /></tr></thead>
           <tbody>{items.map((h) => (
-            <Tr key={h._id}>
+            <Tr key={h.id}>
               <Td className="text-[12.5px] whitespace-nowrap">{date(h.date)}</Td>
               <Td className="font-mono text-[12px] whitespace-nowrap">{h.number}</Td>
               <Td className="text-[12.5px]">{h.cycle?.crop} <span className="text-2xs text-ink-3">{h.cycle?.number}</span></Td>
@@ -56,7 +56,7 @@ function Harvests({ cycleId }: { cycleId: string }) {
         </Table>
       )}
       {adding && <HarvestDrawer initialCycle={cycleId} onClose={() => setAdding(false)} />}
-      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/agriculture/harvests/${reversing._id}/reverse`} invalidate={['farm']} onClose={() => setReversing(null)}
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/agriculture/harvests/${reversing.id}/reverse`} invalidate={['farm']} onClose={() => setReversing(null)}
         body={<p>The produce is taken back out of the farm store. This is only possible while all of it is still in stock — once some has been sold or moved, correct it with a stock adjustment instead.</p>} />}
     </Panel>
   );
@@ -67,7 +67,7 @@ function HarvestDrawer({ initialCycle, onClose }: { initialCycle: string; onClos
   const can = useCan();
   const farm = useFarm();
   const [cycleId, setCycleId] = useState(initialCycle);
-  const cycle = farm.data?.cycles.find((c) => c._id === cycleId);
+  const cycle = farm.data?.cycles.find((c) => c.id === cycleId);
   const [day, setDay] = useState(isoDay());
   const [note, setNote] = useState('');
   const [rows, setRows] = useState<{ product: ProductLite | null; grade: string; qtyMilli: number | null; cost: number | null }[]>([{ product: null, grade: 'A', qtyMilli: null, cost: null }]);
@@ -75,11 +75,11 @@ function HarvestDrawer({ initialCycle, onClose }: { initialCycle: string; onClos
   useEffect(() => {
     if (!cycle?.produce) return;
     const p = cycle.produce;
-    setRows((r) => r.map((x) => (x.product ? x : { ...x, product: { _id: p._id, name: p.name, unit: p.unit, sku: '', salePriceMinor: 0, taxRate: 0, priceIncludesTax: false, kind: 'finished_good', tracking: 'none' } })));
+    setRows((r) => r.map((x) => (x.product ? x : { ...x, product: { id: p.id, name: p.name, unit: p.unit, sku: '', salePriceMinor: 0, taxRate: 0, priceIncludesTax: false, kind: 'finished_good', tracking: 'none' } })));
   }, [cycle?.produce]);
   const [key] = useState(newKey);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string }>('/agriculture/harvests', { cycleId, date: day, note: note || undefined, lines: rows.filter((r) => r.product && r.qtyMilli).map((r) => ({ productId: r.product!._id, grade: r.grade || undefined, qtyMilli: r.qtyMilli, unitCostMinor: r.cost ?? undefined })) }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ number: string }>('/agriculture/harvests', { cycleId, date: day, note: note || undefined, lines: rows.filter((r) => r.product && r.qtyMilli).map((r) => ({ productId: r.product!.id, grade: r.grade || undefined, qtyMilli: r.qtyMilli, unitCostMinor: r.cost ?? undefined })) }, { 'idempotency-key': key }),
     onSuccess: (h) => (toast.success(`${h.number} — produce added to stock`), qc.invalidateQueries({ queryKey: ['farm'] }), onClose()),
     onError: (e) => toast.error(e instanceof ApiError ? e : (e as Error)),
   });
@@ -119,7 +119,7 @@ function Sales({ cycleId }: { cycleId: string }) {
         <Table>
           <thead><tr><Th>Date</Th><Th>Invoice</Th><Th>Buyer</Th><Th>Crop</Th><Th align="right">Quantity</Th><Th align="right">Total</Th><Th>Balance</Th></tr></thead>
           <tbody>{items.map((s) => (
-            <Tr key={s._id}>
+            <Tr key={s.id}>
               <Td className="text-[12.5px] whitespace-nowrap">{date(s.date)}</Td>
               <Td className="font-mono text-[12px] whitespace-nowrap">{can('pos.sale.view') ? <Link className="text-brand hover:underline" to={`/app/sales/${s.invoiceId}`}>{s.invoiceNumber}</Link> : s.invoiceNumber}</Td>
               <Td className="text-[12.5px]">{s.customerName ?? '—'}</Td>
@@ -141,31 +141,31 @@ function SellDialog({ initialCycle, onClose }: { initialCycle: string; onClose: 
   const can = useCan();
   const farm = useFarm();
   const [cycleId, setCycleId] = useState(initialCycle);
-  const cycle: Cycle | undefined = farm.data?.cycles.find((c) => c._id === cycleId);
+  const cycle: Cycle | undefined = farm.data?.cycles.find((c) => c.id === cycleId);
   const [warehouseId, setWarehouseId] = useState('');
-  const wh = warehouseId || cycle?.warehouseId || farm.data?.warehouses[0]?._id || '';
-  const store = farm.data?.warehouses.find((w) => w._id === wh);
+  const wh = warehouseId || cycle?.warehouseId || farm.data?.warehouses[0]?.id || '';
+  const store = farm.data?.warehouses.find((w) => w.id === wh);
   const [buyer, setBuyer] = useState<PartyLite | null>(null);
   const [product, setProduct] = useState<ProductLite | null>(null);
   const [q, setQ] = useState<number | null>(null);
   const [price, setPrice] = useState<number | null>(null);
   useEffect(() => {
-    if (cycle?.produce && !product) setProduct({ _id: cycle.produce._id, name: cycle.produce.name, unit: cycle.produce.unit, sku: '', salePriceMinor: 0, taxRate: 0, priceIncludesTax: false, kind: 'finished_good', tracking: 'none' });
+    if (cycle?.produce && !product) setProduct({ id: cycle.produce.id, name: cycle.produce.name, unit: cycle.produce.unit, sku: '', salePriceMinor: 0, taxRate: 0, priceIncludesTax: false, kind: 'finished_good', tracking: 'none' });
   }, [cycle?.produce, product]);
-  const body = { branchId: store?.branchId, warehouseId: wh, customerId: buyer?._id, cycleId: cycleId || undefined, lines: product && q && price != null ? [{ productId: product._id, qtyMilli: q, unitPriceMinor: price }] : [] };
+  const body = { branchId: store?.branchId, warehouseId: wh, customerId: buyer?.id, cycleId: cycleId || undefined, lines: product && q && price != null ? [{ productId: product.id, qtyMilli: q, unitPriceMinor: price }] : [] };
   const quote = useBillQuote('/agriculture/sales', body, Boolean(body.lines.length && body.branchId));
   const due = quote.data?.totalMinor ?? 0;
   const [rows, setRows] = useState<PayRow[]>([{ method: 'bank', amountMinor: null }]);
   const [key] = useState(newKey);
-  const [inv, setInv] = useState<{ _id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
+  const [inv, setInv] = useState<{ id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
   const sell = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number; balanceMinor?: number }>('/agriculture/sales', { ...body, payments: toPayments(rows, due).payments }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string; totalMinor: number; balanceMinor?: number }>('/agriculture/sales', { ...body, payments: toPayments(rows, due).payments }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), toast.success(`Invoice ${r.number} created`), qc.invalidateQueries({ queryKey: ['farm'] })),
     onError: toast.error,
   });
   if (inv) {
     return (
-      <Dialog open onClose={onClose} title="Produce sold" footer={<>{can('pos.sale.view') && <Link to={`/app/sales/${inv._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
+      <Dialog open onClose={onClose} title="Produce sold" footer={<>{can('pos.sale.view') && <Link to={`/app/sales/${inv.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
         <div className="text-center"><p className="text-[13px] text-ink-3">{inv.number}</p><p className="text-[30px] font-semibold tabular">{money(inv.totalMinor)}</p>{!!inv.balanceMinor && <p className="text-warning">{money(inv.balanceMinor)} on the buyer's account</p>}</div>
       </Dialog>
     );
@@ -175,7 +175,7 @@ function SellDialog({ initialCycle, onClose }: { initialCycle: string; onClose: 
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={sell.isPending} disabled={!buyer || !body.lines.length || !quote.data} onClick={() => sell.mutate()}>Create invoice</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Crop cycle" optional hint="Counts the sale in this crop's P&L">{(p) => <CycleSelect id={p.id} value={cycleId} onChange={setCycleId} open={false} all="Not linked to a crop" />}</Field>
-        <Field label="From store">{(p) => <Select {...p} value={wh} onChange={(e) => setWarehouseId(e.target.value)}>{farm.data?.warehouses.map((w) => <option key={w._id} value={w._id}>{w.name}</option>)}</Select>}</Field>
+        <Field label="From store">{(p) => <Select {...p} value={wh} onChange={(e) => setWarehouseId(e.target.value)}>{farm.data?.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>}</Field>
         <Field label="Buyer" className="col-span-2" hint="Credit sales need a credit limit on the buyer">{(p) => <PartyPicker kind="customers" id={p.id} value={buyer} onChange={setBuyer} placeholder="Trader / mandi buyer" />}</Field>
         <Field label="Produce" className="col-span-2">{(p) => <ProductPicker id={p.id} value={product} onChange={setProduct} />}</Field>
         <Field label="Quantity">{(p) => <QtyInput {...p} unit={product?.unit} value={q} onChange={setQ} />}</Field>
@@ -199,9 +199,9 @@ function Procurement() {
         <Table>
           <thead><tr><Th>Date</Th><Th>Slip</Th><Th>Farmer</Th><Th>Produce</Th><Th align="right">Amount</Th><Th>Balance</Th></tr></thead>
           <tbody>{items.map((p) => (
-            <Tr key={p._id}>
+            <Tr key={p.id}>
               <Td className="text-[12.5px] whitespace-nowrap">{date(p.date)}</Td>
-              <Td className="font-mono text-[12px] whitespace-nowrap">{can('purchasing.receipt.view') ? <Link className="text-brand hover:underline" to={`/app/purchases/${p._id}`}>{p.supplierInvoiceNo}</Link> : p.supplierInvoiceNo}</Td>
+              <Td className="font-mono text-[12px] whitespace-nowrap">{can('purchasing.receipt.view') ? <Link className="text-brand hover:underline" to={`/app/purchases/${p.id}`}>{p.supplierInvoiceNo}</Link> : p.supplierInvoiceNo}</Td>
               <Td className="text-[12.5px]">{p.supplier.name}</Td>
               <Td className="text-[12.5px]">{p.lines.map((l) => `${l.name} ${qty(l.qtyMilli, l.unit)} @ ${money(l.unitPriceMinor)}`).join(', ')}</Td>
               <Td align="right">{money(p.totalMinor)}</Td>
@@ -219,8 +219,8 @@ function BuyDrawer({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const farm = useFarm();
   const [wh, setWh] = useState('');
-  const warehouseId = wh || farm.data?.warehouses[0]?._id || '';
-  const store = farm.data?.warehouses.find((w) => w._id === warehouseId);
+  const warehouseId = wh || farm.data?.warehouses[0]?.id || '';
+  const store = farm.data?.warehouses.find((w) => w.id === warehouseId);
   const [supplier, setSupplier] = useState<PartyLite | null>(null);
   const [farmer, setFarmer] = useState({ name: '', phone: '', village: '' });
   const [rows, setRows] = useState<{ product: ProductLite | null; grade: string; qtyMilli: number | null; price: number | null }[]>([{ product: null, grade: '', qtyMilli: null, price: null }]);
@@ -229,8 +229,8 @@ function BuyDrawer({ onClose }: { onClose: () => void }) {
   const [key] = useState(newKey);
   const save = useMutation({
     mutationFn: () => tenantApi.post<{ supplierInvoiceNo: string }>('/agriculture/procurements', {
-      branchId: store?.branchId, warehouseId, supplierId: supplier?._id, farmer: supplier ? undefined : { name: farmer.name, phone: farmer.phone || undefined, village: farmer.village || undefined },
-      lines: rows.filter((r) => r.product && r.qtyMilli).map((r) => ({ productId: r.product!._id, qtyMilli: r.qtyMilli, unitPriceMinor: r.price ?? 0, grade: r.grade || undefined })),
+      branchId: store?.branchId, warehouseId, supplierId: supplier?.id, farmer: supplier ? undefined : { name: farmer.name, phone: farmer.phone || undefined, village: farmer.village || undefined },
+      lines: rows.filter((r) => r.product && r.qtyMilli).map((r) => ({ productId: r.product!.id, qtyMilli: r.qtyMilli, unitPriceMinor: r.price ?? 0, grade: r.grade || undefined })),
       paid: paid.amount ? { method: paid.method, amountMinor: paid.amount } : undefined,
     }, { 'idempotency-key': key }),
     onSuccess: (r) => (toast.success(`Slip ${r.supplierInvoiceNo} — received into stock`), qc.invalidateQueries({ queryKey: ['farm'] }), onClose()),
@@ -240,7 +240,7 @@ function BuyDrawer({ onClose }: { onClose: () => void }) {
     <Drawer open onClose={onClose} width={640} title="Buy produce from a farmer" subtitle="Received into stock through purchasing; the farmer is kept as a supplier."
       footer={<><span className="mr-auto text-[14px]">Total <b className="tabular">{money(total)}</b></span><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!total || (!supplier && farmer.name.trim().length < 2)} onClick={() => save.mutate()}>Receive & record</Button></>}>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Into store" className="col-span-2">{(p) => <Select {...p} value={warehouseId} onChange={(e) => setWh(e.target.value)}>{farm.data?.warehouses.map((w) => <option key={w._id} value={w._id}>{w.name}</option>)}</Select>}</Field>
+        <Field label="Into store" className="col-span-2">{(p) => <Select {...p} value={warehouseId} onChange={(e) => setWh(e.target.value)}>{farm.data?.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>}</Field>
         <Field label="Farmer (existing supplier)" className="col-span-2" optional>{(p) => <PartyPicker kind="suppliers" id={p.id} value={supplier} onChange={setSupplier} placeholder="Search farmers" />}</Field>
         {!supplier && <>
           <Field label="New farmer name">{(p) => <Input {...p} value={farmer.name} onChange={(e) => setFarmer({ ...farmer, name: e.target.value })} />}</Field>

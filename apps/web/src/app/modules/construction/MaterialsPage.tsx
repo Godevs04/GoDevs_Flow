@@ -11,8 +11,8 @@ import { ProjectSelect, ReasonDialog, isoDay, useProjects, type ProjectLite } fr
 
 /** Per line: requested, put on a PO or transfer so far, actually received at site, and what is still to be arranged. */
 interface MrLine { productId: string; name: string; sku?: string; unit?: string; qtyMilli: number; note?: string; orderedMilli?: number; receivedMilli?: number; outstandingMilli?: number }
-interface Mr { _id: string; number: string; projectId: string; project?: { code: string; name: string }; warehouseId: string; requiredBy?: string; lines: MrLine[]; status: string; note?: string; decisionNote?: string; requestedBy?: { name: string }; approvedBy?: { name: string }; createdAt: string; fulfilments: { kind: 'purchase_order' | 'transfer'; id: string; number: string; at: string }[] }
-interface Issue { _id: string; number: string; projectId: string; project?: { code: string }; date: string; activity?: string; lines: { name: string; unit?: string; qtyMilli: number; valueMinor?: number }[]; valueMinor?: number; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string; at: string } }
+interface Mr { id: string; number: string; projectId: string; project?: { code: string; name: string }; warehouseId: string; requiredBy?: string; lines: MrLine[]; status: string; note?: string; decisionNote?: string; requestedBy?: { name: string }; approvedBy?: { name: string }; createdAt: string; fulfilments: { kind: 'purchase_order' | 'transfer'; id: string; number: string; at: string }[] }
+interface Issue { id: string; number: string; projectId: string; project?: { code: string }; date: string; activity?: string; lines: { name: string; unit?: string; qtyMilli: number; valueMinor?: number }[]; valueMinor?: number; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string; at: string } }
 
 const MR_STATUS: Record<string, { label: string; tone: Tone }> = {
   submitted: { label: 'Awaiting approval', tone: 'warning' }, approved: { label: 'Approved', tone: 'info' }, rejected: { label: 'Rejected', tone: 'danger' },
@@ -52,7 +52,7 @@ function Requests({ projectId }: { projectId: string }) {
         <Table>
           <thead><tr><Th>Request</Th><Th>Project</Th><Th>Materials</Th><Th>Needed by</Th><Th>Status</Th><Th>Fulfilled by</Th></tr></thead>
           <tbody>{items.map((m) => (
-            <Tr key={m._id} onClick={() => setOpen(m)}>
+            <Tr key={m.id} onClick={() => setOpen(m)}>
               <Td className="whitespace-nowrap"><span className="font-mono text-[12px]">{m.number}</span><span className="block text-2xs text-ink-3">{m.requestedBy?.name} · {date(m.createdAt)}</span></Td>
               <Td className="text-[12.5px]">{m.project?.code}</Td>
               <Td className="max-w-[300px] text-[12.5px]">{m.lines.slice(0, 3).map((l) => `${l.name} × ${qty(l.qtyMilli, l.unit)}`).join(', ')}{m.lines.length > 3 && ` +${m.lines.length - 3} more`}</Td>
@@ -76,7 +76,7 @@ function NewRequest({ initialProject, onClose }: { initialProject: string; onClo
   const [note, setNote] = useState('');
   const [rows, setRows] = useState<Row[]>([{ product: null, qtyMilli: null }]);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Mr>('/construction/material-requests', { projectId, requiredBy: requiredBy || undefined, note: note || undefined, lines: rows.filter((r) => r.product && r.qtyMilli).map((r) => ({ productId: r.product!._id, qtyMilli: r.qtyMilli })) }),
+    mutationFn: () => tenantApi.post<Mr>('/construction/material-requests', { projectId, requiredBy: requiredBy || undefined, note: note || undefined, lines: rows.filter((r) => r.product && r.qtyMilli).map((r) => ({ productId: r.product!.id, qtyMilli: r.qtyMilli })) }),
     onSuccess: (m) => (toast.success(`${m.number} raised`), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: toast.error,
   });
@@ -117,7 +117,7 @@ function RequestDrawer({ mr, onClose }: { mr: Mr; onClose: () => void }) {
   const [fulfil, setFulfil] = useState<'transfer' | 'purchase_order' | null>(null);
   const [note, setNote] = useState('');
   const act = useMutation({
-    mutationFn: (a: 'approve' | 'reject' | 'close') => tenantApi.post(`/construction/material-requests/${mr._id}/${a}`, { note: note || undefined }),
+    mutationFn: (a: 'approve' | 'reject' | 'close') => tenantApi.post(`/construction/material-requests/${mr.id}/${a}`, { note: note || undefined }),
     onSuccess: (_d, a) => (toast.success(a === 'approve' ? 'Approved' : a === 'reject' ? 'Rejected' : 'Closed'), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: toast.error,
   });
@@ -170,22 +170,22 @@ function RequestDrawer({ mr, onClose }: { mr: Mr; onClose: () => void }) {
 function Fulfil({ mr, via, onClose, onDone }: { mr: Mr; via: 'transfer' | 'purchase_order'; onClose: () => void; onDone: () => void }) {
   const qc = useQueryClient();
   const projects = useProjects('construction');
-  const project = projects.data?.items.find((p: ProjectLite) => p._id === mr.projectId);
-  const warehouses = useQuery({ queryKey: ['warehouses', project?.branchId], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; type?: string }[] }>('/warehouses', { branchId: project?.branchId }), enabled: Boolean(project) });
-  const sources = (warehouses.data?.items ?? []).filter((w) => w._id !== mr.warehouseId);
+  const project = projects.data?.items.find((p: ProjectLite) => p.id === mr.projectId);
+  const warehouses = useQuery({ queryKey: ['warehouses', project?.branchId], queryFn: () => tenantApi.get<{ items: { id: string; name: string; type?: string }[] }>('/warehouses', { branchId: project?.branchId }), enabled: Boolean(project) });
+  const sources = (warehouses.data?.items ?? []).filter((w) => w.id !== mr.warehouseId);
   const [from, setFrom] = useState('');
-  const source = from || sources[0]?._id || '';
+  const source = from || sources[0]?.id || '';
   const [supplier, setSupplier] = useState<PartyLite | null>(null);
   const [expected, setExpected] = useState(mr.requiredBy?.slice(0, 10) ?? '');
   const [lines, setLines] = useState(() => mr.lines.map((l) => ({ ...l, left: l.outstandingMilli ?? l.qtyMilli, take: (l.outstandingMilli ?? l.qtyMilli) || null, price: null as number | null })));
   const tooMuch = lines.some((l) => (l.take ?? 0) > l.left);
-  const productPrices = useQuery({ queryKey: ['mr-prices', mr._id], queryFn: async () => Promise.all(mr.lines.map((l) => tenantApi.get<{ product: { purchasePriceMinor?: number; avgCostMinor?: number } }>(`/products/${l.productId}`).then((r) => r.product.purchasePriceMinor ?? r.product.avgCostMinor ?? 0).catch(() => 0))), enabled: via === 'purchase_order' });
+  const productPrices = useQuery({ queryKey: ['mr-prices', mr.id], queryFn: async () => Promise.all(mr.lines.map((l) => tenantApi.get<{ product: { purchasePriceMinor?: number; avgCostMinor?: number } }>(`/products/${l.productId}`).then((r) => r.product.purchasePriceMinor ?? r.product.avgCostMinor ?? 0).catch(() => 0))), enabled: via === 'purchase_order' });
   const prices = useMemo(() => productPrices.data ?? [], [productPrices.data]);
   const [key] = useState(newKey);
   const go = useMutation({
-    mutationFn: () => tenantApi.post<{ document: { number?: string; status?: string } }>(`/construction/material-requests/${mr._id}/fulfil`, via === 'transfer'
+    mutationFn: () => tenantApi.post<{ document: { number?: string; status?: string } }>(`/construction/material-requests/${mr.id}/fulfil`, via === 'transfer'
       ? { via, fromWarehouseId: source, lines: lines.filter((l) => l.take).map((l) => ({ productId: l.productId, qtyMilli: l.take })) }
-      : { via, supplierId: supplier?._id, expectedDate: expected || undefined, lines: lines.filter((l) => l.take).map((l, i) => ({ productId: l.productId, qtyMilli: l.take, unitPriceMinor: l.price ?? prices[i] ?? 0 })) }, { 'idempotency-key': key }),
+      : { via, supplierId: supplier?.id, expectedDate: expected || undefined, lines: lines.filter((l) => l.take).map((l, i) => ({ productId: l.productId, qtyMilli: l.take, unitPriceMinor: l.price ?? prices[i] ?? 0 })) }, { 'idempotency-key': key }),
     onSuccess: (r) => {
       toast.success(via === 'transfer' ? `Transfer ${r.document.number ?? ''} dispatched to site` : `Purchase order ${r.document.number ?? ''} raised${r.document.status === 'pending_approval' ? ' — awaiting PO approval' : ''}`);
       void qc.invalidateQueries({ queryKey: ['construction'] });
@@ -198,7 +198,7 @@ function Fulfil({ mr, via, onClose, onDone }: { mr: Mr; via: 'transfer' | 'purch
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={go.isPending} disabled={tooMuch || !lines.some((l) => l.take) || (via === 'transfer' ? !source : !supplier)} onClick={() => go.mutate()}>{via === 'transfer' ? 'Dispatch transfer' : 'Raise purchase order'}</Button></>}>
       <div className="space-y-3">
         {via === 'transfer'
-          ? <Field label="From store">{(p) => <Select {...p} value={source} onChange={(e) => setFrom(e.target.value)}>{sources.map((w) => <option key={w._id} value={w._id}>{w.name}</option>)}</Select>}</Field>
+          ? <Field label="From store">{(p) => <Select {...p} value={source} onChange={(e) => setFrom(e.target.value)}>{sources.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>}</Field>
           : <div className="grid grid-cols-2 gap-3"><Field label="Supplier">{(p) => <PartyPicker kind="suppliers" id={p.id} value={supplier} onChange={setSupplier} />}</Field><Field label="Expected delivery" optional>{(p) => <Input {...p} type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />}</Field></div>}
         <Table>
           <thead><tr><Th>Material</Th><Th align="right">Requested</Th><Th align="right">Still to arrange</Th><Th align="right">{via === 'transfer' ? 'Send now' : 'Order'}</Th>{via === 'purchase_order' && <Th align="right">Rate (before GST)</Th>}</tr></thead>
@@ -221,8 +221,8 @@ function Fulfil({ mr, via, onClose, onDone }: { mr: Mr; via: 'transfer' | 'purch
 function SiteStock({ projectId, canIssue }: { projectId: string; canIssue: boolean }) {
   const projects = useProjects('construction');
   const sited = (projects.data?.items ?? []).filter((p) => p.site?.warehouseId);
-  const pid = projectId || sited[0]?._id || '';
-  const project = sited.find((p) => p._id === pid);
+  const pid = projectId || sited[0]?.id || '';
+  const project = sited.find((p) => p.id === pid);
   const stock = useQuery({ queryKey: ['construction', 'site-stock', pid], queryFn: () => tenantApi.get<{ items: { productId: string; name: string; sku: string; unit: string; qtyMilli: number; valueMinor?: number }[] }>(`/construction/projects/${pid}/site-stock`), enabled: Boolean(project) });
   const issues = useQuery({ queryKey: ['construction', 'issues', pid], queryFn: () => tenantApi.get<{ items: Issue[] }>('/construction/issues', { projectId: pid }), enabled: Boolean(pid) });
   const [issuing, setIssuing] = useState(false);
@@ -245,7 +245,7 @@ function SiteStock({ projectId, canIssue }: { projectId: string; canIssue: boole
           <Table>
             <thead><tr><Th>Date</Th><Th>Issue</Th><Th>Activity</Th><Th>Materials</Th>{issues.data.items[0]?.valueMinor !== undefined && <Th align="right">Cost</Th>}<Th /></tr></thead>
             <tbody>{issues.data.items.map((x) => (
-              <Tr key={x._id}>
+              <Tr key={x.id}>
                 <Td className="text-[12.5px] whitespace-nowrap">{date(x.date)}</Td>
                 <Td className="font-mono text-[12px] whitespace-nowrap">{x.number}</Td>
                 <Td className="text-[12.5px]">{x.activity ?? '—'}</Td>
@@ -258,7 +258,7 @@ function SiteStock({ projectId, canIssue }: { projectId: string; canIssue: boole
         )}
       </Panel>
       {issuing && stock.data && <IssueDialog project={project} stock={stock.data.items} onClose={() => setIssuing(false)} />}
-      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/issues/${reversing._id}/reverse`} invalidate={['construction', 'project', 'projects']} onClose={() => setReversing(null)}
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/issues/${reversing.id}/reverse`} invalidate={['construction', 'project', 'projects']} onClose={() => setReversing(null)}
         body={<p>The materials go back into the site store at the cost they were issued at, and the material cost comes off {project.code}.</p>} />}
     </div>
   );
@@ -272,7 +272,7 @@ function IssueDialog({ project, stock, onClose }: { project: ProjectLite; stock:
   const [key] = useState(newKey);
   const lines = Object.entries(used).filter(([, v]) => v && v > 0).map(([productId, qtyMilli]) => ({ productId, qtyMilli }));
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string }>('/construction/issues', { projectId: project._id, date: day, activity: activity || undefined, lines }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ number: string }>('/construction/issues', { projectId: project.id, date: day, activity: activity || undefined, lines }, { 'idempotency-key': key }),
     onSuccess: (r) => (toast.success(`${r.number} issued to ${project.code}`), qc.invalidateQueries({ queryKey: ['construction'] }), qc.invalidateQueries({ queryKey: ['project'] }), onClose()),
     onError: toast.error,
   });

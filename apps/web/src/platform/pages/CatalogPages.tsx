@@ -62,7 +62,7 @@ function PlanDrawer({ plan, open, onClose, modules }: { plan?: Plan; open: boole
         trialDays: Number(d!.trialDays), includedModules: d!.includedModules, status: d!.status,
         limits: { users: Number(d!.users), branches: Number(d!.branches), warehouses: Number(d!.warehouses) },
       };
-      return plan ? platformApi.patch(`/plans/${plan._id}`, body) : platformApi.post('/plans', { ...body, code: d!.code });
+      return plan ? platformApi.patch(`/plans/${plan.id}`, body) : platformApi.post('/plans', { ...body, code: d!.code });
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['p', 'plans'] });
@@ -145,7 +145,7 @@ export function PlansPage() {
             <thead><tr><Th>Plan</Th><Th align="right">Monthly</Th><Th align="right">Annual</Th><Th align="right">Trial</Th><Th>Limits (users · branches · locations)</Th><Th>Modules</Th><Th align="right">Subscribers</Th></tr></thead>
             <tbody>
               {plans.data!.items.map((p) => (
-                <Tr key={p._id} onClick={isSuper && modules.data ? () => setEditing(p) : undefined}>
+                <Tr key={p.id} onClick={isSuper && modules.data ? () => setEditing(p) : undefined}>
                   <Td>
                     <span className="flex items-center gap-2 font-medium">{p.name}{p.status === 'archived' && <Badge>Archived</Badge>}</span>
                     <span className="block font-mono text-2xs text-ink-3">{p.code}</span>
@@ -259,7 +259,7 @@ export function PlatformAuditPage() {
             <thead><tr><Th>When</Th><Th>Operator</Th><Th>Event</Th><Th>IP</Th></tr></thead>
             <tbody>
               {items.map((e) => (
-                <Tr key={e._id}>
+                <Tr key={e.id}>
                   <Td className="text-ink-2 tabular whitespace-nowrap">{dateTime(e.at)}</Td>
                   <Td>{e.actorName ?? <span className="text-ink-3">—</span>}</Td>
                   <Td>

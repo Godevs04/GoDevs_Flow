@@ -76,8 +76,8 @@ function GroupRows({ type, rows, onOpen }: { type: Account['type']; rows: Accoun
       {rows.map((a, i) => {
         const child = a.code.length > 0 && !a.code.endsWith('00');
         return (
-          <motion.tr key={a._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 20) * 0.01 }} tabIndex={0}
-            onClick={() => onOpen(a._id)} onKeyDown={(e) => e.key === 'Enter' && onOpen(a._id)}
+          <motion.tr key={a.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 20) * 0.01 }} tabIndex={0}
+            onClick={() => onOpen(a.id)} onKeyDown={(e) => e.key === 'Enter' && onOpen(a.id)}
             className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
             <Td className="font-mono whitespace-nowrap text-[12.5px] text-ink-2">{a.code}</Td>
             <Td><span className={cn(child && 'pl-4')}>{a.name}</span>{a.system && <span className="ml-2 text-2xs text-ink-3">system</span>}</Td>
@@ -119,7 +119,7 @@ function NewAccountDialog({ open, onClose }: { open: boolean; onClose: () => voi
 
 // ---------------------------------------------------------------- ledger
 
-interface LedgerRow { _id: string; date: string; number: string; memo?: string; source?: { kind?: string; number?: string }; kind: string; debit: number; credit: number; balance: number }
+interface LedgerRow { id: string; date: string; number: string; memo?: string; source?: { kind?: string; number?: string }; kind: string; debit: number; credit: number; balance: number }
 
 export function AccountLedgerPage() {
   const { id } = useParams();
@@ -154,7 +154,7 @@ export function AccountLedgerPage() {
               <tr className="bg-sunken/40"><td colSpan={5} className="h-10 border-b border-line px-4 font-medium text-ink-2">Opening balance · {date(period.from)}</td><td className="border-b border-line px-4 text-right"><Amt v={ledger.data!.openingMinor} strong /></td></tr>
               {!ledger.data!.lines.length && <tr><td colSpan={6}><EmptyState title="No entries in this period" body="Try a wider date range." /></td></tr>}
               {ledger.data!.lines.map((l, i) => (
-                <Tr key={`${l._id}-${i}`}>
+                <Tr key={`${l.id}-${i}`}>
                   <Td className="whitespace-nowrap text-ink-2">{date(l.date)}</Td>
                   <Td className="font-mono whitespace-nowrap text-[12.5px] whitespace-nowrap">{l.number}</Td>
                   <Td><span className="mr-2"><Badge tone={l.kind === 'manual' ? 'brand' : l.kind === 'reversal' ? 'warning' : 'neutral'}>{SOURCE_LABEL[l.source?.kind ?? 'manual'] ?? l.source?.kind}</Badge></span><span className="text-ink-2">{l.memo}</span></Td>

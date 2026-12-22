@@ -11,7 +11,7 @@ export interface Person { kind: 'user' | 'employee'; id: string; name: string; d
 export interface Actuals { hoursMilli: number; labourMinor: number; siteLabourMinor: number; materialMinor: number; subcontractMinor: number; expenseMinor: number; costMinor: number; billedMinor: number; unbilledMinor: number }
 export interface Budget { labourMinor: number; materialMinor: number; subcontractMinor: number; expenseMinor: number }
 export interface ProjectLite {
-  _id: string; code: string; name: string; kind: 'general' | 'construction'; branchId: string; status: string; customerId?: string; customer?: { name: string; phone?: string };
+  id: string; code: string; name: string; kind: 'general' | 'construction'; branchId: string; status: string; customerId?: string; customer?: { name: string; phone?: string };
   manager?: { kind: string; id: string; name: string }; startDate?: string; endDate?: string; budgetMinor: number; budget?: Budget; contractValueMinor: number; description?: string;
   site?: { warehouseId?: string; name?: string; address?: string; city?: string };
 }
@@ -55,9 +55,9 @@ export function ProjectSelect({ value, onChange, kind, id, all, invalid, require
   const list = useProjects(kind);
   const items = (list.data?.items ?? []).filter((p) => !requireSite || p.site?.warehouseId);
   return (
-    <Select id={id} invalid={invalid} value={value} onChange={(e) => onChange(e.target.value, items.find((p) => p._id === e.target.value) ?? null)} disabled={list.isLoading}>
+    <Select id={id} invalid={invalid} value={value} onChange={(e) => onChange(e.target.value, items.find((p) => p.id === e.target.value) ?? null)} disabled={list.isLoading}>
       <option value="">{list.isLoading ? 'Loading projects…' : all ?? 'Choose a project'}</option>
-      {items.map((p) => <option key={p._id} value={p._id}>{p.code} · {p.name}</option>)}
+      {items.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
     </Select>
   );
 }

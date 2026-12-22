@@ -10,7 +10,7 @@ import { useCan } from '../../../lib/session';
 import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, ProductPicker, QtyInput, SearchInput, StatTile, Table, TableSkeleton, Tabs, Td, Th, qty, toast, type ProductLite } from '../../../ui';
 
 interface Line { productId: string; name?: string; unit?: string; qtyMilli: number; wastageRate?: number; grossQtyMilli?: number; costMinor: number }
-interface Row { _id: string; name: string; station?: string; priceMinor: number; netPriceMinor: number; costMinor: number; foodCostPct: number | null; hasRecipe: boolean; ingredients: Line[] }
+interface Row { id: string; name: string; station?: string; priceMinor: number; netPriceMinor: number; costMinor: number; foodCostPct: number | null; hasRecipe: boolean; ingredients: Line[] }
 
 const pctTone = (p: number | null) => (p === null ? 'text-ink-3' : p > 40 ? 'text-danger' : p > 30 ? 'text-warning' : 'text-positive');
 
@@ -53,7 +53,7 @@ export function RecipesPage() {
             <thead><tr><Th>Dish</Th><Th>Station</Th><Th align="right">Menu price</Th><Th align="right">Net of GST</Th><Th align="right">Recipe cost</Th><Th align="right">Food cost</Th><Th align="right">Margin</Th></tr></thead>
             <tbody>
               {rows.map((r, i) => (
-                <motion.tr key={r._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 20) * 0.012 }} onClick={() => setEditing(r)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(r)}
+                <motion.tr key={r.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 20) * 0.012 }} onClick={() => setEditing(r)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(r)}
                   className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td><p className="font-medium">{r.name}</p><p className="text-2xs text-ink-3">{r.hasRecipe ? `${r.ingredients.length} ingredients` : <span className="text-warning">No recipe — stock not deducted</span>}</p></Td>
                   <Td className="text-ink-2">{r.station ?? '—'}</Td>
@@ -84,8 +84,8 @@ function RecipeDrawer({ row, onClose, editable }: { row: Row | null; onClose: ()
   const [lines, setLines] = useState<Draft[]>([]);
   const [note, setNote] = useState('');
   const [loaded, setLoaded] = useState<string | null>(null);
-  if (row && row._id !== loaded) {
-    setLoaded(row._id);
+  if (row && row.id !== loaded) {
+    setLoaded(row.id);
     setNote('');
     setLines(row.ingredients.map((l) => {
       const gross = l.grossQtyMilli ?? l.qtyMilli;
@@ -96,7 +96,7 @@ function RecipeDrawer({ row, onClose, editable }: { row: Row | null; onClose: ()
   const cost = lines.reduce((a, l) => a + lineCost(l), 0);
   const pct = row?.netPriceMinor ? (cost * 100) / row.netPriceMinor : null;
   const save = useMutation({
-    mutationFn: () => tenantApi.put(`/products/${row!._id}/recipe`, { ingredients: lines.filter((l) => l.productId && l.qtyMilli).map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, wastageRate: toRate(l.wastage) })), note: note || undefined }),
+    mutationFn: () => tenantApi.put(`/products/${row!.id}/recipe`, { ingredients: lines.filter((l) => l.productId && l.qtyMilli).map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, wastageRate: toRate(l.wastage) })), note: note || undefined }),
     onSuccess: () => (toast.success(`Recipe for ${row!.name} saved`), qc.invalidateQueries({ queryKey: ['food-cost'] }), onClose()),
     onError: toast.error,
   });
@@ -119,7 +119,7 @@ function RecipeDrawer({ row, onClose, editable }: { row: Row | null; onClose: ()
                   <div className="truncate rounded-control border border-line bg-sunken/60 px-3 py-2 text-[13px]">{l.name}</div>
                 ) : (
                   <ProductPicker kinds="ingredient,raw_material,standard,semi_finished" value={l.product} placeholder="Ingredient"
-                    onChange={(p) => setLines(lines.map((x, j) => (j === i ? { ...x, product: p, productId: p?._id ?? '', name: undefined, unit: p?.unit, unitCostMinor: p?.avgCostMinor || p?.purchasePriceMinor || 0 } : x)))} />
+                    onChange={(p) => setLines(lines.map((x, j) => (j === i ? { ...x, product: p, productId: p?.id ?? '', name: undefined, unit: p?.unit, unitCostMinor: p?.avgCostMinor || p?.purchasePriceMinor || 0 } : x)))} />
                 )}
                 <QtyInput aria-label="Net quantity per portion" unit={l.unit ?? l.product?.unit} value={l.qtyMilli} onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, qtyMilli: v } : x)))} />
                 <span className="relative">

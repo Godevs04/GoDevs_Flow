@@ -11,9 +11,9 @@ import { statusLabel } from './common';
 
 interface WarrantyResult {
   serial: { serialNo: string; status: string; purchase?: { number?: string; date?: string; supplierName?: string }; sale?: { invoiceId?: string; number?: string; date?: string; customerName?: string; customerPhone?: string }; warrantyUntil?: string };
-  product: { _id: string; name: string; sku: string; brand?: string; warrantyMonths?: number } | null;
-  invoice: { _id: string; number: string; date: string; customer?: { name?: string; phone?: string }; totalMinor: number } | null;
-  jobs: { _id: string; number: string; createdAt: string; complaint?: string; status: string; warranty?: boolean; invoiceNumber?: string }[];
+  product: { id: string; name: string; sku: string; brand?: string; warrantyMonths?: number } | null;
+  invoice: { id: string; number: string; date: string; customer?: { name?: string; phone?: string }; totalMinor: number } | null;
+  jobs: { id: string; number: string; createdAt: string; complaint?: string; status: string; warranty?: boolean; invoiceNumber?: string }[];
   warranty: { until?: string; active: boolean; daysLeft: number | null };
 }
 
@@ -75,7 +75,7 @@ export function WarrantyPage() {
             <Panel title="Sale & purchase">
               <Meta items={[
                 ['Sold on', d.invoice ? date(d.invoice.date) : d.serial.sale?.date ? date(d.serial.sale.date) : '—'],
-                ['Invoice', d.invoice ? (can('pos.sale.view') ? <Link key="i" to={`/app/sales/${d.invoice._id}`} className="font-mono text-brand hover:underline">{d.invoice.number}</Link> : d.invoice.number) : d.serial.sale?.number ?? '—'],
+                ['Invoice', d.invoice ? (can('pos.sale.view') ? <Link key="i" to={`/app/sales/${d.invoice.id}`} className="font-mono text-brand hover:underline">{d.invoice.number}</Link> : d.invoice.number) : d.serial.sale?.number ?? '—'],
                 ['Customer', d.invoice?.customer?.name ?? d.serial.sale?.customerName ?? '—'],
                 ['Phone', d.invoice?.customer?.phone ?? d.serial.sale?.customerPhone ?? '—'],
                 ['Bill amount', d.invoice ? money(d.invoice.totalMinor) : '—'],
@@ -88,7 +88,7 @@ export function WarrantyPage() {
               {!d.jobs.length ? <p className="px-4 py-6 text-center text-[13px] text-ink-3">No repairs recorded for this unit.</p> : (
                 <ul className="divide-y divide-line">
                   {d.jobs.map((j) => (
-                    <li key={j._id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-[13px]">
+                    <li key={j.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-[13px]">
                       <span className="font-mono font-medium">{j.number}</span>
                       <span className="text-ink-3">{date(j.createdAt)}</span>
                       <span className="min-w-0 flex-1 truncate">{j.complaint ?? '—'}</span>

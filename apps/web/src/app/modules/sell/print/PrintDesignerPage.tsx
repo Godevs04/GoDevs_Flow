@@ -14,8 +14,8 @@ import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, 
 import type { Organization } from '../../../types';
 import { InvoiceDocument, samplePayload, type PrintPayload } from './InvoiceDocument';
 
-interface Template { _id: string; name: string; docType: string; paper: Paper; settings: TemplateSettings; version: number; isDefault?: boolean; branchIds?: string[]; updatedAt?: string }
-interface Profile { _id: string; name: string; kind: 'thermal_58' | 'thermal_80' | 'laser_a4' | 'laser_a5' | 'custom'; widthMm?: number; charsPerLine?: number; connection?: string; isDefault?: boolean }
+interface Template { id: string; name: string; docType: string; paper: Paper; settings: TemplateSettings; version: number; isDefault?: boolean; branchIds?: string[]; updatedAt?: string }
+interface Profile { id: string; name: string; kind: 'thermal_58' | 'thermal_80' | 'laser_a4' | 'laser_a5' | 'custom'; widthMm?: number; charsPerLine?: number; connection?: string; isDefault?: boolean }
 
 const DOC_LABEL: Record<string, string> = { sales_invoice: 'Sales invoice / receipt', credit_note: 'Credit note', quotation: 'Quotation', purchase_order: 'Purchase order', delivery_challan: 'Delivery challan', receipt: 'Payment receipt', kot: 'Kitchen ticket', job_card: 'Job card', payslip: 'Payslip' };
 /** Document types the preview has its own sample for; the rest preview with a sales bill. */
@@ -36,7 +36,7 @@ export function PrintDesignerPage() {
   const [creating, setCreating] = useState(false);
   const items = useMemo(() => list.data?.items ?? [], [list.data]);
   useEffect(() => {
-    if (!selected && items.length) setSelected((items.find((t) => t.docType === 'sales_invoice' && t.isDefault) ?? items[0]!)._id);
+    if (!selected && items.length) setSelected((items.find((t) => t.docType === 'sales_invoice' && t.isDefault) ?? items[0]!).id);
   }, [items, selected]);
   const grouped = useMemo(() => {
     const m = new Map<string, Template[]>();
@@ -58,8 +58,8 @@ export function PrintDesignerPage() {
                     <div key={doc} className="mb-2">
                       <p className="px-2 pt-1 pb-1 text-[10.5px] font-semibold tracking-[0.08em] text-ink-3 uppercase">{DOC_LABEL[doc] ?? doc}</p>
                       {ts.map((t) => (
-                        <button key={t._id} onClick={() => setSelected(t._id)} className={cn('relative flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[13px] transition-colors', selected === t._id ? 'text-brand-strong' : 'text-ink-2 hover:bg-brand-soft/40')}>
-                          {selected === t._id && <motion.span layoutId="tpl-active" className="absolute inset-0 rounded-[9px] bg-brand-soft" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+                        <button key={t.id} onClick={() => setSelected(t.id)} className={cn('relative flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[13px] transition-colors', selected === t.id ? 'text-brand-strong' : 'text-ink-2 hover:bg-brand-soft/40')}>
+                          {selected === t.id && <motion.span layoutId="tpl-active" className="absolute inset-0 rounded-[9px] bg-brand-soft" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
                           <FileText className="relative size-4 shrink-0" />
                           <span className="relative min-w-0 flex-1 truncate font-medium">{t.name}</span>
                           {t.isDefault && <Star className="relative size-3.5 fill-current text-warning" aria-label="Default" />}
@@ -76,7 +76,7 @@ export function PrintDesignerPage() {
           {selected ? <Editor key={selected} id={selected} profiles={list.data?.profiles ?? []} editable={editable} onDeleted={() => setSelected(null)} /> : <Panel><EmptyState title="Pick a layout" /></Panel>}
         </div>
       )}
-      {creating && <NewTemplateDialog onClose={() => setCreating(false)} onCreated={(t) => { void qc.invalidateQueries({ queryKey: ['print-templates'] }); setSelected(t._id); setCreating(false); }} />}
+      {creating && <NewTemplateDialog onClose={() => setCreating(false)} onCreated={(t) => { void qc.invalidateQueries({ queryKey: ['print-templates'] }); setSelected(t.id); setCreating(false); }} />}
     </>
   );
 }
@@ -89,9 +89,9 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
   const detail = useQuery({ queryKey: ['print-template', id], queryFn: () => tenantApi.get<{ template: Template; versions: { version: number; createdAt: string }[] }>(`/print/templates/${id}`) });
   const org = useQuery({ queryKey: ['organization'], queryFn: () => tenantApi.get<Organization & { logoUrl?: string }>('/organization') });
   const biz = useQuery({ queryKey: ['business-settings'], queryFn: () => tenantApi.get<{ upiId?: string; invoiceTerms?: string }>('/settings/business') });
-  const latest = useQuery({ queryKey: ['sales', 'latest-for-designer'], queryFn: () => tenantApi.get<{ items: { _id: string; number: string }[] }>('/sales', { limit: 1, kind: 'invoice' }) });
+  const latest = useQuery({ queryKey: ['sales', 'latest-for-designer'], queryFn: () => tenantApi.get<{ items: { id: string; number: string }[] }>('/sales', { limit: 1, kind: 'invoice' }) });
   const [source, setSource] = useState<'sample' | 'real'>('sample');
-  const realId = latest.data?.items[0]?._id;
+  const realId = latest.data?.items[0]?.id;
   const real = useQuery({ queryKey: ['print-sale', realId, 'designer'], queryFn: () => tenantApi.get<PrintPayload>(`/print/sales/${realId}`), enabled: source === 'real' && !!realId });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [zoom, setZoom] = useState(0.8);
@@ -161,15 +161,15 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
         <fieldset disabled={!editable} className="max-h-[calc(100vh-290px)] overflow-y-auto">
           <Section title="Printer & paper" defaultOpen>
             <Field label="Printer profile" hint="Picks the paper for that printer">{(f) => (
-              <Select {...f} value={matchingProfile?._id ?? ''} onChange={(e) => {
-                const p = profiles.find((x) => x._id === e.target.value);
+              <Select {...f} value={matchingProfile?.id ?? ''} onChange={(e) => {
+                const p = profiles.find((x) => x.id === e.target.value);
                 if (!p) return;
                 const preset = PROFILE_PAPER[p.kind];
                 const thermal = PAPER_PRESETS[preset].thermal;
                 setDraft({ ...draft, paper: { ...draft.paper, preset, widthMm: p.kind === 'custom' ? p.widthMm : undefined, marginMm: thermal ? 3 : draft.paper.marginMm > 5 ? draft.paper.marginMm : 10 } });
               }}>
                 <option value="">{matchingProfile ? '' : 'No matching profile'}</option>
-                {profiles.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+                {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             )}</Field>
             <Field label="Paper">{(f) => (
@@ -433,11 +433,11 @@ function ProfilesPanel({ profiles, editable }: { profiles: Profile[]; editable: 
     <Panel flush title="Printer profiles" actions={editable && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Add</Button>}>
       <ul className="divide-y divide-line">
         {profiles.map((p) => (
-          <li key={p._id} className="group flex items-center gap-2 px-4 py-2.5 text-[13px]">
+          <li key={p.id} className="group flex items-center gap-2 px-4 py-2.5 text-[13px]">
             <Printer className="size-4 text-ink-3" />
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="block text-2xs text-ink-3">{p.kind === 'custom' ? `${p.widthMm} mm` : PRESET_LABEL[PROFILE_PAPER[p.kind]]}{p.charsPerLine ? ` · ${p.charsPerLine} chars` : ''}</span></span>
             {p.isDefault && <Badge tone="brand">Default</Badge>}
-            {editable && !p.isDefault && <button aria-label={`Remove ${p.name}`} onClick={() => del.mutate(p._id)} className="rounded p-1 text-ink-3 opacity-0 transition group-hover:opacity-100 hover:text-danger focus:opacity-100"><Trash2 className="size-3.5" /></button>}
+            {editable && !p.isDefault && <button aria-label={`Remove ${p.name}`} onClick={() => del.mutate(p.id)} className="rounded p-1 text-ink-3 opacity-0 transition group-hover:opacity-100 hover:text-danger focus:opacity-100"><Trash2 className="size-3.5" /></button>}
           </li>
         ))}
       </ul>

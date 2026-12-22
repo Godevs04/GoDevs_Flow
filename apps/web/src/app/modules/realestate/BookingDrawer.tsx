@@ -18,7 +18,7 @@ export function BookingDrawer({ open, onClose, unit, project, lead }: { open: bo
   const qc = useQueryClient();
   const navigate = useNavigate();
   const can = useCan();
-  const meta = useQuery({ queryKey: ['re-leads-meta'], queryFn: () => tenantApi.get<{ staff: { _id: string; name: string }[]; partners: Partner[] }>('/re/leads', { q: '__none__' }), enabled: open && can('real-estate.lead.view'), staleTime: 60_000 });
+  const meta = useQuery({ queryKey: ['re-leads-meta'], queryFn: () => tenantApi.get<{ staff: { id: string; name: string }[]; partners: Partner[] }>('/re/leads', { q: '__none__' }), enabled: open && can('real-estate.lead.view'), staleTime: 60_000 });
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [salesPersonId, setSales] = useState('');
@@ -33,8 +33,8 @@ export function BookingDrawer({ open, onClose, unit, project, lead }: { open: bo
     if (!open) return;
     setName(lead?.name ?? ''); setPhone(lead?.phone ?? ''); setSales(lead?.assignedTo ?? ''); setPartner(lead?.channelPartnerId ?? '');
     setDiscount(0); setBookingAmount(project?.defaultBookingAmountMinor || null); setRows([{ method: 'bank', amountMinor: null }]); setNotes(''); setErrors({}); setKey(newKey());
-  }, [open, lead, project, unit?._id]);
-  const body = { unitId: unit?._id, discountMinor: discount ?? 0, bookingAmountMinor: bookingAmount ?? 0 };
+  }, [open, lead, project, unit?.id]);
+  const body = { unitId: unit?.id, discountMinor: discount ?? 0, bookingAmountMinor: bookingAmount ?? 0 };
   const dbody = useDebounced(body, 300);
   const quote = useQuery({
     queryKey: ['re-booking-quote', dbody],
@@ -46,15 +46,15 @@ export function BookingDrawer({ open, onClose, unit, project, lead }: { open: bo
   const firstQuote = quote.data?.totalMinor;
   useEffect(() => { if (firstQuote) setRows((r) => (r.length === 1 && r[0]!.amountMinor == null ? [{ ...r[0]!, amountMinor: firstQuote }] : r)); }, [firstQuote]);
   const book = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string }>('/re/bookings', {
-      ...body, leadId: lead?._id, customer: { name, phone }, salesPersonId: salesPersonId || undefined, channelPartnerId: partnerId || undefined, notes: notes || undefined,
+    mutationFn: () => tenantApi.post<{ id: string; number: string }>('/re/bookings', {
+      ...body, leadId: lead?.id, customer: { name, phone }, salesPersonId: salesPersonId || undefined, channelPartnerId: partnerId || undefined, notes: notes || undefined,
       payments: toPayments(rows).payments,
     }, { 'Idempotency-Key': key }),
     onSuccess: (b) => {
       toast.success(`Booking ${b.number} created`);
       for (const k of ['re-units', 're-projects', 're-leads', 're-bookings']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
-      void navigate(`/app/re-bookings/${b._id}`);
+      void navigate(`/app/re-bookings/${b.id}`);
     },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); if (e instanceof ApiError && e.code === 'CONFLICT') void qc.invalidateQueries({ queryKey: ['re-units'] }); },
   });
@@ -70,8 +70,8 @@ export function BookingDrawer({ open, onClose, unit, project, lead }: { open: bo
           <Field label="Name" error={errors['customer.name']}>{(p) => <Input {...p} autoFocus value={name} onChange={(e) => setName(e.target.value)} />}</Field>
           <Field label="Phone" error={errors['customer.phone'] ?? errors.customer} hint="An existing customer with this phone is reused">{(p) => <Input {...p} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>
           {can('real-estate.lead.view') && <>
-            <Field label="Salesperson" optional hint="Commission at the employee's rate">{(p) => <Select {...p} value={salesPersonId} onChange={(e) => setSales(e.target.value)}><option value="">—</option>{meta.data?.staff.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}</Select>}</Field>
-            <Field label="Channel partner" optional>{(p) => <Select {...p} value={partnerId} onChange={(e) => setPartner(e.target.value)}><option value="">None (direct)</option>{meta.data?.partners.map((s) => <option key={s._id} value={s._id}>{s.name}{s.firm ? ` · ${s.firm}` : ''} ({pct(s.rate)})</option>)}</Select>}</Field>
+            <Field label="Salesperson" optional hint="Commission at the employee's rate">{(p) => <Select {...p} value={salesPersonId} onChange={(e) => setSales(e.target.value)}><option value="">—</option>{meta.data?.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</Field>
+            <Field label="Channel partner" optional>{(p) => <Select {...p} value={partnerId} onChange={(e) => setPartner(e.target.value)}><option value="">None (direct)</option>{meta.data?.partners.map((s) => <option key={s.id} value={s.id}>{s.name}{s.firm ? ` · ${s.firm}` : ''} ({pct(s.rate)})</option>)}</Select>}</Field>
           </>}
         </section>
         <section className="grid grid-cols-2 gap-3">

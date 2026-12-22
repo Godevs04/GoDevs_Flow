@@ -10,7 +10,7 @@ import { ErrorState, Skeleton, qty, toast, useNow } from '../../../ui';
 import { FoodDot } from './OrderPage';
 import { useRealtime } from './realtime';
 
-interface KItem { _id: string; name: string; qtyMilli: number; note?: string; modifiers?: string[]; status: 'sent' | 'preparing' | 'ready'; foodType?: string }
+interface KItem { id: string; name: string; qtyMilli: number; note?: string; modifiers?: string[]; status: 'sent' | 'preparing' | 'ready'; foodType?: string }
 interface Ticket { kotNo: string; orderId: string; orderNumber: string; table?: string; type: string; token?: number; station: string; sentAt: string; items: KItem[] }
 interface KitchenData { tickets: Ticket[]; stations: string[]; serverTime: string }
 
@@ -64,7 +64,7 @@ export function KitchenPage() {
 
   const bump = useMutation({
     mutationFn: async ({ t, items, status }: { t: Ticket; items: KItem[]; status: 'preparing' | 'ready' | 'served' | 'sent' }) => {
-      for (const i of items) await tenantApi.post(`/restaurant/kitchen/${t.orderId}/items/${i._id}`, { status });
+      for (const i of items) await tenantApi.post(`/restaurant/kitchen/${t.orderId}/items/${i.id}`, { status });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['kitchen'] }),
     onError: toast.error,
@@ -123,7 +123,7 @@ export function KitchenPage() {
                               </header>
                               <ul className="mt-1.5 divide-y divide-white/5">
                                 {t.items.map((i) => (
-                                  <li key={i._id}>
+                                  <li key={i.id}>
                                     <button disabled={!editable || bump.isPending} onClick={() => bump.mutate({ t, items: [i], status: i.status === 'sent' ? 'preparing' : i.status === 'preparing' ? 'ready' : 'served' })}
                                       className="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-white/5 disabled:cursor-default">
                                       <span className={cn('mt-0.5 min-w-8 rounded-[7px] px-1.5 text-center text-[15px] font-bold tabular', i.status === 'ready' ? 'bg-emerald-400/20 text-emerald-200' : i.status === 'preparing' ? 'bg-amber-400/20 text-amber-200' : 'bg-white/10')}>{qty(i.qtyMilli)}</span>

@@ -17,7 +17,7 @@ export function UnitsPage() {
   const [newProject, setNewProject] = useState(false);
   const [addUnits, setAddUnits] = useState(false);
   const list = projects.data?.items ?? [];
-  const project = list.find((p) => p._id === projectId) ?? list[0] ?? null;
+  const project = list.find((p) => p.id === projectId) ?? list[0] ?? null;
   return (
     <>
       <PageHeader title="Unit inventory" description="Every unit by block and floor. Holds lapse on their own; a unit can be booked only once."
@@ -29,8 +29,8 @@ export function UnitsPage() {
         <Panel><EmptyState icon={<Building className="size-6" />} title="No projects yet" body="Create a project with its blocks and milestone payment plan, then add its units." action={can('real-estate.project.manage') && <Button variant="primary" onClick={() => setNewProject(true)}>New project</Button>} /></Panel>
       ) : (
         <>
-          {list.length > 1 && <Tabs className="mb-3" value={project._id} onChange={setProjectId} items={list.map((p) => ({ value: p._id, label: p.name, count: p.totalUnits }))} />}
-          <ProjectInventory key={project._id} project={project} />
+          {list.length > 1 && <Tabs className="mb-3" value={project.id} onChange={setProjectId} items={list.map((p) => ({ value: p.id, label: p.name, count: p.totalUnits }))} />}
+          <ProjectInventory key={project.id} project={project} />
         </>
       )}
       <ProjectDrawer open={newProject} onClose={() => setNewProject(false)} />
@@ -40,7 +40,7 @@ export function UnitsPage() {
 }
 
 function ProjectInventory({ project }: { project: Project }) {
-  const q = useQuery({ queryKey: ['re-units', project._id], queryFn: () => tenantApi.get<{ items: Unit[] }>('/re/units', { projectId: project._id }), refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ['re-units', project.id], queryFn: () => tenantApi.get<{ items: Unit[] }>('/re/units', { projectId: project.id }), refetchInterval: 60_000 });
   const [selected, setSelected] = useState<Unit | null>(null);
   const [typeFilter, setTypeFilter] = useState('');
   const units = useMemo(() => q.data?.items ?? [], [q.data]);
@@ -56,7 +56,7 @@ function ProjectInventory({ project }: { project: Project }) {
     const order = [...project.blocks, ...[...by.keys()].filter((k) => !project.blocks.includes(k))];
     return order.filter((k) => by.has(k)).map((k) => ({ block: k, floors: [...by.get(k)!.entries()].sort((a, b) => b[0] - a[0]).map(([floor, us]) => ({ floor, units: us.sort((x, y) => x.number.localeCompare(y.number, undefined, { numeric: true })) })) }));
   }, [units, project.blocks]);
-  const current = selected ? units.find((u) => u._id === selected._id) ?? selected : null;
+  const current = selected ? units.find((u) => u.id === selected.id) ?? selected : null;
   const sold = (counts.booked ?? 0) + (counts.sold ?? 0);
   return (
     <>
@@ -86,9 +86,9 @@ function ProjectInventory({ project }: { project: Project }) {
                         {f.units.map((u) => {
                           const dim = typeFilter && u.type !== typeFilter;
                           return (
-                            <td key={u._id}>
+                            <td key={u.id}>
                               <button onClick={() => setSelected(u)} aria-label={`${unitLabel(u)}, ${u.type}, ${UNIT_STATUS[u.status].label}${u.customerName ? `, ${u.customerName}` : ''}`}
-                                className={cn('flex h-14 w-20 flex-col items-center justify-center rounded-[10px] border text-center transition focus-visible:ring-4 focus-visible:ring-brand/25 focus-visible:outline-none', UNIT_STATUS[u.status].cell, dim && 'opacity-25', current?._id === u._id && 'ring-2 ring-brand')}>
+                                className={cn('flex h-14 w-20 flex-col items-center justify-center rounded-[10px] border text-center transition focus-visible:ring-4 focus-visible:ring-brand/25 focus-visible:outline-none', UNIT_STATUS[u.status].cell, dim && 'opacity-25', current?.id === u.id && 'ring-2 ring-brand')}>
                                 <span className="text-[13px] font-semibold">{u.number}</span>
                                 <span className="text-[10.5px] opacity-80">{u.type}</span>
                               </button>
@@ -119,10 +119,10 @@ function UnitDrawer({ unit, project, onClose }: { unit: Unit | null; project: Pr
   const [reason, setReason] = useState('');
   const done = (msg: string) => () => { toast.success(msg); void qc.invalidateQueries({ queryKey: ['re-units'] }); void qc.invalidateQueries({ queryKey: ['re-projects'] }); setDialog(null); setHoldName(''); setReason(''); };
   const fail = (e: unknown) => { toast.error(e); void qc.invalidateQueries({ queryKey: ['re-units'] }); };
-  const hold = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!._id}/hold`, { name: holdName, hours: Number(hours) }), onSuccess: done('Unit on hold'), onError: fail });
-  const release = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!._id}/release`), onSuccess: done('Hold released'), onError: fail });
-  const block = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!._id}/block`, { reason }), onSuccess: done('Unit blocked'), onError: fail });
-  const unblock = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!._id}/unblock`), onSuccess: done('Unit released for sale'), onError: fail });
+  const hold = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!.id}/hold`, { name: holdName, hours: Number(hours) }), onSuccess: done('Unit on hold'), onError: fail });
+  const release = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!.id}/release`), onSuccess: done('Hold released'), onError: fail });
+  const block = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!.id}/block`, { reason }), onSuccess: done('Unit blocked'), onError: fail });
+  const unblock = useMutation({ mutationFn: () => tenantApi.post(`/re/units/${unit!.id}/unblock`), onSuccess: done('Unit released for sale'), onError: fail });
   if (!unit) return null;
   const st = UNIT_STATUS[unit.status];
   const bookable = unit.status === 'available' || unit.status === 'hold';
@@ -237,7 +237,7 @@ function AddUnitsDrawer({ open, onClose, project }: { open: boolean; onClose: ()
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const n = Math.max(0, (Number(f.toFloor) - Number(f.fromFloor) + 1) * Number(f.perFloor || 0));
   const m = useMutation({
-    mutationFn: () => tenantApi.post<{ created: number }>(`/re/projects/${project._id}/units`, { block: f.block, fromFloor: Number(f.fromFloor), toFloor: Number(f.toFloor), perFloor: Number(f.perFloor), startNo: Number(f.startNo || 1), type: f.type, facing: f.facing || undefined, carpetSqft: Number(f.carpetSqft), superSqft: Number(f.superSqft), ratePerSqftMinor: rate, floorRiseMinor: rise ?? 0 }),
+    mutationFn: () => tenantApi.post<{ created: number }>(`/re/projects/${project.id}/units`, { block: f.block, fromFloor: Number(f.fromFloor), toFloor: Number(f.toFloor), perFloor: Number(f.perFloor), startNo: Number(f.startNo || 1), type: f.type, facing: f.facing || undefined, carpetSqft: Number(f.carpetSqft), superSqft: Number(f.superSqft), ratePerSqftMinor: rate, floorRiseMinor: rise ?? 0 }),
     onSuccess: (r) => { toast.success(`${r.created} units added`); void qc.invalidateQueries({ queryKey: ['re-units'] }); void qc.invalidateQueries({ queryKey: ['re-projects'] }); setErrors({}); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });

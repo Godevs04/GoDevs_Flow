@@ -12,7 +12,7 @@ import {
 import { BatchSelect, REASON_LABEL, SerialEntry, SerialPicker, WarehouseSelect, useDefaultWarehouse, useWarehouses } from './common';
 
 interface Adjustment {
-  _id: string; number: string; date: string; warehouseId: string; reason: string; note?: string; valueMinor: number;
+  id: string; number: string; date: string; warehouseId: string; reason: string; note?: string; valueMinor: number;
   lines: { productId: string; name: string; sku: string; batchNo?: string; serialNos?: string[]; qtyMilli: number; unitCostMinor: number }[];
 }
 
@@ -23,7 +23,7 @@ export function AdjustmentsPage() {
   const [open, setOpen] = useState(params.get('new') === '1');
   const [expanded, setExpanded] = useState<string | null>(null);
   const whs = useWarehouses();
-  const whName = new Map((whs.data ?? []).map((w) => [w._id, w.name]));
+  const whName = new Map((whs.data ?? []).map((w) => [w.id, w.name]));
   const list = useQuery({ queryKey: ['stock-adjustments', pageNo], queryFn: () => tenantApi.get<{ items: Adjustment[]; total: number; limit: number }>('/stock/adjustments', { page: pageNo }), placeholderData: (p) => p });
   const close = () => {
     setOpen(false);
@@ -43,7 +43,7 @@ export function AdjustmentsPage() {
             <thead><tr><Th>Number</Th><Th>Date</Th><Th>Reason</Th><Th>Location</Th><Th align="right">Lines</Th><Th align="right">Value</Th></tr></thead>
             <tbody>
               {list.data.items.map((a) => (
-                <AdjustmentRow key={a._id} a={a} whName={whName.get(a.warehouseId)} open={expanded === a._id} onToggle={() => setExpanded(expanded === a._id ? null : a._id)} />
+                <AdjustmentRow key={a.id} a={a} whName={whName.get(a.warehouseId)} open={expanded === a.id} onToggle={() => setExpanded(expanded === a.id ? null : a.id)} />
               ))}
             </tbody>
           </Table>
@@ -105,7 +105,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
     }
   }, [open, initialReason]);
   useEffect(() => {
-    if (!warehouseId && def) setWarehouseId(def._id);
+    if (!warehouseId && def) setWarehouseId(def.id);
   }, [def, warehouseId]);
   const outward = ['damage', 'expiry', 'theft', 'wastage'].includes(reason);
   const inwardOnly = reason === 'opening';
@@ -120,7 +120,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
         const batch = l.product!.tracking === 'batch';
         const serial = l.product!.tracking === 'serial';
         return {
-          productId: l.product!._id, qtyMilli: dir * l.qtyMilli!, ...(serial ? { serialNos: l.serialNos } : {}),
+          productId: l.product!.id, qtyMilli: dir * l.qtyMilli!, ...(serial ? { serialNos: l.serialNos } : {}),
           ...(batch && dir < 0 ? { batchId: l.batchId || undefined } : {}),
           ...(batch && dir > 0 ? (l.batchId ? { batchId: l.batchId } : { batchNo: l.batchNo || undefined, expiryDate: l.expiryDate || undefined }) : {}),
           ...(dir > 0 && l.unitCostMinor != null ? { unitCostMinor: l.unitCostMinor } : {}),
@@ -175,7 +175,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
                 {serial && (
                   <div className="mt-2 pl-10">
                     {dir < 0
-                      ? <SerialPicker productId={l.product!._id} warehouseId={warehouseId} value={l.serialNos} label={reason === 'damage' ? 'Units damaged' : 'Units to write off'} onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} />
+                      ? <SerialPicker productId={l.product!.id} warehouseId={warehouseId} value={l.serialNos} label={reason === 'damage' ? 'Units damaged' : 'Units to write off'} onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} />
                       : <SerialEntry value={l.serialNos} onChange={(v) => upd(l.key, { serialNos: v, qtyMilli: v.length ? v.length * 1000 : null })} />}
                     {errors[`lines.${i}.serialNos`] && <p role="alert" className="mt-1 text-[12px] text-danger">{errors[`lines.${i}.serialNos`]}</p>}
                   </div>
@@ -183,12 +183,12 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
                 {batch && (
                   <div className="mt-2 grid grid-cols-3 gap-2 pl-10">
                     {dir < 0 ? (
-                      <div className="col-span-3"><BatchSelect productId={l.product!._id} warehouseId={warehouseId} value={l.batchId} onChange={(v) => upd(l.key, { batchId: v })} /></div>
+                      <div className="col-span-3"><BatchSelect productId={l.product!.id} warehouseId={warehouseId} value={l.batchId} onChange={(v) => upd(l.key, { batchId: v })} /></div>
                     ) : (
                       <>
                         <Input aria-label="Batch number" placeholder="Batch no." className="font-mono" value={l.batchNo} onChange={(e) => upd(l.key, { batchNo: e.target.value, batchId: '' })} />
                         <Input aria-label="Expiry date" type="date" value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} />
-                        <BatchSelect productId={l.product!._id} warehouseId={warehouseId} value={l.batchId} onChange={(v) => upd(l.key, { batchId: v, batchNo: '' })} />
+                        <BatchSelect productId={l.product!.id} warehouseId={warehouseId} value={l.batchId} onChange={(v) => upd(l.key, { batchId: v, batchNo: '' })} />
                       </>
                     )}
                   </div>

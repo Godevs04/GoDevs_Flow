@@ -11,16 +11,16 @@ import { InvoicePrintView, InvoiceStatusBadge, PaymentsList, REASON_LABEL, type 
 type Interval = 'monthly' | 'annual';
 
 const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
-interface PlanOption { _id: string; code: string; name: string; description?: string; priceMonthlyMinor: number; priceAnnualMinor: number; setupFeeMinor?: number; includedModules: string[]; limits: { users: number; branches: number; warehouses: number } }
+interface PlanOption { id: string; code: string; name: string; description?: string; priceMonthlyMinor: number; priceAnnualMinor: number; setupFeeMinor?: number; includedModules: string[]; limits: { users: number; branches: number; warehouses: number } }
 
 interface Overview {
-  subscription: { _id: string; planId: string; planCode: string; status: 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled'; interval: Interval; currentPeriodStart: string; currentPeriodEnd: string; trialEndsAt?: string; graceEndsAt?: string } | null;
+  subscription: { id: string; planId: string; planCode: string; status: 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled'; interval: Interval; currentPeriodStart: string; currentPeriodEnd: string; trialEndsAt?: string; graceEndsAt?: string } | null;
   plan: PlanOption | null;
   standing: 'good' | 'grace' | 'lapsed';
   account: { creditMinor: number; cancelAtPeriodEnd: boolean; cancelRequestedAt?: string; suspendedForNonPaymentAt?: string; addons: { moduleId: string; name: string; since?: string; removeAtPeriodEnd: boolean; priceMinor: number }[] };
   plans: PlanOption[];
   invoices: SaasInvoice[];
-  outstanding: { _id: string; number: string; totalMinor: number; dueDate: string; overdue: boolean }[];
+  outstanding: { id: string; number: string; totalMinor: number; dueDate: string; overdue: boolean }[];
   nextRenewal: { on: string; periodEnd: string; charges: { description: string; amountMinor: number }[]; totalMinor: number; creditAppliedMinor: number } | null;
   graceDays: number;
   paymentMethods: { id: 'manual' | 'razorpay'; label: string; configured: boolean }[];
@@ -106,13 +106,13 @@ export function SubscriptionPage() {
             <Panel flush title="To pay">
               <ul className="divide-y divide-line">
                 {d.outstanding.map((o) => (
-                  <li key={o._id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <li key={o.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <span className="font-mono text-[13px]">{o.number}</span>
                     <span className="tabular font-semibold">{money(o.totalMinor)}</span>
                     <span className={o.overdue ? 'text-[13px] text-danger' : 'text-[13px] text-ink-3'}>{o.overdue ? 'Overdue since' : 'Due'} {date(o.dueDate)}</span>
                     <div className="ml-auto flex gap-2">
-                      <Button size="sm" onClick={() => navigate(`/app/subscription/invoices/${o._id}`)}>View</Button>
-                      {manage && <Button size="sm" variant="primary" onClick={() => setPay(o._id)}>Pay</Button>}
+                      <Button size="sm" onClick={() => navigate(`/app/subscription/invoices/${o.id}`)}>View</Button>
+                      {manage && <Button size="sm" variant="primary" onClick={() => setPay(o.id)}>Pay</Button>}
                     </div>
                   </li>
                 ))}
@@ -123,10 +123,10 @@ export function SubscriptionPage() {
           <Panel title="Plans" actions={<Tabs value={iv} onChange={setBillingInterval} items={[{ value: 'monthly', label: 'Monthly' }, { value: 'annual', label: 'Annual' }]} />}>
             <div className="grid gap-3 md:grid-cols-2">
               {d.plans.map((p) => {
-                const current = sub?.planId === p._id && (sub?.status === 'trialing' || sub?.interval === iv);
+                const current = sub?.planId === p.id && (sub?.status === 'trialing' || sub?.interval === iv);
                 const subscribeMode = !paid;
                 return (
-                  <div key={p._id} className={`rounded-panel border p-4 ${current ? 'border-brand/50 bg-brand-soft/40' : 'border-line bg-solid/60'}`}>
+                  <div key={p.id} className={`rounded-panel border p-4 ${current ? 'border-brand/50 bg-brand-soft/40' : 'border-line bg-solid/60'}`}>
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="text-[15px] font-semibold">{p.name}</p>
                       {current && <Badge tone="brand">{sub?.status === 'trialing' ? 'Trialling' : 'Current'}</Badge>}
@@ -137,7 +137,7 @@ export function SubscriptionPage() {
                     {manage && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {subscribeMode && <Button size="sm" variant="primary" onClick={() => setChange({ plan: p, convert: true })}>Subscribe</Button>}
-                        {sub?.status === 'trialing' && sub.planId !== p._id && <Button size="sm" onClick={() => setChange({ plan: p, convert: false })}>Try this plan instead</Button>}
+                        {sub?.status === 'trialing' && sub.planId !== p.id && <Button size="sm" onClick={() => setChange({ plan: p, convert: false })}>Try this plan instead</Button>}
                         {paid && !current && <Button size="sm" variant="primary" onClick={() => setChange({ plan: p, convert: false })}>{priceOf(p, iv) >= (d.plan ? priceOf(d.plan, iv) : 0) ? 'Upgrade' : 'Switch'}</Button>}
                       </div>
                     )}
@@ -155,7 +155,7 @@ export function SubscriptionPage() {
                 <thead><tr><Th>Invoice</Th><Th>For</Th><Th>Issued</Th><Th>Due</Th><Th align="right">Total</Th><Th>Status</Th></tr></thead>
                 <tbody>
                   {d.invoices.map((i) => (
-                    <Tr key={i._id} onClick={() => navigate(`/app/subscription/invoices/${i._id}`)}>
+                    <Tr key={i.id} onClick={() => navigate(`/app/subscription/invoices/${i.id}`)}>
                       <Td className="font-mono text-[12.5px]">{i.number}</Td>
                       <Td className="text-ink-2">{REASON_LABEL[i.reason]}</Td>
                       <Td className="tabular text-ink-2">{date(i.issueDate)}</Td>
@@ -231,7 +231,7 @@ export function SubscriptionPage() {
 }
 
 function ChangePlanDialog({ plan, interval, convert, onClose, onDone }: { plan: PlanOption; interval: Interval; convert: boolean; onClose: () => void; onDone: () => Promise<void> }) {
-  const body = { planId: plan._id, interval };
+  const body = { planId: plan.id, interval };
   const quote = useQuery({ queryKey: ['billing', 'quote', body, convert], queryFn: () => tenantApi.post<Quote>('/billing/quote', { ...body, convert }), retry: false });
   const apply = useMutation({
     mutationFn: () => tenantApi.post<{ invoice: SaasInvoice | null }>(convert ? '/billing/subscribe' : '/billing/change-plan', body),

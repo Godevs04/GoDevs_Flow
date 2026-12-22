@@ -9,7 +9,7 @@ import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, MoneyInput
 import { km, Plate, useWorkshopSettings, waLink } from './shared';
 
 interface Due {
-  _id: string; registrationNo: string; make: string; model: string; customer: { name: string; phone?: string }; lastServiceAt?: string; nextServiceDate?: string; nextServiceKm?: number;
+  id: string; registrationNo: string; make: string; model: string; customer: { name: string; phone?: string }; lastServiceAt?: string; nextServiceDate?: string; nextServiceKm?: number;
   odometerKm: number; projectedKm: number | null; kmPerDay: number | null; dueBy: 'date' | 'km' | 'date_km'; overdue: boolean; lastReminder?: { at: string; by: string; outcome: string; note?: string }; inWorkshop: boolean;
 }
 const OUTCOMES = [['booked', 'Booked a visit'], ['call_back', 'Call back later'], ['not_reachable', 'Not reachable'], ['declined', 'Declined'], ['serviced_elsewhere', 'Serviced elsewhere']] as const;
@@ -38,7 +38,7 @@ export function RemindersPage() {
               {items.map((v) => {
                 const wa = waLink(v.customer.phone, `Vanakkam ${v.customer.name}, your ${v.make} ${v.model} (${v.registrationNo}) is due for service${v.nextServiceDate ? ` on ${date(v.nextServiceDate)}` : ''}. Reply to book a slot.`);
                 return (
-                  <Tr key={v._id}>
+                  <Tr key={v.id}>
                     <Td className="whitespace-nowrap"><Plate reg={v.registrationNo} /><span className="ml-2 text-[12.5px]">{v.make} {v.model}</span></Td>
                     <Td>{v.customer.name}{v.customer.phone && <a href={`tel:${v.customer.phone}`} className="block text-2xs text-brand hover:underline">{v.customer.phone}</a>}</Td>
                     <Td className="whitespace-nowrap">
@@ -50,7 +50,7 @@ export function RemindersPage() {
                     <Td className="text-[12.5px]">{v.lastReminder ? <><b className="font-medium">{v.lastReminder.outcome.replace('_', ' ')}</b> <span className="text-ink-3">· {relative(v.lastReminder.at)}</span></> : <span className="text-ink-3">Not contacted</span>}</Td>
                     <Td align="right">
                       <span className="inline-flex items-center gap-1.5">
-                        {v.inWorkshop ? <Badge tone="violet"><Wrench className="size-3" />In workshop</Badge> : can('automobile.job.create') && <Button size="sm" onClick={() => navigate(`/app/workshop?new=${v._id}`)}>Open job</Button>}
+                        {v.inWorkshop ? <Badge tone="violet"><Wrench className="size-3" />In workshop</Badge> : can('automobile.job.create') && <Button size="sm" onClick={() => navigate(`/app/workshop?new=${v.id}`)}>Open job</Button>}
                         {wa && <a href={wa} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${v.customer.name}`} className="rounded-control p-1.5 text-positive hover:bg-positive-soft"><MessageCircle className="size-4" /></a>}
                         {can('automobile.reminder.manage') && <Button size="sm" icon={<Phone className="size-3.5" />} onClick={() => setLogFor(v)}>Log call</Button>}
                       </span>
@@ -73,7 +73,7 @@ function LogCall({ due, onClose }: { due: Due; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState({ channel: 'call', outcome: 'booked', note: '', followUpOn: '' });
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/workshop/vehicles/${due._id}/reminders`, { channel: f.channel, outcome: f.outcome, note: f.note || undefined, followUpOn: f.followUpOn || undefined }),
+    mutationFn: () => tenantApi.post(`/workshop/vehicles/${due.id}/reminders`, { channel: f.channel, outcome: f.outcome, note: f.note || undefined, followUpOn: f.followUpOn || undefined }),
     onSuccess: () => (toast.success('Reminder logged'), qc.invalidateQueries({ queryKey: ['workshop'] }), onClose()), onError: toast.error,
   });
   return (

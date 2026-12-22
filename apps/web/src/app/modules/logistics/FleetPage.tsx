@@ -42,13 +42,13 @@ export function FleetPage() {
               <thead><tr><Th>Registration</Th><Th>Type</Th><Th align="right">Capacity</Th><Th align="right">Odometer</Th><Th>Fitness</Th><Th>Insurance</Th><Th>Permit</Th><Th>Status</Th>{manage && <Th align="right"> </Th>}</tr></thead>
               <tbody>
                 {v.map((x) => (
-                  <Tr key={x._id}>
+                  <Tr key={x.id}>
                     <Td><span className="font-mono font-semibold">{x.registrationNo}</span><span className="block text-2xs text-ink-3">{[x.make, x.model].filter(Boolean).join(' ')}{x.ownership !== 'own' ? ` · ${x.ownership}${x.ownerName ? ` (${x.ownerName})` : ''}` : ''}</span></Td>
                     <Td className="capitalize">{x.type}</Td>
                     <Td align="right">{x.capacityKg.toLocaleString('en-IN')} kg</Td>
                     <Td align="right">{x.odometerKm.toLocaleString('en-IN')} km</Td>
                     <Td><Expiry d={x.fitnessExpiry} /></Td><Td><Expiry d={x.insuranceExpiry} /></Td><Td><Expiry d={x.permitExpiry} /></Td>
-                    <Td><Badge tone={STATUS_TONE[x.status as keyof typeof STATUS_TONE] ?? 'neutral'}>{x.status.replace('_', ' ')}</Badge>{x.currentTrip && <Link to={`/app/logistics/trips/${x.currentTrip._id}`} className="block text-2xs text-brand hover:underline">{x.currentTrip.destination}</Link>}</Td>
+                    <Td><Badge tone={STATUS_TONE[x.status as keyof typeof STATUS_TONE] ?? 'neutral'}>{x.status.replace('_', ' ')}</Badge>{x.currentTrip && <Link to={`/app/logistics/trips/${x.currentTrip.id}`} className="block text-2xs text-brand hover:underline">{x.currentTrip.destination}</Link>}</Td>
                     {manage && <Td align="right"><Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} aria-label={`Edit ${x.registrationNo}`} onClick={() => setVEdit(x)} /></Td>}
                   </Tr>
                 ))}
@@ -62,7 +62,7 @@ export function FleetPage() {
             <thead><tr><Th>Driver</Th><Th>Phone</Th><Th>Licence</Th><Th>Licence valid to</Th><Th align="right">Bata / day</Th><Th>Employee</Th><Th>Status</Th>{manage && <Th align="right"> </Th>}</tr></thead>
             <tbody>
               {drivers.data!.items.map((d) => (
-                <Tr key={d._id}>
+                <Tr key={d.id}>
                   <Td className="font-medium">{d.name}</Td>
                   <Td>{d.phone ? <a href={`tel:${d.phone}`} className="text-brand hover:underline">{d.phone}</a> : '—'}</Td>
                   <Td className="font-mono text-[12px]">{d.licenseNo ?? '—'}</Td>
@@ -92,7 +92,7 @@ function VehicleForm({ v, onClose }: { v: FleetVehicle | null; onClose: () => vo
   const save = useMutation({
     mutationFn: () => {
       const body = { registrationNo: f.registrationNo, type: f.type, make: f.make || undefined, model: f.model || undefined, capacityKg: Number(f.capacityKg) || 0, ownership: f.ownership, ownerName: f.ownerName || undefined, odometerKm: f.odometerKm ? Number(f.odometerKm) : undefined, fitnessExpiry: f.fitnessExpiry || undefined, insuranceExpiry: f.insuranceExpiry || undefined, permitExpiry: f.permitExpiry || undefined, ...(v && v.status !== 'on_trip' ? { status: f.status } : {}) };
-      return v ? tenantApi.patch(`/logistics/vehicles/${v._id}`, body) : tenantApi.post('/logistics/vehicles', { ...body, branchId: branchId ?? undefined });
+      return v ? tenantApi.patch(`/logistics/vehicles/${v.id}`, body) : tenantApi.post('/logistics/vehicles', { ...body, branchId: branchId ?? undefined });
     },
     onSuccess: () => (toast.success('Vehicle saved'), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),
@@ -118,7 +118,7 @@ function VehicleForm({ v, onClose }: { v: FleetVehicle | null; onClose: () => vo
   );
 }
 
-interface Emp { _id: string; name: string; phone?: string; code?: string; designation?: string }
+interface Emp { id: string; name: string; phone?: string; code?: string; designation?: string }
 function DriverForm({ d, onClose }: { d: Driver | null; onClose: () => void }) {
   const qc = useQueryClient();
   const branchId = useTenant((s) => s.branchId);
@@ -129,8 +129,8 @@ function DriverForm({ d, onClose }: { d: Driver | null; onClose: () => void }) {
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const save = useMutation({
     mutationFn: () => {
-      const body = { employeeId: emp?._id, name: emp ? undefined : f.name || undefined, phone: f.phone || undefined, licenseNo: f.licenseNo || undefined, licenseExpiry: f.licenseExpiry || undefined, bataPerDayMinor: f.bata ?? 0, ...(d && d.status !== 'on_trip' ? { status: f.status } : {}) };
-      return d ? tenantApi.patch(`/logistics/drivers/${d._id}`, body) : tenantApi.post('/logistics/drivers', { ...body, branchId: branchId ?? undefined });
+      const body = { employeeId: emp?.id, name: emp ? undefined : f.name || undefined, phone: f.phone || undefined, licenseNo: f.licenseNo || undefined, licenseExpiry: f.licenseExpiry || undefined, bataPerDayMinor: f.bata ?? 0, ...(d && d.status !== 'on_trip' ? { status: f.status } : {}) };
+      return d ? tenantApi.patch(`/logistics/drivers/${d.id}`, body) : tenantApi.post('/logistics/drivers', { ...body, branchId: branchId ?? undefined });
     },
     onSuccess: () => (toast.success('Driver saved'), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),

@@ -11,10 +11,10 @@ import { type Enrolment, type Student, MARK_TONE, instalmentState, outstanding, 
 
 interface Profile {
   student: Student;
-  payer: { _id: string; name: string; phone?: string; balanceMinor?: number } | null;
+  payer: { id: string; name: string; phone?: string; balanceMinor?: number } | null;
   enrolments: Enrolment[];
   attendance: { batchId: string; batchName: string; sessions: number; present: number; rate: number | null; recent: { date: string; status: string; topic?: string }[] }[];
-  invoices: { _id: string; number: string; date: string; totalMinor: number; taxMinor: number; status: string; payments: { method: string; amountMinor: number }[] }[];
+  invoices: { id: string; number: string; date: string; totalMinor: number; taxMinor: number; status: string; payments: { method: string; amountMinor: number }[] }[];
 }
 
 export function StudentProfilePage() {
@@ -40,10 +40,10 @@ export function StudentProfilePage() {
     <>
       <Link to="/app/students" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> Students</Link>
       <PageHeader title={s.name} description={`Admission ${s.admissionNo} · admitted ${date(s.admittedAt)}`}
-        meta={<><Badge tone={s.status === 'active' ? 'positive' : 'neutral'}>{s.status === 'active' ? 'Studying' : s.status}</Badge>{active.filter((e) => e.status === 'active').map((e) => <Badge key={e._id} tone="brand">{e.batchName}</Badge>)}</>}
+        meta={<><Badge tone={s.status === 'active' ? 'positive' : 'neutral'}>{s.status === 'active' ? 'Studying' : s.status}</Badge>{active.filter((e) => e.status === 'active').map((e) => <Badge key={e.id} tone="brand">{e.batchName}</Badge>)}</>}
         actions={<>
           {can('education.student.create') && s.status === 'active' && <Button icon={<Plus className="size-4" />} onClick={() => setEnrolling(true)}>Enrol in batch</Button>}
-          {can('education.fee.create') && net - paid > 0 && <Link to={`/app/fee-counter?student=${s._id}`}><Button variant="primary" icon={<IndianRupee className="size-4" />}>Collect fee</Button></Link>}
+          {can('education.fee.create') && net - paid > 0 && <Link to={`/app/fee-counter?student=${s.id}`}><Button variant="primary" icon={<IndianRupee className="size-4" />}>Collect fee</Button></Link>}
         </>} />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Net fee" value={money(net)} sub={enrolments.some((e) => e.concessionMinor) ? `after ${money(enrolments.reduce((a, e) => a + e.concessionMinor, 0))} concession` : 'no concession'} />
@@ -55,7 +55,7 @@ export function StudentProfilePage() {
         <div className="space-y-4">
           {enrolments.length === 0 && <Panel><EmptyState title="Not enrolled in a batch" body="Enrol the student to set up the fee plan." /></Panel>}
           {enrolments.map((e) => (
-            <Panel key={e._id} flush title={<span>{e.batchName} <span className="font-normal text-ink-3">· {e.courseName}</span></span>}
+            <Panel key={e.id} flush title={<span>{e.batchName} <span className="font-normal text-ink-3">· {e.courseName}</span></span>}
               actions={<div className="flex items-center gap-2">
                 {e.status === 'dropped' ? <Badge tone="neutral">Left {date(e.droppedAt)}</Badge> : e.status === 'transferred' ? <Badge tone="info">Moved to {e.transfer?.toBatchName}</Badge> : <Badge tone="positive">Active</Badge>}
                 {e.status === 'dropped' && e.paidMinor > 0 && can('education.fee.refund') && <Button size="sm" icon={<Undo2 className="size-3.5" />} onClick={() => setRefunding(e)}>Refund fees</Button>}
@@ -69,7 +69,7 @@ export function StudentProfilePage() {
                   {e.instalments.map((i) => {
                     const st = instalmentState(i, now);
                     return (
-                      <Tr key={i._id}>
+                      <Tr key={i.id}>
                         <Td className="font-medium">{i.label}</Td><Td>{date(i.dueDate)}</Td>
                         <Td align="right">{money(i.amountMinor)}</Td><Td align="right">{money(i.paidMinor)}</Td><Td align="right">{money(outstanding(i))}</Td>
                         <Td><Badge tone={st.tone}>{st.label}</Badge></Td>
@@ -136,7 +136,7 @@ export function StudentProfilePage() {
           <Panel title="Fee payer account">
             {payer ? (
               <Meta items={[
-                ['Payer', <Link key="p" to={`/app/customers/${payer._id}`} className="text-brand hover:underline">{payer.name}</Link>],
+                ['Payer', <Link key="p" to={`/app/customers/${payer.id}`} className="text-brand hover:underline">{payer.name}</Link>],
                 ['Phone', payer.phone ?? '—'],
                 ['Account balance', money(payer.balanceMinor ?? 0)],
               ]} />
@@ -147,8 +147,8 @@ export function StudentProfilePage() {
             {invoices.length ? (
               <ul className="divide-y divide-line text-[13px]">
                 {[...invoices].sort((a, b) => b.date.localeCompare(a.date)).map((i) => (
-                  <li key={i._id} className="flex items-center justify-between px-4 py-2">
-                    <span><Link to={`/app/sales/${i._id}`} className="font-mono text-2xs text-brand hover:underline">{i.number}</Link><span className="block text-2xs text-ink-3">{date(i.date)} · {i.payments.map((p) => p.method).join(' + ')}{i.taxMinor ? ` · GST ${money(i.taxMinor)}` : ''}</span></span>
+                  <li key={i.id} className="flex items-center justify-between px-4 py-2">
+                    <span><Link to={`/app/sales/${i.id}`} className="font-mono text-2xs text-brand hover:underline">{i.number}</Link><span className="block text-2xs text-ink-3">{date(i.date)} · {i.payments.map((p) => p.method).join(' + ')}{i.taxMinor ? ` · GST ${money(i.taxMinor)}` : ''}</span></span>
                     <span className="tabular">{money(i.totalMinor)}</span>
                   </li>
                 ))}
@@ -157,9 +157,9 @@ export function StudentProfilePage() {
           </Panel>
         </div>
       </div>
-      <ConcessionDialog enrolment={concession} onClose={() => setConcession(null)} studentId={s._id} />
-      <DropDialog enrolment={dropping} onClose={() => setDropping(null)} studentId={s._id} />
-      {refunding && <RefundDialog enrolment={refunding} onClose={() => setRefunding(null)} studentId={s._id} />}
+      <ConcessionDialog enrolment={concession} onClose={() => setConcession(null)} studentId={s.id} />
+      <DropDialog enrolment={dropping} onClose={() => setDropping(null)} studentId={s.id} />
+      {refunding && <RefundDialog enrolment={refunding} onClose={() => setRefunding(null)} studentId={s.id} />}
       {moving && <TransferDialog enrolment={moving} student={s} onClose={() => setMoving(null)} />}
       <EnrolDialog open={enrolling} onClose={() => setEnrolling(false)} student={s} exclude={enrolments.filter((e) => e.status === 'active').map((e) => e.batchId)} />
     </>
@@ -173,7 +173,7 @@ function ConcessionDialog({ enrolment: e, onClose, studentId }: { enrolment: Enr
   const [reason, setReason] = useState('');
   const unpaid = e ? e.netFeeMinor - e.paidMinor : 0;
   const m = useMutation({
-    mutationFn: () => tenantApi.post(`/education/enrolments/${e!._id}/concession`, { kind, amountMinor: amount, reason }),
+    mutationFn: () => tenantApi.post(`/education/enrolments/${e!.id}/concession`, { kind, amountMinor: amount, reason }),
     onSuccess: () => {
       toast.success(`${kind === 'scholarship' ? 'Scholarship' : 'Concession'} applied`);
       void qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
@@ -198,7 +198,7 @@ function DropDialog({ enrolment: e, onClose, studentId }: { enrolment: Enrolment
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const m = useMutation({
-    mutationFn: () => tenantApi.post(`/education/enrolments/${e!._id}/drop`, { reason }),
+    mutationFn: () => tenantApi.post(`/education/enrolments/${e!.id}/drop`, { reason }),
     onSuccess: () => {
       toast.success('Marked as left; the seat is free again');
       void qc.invalidateQueries({ queryKey: ['edu-student', studentId] });
@@ -222,16 +222,16 @@ function EnrolDialog({ open, onClose, student, exclude }: { open: boolean; onClo
   const [batchId, setBatchId] = useState('');
   const [plan, setPlan] = useState<'course' | 'one_time'>('course');
   const m = useMutation({
-    mutationFn: () => tenantApi.post('/education/enrolments', { studentId: student._id, batchId, plan: { kind: plan } }),
+    mutationFn: () => tenantApi.post('/education/enrolments', { studentId: student.id, batchId, plan: { kind: plan } }),
     onSuccess: () => {
       toast.success('Enrolled');
-      void qc.invalidateQueries({ queryKey: ['edu-student', student._id] });
+      void qc.invalidateQueries({ queryKey: ['edu-student', student.id] });
       void qc.invalidateQueries({ queryKey: ['edu-batches'] });
       setBatchId(''); onClose();
     },
     onError: (err) => toast.error(err),
   });
-  const list = (batches.data?.items ?? []).filter((b) => b.branchId === student.branchId && !exclude.includes(b._id));
+  const list = (batches.data?.items ?? []).filter((b) => b.branchId === student.branchId && !exclude.includes(b.id));
   return (
     <Dialog open={open} onClose={onClose} title={`Enrol ${student.name}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!batchId} loading={m.isPending} onClick={() => m.mutate()}>Enrol</Button></>}>
@@ -239,7 +239,7 @@ function EnrolDialog({ open, onClose, student, exclude }: { open: boolean; onClo
         <Field label="Batch">{(p) => (
           <Select {...p} value={batchId} onChange={(x) => setBatchId(x.target.value)}>
             <option value="">Choose a batch</option>
-            {list.map((b) => <option key={b._id} value={b._id} disabled={b.enrolledCount >= b.capacity}>{b.name} · {timing(b)} · {b.enrolledCount >= b.capacity ? 'full' : `${b.capacity - b.enrolledCount} seats`}</option>)}
+            {list.map((b) => <option key={b.id} value={b.id} disabled={b.enrolledCount >= b.capacity}>{b.name} · {timing(b)} · {b.enrolledCount >= b.capacity ? 'full' : `${b.capacity - b.enrolledCount} seats`}</option>)}
           </Select>
         )}</Field>
         <Field label="Fee plan">{(p) => <Select {...p} value={plan} onChange={(x) => setPlan(x.target.value as typeof plan)}><option value="course">Course instalments</option><option value="one_time">One-time, due today</option></Select>}</Field>
@@ -255,7 +255,7 @@ function RefundDialog({ enrolment: e, onClose, studentId }: { enrolment: Enrolme
   const [reason, setReason] = useState('');
   const [key] = useState(() => crypto.randomUUID());
   const m = useMutation({
-    mutationFn: () => tenantApi.post<Enrolment>(`/education/enrolments/${e._id}/refund`, { amountMinor: amount ?? 0, method, reason }, { 'Idempotency-Key': key }),
+    mutationFn: () => tenantApi.post<Enrolment>(`/education/enrolments/${e.id}/refund`, { amountMinor: amount ?? 0, method, reason }, { 'Idempotency-Key': key }),
     onSuccess: () => { toast.success('Refund issued as a credit note'); void qc.invalidateQueries({ queryKey: ['edu-student', studentId] }); void qc.invalidateQueries({ queryKey: ['edu-dues'] }); onClose(); },
     onError: (err) => toast.error(err),
   });
@@ -281,16 +281,16 @@ function TransferDialog({ enrolment: e, student, onClose }: { enrolment: Enrolme
   const [batchId, setBatchId] = useState('');
   const [reason, setReason] = useState('');
   const [refundMethod, setRefundMethod] = useState<'bank' | 'upi' | 'cash'>('bank');
-  const list = (batches.data?.items ?? []).filter((b) => b.branchId === student.branchId && b._id !== e.batchId);
+  const list = (batches.data?.items ?? []).filter((b) => b.branchId === student.branchId && b.id !== e.batchId);
   const quote = useQuery({
-    queryKey: ['edu-transfer-quote', e._id, batchId],
-    queryFn: () => tenantApi.post<TransferQuote>(`/education/enrolments/${e._id}/transfer`, { toBatchId: batchId, reason: 'preview', preview: true }),
+    queryKey: ['edu-transfer-quote', e.id, batchId],
+    queryFn: () => tenantApi.post<TransferQuote>(`/education/enrolments/${e.id}/transfer`, { toBatchId: batchId, reason: 'preview', preview: true }),
     enabled: !!batchId,
   });
   const q = quote.data;
   const m = useMutation({
-    mutationFn: () => tenantApi.post(`/education/enrolments/${e._id}/transfer`, { toBatchId: batchId, reason, refundMethod: q?.excessMinor ? refundMethod : undefined }),
-    onSuccess: () => { toast.success('Moved to the new batch'); void qc.invalidateQueries({ queryKey: ['edu-student', student._id] }); void qc.invalidateQueries({ queryKey: ['edu-batches'] }); onClose(); },
+    mutationFn: () => tenantApi.post(`/education/enrolments/${e.id}/transfer`, { toBatchId: batchId, reason, refundMethod: q?.excessMinor ? refundMethod : undefined }),
+    onSuccess: () => { toast.success('Moved to the new batch'); void qc.invalidateQueries({ queryKey: ['edu-student', student.id] }); void qc.invalidateQueries({ queryKey: ['edu-batches'] }); onClose(); },
     onError: (err) => toast.error(err instanceof ApiError ? err : (err as Error)),
   });
   return (
@@ -300,7 +300,7 @@ function TransferDialog({ enrolment: e, student, onClose }: { enrolment: Enrolme
         <Field label="Move to">{(p) => (
           <Select {...p} value={batchId} onChange={(x) => setBatchId(x.target.value)}>
             <option value="">Choose a batch</option>
-            {list.map((b) => <option key={b._id} value={b._id} disabled={b.enrolledCount >= b.capacity}>{b.name} · {b.courseName} · {timing(b)}{b.enrolledCount >= b.capacity ? ' · full' : ''}</option>)}
+            {list.map((b) => <option key={b.id} value={b.id} disabled={b.enrolledCount >= b.capacity}>{b.name} · {b.courseName} · {timing(b)}{b.enrolledCount >= b.capacity ? ' · full' : ''}</option>)}
           </Select>
         )}</Field>
         {batchId && (quote.isLoading ? <Skeleton className="h-20" /> : quote.isError ? <ErrorState error={quote.error} /> : q && (
