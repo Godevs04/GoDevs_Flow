@@ -238,6 +238,10 @@ model Branch {
   inputApplications InputApplication[]
   harvests          Harvest[]
   equipment         Equipment[]
+  // hrm and payroll
+  employees       Employee[]
+  reimbursements  Reimbursement[]
+  exitSettlements ExitSettlement[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -358,6 +362,10 @@ model User {
   documentsCreated     StoredDocument[]        @relation("DocumentCreator")
   documentsDeleted     StoredDocument[]        @relation("DocumentDeleter")
   documentVersions     StoredDocumentVersion[] @relation("DocumentUploader")
+
+  // hrm
+  employees          Employee[]
+  performanceReviews PerformanceReview[] @relation("PerformanceReviewer")
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
