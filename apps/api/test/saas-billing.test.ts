@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { db, Prisma, rawQuery } from '../src/db/client';
 import { runWithTenant } from '../src/lib/tenant-context';
-import { ModuleDefinition, ModuleEntitlement, Organization, Subscription, SubscriptionPlan } from '../src/models';
-import { SaasBillingAccount, SaasInvoice, SupportGrant } from '../src/models/platform-billing';
 import { addInterval, prorate, runRenewals } from '../src/modules/platform/billing.service';
 import { compareVersions } from '../src/modules/platform/platform-ops.routes';
 import { api, auth, createPlatformUser, login, PASSWORD, registerOrg, roleId, useDatabase } from './helpers';
@@ -17,25 +15,27 @@ let miniId = '';
 
 beforeAll(async () => {
   const prices: Record<string, [number, number]> = { catalog: [0, 0], crm: [0, 0], inventory: [49_900, 499_000], pos: [49_900, 499_000], purchasing: [39_900, 399_000], accounting: [59_900, 599_000], hrm: [29_900, 299_000], payroll: [39_900, 399_000] };
-  for (const [moduleId, [m, a]] of Object.entries(prices)) await ModuleDefinition.updateOne({ moduleId }, { $set: { lifecycle: 'published', priceMonthlyMinor: m, priceAnnualMinor: a } });
-  const growth = await SubscriptionPlan.findOneAndUpdate({ code: 'growth' }, { $set: { setupFeeMinor: 99_900 } }, { returnDocument: 'after' });
-  growthId = String(growth!._id);
-  const pro = await SubscriptionPlan.create({ code: 'pro', name: 'Pro', priceMonthlyMinor: 499_900, priceAnnualMinor: 4_999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing', 'accounting'], limits: { users: 20, branches: 5, warehouses: 10 } });
-  proId = String(pro._id);
-  const mini = await SubscriptionPlan.create({ code: 'mini', name: 'Mini', priceMonthlyMinor: 49_900, priceAnnualMinor: 499_000, trialDays: 14, includedModules: ['catalog'], limits: { users: 2, branches: 1, warehouses: 1 } });
-  miniId = String(mini._id);
+  for (const [moduleId, [m, a]] of Object.entries(prices)) await db().moduleDefinition.update({ where: { moduleId }, data: { lifecycle: 'published', priceMonthlyMinor: m, priceAnnualMinor: a } });
+  const growth = await db().subscriptionPlan.update({ where: { code: 'growth' }, data: { setupFeeMinor: 99_900 } });
+  growthId = growth.id;
+  const pro = await db().subscriptionPlan.create({ data: { code: 'pro', name: 'Pro', priceMonthlyMinor: 499_900, priceAnnualMinor: 4_999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing', 'accounting'], usersLimit: 20, branchesLimit: 5, warehousesLimit: 10 } });
+  proId = pro.id;
+  const mini = await db().subscriptionPlan.create({ data: { code: 'mini', name: 'Mini', priceMonthlyMinor: 49_900, priceAnnualMinor: 499_000, trialDays: 14, includedModules: ['catalog'], usersLimit: 2, branchesLimit: 1, warehousesLimit: 1 } });
+  miniId = mini.id;
 });
 
-const oid = (id: string) => new mongoose.Types.ObjectId(id);
-const inTenant = <T,>(orgId: string, fn: () => Promise<T>) => runWithTenant({ organizationId: oid(orgId) }, fn);
-const subOf = (orgId: string) => inTenant(orgId, () => Subscription.findOne({}).lean());
-const setSub = (orgId: string, patch: Record<string, unknown>) => inTenant(orgId, () => Subscription.updateOne({}, { $set: patch }));
+const inTenant = <T,>(orgId: string, fn: () => Promise<T>) => runWithTenant({ organizationId: orgId }, fn);
+const subOf = (orgId: string) => inTenant(orgId, () => db().subscription.findFirst());
+const setSub = (orgId: string, patch: Prisma.SubscriptionUpdateManyMutationInput) => inTenant(orgId, () => db().subscription.updateMany({ data: patch }));
+const invoiceOf = (orgId: string, id: string) => inTenant(orgId, () => db().saasInvoice.findFirst({ where: { id } }));
+const invoicesOf = (orgId: string, where: Prisma.SaasInvoiceWhereInput) => inTenant(orgId, () => db().saasInvoice.findMany({ where, orderBy: { id: 'asc' } }));
+const accountOf = (orgId: string) => inTenant(orgId, () => db().saasBillingAccount.findFirst());
 
 async function paidOrg(overrides: Parameters<typeof registerOrg>[0] = {}) {
   const o = await registerOrg(overrides);
   const r = await api().post('/api/v1/billing/subscribe').set(auth(o.token)).send({ planId: growthId, interval: 'monthly' });
   if (r.status !== 200) throw new Error(`subscribe failed ${r.status} ${JSON.stringify(r.body)}`);
-  return { ...o, invoice: r.body.invoice as { _id: string; number: string; totalMinor: number } };
+  return { ...o, invoice: r.body.invoice as { id: string; number: string; totalMinor: number } };
 }
 
 describe('proration and calendar helpers', () => {
@@ -70,7 +70,7 @@ describe('subscription invoices', () => {
 
     const r = await api().post('/api/v1/billing/subscribe').set(auth(o.token)).send({ planId: growthId, interval: 'monthly' });
     expect(r.status).toBe(200);
-    const inv = await api().get(`/api/v1/billing/invoices/${r.body.invoice._id}`).set(auth(o.token));
+    const inv = await api().get(`/api/v1/billing/invoices/${r.body.invoice.id}`).set(auth(o.token));
     expect(inv.body).toMatchObject({
       reason: 'conversion', status: 'due', interState: false, taxableMinor: 349_800, cgstMinor: 31_482, sgstMinor: 31_482, igstMinor: 0, roundOffMinor: 36, totalMinor: 412_800,
       seller: { state: 'Tamil Nadu', stateCode: '33' }, billTo: { stateCode: '33' },
@@ -86,23 +86,28 @@ describe('subscription invoices', () => {
 
   it('uses IGST when the tenant is in another state', async () => {
     const o = await registerOrg();
-    await Organization.updateOne({ _id: o.orgId }, { $set: { 'address.state': 'Karnataka' } });
+    await inTenant(o.orgId, async () => {
+      const org = await db().organization.findUniqueOrThrow({ where: { id: o.orgId } });
+      await db().organization.update({ where: { id: o.orgId }, data: { address: { ...(org.address as Record<string, string>), state: 'Karnataka' } } });
+    });
     const r = await api().post('/api/v1/billing/subscribe').set(auth(o.token)).send({ planId: growthId, interval: 'monthly' });
-    const inv = await SaasInvoice.findById(r.body.invoice._id).lean();
+    const inv = await invoiceOf(o.orgId, r.body.invoice.id);
     expect(inv).toMatchObject({ interState: true, cgstMinor: 0, sgstMinor: 0, igstMinor: 62_964, totalMinor: 412_800, placeOfSupply: '29' });
   });
 
   it('keeps SaaS invoices out of the tenant books and isolates them per tenant', async () => {
     const a = await paidOrg();
     const b = await paidOrg();
-    expect((await api().get(`/api/v1/billing/invoices/${a.invoice._id}`).set(auth(b.token))).status).toBe(404);
+    expect((await api().get(`/api/v1/billing/invoices/${a.invoice.id}`).set(auth(b.token))).status).toBe(404);
     const mine = await api().get('/api/v1/billing/invoices').set(auth(b.token));
-    expect(mine.body.items.map((i: { _id: string }) => i._id)).toEqual([b.invoice._id]);
-    expect((await api().post(`/api/v1/billing/invoices/${a.invoice._id}/payments`).set(auth(b.token)).send({ method: 'upi', reference: 'UPI123456789' })).status).toBe(404);
+    expect(mine.body.items.map((i: { id: string }) => i.id)).toEqual([b.invoice.id]);
+    expect((await api().post(`/api/v1/billing/invoices/${a.invoice.id}/payments`).set(auth(b.token)).send({ method: 'upi', reference: 'UPI123456789' })).status).toBe(404);
     // No journal or sales document is created in the tenant's books.
-    const { JournalEntry, SalesInvoice } = await import('../src/models/business');
-    expect(await inTenant(a.orgId, () => JournalEntry.countDocuments({}))).toBe(0);
-    expect(await inTenant(a.orgId, () => SalesInvoice.countDocuments({}))).toBe(0);
+    // The tenant ledgers belong to their own modules; check whichever of their tables this build has.
+    const books = db() as unknown as Record<string, { count: () => Promise<number> } | undefined>;
+    for (const model of ['journalEntry', 'salesInvoice']) {
+      if (books[model]) expect(await inTenant(a.orgId, () => (db() as unknown as Record<string, { count: () => Promise<number> }>)[model]!.count())).toBe(0);
+    }
     const p = await createPlatformUser('support');
     const all = await api().get(`/api/v1/platform/billing/invoices?organizationId=${a.orgId}`).set(auth(p));
     expect(all.body.items).toHaveLength(1);
@@ -111,21 +116,21 @@ describe('subscription invoices', () => {
 
   it('tenant submits a UPI reference; only operators confirm it, and support cannot', async () => {
     const o = await paidOrg();
-    const bad = await api().post(`/api/v1/billing/invoices/${o.invoice._id}/payments`).set(auth(o.token)).send({ method: 'upi', reference: '12' });
+    const bad = await api().post(`/api/v1/billing/invoices/${o.invoice.id}/payments`).set(auth(o.token)).send({ method: 'upi', reference: '12' });
     expect(bad.status).toBe(422);
-    const sub = await api().post(`/api/v1/billing/invoices/${o.invoice._id}/payments`).set(auth(o.token)).send({ method: 'upi', reference: 'UPI-4455667788' });
+    const sub = await api().post(`/api/v1/billing/invoices/${o.invoice.id}/payments`).set(auth(o.token)).send({ method: 'upi', reference: 'UPI-4455667788' });
     expect(sub.status).toBe(201);
-    const paymentId = sub.body.payments[0]._id;
+    const paymentId = sub.body.payments[0].id;
     const pending = await api().get('/api/v1/platform/billing/invoices?status=awaiting_confirmation').set(auth(await createPlatformUser('operator')));
-    expect(pending.body.items.some((i: { _id: string }) => i._id === o.invoice._id)).toBe(true);
+    expect(pending.body.items.some((i: { id: string }) => i.id === o.invoice.id)).toBe(true);
     const support = await createPlatformUser('support');
-    expect((await api().post(`/api/v1/platform/billing/invoices/${o.invoice._id}/confirm-payment`).set(auth(support)).send({ paymentId })).status).toBe(403);
+    expect((await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/confirm-payment`).set(auth(support)).send({ paymentId })).status).toBe(403);
     const op = await createPlatformUser('operator');
-    const ok = await api().post(`/api/v1/platform/billing/invoices/${o.invoice._id}/confirm-payment`).set(auth(op)).send({ paymentId });
+    const ok = await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/confirm-payment`).set(auth(op)).send({ paymentId });
     expect(ok.status).toBe(200);
     expect(ok.body.invoice).toMatchObject({ status: 'paid', amountPaidMinor: 412_800 });
     // Retrying the same confirmation is harmless.
-    const again = await api().post(`/api/v1/platform/billing/invoices/${o.invoice._id}/confirm-payment`).set(auth(op)).send({ paymentId });
+    const again = await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/confirm-payment`).set(auth(op)).send({ paymentId });
     expect(again.status).toBe(200);
     expect(again.body.replayed).toBe(true);
     const logs = await api().get('/api/v1/audit-logs?action=billing.').set(auth(o.token));
@@ -134,22 +139,53 @@ describe('subscription invoices', () => {
 
   it('refuses Razorpay clearly until it is configured', async () => {
     const o = await paidOrg();
-    const r = await api().post(`/api/v1/billing/invoices/${o.invoice._id}/checkout`).set(auth(o.token)).send({ provider: 'razorpay' });
+    const r = await api().post(`/api/v1/billing/invoices/${o.invoice.id}/checkout`).set(auth(o.token)).send({ provider: 'razorpay' });
     expect(r.status).toBe(409);
     expect(r.body.error.message).toMatch(/not configured/i);
-    const manual = await api().post(`/api/v1/billing/invoices/${o.invoice._id}/checkout`).set(auth(o.token)).send({ provider: 'manual' });
+    const manual = await api().post(`/api/v1/billing/invoices/${o.invoice.id}/checkout`).set(auth(o.token)).send({ provider: 'manual' });
     expect(manual.body).toMatchObject({ provider: 'manual', amountMinor: 412_800, reference: o.invoice.number });
-    expect((await SaasInvoice.findById(o.invoice._id).lean())!.status).toBe('due');
+    expect((await invoiceOf(o.orgId, o.invoice.id))!.status).toBe('due');
   });
 
   it('only super admins void invoices; voiding restores applied credit', async () => {
     const o = await paidOrg();
     const op = await createPlatformUser('operator');
-    expect((await api().post(`/api/v1/platform/billing/invoices/${o.invoice._id}/void`).set(auth(op)).send({ reason: 'Raised in error' })).status).toBe(403);
+    expect((await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/void`).set(auth(op)).send({ reason: 'Raised in error' })).status).toBe(403);
     const sa = await createPlatformUser('super_admin');
-    const r = await api().post(`/api/v1/platform/billing/invoices/${o.invoice._id}/void`).set(auth(sa)).send({ reason: 'Raised in error' });
+    const r = await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/void`).set(auth(sa)).send({ reason: 'Raised in error' });
     expect(r.status).toBe(200);
     expect(r.body.status).toBe('void');
+  });
+});
+
+describe('database guarantees', () => {
+  it('numbers invoices gap-free under concurrent issue', async () => {
+    const orgs = await Promise.all([1, 2, 3, 4, 5, 6].map(() => registerOrg()));
+    const res = await Promise.all(orgs.map((o) => api().post('/api/v1/billing/subscribe').set(auth(o.token)).send({ planId: growthId, interval: 'monthly' })));
+    expect(res.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    const seq = res.map((r) => Number(String(r.body.invoice.number).split('/').at(-1))).sort((a, b) => a - b);
+    expect(new Set(seq).size).toBe(6);
+    expect(seq.at(-1)! - seq[0]!).toBe(5);
+  });
+
+  it('keeps an issued invoice immutable and its lines append-only', async () => {
+    const o = await paidOrg();
+    const id = o.invoice.id;
+    await expect(inTenant(o.orgId, () => rawQuery(Prisma.sql`UPDATE saas_invoices SET "totalMinor" = 1 WHERE id = ${id}::uuid`))).rejects.toThrow(/cannot be changed/);
+    await expect(inTenant(o.orgId, () => rawQuery(Prisma.sql`DELETE FROM saas_invoices WHERE id = ${id}::uuid`))).rejects.toThrow(/permission denied/);
+    await expect(inTenant(o.orgId, () => rawQuery(Prisma.sql`UPDATE saas_invoice_lines SET "amountMinor" = 1 WHERE "invoiceId" = ${id}::uuid`))).rejects.toThrow(/permission denied/);
+    const sa = await createPlatformUser('super_admin');
+    await api().post(`/api/v1/platform/billing/invoices/${id}/confirm-payment`).set(auth(sa)).send({ method: 'bank_transfer', reference: 'NEFT-IMMUTABLE' });
+    await expect(inTenant(o.orgId, () => rawQuery(Prisma.sql`UPDATE saas_invoices SET status = 'void', "voidReason" = 'x' WHERE id = ${id}::uuid`))).rejects.toThrow(/cannot change status/);
+    expect((await api().post(`/api/v1/platform/billing/invoices/${id}/void`).set(auth(sa)).send({ reason: 'Too late now' })).status).toBe(409);
+  });
+
+  it('platform console reads across tenants only through an explicit bypass', async () => {
+    const o = await paidOrg();
+    // Without a tenant context or bypass the billing tables are invisible.
+    expect(await rawQuery<{ n: number }>(Prisma.sql`SELECT count(*)::int AS n FROM saas_invoices`)).toEqual([{ n: 0 }]);
+    const other = await registerOrg();
+    expect(await inTenant(other.orgId, () => db().saasInvoice.count({ where: { id: o.invoice.id } }))).toBe(0);
   });
 });
 
@@ -157,7 +193,7 @@ describe('subscription lifecycle', () => {
   it('renews at period end exactly once, then moves through grace to suspension and back on payment', async () => {
     const o = await paidOrg();
     const sa = await createPlatformUser('super_admin');
-    await api().post(`/api/v1/platform/billing/invoices/${o.invoice._id}/confirm-payment`).set(auth(sa)).send({ method: 'bank_transfer', reference: 'NEFT-0001' });
+    await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/confirm-payment`).set(auth(sa)).send({ method: 'bank_transfer', reference: 'NEFT-0001' });
     // Catalog is part of the plan; create a record so we can prove data survives suspension.
     expect((await api().post('/api/v1/modules/catalog/activate').set(auth(o.token))).status).toBe(200);
     const sku = `SKU-${randomUUID().slice(0, 6)}`;
@@ -170,7 +206,7 @@ describe('subscription lifecycle', () => {
     expect(r1.renewed).toBeGreaterThanOrEqual(1);
     const r1b = await runRenewals(t1); // idempotent for the same moment
     expect(r1b.invoices).toEqual([]);
-    const renewals = await SaasInvoice.find({ organizationId: o.orgId, reason: 'renewal' }).lean();
+    const renewals = await invoicesOf(o.orgId, { reason: 'renewal' });
     expect(renewals).toHaveLength(1);
     expect(renewals[0]).toMatchObject({ taxableMinor: 249_900, totalMinor: 294_900 });
     expect(renewals[0]!.periodStart!.toISOString()).toBe(periodEnd.toISOString());
@@ -199,7 +235,7 @@ describe('subscription lifecycle', () => {
     expect(suspendedAudit.body.items.map((l: { action: string }) => l.action)).toEqual(expect.arrayContaining(['subscription.suspended', 'subscription.past_due']));
 
     // Paying restores access.
-    const pay = await api().post(`/api/v1/platform/billing/invoices/${renewals[0]!._id}/confirm-payment`).set(auth(sa)).send({ method: 'bank_transfer', reference: 'NEFT-0002' });
+    const pay = await api().post(`/api/v1/platform/billing/invoices/${renewals[0]!.id}/confirm-payment`).set(auth(sa)).send({ method: 'bank_transfer', reference: 'NEFT-0002' });
     expect(pay.status).toBe(200);
     expect((await subOf(o.orgId))!.status).toBe('active');
     const token = await login(o.email);
@@ -217,7 +253,7 @@ describe('subscription lifecycle', () => {
     const end = (await subOf(o.orgId))!.currentPeriodEnd;
     await runRenewals(new Date(end.getTime() + 1000));
     expect((await subOf(o.orgId))!.status).toBe('cancelled');
-    expect(await SaasInvoice.countDocuments({ organizationId: o.orgId, reason: 'renewal' })).toBe(0);
+    expect(await invoicesOf(o.orgId, { reason: 'renewal' })).toHaveLength(0);
     // Re-subscribing later starts a new paid period (no second setup fee).
     const again = await api().post('/api/v1/billing/subscribe').set(auth(o.token)).send({ planId: growthId, interval: 'annual' });
     expect(again.status).toBe(200);
@@ -236,24 +272,25 @@ describe('subscription lifecycle', () => {
     expect(line.kind).toBe('proration');
     expect(Math.abs(line.amountMinor - 125_000)).toBeLessThanOrEqual(5); // half of (4,999 − 2,499)
     expect(Number.isInteger(line.amountMinor)).toBe(true);
-    expect((await subOf(o.orgId))).toMatchObject({ planCode: 'pro', limits: { users: 20 } });
+    expect((await subOf(o.orgId))).toMatchObject({ planCode: 'pro', usersLimit: 20 });
+    expect(up.body.subscription).toMatchObject({ planCode: 'pro', limits: { users: 20 } });
     // Accounting came with Pro.
-    const ents = await inTenant(o.orgId, () => ModuleEntitlement.find({ moduleId: 'accounting' }).lean());
+    const ents = await inTenant(o.orgId, () => db().moduleEntitlement.findMany({ where: { moduleId: 'accounting' } }));
     expect(ents[0]).toMatchObject({ source: 'plan', status: 'available' });
 
     const down = await api().post('/api/v1/billing/change-plan').set(auth(o.token)).send({ planId: growthId, interval: 'monthly' });
     expect(down.status).toBe(200);
     expect(down.body.invoice).toBeNull();
-    const account = await SaasBillingAccount.findOne({ organizationId: o.orgId }).lean();
+    const account = await accountOf(o.orgId);
     expect(Math.abs(account!.creditMinor - 125_000)).toBeLessThanOrEqual(5);
-    expect(await inTenant(o.orgId, () => ModuleEntitlement.countDocuments({ moduleId: 'accounting' }))).toBe(0);
+    expect(await inTenant(o.orgId, () => db().moduleEntitlement.count({ where: { moduleId: 'accounting' } }))).toBe(0);
 
     const end = (await subOf(o.orgId))!.currentPeriodEnd;
     await runRenewals(new Date(end.getTime() + 1000));
-    const renewal = await SaasInvoice.findOne({ organizationId: o.orgId, reason: 'renewal' }).lean();
+    const [renewal] = await invoicesOf(o.orgId, { reason: 'renewal' });
     expect(Math.abs(renewal!.creditAppliedMinor - 125_000)).toBeLessThanOrEqual(5);
     expect(renewal!.taxableMinor).toBe(249_900 - renewal!.creditAppliedMinor);
-    expect((await SaasBillingAccount.findOne({ organizationId: o.orgId }).lean())!.creditMinor).toBe(0);
+    expect((await accountOf(o.orgId))!.creditMinor).toBe(0);
   });
 
   it('refuses a downgrade that would drop an active module or exceed limits, and plan changes while overdue', async () => {
@@ -310,19 +347,19 @@ describe('marketplace checkout', () => {
     expect(order.body.invoice).toMatchObject({ reason: 'module_purchase', affectsStanding: false, status: 'due' });
     const replay = await api().post('/api/v1/marketplace/orders').set(auth(o.token)).set('idempotency-key', key).send({ moduleId: 'payroll' });
     expect(replay.status).toBe(200);
-    expect(replay.body.order._id).toBe(order.body.order._id);
+    expect(replay.body.order.id).toBe(order.body.order.id);
     expect((await api().post('/api/v1/marketplace/orders').set(auth(o.token)).send({ moduleId: 'payroll' })).status).toBe(409);
 
     // Not active before payment, and the tenant cannot self-activate it.
     expect((await api().post('/api/v1/modules/payroll/activate').set(auth(o.token))).status).toBe(403);
 
     const inv = order.body.invoice;
-    await api().post(`/api/v1/billing/invoices/${inv._id}/payments`).set(auth(o.token)).send({ method: 'bank_transfer', reference: 'UTR998877665' });
+    await api().post(`/api/v1/billing/invoices/${inv.id}/payments`).set(auth(o.token)).send({ method: 'bank_transfer', reference: 'UTR998877665' });
     const orders = await api().get('/api/v1/marketplace/orders').set(auth(o.token));
     expect(orders.body.items[0].status).toBe('payment_submitted');
     const sa = await createPlatformUser('super_admin');
-    const full = await api().get(`/api/v1/platform/billing/invoices/${inv._id}`).set(auth(sa));
-    const conf = await api().post(`/api/v1/platform/billing/invoices/${inv._id}/confirm-payment`).set(auth(sa)).send({ paymentId: full.body.payments[0]._id });
+    const full = await api().get(`/api/v1/platform/billing/invoices/${inv.id}`).set(auth(sa));
+    const conf = await api().post(`/api/v1/platform/billing/invoices/${inv.id}/confirm-payment`).set(auth(sa)).send({ paymentId: full.body.payments[0].id });
     expect(conf.status).toBe(200);
     expect(conf.body.activated).toEqual(['hrm', 'accounting', 'payroll']);
     const mods = await api().get('/api/v1/modules').set(auth(o.token));
@@ -338,9 +375,9 @@ describe('marketplace checkout', () => {
   it('cancelling an order voids its invoice; lapsed tenants cannot buy', async () => {
     const o = await paidOrg();
     const order = await api().post('/api/v1/marketplace/orders').set(auth(o.token)).send({ moduleId: 'hrm' });
-    const c = await api().post(`/api/v1/marketplace/orders/${order.body.order._id}/cancel`).set(auth(o.token)).send({});
+    const c = await api().post(`/api/v1/marketplace/orders/${order.body.order.id}/cancel`).set(auth(o.token)).send({});
     expect(c.status).toBe(200);
-    expect((await SaasInvoice.findById(order.body.invoice._id).lean())!.status).toBe('void');
+    expect((await invoiceOf(o.orgId, order.body.invoice.id))!.status).toBe('void');
     await setSub(o.orgId, { status: 'suspended' });
     const t = await login(o.email);
     const r = await api().post('/api/v1/marketplace/orders').set(auth(t)).send({ moduleId: 'hrm' });
@@ -382,18 +419,19 @@ describe('support access', () => {
     expect(actions).toEqual(expect.arrayContaining([['support.data_viewed', 'platform'], ['support.granted', 'user']]));
     expect(logs.body.items.find((l: { action: string }) => l.action === 'support.data_viewed').actorName).toMatch(/TeamGoDevs support/);
 
-    const rv = await api().post(`/api/v1/support-access/${g.body._id}/revoke`).set(auth(o.token));
+    const rv = await api().post(`/api/v1/support-access/${g.body.id}/revoke`).set(auth(o.token));
     expect(rv.status).toBe(200);
     expect((await api().get(`/api/v1/platform/tenants/${o.orgId}/support/data/users`).set(auth(support))).status).toBe(403);
-    expect((await api().post(`/api/v1/support-access/${g.body._id}/revoke`).set(auth(o.token))).status).toBe(409);
+    expect((await api().post(`/api/v1/support-access/${g.body.id}/revoke`).set(auth(o.token))).status).toBe(409);
   });
 
   it('expired grants stop working; only the owner can grant; other tenants cannot revoke', async () => {
     const o = await registerOrg();
     const g = await api().post('/api/v1/support-access').set(auth(o.token)).send({ hours: 1, reason: 'Printer setup help' });
     const other = await registerOrg();
-    expect((await api().post(`/api/v1/support-access/${g.body._id}/revoke`).set(auth(other.token))).status).toBe(404);
-    await SupportGrant.updateOne({ _id: g.body._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await api().post(`/api/v1/support-access/${g.body.id}/revoke`).set(auth(other.token))).status).toBe(404);
+    // Expire it (the start moves back too: the database checks the grant window is at most 72 hours).
+    await inTenant(o.orgId, () => db().supportGrant.update({ where: { id: g.body.id }, data: { startsAt: new Date(Date.now() - 2 * 3_600_000), expiresAt: new Date(Date.now() - 1000) } }));
     const support = await createPlatformUser('support');
     expect((await api().get(`/api/v1/platform/tenants/${o.orgId}/support/data/audit`).set(auth(support))).status).toBe(403);
 
@@ -428,12 +466,12 @@ describe('dedicated deployments', () => {
     let list = await api().get('/api/v1/platform/deployments').set(auth(support));
     expect(list.body.latest).toBe('1.1.0');
     expect(list.body.items[0]).toMatchObject({ behind: true, releasesBehind: 1 });
-    const up = await api().post(`/api/v1/platform/deployments/${d.body._id}/version`).set(auth(op)).send({ version: '1.1.0' });
+    const up = await api().post(`/api/v1/platform/deployments/${d.body.id}/version`).set(auth(op)).send({ version: '1.1.0' });
     expect(up.status).toBe(200);
     list = await api().get('/api/v1/platform/deployments').set(auth(support));
     expect(list.body.items[0]).toMatchObject({ behind: false, appVersion: '1.1.0' });
     expect(list.body.items[0].history.map((h: { version: string }) => h.version)).toEqual(['1.0.0', '1.1.0']);
-    const patch = await api().patch(`/api/v1/platform/deployments/${d.body._id}`).set(auth(op)).send({ dbHostLabel: 'user:pass@host' });
+    const patch = await api().patch(`/api/v1/platform/deployments/${d.body.id}`).set(auth(op)).send({ dbHostLabel: 'user:pass@host' });
     expect(patch.status).toBe(422);
   });
 

@@ -1,0 +1,370 @@
+// TeamGoDevs' own SaaS billing and platform operations: seller settings, gap-free platform numbering,
+// per-tenant billing accounts and add-ons, subscription / marketplace invoices with their lines and
+// payments, marketplace orders, support-access grants, releases and dedicated deployments.
+//
+// These are TeamGoDevs' books, never posted into a tenant's ledger. Records that belong to one tenant
+// (account, invoices, orders, grants) carry a required organizationId, so they are row-level secured like
+// any tenant table: the tenant sees only its own, and platform code reads across tenants only through
+// withoutTenant(...). Settings, numbering, releases and deployments are platform scope (no RLS).
+// Invoices are immutable once issued (prisma/constraints/platform.sql).
+
+// ------------------------------------------------------------------ seller settings (singleton)
+
+model PlatformBillingSettings {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  /// Always 'default': one row.
+  key              String   @unique @default("default")
+  legalName        String   @default("TeamGoDevs Technologies Private Limited")
+  gstin            String?
+  pan              String?
+  /// TeamGoDevs' registered state: decides CGST+SGST (same state) vs IGST (other states).
+  state            String   @default("Tamil Nadu")
+  /// { line1, line2, city, state, postalCode, country }: a value object, read and written whole.
+  address          Json?
+  email            String?
+  phone            String?
+  /// SAC for IT design and development services (SaaS supply).
+  sac              String   @default("998315")
+  /// Basis points (1800 = 18%).
+  gstRate          Int      @default(1800)
+  invoicePrefix    String   @default("TGD")
+  paymentTermsDays Int      @default(7)
+  graceDays        Int      @default(7)
+  /// { accountName, bankName, accountNumber, ifsc, upiId }: printed on invoices, read and written whole.
+  bank             Json?
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("platform_billing_settings")
+}
+
+/// Gap-free numbering for TeamGoDevs' own documents (separate from every tenant's series). Incremented
+/// with INSERT … ON CONFLICT inside the issuing transaction (modules/platform/billing.service.ts).
+model PlatformSequence {
+  key   String @id
+  value Int    @default(0)
+
+  @@map("platform_sequences")
+}
+
+// ------------------------------------------------------------------ billing account (one per tenant)
+
+model SaasBillingAccount {
+  id                       String    @id @default(uuid(7)) @db.Uuid
+  organizationId           String    @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  /// Unused value from downgrades (paise), applied as a discount on the next invoices.
+  creditMinor              BigInt    @default(0)
+  cancelAtPeriodEnd        Boolean   @default(false)
+  cancelRequestedAt        DateTime? @db.Timestamptz(3)
+  cancelReason             String?
+  /// Set when the subscription was suspended for non-payment (cleared on reactivation).
+  suspendedForNonPaymentAt DateTime? @db.Timestamptz(3)
+  createdAt                DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  addons       SaasAddon[]
+
+  @@unique([organizationId, id])
+  @@map("saas_billing_accounts")
+}
+
+/// A module bought from the marketplace, billed every period on top of the plan.
+model SaasAddon {
+  organizationId    String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  accountId         String   @db.Uuid
+  moduleId          String
+  /// Purchase order within the account (dependencies first).
+  lineNo            Int
+  since             DateTime @db.Timestamptz(3)
+  removeAtPeriodEnd Boolean  @default(false)
+
+  account SaasBillingAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Cascade)
+  module  ModuleDefinition   @relation(fields: [moduleId], references: [moduleId])
+
+  @@id([accountId, moduleId])
+  @@index([organizationId, accountId])
+  @@map("saas_billing_addons")
+}
+
+// ------------------------------------------------------------------ invoices
+
+enum SaasInvoiceReason {
+  conversion
+  renewal
+  plan_change
+  module_purchase
+  manual
+}
+
+enum SaasInvoiceStatus {
+  due
+  paid
+  void
+}
+
+model SaasInvoice {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  organizationId     String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number             String            @unique
+  reason             SaasInvoiceReason
+  /// Subscription invoices drive grace/suspension; marketplace invoices only gate their order.
+  affectsStanding    Boolean           @default(true)
+  status             SaasInvoiceStatus @default(due)
+  issueDate          DateTime          @db.Timestamptz(3)
+  dueDate            DateTime          @db.Timestamptz(3)
+  periodStart        DateTime?         @db.Timestamptz(3)
+  periodEnd          DateTime?         @db.Timestamptz(3)
+  planCode           String?
+  interval           BillingInterval?
+  /// Seller snapshot at issue (legal name, GSTIN, PAN, state, address…): a value object, never edited.
+  seller             Json
+  /// Buyer snapshot at issue: a value object, never edited.
+  billTo             Json
+  placeOfSupply      String?
+  interState         Boolean           @default(false)
+  creditAppliedMinor BigInt            @default(0)
+  subtotalMinor      BigInt
+  taxableMinor       BigInt
+  cgstMinor          BigInt            @default(0)
+  sgstMinor          BigInt            @default(0)
+  igstMinor          BigInt            @default(0)
+  taxMinor           BigInt
+  /// Rounding to the rupee; may be negative.
+  roundOffMinor      BigInt            @default(0)
+  totalMinor         BigInt
+  amountPaidMinor    BigInt            @default(0)
+  paidAt             DateTime?         @db.Timestamptz(3)
+  /// The marketplace order this invoice bills.
+  orderId            String?           @db.Uuid
+  voidReason         String?
+  /// Makes renewal generation idempotent (one invoice per tenant per period).
+  dedupeKey          String?           @unique
+  /// Bank / UPI details printed on the invoice at issue.
+  bank               Json?
+  createdAt          DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @db.Timestamptz(3)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines        SaasInvoiceLine[]
+  payments     SaasPayment[]
+  billedOrders MarketplaceOrder[] @relation("OrderInvoice")
+
+  @@unique([organizationId, id])
+  @@index([organizationId, issueDate(sort: Desc)])
+  @@index([status, dueDate])
+  @@map("saas_invoices")
+}
+
+enum SaasLineKind {
+  plan
+  module
+  setup_fee
+  proration
+}
+
+/// Invoice lines. Written once with the invoice; the app role may not update or delete them.
+model SaasInvoiceLine {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  invoiceId      String       @db.Uuid
+  lineNo         Int
+  kind           SaasLineKind
+  code           String?
+  description    String
+  periodStart    DateTime?    @db.Timestamptz(3)
+  periodEnd      DateTime?    @db.Timestamptz(3)
+  sac            String?
+  amountMinor    BigInt
+  discountMinor  BigInt       @default(0)
+  taxableMinor   BigInt
+  /// Basis points.
+  taxRate        Int
+  cgstMinor      BigInt       @default(0)
+  sgstMinor      BigInt       @default(0)
+  igstMinor      BigInt       @default(0)
+  totalMinor     BigInt
+
+  invoice SaasInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([invoiceId, lineNo])
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, kind])
+  @@map("saas_invoice_lines")
+}
+
+enum SaasPaymentMethod {
+  bank_transfer
+  upi
+  razorpay
+  other
+}
+
+enum SaasPaymentStatus {
+  submitted
+  confirmed
+  rejected
+}
+
+/// A payment reported against an invoice (by the tenant or TeamGoDevs) and its confirmation.
+model SaasPayment {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  invoiceId      String            @db.Uuid
+  method         SaasPaymentMethod
+  reference      String
+  amountMinor    BigInt
+  paidOn         DateTime?         @db.Timestamptz(3)
+  /// Actor stamp { kind, id, name } recorded at submission: a value object.
+  submittedBy    Json?
+  submittedAt    DateTime?         @db.Timestamptz(3)
+  status         SaasPaymentStatus
+  /// Actor stamp { id, name } of whoever confirmed or rejected it.
+  confirmedBy    Json?
+  confirmedAt    DateTime?         @db.Timestamptz(3)
+  rejectReason   String?
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  invoice SaasInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, invoiceId])
+  @@index([status])
+  @@map("saas_payments")
+}
+
+// ------------------------------------------------------------------ marketplace orders
+
+enum MarketplaceOrderStatus {
+  awaiting_payment
+  payment_submitted
+  paid
+  cancelled
+}
+
+enum PaymentProvider {
+  manual
+  razorpay
+}
+
+model MarketplaceOrder {
+  id                String                 @id @default(uuid(7)) @db.Uuid
+  organizationId    String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number            String                 @unique
+  /// The module asked for plus the dependencies the tenant was not yet entitled to, in activation order.
+  moduleIds         String[]
+  requestedModuleId String
+  status            MarketplaceOrderStatus @default(awaiting_payment)
+  invoiceId         String?                @db.Uuid
+  /// Actor stamp { id, name }: a value object.
+  requestedBy       Json?
+  paymentProvider   PaymentProvider        @default(manual)
+  activatedAt       DateTime?              @db.Timestamptz(3)
+  cancelledAt       DateTime?              @db.Timestamptz(3)
+  cancelReason      String?
+  idempotencyKey    String?
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoice      SaasInvoice? @relation("OrderInvoice", fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status])
+  @@index([status])
+  @@map("marketplace_orders")
+}
+
+// ------------------------------------------------------------------ support access
+
+/// Time-limited, read-only access a tenant owner grants TeamGoDevs support. Visible to the tenant.
+model SupportGrant {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  reason         String
+  hours          Int
+  /// Actor stamp { id, name } of the owner who granted it.
+  grantedBy      Json?
+  startsAt       DateTime  @db.Timestamptz(3)
+  expiresAt      DateTime  @db.Timestamptz(3)
+  revokedAt      DateTime? @db.Timestamptz(3)
+  /// Actor stamp { id, name } of whoever revoked it early.
+  revokedBy      Json?
+  accessCount    Int       @default(0)
+  lastAccessAt   DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, expiresAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("support_grants")
+}
+
+// ------------------------------------------------------------------ releases & dedicated deployments
+
+model PlatformRelease {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  version    String   @unique
+  title      String
+  notes      String?
+  releasedAt DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("platform_releases")
+}
+
+enum DeploymentEnvironment {
+  production
+  staging
+  uat
+}
+
+enum DeploymentStatus {
+  active
+  decommissioned
+}
+
+/// A customer's dedicated installation (its own database, same schema). Credentials are never stored.
+model DedicatedDeployment {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  customerName   String
+  /// The tenant in the shared SaaS this customer also has, if any.
+  organizationId String?               @db.Uuid
+  environment    DeploymentEnvironment @default(production)
+  url            String
+  region         String
+  appVersion     String
+  /// A label only (e.g. "pg-prod-blr-1"), never a connection string.
+  dbHostLabel    String
+  status         DeploymentStatus      @default(active)
+  notes          String?
+  lastDeployedAt DateTime?             @db.Timestamptz(3)
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime              @updatedAt @db.Timestamptz(3)
+
+  organization Organization?       @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  history      DeploymentVersion[]
+
+  @@index([customerName])
+  @@map("dedicated_deployments")
+}
+
+/// Append-only record of the versions a deployment has run.
+model DeploymentVersion {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  deploymentId String   @db.Uuid
+  version      String
+  at           DateTime @db.Timestamptz(3)
+  by           String?
+
+  deployment DedicatedDeployment @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+
+  @@index([deploymentId, at])
+  @@map("deployment_versions")
+}

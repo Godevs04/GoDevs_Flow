@@ -3,17 +3,17 @@
  * the same builder the screen uses, under the permissions of the user who started it.
  */
 import { z } from 'zod';
+import { uuid } from '../../lib/z';
 import { buildStatement, POINT_IN_TIME, STATEMENT_KINDS, STATEMENT_LABEL, statementCsv, type StatementKind } from '../accounting/statements';
 import { REPORT_EXPORTS, reportCsv } from '../reports/reports.routes';
 import { defineTrackedJob } from './runs.service';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date (YYYY-MM-DD)').refine((s) => !isNaN(Date.parse(`${s}T00:00:00Z`)), 'Use a real date');
-const oid = z.string().regex(/^[a-f0-9]{24}$/, 'Invalid id');
 
 /** Input of POST /exports. `kind` is `report:<key>` or `statement:<kind>`. */
 export const exportInputSchema = z.object({
   kind: z.string().regex(/^(report|statement):[a-z-]{2,40}$/, 'Unknown export'),
-  params: z.object({ from: day.optional(), to: day.optional(), branchId: oid.optional() }).strict().default({}),
+  params: z.object({ from: day.optional(), to: day.optional(), branchId: uuid.optional() }).strict().default({}),
 }).strict().superRefine((v, ctx) => {
   const [group, key] = v.kind.split(':') as [string, string];
   if (group === 'report' && !(key in REPORT_EXPORTS)) ctx.addIssue({ code: 'custom', message: 'Unknown report', path: ['kind'] });

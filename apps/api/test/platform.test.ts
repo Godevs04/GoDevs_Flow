@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { db } from '../src/db/client';
 import { api, auth, createPlatformUser, PASSWORD, registerOrg, useDatabase } from './helpers';
 
 useDatabase();
@@ -60,7 +61,7 @@ describe('tenant administration', () => {
     });
     expect(plan.status).toBe(201);
     const end = new Date(Date.now() + 30 * 86_400_000).toISOString();
-    const res = await api().put(`/api/v1/platform/tenants/${orgId}/subscription`).set(auth(p)).send({ planId: plan.body._id, status: 'active', interval: 'monthly', currentPeriodEnd: end });
+    const res = await api().put(`/api/v1/platform/tenants/${orgId}/subscription`).set(auth(p)).send({ planId: plan.body.id, status: 'active', interval: 'monthly', currentPeriodEnd: end });
     expect(res.status).toBe(200);
     const sub = await api().get('/api/v1/subscription').set(auth(token));
     expect(sub.body).toMatchObject({ standing: 'good', subscription: { planCode: 'enterprise-x', limits: { users: 100 } } });
@@ -85,9 +86,8 @@ describe('plans and module catalogue', () => {
   it('cannot publish a module that is not implemented in this release', async () => {
     const p = await createPlatformUser();
     // Every pack ships in this build, so record one as unbuilt (as an older release would) for the check.
-    const { ModuleDefinition } = await import('../src/models');
     const draft = 'agriculture';
-    await ModuleDefinition.updateOne({ moduleId: draft }, { $set: { implemented: false, lifecycle: 'draft' } });
+    await db().moduleDefinition.update({ where: { moduleId: draft }, data: { implemented: false, lifecycle: 'draft' } });
     const res = await api().patch(`/api/v1/platform/modules/${draft}`).set(auth(p)).send({ lifecycle: 'published' });
     expect(res.status).toBe(409);
     const price = await api().patch(`/api/v1/platform/modules/${draft}`).set(auth(p)).send({ priceMonthlyMinor: 49_900 });

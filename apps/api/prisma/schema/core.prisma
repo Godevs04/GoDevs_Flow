@@ -51,6 +51,7 @@ model ModuleDefinition {
   updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
 
   entitlements ModuleEntitlement[]
+  saasAddons   SaasAddon[]
 
   @@map("module_definitions")
 }
@@ -171,6 +172,13 @@ model Organization {
   sequences    Sequence[]
   settings     BusinessSettings?
 
+  // platform.prisma: TeamGoDevs' billing records about this tenant
+  saasBillingAccount   SaasBillingAccount?
+  saasInvoices         SaasInvoice[]
+  marketplaceOrders    MarketplaceOrder[]
+  supportGrants        SupportGrant[]
+  dedicatedDeployments DedicatedDeployment[]
+
   @@index([status])
   @@map("organizations")
 }
@@ -214,6 +222,10 @@ model Branch {
   // ecommerce
   storefronts  Storefront[]
   onlineOrders OnlineOrder[]
+
+  // jobs.prisma
+  nightAuditSchedules NightAuditSchedule[]
+  nightAuditRuns      NightAuditRun[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -319,6 +331,7 @@ model User {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   roles        UserRole[]
   branches     UserBranch[]
+  jobRuns      JobRun[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
