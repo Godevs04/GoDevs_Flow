@@ -6,7 +6,6 @@ import './models/finance';
 import './models/quotation';
 import './models/dispatch';
 import './models/hotel';
-import './models/customization';
 import './models/education';
 import './models/realestate';
 // --- jobs package ---

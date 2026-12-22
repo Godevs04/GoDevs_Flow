@@ -1,23 +1,23 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { getModule } from '@godevsflow/shared/modules';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { idParam, inTransaction, parse } from '../../lib/http';
+import { idParam, parse } from '../../lib/http';
+import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { ModuleDefinition, ModuleEntitlement, Organization, Subscription, SubscriptionPlan } from '../../models';
-import { MarketplaceOrder, SaasInvoice, SupportGrant } from '../../models/platform-billing';
 import {
-  addInterval, cancelMarketplaceOrder, changePlan, createMarketplaceOrder, getAccount, getBillingSettings, marketplaceQuote, priceCharges, priceFor,
-  quotePlanChange, setAddonRemoval, setCancelAtPeriodEnd, submitPayment, type Actor, type Charge, type Interval,
+  addInterval, cancelMarketplaceOrder, changePlan, createMarketplaceOrder, getAccount, getBillingSettings, invoiceInclude, jsonValue, marketplaceQuote, priceCharges, priceFor,
+  quotePlanChange, setAddonRemoval, setCancelAtPeriodEnd, submitPayment, withLimits, type Actor, type Charge,
 } from './billing.service';
 import { PAYMENT_ADAPTERS, paymentMethods } from './payment-adapters';
 import { activeGrant, MAX_SUPPORT_HOURS } from './support-access';
 
 /**
  * The tenant's side of TeamGoDevs billing: subscription & invoices, marketplace checkout and
- * support-access grants. Runs after `authenticate`, so `req.auth` and the tenant context are bound.
- * TeamGoDevs' invoices are platform records: every query below filters on the caller's organisation.
+ * support-access grants. Runs after `authenticate`, so `req.auth` and the tenant context are bound:
+ * every billing table is row-level secured, so each query below sees the caller's organisation only.
  */
 export const tenantBillingRouter = Router();
 
@@ -29,16 +29,16 @@ const orgOf = (req: Request) => req.auth!.organizationId;
 tenantBillingRouter.get('/billing/overview', requirePermission('core.subscription.view'), async (req, res) => {
   const organizationId = orgOf(req);
   const [sub, account, plans, invoices, orders, settings] = await Promise.all([
-    Subscription.findOne({}).lean(),
+    db().subscription.findFirst(),
     getAccount(organizationId),
-    SubscriptionPlan.find({ status: 'active' }).sort({ priceMonthlyMinor: 1 }).lean(),
-    SaasInvoice.find({ organizationId }, { lines: 0, seller: 0, billTo: 0, bank: 0 }).sort({ issueDate: -1 }).limit(12).lean(),
-    MarketplaceOrder.find({ organizationId, status: { $in: ['awaiting_payment', 'payment_submitted'] } }).sort({ _id: -1 }).lean(),
+    db().subscriptionPlan.findMany({ where: { status: 'active' }, orderBy: [{ priceMonthlyMinor: 'asc' }, { code: 'asc' }] }),
+    db().saasInvoice.findMany({ omit: { seller: true, billTo: true, bank: true }, include: { payments: invoiceInclude.payments }, orderBy: [{ issueDate: 'desc' }, { id: 'desc' }], take: 12 }),
+    db().marketplaceOrder.findMany({ where: { status: { in: ['awaiting_payment', 'payment_submitted'] } }, orderBy: { id: 'desc' } }),
     getBillingSettings(),
   ]);
-  const plan = sub ? plans.find((p) => String(p._id) === String(sub.planId)) ?? (await SubscriptionPlan.findById(sub.planId).lean()) : null;
-  const addonDefs = await ModuleDefinition.find({ moduleId: { $in: account.addons.map((a) => a.moduleId) } }, { moduleId: 1, name: 1, priceMonthlyMinor: 1, priceAnnualMinor: 1 }).lean();
-  const interval = (sub?.interval ?? 'monthly') as Interval;
+  const plan = sub ? plans.find((p) => p.id === sub.planId) ?? (await db().subscriptionPlan.findUnique({ where: { id: sub.planId } })) : null;
+  const addonDefs = await db().moduleDefinition.findMany({ where: { moduleId: { in: account.addons.map((a) => a.moduleId) } }, select: { moduleId: true, name: true, priceMonthlyMinor: true, priceAnnualMinor: true } });
+  const interval = sub?.interval ?? 'monthly';
 
   // What the next renewal will cost, so the owner is never surprised.
   let nextRenewal = null;
@@ -55,8 +55,8 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
   }
   const now = new Date();
   res.json({
-    subscription: sub,
-    plan,
+    subscription: sub ? withLimits(sub) : null,
+    plan: plan ? withLimits(plan) : null,
     standing: req.auth!.standing,
     account: {
       creditMinor: account.creditMinor, cancelAtPeriodEnd: account.cancelAtPeriodEnd, cancelRequestedAt: account.cancelRequestedAt, suspendedForNonPaymentAt: account.suspendedForNonPaymentAt,
@@ -65,10 +65,10 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
         return { moduleId: a.moduleId, name: d?.name ?? getModule(a.moduleId)?.name ?? a.moduleId, since: a.since, removeAtPeriodEnd: a.removeAtPeriodEnd, priceMinor: d ? priceFor(d, interval) : 0 };
       }),
     },
-    plans: plans.map((p) => ({ _id: p._id, code: p.code, name: p.name, description: p.description, priceMonthlyMinor: p.priceMonthlyMinor, priceAnnualMinor: p.priceAnnualMinor, setupFeeMinor: p.setupFeeMinor, includedModules: p.includedModules, limits: p.limits })),
+    plans: plans.map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, priceMonthlyMinor: p.priceMonthlyMinor, priceAnnualMinor: p.priceAnnualMinor, setupFeeMinor: p.setupFeeMinor, includedModules: p.includedModules, limits: withLimits(p).limits })),
     invoices,
     openOrders: orders,
-    outstanding: invoices.filter((i) => i.status === 'due').map((i) => ({ _id: i._id, number: i.number, totalMinor: i.totalMinor, dueDate: i.dueDate, overdue: i.dueDate < now })),
+    outstanding: invoices.filter((i) => i.status === 'due').map((i) => ({ id: i.id, number: i.number, totalMinor: i.totalMinor, dueDate: i.dueDate, overdue: i.dueDate < now })),
     nextRenewal,
     graceDays: settings.graceDays,
     paymentMethods: paymentMethods(),
@@ -77,13 +77,13 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
 
 // ---- invoices -----------------------------------------------------------------------
 
-tenantBillingRouter.get('/billing/invoices', requirePermission('core.subscription.view'), async (req, res) => {
-  const items = await SaasInvoice.find({ organizationId: orgOf(req) }, { lines: 0, seller: 0, billTo: 0, bank: 0 }).sort({ issueDate: -1 }).limit(200).lean();
+tenantBillingRouter.get('/billing/invoices', requirePermission('core.subscription.view'), async (_req, res) => {
+  const items = await db().saasInvoice.findMany({ omit: { seller: true, billTo: true, bank: true }, include: { payments: invoiceInclude.payments }, orderBy: [{ issueDate: 'desc' }, { id: 'desc' }], take: 200 });
   res.json({ items });
 });
 
 async function ownInvoice(req: Request) {
-  const inv = await SaasInvoice.findOne({ _id: idParam(req, 'id', 'Invoice'), organizationId: orgOf(req) }).lean();
+  const inv = await db().saasInvoice.findFirst({ where: { id: idParam(req, 'id', 'Invoice') }, include: invoiceInclude });
   if (!inv) throw notFound('Invoice');
   return inv;
 }
@@ -109,12 +109,12 @@ tenantBillingRouter.post('/billing/invoices/:id/checkout', requirePermission('co
   const { provider } = parse(z.object({ provider: z.enum(['manual', 'razorpay']) }), req.body);
   const inv = await ownInvoice(req);
   if (inv.status !== 'due') throw new AppError('INVALID_STATE', `Invoice is ${inv.status}`);
-  res.json(await PAYMENT_ADAPTERS[provider].startCheckout(inv));
+  res.json(await PAYMENT_ADAPTERS[provider].startCheckout({ number: inv.number, totalMinor: inv.totalMinor, amountPaidMinor: inv.amountPaidMinor, bank: inv.bank as never }));
 });
 
 // ---- plan changes, conversion and cancellation -------------------------------------
 
-const planChangeSchema = z.object({ planId: z.string().regex(/^[a-f0-9]{24}$/, 'Choose a plan'), interval: z.enum(['monthly', 'annual']) });
+const planChangeSchema = z.object({ planId: uuid, interval: z.enum(['monthly', 'annual']) });
 
 tenantBillingRouter.post('/billing/quote', requirePermission('core.subscription.view'), async (req, res) => {
   const input = parse(planChangeSchema.extend({ convert: z.boolean().default(false) }), req.body);
@@ -157,13 +157,13 @@ tenantBillingRouter.post('/billing/addons/:moduleId/keep', requirePermission('co
 tenantBillingRouter.get('/marketplace', requirePermission('core.module.view'), async (req, res) => {
   const organizationId = orgOf(req);
   const [defs, ents, sub, orders] = await Promise.all([
-    ModuleDefinition.find({ lifecycle: 'published' }).sort({ category: 1, name: 1 }).lean(),
-    ModuleEntitlement.find({}).lean(),
-    Subscription.findOne({}).lean(),
-    MarketplaceOrder.find({ organizationId, status: { $in: ['awaiting_payment', 'payment_submitted'] } }).lean(),
+    db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, orderBy: [{ category: 'asc' }, { name: 'asc' }] }),
+    db().moduleEntitlement.findMany(),
+    db().subscription.findFirst(),
+    db().marketplaceOrder.findMany({ where: { status: { in: ['awaiting_payment', 'payment_submitted'] } } }),
   ]);
   const entBy = new Map(ents.map((e) => [e.moduleId, e]));
-  const interval = (sub?.interval ?? 'monthly') as Interval;
+  const interval = sub?.interval ?? 'monthly';
   const items = [];
   for (const d of defs) {
     const code = getModule(d.moduleId);
@@ -183,19 +183,21 @@ tenantBillingRouter.get('/marketplace', requirePermission('core.module.view'), a
     const open = orders.find((o) => o.requestedModuleId === d.moduleId) ?? null;
     items.push({
       moduleId: d.moduleId, name: d.name, description: d.description, category: d.category, version: d.version,
-      dependencies: d.dependencies ?? [], priceMonthlyMinor: d.priceMonthlyMinor, priceAnnualMinor: d.priceAnnualMinor, priceMinor: priceFor(d, interval),
+      dependencies: d.dependencies, priceMonthlyMinor: d.priceMonthlyMinor, priceAnnualMinor: d.priceAnnualMinor, priceMinor: priceFor(d, interval),
       entitlement: ent ? { status: ent.status, source: ent.source } : null,
-      quote, unavailableReason, openOrder: open ? { _id: open._id, number: open.number, status: open.status, invoiceId: open.invoiceId } : null,
+      quote, unavailableReason, openOrder: open ? { id: open.id, number: open.number, status: open.status, invoiceId: open.invoiceId } : null,
     });
   }
   res.json({ interval, items, paymentMethods: paymentMethods() });
 });
 
-tenantBillingRouter.get('/marketplace/orders', requirePermission('core.module.view'), async (req, res) => {
-  const items = await MarketplaceOrder.find({ organizationId: orgOf(req) }).sort({ _id: -1 }).limit(50).lean();
-  const invoices = await SaasInvoice.find({ _id: { $in: items.map((o) => o.invoiceId).filter(Boolean) }, organizationId: orgOf(req) }, { number: 1, totalMinor: 1, status: 1, payments: 1, dueDate: 1 }).lean();
-  const by = new Map(invoices.map((i) => [String(i._id), i]));
-  res.json({ items: items.map((o) => ({ ...o, invoice: o.invoiceId ? by.get(String(o.invoiceId)) ?? null : null })) });
+tenantBillingRouter.get('/marketplace/orders', requirePermission('core.module.view'), async (_req, res) => {
+  const items = await db().marketplaceOrder.findMany({
+    include: { invoice: { select: { id: true, number: true, totalMinor: true, status: true, dueDate: true, payments: invoiceInclude.payments } } },
+    orderBy: { id: 'desc' },
+    take: 50,
+  });
+  res.json({ items });
 });
 
 tenantBillingRouter.post('/marketplace/orders', requirePermission('core.subscription.manage'), async (req, res) => {
@@ -213,13 +215,12 @@ tenantBillingRouter.post('/marketplace/orders/:id/cancel', requirePermission('co
 // ---- support access grants ----------------------------------------------------------
 
 tenantBillingRouter.get('/support-access', requirePermission('core.support.view'), async (req, res) => {
-  const organizationId = orgOf(req);
   const [active, items, org] = await Promise.all([
-    activeGrant(organizationId).lean(),
-    SupportGrant.find({ organizationId }).sort({ _id: -1 }).limit(20).lean(),
-    Organization.findById(organizationId, { ownerUserId: 1 }).lean(),
+    activeGrant(),
+    db().supportGrant.findMany({ orderBy: { id: 'desc' }, take: 20 }),
+    db().organization.findUnique({ where: { id: orgOf(req) }, select: { ownerUserId: true } }),
   ]);
-  res.json({ active, items, maxHours: MAX_SUPPORT_HOURS, isOwner: String(org?.ownerUserId) === String(req.auth!.userId) });
+  res.json({ active, items, maxHours: MAX_SUPPORT_HOURS, isOwner: Boolean(org?.ownerUserId) && org!.ownerUserId === req.auth!.userId });
 });
 
 const grantSchema = z.object({ hours: z.number().int().min(1).max(MAX_SUPPORT_HOURS), reason: z.string().trim().min(5).max(300) });
@@ -227,31 +228,34 @@ const grantSchema = z.object({ hours: z.number().int().min(1).max(MAX_SUPPORT_HO
 tenantBillingRouter.post('/support-access', requirePermission('core.support.manage'), async (req, res) => {
   const input = parse(grantSchema, req.body);
   const organizationId = orgOf(req);
-  const org = await Organization.findById(organizationId, { ownerUserId: 1 }).lean();
-  if (String(org?.ownerUserId) !== String(req.auth!.userId)) throw new AppError('FORBIDDEN', 'Only the organisation owner can grant TeamGoDevs access to your data');
-  const grant = await inTransaction(async (session) => {
-    if (await activeGrant(organizationId).session(session)) throw conflict('Support access is already granted. Revoke it before granting again.');
+  const grant = await inTransaction(async () => {
+    // Locks the organisation row so two grants cannot be created at once.
+    const [org] = await rawQuery<{ ownerUserId: string | null }>(Prisma.sql`SELECT "ownerUserId" FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`);
+    if (!org?.ownerUserId || org.ownerUserId !== req.auth!.userId) throw new AppError('FORBIDDEN', 'Only the organisation owner can grant TeamGoDevs access to your data');
+    if (await activeGrant()) throw conflict('Support access is already granted. Revoke it before granting again.');
     const now = new Date();
-    const [g] = await SupportGrant.create([{
-      organizationId, reason: input.reason, hours: input.hours, grantedBy: { id: req.auth!.userId, name: req.auth!.userName },
-      startsAt: now, expiresAt: new Date(now.getTime() + input.hours * 3_600_000),
-    }], { session });
-    await audit(req, { action: 'support.granted', entity: 'supportGrant', entityId: g!._id, summary: `TeamGoDevs support granted read-only access for ${input.hours} hour${input.hours === 1 ? '' : 's'}: ${input.reason}` }, session);
-    return g!;
+    const g = await db().supportGrant.create({
+      data: {
+        organizationId, reason: input.reason, hours: input.hours, grantedBy: jsonValue({ id: req.auth!.userId, name: req.auth!.userName }),
+        startsAt: now, expiresAt: new Date(now.getTime() + input.hours * 3_600_000),
+      },
+    });
+    await audit(req, { action: 'support.granted', entity: 'supportGrant', entityId: g.id, summary: `TeamGoDevs support granted read-only access for ${input.hours} hour${input.hours === 1 ? '' : 's'}: ${input.reason}` });
+    return g;
   });
   res.status(201).json(grant);
 });
 
 tenantBillingRouter.post('/support-access/:id/revoke', requirePermission('core.support.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Grant');
-  const grant = await inTransaction(async (session) => {
-    const g = await SupportGrant.findOne({ _id: id, organizationId: orgOf(req) }).session(session);
-    if (!g) throw notFound('Grant');
+  const grant = await inTransaction(async () => {
+    const locked = await rawQuery<{ id: string }>(Prisma.sql`SELECT id FROM support_grants WHERE id = ${id}::uuid AND "organizationId" = ${orgOf(req)}::uuid FOR UPDATE`);
+    if (!locked.length) throw notFound('Grant');
+    const g = await db().supportGrant.findFirstOrThrow({ where: { id } });
     if (g.revokedAt || g.expiresAt <= new Date()) throw new AppError('INVALID_STATE', 'This grant has already ended');
-    g.set({ revokedAt: new Date(), revokedBy: { id: req.auth!.userId, name: req.auth!.userName } });
-    await g.save({ session });
-    await audit(req, { action: 'support.revoked', entity: 'supportGrant', entityId: g._id, summary: 'TeamGoDevs support access revoked early' }, session);
-    return g;
+    const updated = await db().supportGrant.update({ where: { id }, data: { revokedAt: new Date(), revokedBy: jsonValue({ id: req.auth!.userId, name: req.auth!.userName }) } });
+    await audit(req, { action: 'support.revoked', entity: 'supportGrant', entityId: g.id, summary: 'TeamGoDevs support access revoked early' });
+    return updated;
   });
   res.json(grant);
 });

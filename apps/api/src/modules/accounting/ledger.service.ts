@@ -1,8 +1,6 @@
-import type { ClientSession, Types } from 'mongoose';
+import { db, inTransaction } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { nextNumber } from '../../lib/sequence';
-import { Account, Customer, JournalEntry, Supplier } from '../../models/business';
-import { BooksLock } from '../../models/finance';
 import type { Ctx } from '../../lib/context';
 
 /** Default chart of accounts. Codes are referenced by posting rules; names can be renamed by the tenant. */
@@ -62,34 +60,54 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: 'asset' | 'li
 /** Payment method → settlement account. */
 export const METHOD_ACCOUNT: Record<string, string> = { cash: '1000', bank: '1010', upi: '1020', card: '1020', other: '1020', credit_note: '2200', loyalty: '6600' };
 
-export async function ensureChartOfAccounts(session?: ClientSession) {
-  const existing = new Set((await Account.find({}, { code: 1 }, { session }).lean()).map((a) => a.code));
-  const missing = DEFAULT_ACCOUNTS.filter((a) => !existing.has(a.code));
-  if (missing.length) await Account.insertMany(missing.map((a) => ({ ...a, system: true })), { session, ordered: false }).catch((e) => {
-    if ((e as { code?: number }).code !== 11000) throw e;
-  });
+/** Creates any missing default accounts (idempotent; concurrent callers are fine). */
+export async function ensureChartOfAccounts(_session?: unknown) {
+  const existing = await db().account.count({ where: { code: { in: DEFAULT_ACCOUNTS.map((a) => a.code) } } });
+  if (existing >= DEFAULT_ACCOUNTS.length) return;
+  await db().account.createMany({ data: DEFAULT_ACCOUNTS.map((a) => ({ ...a, system: true })), skipDuplicates: true });
 }
 
 export interface PostingLine {
   account: string; // account code
   debit?: number;
   credit?: number;
-  party?: { type: 'customer' | 'supplier' | 'employee'; id: Types.ObjectId };
+  party?: { type: 'customer' | 'supplier' | 'employee'; id: string };
   note?: string;
+}
+
+/** Lines of a journal entry, in posting order. */
+export const JOURNAL_INCLUDE = { lines: { orderBy: { lineNo: 'asc' as const } } };
+
+type JournalRow = { sourceKind: string | null; sourceId: string | null; sourceNumber: string | null; lines?: { id: string; organizationId: string; entryId: string; lineNo: number; partyType: string | null; partyId: string | null; note: string | null }[] };
+
+/** A journal entry in the API shape: `source: { kind, id, number }` and `lines` without bookkeeping columns. */
+export function journalOut<T extends JournalRow>(je: T) {
+  const { sourceKind, sourceId, sourceNumber, lines, ...rest } = je;
+  return {
+    ...rest,
+    source: sourceKind ? { kind: sourceKind, id: sourceId ?? undefined, number: sourceNumber ?? undefined } : null,
+    ...(lines
+      ? {
+          lines: lines.map(({ id: _i, organizationId: _o, entryId: _e, lineNo: _n, partyType, partyId, note, ...l }) => ({
+            ...l, partyType: partyType ?? undefined, partyId: partyId ?? undefined, note: note ?? undefined,
+          })) as (Omit<NonNullable<T['lines']>[number], 'id' | 'organizationId' | 'entryId' | 'lineNo' | 'partyType' | 'partyId' | 'note'> & { partyType?: string; partyId?: string; note?: string })[],
+        }
+      : {}),
+  };
 }
 
 /**
  * Posts a balanced journal entry. Zero lines are dropped, same-account lines are kept separate for
  * readability. Party lines on receivable/payable accounts also move the party's running balance.
  * `postingKey` makes a posting idempotent: posting the same source event twice is refused.
+ * The database checks the balance again at commit (deferred constraint trigger on journal_lines).
  */
 export async function postJournal(ctx: Ctx, entry: {
-  date?: Date; memo: string; source?: { kind: string; id?: Types.ObjectId; number?: string }; postingKey?: string;
-  branchId?: Types.ObjectId; lines: PostingLine[]; kind?: 'auto' | 'manual' | 'reversal'; reversalOf?: Types.ObjectId;
+  date?: Date; memo: string; source?: { kind: string; id?: string; number?: string }; postingKey?: string;
+  branchId?: string | null; lines: PostingLine[]; kind?: 'auto' | 'manual' | 'reversal'; reversalOf?: string;
   /** Only the year-end close may post into a locked period. */
   allowLocked?: boolean;
 }) {
-  const { session } = ctx;
   const lines = entry.lines
     .map((l) => ({ ...l, debit: Math.round(l.debit ?? 0), credit: Math.round(l.credit ?? 0) }))
     .map((l) => (l.debit < 0 ? { ...l, debit: 0, credit: l.credit - l.debit } : l.credit < 0 ? { ...l, credit: 0, debit: l.debit - l.credit } : l))
@@ -101,36 +119,43 @@ export async function postJournal(ctx: Ctx, entry: {
   for (const l of lines) if (!Number.isSafeInteger(l.debit) || !Number.isSafeInteger(l.credit)) throw new AppError('INVALID_STATE', 'Journal amounts must be whole minor units');
 
   const date = entry.date ?? new Date();
-  if (!entry.allowLocked) await assertPeriodOpen(date, session);
+  return inTransaction(async (tx) => {
+    if (!entry.allowLocked) await assertPeriodOpen(date);
 
-  await ensureChartOfAccounts(session);
-  const codes = [...new Set(lines.map((l) => l.account))];
-  const accounts = await Account.find({ code: { $in: codes } }, null, { session }).lean();
-  const byCode = new Map(accounts.map((a) => [a.code, a]));
-  for (const c of codes) if (!byCode.has(c)) throw new AppError('INVALID_STATE', `Account ${c} does not exist`);
+    await ensureChartOfAccounts();
+    const codes = [...new Set(lines.map((l) => l.account))];
+    const accounts = await tx.account.findMany({ where: { code: { in: codes } } });
+    const byCode = new Map(accounts.map((a) => [a.code, a]));
+    for (const c of codes) if (!byCode.has(c)) throw new AppError('INVALID_STATE', `Account ${c} does not exist`);
 
-  const number = await nextNumber(session, 'JV', { date, fyStartMonth: ctx.settings.fyStartMonth, pad: 6 });
-  const [je] = await JournalEntry.create([{
-    number, date, kind: entry.kind ?? 'auto', source: entry.source, postingKey: entry.postingKey, memo: entry.memo, branchId: entry.branchId,
-    reversalOf: entry.reversalOf, createdBy: ctx.userId, totalMinor: dr,
-    lines: lines.map((l) => {
-      const a = byCode.get(l.account)!;
-      return { accountId: a._id, accountCode: a.code, accountName: a.name, debitMinor: l.debit, creditMinor: l.credit, partyType: l.party?.type, partyId: l.party?.id, note: l.note };
-    }),
-  }], { session });
+    const number = await nextNumber('JV', { date, fyStartMonth: ctx.settings.fyStartMonth, pad: 6 });
+    const je = await tx.journalEntry.create({
+      data: {
+        number, date, kind: entry.kind ?? 'auto', sourceKind: entry.source?.kind, sourceId: entry.source?.id, sourceNumber: entry.source?.number,
+        postingKey: entry.postingKey, memo: entry.memo, branchId: entry.branchId ?? undefined, reversalOf: entry.reversalOf, createdBy: ctx.userId, totalMinor: dr,
+        lines: {
+          create: lines.map((l, i) => {
+            const a = byCode.get(l.account)!;
+            return { lineNo: i + 1, accountId: a.id, accountCode: a.code, accountName: a.name, debitMinor: l.debit, creditMinor: l.credit, partyType: l.party?.type, partyId: l.party?.id, note: l.note };
+          }),
+        },
+      },
+      include: JOURNAL_INCLUDE,
+    });
 
-  for (const l of lines) {
-    if (!l.party) continue;
-    const sub = byCode.get(l.account)!.subtype;
-    if (l.party.type === 'customer' && sub === 'receivable') await Customer.updateOne({ _id: l.party.id }, { $inc: { balanceMinor: l.debit - l.credit } }, { session });
-    if (l.party.type === 'supplier' && sub === 'payable') await Supplier.updateOne({ _id: l.party.id }, { $inc: { balanceMinor: l.credit - l.debit } }, { session });
-  }
-  return je!;
+    for (const l of lines) {
+      if (!l.party) continue;
+      const sub = byCode.get(l.account)!.subtype;
+      if (l.party.type === 'customer' && sub === 'receivable') await tx.customer.updateMany({ where: { id: l.party.id }, data: { balanceMinor: { increment: l.debit - l.credit } } });
+      if (l.party.type === 'supplier' && sub === 'payable') await tx.supplier.updateMany({ where: { id: l.party.id }, data: { balanceMinor: { increment: l.credit - l.debit } } });
+    }
+    return journalOut(je);
+  });
 }
 
 /** Refuses a posting dated on or before the books lock date. */
-export async function assertPeriodOpen(date: Date, session?: ClientSession | null) {
-  const lock = await BooksLock.findOne({}, { lockedThrough: 1 }, { session }).lean();
+export async function assertPeriodOpen(date: Date, _session?: unknown) {
+  const lock = await db().booksLock.findFirst({ select: { lockedThrough: true } });
   if (lock?.lockedThrough && date <= lock.lockedThrough) {
     const through = lock.lockedThrough.toISOString().slice(0, 10);
     throw new AppError('INVALID_STATE', `The books are locked up to ${through}. Date this entry after the lock, or ask an accountant to reopen the period.`, { lockedThrough: through });
@@ -138,22 +163,25 @@ export async function assertPeriodOpen(date: Date, session?: ClientSession | nul
 }
 
 /** Reverses a posted entry with a mirror entry; the original is never edited except to link the reversal. */
-export async function reverseJournal(ctx: Ctx, journalId: Types.ObjectId, memo: string) {
-  const je = await JournalEntry.findById(journalId, null, { session: ctx.session }).lean();
-  if (!je) throw new AppError('NOT_FOUND', 'Journal entry not found');
-  if (je.reversedBy) throw new AppError('INVALID_STATE', 'This entry has already been reversed');
-  const rev = await postJournal(ctx, {
-    memo, kind: 'reversal', reversalOf: je._id, source: je.source?.kind ? { kind: je.source.kind, id: je.source.id ?? undefined, number: je.source.number ?? undefined } : undefined,
-    branchId: (je.branchId as Types.ObjectId | null) ?? undefined,
-    lines: je.lines.map((l) => ({ account: l.accountCode!, debit: l.creditMinor ?? 0, credit: l.debitMinor ?? 0, party: l.partyType && l.partyId ? { type: l.partyType, id: l.partyId } : undefined })),
+export async function reverseJournal(ctx: Ctx, journalId: string, memo: string) {
+  return inTransaction(async (tx) => {
+    const je = await tx.journalEntry.findUnique({ where: { id: journalId }, include: JOURNAL_INCLUDE });
+    if (!je) throw new AppError('NOT_FOUND', 'Journal entry not found');
+    if (je.reversedBy) throw new AppError('INVALID_STATE', 'This entry has already been reversed');
+    const rev = await postJournal(ctx, {
+      memo, kind: 'reversal', reversalOf: je.id, source: je.sourceKind ? { kind: je.sourceKind, id: je.sourceId ?? undefined, number: je.sourceNumber ?? undefined } : undefined,
+      branchId: je.branchId,
+      lines: je.lines.map((l) => ({ account: l.accountCode, debit: l.creditMinor, credit: l.debitMinor, party: l.partyType && l.partyId ? { type: l.partyType, id: l.partyId } : undefined })),
+    });
+    // Conditional link: two concurrent reversals cannot both succeed (unique reversedBy backs this up).
+    const linked = await tx.journalEntry.updateMany({ where: { id: je.id, reversedBy: null }, data: { reversedBy: rev!.id } });
+    if (linked.count !== 1) throw new AppError('INVALID_STATE', 'This entry has already been reversed');
+    return rev;
   });
-  const linked = await JournalEntry.updateOne({ _id: je._id, reversedBy: null }, { $set: { reversedBy: rev!._id } }, { session: ctx.session });
-  if (linked.modifiedCount !== 1) throw new AppError('INVALID_STATE', 'This entry has already been reversed');
-  return rev;
 }
 
 /** Reverses every live automatic posting of a source document (used by void flows). */
-export async function reverseSource(ctx: Ctx, sourceId: Types.ObjectId, memo: string) {
-  const entries = await JournalEntry.find({ 'source.id': sourceId, reversedBy: null, kind: { $ne: 'reversal' } }, { _id: 1 }, { session: ctx.session }).lean();
-  for (const e of entries) await reverseJournal(ctx, e._id, memo);
+export async function reverseSource(ctx: Ctx, sourceId: string, memo: string) {
+  const entries = await db().journalEntry.findMany({ where: { sourceId, reversedBy: null, kind: { not: 'reversal' } }, select: { id: true }, orderBy: { date: 'asc' } });
+  for (const e of entries) await reverseJournal(ctx, e.id, memo);
 }

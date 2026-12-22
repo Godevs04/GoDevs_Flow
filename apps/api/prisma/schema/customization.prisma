@@ -61,3 +61,214 @@ model CustomConfigVersion {
   @@unique([organizationId, kind, key, version])
   @@map("custom_config_versions")
 }
+
+/// Personal home layout (one per user); role defaults live in CustomConfig kind=dashboard. The layout is
+/// validated configuration, so JSONB.
+model UserDashboard {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  userId         String   @db.Uuid
+  data           Json
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, userId])
+  @@map("user_dashboards")
+}
+
+/// One answer set to a no-code form. The answers follow the form's own (versioned) definition, so they are
+/// JSONB; who, where and when are columns.
+model FormSubmission {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  formKey         String
+  formVersion     Int
+  number          String
+  values          Json
+  branchId        String?  @db.Uuid
+  submittedBy     String?  @db.Uuid
+  submittedByName String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  branch    Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  submitter User?   @relation("FormSubmitter", fields: [organizationId, submittedBy], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, formKey, createdAt(sort: Desc)])
+  @@index([organizationId, submittedBy])
+  @@map("form_submissions")
+}
+
+enum WorkflowTaskKind {
+  approval
+  task
+}
+
+enum WorkflowTaskStatus {
+  pending
+  approved
+  rejected
+  done
+  superseded
+}
+
+/// A role (anyone holding it) or one user.
+enum WorkflowRecipientKind {
+  role
+  user
+}
+
+/// A workflow work item: an approval that holds a record, or a task assigned to a person. Approvals block
+/// the record's own approval step until decided. The record is polymorphic (entity + entityId), so it has no
+/// foreign key; nor do the assignee and escalation target, which may be a role or a user.
+model WorkflowTask {
+  id                   String                 @id @default(uuid(7)) @db.Uuid
+  organizationId       String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  kind                 WorkflowTaskKind
+  status               WorkflowTaskStatus     @default(pending)
+  workflowKey          String
+  workflowName         String?
+  workflowVersion      Int?
+  trigger              String?
+  entity               String
+  entityId             String                 @db.Uuid
+  entityLabel          String?
+  link                 String?
+  summary              String?
+  note                 String?
+  /// The trigger's payload at the time (the condition fields): read whole, shown on the approval.
+  payload              Json?
+  branchId             String?                @db.Uuid
+  assigneeKind         WorkflowRecipientKind
+  assigneeId           String                 @db.Uuid
+  assigneeName         String?
+  escalationAfterHours Int?
+  escalationToKind     WorkflowRecipientKind?
+  escalationToId       String?                @db.Uuid
+  escalationToName     String?
+  escalateAt           DateTime?              @db.Timestamptz(3)
+  escalatedAt          DateTime?              @db.Timestamptz(3)
+  requestedBy          String?                @db.Uuid
+  requestedByName      String?
+  decidedBy            String?                @db.Uuid
+  decidedByName        String?
+  decidedAt            DateTime?              @db.Timestamptz(3)
+  comment              String?
+  createdAt            DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime               @updatedAt @db.Timestamptz(3)
+
+  branch    Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  requester User?   @relation("WorkflowTaskRequester", fields: [organizationId, requestedBy], references: [organizationId, id])
+  decider   User?   @relation("WorkflowTaskDecider", fields: [organizationId, decidedBy], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status, kind, createdAt(sort: Desc)])
+  @@index([organizationId, entity, entityId, status])
+  @@index([organizationId, assigneeId, status])
+  @@index([organizationId, escalationToId, status])
+  @@index([organizationId, requestedBy, createdAt(sort: Desc)])
+  @@index([organizationId, decidedBy])
+  // Cross-tenant escalation scan (platform job).
+  @@index([status, escalateAt])
+  @@map("workflow_tasks")
+}
+
+/// Log of workflow evaluations, for the builder's "recent runs" view.
+model WorkflowRun {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organizationId  String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  workflowKey     String
+  workflowVersion Int?
+  trigger         String?
+  entity          String?
+  entityId        String?  @db.Uuid
+  entityLabel     String?
+  matched         Boolean  @default(true)
+  actions         String[] @default([])
+  error           String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, workflowKey, createdAt(sort: Desc)])
+  @@map("workflow_runs")
+}
+
+/// In-app notification for one user (fan-out of roles happens at delivery time).
+model Notification {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  userId         String    @db.Uuid
+  event          String?
+  title          String
+  body           String?
+  link           String?
+  readAt         DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  user       User                   @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+  deliveries NotificationDelivery[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, userId, createdAt(sort: Desc)])
+  @@index([organizationId, userId, readAt])
+  @@map("notifications")
+}
+
+enum NotificationChannel {
+  in_app
+  email
+  whatsapp
+}
+
+enum NotificationDeliveryStatus {
+  delivered
+  queued
+  retrying
+  sent
+  failed
+  skipped
+}
+
+/// One row per channel of a notification.
+model NotificationDelivery {
+  id             String                     @id @default(uuid(7)) @db.Uuid
+  organizationId String                     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  notificationId String                     @db.Uuid
+  channel        NotificationChannel
+  status         NotificationDeliveryStatus
+  to             String?
+  detail         String?
+  attempts       Int                        @default(0)
+  providerId     String?
+  updatedAt      DateTime                   @default(now()) @updatedAt @db.Timestamptz(3)
+
+  notification Notification              @relation(fields: [organizationId, notificationId], references: [organizationId, id], onDelete: Cascade)
+  log          NotificationDeliveryLog[]
+
+  @@unique([organizationId, id])
+  @@unique([notificationId, channel])
+  @@index([organizationId, notificationId])
+  @@map("notification_deliveries")
+}
+
+/// Every attempt of a delivery (time, outcome, provider id or error), for the delivery log. Append-only.
+model NotificationDeliveryLog {
+  id             String                     @id @default(uuid(7)) @db.Uuid
+  organizationId String                     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  deliveryId     String                     @db.Uuid
+  at             DateTime                   @default(now()) @db.Timestamptz(3)
+  status         NotificationDeliveryStatus
+  detail         String?
+
+  delivery NotificationDelivery @relation(fields: [organizationId, deliveryId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, deliveryId, at])
+  @@map("notification_delivery_log")
+}

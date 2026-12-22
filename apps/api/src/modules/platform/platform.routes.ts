@@ -1,24 +1,23 @@
 import { Router } from 'express';
-import { Types } from 'mongoose';
 import { z } from 'zod';
 import {
   divRound, getModule, listQuerySchema, moduleDefinitionUpdateSchema, planSchema, platformLoginSchema, subscriptionAssignSchema,
 } from '@godevsflow/shared';
+import { db, inTransaction, type Prisma } from '../../db/client';
 import {
   clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeAllForSubject, revokeByRawToken, rotateSession,
   setRefreshCookie, signAccessToken, verifyPassword,
 } from '../../lib/auth-tokens';
 import { clientIp, diff, platformAudit } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { escapeRegex, idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
+import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { subscriptionStanding } from '../../lib/subscription';
+import { UUID_RE } from '../../lib/z';
 import { authenticatePlatform, requirePlatformRole } from '../../middleware/auth';
 import { authLimiter, requireClientHeader } from '../../middleware/security';
+import { tenantExists, withLimits } from './billing.service';
 import { platformOpsRouter } from './platform-ops.routes';
-import {
-  Branch, ModuleDefinition, ModuleEntitlement, Organization, PlatformAuditLog, PlatformUser, Subscription, SubscriptionPlan, User, Warehouse,
-} from '../../models';
 
 export const platformRouter = Router();
 
@@ -26,20 +25,19 @@ export const platformRouter = Router();
 
 platformRouter.post('/auth/login', authLimiter, async (req, res) => {
   const input = parse(platformLoginSchema, req.body);
-  const u = await PlatformUser.findOne({ email: input.email }).select('+passwordHash');
+  const u = await db().platformUser.findUnique({ where: { email: input.email } });
   const ok = u && u.status === 'active' ? await verifyPassword(u.passwordHash, input.password) : await dummyVerify(input.password);
   if (!u || !ok) {
-    await PlatformAuditLog.create({ action: 'platform.login_failed', summary: `Failed sign-in for ${input.email}`, ip: clientIp(req), requestId: req.id as string });
+    await db().platformAuditLog.create({ data: { action: 'platform.login_failed', summary: `Failed sign-in for ${input.email}`, ip: clientIp(req), requestId: req.id as string } });
     throw new AppError('UNAUTHENTICATED', 'Email or password is incorrect');
   }
-  u.lastLoginAt = new Date();
-  await u.save();
-  const { raw, session } = await createSession({ subjectType: 'platform', subjectId: u._id, req });
+  await db().platformUser.update({ where: { id: u.id }, data: { lastLoginAt: new Date() } });
+  const { raw, session } = await createSession({ subjectType: 'platform', subjectId: u.id, req });
   setRefreshCookie(res, 'platform', raw);
-  req.platform = { userId: u._id, name: u.name, email: u.email, role: u.role };
-  await platformAudit(req, { action: 'platform.login', entity: 'platformUser', entityId: u._id, summary: "signed in" });
+  req.platform = { userId: u.id, name: u.name, email: u.email, role: u.role };
+  await platformAudit(req, { action: 'platform.login', entity: 'platformUser', entityId: u.id, summary: 'signed in' });
   res.json({
-    accessToken: signAccessToken('platform', { sub: String(u._id), role: u.role, sid: String(session._id) }),
+    accessToken: signAccessToken('platform', { sub: u.id, role: u.role, sid: session.id }),
     user: req.platform,
   });
 });
@@ -54,12 +52,12 @@ platformRouter.post('/auth/refresh', requireClientHeader, async (req, res) => {
     clearRefreshCookie(res, 'platform');
     throw e;
   }
-  const u = await PlatformUser.findById(rotated.previous.subjectId).lean();
+  const u = await db().platformUser.findUnique({ where: { id: rotated.previous.subjectId } });
   if (!u || u.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Your account is not active');
   setRefreshCookie(res, 'platform', rotated.raw);
   res.json({
-    accessToken: signAccessToken('platform', { sub: String(u._id), role: u.role, sid: String(rotated.session._id) }),
-    user: { userId: u._id, name: u.name, email: u.email, role: u.role },
+    accessToken: signAccessToken('platform', { sub: u.id, role: u.role, sid: rotated.session.id }),
+    user: { userId: u.id, name: u.name, email: u.email, role: u.role },
   });
 });
 
@@ -81,21 +79,21 @@ platformRouter.get('/auth/me', (req, res) => {
 platformRouter.get('/overview', async (_req, res) => {
   const now = new Date();
   const soon = new Date(now.getTime() + 7 * 86_400_000);
-  const [orgsByStatus, subs, plans] = await Promise.all([
-    Organization.aggregate<{ _id: string; n: number }>([{ $group: { _id: '$status', n: { $sum: 1 } } }]),
-    withoutTenant('platform overview: subscription metrics across tenants', () =>
-      Subscription.find({}, { organizationId: 1, planId: 1, status: 1, interval: 1, trialEndsAt: 1, currentPeriodEnd: 1, graceEndsAt: 1 }).lean(),
-    ),
-    SubscriptionPlan.find({}, { priceMonthlyMinor: 1, priceAnnualMinor: 1, name: 1, code: 1 }).lean(),
-  ]);
-  const planById = new Map(plans.map((p) => [String(p._id), p]));
+  const [orgsByStatus, subs, plans] = await withoutTenant('platform overview: tenant and subscription metrics across tenants', () =>
+    Promise.all([
+      db().organization.groupBy({ by: ['status'], _count: { _all: true } }),
+      db().subscription.findMany({ select: { planId: true, status: true, interval: true, trialEndsAt: true, currentPeriodEnd: true, graceEndsAt: true } }),
+      db().subscriptionPlan.findMany({ select: { id: true, priceMonthlyMinor: true, priceAnnualMinor: true, name: true, code: true } }),
+    ]),
+  );
+  const planById = new Map(plans.map((p) => [p.id, p]));
   let mrr = 0n;
   const byStatus: Record<string, number> = {};
   const byPlan: Record<string, number> = {};
   let trialsEndingSoon = 0;
   for (const s of subs) {
     byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
-    const p = planById.get(String(s.planId));
+    const p = planById.get(s.planId);
     if (p) byPlan[p.name] = (byPlan[p.name] ?? 0) + 1;
     if (s.status === 'trialing' && s.trialEndsAt && s.trialEndsAt > now && s.trialEndsAt <= soon) trialsEndingSoon++;
     if (p && s.status === 'active' && subscriptionStanding(s, now) !== 'lapsed') {
@@ -103,7 +101,7 @@ platformRouter.get('/overview', async (_req, res) => {
     }
   }
   res.json({
-    tenants: Object.fromEntries(orgsByStatus.map((o) => [o._id, o.n])),
+    tenants: Object.fromEntries(orgsByStatus.map((o) => [o.status, o._count._all])),
     subscriptions: byStatus,
     subscriptionsByPlan: byPlan,
     trialsEndingSoon,
@@ -115,27 +113,31 @@ platformRouter.get('/overview', async (_req, res) => {
 
 platformRouter.get('/tenants', async (req, res) => {
   const { page, pageSize, q } = parse(listQuerySchema, req.query);
-  const filter: Record<string, unknown> = {};
-  if (q) filter.$or = [{ name: new RegExp(escapeRegex(q), 'i') }, { slug: new RegExp(escapeRegex(q), 'i') }, { gstin: q.toUpperCase() }];
-  if (req.query.status === 'active' || req.query.status === 'suspended') filter.status = req.query.status;
-  if (typeof req.query.industry === 'string' && req.query.industry) filter.industry = req.query.industry;
-  const [orgs, total] = await Promise.all([
-    Organization.find(filter, { name: 1, slug: 1, industry: 1, status: 1, gstin: 1, createdAt: 1, address: 1 }).sort({ createdAt: -1 }).skip((page - 1) * pageSize).limit(pageSize).lean(),
-    Organization.countDocuments(filter),
-  ]);
-  const ids = orgs.map((o) => o._id);
-  const [subs, users] = await withoutTenant('platform tenant list: subscription + user counts', () =>
-    Promise.all([
-      Subscription.find({ organizationId: { $in: ids } }, { organizationId: 1, planCode: 1, status: 1, trialEndsAt: 1, currentPeriodEnd: 1 }).lean(),
-      User.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { organizationId: { $in: ids }, status: 'active' } }, { $group: { _id: '$organizationId', n: { $sum: 1 } } }]),
-    ]),
-  );
-  const subBy = new Map(subs.map((s) => [String(s.organizationId), s]));
-  const usersBy = new Map(users.map((u) => [String(u._id), u.n]));
+  const status = req.query.status === 'active' || req.query.status === 'suspended' ? req.query.status : undefined;
+  const where: Prisma.OrganizationWhereInput = {
+    ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { slug: { contains: q, mode: 'insensitive' } }, { gstin: q.toUpperCase() }] } : {}),
+    ...(status ? { status } : {}),
+    ...(typeof req.query.industry === 'string' && req.query.industry ? { industry: req.query.industry } : {}),
+  };
+  // Tenant metadata (name, plan, user count) only: no business records.
+  const { orgs, total, subs, users } = await withoutTenant('platform tenant list: metadata, subscription and user counts across tenants', async () => {
+    const [orgs, total] = await Promise.all([
+      db().organization.findMany({ where, select: { id: true, name: true, slug: true, industry: true, status: true, gstin: true, createdAt: true, address: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
+      db().organization.count({ where }),
+    ]);
+    const ids = orgs.map((o) => o.id);
+    const [subs, users] = await Promise.all([
+      db().subscription.findMany({ where: { organizationId: { in: ids } }, select: { organizationId: true, planCode: true, status: true, trialEndsAt: true, currentPeriodEnd: true, graceEndsAt: true } }),
+      db().user.groupBy({ by: ['organizationId'], where: { organizationId: { in: ids }, status: 'active' }, _count: { _all: true } }),
+    ]);
+    return { orgs, total, subs, users };
+  });
+  const subBy = new Map(subs.map((s) => [s.organizationId, s]));
+  const usersBy = new Map(users.map((u) => [u.organizationId, u._count._all]));
   res.json({
     items: orgs.map((o) => {
-      const s = subBy.get(String(o._id));
-      return { ...o, subscription: s ? { planCode: s.planCode, status: s.status, trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, standing: subscriptionStanding(s) } : null, activeUsers: usersBy.get(String(o._id)) ?? 0 };
+      const s = subBy.get(o.id);
+      return { ...o, subscription: s ? { planCode: s.planCode, status: s.status, trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, standing: subscriptionStanding(s) } : null, activeUsers: usersBy.get(o.id) ?? 0 };
     }),
     page, pageSize, total,
   });
@@ -144,25 +146,24 @@ platformRouter.get('/tenants', async (req, res) => {
 /** Tenant metadata only — platform staff do not see tenant business records. */
 platformRouter.get('/tenants/:id', async (req, res) => {
   const id = idParam(req, 'id', 'Tenant');
-  const org = await Organization.findById(id).lean();
-  if (!org) throw notFound('Tenant');
   const detail = await runWithTenant({ organizationId: id }, async () => {
-    const [sub, entitlements, users, branches, warehouses] = await Promise.all([
-      Subscription.findOne({}).lean(),
-      ModuleEntitlement.find({}).lean(),
-      User.countDocuments({ status: 'active' }),
-      Branch.countDocuments({ archivedAt: null }),
-      Warehouse.countDocuments({ archivedAt: null }),
+    const org = await db().organization.findUnique({ where: { id } });
+    if (!org) return null;
+    const [sub, entitlements, users, branches, warehouses, owner] = await Promise.all([
+      db().subscription.findFirst(),
+      db().moduleEntitlement.findMany({ orderBy: { moduleId: 'asc' } }),
+      db().user.count({ where: { status: 'active' } }),
+      db().branch.count({ where: { archivedAt: null } }),
+      db().warehouse.count({ where: { archivedAt: null } }),
+      org.ownerUserId ? db().user.findUnique({ where: { id: org.ownerUserId }, select: { id: true, name: true, email: true } }) : null,
     ]);
-    return { sub, entitlements, usage: { users, branches, warehouses } };
+    return { org, sub, entitlements, owner, usage: { users, branches, warehouses } };
   });
-  const owner = org.ownerUserId
-    ? await runWithTenant({ organizationId: id }, () => User.findById(org.ownerUserId, { name: 1, email: 1 }).lean())
-    : null;
+  if (!detail) throw notFound('Tenant');
   res.json({
-    organization: org,
-    owner,
-    subscription: detail.sub ? { ...detail.sub, standing: subscriptionStanding(detail.sub) } : null,
+    organization: detail.org,
+    owner: detail.owner,
+    subscription: detail.sub ? { ...withLimits(detail.sub), standing: subscriptionStanding(detail.sub) } : null,
     entitlements: detail.entitlements,
     usage: detail.usage,
   });
@@ -173,27 +174,32 @@ const reasonSchema = z.object({ reason: z.string().trim().min(3).max(300) });
 platformRouter.post('/tenants/:id/suspend', requirePlatformRole('super_admin', 'operator'), async (req, res) => {
   const id = idParam(req, 'id', 'Tenant');
   const { reason } = parse(reasonSchema, req.body);
-  const org = await Organization.findById(id);
-  if (!org) throw notFound('Tenant');
-  if (org.status === 'suspended') throw conflict('Tenant is already suspended');
-  org.status = 'suspended';
-  org.suspendedReason = reason;
-  await org.save();
+  const { org, userIds } = await runWithTenant({ organizationId: id }, () =>
+    inTransaction(async () => {
+      const cur = await db().organization.findUnique({ where: { id } });
+      if (!cur) throw notFound('Tenant');
+      if (cur.status === 'suspended') throw conflict('Tenant is already suspended');
+      const org = await db().organization.update({ where: { id }, data: { status: 'suspended', suspendedReason: reason } });
+      const userIds = (await db().user.findMany({ select: { id: true } })).map((u) => u.id);
+      return { org, userIds };
+    }),
+  );
   // End every active session of this tenant immediately.
-  const userIds = await runWithTenant({ organizationId: id }, () => User.distinct('_id'));
-  await Promise.all(userIds.map((u) => revokeAllForSubject(u as Types.ObjectId, 'tenant_suspended')));
+  for (const u of userIds) await revokeAllForSubject(u, 'tenant_suspended');
   await platformAudit(req, { action: 'tenant.suspended', entity: 'organization', entityId: id, organizationId: id, summary: `${org.name} suspended: ${reason}` });
   res.json(org);
 });
 
 platformRouter.post('/tenants/:id/reactivate', requirePlatformRole('super_admin', 'operator'), async (req, res) => {
   const id = idParam(req, 'id', 'Tenant');
-  const org = await Organization.findById(id);
-  if (!org) throw notFound('Tenant');
-  if (org.status === 'active') throw conflict('Tenant is already active');
-  org.status = 'active';
-  org.suspendedReason = undefined;
-  await org.save();
+  const org = await runWithTenant({ organizationId: id }, () =>
+    inTransaction(async () => {
+      const cur = await db().organization.findUnique({ where: { id } });
+      if (!cur) throw notFound('Tenant');
+      if (cur.status === 'active') throw conflict('Tenant is already active');
+      return db().organization.update({ where: { id }, data: { status: 'active', suspendedReason: null } });
+    }),
+  );
   await platformAudit(req, { action: 'tenant.reactivated', entity: 'organization', entityId: id, organizationId: id, summary: `${org.name} reactivated` });
   res.json(org);
 });
@@ -201,34 +207,32 @@ platformRouter.post('/tenants/:id/reactivate', requirePlatformRole('super_admin'
 platformRouter.put('/tenants/:id/subscription', requirePlatformRole('super_admin', 'operator'), async (req, res) => {
   const id = idParam(req, 'id', 'Tenant');
   const input = parse(subscriptionAssignSchema, req.body);
-  if (!(await Organization.exists({ _id: id }))) throw notFound('Tenant');
-  const plan = await SubscriptionPlan.findById(input.planId).lean();
+  if (!(await tenantExists(id))) throw notFound('Tenant');
+  const plan = await db().subscriptionPlan.findUnique({ where: { id: input.planId } });
   if (!plan) throw new AppError('VALIDATION_FAILED', 'Plan not found', { fields: { planId: 'Not found' } });
-  const published = new Set((await ModuleDefinition.find({ lifecycle: 'published' }, { moduleId: 1 }).lean()).map((m) => m.moduleId));
+  const published = new Set((await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } })).map((m) => m.moduleId));
 
-  const result = await inTransaction((session) =>
-    runWithTenant({ organizationId: id }, async () => {
-      const sub = await Subscription.findOne({}).session(session);
-      if (!sub) throw notFound('Subscription');
-      const before = sub.toObject();
-      sub.set({
-        planId: plan._id, planCode: plan.code, status: input.status, interval: input.interval,
-        currentPeriodEnd: input.currentPeriodEnd, limits: plan.limits,
-        ...(input.status === 'trialing' ? { trialEndsAt: input.currentPeriodEnd } : {}),
-        graceEndsAt: undefined,
+  const result = await runWithTenant({ organizationId: id }, () =>
+    inTransaction(async () => {
+      const before = await db().subscription.findFirst();
+      if (!before) throw notFound('Subscription');
+      const sub = await db().subscription.update({
+        where: { id: before.id },
+        data: {
+          planId: plan.id, planCode: plan.code, status: input.status, interval: input.interval, currentPeriodEnd: input.currentPeriodEnd,
+          usersLimit: plan.usersLimit, branchesLimit: plan.branchesLimit, warehousesLimit: plan.warehousesLimit, graceEndsAt: null,
+          ...(input.status === 'trialing' ? { trialEndsAt: input.currentPeriodEnd } : {}),
+          ...(before.planCode !== plan.code || before.status !== input.status ? { currentPeriodStart: new Date() } : {}),
+        },
       });
-      if (before.planCode !== plan.code || before.status !== input.status) sub.currentPeriodStart = new Date();
-      await sub.save({ session });
       // Grant plan modules that are not yet entitled. Existing entitlements (incl. suspended) are left alone.
-      for (const moduleId of plan.includedModules ?? []) {
-        if (!published.has(moduleId)) continue;
-        await ModuleEntitlement.updateOne({ moduleId }, { $setOnInsert: { status: 'available', source: 'plan' } }, { upsert: true, session });
-      }
-      return { sub, changes: diff(before, sub.toObject(), ['planCode', 'status', 'interval', 'currentPeriodEnd']) };
+      const grant = plan.includedModules.filter((m) => published.has(m));
+      if (grant.length) await db().moduleEntitlement.createMany({ data: grant.map((moduleId) => ({ organizationId: id, moduleId, status: 'available' as const, source: 'plan' as const })), skipDuplicates: true });
+      return { sub, changes: diff(before, sub, ['planCode', 'status', 'interval', 'currentPeriodEnd']) };
     }),
   );
-  await platformAudit(req, { action: 'subscription.changed', entity: 'subscription', entityId: result.sub._id, organizationId: id, changes: result.changes, summary: `Subscription set to ${plan.name} (${input.status})` });
-  res.json(result.sub);
+  await platformAudit(req, { action: 'subscription.changed', entity: 'subscription', entityId: result.sub.id, organizationId: id, changes: result.changes, summary: `Subscription set to ${plan.name} (${input.status})` });
+  res.json(withLimits(result.sub));
 });
 
 const entitlementSchema = z.object({ status: z.enum(['available', 'suspended']) });
@@ -237,18 +241,20 @@ platformRouter.put('/tenants/:id/modules/:moduleId', requirePlatformRole('super_
   const id = idParam(req, 'id', 'Tenant');
   const moduleId = String(req.params.moduleId);
   const { status } = parse(entitlementSchema, req.body);
-  const def = await ModuleDefinition.findOne({ moduleId, lifecycle: 'published' }).lean();
-  if (!def || getModule(moduleId)?.alwaysOn) throw notFound('Module');
-  if (!(await Organization.exists({ _id: id }))) throw notFound('Tenant');
-  const ent = await runWithTenant({ organizationId: id }, async () => {
-    const existing = await ModuleEntitlement.findOne({ moduleId });
-    if (!existing) return ModuleEntitlement.create({ moduleId, status, source: 'manual' });
-    // Re-granting a suspended module restores its previous activation state.
-    if (status === 'available' && existing.status === 'suspended') existing.status = existing.activatedAt && !existing.deactivatedAt ? 'activated' : 'available';
-    else if (status === 'suspended') existing.status = 'suspended';
-    await existing.save();
-    return existing;
-  });
+  const def = await db().moduleDefinition.findUnique({ where: { moduleId } });
+  if (!def || def.lifecycle !== 'published' || getModule(moduleId)?.alwaysOn) throw notFound('Module');
+  if (!(await tenantExists(id))) throw notFound('Tenant');
+  const ent = await runWithTenant({ organizationId: id }, () =>
+    inTransaction(async () => {
+      const existing = await db().moduleEntitlement.findFirst({ where: { moduleId } });
+      if (!existing) return db().moduleEntitlement.create({ data: { organizationId: id, moduleId, status, source: 'manual' } });
+      // Re-granting a suspended module restores its previous activation state.
+      let next = existing.status;
+      if (status === 'available' && existing.status === 'suspended') next = existing.activatedAt && !existing.deactivatedAt ? 'activated' : 'available';
+      else if (status === 'suspended') next = 'suspended';
+      return next === existing.status ? existing : db().moduleEntitlement.update({ where: { id: existing.id }, data: { status: next } });
+    }),
+  );
   await platformAudit(req, { action: status === 'suspended' ? 'entitlement.suspended' : 'entitlement.granted', entity: 'module', entityId: moduleId, organizationId: id, summary: `${def.name}: ${ent.status}` });
   res.json(ent);
 });
@@ -256,12 +262,10 @@ platformRouter.put('/tenants/:id/modules/:moduleId', requirePlatformRole('super_
 // ---- plans ------------------------------------------------------------------
 
 platformRouter.get('/plans', async (_req, res) => {
-  const plans = await SubscriptionPlan.find({}).sort({ priceMonthlyMinor: 1 }).lean();
-  const counts = await withoutTenant('platform: subscribers per plan', () =>
-    Subscription.aggregate<{ _id: Types.ObjectId; n: number }>([{ $group: { _id: '$planId', n: { $sum: 1 } } }]),
-  );
-  const by = new Map(counts.map((c) => [String(c._id), c.n]));
-  res.json({ items: plans.map((p) => ({ ...p, subscribers: by.get(String(p._id)) ?? 0 })) });
+  const plans = await db().subscriptionPlan.findMany({ orderBy: [{ priceMonthlyMinor: 'asc' }, { code: 'asc' }] });
+  const counts = await withoutTenant('platform: subscribers per plan', () => db().subscription.groupBy({ by: ['planId'], _count: { _all: true } }));
+  const by = new Map(counts.map((c) => [c.planId, c._count._all]));
+  res.json({ items: plans.map((p) => ({ ...withLimits(p), subscribers: by.get(p.id) ?? 0 })) });
 });
 
 async function assertModulesExist(ids: string[]) {
@@ -269,13 +273,15 @@ async function assertModulesExist(ids: string[]) {
   if (unknown.length) throw new AppError('VALIDATION_FAILED', `Unknown modules: ${unknown.join(', ')}`, { fields: { includedModules: 'Unknown module' } });
 }
 
+const limitColumns = (l: { users: number; branches: number; warehouses: number }) => ({ usersLimit: l.users, branchesLimit: l.branches, warehousesLimit: l.warehouses });
+
 platformRouter.post('/plans', requirePlatformRole('super_admin'), async (req, res) => {
-  const input = parse(planSchema, req.body);
+  const { limits, ...input } = parse(planSchema, req.body);
   await assertModulesExist(input.includedModules);
   try {
-    const p = await SubscriptionPlan.create(input);
-    await platformAudit(req, { action: 'plan.created', entity: 'plan', entityId: p._id, summary: `Plan ${p.name} created` });
-    res.status(201).json(p);
+    const p = await db().subscriptionPlan.create({ data: { ...input, ...limitColumns(limits) } });
+    await platformAudit(req, { action: 'plan.created', entity: 'plan', entityId: p.id, summary: `Plan ${p.name} created` });
+    res.status(201).json(withLimits(p));
   } catch (e) {
     if (isDuplicateKey(e)) throw conflict('Plan code already exists', { fields: { code: 'Already exists' } });
     throw e;
@@ -284,53 +290,51 @@ platformRouter.post('/plans', requirePlatformRole('super_admin'), async (req, re
 
 platformRouter.patch('/plans/:id', requirePlatformRole('super_admin'), async (req, res) => {
   const id = idParam(req, 'id', 'Plan');
-  const input = parsePatch(planSchema.omit({ code: true }).partial(), req.body);
+  const { limits, ...input } = parsePatch(planSchema.omit({ code: true }).partial(), req.body);
   if (input.includedModules) await assertModulesExist(input.includedModules);
-  const p = await SubscriptionPlan.findById(id);
-  if (!p) throw notFound('Plan');
-  const before = p.toObject();
-  p.set(input);
-  await p.save();
-  const changes = diff(before, p.toObject(), ['name', 'description', 'priceMonthlyMinor', 'priceAnnualMinor', 'setupFeeMinor', 'trialDays', 'includedModules', 'limits', 'status']);
-  await platformAudit(req, { action: 'plan.updated', entity: 'plan', entityId: p._id, changes, summary: `Plan ${p.name} updated` });
-  res.json(p);
+  const before = await db().subscriptionPlan.findUnique({ where: { id } });
+  if (!before) throw notFound('Plan');
+  const p = await db().subscriptionPlan.update({ where: { id }, data: { ...input, ...(limits ? limitColumns(limits) : {}) } });
+  const changes = diff(withLimits(before), withLimits(p), ['name', 'description', 'priceMonthlyMinor', 'priceAnnualMinor', 'setupFeeMinor', 'trialDays', 'includedModules', 'limits', 'status']);
+  await platformAudit(req, { action: 'plan.updated', entity: 'plan', entityId: p.id, changes, summary: `Plan ${p.name} updated` });
+  res.json(withLimits(p));
 });
 
 // ---- module catalogue -------------------------------------------------------
 
 platformRouter.get('/modules', async (_req, res) => {
-  const defs = await ModuleDefinition.find({}).sort({ category: 1, name: 1 }).lean();
+  const defs = await db().moduleDefinition.findMany({ orderBy: [{ category: 'asc' }, { name: 'asc' }] });
   const counts = await withoutTenant('platform: activations per module', () =>
-    ModuleEntitlement.aggregate<{ _id: string; n: number }>([{ $match: { status: 'activated' } }, { $group: { _id: '$moduleId', n: { $sum: 1 } } }]),
+    db().moduleEntitlement.groupBy({ by: ['moduleId'], where: { status: 'activated' }, _count: { _all: true } }),
   );
-  const by = new Map(counts.map((c) => [c._id, c.n]));
+  const by = new Map(counts.map((c) => [c.moduleId, c._count._all]));
   res.json({ items: defs.map((d) => ({ ...d, activeTenants: by.get(d.moduleId) ?? 0 })) });
 });
 
 platformRouter.patch('/modules/:moduleId', requirePlatformRole('super_admin'), async (req, res) => {
   const input = parse(moduleDefinitionUpdateSchema, req.body);
-  const d = await ModuleDefinition.findOne({ moduleId: String(req.params.moduleId) });
+  const d = await db().moduleDefinition.findUnique({ where: { moduleId: String(req.params.moduleId) } });
   if (!d) throw notFound('Module');
   if (getModule(d.moduleId)?.alwaysOn && input.lifecycle && input.lifecycle !== 'published') throw conflict('The core module cannot be unpublished');
   if (input.lifecycle === 'published' && !d.implemented) {
     throw conflict('This module is not implemented in the current release and cannot be published');
   }
-  const before = d.toObject();
-  d.set(input);
-  await d.save();
-  await platformAudit(req, { action: 'module.definition_updated', entity: 'module', entityId: d.moduleId, changes: diff(before, d.toObject(), ['lifecycle', 'priceMonthlyMinor', 'priceAnnualMinor']), summary: `${d.name} updated` });
-  res.json(d);
+  const after = await db().moduleDefinition.update({ where: { id: d.id }, data: input });
+  await platformAudit(req, { action: 'module.definition_updated', entity: 'module', entityId: d.moduleId, changes: diff(d, after, ['lifecycle', 'priceMonthlyMinor', 'priceAnnualMinor']), summary: `${d.name} updated` });
+  res.json(after);
 });
 
 // ---- audit ------------------------------------------------------------------
 
+/** Cursor-paginated platform audit stream (UUIDv7 ids are time-ordered, so the id is a stable cursor). */
 platformRouter.get('/audit-logs', requirePlatformRole('super_admin'), async (req, res) => {
-  const q = parse(z.object({ before: z.string().regex(/^[a-f0-9]{24}$/).optional(), limit: z.coerce.number().int().min(1).max(100).default(50), action: z.string().max(60).optional() }), req.query);
-  const filter: Record<string, unknown> = {};
-  if (q.before) filter._id = { $lt: new Types.ObjectId(q.before) };
-  if (q.action) filter.action = new RegExp(`^${escapeRegex(q.action)}`);
-  const items = await PlatformAuditLog.find(filter).sort({ _id: -1 }).limit(q.limit + 1).lean();
-  res.json({ items: items.slice(0, q.limit), nextBefore: items.length > q.limit ? items[q.limit - 1]!._id : null });
+  const q = parse(z.object({ before: z.string().regex(UUID_RE).optional(), limit: z.coerce.number().int().min(1).max(100).default(50), action: z.string().max(60).optional() }), req.query);
+  const items = await db().platformAuditLog.findMany({
+    where: { ...(q.before ? { id: { lt: q.before.toLowerCase() } } : {}), ...(q.action ? { action: { startsWith: q.action } } : {}) },
+    orderBy: { id: 'desc' },
+    take: q.limit + 1,
+  });
+  res.json({ items: items.slice(0, q.limit), nextBefore: items.length > q.limit ? items[q.limit - 1]!.id : null });
 });
 
 // ---- SaaS billing, marketplace orders, support access, dedicated deployments --------

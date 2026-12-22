@@ -545,7 +545,7 @@ model DeliveryChallanLine {
   id             String  @id @default(uuid(7)) @db.Uuid
   organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
   challanId      String  @db.Uuid
-  /// The invoice line (SalesInvoiceLine.lineNo) this load carries.
+  /// The invoice line this load carries: its 0-based position (SalesInvoiceLine.lineNo - 1).
   lineIndex      Int
   productId      String? @db.Uuid
   name           String

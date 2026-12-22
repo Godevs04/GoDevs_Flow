@@ -51,3 +51,17 @@ export function productIn<T extends { offer?: OfferIn | null; drug?: DrugIn | nu
   }
   return out as Omit<T, 'offer' | 'drug' | 'menu'> & Partial<Record<Flat, unknown>>;
 }
+
+/** A recipe with its ingredients as the `ingredients` array the API has always returned. */
+export function recipeOut<T extends { ingredients: { productId: string; qtyMilli: number; wastageRate: number }[] }>(r: T) {
+  return { ...r, ingredients: r.ingredients.map((i) => ({ productId: i.productId, qtyMilli: i.qtyMilli, wastageRate: i.wastageRate })) };
+}
+
+export const RECIPE_INCLUDE = { ingredients: { orderBy: { lineNo: 'asc' } } } as const satisfies Prisma.RecipeInclude;
+
+/** Which product column a unique violation names (sku, barcode or pluCode), or undefined. */
+export function duplicateProductField(e: unknown): 'sku' | 'barcode' | 'pluCode' | undefined {
+  const err = e as { meta?: unknown; message?: string };
+  const text = `${JSON.stringify(err?.meta ?? {})} ${err?.message ?? ''}`;
+  return (['pluCode', 'barcode', 'sku'] as const).find((k) => text.includes(k));
+}
