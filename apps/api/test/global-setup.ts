@@ -10,10 +10,16 @@ import { execFileSync } from 'node:child_process';
 import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const TEMPLATE = 'gdf_test_template';
+// Per-run names, so several test runs (parallel worktrees, CI shards) can share one PostgreSQL cluster.
+const RUN = randomBytes(4).toString('hex');
+const TEMPLATE = `gdf_tpl_${RUN}`;
+const PREFIX = `t_${RUN}_`;
+/** Databases of runs that died without cleaning up are dropped once they are this old. */
+const STALE_HOURS = 6;
 
 function withDb(url: string, name: string) {
   const u = new URL(url);
@@ -29,10 +35,15 @@ export async function setup({ provide }: { provide: (k: string, v: string) => vo
   await c.connect();
   try {
     await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$`);
-    // Leftovers from an interrupted run.
-    const { rows } = await c.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname LIKE 't\\_%' ESCAPE '\\' OR datname = $1", [TEMPLATE]);
-    for (const r of rows) await c.query(`DROP DATABASE IF EXISTS "${r.datname}" WITH (FORCE)`);
+    // Leftovers of interrupted runs (template creation time is recorded in its comment).
+    const { rows } = await c.query<{ datname: string }>(
+      `SELECT d.datname FROM pg_database d LEFT JOIN pg_shdescription s ON s.objoid = d.oid
+        WHERE (d.datname LIKE 'gdf\\_tpl\\_%' OR d.datname LIKE 't\\_%')
+          AND coalesce(s.description, '0')::bigint < extract(epoch FROM now() - interval '${STALE_HOURS} hours')`,
+    );
+    for (const r of rows) await c.query(`DROP DATABASE IF EXISTS "${r.datname}" WITH (FORCE)`).catch(() => undefined);
     await c.query(`CREATE DATABASE ${TEMPLATE}`);
+    await c.query(`COMMENT ON DATABASE ${TEMPLATE} IS '${Math.floor(Date.now() / 1000)}'`);
   } finally {
     await c.end();
   }
@@ -55,6 +66,8 @@ export async function setup({ provide }: { provide: (k: string, v: string) => vo
   appUrl.password = '';
   provide('pgAdminUrl', admin);
   provide('pgAppUrl', appUrl.toString());
+  provide('pgTemplate', TEMPLATE);
+  provide('pgPrefix', PREFIX);
 }
 
 export async function teardown() {
@@ -62,7 +75,7 @@ export async function teardown() {
   const c = new pg.Client({ connectionString: admin });
   await c.connect();
   try {
-    const { rows } = await c.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname LIKE 't\\_%' ESCAPE '\\'");
+    const { rows } = await c.query<{ datname: string }>('SELECT datname FROM pg_database WHERE datname LIKE $1 OR datname = $2', [`${PREFIX}%`, TEMPLATE]);
     for (const r of rows) await c.query(`DROP DATABASE IF EXISTS "${r.datname}" WITH (FORCE)`);
   } finally {
     await c.end();

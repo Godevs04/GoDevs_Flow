@@ -11,6 +11,8 @@ declare module 'vitest' {
   export interface ProvidedContext {
     pgAdminUrl: string;
     pgAppUrl: string;
+    pgTemplate: string;
+    pgPrefix: string;
   }
 }
 
@@ -36,13 +38,16 @@ async function admin<T>(fn: (c: pg.Client) => Promise<T>) {
 
 /** Each test file gets its own database, copied from the template built in global-setup. */
 export function useDatabase() {
-  const dbName = `t_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  let dbName = '';
   beforeAll(async () => {
+    dbName = `${inject('pgPrefix')}${randomUUID().replace(/-/g, '').slice(0, 12)}`;
     await admin(async (c) => {
       // Copies from one template can collide ("source database is being accessed"): retry briefly.
       for (let i = 0; ; i++) {
         try {
-          await c.query(`CREATE DATABASE ${dbName} TEMPLATE gdf_test_template`);
+          await c.query(`CREATE DATABASE ${dbName} TEMPLATE ${inject('pgTemplate')}`);
+          // Creation time, so a later run's setup only sweeps databases of runs that died long ago.
+          await c.query(`COMMENT ON DATABASE ${dbName} IS '${Math.floor(Date.now() / 1000)}'`);
           return;
         } catch (e) {
           if (i >= 40 || (e as { code?: string }).code !== '55006') throw e;
