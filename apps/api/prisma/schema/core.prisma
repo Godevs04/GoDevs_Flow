@@ -211,6 +211,11 @@ model Branch {
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
 
+  // customization, documents
+  formSubmissions FormSubmission[]
+  workflowTasks   WorkflowTask[]
+  storedDocuments StoredDocument[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -311,6 +316,16 @@ model User {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   roles        UserRole[]
   branches     UserBranch[]
+
+  // customization, documents
+  dashboard            UserDashboard[]
+  formSubmissions      FormSubmission[]        @relation("FormSubmitter")
+  workflowTasksAsked   WorkflowTask[]          @relation("WorkflowTaskRequester")
+  workflowTasksDecided WorkflowTask[]          @relation("WorkflowTaskDecider")
+  notifications        Notification[]
+  documentsCreated     StoredDocument[]        @relation("DocumentCreator")
+  documentsDeleted     StoredDocument[]        @relation("DocumentDeleter")
+  documentVersions     StoredDocumentVersion[] @relation("DocumentUploader")
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])

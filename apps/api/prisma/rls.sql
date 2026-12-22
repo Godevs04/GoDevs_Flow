@@ -43,3 +43,6 @@ END $$;
 ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON public.organizations;
 CREATE POLICY tenant_isolation ON public.organizations USING (public.gdf_tenant_visible(id)) WITH CHECK (public.gdf_tenant_visible(id));
+
+-- Configuration history and the notification delivery log are append-only for the application.
+REVOKE UPDATE, DELETE ON TABLE public.custom_config_versions, public.notification_delivery_log FROM :"app_role";
