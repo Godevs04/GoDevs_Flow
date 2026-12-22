@@ -5,8 +5,8 @@
  * the invoice already did both.
  */
 import { Router, type Request } from 'express';
-import type { ClientSession } from 'mongoose';
 import { z } from 'zod';
+import { db, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -15,73 +15,85 @@ import { branchScope, dateRange, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { objectId, optStr, qtyMilli } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { Branch, Organization } from '../../models';
-import { Product, SalesInvoice } from '../../models/business';
-import { DeliveryChallan } from '../../models/dispatch';
+import { sellerOf } from '../printing/seller';
+import { CHALLAN_INCLUDE, challanOut, customerSnapshot } from './views';
 
 export const dispatchRouter = Router();
-type Session = ClientSession | undefined;
-const LIVE = ['prepared', 'dispatched', 'delivered'];
+const LIVE = ['prepared', 'dispatched', 'delivered'] as const;
+const STATUSES = [...LIVE, 'cancelled'];
 const VEHICLE = /^[A-Z]{2}[ -]?\d{1,2}[ -]?[A-Z]{0,3}[ -]?\d{1,4}$/;
+/** Goods that physically go out (services and untracked items do not). */
+const GOODS: Prisma.ProductWhereInput = { kind: { not: 'service' }, trackInventory: true };
 
 /** What is still to go out on each invoice line: invoiced − returned − already on a live challan. */
-async function remaining(invoiceId: unknown, session?: Session) {
-  const inv = await SalesInvoice.findOne({ _id: invoiceId, kind: 'invoice' }, null, { session }).lean();
+async function remaining(invoiceId: string) {
+  const inv = await db().salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, include: { lines: { orderBy: { lineNo: 'asc' } } } });
   if (!inv) throw notFound('Invoice');
-  const goods = new Set((await Product.find({ _id: { $in: inv.lines.map((l) => l.productId) }, kind: { $ne: 'service' }, trackInventory: { $ne: false } }, { _id: 1 }, { session }).lean()).map((p) => String(p._id)));
-  const sent = await DeliveryChallan.aggregate([
-    { $match: { invoiceId: inv._id, status: { $in: LIVE } } },
-    { $unwind: '$lines' },
-    { $group: { _id: '$lines.lineIndex', qty: { $sum: '$lines.qtyMilli' } } },
-  ]).session(session ?? null);
-  const sentBy = new Map(sent.map((s) => [s._id as number, s.qty as number]));
+  const goods = new Set((await db().product.findMany({ where: { id: { in: inv.lines.flatMap((l) => (l.productId ? [l.productId] : [])) }, ...GOODS }, select: { id: true } })).map((p) => p.id));
+  const sent = await db().deliveryChallanLine.groupBy({ by: ['lineIndex'], where: { challan: { invoiceId: inv.id, status: { in: [...LIVE] } } }, _sum: { qtyMilli: true } });
+  const sentBy = new Map(sent.map((s) => [s.lineIndex, s._sum.qtyMilli ?? 0]));
   const lines = inv.lines.map((l, i) => {
-    const net = (l.qtyMilli ?? 0) - (l.returnedQtyMilli ?? 0);
+    const net = l.qtyMilli - l.returnedQtyMilli;
     const dispatched = sentBy.get(i) ?? 0;
-    return { lineIndex: i, productId: l.productId, name: l.name, sku: l.sku, hsn: l.hsn, unit: l.unit, invoicedMilli: net, dispatchedMilli: dispatched, remainingMilli: Math.max(0, net - dispatched), totalMinor: l.totalMinor ?? 0, qtyMilli: l.qtyMilli ?? 0, goods: goods.has(String(l.productId)) };
+    return { lineIndex: i, productId: l.productId, name: l.name, sku: l.sku, hsn: l.hsn, unit: l.unit, invoicedMilli: net, dispatchedMilli: dispatched, remainingMilli: Math.max(0, net - dispatched), totalMinor: l.totalMinor, qtyMilli: l.qtyMilli, goods: l.productId != null && goods.has(l.productId) };
   }).filter((l) => l.goods);
   return { inv, lines };
 }
 
 function stateOf(lines: { remainingMilli: number; dispatchedMilli: number }[]) {
-  if (!lines.length || lines.every((l) => l.remainingMilli === 0)) return 'complete';
-  return lines.some((l) => l.dispatchedMilli > 0) ? 'partial' : 'pending';
+  if (!lines.length || lines.every((l) => l.remainingMilli === 0)) return 'complete' as const;
+  return lines.some((l) => l.dispatchedMilli > 0) ? ('partial' as const) : ('pending' as const);
 }
+
+const dispatchOf = (i: { dispatchState: string | null; dispatchSeq: number }) => (i.dispatchState || i.dispatchSeq ? { state: i.dispatchState ?? undefined, seq: i.dispatchSeq } : null);
 
 /** Invoices with goods still to deliver. */
 dispatchRouter.get('/dispatch/pending', requirePermission('wholesale.dispatch.view'), async (req, res) => {
   const days = Math.min(Math.max(Number(req.query.days) || 45, 1), 365);
   const since = new Date(Date.now() - days * 86_400_000);
-  const filter = {
-    ...branchScope(req), ...search(req, ['number', 'customer.name', 'customer.phone']), kind: 'invoice', status: { $ne: 'void' }, customerId: { $ne: null }, date: { $gte: since },
-    'dispatch.state': { $nin: ['complete', 'collected'] },
-  };
-  const invs = await SalesInvoice.find(filter, { number: 1, date: 1, customer: 1, customerId: 1, totalMinor: 1, balanceMinor: 1, status: 1, dispatch: 1, branchId: 1, lines: 1 }).sort({ date: 1 }).limit(200).lean();
-  const goods = new Set((await Product.find({ _id: { $in: [...new Set(invs.flatMap((i) => i.lines.map((l) => String(l.productId))))] }, kind: { $ne: 'service' }, trackInventory: { $ne: false } }, { _id: 1 }).lean()).map((p) => String(p._id)));
+  const invs = await db().salesInvoice.findMany({
+    where: {
+      ...branchScope(req), ...search(req, ['number', 'customerName', 'customerPhone']), kind: 'invoice', status: { not: 'void' }, customerId: { not: null }, date: { gte: since },
+      OR: [{ dispatchState: null }, { dispatchState: { notIn: ['complete', 'collected'] } }],
+    },
+    select: {
+      id: true, number: true, date: true, customerId: true, customerName: true, customerPhone: true, customerGstin: true, customerAddress: true, customerStateCode: true,
+      totalMinor: true, balanceMinor: true, status: true, dispatchState: true, dispatchSeq: true, branchId: true, lines: { select: { productId: true } },
+    },
+    orderBy: { date: 'asc' }, take: 200,
+  });
+  const goods = new Set((await db().product.findMany({ where: { id: { in: [...new Set(invs.flatMap((i) => i.lines.flatMap((l) => (l.productId ? [l.productId] : []))))] }, ...GOODS }, select: { id: true } })).map((p) => p.id));
   const items = invs
-    .map(({ lines, ...i }) => ({ ...i, state: i.dispatch?.state ?? 'pending', items: lines.filter((l) => goods.has(String(l.productId))).length, ageDays: Math.floor((Date.now() - new Date(i.date!).getTime()) / 86_400_000) }))
+    .map(({ lines, customerName, customerPhone, customerGstin, customerAddress, customerStateCode, dispatchState, dispatchSeq, ...i }) => ({
+      ...i, customer: customerSnapshot({ customerName, customerPhone, customerGstin, customerAddress, customerStateCode }), dispatch: dispatchOf({ dispatchState, dispatchSeq }),
+      state: dispatchState ?? 'pending', items: lines.filter((l) => l.productId != null && goods.has(l.productId)).length, ageDays: Math.floor((Date.now() - i.date.getTime()) / 86_400_000),
+    }))
     .filter((i) => i.items > 0);
   res.json({ items });
 });
 
 dispatchRouter.get('/dispatch/invoices/:id', requirePermission('wholesale.dispatch.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Invoice');
-  if (!(await SalesInvoice.exists({ _id: id, kind: 'invoice', ...branchScope(req) }))) throw notFound('Invoice');
+  if (!(await db().salesInvoice.findFirst({ where: { id, kind: 'invoice', ...branchScope(req) }, select: { id: true } }))) throw notFound('Invoice');
   const { inv, lines } = await remaining(id);
-  const challans = await DeliveryChallan.find({ invoiceId: inv._id }).sort({ date: 1 }).lean();
-  const customer = inv.customer ?? {};
-  res.json({ invoice: { _id: inv._id, number: inv.number, date: inv.date, totalMinor: inv.totalMinor, customer, branchId: inv.branchId, dispatch: inv.dispatch }, lines, challans, shipTo: customer.address ?? '' });
+  const challans = await db().deliveryChallan.findMany({ where: { invoiceId: inv.id }, include: CHALLAN_INCLUDE, orderBy: { date: 'asc' } });
+  const customer = customerSnapshot(inv) ?? {};
+  res.json({ invoice: { id: inv.id, number: inv.number, date: inv.date, totalMinor: inv.totalMinor, customer, branchId: inv.branchId, dispatch: dispatchOf(inv) }, lines, challans: challans.map(challanOut), shipTo: inv.customerAddress ?? '' });
 });
 
 /** Customer collected the goods at the counter: nothing to dispatch. */
 dispatchRouter.post('/dispatch/invoices/:id/collected', requirePermission('wholesale.dispatch.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Invoice');
-  if (!(await SalesInvoice.exists({ _id: id, kind: 'invoice', ...branchScope(req) }))) throw notFound('Invoice');
-  const live = await DeliveryChallan.countDocuments({ invoiceId: id, status: { $in: LIVE } });
-  if (live) throw new AppError('INVALID_STATE', 'Part of this invoice is already on a challan. Cancel the challan first or dispatch the rest.');
-  const r = await SalesInvoice.findOneAndUpdate({ _id: id, kind: 'invoice', ...branchScope(req) }, { $set: { 'dispatch.state': 'collected' } }, { returnDocument: 'after' }).lean();
-  if (!r) throw notFound('Invoice');
-  await audit(req, { action: 'dispatch.collected', entity: 'salesInvoice', entityId: id, summary: `${r.number} marked collected at counter` });
+  const inv = await db().salesInvoice.findFirst({ where: { id, kind: 'invoice', ...branchScope(req) }, select: { number: true } });
+  if (!inv) throw notFound('Invoice');
+  await inTransaction(async (tx) => {
+    // Same lock as a new challan (the dispatch counter), so a challan cannot slip in between the check and the flag.
+    await tx.salesInvoice.update({ where: { id }, data: { dispatchSeq: { increment: 1 } } });
+    const live = await tx.deliveryChallan.count({ where: { invoiceId: id, status: { in: [...LIVE] } } });
+    if (live) throw new AppError('INVALID_STATE', 'Part of this invoice is already on a challan. Cancel the challan first or dispatch the rest.');
+    await tx.salesInvoice.update({ where: { id }, data: { dispatchState: 'collected' } });
+  });
+  await audit(req, { action: 'dispatch.collected', entity: 'salesInvoice', entityId: id, summary: `${inv.number} marked collected at counter` });
   res.json({ ok: true });
 });
 
@@ -105,12 +117,12 @@ dispatchRouter.post('/dispatch', requirePermission('wholesale.dispatch.create'),
     note: optStr(300),
     ...transportSchema,
   }), req.body);
-  const ch = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    // Serialises concurrent challans for the same invoice (write conflict on the counter).
-    const lock = await SalesInvoice.findOneAndUpdate({ _id: input.invoiceId, kind: 'invoice', status: { $ne: 'void' }, ...branchScope(req) }, { $inc: { 'dispatch.seq': 1 } }, { session, returnDocument: 'after' }).lean();
-    if (!lock) throw notFound('Invoice');
-    const { inv, lines } = await remaining(input.invoiceId, session);
+  const ch = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    // Serialises concurrent challans for the same invoice (row lock through the counter update).
+    const lock = await tx.salesInvoice.updateMany({ where: { id: input.invoiceId, kind: 'invoice', status: { not: 'void' }, ...branchScope(req) }, data: { dispatchSeq: { increment: 1 } } });
+    if (lock.count !== 1) throw notFound('Invoice');
+    const { inv, lines } = await remaining(input.invoiceId);
     const byIndex = new Map(lines.map((l) => [l.lineIndex, l]));
     const seen = new Set<number>();
     const out = input.lines.map((x, i) => {
@@ -121,94 +133,103 @@ dispatchRouter.post('/dispatch', requirePermission('wholesale.dispatch.create'),
       const valueMinor = l.qtyMilli ? Math.floor((l.totalMinor * x.qtyMilli) / l.qtyMilli) : 0;
       return { lineIndex: l.lineIndex, productId: l.productId, name: l.name, sku: l.sku, hsn: l.hsn, unit: l.unit, qtyMilli: x.qtyMilli, valueMinor };
     });
-    const number = await nextNumber(session, 'DC', { scope: (await Branch.findById(inv.branchId, { code: 1 }, { session }).lean())?.code, date: new Date(), fyStartMonth: ctx.settings.fyStartMonth });
+    const branch = await tx.branch.findUnique({ where: { id: inv.branchId }, select: { code: true } });
+    const number = await nextNumber('DC', { scope: branch?.code, date: new Date(), fyStartMonth: ctx.settings.fyStartMonth });
     const valueMinor = out.reduce((a, l) => a + l.valueMinor, 0);
-    const [doc] = await DeliveryChallan.create([{
-      number, date: new Date(), branchId: inv.branchId, invoiceId: inv._id, invoiceNumber: inv.number, customerId: inv.customerId,
-      customer: { name: inv.customer?.name, phone: inv.customer?.phone, gstin: inv.customer?.gstin }, shipTo: input.shipTo ?? inv.customer?.address,
-      lines: out, valueMinor, packages: input.packages, weightKg: input.weightKg, transporter: input.transporter, vehicleNo: input.vehicleNo, driverName: input.driverName,
-      driverPhone: input.driverPhone, lrNumber: input.lrNumber, ewayBillNo: input.ewayBillNo, ewayExemptReason: input.ewayExemptReason, note: input.note,
-      createdBy: req.auth!.userId, createdByName: req.auth!.userName,
-    }], { session });
-    const after = await remaining(input.invoiceId, session);
-    await SalesInvoice.updateOne({ _id: inv._id }, { $set: { 'dispatch.state': stateOf(after.lines) } }, { session });
-    return (await DeliveryChallan.findById(doc!._id, null, { session }).lean())!;
+    const doc = await tx.deliveryChallan.create({
+      data: {
+        number, date: new Date(), branchId: inv.branchId, invoiceId: inv.id, invoiceNumber: inv.number, customerId: inv.customerId,
+        customerName: inv.customerName, customerPhone: inv.customerPhone, customerGstin: inv.customerGstin, shipTo: input.shipTo ?? inv.customerAddress,
+        lines: { create: out }, valueMinor, packages: input.packages, weightKg: input.weightKg, transporter: input.transporter, vehicleNo: input.vehicleNo, driverName: input.driverName,
+        driverPhone: input.driverPhone, lrNumber: input.lrNumber, ewayBillNo: input.ewayBillNo, ewayExemptReason: input.ewayExemptReason, note: input.note,
+        createdBy: req.auth!.userId, createdByName: req.auth!.userName,
+      },
+      include: CHALLAN_INCLUDE,
+    });
+    const after = await remaining(input.invoiceId);
+    await tx.salesInvoice.update({ where: { id: inv.id }, data: { dispatchState: stateOf(after.lines) } });
+    const view = challanOut(doc);
+    return { ...view, lines: view.lines ?? [] };
   });
-  await audit(req, { action: 'dispatch.challan_created', entity: 'deliveryChallan', entityId: ch._id, summary: `Challan ${ch.number} for ${ch.invoiceNumber} — ${ch.lines.length} item(s)` });
+  await audit(req, { action: 'dispatch.challan_created', entity: 'deliveryChallan', entityId: ch.id, summary: `Challan ${ch.number} for ${ch.invoiceNumber} — ${ch.lines.length} item(s)` });
   res.status(201).json(ch);
 });
 
 dispatchRouter.get('/dispatch', requirePermission('wholesale.dispatch.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
-  const filter: Record<string, unknown> = { ...branchScope(req), ...dateRange(req), ...search(req, ['number', 'invoiceNumber', 'customer.name', 'vehicleNo', 'ewayBillNo', 'lrNumber']) };
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
+  const where: Prisma.DeliveryChallanWhereInput = { ...branchScope(req), ...dateRange(req), ...search(req, ['number', 'invoiceNumber', 'customerName', 'vehicleNo', 'ewayBillNo', 'lrNumber']) };
+  if (typeof req.query.status === 'string' && req.query.status) where.status = { in: req.query.status.split(',').filter((x) => STATUSES.includes(x)) as 'prepared'[] };
   const [items, total, counts] = await Promise.all([
-    DeliveryChallan.find(filter, { lines: 0 }).sort({ date: -1 }).skip(skip).limit(limit).lean(),
-    DeliveryChallan.countDocuments(filter),
-    DeliveryChallan.aggregate([{ $match: { ...branchScope(req) } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+    db().deliveryChallan.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }),
+    db().deliveryChallan.count({ where }),
+    db().deliveryChallan.groupBy({ by: ['status'], where: { ...branchScope(req) }, _count: { _all: true } }),
   ]);
-  res.json({ items, total, page: p, limit, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
+  res.json({ items: items.map(challanOut), total, page: p, limit, counts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) });
 });
 
 dispatchRouter.get('/dispatch/:id', requirePermission('wholesale.dispatch.view'), async (req, res) => {
-  const ch = await DeliveryChallan.findOne({ _id: idParam(req, 'id', 'Challan'), ...branchScope(req) }).lean();
+  const ch = await db().deliveryChallan.findFirst({ where: { id: idParam(req, 'id', 'Challan'), ...branchScope(req) }, include: CHALLAN_INCLUDE });
   if (!ch) throw notFound('Challan');
-  res.json(ch);
+  res.json(challanOut(ch));
 });
 
 /** Loads the vehicle: records transport details and checks the e-way bill rule. */
 dispatchRouter.post('/dispatch/:id/dispatch', requirePermission('wholesale.dispatch.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Challan');
   const input = parse(z.object(transportSchema), req.body);
-  const ch = await DeliveryChallan.findOne({ _id: id, ...branchScope(req) }).lean();
+  const ch = await db().deliveryChallan.findFirst({ where: { id, ...branchScope(req) } });
   if (!ch) throw notFound('Challan');
   if (ch.status !== 'prepared') throw new AppError('INVALID_STATE', `This challan is already ${ch.status}`);
-  const merged = { ...ch, ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) };
+  const given = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) as Partial<typeof input>;
+  const merged = { ...ch, ...given };
   if (!merged.vehicleNo && !merged.transporter) throw new AppError('VALIDATION_FAILED', 'Enter the vehicle number or the transporter', { fields: { vehicleNo: 'Required' } });
   const { settings } = await ctxFrom(req);
-  if (settings.ewayBillThresholdMinor > 0 && (ch.valueMinor ?? 0) > settings.ewayBillThresholdMinor && !merged.ewayBillNo && !merged.ewayExemptReason) {
+  if (settings.ewayBillThresholdMinor > 0 && ch.valueMinor > settings.ewayBillThresholdMinor && !merged.ewayBillNo && !merged.ewayExemptReason) {
     throw new AppError('VALIDATION_FAILED', `This load is worth more than ₹${(settings.ewayBillThresholdMinor / 100).toLocaleString('en-IN')}. Enter the e-way bill number, or note why it is exempt.`, { fields: { ewayBillNo: 'Required for this value' } });
   }
-  const r = await DeliveryChallan.findOneAndUpdate({ _id: id, status: 'prepared' }, { $set: { ...input, status: 'dispatched', dispatchedAt: new Date(), dispatchedByName: req.auth!.userName } }, { returnDocument: 'after' }).lean();
-  if (!r) throw new AppError('CONFLICT', 'This challan changed. Reload.');
+  const done = await db().deliveryChallan.updateMany({ where: { id, status: 'prepared' }, data: { ...given, status: 'dispatched', dispatchedAt: new Date(), dispatchedByName: req.auth!.userName } });
+  if (done.count !== 1) throw new AppError('CONFLICT', 'This challan changed. Reload.');
+  const r = (await db().deliveryChallan.findUnique({ where: { id }, include: CHALLAN_INCLUDE }))!;
   await audit(req, { action: 'dispatch.dispatched', entity: 'deliveryChallan', entityId: id, summary: `Challan ${r.number} left on ${r.vehicleNo ?? r.transporter}${r.ewayBillNo ? `, e-way bill ${r.ewayBillNo}` : ''}` });
-  res.json(r);
+  res.json(challanOut(r));
 });
 
 dispatchRouter.post('/dispatch/:id/deliver', requirePermission('wholesale.dispatch.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Challan');
   const input = parse(z.object({ receivedBy: z.string().trim().min(2, 'Who signed for it?').max(80), note: optStr(300) }), req.body);
-  const r = await DeliveryChallan.findOneAndUpdate({ _id: id, status: 'dispatched', ...branchScope(req) }, { $set: { status: 'delivered', deliveredAt: new Date(), receivedBy: input.receivedBy, deliveryNote: input.note } }, { returnDocument: 'after' }).lean();
-  if (!r) {
-    const ch = await DeliveryChallan.findOne({ _id: id, ...branchScope(req) }).lean();
+  const done = await db().deliveryChallan.updateMany({ where: { id, status: 'dispatched', ...branchScope(req) }, data: { status: 'delivered', deliveredAt: new Date(), receivedBy: input.receivedBy, deliveryNote: input.note } });
+  if (done.count !== 1) {
+    const ch = await db().deliveryChallan.findFirst({ where: { id, ...branchScope(req) }, select: { status: true } });
     if (!ch) throw notFound('Challan');
     throw new AppError('INVALID_STATE', ch.status === 'prepared' ? 'Dispatch the challan before marking it delivered' : `This challan is ${ch.status}`);
   }
+  const r = (await db().deliveryChallan.findUnique({ where: { id }, include: CHALLAN_INCLUDE }))!;
   await audit(req, { action: 'dispatch.delivered', entity: 'deliveryChallan', entityId: id, summary: `Challan ${r.number} delivered, received by ${input.receivedBy}` });
-  res.json(r);
+  res.json(challanOut(r));
 });
 
 dispatchRouter.post('/dispatch/:id/cancel', requirePermission('wholesale.dispatch.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Challan');
   const input = parse(z.object({ reason: z.string().trim().min(3, 'Say why').max(300) }), req.body);
-  const r = await inTransaction(async (session) => {
-    const ch = await DeliveryChallan.findOneAndUpdate({ _id: id, status: { $in: ['prepared', 'dispatched'] }, ...branchScope(req) }, { $set: { status: 'cancelled', cancelledAt: new Date(), cancelReason: input.reason } }, { session, returnDocument: 'after' }).lean();
-    if (!ch) throw new AppError('INVALID_STATE', 'Only a challan that has not been delivered can be cancelled');
-    await SalesInvoice.updateOne({ _id: ch.invoiceId }, { $inc: { 'dispatch.seq': 1 } }, { session });
-    const after = await remaining(ch.invoiceId, session);
-    await SalesInvoice.updateOne({ _id: ch.invoiceId }, { $set: { 'dispatch.state': stateOf(after.lines) } }, { session });
-    return ch;
+  const r = await inTransaction(async (tx) => {
+    const done = await tx.deliveryChallan.updateMany({ where: { id, status: { in: ['prepared', 'dispatched'] }, ...branchScope(req) }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: input.reason } });
+    if (done.count !== 1) throw new AppError('INVALID_STATE', 'Only a challan that has not been delivered can be cancelled');
+    const ch = (await tx.deliveryChallan.findUnique({ where: { id }, include: CHALLAN_INCLUDE }))!;
+    await tx.salesInvoice.update({ where: { id: ch.invoiceId }, data: { dispatchSeq: { increment: 1 } } });
+    const after = await remaining(ch.invoiceId);
+    await tx.salesInvoice.update({ where: { id: ch.invoiceId }, data: { dispatchState: stateOf(after.lines) } });
+    return challanOut(ch);
   });
   await audit(req, { action: 'dispatch.cancelled', entity: 'deliveryChallan', entityId: id, summary: `Challan ${r.number} cancelled: ${input.reason}` });
   res.json(r);
 });
 
 dispatchRouter.get('/print/challans/:id', requirePermission('wholesale.dispatch.view'), async (req: Request, res) => {
-  const ch = await DeliveryChallan.findOne({ _id: idParam(req, 'id', 'Challan'), ...branchScope(req) }).lean();
+  const ch = await db().deliveryChallan.findFirst({ where: { id: idParam(req, 'id', 'Challan'), ...branchScope(req) }, include: CHALLAN_INCLUDE });
   if (!ch) throw notFound('Challan');
-  const [org, branch] = await Promise.all([Organization.findById(req.auth!.organizationId).lean(), Branch.findById(ch.branchId).lean()]);
+  const { seller } = await sellerOf(req, ch.branchId);
   res.json({
-    challan: ch,
-    seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: branch?.gstin ?? org?.gstin, phone: branch?.phone ?? org?.phone, address: branch?.address ?? org?.address, branchName: branch?.name },
+    challan: challanOut(ch),
+    seller: { name: seller.name, tradeName: seller.tradeName, gstin: seller.gstin, phone: seller.phone, address: seller.address, branchName: seller.branchName },
   });
 });

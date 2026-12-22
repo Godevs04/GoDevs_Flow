@@ -77,7 +77,7 @@ export type InvoiceView = ReturnType<typeof invoiceOut<Parameters<typeof invoice
 /** Drops the child-table bookkeeping columns (id, organizationId, parent id, ordering). */
 export function strip<T extends object>(row: T) {
   const out = { ...row } as Record<string, unknown>;
-  for (const k of ['id', 'organizationId', 'invoiceId', 'quotationId', 'receiptId', 'orderId', 'challanId', 'shiftId', 'seq']) delete out[k];
+  for (const k of ['id', 'organizationId', 'invoiceId', 'quotationId', 'receiptId', 'orderId', 'challanId', 'shiftId', 'adjustmentId', 'transferId', 'countId', 'paymentId', 'entryId', 'runId', 'recipeId', 'seq']) delete out[k];
   return out as T;
 }
 
