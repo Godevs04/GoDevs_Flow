@@ -1,5 +1,7 @@
 # QA Report — Gap-closure release (20 Dec 2026)
 
+> Historical report from the MongoDB era; the data layer is now PostgreSQL (see docs/20).
+
 This release finishes everything that was listed as "not built" or as a known gap after phases 5–7, except the
 items that need external credentials (configured last, by the product owner's decision). It was built as six
 work packages on separate branches, merged into `main`, and verified on the merged code.

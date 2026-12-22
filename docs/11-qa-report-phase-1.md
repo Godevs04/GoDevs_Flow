@@ -1,5 +1,7 @@
 # QA Report — Phase 0 and Phase 1
 
+> Historical report from the MongoDB era; the data layer is now PostgreSQL (see docs/20).
+
 Run date: 19 Dec 2026 · Branch `phase-1/foundation` · macOS arm64, Node 22.23, MongoDB 8.3 (single-node replica set), Chrome stable.
 Every number below comes from a run on this date against the committed code. Nothing is extrapolated.
 

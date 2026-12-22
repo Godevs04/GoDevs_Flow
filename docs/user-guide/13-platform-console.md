@@ -90,7 +90,7 @@ stops at once.
 ![Dedicated deployments](screenshots/platform-deployments.png)
 
 - **Add deployment** records the customer, environment (production, staging or UAT), the environment URL, region,
-  a database host label (a name such as `mongo-prod-blr-1`, not an address with a password) and the version it
+  a database host label (a name such as `pg-prod-blr-1`, not an address with a password) and the version it
   runs.
 - **Record version** updates a deployment after a rollout has finished.
 - **Add release** records a new version with its title, date and release notes (super admins only).

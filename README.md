@@ -32,13 +32,16 @@ pnpm dev:api                  # http://127.0.0.1:4000  (/healthz, /readyz)
 pnpm dev:web                  # http://127.0.0.1:5173  (/app, /platform-admin)
 ```
 
+The baseline migration in `apps/api/prisma/migrations` is still pending (see the "Data layer: PostgreSQL" section of
+the implementation checklist); until it is committed, `pnpm dev:db` creates the role and database but has no migration to apply.
+
 Demo sign-ins are listed in `docs/local-dev-credentials.md`, which is created locally and never committed.
 
 ## Checks
 
 ```bash
 pnpm -r typecheck
-pnpm -r test                  # shared unit tests + API integration tests (in-memory replica set)
+pnpm -r test                  # shared unit tests + API integration tests (PostgreSQL 17 on localhost; TEST_PG_ADMIN_URL overrides)
 AUTH_RATE_LIMIT=5000 pnpm dev:api   # then, with dev:web running:
 pnpm db:seed:reset && pnpm test:e2e
 pnpm docs:rbac                # regenerate the RBAC matrix from code
@@ -59,3 +62,12 @@ pnpm docs:rbac                # regenerate the RBAC matrix from code
 | 09 | [Risks & external dependencies](docs/09-risks-and-dependencies.md) |
 | 10 | [Deployment & environment configuration](docs/10-deployment.md) |
 | 11 | [QA report — Phase 1](docs/11-qa-report-phase-1.md) |
+| 12 | [System design](docs/12-system-design.md) |
+| 13 | [Data flow diagrams](docs/13-data-flow-diagrams.md) |
+| 14 | [Class and ER diagrams](docs/14-class-and-er-diagrams.md) |
+| 15 | [Sequence diagrams](docs/15-sequence-diagrams.md) |
+| 16 | [QA report — Phases 2 to 4](docs/16-qa-report-phase-2-4.md) |
+| 17 | [QA report — Phases 5 to 7](docs/17-qa-report-phase-5-7.md) |
+| 18 | [QA report — Gap-closure release](docs/18-qa-report-gap-closure.md) |
+| 19 | [API endpoint inventory](docs/19-api-endpoint-inventory.md) |
+| 20 | [PostgreSQL data layer](docs/20-postgresql-data-layer.md) |

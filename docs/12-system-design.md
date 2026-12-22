@@ -1,6 +1,6 @@
 # 12 — System Design
 
-Status: updated 2026-12-19 from the code on branch `phase-2/business-modules`. This document describes **what exists**. Anything planned is labelled **(planned)**. Doc 01 has the Phase 0 baseline and the reasons behind the decisions. This document is the current, detailed design.
+Status: updated 2026-12-19 from the code on branch `phase-2/business-modules`. The data layer sections (§2, §4, §5, §7) were updated on 2026-12-22 for the move to PostgreSQL 17 + Prisma 7; see [doc 20](20-postgresql-data-layer.md) for the data layer itself. This document describes **what exists**. Anything planned is labelled **(planned)**. Doc 01 has the Phase 0 baseline and the reasons behind the decisions. This document is the current, detailed design.
 
 ## 1. System context
 
@@ -41,7 +41,7 @@ flowchart TB
     HTTP["REST /api/v1"]
     RT["Socket.IO /api/v1/realtime"]
   end
-  DB[("MongoDB 8 replica set<br/>transactions")]
+  DB[("PostgreSQL 17<br/>row-level security")]
   REDIS[("Redis (planned: shared rate-limit store, BullMQ jobs)")]
   SPA -- "HTTPS JSON, Bearer access token,<br/>httpOnly refresh cookie" --> NGX --> HTTP
   SPA -- "WebSocket (token in handshake)" --> NGX --> RT
@@ -53,8 +53,8 @@ flowchart TB
 | Container | Technology | Notes |
 |---|---|---|
 | Web | React 19, Vite 8, React Router 8, TanStack Query 5, Zustand, Tailwind 4, motion | One build with two lazily loaded route trees: the tenant app and the platform console. |
-| API | Node 22, Express 5, Mongoose 9, Zod 4, pino, helmet, socket.io 4 | A single deployable. The business modules are folders under `src/modules`. |
-| Database | MongoDB 8.3, single-node replica set `rs0` in development | A replica set is required for multi-document transactions. |
+| API | Node 22, Express 5, Prisma 7 (`@prisma/adapter-pg`), Zod 4, pino, helmet, socket.io 4 | A single deployable. The business modules are folders under `src/modules`. |
+| Database | PostgreSQL 17 | One database for all tenants (shared SaaS). The API connects as the restricted role `gdf_app`, so row-level security applies; migrations run as the schema owner. |
 | Shared | `packages/shared` | Permission catalogue and evaluator, module catalogue, money and tax maths, billing helpers, printing schema, payroll calculator. |
 | Redis / BullMQ | — | **(planned)** The rate limiter is in-memory today, so it is correct only with a single API instance. |
 
@@ -84,7 +84,7 @@ Services that more than one module uses:
 
 | Service | File | Responsibility |
 |---|---|---|
-| `moveStock` | `modules/inventory/stock.service.ts` | Changes a stock balance atomically and writes the matching `stockMovements` row. |
+| `moveStock` | `modules/inventory/stock.service.ts` | Changes a stock balance atomically and appends the matching `stock_movements` row. |
 | `allocateBatches`, `sellSerials`, `receiveSerials`, `upsertBatch`, `updateAverageCost` | same file | Batch selection (earliest expiry first), serial tracking and weighted-average cost. |
 | `postJournal`, `reverseJournal`, `reverseSource`, `ensureChartOfAccounts` | `modules/accounting/ledger.service.ts` | Balanced, idempotent, immutable double-entry postings. |
 | `createSale`, `createReturn`, `voidSale`, `receivePayment` | `modules/sales/sales.service.ts` | The only path that creates an invoice. Restaurant billing and job-card delivery call it too. |
@@ -104,7 +104,7 @@ sequenceDiagram
   participant ALS as AsyncLocalStorage
   participant P as requirePermission
   participant S as service
-  participant DB as MongoDB
+  participant DB as PostgreSQL
   C->>A: POST /api/v1/sales (Bearer JWT, Idempotency-Key)
   A->>A: verify JWT audience "tenant", session still live
   A->>ALS: runWithTenant({organizationId from token})
@@ -113,27 +113,28 @@ sequenceDiagram
   P->>P: evaluate(module active? grant? branch allowed?)
   P-->>C: 403 FORBIDDEN / MODULE_INACTIVE / SUBSCRIPTION_INACTIVE
   P->>S: Zod-validated input
-  S->>DB: startSession + withTransaction
-  S->>DB: number, stock, invoice, journal, audit (all in one transaction)
-  DB-->>S: commit
+  S->>DB: BEGIN, then set_config(app.org_id) for row-level security
+  S->>DB: number, stock, invoice, journal (all in one transaction)
+  DB-->>S: COMMIT (deferred journal-balance trigger checked here)
+  S->>DB: audit log row
   S-->>C: 201 JSON
 ```
 
-The organisation comes **only** from the verified token. Tenant-owned models use `tenantScopedPlugin`, which adds `organizationId` to every query, update, aggregate and insert. A query that has no tenant context throws `TenantIsolationError`. The only exception is code running inside `withoutTenant(reason)`, which is used by seeds, migrations and platform jobs, so every bypass can be found with grep. `bulkWrite` on tenant models is refused because the plugin cannot scope it. Callers use per-row `updateOne` instead.
+The organisation comes **only** from the verified token. The `tenantGuard` Prisma extension adds `organizationId` to every filter and write on tenant models and refuses one that names another organisation. A query on a tenant model with no tenant context throws `TenantIsolationError`. The only exception is code running inside `withoutTenant(reason)`, which is used by seeds, sign-in lookups and platform jobs, so every bypass can be found with grep. Underneath, PostgreSQL row-level security applies the same rule to every statement, raw SQL included: each transaction sets `app.org_id`, and the `tenant_isolation` policy on every tenant table admits only that organisation's rows. Foreign keys between tenant tables are composite (`organizationId`, id), so a row cannot reference another tenant's row either.
 
 ## 5. Tenancy and deployment views
 
 ```mermaid
 flowchart LR
   subgraph Shared["Shared SaaS (one deployment)"]
-    API1[API x N] --> DB1[("godevsflow DB<br/>every doc has organizationId")]
+    API1[API x N] --> DB1[("godevsflow DB<br/>every tenant row has organizationId,<br/>row-level security")]
   end
   subgraph Dedicated["Dedicated (per enterprise customer)"]
     API2[same image<br/>DEPLOYMENT_MODE=dedicated] --> DB2[("customer DB")]
   end
 ```
 
-Both deployment types run the same image and versioned codebase, with no forks. Platform users (`platformUsers`) and tenant users (`users`) are different collections with different JWT audiences, so a token for one can never be used on the other's routes. Platform routes read only commercial and tenant metadata, never tenants' business documents.
+Both deployment types run the same image and versioned codebase, with no forks. Platform users (`platform_users`) and tenant users (`users`) are different tables with different JWT audiences, so a token for one can never be used on the other's routes. Platform routes read only commercial and tenant metadata, never tenants' business documents.
 
 ## 6. Numbers, money and quantities
 
@@ -150,19 +151,19 @@ Both deployment types run the same image and versioned codebase, with no forks. 
 
 | Concern | Mechanism (code) |
 |---|---|
-| Double-spend / duplicate submit | The `Idempotency-Key` header is stored on `salesInvoices.idempotencyKey` (unique partial index). A retry returns the original document. Purchase receipts work the same way. Automatic journals use a unique `postingKey` (`sale:<id>`, `cogs:<id>`, …). |
-| Overselling | `moveStock` decrements with the conditional `findOneAndUpdate({qtyMilli: {$gte: need}}, {$inc})`. If that fails it raises `INSUFFICIENT_STOCK` (409) and the whole transaction aborts. Negative stock is a per-organisation setting and is never allowed for batches. |
-| Invoice numbering under concurrency | `nextNumber` increments `sequences` inside the document's transaction. Aborted documents never use a number, and concurrent sales get distinct, consecutive numbers. Test: 12 parallel sales against 5 units give 5 invoices numbered 1–5 and 7 × 409. |
-| Ledger immutability | `journalEntries` are never updated except for the `reversedBy` link. Corrections use `reverseJournal` / `reverseSource`. Entries that don't balance are rejected. |
-| Stock auditability | Each quantity change writes one immutable `stockMovements` row with `balanceAfterMilli`, the source reference and the user. |
-| Audit | `auditLogs` records logins, role and permission changes, invoices, voids, refunds, adjustments, purchase approvals, payroll and module activation. |
-| Template history | Sales invoices snapshot `template {id, version}`. `documentTemplateVersions` keeps every saved version. |
+| Double-spend / duplicate submit | The `Idempotency-Key` header is stored on `sales_invoices.idempotencyKey` (unique per organisation). A retry returns the original document; a concurrent duplicate loses on the unique key. Purchase receipts work the same way. Automatic journals use a `postingKey` unique per organisation (`sale:<id>`, `cogs:<id>`, …). |
+| Overselling | `moveStock` decrements with a conditional `UPDATE stock_balances SET "qtyMilli" = "qtyMilli" - need … WHERE "qtyMilli" >= need`. PostgreSQL re-checks the condition after waiting for a competing writer's row lock, so two sales cannot both take the last unit. If no row is updated it raises `INSUFFICIENT_STOCK` (409) and the whole transaction rolls back. Negative stock is a per-organisation setting for untracked stock; a CHECK constraint forbids it for batches. |
+| Invoice numbering under concurrency | `nextNumber` increments the `sequences` row with `INSERT … ON CONFLICT DO UPDATE` inside the document's transaction; the row stays locked until commit or rollback. Aborted documents never use a number, and concurrent sales get distinct, consecutive numbers (`database.test.ts`: 20 simultaneous sales, gap-free). |
+| Ledger immutability | The app role has no UPDATE or DELETE on `journal_lines` and may update only `reversedBy` on `journal_entries`. Corrections use `reverseJournal` / `reverseSource`. `postJournal` refuses an unbalanced entry, and a deferred constraint trigger checks every entry's lines at commit. |
+| Stock auditability | Each quantity change appends one `stock_movements` row (no UPDATE or DELETE for the app role) with `balanceAfterMilli`, the source reference and the user. CHECKs enforce the sign of each movement type. |
+| Audit | `audit_logs` (append-only) records logins, role and permission changes, invoices, voids, refunds, adjustments, purchase approvals, payroll and module activation. |
+| Template history | Sales invoices record `templateId` and `templateVersion`. `document_template_versions` keeps every saved version. |
 
 ## 8. Printing pipeline
 
 ```mermaid
 flowchart LR
-  T["documentTemplates<br/>(paper preset + settings, versioned)"] --> R["GET /print/sales/:id<br/>invoice + seller + template@version"]
+  T["document_templates<br/>(paper preset + settings, versioned)"] --> R["GET /print/sales/:id<br/>invoice + seller + template@version"]
   R --> H["React print renderer<br/>(@page size, mm units, print CSS)"]
   H --> B["Browser print dialog / Save as PDF"]
   R2["GET /print/sales/:id/escpos?width=58|80&drawer="] --> E["ESC/POS byte stream<br/>32 / 48 columns, cut, drawer kick"]

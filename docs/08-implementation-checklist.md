@@ -22,7 +22,7 @@ Status is updated at the end of every phase. ✅ done and tested · 🟡 partial
 | Organisation registration (transactional: org, branch, warehouse, roles, owner, trial) | ✅ | auth.test, e2e "registration creates a working organisation" |
 | Auth: Argon2id, 15-min JWT, rotating refresh with reuse detection, lockout, CSRF header | ✅ | auth.test (12) |
 | Session management (logout, disable user, suspend tenant revoke sessions) | ✅ | auth.test, platform.test |
-| Tenant isolation (ALS context + Mongoose plugin on queries, aggregates, saves, insertMany; bulkWrite blocked) | ✅ | tenancy.test (9) |
+| Tenant isolation (ALS context + Prisma `tenantGuard` extension on every query and write; PostgreSQL row-level security underneath) | ✅ | tenancy.test, database.test (see "Data layer: PostgreSQL" below) |
 | RBAC engine: module · resource · action, branch scope, anti-escalation, locked owner | ✅ | rbac.test (10), e2e role matrix |
 | 10 predefined roles + custom roles | ✅ | rbac.test, docs/05 |
 | Super Admin console: overview, tenants, suspend/reactivate, subscriptions, entitlements, plans, module catalogue, audit | ✅ | platform.test (8), platform e2e (5) |
@@ -136,6 +136,25 @@ Plans, module catalogue with draft/publish gate, per-tenant module switches and 
 | Lint (ESLint, type-aware) | ✅ 0 problems, enforced in CI |
 | Dependency scan (`pnpm audit --prod`) | ✅ clean (20 Dec 2026) |
 | Docker run | ⛔ no Docker on this machine |
+
+## Data layer: PostgreSQL
+The data layer moved from MongoDB/Mongoose to PostgreSQL 17 + Prisma 7 (owner decision, 2026-12-22). Design:
+[doc 20](20-postgresql-data-layer.md); schema map: [doc 02](02-database-schema.md). Ticks below mean the code and
+its tests are in the repository; a recorded PostgreSQL test run is not yet part of the QA reports.
+
+| Item | Status | Where |
+|---|---|---|
+| Relational schema: 249 tables, UUIDv7 keys, `timestamptz(3)`, BIGINT paise, tenant-composite foreign keys | ✅ | `apps/api/prisma/schema/*.prisma` |
+| CHECK constraints, partial unique indexes, deferred journal-balance trigger, SaaS invoice immutability trigger | ✅ | `apps/api/prisma/constraints/*.sql`, applied by `scripts/apply-rls.mjs` |
+| Row-level security on every tenant table, restricted app role, append-only REVOKEs | ✅ | `apps/api/prisma/rls.sql` |
+| Code-level tenant guard, `withoutTenant(reason)` bypass, `inTransaction` with retries and post-commit callbacks | ✅ | `src/db/client.ts`, `src/lib/tenant-context.ts` |
+| Test harness: per-run template database, per-file copy, app role with RLS in force | ✅ | `test/global-setup.ts`, `test/helpers.ts` |
+| Database tests: foreign keys (incl. cross-tenant), RLS via raw SQL, rollback, deferred balance trigger, concurrent numbering / oversell / idempotency, stock and ledger reconciliation, index use | ✅ | `test/database.test.ts` |
+| Backup → restore → verify drill (row counts and checksums per table) | ✅ | `scripts/db-backup.mjs`, `test/database.test.ts` (skips with a warning where `pg_dump` is older than the server) |
+| CI on PostgreSQL 17 (service container, app role, migration drift check) | 🟡 | `.github/workflows/ci.yml` written; the drift check and `pnpm db:migrate` need the baseline migration |
+| Baseline migration in `prisma/migrations` | ◻ | Pending. Until it exists, `pnpm db:migrate`, `pnpm dev:db` and the compose `migrate` service have nothing to apply |
+| MongoDB removed (Mongoose dependency, `src/db.ts`, `src/models/*`, `lib/tenant-plugin.ts`, remaining `_id` / Mongoose uses in tests) | ◻ | Pending |
+| Demo seed (18 businesses) verified on PostgreSQL | ◻ | Pending |
 
 ## Blocked items
 | Item | Needed | Next step |

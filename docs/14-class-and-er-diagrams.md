@@ -1,5 +1,8 @@
 # 14 — Class and Entity-Relationship Diagrams
 
+> These class diagrams were drawn from the Mongoose models before the move to PostgreSQL and have not been redrawn. For the
+> current relational schema (tables, keys, foreign keys, ER overview) see [doc 02](02-database-schema.md) and [doc 20](20-postgresql-data-layer.md).
+
 The diagrams below are taken from `apps/api/src/models/{index,business,industry}.ts`. The field lists are abridged to the fields that matter for behaviour.
 
 The models follow these conventions:

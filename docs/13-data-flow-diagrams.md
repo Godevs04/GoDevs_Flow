@@ -3,28 +3,28 @@
 Notation (Gane–Sarson, drawn in Mermaid):
 
 - **Rounded boxes** are processes: `P1`, `P2.1`, and so on.
-- **Cylinders** are data stores: `D1`, `D2`, and so on. Each maps to MongoDB collections.
+- **Cylinders** are data stores: `D1`, `D2`, and so on. Each maps to a group of PostgreSQL tables (doc 02).
 - **Rectangles** are external entities.
 
-Every flow inside the tenant boundary is filtered by `organizationId`, as described in doc 12 §4.
+Every flow inside the tenant boundary is confined to one organisation by `organizationId`, in code and by row-level security, as described in doc 12 §4 and doc 20 §3.
 
 ## Data store key
 
-| Id | Store | Collections |
+| Id | Store | Tables |
 |---|---|---|
-| D1 | Identity & access | users, roles, sessions, platformUsers |
-| D2 | Organisation | organizations, branches, warehouses, businessSettings, sequences |
-| D3 | Commercial | subscriptionPlans, subscriptions, moduleDefinitions, moduleEntitlements |
-| D4 | Catalogue | products, categories, recipes, boms |
+| D1 | Identity & access | users, roles, role_permissions, user_roles, user_branches, sessions, platform_users |
+| D2 | Organisation | organizations, branches, warehouses, business_settings, sequences |
+| D3 | Commercial | subscription_plans, subscriptions, module_definitions, module_entitlements, saas_* billing tables |
+| D4 | Catalogue | products, categories, recipes, recipe_ingredients, boms |
 | D5 | Parties | customers, suppliers |
-| D6 | Stock | stockBalances, stockMovements, batches, serials, stockAdjustments, stockTransfers, stockCounts |
-| D7 | Sales | salesInvoices (invoices and credit notes), customerReceipts, registerShifts |
-| D8 | Purchasing | purchaseOrders, purchaseReceipts (GRN, bills and returns), supplierPayments |
-| D9 | Ledger | accounts, journalEntries, expenses |
-| D10 | People | employees, attendance, leaveRequests, holidays, payrollSettings, payrollRuns, payslips, salaryAdvances |
-| D11 | Operations | floors, diningTables, restaurantOrders, reservations, workOrders, jobCards, appointments, alterations |
-| D12 | Documents | documentTemplates, documentTemplateVersions, printerProfiles |
-| D13 | Audit | auditLogs, platformAuditLogs |
+| D6 | Stock | stock_balances, stock_movements, batches, serials, stock_adjustments, stock_transfers, stock_counts, stock_reservations, reserved_stock (with their line tables) |
+| D7 | Sales | sales_invoices (invoices and credit notes) with lines, taxes and payments, customer_receipts, register_shifts |
+| D8 | Purchasing | purchase_orders, purchase_receipts (GRN, bills and returns), supplier_payments (with their line and allocation tables) |
+| D9 | Ledger | accounts, journal_entries, journal_lines, expenses |
+| D10 | People | employees, attendance, leave_requests, holidays, payroll_settings, payroll_runs, payslips, payslip_lines, salary_advances |
+| D11 | Operations | floors, dining_tables, restaurant_orders, table_reservations, work_orders, job_cards, appointments, alterations |
+| D12 | Documents | document_templates, document_template_versions, printer_profiles |
+| D13 | Audit | audit_logs, platform_audit_logs (append-only) |
 
 ## Level 0 — context diagram
 
@@ -147,11 +147,12 @@ flowchart TB
   P15 --> P16("P1.6 Post journals<br/>sale:id, cogs:id")
   P16 --> D9[("D9 Ledger")]
   P16 -- "customer balance (credit)" --> D5
-  P15 --> P17("P1.7 Loyalty & audit") --> D13[("D13 Audit")]
-  P17 -- "invoice + template version" --> CASH
+  P15 --> P17("P1.7 Loyalty") --> D5
+  P17 -- "after commit" --> P18("P1.8 Audit") --> D13[("D13 Audit")]
+  P18 -- "invoice + template version" --> CASH
 ```
 
-All of P1.2 to P1.7 run in **one MongoDB transaction**. If any step fails, the whole bill rolls back, including the stock change and the invoice number.
+P1.2 to P1.7 run in **one PostgreSQL transaction** (`inTransaction`). If any step fails, the whole bill rolls back, including the stock change and the invoice number, and the deferred trigger refuses the commit if any journal entry does not balance. Stock is taken with a conditional `UPDATE … WHERE "qtyMilli" >= need`; the number comes from the locked `sequences` row. The route writes the audit row (P1.8) after the transaction commits.
 
 ## Level 2 — P2 Purchase receipt (POST /purchases)
 

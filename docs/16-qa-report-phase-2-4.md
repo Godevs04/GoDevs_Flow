@@ -1,5 +1,7 @@
 # QA Report — Phases 2 to 4
 
+> Historical report from the MongoDB era; the data layer is now PostgreSQL (see docs/20).
+
 **Build:** branch `phase-2/business-modules` · **Run date:** 19 December 2026 · **Environment:** macOS, Node 22,
 MongoDB replica set (local, port 27027), Chrome via Playwright. Test data: `pnpm db:seed:reset` (8 synthetic
 organisations, about 110 s, verified balanced trial balance and no negative stock at the end of the seed).
