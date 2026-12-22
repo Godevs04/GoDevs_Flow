@@ -163,8 +163,10 @@ describe('concurrency', () => {
     const o = await businessOrg();
     const p = await product(o.token, { name: 'Idempotent', salePriceMinor: 7_000, taxRate: 0 });
     await openingStock(o.token, o.warehouseId, [{ productId: p.id, qtyMilli: 10_000, unitCostMinor: 1_000 }]);
-    const res = await Promise.all(Array.from({ length: 5 }, () => sell(o, p.id, 1_000, 7_000, 'same-key-1')));
-    const ids = new Set(res.filter((r) => r.status === 200 || r.status === 201).map((r) => r.body.id));
+    const res = await Promise.all(Array.from({ length: 10 }, () => sell(o, p.id, 1_000, 7_000, 'same-key-1')));
+    // Every submit succeeds: the first creates the bill, the rest wait for it and get the same bill back.
+    for (const r of res) expect([200, 201], JSON.stringify(r.body)).toContain(r.status);
+    const ids = new Set(res.map((r) => r.body.id));
     expect(ids.size).toBe(1);
     expect(await asTenant(o.orgId, () => db().salesInvoice.count())).toBe(1);
   });

@@ -19,7 +19,13 @@ jobs:
         env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
     env:
+      # The BullMQ job-queue test runs against this Redis.
+      TEST_REDIS_URL: redis://localhost:6379
       # API tests build a template database per run and connect as the restricted app role.
       TEST_PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
       TEST_PG_APP_PASSWORD: ci-app-password

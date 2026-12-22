@@ -72,6 +72,20 @@ function noOrgChange(model: string, data: unknown, orgId: string) {
 const guc = (orgId: string | undefined, bypass: boolean) =>
   Prisma.sql`SELECT set_config('app.org_id', ${orgId ?? ''}, true), set_config('app.bypass', ${bypass ? 'on' : 'off'}, true)`;
 
+/**
+ * Idempotent writes look their key up first and insert only if it is new. Two requests with the same key can both
+ * miss the lookup and race to insert, the loser failing on the unique key. So inside a transaction, a lookup by
+ * idempotency key first takes a transaction-scoped advisory lock on (model, organisation, key): the second request
+ * waits until the first commits, then finds its record and replays it.
+ */
+async function lockIdempotencyKey(tx: TxState, model: string, operation: string, args: Args, orgId: string | undefined) {
+  if (operation !== 'findFirst' && operation !== 'findUnique' && operation !== 'findFirstOrThrow' && operation !== 'findUniqueOrThrow') return;
+  const where = args.where as { idempotencyKey?: unknown; organizationId_idempotencyKey?: { idempotencyKey?: unknown } } | undefined;
+  const key = where?.idempotencyKey ?? where?.organizationId_idempotencyKey?.idempotencyKey;
+  if (typeof key !== 'string' || !key) return;
+  await (tx.client as DbClient).$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${model}:${orgId ?? ''}:${key}`}, 0))`;
+}
+
 function tenantGuard(client: ReturnType<typeof withMoney>) {
   return client.$extends({
     name: 'tenantGuard',
@@ -86,7 +100,11 @@ function tenantGuard(client: ReturnType<typeof withMoney>) {
           const raw = args as Args;
           const scoped = (orgId && TENANT_MODELS.has(model) ? confine(model, operation, raw, orgId) : raw) as typeof args;
           // Inside inTransaction the settings were applied when the transaction opened.
-          if (currentTx()) return query(scoped);
+          const tx = currentTx();
+          if (tx) {
+            await lockIdempotencyKey(tx, model, operation, raw, orgId);
+            return query(scoped);
+          }
           const pending = query(scoped) as unknown as Prisma.PrismaPromise<unknown>;
           const [, result] = await client.$transaction([client.$executeRaw(guc(orgId, bypass)), pending]);
           return result;

@@ -35,19 +35,19 @@ const report = (name, lat, ok, total, secs) => console.log(`${name.padEnd(22)} $
 const last = (await get('/sales?limit=1')).body.items[0];
 const branchId = last.branchId;
 const whs = (await get('/warehouses')).body.items.filter((w) => w.branchId === branchId);
-let stock = (await get(`/stock?warehouseId=${whs[0]._id}&limit=200`)).body.items ?? [];
+let stock = (await get(`/stock?warehouseId=${whs[0].id}&limit=200`)).body.items ?? [];
 if (process.env.TOPUP) {
   // Scratch databases only: add stock to the eight untracked items so the burst measures billing, not stock-outs.
   const plain = stock.filter((s) => s.tracking !== 'batch' && s.tracking !== 'serial').slice(0, 8);
-  const r = await post('/stock/adjustments', { warehouseId: whs[0]._id, reason: 'opening', note: 'Load-test top-up', lines: plain.map((s) => ({ productId: s._id, qtyMilli: 2_000_000, unitCostMinor: s.avgCostMinor || 100 })) });
+  const r = await post('/stock/adjustments', { warehouseId: whs[0].id, reason: 'opening', note: 'Load-test top-up', lines: plain.map((s) => ({ productId: s.id, qtyMilli: 2_000_000, unitCostMinor: s.avgCostMinor || 100 })) });
   if (r.status !== 201) throw new Error(`top-up failed: ${JSON.stringify(r.body)}`);
-  stock = (await get(`/stock?warehouseId=${whs[0]._id}&limit=200`)).body.items;
+  stock = (await get(`/stock?warehouseId=${whs[0].id}&limit=200`)).body.items;
 }
 const items = stock.filter((s) => s.qtyMilli >= 50_000 && s.tracking !== 'batch' && s.tracking !== 'serial').sort((x, y) => y.qtyMilli - x.qtyMilli).slice(0, 8);
 if (items.length < 2) throw new Error('Not enough stocked, untracked items in this branch to run the billing burst');
-const pid = (s) => s._id;
+const pid = (s) => s.id;
 const onHand = async () => {
-  const rows = (await get(`/stock?warehouseId=${whs[0]._id}&limit=200`)).body.items;
+  const rows = (await get(`/stock?warehouseId=${whs[0].id}&limit=200`)).body.items;
   return new Map(rows.map((r) => [String(pid(r)), r.qtyMilli]));
 };
 const before = await onHand();
@@ -98,11 +98,11 @@ console.log(`  stock: ${stockOk ? 'fell by exactly what was sold' : 'MISMATCH'}`
 // ---- 2. idempotency race
 const key = randomUUID();
 const race = await Promise.all(Array.from({ length: 10 }, () => post('/sales', { branchId, lines: [{ productId: pid(items[0]), qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 50_000_000 }] }, { 'idempotency-key': key })));
-const ids = new Set(race.filter((r) => r.status < 300).map((r) => r.body._id));
+const ids = new Set(race.filter((r) => r.status < 300).map((r) => r.body.id));
 console.log(`idempotency race       10 parallel submits with one key → ${ids.size} invoice(s); statuses ${[...new Set(race.map((r) => r.status))].join(',')}`);
 
 // ---- 3. read mix
-const reads = ['/products?q=a&limit=50', `/stock?warehouseId=${whs[0]._id}&limit=50`, '/sales?limit=50', '/dashboard', '/financials/trial-balance', '/customers?limit=50'];
+const reads = ['/products?q=a&limit=50', `/stock?warehouseId=${whs[0].id}&limit=50`, '/sales?limit=50', '/dashboard', '/financials/trial-balance', '/customers?limit=50'];
 const rlat = [];
 let rok = 0;
 let rtotal = 0;
