@@ -16,21 +16,19 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { type Types } from 'mongoose';
 import { z } from 'zod';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
 import { config } from '../../config';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { subscriptionStanding } from '../../lib/subscription';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
-import { ModuleEntitlement, Organization, Subscription } from '../../models';
-import { Category, Customer, Product } from '../../models/business';
-import { Coupon, CouponUse, OnlineListing, OnlineOrder, Storefront } from '../../models/ecommerce';
-import { SLUG_RE, availability, loadStore, MAX_LINE_UNITS, ONLINE_HOLD_MINUTES, priceCart, PUBLIC_STOCK_CAP, randomToken, reserveStock, shippingService, sweepHoldsLazily, variantLabel } from './ecommerce.service';
+import { availability, loadStore, MAX_LINE_UNITS, ONLINE_HOLD_MINUTES, priceCart, PUBLIC_STOCK_CAP, randomToken, reserveStock, retailPrice, shippingService, SLUG_RE, sweepHoldsLazily, variantLabel, type StoreRow } from './ecommerce.service';
 import { paymentGateway } from './payment-gateway';
 
 export const storefrontRouter = Router();
@@ -47,25 +45,31 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      store?: NonNullable<Awaited<ReturnType<typeof loadStore>>>;
+      store?: StoreRow;
     }
   }
 }
 
 const storeMissing = () => new AppError('NOT_FOUND', 'This store does not exist or is closed');
 
-/** Resolves the tenant from the slug and runs the rest of the request inside its context. */
+/**
+ * Resolves the tenant from the slug and runs the rest of the request inside its context. The only query
+ * made without a tenant is the slug lookup, and it returns nothing but the organisation id.
+ */
 async function resolveStore(req: Request, _res: Response, next: NextFunction) {
   const slug = String(req.params.slug ?? '').toLowerCase();
   if (!SLUG_RE.test(slug)) throw storeMissing();
-  const store = await withoutTenant('storefront: resolve public slug to its organisation', () => Storefront.findOne({ slug, enabled: true }, { organizationId: 1 }).lean());
+  const store = await withoutTenant('storefront: resolve public slug to its organisation', () => db().storefront.findFirst({ where: { slug, enabled: true }, select: { organizationId: true } }));
   if (!store) throw storeMissing();
-  const organizationId = store.organizationId as Types.ObjectId;
-  const org = await Organization.findById(organizationId, { status: 1 }).lean();
-  if (!org || org.status !== 'active') throw storeMissing();
+  const { organizationId } = store;
   await runWithTenant({ organizationId }, async () => {
-    const [sub, ent, full] = await Promise.all([Subscription.findOne({}).lean(), ModuleEntitlement.exists({ moduleId: 'ecommerce', status: 'activated' }), loadStore()]);
-    if (subscriptionStanding(sub) === 'lapsed' || !ent || !full?.enabled) throw storeMissing();
+    const [org, sub, ent, full] = await Promise.all([
+      db().organization.findUnique({ where: { id: organizationId }, select: { status: true } }),
+      db().subscription.findFirst(),
+      db().moduleEntitlement.findFirst({ where: { moduleId: 'ecommerce', status: 'activated' }, select: { id: true } }),
+      loadStore(),
+    ]);
+    if (!org || org.status !== 'active' || subscriptionStanding(sub) === 'lapsed' || !ent || !full?.enabled || full.organizationId !== organizationId) throw storeMissing();
     req.store = full;
     // Lapsed checkout holds go back on sale before anything is shown or sold (throttled per tenant).
     await sweepHoldsLazily(organizationId).catch(() => undefined);
@@ -78,45 +82,47 @@ storefrontRouter.use('/store/:slug', browseLimiter, resolveStore, pub);
 
 pub.get('/', async (req, res) => {
   const s = req.store!;
-  const org = await Organization.findById(s.organizationId, { name: 1, legalName: 1, gstin: 1, address: 1 }).lean();
-  const cats = await Category.find({ archivedAt: null }, { name: 1 }).lean();
-  const used = new Set((await Product.distinct('categoryId', { _id: { $in: (await OnlineListing.find({ published: true }, { productId: 1 }).lean()).map((l) => l.productId) } })).map(String));
+  const org = await db().organization.findUnique({ where: { id: s.organizationId }, select: { name: true, legalName: true, gstin: true, address: true } });
+  const address = (org?.address ?? {}) as { city?: string; state?: string };
+  const cats = await db().category.findMany({ where: { archivedAt: null }, select: { id: true, name: true } });
+  const listed = (await db().onlineListing.findMany({ where: { published: true }, select: { productId: true } })).map((l) => l.productId);
+  const used = new Set((await db().product.findMany({ where: { id: { in: listed }, categoryId: { not: null } }, select: { categoryId: true }, distinct: ['categoryId'] })).map((p) => p.categoryId));
   res.json({
     name: s.displayName, tagline: s.tagline, accent: s.accent,
-    seller: { legalName: org?.legalName || org?.name, gstin: org?.gstin, city: org?.address?.city, state: org?.address?.state },
+    seller: { legalName: org?.legalName || org?.name, gstin: org?.gstin, city: address.city, state: address.state },
     payments: { cod: s.codEnabled, codMaxMinor: s.codMaxMinor || null, online: s.onlinePayEnabled, onlineLive: paymentGateway().live },
-    shipping: { feeMinor: s.shippingFeeMinor ?? 0, freeAboveMinor: s.freeShippingAboveMinor || null },
+    shipping: { feeMinor: s.shippingFeeMinor, freeAboveMinor: s.freeShippingAboveMinor || null },
     support: { phone: s.supportPhone, email: s.supportEmail }, returnPolicy: s.returnPolicy,
-    categories: cats.filter((c) => used.has(String(c._id))).map((c) => c.name).sort(),
+    categories: cats.filter((c) => used.has(c.id)).map((c) => c.name).sort(),
     states: INDIAN_STATES,
   });
 });
 
-async function publicListings(req: Request, filter: Record<string, unknown>) {
+async function publicListings(req: Request, filter: Prisma.OnlineListingWhereInput) {
   const s = req.store!;
-  const listings = await OnlineListing.find({ published: true, ...filter }).sort({ sort: 1, title: 1 }).limit(300).lean();
+  const listings = await db().onlineListing.findMany({ where: { published: true, ...filter }, include: { variants: { orderBy: { lineNo: 'asc' } } }, orderBy: [{ sort: 'asc' }, { title: 'asc' }], take: 300 });
   const unitIds = listings.flatMap((l) => l.variants.filter((v) => v.published).map((v) => v.productId));
   const parentIds = listings.map((l) => l.productId);
   const [products, parents, cats] = await Promise.all([
-    Product.find({ _id: { $in: unitIds }, status: 'active' }).lean(),
-    Product.find({ _id: { $in: parentIds } }, { categoryId: 1 }).lean(),
-    Category.find({}, { name: 1 }).lean(),
+    db().product.findMany({ where: { id: { in: unitIds }, status: 'active' } }),
+    db().product.findMany({ where: { id: { in: parentIds } }, select: { id: true, categoryId: true } }),
+    db().category.findMany({ select: { id: true, name: true } }),
   ]);
-  const pBy = new Map(products.map((p) => [String(p._id), p]));
-  const catOf = new Map(parents.map((p) => [String(p._id), p.categoryId ? cats.find((c) => String(c._id) === String(p.categoryId))?.name : undefined]));
-  const stock = await availability({}, s.warehouseId as Types.ObjectId, products.map((p) => p._id));
-  const { priceFor } = await import('../sales/sales.service');
+  const pBy = new Map(products.map((p) => [p.id, p]));
+  const catOf = new Map(parents.map((p) => [p.id, p.categoryId ? cats.find((c) => c.id === p.categoryId)?.name : undefined]));
+  const stock = await availability(s.warehouseId, products.map((p) => p.id));
   return listings.flatMap((l) => {
-    const variants = l.variants.filter((v) => v.published && pBy.has(String(v.productId))).map((v) => {
-      const p = pBy.get(String(v.productId))!;
-      const tracked = p.kind !== 'service' && p.trackInventory !== false;
-      const units = tracked ? Math.floor((stock.get(String(p._id))?.available ?? 0) / 1000) : PUBLIC_STOCK_CAP;
-      return { key: v.key, label: v.label || variantLabel(p.attributes as never), priceMinor: priceFor(p, 'retail'), mrpMinor: p.mrpMinor && p.mrpMinor > priceFor(p, 'retail') ? p.mrpMinor : null, available: Math.min(units, PUBLIC_STOCK_CAP) };
+    const variants = l.variants.filter((v) => v.published && pBy.has(v.productId)).map((v) => {
+      const p = pBy.get(v.productId)!;
+      const tracked = p.kind !== 'service' && p.trackInventory;
+      const units = tracked ? Math.floor((stock.get(p.id)?.available ?? 0) / 1000) : PUBLIC_STOCK_CAP;
+      const price = retailPrice(p);
+      return { key: v.key, label: v.label || variantLabel(p.attributes), priceMinor: price, mrpMinor: p.mrpMinor && p.mrpMinor > price ? p.mrpMinor : null, available: Math.min(units, PUBLIC_STOCK_CAP) };
     });
     if (!variants.length) return [];
     const prices = variants.map((v) => v.priceMinor);
     return [{
-      id: l.publicId, title: l.title, description: l.description ?? '', images: l.images ?? [], category: catOf.get(String(l.productId)) ?? null,
+      id: l.publicId, title: l.title, description: l.description ?? '', images: l.images, category: catOf.get(l.productId) ?? null,
       priceMinor: Math.min(...prices), priceMaxMinor: Math.max(...prices), inStock: variants.some((v) => v.available > 0), variants,
     }];
   });
@@ -124,9 +130,7 @@ async function publicListings(req: Request, filter: Record<string, unknown>) {
 
 pub.get('/products', async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
-  const filter: Record<string, unknown> = {};
-  if (q) filter.title = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-  let items = await publicListings(req, filter);
+  let items = await publicListings(req, q ? { title: { contains: q, mode: 'insensitive' } } : {});
   const cat = typeof req.query.category === 'string' ? req.query.category.slice(0, 80) : '';
   if (cat) items = items.filter((i) => i.category === cat);
   res.json({ items });
@@ -175,6 +179,26 @@ const checkoutSchema = z.object({
   note: z.string().trim().max(300).optional(),
 }).strict();
 
+const replayOf = (o: { number: string; publicToken: string; totalMinor: number; paymentMethod: string; paymentStatus: string }) =>
+  ({ number: o.number, token: o.publicToken, totalMinor: o.totalMinor, paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus, replay: true });
+const findByCheckoutKey = (checkoutKey: string) =>
+  db().onlineOrder.findFirst({ where: { checkoutKey }, select: { number: true, publicToken: true, totalMinor: true, paymentStatus: true, paymentMethod: true } });
+
+/**
+ * Per-customer coupon limit, atomically: insert-or-increment the (coupon, phone) counter only while it is
+ * below the limit. The conflicting row stays locked until the order commits, so simultaneous checkouts by
+ * one customer serialise and only `limit` of them get a row back.
+ */
+async function claimCouponUse(organizationId: string, couponId: string, phone: string, limit: number) {
+  const rows = await rawQuery<{ count: number }>(Prisma.sql`
+    INSERT INTO coupon_uses (id, "organizationId", "couponId", phone, count, "updatedAt")
+    VALUES (${newId()}::uuid, ${organizationId}::uuid, ${couponId}::uuid, ${phone}, 1, now())
+    ON CONFLICT ("organizationId", "couponId", phone) DO UPDATE SET count = coupon_uses.count + 1, "updatedAt" = now()
+      WHERE coupon_uses.count < ${limit}
+    RETURNING count`);
+  return rows.length === 1;
+}
+
 pub.post('/orders', orderLimiter, async (req, res) => {
   const input = parse(checkoutSchema, req.body);
   const s = req.store!;
@@ -182,75 +206,92 @@ pub.post('/orders', orderLimiter, async (req, res) => {
   if (input.paymentMethod === 'online' && !s.onlinePayEnabled) throw new AppError('VALIDATION_FAILED', 'Online payment is not available', { fields: { paymentMethod: 'Not available' } });
   const stateName = INDIAN_STATES.find((x) => x.code === input.address.stateCode)!.name;
 
-  const existing = await OnlineOrder.findOne({ checkoutKey: input.checkoutKey }, { number: 1, publicToken: 1, totalMinor: 1, paymentStatus: 1, paymentMethod: 1 }).lean();
+  const existing = await findByCheckoutKey(input.checkoutKey);
   if (existing) {
-    res.status(200).json({ number: existing.number, token: existing.publicToken, totalMinor: existing.totalMinor, paymentMethod: existing.paymentMethod, paymentStatus: existing.paymentStatus, replay: true });
+    res.status(200).json(replayOf(existing));
     return;
   }
 
   const gateway = paymentGateway();
-  const order = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const q = await priceCart(ctx, s, input.items, { couponCode: input.couponCode, stateCode: input.address.stateCode, phone: input.customer.phone });
-    if (!q.lines.length) throw new AppError('VALIDATION_FAILED', 'Your cart is empty');
-    if (q.issues.length) throw new AppError('INSUFFICIENT_STOCK', q.issues[0]!, { issues: q.issues });
-    if (input.couponCode && !q.coupon) throw new AppError('VALIDATION_FAILED', q.couponError ?? 'This coupon code is not valid', { fields: { couponCode: q.couponError ?? 'Invalid' } });
-    if (input.paymentMethod === 'cod' && s.codMaxMinor && q.totalMinor > s.codMaxMinor) throw new AppError('VALIDATION_FAILED', `Cash on delivery is available up to ₹${(s.codMaxMinor / 100).toLocaleString('en-IN')}`, { fields: { paymentMethod: 'Over COD limit' } });
-    if (q.coupon) {
-      const r = await Coupon.updateOne({ _id: q.coupon._id, active: true, $or: [{ usageLimit: 0 }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] }, { $inc: { usedCount: 1 } }, { session });
-      if (r.modifiedCount !== 1) throw new AppError('VALIDATION_FAILED', 'This coupon has been fully redeemed', { fields: { couponCode: 'Exhausted' } });
-      if (q.coupon.perCustomerLimit) {
-        // Atomic per-customer limit: a conditional upsert on (coupon, phone). Once the count reaches the
-        // limit the filter no longer matches and the upsert's insert hits the unique index.
-        const used = await CouponUse.findOneAndUpdate({ couponId: q.coupon._id, phone: input.customer.phone, count: { $lt: q.coupon.perCustomerLimit } }, { $inc: { count: 1 } }, { upsert: true, returnDocument: 'after', session })
-          .catch((e: unknown) => { if (isDuplicateKey(e)) return null; throw e; });
-        if (!used) throw new AppError('VALIDATION_FAILED', 'You have already used this coupon', { fields: { couponCode: 'Already used' } });
+  const ctx = await ctxFrom(req);
+  let order;
+  try {
+    order = await inTransaction(async () => {
+      const q = await priceCart(ctx, s, input.items, { couponCode: input.couponCode, stateCode: input.address.stateCode, phone: input.customer.phone });
+      if (!q.lines.length) throw new AppError('VALIDATION_FAILED', 'Your cart is empty');
+      if (q.issues.length) throw new AppError('INSUFFICIENT_STOCK', q.issues[0]!, { issues: q.issues });
+      if (input.couponCode && !q.coupon) throw new AppError('VALIDATION_FAILED', q.couponError ?? 'This coupon code is not valid', { fields: { couponCode: q.couponError ?? 'Invalid' } });
+      if (input.paymentMethod === 'cod' && s.codMaxMinor && q.totalMinor > s.codMaxMinor) throw new AppError('VALIDATION_FAILED', `Cash on delivery is available up to ₹${(s.codMaxMinor / 100).toLocaleString('en-IN')}`, { fields: { paymentMethod: 'Over COD limit' } });
+      if (q.coupon) {
+        const [hit] = await rawQuery<{ id: string }>(Prisma.sql`
+          UPDATE coupons SET "usedCount" = "usedCount" + 1, "updatedAt" = now()
+          WHERE "organizationId" = ${s.organizationId}::uuid AND id = ${q.coupon.id}::uuid AND active AND ("usageLimit" = 0 OR "usedCount" < "usageLimit")
+          RETURNING id`);
+        if (!hit) throw new AppError('VALIDATION_FAILED', 'This coupon has been fully redeemed', { fields: { couponCode: 'Exhausted' } });
+        if (q.coupon.perCustomerLimit && !(await claimCouponUse(s.organizationId, q.coupon.id, input.customer.phone, q.coupon.perCustomerLimit))) {
+          throw new AppError('VALIDATION_FAILED', 'You have already used this coupon', { fields: { couponCode: 'Already used' } });
+        }
       }
+      // The shopper's phone identifies the customer record. Existing details are not overwritten from the
+      // public form; the delivery address is kept on the order. Insert-if-absent, so two first checkouts
+      // with one phone cannot collide.
+      const address = { line1: input.address.line1, line2: input.address.line2, city: input.address.city, state: stateName, postalCode: input.address.postalCode };
+      await rawQuery(Prisma.sql`
+        INSERT INTO customers (id, "organizationId", name, phone, email, "stateCode", "group", address, "updatedAt")
+        VALUES (${newId()}::uuid, ${s.organizationId}::uuid, ${input.customer.name}, ${input.customer.phone}, ${input.customer.email ?? null}, ${input.address.stateCode}, 'Online', ${JSON.stringify(address)}::jsonb, now())
+        ON CONFLICT ("organizationId", phone) DO NOTHING
+        RETURNING id`);
+      const customer = await db().customer.findFirstOrThrow({ where: { phone: input.customer.phone }, select: { id: true, archivedAt: true, stateCode: true } });
+      if (customer.archivedAt || !customer.stateCode) {
+        await db().customer.update({ where: { id: customer.id }, data: { archivedAt: null, ...(customer.stateCode ? {} : { stateCode: input.address.stateCode }) } });
+      }
+      if (q.shippingMinor) await shippingService();
+      const number = await nextNumber('WEB', { fyStartMonth: ctx.settings.fyStartMonth });
+      const intent = input.paymentMethod === 'online' ? await gateway.createIntent({ number, totalMinor: q.totalMinor }) : null;
+      const now = new Date();
+      const o = await db().onlineOrder.create({
+        data: {
+          number, publicToken: randomToken(18), checkoutKey: input.checkoutKey, status: 'new', branchId: s.branchId, warehouseId: s.warehouseId,
+          customerId: customer.id, customerName: input.customer.name, customerPhone: input.customer.phone, customerEmail: input.customer.email,
+          shipTo: { line1: input.address.line1, line2: input.address.line2, landmark: input.address.landmark, city: input.address.city, state: stateName, stateCode: input.address.stateCode, postalCode: input.address.postalCode },
+          couponId: q.coupon?.id, couponCode: q.coupon?.code, subtotalMinor: q.goodsMinor, discountMinor: q.discountMinor, shippingMinor: q.shippingMinor, taxMinor: q.taxMinor, roundOffMinor: q.roundOffMinor, totalMinor: q.totalMinor, interState: q.interState,
+          paymentMethod: input.paymentMethod, paymentStatus: input.paymentMethod === 'cod' ? 'cod_pending' : 'pending',
+          ...(intent ? { payGateway: intent.gateway, payGatewayRef: intent.gatewayRef, payAmountMinor: 0 } : {}),
+          note: input.note, placedAt: now, reserved: true,
+          lines: { create: q.lines.map((l, lineNo) => ({ lineNo, productId: l.productId, listingId: l.listingId, name: l.name, variantLabel: l.variantLabel, sku: l.sku, image: l.image, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, mrpMinor: l.mrpMinor, discountMinor: l.discountMinor, totalMinor: l.totalMinor })) },
+          history: { create: [{ status: 'new', at: now, by: 'Storefront', note: input.paymentMethod === 'online' ? `Stock held for ${ONLINE_HOLD_MINUTES} minutes awaiting payment` : 'Stock held until the order is confirmed' }] },
+        },
+      });
+      // Hold the stock at checkout: lapsing for an unconfirmed online payment, lasting for cash on delivery.
+      await reserveStock({ id: o.id, number: o.number, warehouseId: s.warehouseId, lines: q.lines }, { expiresAt: input.paymentMethod === 'online' ? new Date(now.getTime() + ONLINE_HOLD_MINUTES * 60_000) : undefined })
+        .catch((e: unknown) => { throw e instanceof AppError && e.code === 'INSUFFICIENT_STOCK' ? new AppError('INSUFFICIENT_STOCK', 'Some items in your cart just sold out. Please review your cart.') : e; });
+      return { o, intent };
+    });
+  } catch (e) {
+    // The same checkout submitted twice at once: the second insert hits the checkout-key index.
+    const again = isDuplicateKey(e) ? await findByCheckoutKey(input.checkoutKey) : null;
+    if (again) {
+      res.status(200).json(replayOf(again));
+      return;
     }
-    // The shopper's phone identifies the customer record. Existing details are not overwritten from the
-    // public form; the delivery address is kept on the order.
-    let customer: { _id: Types.ObjectId; archivedAt?: Date | null; stateCode?: string | null } | null = await Customer.findOne({ phone: input.customer.phone }, { archivedAt: 1, stateCode: 1 }, { session }).lean();
-    if (!customer) {
-      const [c] = await Customer.create([{ name: input.customer.name, phone: input.customer.phone, email: input.customer.email, stateCode: input.address.stateCode, group: 'Online', address: { line1: input.address.line1, line2: input.address.line2, city: input.address.city, state: stateName, postalCode: input.address.postalCode } }], { session });
-      customer = { _id: c!._id };
-    } else if (customer.archivedAt || !customer.stateCode) {
-      await Customer.updateOne({ _id: customer._id }, { $set: { archivedAt: null, ...(customer.stateCode ? {} : { stateCode: input.address.stateCode }) } }, { session });
-    }
-    if (q.shippingMinor) await shippingService(ctx);
-    const number = await nextNumber(session, 'WEB', { fyStartMonth: ctx.settings.fyStartMonth });
-    const intent = input.paymentMethod === 'online' ? await gateway.createIntent({ number, totalMinor: q.totalMinor }) : null;
-    const now = new Date();
-    const [o] = await OnlineOrder.create([{
-      number, publicToken: randomToken(18), checkoutKey: input.checkoutKey, status: 'new', branchId: s.branchId, warehouseId: s.warehouseId,
-      customerId: customer!._id, customer: { name: input.customer.name, phone: input.customer.phone, email: input.customer.email },
-      shipTo: { line1: input.address.line1, line2: input.address.line2, landmark: input.address.landmark, city: input.address.city, state: stateName, stateCode: input.address.stateCode, postalCode: input.address.postalCode },
-      lines: q.lines.map((l) => ({ productId: l.productId, listingId: l.listingId, name: l.name, variantLabel: l.variantLabel, sku: l.sku, image: l.image, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, mrpMinor: l.mrpMinor, discountMinor: l.discountMinor, totalMinor: l.totalMinor })),
-      couponId: q.coupon?._id, couponCode: q.coupon?.code, subtotalMinor: q.goodsMinor, discountMinor: q.discountMinor, shippingMinor: q.shippingMinor, taxMinor: q.taxMinor, roundOffMinor: q.roundOffMinor, totalMinor: q.totalMinor, interState: q.interState,
-      paymentMethod: input.paymentMethod, paymentStatus: input.paymentMethod === 'cod' ? 'cod_pending' : 'pending',
-      payment: intent ? { gateway: intent.gateway, gatewayRef: intent.gatewayRef, amountMinor: 0 } : undefined,
-      note: input.note, placedAt: now, history: [{ status: 'new', at: now, by: 'Storefront', note: input.paymentMethod === 'online' ? `Stock held for ${ONLINE_HOLD_MINUTES} minutes awaiting payment` : 'Stock held until the order is confirmed' }],
-      reserved: true,
-    }], { session });
-    // Hold the stock at checkout: lapsing for an unconfirmed online payment, lasting for cash on delivery.
-    await reserveStock(ctx, { _id: o!._id, warehouseId: s.warehouseId as Types.ObjectId, lines: o!.lines as never }, { expiresAt: input.paymentMethod === 'online' ? new Date(now.getTime() + ONLINE_HOLD_MINUTES * 60_000) : undefined })
-      .catch((e: unknown) => { throw e instanceof AppError && e.code === 'INSUFFICIENT_STOCK' ? new AppError('INSUFFICIENT_STOCK', 'Some items in your cart just sold out. Please review your cart.') : e; });
-    return { o: o!, intent };
-  });
-  await audit(req, { action: 'online_order.placed', entity: 'onlineOrder', entityId: order.o._id, branchId: s.branchId as Types.ObjectId, summary: `${order.o.number} placed on the storefront: ₹${(Number(order.o.totalMinor) / 100).toFixed(2)} ${input.paymentMethod === 'cod' ? 'cash on delivery' : 'online (payment pending)'}` });
+    throw e;
+  }
+  await audit(req, { action: 'online_order.placed', entity: 'onlineOrder', entityId: order.o.id, branchId: s.branchId, summary: `${order.o.number} placed on the storefront: ₹${(order.o.totalMinor / 100).toFixed(2)} ${input.paymentMethod === 'cod' ? 'cash on delivery' : 'online (payment pending)'}` });
   res.status(201).json({ number: order.o.number, token: order.o.publicToken, totalMinor: order.o.totalMinor, paymentMethod: order.o.paymentMethod, paymentStatus: order.o.paymentStatus, paymentInstructions: order.intent?.instructions ?? null });
 });
 
 pub.get('/orders/:token', async (req, res) => {
   const token = String(req.params.token);
   if (!/^[A-Za-z0-9_-]{24}$/.test(token)) throw notFound('Order');
-  const o = await OnlineOrder.findOne({ publicToken: token }).lean();
+  const o = await db().onlineOrder.findFirst({ where: { publicToken: token }, include: { lines: { orderBy: { lineNo: 'asc' } }, history: { orderBy: [{ at: 'asc' }, { id: 'asc' }] } } });
   if (!o) throw notFound('Order');
+  const shipTo = o.shipTo as { city?: string; state?: string; postalCode?: string };
   res.json({
-    number: o.number, status: o.status, placedAt: o.placedAt, customerName: o.customer?.name, shipTo: { city: o.shipTo?.city, state: o.shipTo?.state, postalCode: o.shipTo?.postalCode },
-    items: o.lines.map((l) => ({ title: l.name, variantLabel: l.variantLabel, image: l.image ?? null, qty: (l.qtyMilli ?? 0) / 1000, unitPriceMinor: l.unitPriceMinor, amountMinor: Math.round(((l.unitPriceMinor ?? 0) * (l.qtyMilli ?? 0)) / 1000) })),
+    number: o.number, status: o.status, placedAt: o.placedAt, customerName: o.customerName, shipTo: { city: shipTo.city, state: shipTo.state, postalCode: shipTo.postalCode },
+    items: o.lines.map((l) => ({ title: l.name, variantLabel: l.variantLabel, image: l.image ?? null, qty: l.qtyMilli / 1000, unitPriceMinor: l.unitPriceMinor, amountMinor: Math.round((l.unitPriceMinor * l.qtyMilli) / 1000) })),
     goodsMinor: o.subtotalMinor, discountMinor: o.discountMinor, couponCode: o.couponCode ?? null, shippingMinor: o.shippingMinor, taxMinor: o.taxMinor, totalMinor: o.totalMinor,
     paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus, invoiceNumber: o.invoiceNumber ?? null,
-    courier: o.courier?.awb ? { name: o.courier.name, awb: o.courier.awb, trackingUrl: o.courier.trackingUrl ?? null } : null,
+    courier: o.courierAwb ? { name: o.courierName, awb: o.courierAwb, trackingUrl: o.courierTrackingUrl ?? null } : null,
     timeline: o.history.filter((h, i, a) => i === 0 || h.status !== a[i - 1]!.status).map((h) => ({ status: h.status, at: h.at })),
   });
 });

@@ -18,22 +18,22 @@ async function shop(opts: { stock?: number; shippingFeeMinor?: number; freeShipp
   const o = await businessOrg();
   const wh = await api().post('/api/v1/warehouses').set(A(o)).send({ name: 'Online fulfilment', code: `ONL${++slugSeq}`, branchId: o.branchId, type: 'warehouse' });
   expect(wh.status).toBe(201);
-  const onlineWh = wh.body._id as string;
+  const onlineWh = wh.body.id as string;
   const saree = await product(o.token, { name: 'Kanchipuram silk saree', salePriceMinor: 1_200_000, mrpMinor: 1_350_000, taxRate: 500, hsn: '50072090', purchasePriceMinor: 800_000 });
   const kurti = await product(o.token, { name: 'Handloom cotton kurti', salePriceMinor: 149_900, taxRate: 500, hsn: '62114290' });
-  const v = await api().post(`/api/v1/products/${kurti._id}/variants`).set(A(o)).send({ attributes: { Size: ['M', 'L'] } });
+  const v = await api().post(`/api/v1/products/${kurti.id}/variants`).set(A(o)).send({ attributes: { Size: ['M', 'L'] } });
   expect(v.status).toBe(201);
-  const [kM, kL] = v.body.items as { _id: string }[];
-  await openingStock(o.token, onlineWh, [{ productId: saree._id, qtyMilli: (opts.stock ?? 5) * 1000, unitCostMinor: 800_000 }, { productId: kM!._id, qtyMilli: 4000, unitCostMinor: 70_000 }, { productId: kL!._id, qtyMilli: 4000, unitCostMinor: 70_000 }]);
+  const [kM, kL] = v.body.items as { id: string }[];
+  await openingStock(o.token, onlineWh, [{ productId: saree.id, qtyMilli: (opts.stock ?? 5) * 1000, unitCostMinor: 800_000 }, { productId: kM!.id, qtyMilli: 4000, unitCostMinor: 70_000 }, { productId: kL!.id, qtyMilli: 4000, unitCostMinor: 70_000 }]);
   const slug = `kanchi-${slugSeq}-${randomUUID().slice(0, 4)}`;
   const sf = await api().put('/api/v1/storefront').set(A(o)).send({
     slug, enabled: true, displayName: 'Kanchi Nool', branchId: o.branchId, warehouseId: onlineWh, codEnabled: true, codMaxMinor: 0, onlinePayEnabled: opts.online ?? false,
     shippingFeeMinor: opts.shippingFeeMinor ?? 0, freeShippingAboveMinor: opts.freeShippingAboveMinor ?? 0,
   });
   expect(sf.status).toBe(200);
-  const l1 = await api().put(`/api/v1/online-listings/${saree._id}`).set(A(o)).send({ published: true, title: 'Temple border Kanchipuram silk', description: 'Pure mulberry silk', images: ['https://cdn.example.test/saree.jpg'] });
+  const l1 = await api().put(`/api/v1/online-listings/${saree.id}`).set(A(o)).send({ published: true, title: 'Temple border Kanchipuram silk', description: 'Pure mulberry silk', images: ['https://cdn.example.test/saree.jpg'] });
   expect(l1.status).toBe(200);
-  const l2 = await api().put(`/api/v1/online-listings/${kurti._id}`).set(A(o)).send({ published: true, title: 'Handloom kurti' });
+  const l2 = await api().put(`/api/v1/online-listings/${kurti.id}`).set(A(o)).send({ published: true, title: 'Handloom kurti' });
   expect(l2.status).toBe(200);
   const sareeKey = l1.body.variants[0].key as string;
   const kurtiKeys = Object.fromEntries((l2.body.variants as { key: string; label: string }[]).map((x) => [x.label, x.key]));
@@ -61,7 +61,7 @@ describe('e-commerce storefront and fulfilment', () => {
     expect(saree.variants[0]).toMatchObject({ priceMinor: 1_200_000, mrpMinor: 1_350_000, available: 5 });
     // no internal fields leak
     const raw = JSON.stringify(list.body);
-    expect(raw).not.toContain(s.saree._id);
+    expect(raw).not.toContain(s.saree.id);
     expect(raw).not.toMatch(/organizationId|avgCost|purchasePrice|costMinor|warehouseId/);
 
     // the client cannot send prices
@@ -92,21 +92,21 @@ describe('e-commerce storefront and fulfilment', () => {
 
     const orders = await api().get('/api/v1/online-orders').set(A(s.o));
     expect(orders.body.items).toHaveLength(1);
-    const id = orders.body.items[0]._id as string;
+    const id = orders.body.items[0].id as string;
     expect((await api().get('/api/v1/coupons').set(A(s.o))).body.items[0].usedCount).toBe(1);
 
     // invalid transitions are refused
     expect((await api().post(`/api/v1/online-orders/${id}/ship`).set(A(s.o)).send({ courierName: 'DTDC', awb: 'D1234567' })).status).toBe(409);
     expect((await api().post(`/api/v1/online-orders/${id}/pack`).set(A(s.o))).status).toBe(409);
 
-    const before = await onHand(s.o, s.saree._id, s.onlineWh);
+    const before = await onHand(s.o, s.saree.id, s.onlineWh);
     expect((await api().post(`/api/v1/online-orders/${id}/confirm`).set(A(s.o))).status).toBe(200);
     // reserved: storefront shows 4 left, on hand unchanged
     const after = (await api().get(`/api/v1/store/${s.slug}/products/${s.sareeListing}`)).body;
     expect(after.variants[0].available).toBe(4);
-    expect(await onHand(s.o, s.saree._id, s.onlineWh)).toBe(before);
+    expect(await onHand(s.o, s.saree.id, s.onlineWh)).toBe(before);
     const cat = await api().get('/api/v1/online-listings').set(A(s.o));
-    const sareeRow = cat.body.items.find((r: { product: { _id: string } }) => r.product._id === s.saree._id);
+    const sareeRow = cat.body.items.find((r: { product: { id: string } }) => r.product.id === s.saree.id);
     expect(sareeRow.variants[0]).toMatchObject({ onHandMilli: 5000, reservedMilli: 1000, availableMilli: 4000 });
 
     expect((await api().post(`/api/v1/online-orders/${id}/pack`).set(A(s.o))).status).toBe(200);
@@ -115,10 +115,10 @@ describe('e-commerce storefront and fulfilment', () => {
     expect(shipped.body.invoice.totalMinor).toBe(placed.body.totalMinor);
     expect(shipped.body.invoice.balanceMinor).toBe(placed.body.totalMinor);
     // stock deducted exactly once; reservation consumed
-    expect(await onHand(s.o, s.saree._id, s.onlineWh)).toBe(before - 1000);
+    expect(await onHand(s.o, s.saree.id, s.onlineWh)).toBe(before - 1000);
     const cat2 = await api().get('/api/v1/online-listings').set(A(s.o));
-    expect(cat2.body.items.find((r: { product: { _id: string } }) => r.product._id === s.saree._id).variants[0]).toMatchObject({ onHandMilli: 4000, reservedMilli: 0, availableMilli: 4000 });
-    const inv = await api().get(`/api/v1/sales/${shipped.body.invoice._id}`).set(A(s.o));
+    expect(cat2.body.items.find((r: { product: { id: string } }) => r.product.id === s.saree.id).variants[0]).toMatchObject({ onHandMilli: 4000, reservedMilli: 0, availableMilli: 4000 });
+    const inv = await api().get(`/api/v1/sales/${shipped.body.invoice.id}`).set(A(s.o));
     expect(inv.body.invoice.lines.map((l: { name: string }) => l.name)).toContain('Shipping & handling');
     expect(inv.body.invoice.cgstMinor).toBeGreaterThan(0);
     expect(inv.body.invoice.igstMinor).toBe(0);
@@ -129,14 +129,14 @@ describe('e-commerce storefront and fulfilment', () => {
     expect(delivered.status).toBe(200);
     expect(delivered.body.receipt.amountMinor).toBe(placed.body.totalMinor);
     expect(delivered.body.order.paymentStatus).toBe('cod_collected');
-    const inv2 = await api().get(`/api/v1/sales/${shipped.body.invoice._id}`).set(A(s.o));
+    const inv2 = await api().get(`/api/v1/sales/${shipped.body.invoice.id}`).set(A(s.o));
     expect(inv2.body.invoice.balanceMinor).toBe(0);
 
     const ret = await api().post(`/api/v1/online-orders/${id}/return`).set(A(s.o)).set('idempotency-key', 'ret-1').send({ lines: [{ index: 0, qtyMilli: 1000 }], refundMethod: 'upi', reason: 'Colour different from photo' });
     expect(ret.status).toBe(201);
     expect(ret.body.order.status).toBe('delivered');
     expect(ret.body.order.creditNotes).toHaveLength(1);
-    expect(await onHand(s.o, s.saree._id, s.onlineWh)).toBe(before);
+    expect(await onHand(s.o, s.saree.id, s.onlineWh)).toBe(before);
     expect(await tb(s.o.token)).toBe(true);
   });
 
@@ -152,11 +152,11 @@ describe('e-commerce storefront and fulfilment', () => {
     // storefront now shows it sold out and refuses a new order
     expect((await api().get(`/api/v1/store/${s.slug}/products/${s.sareeListing}`)).body.inStock).toBe(false);
     expect((await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }] })).status).toBe(409);
-    const id = (await api().get(`/api/v1/online-orders?q=${encodeURIComponent(won.body.number)}`).set(A(s.o))).body.items[0]._id as string;
+    const id = (await api().get(`/api/v1/online-orders?q=${encodeURIComponent(won.body.number)}`).set(A(s.o))).body.items[0].id as string;
     const detail = await api().get(`/api/v1/online-orders/${id}`).set(A(s.o));
     expect(detail.body.order.reserved).toBe(true);
     expect(detail.body.reservations).toHaveLength(1);
-    expect(detail.body.reservations[0].expiresAt).toBeUndefined(); // COD: held until confirmed, no expiry
+    expect(detail.body.reservations[0].expiresAt).toBeNull(); // COD: held until confirmed, no expiry
     // confirming keeps the checkout hold (no second reservation)
     expect((await api().post(`/api/v1/online-orders/${id}/confirm`).set(A(s.o))).status).toBe(200);
     expect((await api().get(`/api/v1/online-orders/${id}`).set(A(s.o))).body.reservations).toHaveLength(1);
@@ -175,7 +175,7 @@ describe('e-commerce storefront and fulfilment', () => {
     expect(o.status).toBe(201);
     expect(o.body.paymentStatus).toBe('pending');
     expect(o.body.paymentInstructions).toContain(o.body.number);
-    const id = (await api().get('/api/v1/online-orders').set(A(s.o))).body.items[0]._id as string;
+    const id = (await api().get('/api/v1/online-orders').set(A(s.o))).body.items[0].id as string;
     await api().post(`/api/v1/online-orders/${id}/confirm`).set(A(s.o));
     await api().post(`/api/v1/online-orders/${id}/pack`).set(A(s.o));
     const blocked = await api().post(`/api/v1/online-orders/${id}/ship`).set(A(s.o)).send({ courierName: 'Delhivery', awb: 'DLV99001' });
@@ -186,16 +186,16 @@ describe('e-commerce storefront and fulfilment', () => {
     const shipped = await api().post(`/api/v1/online-orders/${id}/ship`).set(A(s.o)).send({ courierName: 'Delhivery', awb: 'DLV99001' });
     expect(shipped.status).toBe(201);
     expect(shipped.body.invoice.balanceMinor).toBe(0);
-    const inv = await api().get(`/api/v1/sales/${shipped.body.invoice._id}`).set(A(s.o));
+    const inv = await api().get(`/api/v1/sales/${shipped.body.invoice.id}`).set(A(s.o));
     expect(inv.body.invoice.igstMinor).toBeGreaterThan(0); // Karnataka delivery from Tamil Nadu
-    expect(await onHand(s.o, s.saree._id, s.onlineWh)).toBe(3000);
+    expect(await onHand(s.o, s.saree.id, s.onlineWh)).toBe(3000);
     const noMethod = await api().post(`/api/v1/online-orders/${id}/rto`).set(A(s.o)).send({ reason: 'Address not found' });
     expect(noMethod.status).toBe(422);
     const rto = await api().post(`/api/v1/online-orders/${id}/rto`).set(A(s.o)).send({ reason: 'Address not found', refundMethod: 'upi' });
     expect(rto.status).toBe(201);
     expect(rto.body.order).toMatchObject({ status: 'rto', paymentStatus: 'refunded' });
     expect(rto.body.creditNote.totalMinor).toBe(shipped.body.invoice.totalMinor);
-    expect(await onHand(s.o, s.saree._id, s.onlineWh)).toBe(5000);
+    expect(await onHand(s.o, s.saree.id, s.onlineWh)).toBe(5000);
     expect(await tb(s.o.token)).toBe(true);
   });
 
@@ -217,7 +217,7 @@ describe('e-commerce storefront and fulfilment', () => {
     const bad = await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }], couponCode: 'OLD' });
     expect(bad.status).toBe(422);
     // cancelling returns the redemption
-    const id = (await api().get('/api/v1/online-orders').set(A(s.o))).body.items[0]._id as string;
+    const id = (await api().get('/api/v1/online-orders').set(A(s.o))).body.items[0].id as string;
     await api().post(`/api/v1/online-orders/${id}/cancel`).set(A(s.o)).send({ reason: 'Duplicate order' });
     const third = await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }], couponCode: 'ONCE', customer: { ...customer, phone: '9000000002' } });
     expect(third.status).toBe(201);
@@ -227,7 +227,7 @@ describe('e-commerce storefront and fulfilment', () => {
     const s = await shop();
     const other = await shop();
     await place(s.slug, { items: [{ key: s.sareeKey, qty: 1 }] });
-    const id = (await api().get('/api/v1/online-orders').set(A(s.o))).body.items[0]._id as string;
+    const id = (await api().get('/api/v1/online-orders').set(A(s.o))).body.items[0].id as string;
     // another organisation cannot see or act on it
     expect((await api().get(`/api/v1/online-orders/${id}`).set(A(other.o))).status).toBe(404);
     expect((await api().post(`/api/v1/online-orders/${id}/confirm`).set(A(other.o))).status).toBe(404);
@@ -263,9 +263,9 @@ describe('e-commerce storefront and fulfilment', () => {
 
   it('refuses listing variants of another group and unsafe image links', async () => {
     const s = await shop();
-    const v = await api().put(`/api/v1/online-listings/${s.kM._id}`).set(A(s.o)).send({ published: true, title: 'Only M' });
+    const v = await api().put(`/api/v1/online-listings/${s.kM.id}`).set(A(s.o)).send({ published: true, title: 'Only M' });
     expect(v.status).toBe(422);
-    const img = await api().put(`/api/v1/online-listings/${s.saree._id}`).set(A(s.o)).send({ published: true, title: 'Saree', images: ['javascript:alert(1)'] });
+    const img = await api().put(`/api/v1/online-listings/${s.saree.id}`).set(A(s.o)).send({ published: true, title: 'Saree', images: ['javascript:alert(1)'] });
     expect(img.status).toBe(422);
   });
   it('settles each COD invoice when a repeat customer\'s parcels are delivered out of order', async () => {
@@ -275,7 +275,7 @@ describe('e-commerce storefront and fulfilment', () => {
       const p = await place(s.slug, { items: [{ key, qty: 1 }] });
       expect(p.status).toBe(201);
       const list = await api().get(`/api/v1/online-orders?q=${encodeURIComponent(p.body.number)}`).set(A(s.o));
-      const id = list.body.items[0]._id as string;
+      const id = list.body.items[0].id as string;
       for (const step of ['confirm', 'pack']) expect((await api().post(`/api/v1/online-orders/${id}/${step}`).set(A(s.o))).status).toBe(200);
       expect((await api().post(`/api/v1/online-orders/${id}/ship`).set(A(s.o)).send({ courierName: 'DTDC', awb: `D10000${ids.length}` })).status).toBe(201);
       ids.push(id);

@@ -16,14 +16,12 @@
  *    through a credit note (RTO or customer return) via createReturn.
  */
 import { randomBytes } from 'node:crypto';
-import { Types } from 'mongoose';
 import { calculateDocument, type CalcLineInput } from '@godevsflow/shared/billing';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { inTransaction } from '../../lib/http';
-import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
-import { Product, StockBalance } from '../../models/business';
-import { Coupon, OnlineListing, OnlineOrder, ReservedStock, StockReservation, Storefront } from '../../models/ecommerce';
+import { newId } from '../../lib/ids';
+import { currentTenant, runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { branchContext, priceFor } from '../sales/sales.service';
 
 /** Public store address: 3–40 lowercase letters, digits and inner hyphens. */
@@ -36,48 +34,72 @@ export const PUBLIC_STOCK_CAP = 10;
 
 export const randomToken = (bytes: number) => randomBytes(bytes).toString('base64url');
 
-type StoreDoc = NonNullable<Awaited<ReturnType<typeof loadStore>>>;
-export async function loadStore(ctx?: Pick<Ctx, 'session'>) {
-  return Storefront.findOne({}, null, { session: ctx?.session }).lean();
+function orgId() {
+  const id = currentTenant()?.organizationId;
+  if (!id) throw new Error('e-commerce: tenant context required');
+  return id;
+}
+
+export type StoreRow = NonNullable<Awaited<ReturnType<typeof loadStore>>>;
+export async function loadStore() {
+  return db().storefront.findFirst();
+}
+
+/** The retail price of a product row (offer price while it runs). */
+export function retailPrice(p: { salePriceMinor: number; wholesalePriceMinor?: number | null; offerPriceMinor?: number | null; offerFrom?: Date | null; offerTo?: Date | null }) {
+  return priceFor({ salePriceMinor: p.salePriceMinor, wholesalePriceMinor: p.wholesalePriceMinor, offer: p.offerPriceMinor != null ? { priceMinor: p.offerPriceMinor, from: p.offerFrom, to: p.offerTo } : null }, 'retail');
 }
 
 /** On hand, reserved and available (milli-units) per item at one warehouse. */
-export async function availability(ctx: Pick<Ctx, 'session'>, warehouseId: Types.ObjectId, productIds: Types.ObjectId[]) {
-  const [onHand, reserved] = await Promise.all([
-    StockBalance.aggregate<{ _id: Types.ObjectId; q: number }>([{ $match: { warehouseId, productId: { $in: productIds } } }, { $group: { _id: '$productId', q: { $sum: '$qtyMilli' } } }]).session(ctx.session ?? null),
-    ReservedStock.find({ warehouseId, productId: { $in: productIds } }, { productId: 1, qtyMilli: 1 }, { session: ctx.session }).lean(),
-  ]);
+export async function availability(warehouseId: string, productIds: string[]) {
   const out = new Map<string, { onHand: number; reserved: number; available: number }>();
-  for (const id of productIds) out.set(String(id), { onHand: 0, reserved: 0, available: 0 });
-  for (const r of onHand) out.get(String(r._id))!.onHand = r.q;
-  for (const r of reserved) out.get(String(r.productId))!.reserved = r.qtyMilli ?? 0;
+  for (const id of productIds) out.set(id, { onHand: 0, reserved: 0, available: 0 });
+  if (!productIds.length) return out;
+  const [onHand, reserved] = await Promise.all([
+    db().stockBalance.groupBy({ by: ['productId'], where: { warehouseId, productId: { in: productIds } }, _sum: { qtyMilli: true } }),
+    db().reservedStock.findMany({ where: { warehouseId, productId: { in: productIds } }, select: { productId: true, qtyMilli: true } }),
+  ]);
+  for (const r of onHand) {
+    const e = out.get(r.productId);
+    if (e) e.onHand = Number(r._sum.qtyMilli ?? 0);
+  }
+  for (const r of reserved) {
+    const e = out.get(r.productId);
+    if (e) e.reserved = r.qtyMilli;
+  }
   for (const v of out.values()) v.available = Math.max(0, v.onHand - v.reserved);
   return out;
 }
 
-export const variantLabel = (attributes?: Map<string, string> | Record<string, string> | null) => {
-  if (!attributes) return '';
-  const entries = attributes instanceof Map ? [...attributes.entries()] : Object.entries(attributes);
-  return entries.map(([, v]) => v).join(' / ');
+async function onHandAt(productId: string, warehouseId: string) {
+  const r = await db().stockBalance.aggregate({ where: { productId, warehouseId }, _sum: { qtyMilli: true } });
+  return Number(r._sum.qtyMilli ?? 0);
+}
+
+export const variantLabel = (attributes?: unknown) => {
+  if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return '';
+  const entries = attributes instanceof Map ? [...attributes.entries()] : Object.entries(attributes as Record<string, unknown>);
+  return entries.map(([, v]) => String(v)).join(' / ');
 };
 
+type CouponRow = NonNullable<Awaited<ReturnType<ReturnType<typeof db>['coupon']['findFirst']>>>;
+
 /** Coupon checks shared by the storefront quote and order placement. Returns the discount on goods. */
-export async function evaluateCoupon(ctx: Pick<Ctx, 'session'>, code: string | undefined, goodsMinor: number, phone?: string) {
+export async function evaluateCoupon(code: string | undefined, goodsMinor: number, phone?: string): Promise<{ coupon: CouponRow | null; discountMinor: number; error?: string }> {
   if (!code) return { coupon: null, discountMinor: 0 };
-  const c = await Coupon.findOne({ code: code.trim().toUpperCase() }, null, { session: ctx.session }).lean();
+  const c = await db().coupon.findFirst({ where: { code: code.trim().toUpperCase() } });
   const now = new Date();
   const fail = (message: string) => ({ coupon: null, discountMinor: 0, error: message });
   if (!c || !c.active) return fail('This coupon code is not valid');
   if (c.validFrom && c.validFrom > now) return fail('This coupon is not active yet');
   if (c.validTo && c.validTo < now) return fail('This coupon has expired');
-  if (c.usageLimit && (c.usedCount ?? 0) >= c.usageLimit) return fail('This coupon has been fully redeemed');
+  if (c.usageLimit && c.usedCount >= c.usageLimit) return fail('This coupon has been fully redeemed');
   if (c.minOrderMinor && goodsMinor < c.minOrderMinor) return fail(`Add items worth ₹${(c.minOrderMinor / 100).toLocaleString('en-IN')} or more to use this coupon`);
   if (phone && c.perCustomerLimit) {
-    const { OnlineOrder } = await import('../../models/ecommerce');
-    const used = await OnlineOrder.countDocuments({ couponId: c._id, 'customer.phone': phone, status: { $ne: 'cancelled' } }).session(ctx.session ?? null);
+    const used = await db().onlineOrder.count({ where: { couponId: c.id, customerPhone: phone, status: { not: 'cancelled' } } });
     if (used >= c.perCustomerLimit) return fail('You have already used this coupon');
   }
-  let discount = c.kind === 'percent' ? Math.floor((goodsMinor * (c.rate ?? 0)) / 10_000) : Math.min(c.flatMinor ?? 0, goodsMinor);
+  let discount = c.kind === 'percent' ? Math.floor((goodsMinor * c.rate) / 10_000) : Math.min(c.flatMinor, goodsMinor);
   if (c.kind === 'percent' && c.maxDiscountMinor) discount = Math.min(discount, c.maxDiscountMinor);
   return { coupon: c, discountMinor: Math.max(0, Math.min(discount, goodsMinor)) };
 }
@@ -104,14 +126,14 @@ export interface CartItem { key: string; qty: number }
  * Prices a cart entirely on the server: published listings only, current online price, coupon,
  * shipping and GST for the delivery state. Never trusts a price or a total from the client.
  */
-export async function priceCart(ctx: Ctx, store: StoreDoc, items: CartItem[], opts: { couponCode?: string; stateCode?: string; phone?: string }) {
+export async function priceCart(ctx: Ctx, store: StoreRow, items: CartItem[], opts: { couponCode?: string; stateCode?: string; phone?: string }) {
   const keys = [...new Set(items.map((i) => i.key))];
-  const listings = await OnlineListing.find({ published: true, 'variants.key': { $in: keys } }, null, { session: ctx.session }).lean();
+  const listings = await db().onlineListing.findMany({ where: { published: true, variants: { some: { key: { in: keys } } } }, include: { variants: true } });
   const byKey = new Map<string, { listing: (typeof listings)[number]; v: (typeof listings)[number]['variants'][number] }>();
   for (const l of listings) for (const v of l.variants) if (keys.includes(v.key) && v.published) byKey.set(v.key, { listing: l, v });
-  const products = await Product.find({ _id: { $in: [...byKey.values()].map((x) => x.v.productId) }, status: 'active' }, null, { session: ctx.session }).lean();
-  const pById = new Map(products.map((p) => [String(p._id), p]));
-  const stock = await availability(ctx, store.warehouseId as Types.ObjectId, products.map((p) => p._id));
+  const products = await db().product.findMany({ where: { id: { in: [...byKey.values()].map((x) => x.v.productId) }, status: 'active' } });
+  const pById = new Map(products.map((p) => [p.id, p]));
+  const stock = await availability(store.warehouseId, products.map((p) => p.id));
 
   const issues: string[] = [];
   const merged = new Map<string, number>();
@@ -119,103 +141,120 @@ export async function priceCart(ctx: Ctx, store: StoreDoc, items: CartItem[], op
   const lines = [];
   for (const [key, qty] of merged) {
     const hit = byKey.get(key);
-    const p = hit ? pById.get(String(hit.v.productId)) : undefined;
+    const p = hit ? pById.get(hit.v.productId) : undefined;
     if (!hit || !p) {
       issues.push('An item in your cart is no longer available and was removed');
       continue;
     }
     const units = Math.min(qty, MAX_LINE_UNITS);
-    const tracked = p.kind !== 'service' && p.trackInventory !== false;
-    const avail = tracked ? Math.floor((stock.get(String(p._id))?.available ?? 0) / 1000) : MAX_LINE_UNITS;
-    const label = variantLabel(p.attributes as never);
+    const tracked = p.kind !== 'service' && p.trackInventory;
+    const avail = tracked ? Math.floor((stock.get(p.id)?.available ?? 0) / 1000) : MAX_LINE_UNITS;
+    const label = variantLabel(p.attributes);
     if (avail < units) issues.push(avail <= 0 ? `${hit.listing.title}${label ? ` (${label})` : ''} is out of stock` : `Only ${avail} of ${hit.listing.title}${label ? ` (${label})` : ''} available`);
     lines.push({
-      key, listingId: hit.listing._id, publicId: hit.listing.publicId, productId: p._id, title: hit.listing.title, name: p.name, variantLabel: label, sku: p.sku,
-      image: hit.listing.images?.[0], qtyMilli: units * 1000, unitPriceMinor: priceFor(p, 'retail'), mrpMinor: p.mrpMinor ?? undefined,
-      taxRate: p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax ?? true, availableUnits: Math.min(avail, PUBLIC_STOCK_CAP), ok: avail >= units,
+      key, listingId: hit.listing.id, publicId: hit.listing.publicId, productId: p.id, title: hit.listing.title, name: p.name, variantLabel: label, sku: p.sku,
+      image: hit.listing.images[0], qtyMilli: units * 1000, unitPriceMinor: retailPrice(p), mrpMinor: p.mrpMinor ?? undefined,
+      taxRate: p.taxRate, cessRate: p.cessRate, priceIncludesTax: p.priceIncludesTax, availableUnits: Math.min(avail, PUBLIC_STOCK_CAP), ok: avail >= units,
     });
   }
 
   const gross = lines.map((l) => Math.round((l.unitPriceMinor * l.qtyMilli) / 1000));
   const goods = gross.reduce((a, b) => a + b, 0);
-  const cp = await evaluateCoupon(ctx, opts.couponCode, goods, opts.phone);
+  const cp = await evaluateCoupon(opts.couponCode, goods, opts.phone);
   const discounts = allocate(cp.discountMinor, gross);
   const goodsNet = goods - cp.discountMinor;
   const shippingMinor = lines.length && store.shippingFeeMinor && !(store.freeShippingAboveMinor && goodsNet >= store.freeShippingAboveMinor) ? store.shippingFeeMinor : 0;
-  const ship = shippingMinor ? await Product.findOne({ sku: SHIPPING_SKU }, { taxRate: 1, cessRate: 1, priceIncludesTax: 1 }, { session: ctx.session }).lean() : null;
+  const ship = shippingMinor ? await db().product.findFirst({ where: { sku: SHIPPING_SKU }, select: { taxRate: true, cessRate: true, priceIncludesTax: true } }) : null;
 
-  const { sellerState } = await branchContext(ctx, String(store.branchId), String(store.warehouseId));
+  const { sellerState } = await branchContext(ctx, store.branchId, store.warehouseId);
   const interState = Boolean(opts.stateCode && sellerState && opts.stateCode !== sellerState);
   const calcInput: CalcLineInput[] = lines.map((l, i) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: discounts[i], taxRate: l.taxRate, cessRate: l.cessRate, priceIncludesTax: l.priceIncludesTax }));
   if (shippingMinor) calcInput.push({ qtyMilli: 1000, unitPriceMinor: shippingMinor, taxRate: ship?.taxRate ?? SHIPPING_DEFAULT.taxRate, cessRate: ship?.cessRate ?? 0, priceIncludesTax: ship?.priceIncludesTax ?? true });
   const calc = lines.length ? calculateDocument(calcInput, { interState, roundToRupee: ctx.settings.roundToRupee }) : null;
   return {
     lines: lines.map((l, i) => ({ ...l, discountMinor: discounts[i]!, totalMinor: calc!.lines[i]!.totalMinor })),
-    coupon: cp.coupon, couponError: (cp as { error?: string }).error, discountMinor: cp.discountMinor,
+    coupon: cp.coupon, couponError: cp.error, discountMinor: cp.discountMinor,
     goodsMinor: goods, shippingMinor, interState,
     subtotalMinor: calc?.subtotalMinor ?? 0, taxMinor: calc?.taxMinor ?? 0, roundOffMinor: calc?.roundOffMinor ?? 0, totalMinor: calc?.totalMinor ?? 0,
     issues: [...new Set(issues)],
   };
 }
 
-/** The service item shipping is billed on; created once, its GST rate and SAC are editable in Products. */
-export async function shippingService(ctx: Pick<Ctx, 'session'>) {
-  const found = await Product.findOne({ sku: SHIPPING_SKU }, { _id: 1 }, { session: ctx.session }).lean();
-  if (found) return found._id;
-  const [p] = await Product.create([{ name: 'Shipping & handling', sku: SHIPPING_SKU, kind: 'service', unit: 'pcs', taxRate: SHIPPING_DEFAULT.taxRate, priceIncludesTax: true, trackInventory: false, tracking: 'none', hsn: SHIPPING_DEFAULT.hsn }], { session: ctx.session });
-  return p!._id;
+/**
+ * The service item shipping is billed on; created once (race-free: insert-if-absent on the SKU), its GST
+ * rate and SAC are editable in Products.
+ */
+export async function shippingService() {
+  const found = await db().product.findFirst({ where: { sku: SHIPPING_SKU }, select: { id: true } });
+  if (found) return found.id;
+  await rawQuery(Prisma.sql`
+    INSERT INTO products (id, "organizationId", name, sku, kind, unit, "taxRate", "priceIncludesTax", "trackInventory", tracking, hsn, "updatedAt")
+    VALUES (${newId()}::uuid, ${orgId()}::uuid, 'Shipping & handling', ${SHIPPING_SKU}, 'service'::"ProductKind", 'pcs', ${SHIPPING_DEFAULT.taxRate}, true, false, 'none'::"ProductTracking", ${SHIPPING_DEFAULT.hsn}, now())
+    ON CONFLICT ("organizationId", sku) DO NOTHING
+    RETURNING id`);
+  return (await db().product.findFirstOrThrow({ where: { sku: SHIPPING_SKU }, select: { id: true } })).id;
 }
 
 /** How long an unpaid online-payment order holds its stock. */
 export const ONLINE_HOLD_MINUTES = 30;
 
-/** Holds stock for an order. Fails (and the transaction aborts) if any item would go short. `expiresAt` = a lapsing hold. */
-export async function reserveStock(ctx: Pick<Ctx, 'session'>, order: { _id: Types.ObjectId; warehouseId: Types.ObjectId; lines: { productId: Types.ObjectId; qtyMilli?: number | null; name?: string | null }[] }, opts: { expiresAt?: Date } = {}) {
-  const { session } = ctx;
-  const products = new Map((await Product.find({ _id: { $in: order.lines.map((l) => l.productId) } }, { kind: 1, trackInventory: 1, name: 1 }, { session }).lean()).map((p) => [String(p._id), p]));
+/**
+ * Holds stock for an order. Fails (and the caller's transaction aborts) if any item would go short.
+ * `expiresAt` = a lapsing hold. The running counter is incremented with INSERT … ON CONFLICT, which
+ * row-locks it until the transaction ends: two checkouts racing for the last unit serialise there, and
+ * the second sees the first one's hold.
+ */
+export async function reserveStock(order: { id: string; number?: string; warehouseId: string; lines: { productId: string; qtyMilli: number; name?: string | null }[] }, opts: { expiresAt?: Date } = {}) {
+  const products = new Map((await db().product.findMany({ where: { id: { in: order.lines.map((l) => l.productId) } }, select: { id: true, kind: true, trackInventory: true, name: true } })).map((p) => [p.id, p]));
   const need = new Map<string, number>();
   for (const l of order.lines) {
-    const p = products.get(String(l.productId));
-    if (!p || p.kind === 'service' || p.trackInventory === false) continue;
-    need.set(String(l.productId), (need.get(String(l.productId)) ?? 0) + (l.qtyMilli ?? 0));
+    const p = products.get(l.productId);
+    if (!p || p.kind === 'service' || !p.trackInventory) continue;
+    need.set(l.productId, (need.get(l.productId) ?? 0) + l.qtyMilli);
   }
-  for (const [pid, qty] of need) {
-    const productId = new Types.ObjectId(pid);
-    const counter = await ReservedStock.findOneAndUpdate({ productId, warehouseId: order.warehouseId }, { $inc: { qtyMilli: qty } }, { upsert: true, returnDocument: 'after', session }).lean();
-    const [bal] = await StockBalance.aggregate<{ q: number }>([{ $match: { productId, warehouseId: order.warehouseId } }, { $group: { _id: null, q: { $sum: '$qtyMilli' } } }]).session(session ?? null);
-    const onHand = bal?.q ?? 0;
-    if (onHand < (counter?.qtyMilli ?? qty)) {
-      const free = Math.max(0, onHand - ((counter?.qtyMilli ?? qty) - qty));
-      throw new AppError('INSUFFICIENT_STOCK', `Only ${free / 1000} of ${products.get(pid)?.name ?? 'an item'} is free in the online warehouse`, { productId: pid, availableMilli: free });
+  for (const [productId, qty] of need) {
+    const [counter] = await rawQuery<{ qtyMilli: bigint }>(Prisma.sql`
+      INSERT INTO reserved_stock (id, "organizationId", "productId", "warehouseId", "qtyMilli", "updatedAt")
+      VALUES (${newId()}::uuid, ${orgId()}::uuid, ${productId}::uuid, ${order.warehouseId}::uuid, ${qty}, now())
+      ON CONFLICT ("organizationId", "productId", "warehouseId") DO UPDATE SET "qtyMilli" = reserved_stock."qtyMilli" + EXCLUDED."qtyMilli", "updatedAt" = now()
+      RETURNING "qtyMilli"`);
+    const total = Number(counter!.qtyMilli);
+    const onHand = await onHandAt(productId, order.warehouseId);
+    if (onHand < total) {
+      const free = Math.max(0, onHand - (total - qty));
+      throw new AppError('INSUFFICIENT_STOCK', `Only ${free / 1000} of ${products.get(productId)?.name ?? 'an item'} is free in the online warehouse`, { productId, availableMilli: free });
     }
-    await StockReservation.create([{ productId, warehouseId: order.warehouseId, orderId: order._id, qtyMilli: qty, expiresAt: opts.expiresAt }], { session });
+    await db().stockReservation.create({ data: { productId, warehouseId: order.warehouseId, orderId: order.id, kind: 'online_order', label: order.number, qtyMilli: qty, expiresAt: opts.expiresAt } });
   }
 }
 
 /** Makes an order's active holds lasting (payment or order confirmed). Returns how many holds are active. */
-export async function keepHolds(ctx: Pick<Ctx, 'session'>, orderId: Types.ObjectId) {
-  await StockReservation.updateMany({ orderId, status: 'active', expiresAt: { $ne: null } }, { $unset: { expiresAt: 1 } }, { session: ctx.session });
-  return StockReservation.countDocuments({ orderId, status: 'active' }).session(ctx.session ?? null);
+export async function keepHolds(orderId: string) {
+  await db().stockReservation.updateMany({ where: { orderId, status: 'active', expiresAt: { not: null } }, data: { expiresAt: null } });
+  return db().stockReservation.count({ where: { orderId, status: 'active' } });
+}
+
+/** Ends one hold exactly once and gives its quantity back to the running counter. */
+async function endHold(r: { id: string; productId: string; warehouseId: string; qtyMilli: number }, to: 'consumed' | 'released' | 'expired') {
+  const done = await db().stockReservation.updateMany({ where: { id: r.id, status: 'active' }, data: { status: to } });
+  if (done.count !== 1) return false;
+  await db().reservedStock.updateMany({ where: { productId: r.productId, warehouseId: r.warehouseId }, data: { qtyMilli: { decrement: r.qtyMilli } } });
+  return true;
 }
 
 /** Releases the current tenant's lapsed holds (inside the tenant context). Returns the number of orders affected. */
 export async function releaseExpiredHoldsForTenant(now = new Date()) {
-  const due = await StockReservation.find({ status: 'active', expiresAt: { $lte: now } }, { orderId: 1 }).limit(500).lean();
-  const orders = [...new Set(due.map((r) => String(r.orderId)))];
+  const due = await db().stockReservation.findMany({ where: { status: 'active', expiresAt: { lte: now } }, select: { orderId: true }, take: 500 });
+  const orders = [...new Set(due.map((r) => r.orderId))];
   let n = 0;
-  for (const id of orders) {
-    const orderId = new Types.ObjectId(id);
-    const released = await inTransaction(async (session) => {
-      const holds = await StockReservation.find({ orderId, status: 'active', expiresAt: { $lte: now } }, null, { session }).lean();
+  for (const orderId of orders) {
+    const released = await inTransaction(async () => {
+      const holds = await db().stockReservation.findMany({ where: { orderId, status: 'active', expiresAt: { lte: now } } });
       let k = 0;
-      for (const r of holds) {
-        const done = await StockReservation.updateOne({ _id: r._id, status: 'active' }, { $set: { status: 'expired' } }, { session });
-        if (done.modifiedCount !== 1) continue;
-        await ReservedStock.updateOne({ productId: r.productId, warehouseId: r.warehouseId }, { $inc: { qtyMilli: -r.qtyMilli } }, { session });
-        k++;
-      }
-      if (k && !(await StockReservation.exists({ orderId, status: 'active' }).session(session))) {
-        await OnlineOrder.updateOne({ _id: orderId }, { $set: { reserved: false }, $push: { history: { status: 'new', at: now, by: 'System', note: `Stock hold released: online payment not confirmed within ${ONLINE_HOLD_MINUTES} minutes` } } }, { session });
+      for (const r of holds) if (await endHold(r, 'expired')) k++;
+      if (k && !(await db().stockReservation.count({ where: { orderId, status: 'active' } }))) {
+        const r = await db().onlineOrder.updateMany({ where: { id: orderId }, data: { reserved: false } });
+        if (r.count) await db().onlineOrderEvent.create({ data: { orderId, status: 'new', at: now, by: 'System', note: `Stock hold released: online payment not confirmed within ${ONLINE_HOLD_MINUTES} minutes` } });
       }
       return k;
     });
@@ -229,11 +268,10 @@ const lazyAt = new Map<string, number>();
  * Lazy sweep for the current tenant, at most once a minute per tenant and process. Called from
  * storefront and order screens so availability is right even if the periodic job is not running.
  */
-export async function sweepHoldsLazily(organizationId: Types.ObjectId) {
-  const key = String(organizationId);
-  const at = lazyAt.get(key) ?? 0;
+export async function sweepHoldsLazily(organizationId: string) {
+  const at = lazyAt.get(organizationId) ?? 0;
   if (Date.now() - at < 60_000) return;
-  lazyAt.set(key, Date.now());
+  lazyAt.set(organizationId, Date.now());
   await releaseExpiredHoldsForTenant();
 }
 
@@ -243,22 +281,17 @@ export async function sweepHoldsLazily(organizationId: Types.ObjectId) {
  */
 export async function releaseExpiredHolds(now = new Date()) {
   const due = await withoutTenant('online stock-hold sweep (reads organisation ids only, then re-enters each tenant)', () =>
-    StockReservation.distinct('organizationId', { status: 'active', expiresAt: { $lte: now } }),
+    db().stockReservation.findMany({ where: { status: 'active', expiresAt: { lte: now } }, distinct: ['organizationId'], select: { organizationId: true } }),
   );
   let orders = 0;
-  for (const org of due) orders += await runWithTenant({ organizationId: new Types.ObjectId(String(org)) }, () => releaseExpiredHoldsForTenant(now));
+  for (const { organizationId } of due) orders += await runWithTenant({ organizationId }, () => releaseExpiredHoldsForTenant(now));
   return orders;
 }
 
 /** Ends an order's active reservations: `consumed` when invoiced (stock deducted by the sale), `released` on cancel. */
-export async function endReservations(ctx: Ctx, orderId: Types.ObjectId, to: 'consumed' | 'released') {
-  const { session } = ctx;
-  const active = await StockReservation.find({ orderId, status: 'active' }, null, { session }).lean();
-  for (const r of active) {
-    const done = await StockReservation.updateOne({ _id: r._id, status: 'active' }, { $set: { status: to } }, { session });
-    if (done.modifiedCount !== 1) throw new AppError('CONFLICT', 'This order changed; reload');
-    await ReservedStock.updateOne({ productId: r.productId, warehouseId: r.warehouseId }, { $inc: { qtyMilli: -r.qtyMilli } }, { session });
-  }
+export async function endReservations(orderId: string, to: 'consumed' | 'released') {
+  const active = await db().stockReservation.findMany({ where: { orderId, status: 'active' } });
+  for (const r of active) if (!(await endHold(r, to))) throw new AppError('CONFLICT', 'This order changed; reload');
   return active.length;
 }
 
@@ -270,4 +303,39 @@ export function fulfilmentCtx(ctx: Ctx): Ctx {
 export function ensureFound<T>(v: T | null | undefined, what: string): T {
   if (!v) throw notFound(what);
   return v;
+}
+
+// ------------------------------------------------------------------ order loading and API shape
+
+export const ORDER_INCLUDE = {
+  lines: { orderBy: { lineNo: 'asc' } },
+  creditNotes: { orderBy: { at: 'asc' } },
+  history: { orderBy: [{ at: 'asc' }, { id: 'asc' }] },
+} satisfies Prisma.OnlineOrderInclude;
+
+const findOrderRow = (id: string) => db().onlineOrder.findFirst({ where: { id }, include: ORDER_INCLUDE });
+type FullOrderRow = NonNullable<Awaited<ReturnType<typeof findOrderRow>>>;
+type OrderRow = Omit<FullOrderRow, 'history'> & { history?: FullOrderRow['history'] };
+
+/** The order as the web app reads it: nested customer / payment / refund / courier, child tables under their old names. */
+export function orderView(o: OrderRow) {
+  const {
+    customerName, customerPhone, customerEmail, payGateway, payGatewayRef, payMethod, payReference, payAmountMinor, payAt, payBy, payReceiptId, payReceiptNumber,
+    refundMethod, refundReference, refundAmountMinor, refundAt, refundBy, refundJournalId, courierName, courierAwb, courierTrackingUrl, lines, creditNotes, history, ...rest
+  } = o;
+  return {
+    ...rest,
+    customer: { name: customerName, phone: customerPhone, email: customerEmail },
+    payment: payGateway || payMethod || payReference ? { gateway: payGateway, gatewayRef: payGatewayRef, method: payMethod, reference: payReference, amountMinor: payAmountMinor, at: payAt, by: payBy, receiptId: payReceiptId, receiptNumber: payReceiptNumber } : null,
+    refund: refundMethod || refundReference ? { method: refundMethod, reference: refundReference, amountMinor: refundAmountMinor, at: refundAt, by: refundBy, journalId: refundJournalId } : null,
+    courier: courierName || courierAwb ? { name: courierName, awb: courierAwb, trackingUrl: courierTrackingUrl } : null,
+    lines: lines.map(({ productId, listingId, name, variantLabel: label, sku, image, qtyMilli, unitPriceMinor, mrpMinor, discountMinor, totalMinor, serialNos }) => ({ productId, listingId, name, variantLabel: label, sku, image, qtyMilli, unitPriceMinor, mrpMinor, discountMinor, totalMinor, serialNos })),
+    creditNotes: creditNotes.map((c) => ({ id: c.creditNoteId, number: c.number, totalMinor: c.totalMinor, kind: c.kind, at: c.at })),
+    ...(history ? { history: history.map((h) => ({ status: h.status, at: h.at, by: h.by, note: h.note })) } : {}),
+  };
+}
+
+export async function orderById(id: string) {
+  const o = await findOrderRow(id);
+  return o ? orderView(o) : null;
 }
