@@ -12,22 +12,20 @@
  * which no payroll run picks them up.
  */
 import { Router, type Request } from 'express';
-import type { Types } from 'mongoose';
 import { z } from 'zod';
 import { computeGratuity, computeLeaveEncashment, computePayslip, daysInMonth, DEFAULT_FNF_POLICY, inclusiveDays, noticeShortfall, perDayAmount, serviceLength, type FnfPolicy, type PayslipLine } from '@godevsflow/shared/payroll';
+import { db, inTransaction, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, parse } from '../../lib/http';
+import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { Branch, Organization } from '../../models';
-import { ExitSettlement, Reimbursement, SettlementPolicy } from '../../models/hr';
-import { Attendance, Employee, Payslip, SalaryAdvance } from '../../models/industry';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { paidDays, payrollSettings } from '../payroll/payroll.service';
 import { branchAllowed, branchFilter, DAY, idemKey, rupees, todayIST } from './hr-common';
+import { day, EXIT_INCLUDE, exitOut, lineRows, maskAccount, monthDays, orgId, ymd } from './hr-out';
 
 export const exitsRouter = Router();
 
@@ -41,39 +39,50 @@ const policySchema = z.object({
 });
 
 export async function settlementPolicy(): Promise<{ policy: FnfPolicy; version: number; saved: boolean }> {
-  const s = await SettlementPolicy.findOne({}).lean();
-  return { policy: (s?.policy as FnfPolicy | undefined) ?? DEFAULT_FNF_POLICY, version: s?.version ?? 0, saved: Boolean(s) };
+  const s = await db().settlementPolicy.findFirst();
+  return { policy: (s?.policy as unknown as FnfPolicy | undefined) ?? DEFAULT_FNF_POLICY, version: s?.version ?? 0, saved: Boolean(s) };
 }
 
 exitsRouter.get('/exits/policy', requirePermission('hrm.exit.view'), async (_req, res) => res.json(await settlementPolicy()));
 
 exitsRouter.put('/exits/policy', requirePermission('payroll.structure.manage'), async (req, res) => {
   const policy = parse(policySchema, req.body);
-  const cur = await settlementPolicy();
-  const s = await SettlementPolicy.findOneAndUpdate({}, { $set: { policy, version: cur.version + 1, updatedBy: req.auth!.userId } }, { upsert: true, returnDocument: 'after' }).lean();
-  await audit(req, { action: 'settlement_policy.changed', entity: 'settlementPolicy', summary: `Settlement rules saved as version ${s!.version}`, changes: { policy: { from: cur.policy, to: policy } } });
-  res.json({ policy: s!.policy, version: s!.version, saved: true });
+  const s = await inTransaction(async (tx) => {
+    const cur = await settlementPolicy();
+    const data = { policy: policy as Prisma.InputJsonValue, version: cur.version + 1, updatedBy: req.auth!.userId };
+    const row = await tx.settlementPolicy.upsert({ where: { organizationId: orgId() }, update: data, create: data });
+    await audit(req, { action: 'settlement_policy.changed', entity: 'settlementPolicy', summary: `Settlement rules saved as version ${row.version}`, changes: { policy: { from: cur.policy, to: policy } } });
+    return row;
+  });
+  res.json({ policy: s.policy, version: s.version, saved: true });
 });
 
 // ------------------------------------------------------------------ list / detail
 
-async function loadExit(req: Request) {
-  const x = await ExitSettlement.findById(idParam(req, 'id', 'Exit')).lean();
+const fetchExit = (id: string) => db().exitSettlement.findUnique({ where: { id }, include: EXIT_INCLUDE });
+type ExitRow = NonNullable<Awaited<ReturnType<typeof fetchExit>>>;
+
+async function loadExit(req: Request): Promise<ExitRow> {
+  const x = await fetchExit(idParam(req, 'id', 'Exit'));
   if (!x || !branchAllowed(req, x.branchId)) throw notFound('Exit');
   return x;
 }
 
+const STATUSES = ['notice', 'computed', 'approved', 'paid', 'cancelled'] as const;
+
 exitsRouter.get('/exits', requirePermission('hrm.exit.view'), async (req, res) => {
-  const filter: Record<string, unknown> = { ...branchFilter(req) };
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
-  const items = await ExitSettlement.find(filter, { salaryPeriods: 0, policy: 0 }).sort({ lastWorkingDay: -1 }).limit(200).lean();
-  res.json({ items });
+  const status = typeof req.query.status === 'string' ? req.query.status.split(',').filter((s): s is (typeof STATUSES)[number] => (STATUSES as readonly string[]).includes(s)) : [];
+  const items = await db().exitSettlement.findMany({ where: { ...branchFilter(req), ...(status.length ? { status: { in: status } } : {}) }, include: { lines: EXIT_INCLUDE.lines }, orderBy: { lastWorkingDay: 'desc' }, take: 200 });
+  res.json({ items: items.map(({ policy: _p, ...x }) => exitOut(x)) });
 });
 
 exitsRouter.get('/exits/:id', requirePermission('hrm.exit.view'), async (req, res) => {
   const x = await loadExit(req);
-  const [org, branch] = await Promise.all([Organization.findById(req.auth!.organizationId, { name: 1, legalName: 1, address: 1, gstin: 1, phone: 1, logoUrl: 1 }).lean(), x.branchId ? Branch.findById(x.branchId, { name: 1, address: 1 }).lean() : null]);
-  res.json({ exit: x, company: { name: org?.legalName ?? org?.name, tradeName: org?.name, address: branch?.address ?? org?.address, branchName: branch?.name, logoUrl: org?.logoUrl } });
+  const [org, branch] = await Promise.all([
+    db().organization.findUnique({ where: { id: req.auth!.organizationId }, select: { name: true, legalName: true, address: true, gstin: true, phone: true, logoUrl: true } }),
+    x.branchId ? db().branch.findUnique({ where: { id: x.branchId }, select: { name: true, address: true } }) : null,
+  ]);
+  res.json({ exit: exitOut(x), company: { name: org?.legalName ?? org?.name, tradeName: org?.name, address: branch?.address ?? org?.address, branchName: branch?.name, logoUrl: org?.logoUrl } });
 });
 
 // ------------------------------------------------------------------ record the exit
@@ -90,29 +99,38 @@ const startSchema = z.object({
 exitsRouter.post('/exits', requirePermission('hrm.exit.create'), async (req, res) => {
   const input = parse(startSchema, req.body);
   if (input.lastWorkingDay < input.noticeDate) throw new AppError('VALIDATION_FAILED', 'The last working day is before the notice date', { fields: { lastWorkingDay: 'Before notice' } });
-  const e = await Employee.findById(input.employeeId).lean();
+  const e = await db().employee.findUnique({ where: { id: input.employeeId } });
   if (!e || !branchAllowed(req, e.branchId)) throw notFound('Employee');
   if (e.status === 'exited') throw new AppError('INVALID_STATE', `${e.name} has already left`);
-  const join = e.joinDate.toISOString().slice(0, 10);
+  const join = ymd(e.joinDate);
   if (input.noticeDate < join) throw new AppError('VALIDATION_FAILED', `${e.name} joined on ${join}`, { fields: { noticeDate: 'Before joining' } });
-  if (await ExitSettlement.exists({ employeeId: e._id, status: { $in: ['notice', 'computed', 'approved', 'paid'] } })) throw new AppError('CONFLICT', `An exit is already recorded for ${e.name}`);
+  const already = () => new AppError('CONFLICT', `An exit is already recorded for ${e.name}`);
+  if (await db().exitSettlement.findFirst({ where: { employeeId: e.id, status: { not: 'cancelled' } }, select: { id: true } })) throw already();
   const { policy } = await settlementPolicy();
   const noticeDays = input.noticePeriodDays ?? e.noticePeriodDays ?? policy.noticePay.defaultNoticeDays;
   const n = noticeShortfall({ noticeDate: input.noticeDate, lastWorkingDay: input.lastWorkingDay, noticeDays });
-  const x = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const number = await nextNumber(session, 'FNF', { fyStartMonth: ctx.settings.fyStartMonth });
-    const [doc] = await ExitSettlement.create([{
-      number, employeeId: e._id, branchId: e.branchId ?? undefined, type: input.type, reason: input.reason, noticeDate: input.noticeDate, lastWorkingDay: input.lastWorkingDay,
-      noticePeriodDays: noticeDays, noticeServedDays: n.servedDays, shortfallDays: n.shortfallDays, noticePayInLieu: input.type === 'termination' ? policy.noticePay.payInLieuOnTermination : false,
-      employee: { code: e.code, name: e.name, designation: e.designation, department: e.department, joinDate: join, pan: e.ids?.pan, uan: e.ids?.uan, bankAccount: e.bank?.accountNo ? `••••${e.bank.accountNo.slice(-4)}` : undefined, employmentType: e.employmentType },
-      createdBy: req.auth!.userId,
-    }], { session });
-    await Employee.updateOne({ _id: e._id }, { $set: { status: 'on_notice', exitDate: new Date(input.lastWorkingDay), exitReason: `${input.type}: ${input.reason}` } }, { session });
-    return doc!;
-  });
-  await audit(req, { action: 'employee.exit_recorded', entity: 'exitSettlement', entityId: x._id, branchId: e.branchId ?? undefined, summary: `${e.name}: ${input.type}, notice ${input.noticeDate}, last working day ${input.lastWorkingDay}` });
-  res.status(201).json(x);
+  try {
+    const x = await inTransaction(async (tx) => {
+      const ctx = await ctxFrom(req);
+      const number = await nextNumber('FNF', { fyStartMonth: ctx.settings.fyStartMonth });
+      const row = await tx.exitSettlement.create({
+        data: {
+          number, employeeId: e.id, branchId: e.branchId, type: input.type, reason: input.reason, noticeDate: day(input.noticeDate), lastWorkingDay: day(input.lastWorkingDay),
+          noticePeriodDays: noticeDays, noticeServedDays: n.servedDays, shortfallDays: n.shortfallDays, noticePayInLieu: input.type === 'termination' ? policy.noticePay.payInLieuOnTermination : false,
+          employeeCode: e.code, employeeName: e.name, designation: e.designation, department: e.department, employeeJoinDate: e.joinDate, pan: e.pan, uan: e.uan, bankAccount: maskAccount(e.bankAccountNo), employmentType: e.employmentType,
+          createdBy: req.auth!.userId,
+        },
+        include: EXIT_INCLUDE,
+      });
+      await tx.employee.update({ where: { id: e.id }, data: { status: 'on_notice', exitDate: day(input.lastWorkingDay), exitReason: `${input.type}: ${input.reason}` } });
+      await audit(req, { action: 'employee.exit_recorded', entity: 'exitSettlement', entityId: row.id, branchId: e.branchId, summary: `${e.name}: ${input.type}, notice ${input.noticeDate}, last working day ${input.lastWorkingDay}` });
+      return row;
+    });
+    res.status(201).json(exitOut(x));
+  } catch (err) {
+    if (isDuplicateKey(err)) throw already();
+    throw err;
+  }
 });
 
 // ------------------------------------------------------------------ compute
@@ -137,26 +155,26 @@ const prevMonth = (m: string) => {
   return d.toISOString().slice(0, 7);
 };
 
-async function compute(x: Awaited<ReturnType<typeof loadExit>>, opts: z.infer<typeof computeSchema>) {
-  const e = await Employee.findById(x.employeeId).lean();
+async function compute(x: ExitRow, opts: z.infer<typeof computeSchema>) {
+  const e = await db().employee.findUnique({ where: { id: x.employeeId }, include: { leaveBalances: true } });
   if (!e) throw notFound('Employee');
   const cfg = await payrollSettings();
   const { policy } = await settlementPolicy();
-  const join = e.joinDate.toISOString().slice(0, 10);
-  const lwd = x.lastWorkingDay;
+  const join = ymd(e.joinDate);
+  const lwd = ymd(x.lastWorkingDay);
   const lwdMonth = monthOf(lwd);
   const fixedTerm = e.employmentType === 'contract';
-  const slipOf = (paidDaysMilli: number, days: number) => computePayslip({ monthlyCtcMinor: e.monthlyCtcMinor ?? 0, components: cfg.components, statutory: cfg.statutory, daysInMonth: days, paidDaysMilli, pfApplicable: e.pfApplicable ?? true, esiApplicable: e.esiApplicable ?? true, ptApplicable: e.ptApplicable ?? true });
+  const slipOf = (paidDaysMilli: number, days: number) => computePayslip({ monthlyCtcMinor: e.monthlyCtcMinor, components: cfg.components, statutory: cfg.statutory, daysInMonth: days, paidDaysMilli, pfApplicable: e.pfApplicable, esiApplicable: e.esiApplicable, ptApplicable: e.ptApplicable });
   const full = slipOf(30_000, 30);
   const monthly = { basic: full.earnings.find((l) => l.code === 'BASIC')?.amountMinor ?? 0, gross: full.grossMinor };
 
   const earnings: PayslipLine[] = [];
   const deductions: PayslipLine[] = [];
   const employer: PayslipLine[] = [];
-  const salaryPeriods = [];
+  const salaryPeriods: { lineNo: number; period: string; from: Date; to: Date; daysInMonth: number; paidDaysMilli: number; grossMinor: number }[] = [];
 
   // Salary for the days worked in the final month (unless a payroll run already covers it).
-  const slips = await Payslip.find({ employeeId: e._id }, { period: 1, runId: 1 }).lean();
+  const slips = await db().payslip.findMany({ where: { employeeId: e.id, run: { status: { not: 'cancelled' } } }, select: { period: true, runId: true } });
   const coveredFinal = slips.some((p) => p.period >= lwdMonth);
   if (!coveredFinal) {
     const before = prevMonth(lwdMonth);
@@ -164,25 +182,25 @@ async function compute(x: Awaited<ReturnType<typeof loadExit>>, opts: z.infer<ty
     if (hadPayroll && join.slice(0, 7) <= before && !slips.some((p) => p.period === before)) throw new AppError('INVALID_STATE', `Run payroll for ${before} first; the settlement pays only the final month`);
     const [y, m] = lwdMonth.split('-').map(Number) as [number, number];
     const dim = daysInMonth(y, m);
-    const marks = await Attendance.find({ employeeId: e._id, date: { $regex: `^${lwdMonth}` } }, { date: 1, status: 1, note: 1 }).lean();
+    const marks = (await db().attendance.findMany({ where: { employeeId: e.id, date: monthDays(lwdMonth) }, select: { date: true, status: true, note: true } })).map((a) => ({ ...a, date: ymd(a.date) }));
     const pd = paidDays(lwdMonth, dim, cfg.daysBasis, marks, join, lwd);
     const slip = slipOf(pd.paid, pd.days);
     const worked = inclusiveDays(pd.from, pd.to);
-    salaryPeriods.push({ period: lwdMonth, from: pd.from, to: pd.to, daysInMonth: pd.days, paidDaysMilli: pd.paid, grossMinor: slip.grossMinor });
+    salaryPeriods.push({ lineNo: 1, period: lwdMonth, from: day(pd.from), to: day(pd.to), daysInMonth: pd.days, paidDaysMilli: pd.paid, grossMinor: slip.grossMinor });
     addLine(earnings, { code: 'SALARY', name: `Salary ${pd.from} to ${pd.to} (${(pd.paid / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} of ${pd.days} paid days, ${worked} on roll)`, amountMinor: slip.grossMinor });
     for (const d of slip.deductions) addLine(deductions, d);
     for (const r of slip.employer) addLine(employer, r);
   }
 
   // Leave encashment
-  const bal = (e.leaveBalance ?? {}) as unknown as Record<string, number>;
+  const bal = Object.fromEntries(e.leaveBalances.map((b) => [b.leaveType, b.balanceMilli])) as Record<string, number>;
   const balance = policy.leaveEncashment.leaveTypes.reduce((a, t) => a + Math.max(0, Number(bal[t] ?? 0)), 0);
   const enc = computeLeaveEncashment({ basisMonthlyMinor: monthly[policy.leaveEncashment.basis], balanceMilli: balance, policy: policy.leaveEncashment });
   addLine(earnings, { code: 'LEAVE_ENC', name: `Leave encashment (${(enc.daysMilli / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} days)`, amountMinor: enc.amountMinor });
 
   // Notice
-  const waive = opts.waiveNoticeRecovery ?? x.waiveNoticeRecovery ?? false;
-  const inLieu = opts.noticePayInLieu ?? x.noticePayInLieu ?? false;
+  const waive = opts.waiveNoticeRecovery ?? x.waiveNoticeRecovery;
+  const inLieu = opts.noticePayInLieu ?? x.noticePayInLieu;
   const shortfall = x.shortfallDays ?? 0;
   const noticeAmount = perDayAmount(monthly[policy.noticePay.basis], shortfall * 1000, policy.noticePay.dayDivisor);
   if (shortfall > 0 && x.type === 'resignation' && policy.noticePay.recoverShortfall && !waive) addLine(deductions, { code: 'NOTICE_REC', name: `Notice shortfall recovery (${shortfall} days)`, amountMinor: noticeAmount });
@@ -193,15 +211,16 @@ async function compute(x: Awaited<ReturnType<typeof loadExit>>, opts: z.infer<ty
   addLine(earnings, { code: 'GRATUITY', name: `Gratuity (${g.countedYears} year${g.countedYears === 1 ? '' : 's'})${g.capped ? ' — capped' : ''}`, amountMinor: g.amountMinor });
 
   // Outstanding salary advances
-  const advances = await SalaryAdvance.find({ employeeId: e._id, status: 'open' }).lean();
-  const advOut = advances.reduce((a, v) => a + Math.max(0, v.amountMinor - (v.recoveredMinor ?? 0)), 0);
+  const advances = await db().salaryAdvance.findMany({ where: { employeeId: e.id, status: 'open' } });
+  const advOut = advances.reduce((a, v) => a + Math.max(0, v.amountMinor - v.recoveredMinor), 0);
   addLine(deductions, { code: 'ADV', name: 'Salary advance outstanding', amountMinor: advOut });
 
   // Approved claims still waiting for a payroll run
-  const claims = await Reimbursement.find({ employeeId: e._id, status: 'approved', payrollRunId: null, $or: [{ exitId: null }, { exitId: x._id }] }).sort({ number: 1 }).lean();
+  const claims = await db().reimbursement.findMany({ where: { employeeId: e.id, status: 'approved', payrollRunId: null, OR: [{ exitId: null }, { exitId: x.id }] }, orderBy: { number: 'asc' } });
   const reimbursements = claims.map((c) => ({ code: 'RMB', name: `Reimbursement ${c.number}`, amountMinor: c.approvedMinor ?? c.amountMinor }));
 
-  const adjustments = opts.adjustments ?? (x.adjustments as { name: string; kind: 'earning' | 'deduction'; amountMinor: number }[] | undefined) ?? [];
+  const prior = x.lines.filter((l) => l.code === 'ADJ_E' || l.code === 'ADJ_D').map((l) => ({ name: l.name, kind: (l.code === 'ADJ_E' ? 'earning' : 'deduction') as 'earning' | 'deduction', amountMinor: l.amountMinor }));
+  const adjustments = opts.adjustments ?? prior;
   for (const a of adjustments) (a.kind === 'earning' ? earnings : deductions).push({ code: a.kind === 'earning' ? 'ADJ_E' : 'ADJ_D', name: a.name, amountMinor: a.amountMinor });
 
   const grossMinor = earnings.reduce((a, l) => a + l.amountMinor, 0);
@@ -209,11 +228,17 @@ async function compute(x: Awaited<ReturnType<typeof loadExit>>, opts: z.infer<ty
   const reimb = reimbursements.reduce((a, l) => a + l.amountMinor, 0);
   const netMinor = grossMinor - totalDeductionsMinor + reimb;
   if (netMinor < 0) throw new AppError('VALIDATION_FAILED', `Recoveries are ${rupees(-netMinor)} more than what is due. Waive the notice recovery or reduce a deduction; collect any balance separately.`);
+  const service = serviceLength(join, lwd);
   return {
-    salaryPeriods, earnings, deductions, employer, reimbursements, reimbursementIds: claims.map((c) => c._id), advanceIds: advances.map((a) => a._id),
-    leaveEncashment: { daysMilli: enc.daysMilli, perDayBasisMinor: monthly[policy.leaveEncashment.basis], amountMinor: enc.amountMinor },
-    gratuity: { ...g, basisMinor: monthly[policy.gratuity.basis] }, service: serviceLength(join, lwd), adjustments,
-    waiveNoticeRecovery: waive, noticePayInLieu: inLieu, grossMinor, totalDeductionsMinor, netMinor, policy,
+    lines: lineRows({ earning: earnings, deduction: deductions, employer, reimbursement: reimbursements }),
+    salaryPeriods,
+    fields: {
+      reimbursementIds: claims.map((c) => c.id), advanceIds: advances.map((a) => a.id),
+      leaveEncDaysMilli: enc.daysMilli, leaveEncPerDayBasisMinor: monthly[policy.leaveEncashment.basis], leaveEncAmountMinor: enc.amountMinor,
+      gratuityEligible: g.eligible, gratuityServiceYears: g.serviceYears, gratuityCountedYears: g.countedYears, gratuityBasisMinor: monthly[policy.gratuity.basis], gratuityAmountMinor: g.amountMinor, gratuityCapped: g.capped, gratuityReason: g.reason ?? null,
+      serviceYears: service.years, serviceMonths: service.months, serviceDays: service.days,
+      waiveNoticeRecovery: waive, noticePayInLieu: inLieu, grossMinor, totalDeductionsMinor, netMinor, policy: policy as unknown as Prisma.InputJsonValue,
+    },
   };
 }
 
@@ -222,33 +247,41 @@ exitsRouter.post('/exits/:id/compute', requirePermission('hrm.exit.create'), asy
   const x = await loadExit(req);
   if (!['notice', 'computed'].includes(x.status)) throw new AppError('INVALID_STATE', `This settlement is already ${x.status}`);
   const c = await compute(x, opts);
-  const out = await ExitSettlement.findOneAndUpdate({ _id: x._id, status: { $in: ['notice', 'computed'] } }, { $set: { ...c, status: 'computed', computedAt: new Date(), computedBy: req.auth!.userName } }, { returnDocument: 'after' }).lean();
-  if (!out) throw new AppError('CONFLICT', 'This settlement changed just now; reload');
-  await audit(req, { action: 'exit.computed', entity: 'exitSettlement', entityId: x._id, branchId: x.branchId ?? undefined, summary: `F&F ${x.number} for ${x.employee?.name}: net ${rupees(c.netMinor)}` });
-  res.json(out);
+  const out = await inTransaction(async (tx) => {
+    const u = await tx.exitSettlement.updateMany({ where: { id: x.id, status: { in: ['notice', 'computed'] } }, data: { ...c.fields, status: 'computed', computedAt: new Date(), computedBy: req.auth!.userName } });
+    if (u.count !== 1) throw new AppError('CONFLICT', 'This settlement changed just now; reload');
+    await tx.exitSettlementLine.deleteMany({ where: { exitId: x.id } });
+    await tx.exitSalaryPeriod.deleteMany({ where: { exitId: x.id } });
+    if (c.lines.length) await tx.exitSettlementLine.createMany({ data: c.lines.map((l) => ({ ...l, exitId: x.id })) });
+    if (c.salaryPeriods.length) await tx.exitSalaryPeriod.createMany({ data: c.salaryPeriods.map((s) => ({ ...s, exitId: x.id })) });
+    await audit(req, { action: 'exit.computed', entity: 'exitSettlement', entityId: x.id, branchId: x.branchId, summary: `F&F ${x.number} for ${x.employeeName}: net ${rupees(c.fields.netMinor)}` });
+    return tx.exitSettlement.findUniqueOrThrow({ where: { id: x.id }, include: EXIT_INCLUDE });
+  });
+  res.json(exitOut(out));
 });
 
 // ------------------------------------------------------------------ approve, pay, cancel
 
-const sumCodes = (lines: { code?: string | null; amountMinor?: number | null }[], ...codes: string[]) => lines.filter((l) => codes.includes(l.code ?? '')).reduce((a, l) => a + (l.amountMinor ?? 0), 0);
+const sumCodes = (lines: { code: string; amountMinor: number }[], ...codes: string[]) => lines.filter((l) => codes.includes(l.code)).reduce((a, l) => a + l.amountMinor, 0);
 
 exitsRouter.post('/exits/:id/approve', requirePermission('hrm.exit.approve'), async (req, res) => {
   const x = await loadExit(req);
   if (x.status !== 'computed') throw new AppError('INVALID_STATE', x.status === 'notice' ? 'Compute the settlement first' : `This settlement is already ${x.status}`);
-  if (x.lastWorkingDay > todayIST()) throw new AppError('INVALID_STATE', `Approve the settlement after the last working day (${x.lastWorkingDay})`);
+  if (ymd(x.lastWorkingDay) > todayIST()) throw new AppError('INVALID_STATE', `Approve the settlement after the last working day (${ymd(x.lastWorkingDay)})`);
   // Recompute so the approved figures match today's attendance, balances and claims.
-  const c = await compute(x, { waiveNoticeRecovery: x.waiveNoticeRecovery ?? false, noticePayInLieu: x.noticePayInLieu ?? false });
-  if (c.netMinor !== x.netMinor) throw new AppError('CONFLICT', `The settlement changed since it was computed (now ${rupees(c.netMinor)}). Compute it again and review.`);
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const r = await ExitSettlement.findOneAndUpdate({ _id: x._id, status: 'computed' }, { $set: { status: 'approved', approvedBy: req.auth!.userName, approvedAt: new Date() } }, { session, returnDocument: 'after' }).lean();
-    if (!r) throw new AppError('CONFLICT', 'This settlement changed just now; reload');
-    const e = r.earnings, d = r.deductions, er = r.employer;
-    const reimb = r.reimbursements.reduce((a, l) => a + (l.amountMinor ?? 0), 0);
+  const c = await compute(x, { waiveNoticeRecovery: x.waiveNoticeRecovery, noticePayInLieu: x.noticePayInLieu });
+  if (c.fields.netMinor !== x.netMinor) throw new AppError('CONFLICT', `The settlement changed since it was computed (now ${rupees(c.fields.netMinor)}). Compute it again and review.`);
+  const out = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    const u = await tx.exitSettlement.updateMany({ where: { id: x.id, status: 'computed' }, data: { status: 'approved', approvedBy: req.auth!.userName, approvedAt: new Date() } });
+    if (u.count !== 1) throw new AppError('CONFLICT', 'This settlement changed just now; reload');
+    const r = exitOut(await tx.exitSettlement.findUniqueOrThrow({ where: { id: x.id }, include: EXIT_INCLUDE }));
+    const e = r.earnings!, d = r.deductions!, er = r.employer!;
+    const reimb = r.reimbursements!.reduce((a, l) => a + l.amountMinor, 0);
     const pf = sumCodes(d, 'PF'), pfEr = sumCodes(er, 'PF_ER'), esi = sumCodes(d, 'ESI'), esiEr = sumCodes(er, 'ESI_ER'), pt = sumCodes(d, 'PT'), tds = sumCodes(d, 'TDS'), adv = sumCodes(d, 'ADV');
     const otherDed = (r.totalDeductionsMinor ?? 0) - pf - esi - pt - tds - adv;
     await postJournal(ctx, {
-      memo: `Full and final settlement ${r.number} — ${r.employee?.name}`, source: { kind: 'exit_settlement', id: r._id, number: r.number }, postingKey: `fnf:${r._id}`, branchId: (r.branchId as Types.ObjectId | undefined) ?? undefined,
+      memo: `Full and final settlement ${r.number} — ${r.employee.name}`, source: { kind: 'exit_settlement', id: r.id, number: r.number }, postingKey: `fnf:${r.id}`, branchId: r.branchId ?? undefined,
       lines: [
         { account: '6000', debit: sumCodes(e, 'SALARY', 'NOTICE_PAY', 'ADJ_E') }, { account: '6040', debit: sumCodes(e, 'LEAVE_ENC') }, { account: '6050', debit: sumCodes(e, 'GRATUITY') },
         { account: '6010', debit: pfEr }, { account: '6020', debit: esiEr }, { account: '6030', debit: reimb },
@@ -257,16 +290,16 @@ exitsRouter.post('/exits/:id/approve', requirePermission('hrm.exit.approve'), as
       ],
     });
     if (r.advanceIds.length) {
-      const advs = await SalaryAdvance.find({ _id: { $in: r.advanceIds }, status: 'open' }, null, { session }).lean();
-      for (const a of advs) await SalaryAdvance.updateOne({ _id: a._id }, { $set: { recoveredMinor: a.amountMinor, status: 'closed', note: [a.note, `Recovered in F&F ${r.number}`].filter(Boolean).join(' · ') } }, { session });
+      const advs = await tx.salaryAdvance.findMany({ where: { id: { in: r.advanceIds }, status: 'open' } });
+      for (const a of advs) await tx.salaryAdvance.update({ where: { id: a.id }, data: { recoveredMinor: a.amountMinor, status: 'closed', note: [a.note, `Recovered in F&F ${r.number}`].filter(Boolean).join(' · ') } });
     }
     if (r.reimbursementIds.length) {
-      const u = await Reimbursement.updateMany({ _id: { $in: r.reimbursementIds }, status: 'approved', payrollRunId: null }, { $set: { exitId: r._id } }, { session });
-      if (u.matchedCount !== r.reimbursementIds.length) throw new AppError('CONFLICT', 'An expense claim changed since the settlement was computed; compute again');
+      const u2 = await tx.reimbursement.updateMany({ where: { id: { in: r.reimbursementIds }, status: 'approved', payrollRunId: null }, data: { exitId: r.id } });
+      if (u2.count !== r.reimbursementIds.length) throw new AppError('CONFLICT', 'An expense claim changed since the settlement was computed; compute again');
     }
+    await audit(req, { action: 'exit.approved', entity: 'exitSettlement', entityId: x.id, branchId: x.branchId, summary: `F&F ${x.number} for ${x.employeeName} approved: net ${rupees(r.netMinor ?? 0)}` });
     return r;
   });
-  await audit(req, { action: 'exit.approved', entity: 'exitSettlement', entityId: x._id, branchId: x.branchId ?? undefined, summary: `F&F ${x.number} for ${x.employee?.name} approved: net ${rupees(out.netMinor ?? 0)}` });
   res.json(out);
 });
 
@@ -274,30 +307,32 @@ exitsRouter.post('/exits/:id/pay', requirePermission('hrm.exit.approve'), async 
   const input = parse(z.object({ method: z.enum(['bank', 'cash', 'upi']), reference: optStr(60) }), req.body);
   const key = idemKey(req);
   const x = await loadExit(req);
-  if (key && x.status === 'paid' && x.paymentKey === key) { res.json(x); return; }
+  if (key && x.status === 'paid' && x.paymentKey === key) { res.json(exitOut(x)); return; }
   if (x.status !== 'approved') throw new AppError('INVALID_STATE', x.status === 'paid' ? 'This settlement is already paid' : 'Approve the settlement before paying it');
-  const out = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const r = await ExitSettlement.findOneAndUpdate({ _id: x._id, status: 'approved' }, { $set: { status: 'paid', paidAt: new Date(), paidVia: input.method, paymentReference: input.reference, paymentKey: key } }, { session, returnDocument: 'after' }).lean();
-    if (!r) throw new AppError('CONFLICT', 'This settlement changed just now; reload');
-    await postJournal(ctx, { memo: `F&F ${r.number} paid to ${r.employee?.name}`, source: { kind: 'exit_settlement', id: r._id, number: r.number }, postingKey: `fnf-paid:${r._id}`, branchId: (r.branchId as Types.ObjectId | undefined) ?? undefined, lines: [{ account: '2300', debit: r.netMinor ?? 0 }, { account: METHOD_ACCOUNT[input.method]!, credit: r.netMinor ?? 0 }] });
-    await Reimbursement.updateMany({ exitId: r._id, status: 'approved' }, { $set: { status: 'paid', paidAt: new Date(), paidVia: `settlement ${r.number}` } }, { session });
-    await Employee.updateOne({ _id: r.employeeId }, { $set: { status: 'exited', exitDate: new Date(r.lastWorkingDay), exitReason: `${r.type}: ${r.reason ?? ''}`.trim() } }, { session });
+  const out = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    const u = await tx.exitSettlement.updateMany({ where: { id: x.id, status: 'approved' }, data: { status: 'paid', paidAt: new Date(), paidVia: input.method, paymentReference: input.reference, paymentKey: key } });
+    if (u.count !== 1) throw new AppError('CONFLICT', 'This settlement changed just now; reload');
+    const r = await tx.exitSettlement.findUniqueOrThrow({ where: { id: x.id }, include: EXIT_INCLUDE });
+    const net = r.netMinor ?? 0;
+    await postJournal(ctx, { memo: `F&F ${r.number} paid to ${r.employeeName}`, source: { kind: 'exit_settlement', id: r.id, number: r.number }, postingKey: `fnf-paid:${r.id}`, branchId: r.branchId ?? undefined, lines: [{ account: '2300', debit: net }, { account: METHOD_ACCOUNT[input.method]!, credit: net }] });
+    await tx.reimbursement.updateMany({ where: { exitId: r.id, status: 'approved' }, data: { status: 'paid', paidAt: new Date(), paidVia: `settlement ${r.number}` } });
+    await tx.employee.update({ where: { id: r.employeeId }, data: { status: 'exited', exitDate: r.lastWorkingDay, exitReason: `${r.type}: ${r.reason ?? ''}`.trim() } });
+    await audit(req, { action: 'exit.paid', entity: 'exitSettlement', entityId: x.id, branchId: x.branchId, summary: `F&F ${x.number} paid ${rupees(net)} by ${input.method}; ${x.employeeName} exited` });
     return r;
   });
-  await audit(req, { action: 'exit.paid', entity: 'exitSettlement', entityId: x._id, branchId: x.branchId ?? undefined, summary: `F&F ${x.number} paid ${rupees(out.netMinor ?? 0)} by ${input.method}; ${x.employee?.name} exited` });
-  res.json(out);
+  res.json(exitOut(out));
 });
 
 exitsRouter.post('/exits/:id/cancel', requirePermission('hrm.exit.create'), async (req, res) => {
   const { reason } = parse(z.object({ reason: z.string().trim().min(3, 'Give the reason').max(300) }), req.body);
   const x = await loadExit(req);
-  const out = await inTransaction(async (session) => {
-    const r = await ExitSettlement.findOneAndUpdate({ _id: x._id, status: { $in: ['notice', 'computed'] } }, { $set: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason } }, { session, returnDocument: 'after' }).lean();
-    if (!r) throw new AppError('INVALID_STATE', 'An approved or paid settlement cannot be cancelled');
-    await Employee.updateOne({ _id: r.employeeId, status: 'on_notice' }, { $set: { status: 'active' }, $unset: { exitDate: 1, exitReason: 1 } }, { session });
-    return r;
+  const out = await inTransaction(async (tx) => {
+    const u = await tx.exitSettlement.updateMany({ where: { id: x.id, status: { in: ['notice', 'computed'] } }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason } });
+    if (u.count !== 1) throw new AppError('INVALID_STATE', 'An approved or paid settlement cannot be cancelled');
+    await tx.employee.updateMany({ where: { id: x.employeeId, status: 'on_notice' }, data: { status: 'active', exitDate: null, exitReason: null } });
+    await audit(req, { action: 'exit.cancelled', entity: 'exitSettlement', entityId: x.id, branchId: x.branchId, summary: `Exit ${x.number} for ${x.employeeName} withdrawn: ${reason}` });
+    return tx.exitSettlement.findUniqueOrThrow({ where: { id: x.id }, include: EXIT_INCLUDE });
   });
-  await audit(req, { action: 'exit.cancelled', entity: 'exitSettlement', entityId: x._id, branchId: x.branchId ?? undefined, summary: `Exit ${x.number} for ${x.employee?.name} withdrawn: ${reason}` });
-  res.json(out);
+  res.json(exitOut(out));
 });

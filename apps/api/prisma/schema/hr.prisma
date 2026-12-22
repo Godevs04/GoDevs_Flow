@@ -1,0 +1,724 @@
+// HRM and payroll: employees, attendance, leave, holidays, payroll rules, runs and payslips, salary
+// advances, expense reimbursements, performance reviews, and exits with the full-and-final settlement.
+// Calendar days of the working calendar (attendance date, leave from/to, a claim's bill date, a last
+// working day) are `@db.Date`; the API returns them as YYYY-MM-DD strings (src/modules/hrm/hr-out.ts).
+
+// ------------------------------------------------------------------ employees
+
+enum EmployeeStatus {
+  active
+  on_notice
+  exited
+}
+
+enum EmploymentType {
+  full_time
+  part_time
+  contract
+  intern
+}
+
+enum HrLeaveType {
+  casual
+  sick
+  earned
+  unpaid
+  comp_off
+}
+
+/// Other packs (hotel housekeeping, salon stylists, project timesheets, construction labour, workshop
+/// technicians…) reference an employee through (organizationId, employeeId). The API returns
+/// `bank: { accountName, accountNo, ifsc }`, `ids: { pan, uan, esiNo }`, `leaveBalance: { casual: 12000, … }`
+/// (from employee_leave_balances) and `documents` (from employee_documents).
+model Employee {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  organizationId     String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code               String
+  name               String
+  phone              String?
+  email              String?
+  gender             String?
+  dob                DateTime?      @db.Date
+  joinDate           DateTime       @db.Date
+  /// Last working day (set on exit, or while on notice).
+  exitDate           DateTime?      @db.Date
+  exitReason         String?
+  department         String?
+  designation        String?
+  branchId           String?        @db.Uuid
+  /// The employee's own login (self-service claims and reviews); one active employee per login.
+  userId             String?        @db.Uuid
+  status             EmployeeStatus @default(active)
+  employmentType     EmploymentType @default(full_time)
+  monthlyCtcMinor    BigInt         @default(0)
+  pfApplicable       Boolean        @default(true)
+  esiApplicable      Boolean        @default(true)
+  ptApplicable       Boolean        @default(true)
+  tdsMonthlyMinor    BigInt         @default(0)
+  bankAccountName    String?
+  bankAccountNo      String?
+  bankIfsc           String?
+  pan                String?
+  uan                String?
+  esiNo              String?
+  address            String?
+  emergencyContact   String?
+  /// Days of the week off (0 = Sunday).
+  weeklyOff          Int[]          @default([0])
+  isCommissionEarner Boolean        @default(false)
+  /// Basis points.
+  commissionRate     Int            @default(0)
+  /// Notice period in days from the appointment letter (NULL = the settlement rules' default).
+  noticePeriodDays   Int?
+  /// Org-defined custom field values (validated against the customisation config).
+  custom             Json?
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
+
+  branch             Branch?                @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  user               User?                  @relation(fields: [organizationId, userId], references: [organizationId, id])
+  leaveBalances      EmployeeLeaveBalance[]
+  documents          EmployeeDocument[]
+  attendance         Attendance[]
+  leaveRequests      LeaveRequest[]
+  payslips           Payslip[]
+  salaryAdvances     SalaryAdvance[]
+  reimbursements     Reimbursement[]
+  performanceReviews PerformanceReview[]
+  exitSettlements    ExitSettlement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, status, name])
+  @@index([organizationId, userId])
+  @@index([organizationId, branchId])
+  @@map("employees")
+}
+
+/// Leave balance per type, in milli-days (12000 = 12 days). The API returns them as `leaveBalance`.
+model EmployeeLeaveBalance {
+  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  employeeId     String      @db.Uuid
+  leaveType      HrLeaveType
+  balanceMilli   Int         @default(0)
+
+  employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([employeeId, leaveType])
+  @@index([organizationId, employeeId])
+  @@map("employee_leave_balances")
+}
+
+/// Document register on the employee profile (the files themselves live in the Documents module).
+model EmployeeDocument {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  employeeId     String   @db.Uuid
+  name           String
+  kind           String
+  note           String?
+  addedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, employeeId, addedAt])
+  @@map("employee_documents")
+}
+
+// ------------------------------------------------------------------ attendance, leave, holidays
+
+enum HrAttendanceStatus {
+  present
+  absent
+  half_day
+  leave
+  holiday
+  week_off
+}
+
+model Attendance {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  organizationId  String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  employeeId      String             @db.Uuid
+  /// Calendar day in the business time zone.
+  date            DateTime           @db.Date
+  status          HrAttendanceStatus
+  /// HH:MM
+  checkIn         String?
+  checkOut        String?
+  overtimeMinutes Int                @default(0)
+  note            String?
+  markedBy        String?
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, employeeId, date])
+  @@index([organizationId, date])
+  @@map("attendance")
+}
+
+enum HrLeaveStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+model LeaveRequest {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  employeeId     String        @db.Uuid
+  employeeName   String?
+  type           HrLeaveType
+  from           DateTime      @db.Date
+  to             DateTime      @db.Date
+  halfDay        Boolean       @default(false)
+  daysMilli      Int
+  reason         String?
+  status         HrLeaveStatus @default(pending)
+  decidedBy      String?
+  decidedAt      DateTime?     @db.Timestamptz(3)
+  decisionNote   String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, employeeId, from])
+  @@index([organizationId, status, from, to])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("leave_requests")
+}
+
+model Holiday {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  date           DateTime @db.Date
+  name           String
+  optional       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, date])
+  @@map("holidays")
+}
+
+// ------------------------------------------------------------------ payroll
+
+/// The organisation's payroll rules (one row). Components and statutory settings are configuration,
+/// always read and written whole.
+model PayrollSettings {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  components     Json?
+  statutory      Json?
+  leavePolicy    Json?
+  /// Paid days basis: 'calendar' (days in the month) or a fixed '30' / '26' (CHECK in constraints).
+  daysBasis      String   @default("calendar")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@map("payroll_settings")
+}
+
+enum PayrollRunStatus {
+  draft
+  approved
+  paid
+  cancelled
+}
+
+/// One live (not cancelled) run per month: partial unique index in prisma/constraints/hr.sql.
+model PayrollRun {
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  organizationId     String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  /// YYYY-MM
+  period             String
+  status             PayrollRunStatus @default(draft)
+  employeeCount      Int              @default(0)
+  grossMinor         BigInt           @default(0)
+  deductionsMinor    BigInt           @default(0)
+  netMinor           BigInt           @default(0)
+  employerMinor      BigInt           @default(0)
+  reimbursementMinor BigInt           @default(0)
+  settingsVersion    Int?
+  approvedBy         String?
+  approvedAt         DateTime?        @db.Timestamptz(3)
+  paidAt             DateTime?        @db.Timestamptz(3)
+  paidVia            String?
+  createdBy          String?          @db.Uuid
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
+
+  payslips       Payslip[]
+  reimbursements Reimbursement[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, period(sort: Desc)])
+  @@map("payroll_runs")
+}
+
+/// Which list of a payslip (or settlement) a line belongs to.
+enum PayLineKind {
+  earning
+  deduction
+  employer
+  /// Approved expense claims paid with the salary (not wages: outside gross, PF, ESI and PT).
+  reimbursement
+}
+
+/// The API returns `employee: { code, name, designation, department, pan, uan, bankAccount }` (a snapshot
+/// taken when the run was prepared) and the lines as `earnings`, `deductions`, `employer`, `reimbursements`.
+model Payslip {
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  organizationId       String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  runId                String   @db.Uuid
+  period               String
+  employeeId           String   @db.Uuid
+  employeeCode         String?
+  employeeName         String?
+  designation          String?
+  department           String?
+  pan                  String?
+  uan                  String?
+  /// Masked: ••••1234
+  bankAccount          String?
+  daysInMonth          Int
+  paidDaysMilli        Int
+  lopDaysMilli         Int      @default(0)
+  reimbursementMinor   BigInt   @default(0)
+  grossMinor           BigInt
+  totalDeductionsMinor BigInt
+  netMinor             BigInt
+  createdAt            DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
+
+  run            PayrollRun    @relation(fields: [organizationId, runId], references: [organizationId, id], onDelete: Cascade)
+  employeeRecord Employee      @relation(fields: [organizationId, employeeId], references: [organizationId, id])
+  lines          PayslipLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, runId, employeeId])
+  @@index([organizationId, employeeId, period(sort: Desc)])
+  @@map("payslips")
+}
+
+model PayslipLine {
+  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  payslipId      String      @db.Uuid
+  kind           PayLineKind
+  lineNo         Int
+  code           String
+  name           String
+  amountMinor    BigInt
+
+  payslip Payslip @relation(fields: [organizationId, payslipId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([payslipId, kind, lineNo])
+  @@index([organizationId, payslipId])
+  @@map("payslip_lines")
+}
+
+enum SalaryAdvanceStatus {
+  open
+  closed
+}
+
+/// One open advance per employee (partial unique index in prisma/constraints/hr.sql).
+model SalaryAdvance {
+  id                   String              @id @default(uuid(7)) @db.Uuid
+  organizationId       String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  employeeId           String              @db.Uuid
+  employeeName         String?
+  date                 DateTime            @default(now()) @db.Timestamptz(3)
+  amountMinor          BigInt
+  monthlyRecoveryMinor BigInt
+  recoveredMinor       BigInt              @default(0)
+  method               String?
+  status               SalaryAdvanceStatus @default(open)
+  note                 String?
+  createdAt            DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
+
+  employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@index([organizationId, employeeId, status])
+  @@index([organizationId, date(sort: Desc)])
+  @@map("salary_advances")
+}
+
+// ------------------------------------------------------------------ reimbursements
+
+enum ReimbursementCategory {
+  travel
+  local_conveyance
+  fuel
+  food
+  lodging
+  medical
+  phone_internet
+  office_supplies
+  training
+  other
+}
+
+enum ReimbursementStatus {
+  submitted
+  approved
+  rejected
+  paid
+  cancelled
+}
+
+enum ReimbursementPayout {
+  payroll
+  direct
+}
+
+model Reimbursement {
+  id               String                @id @default(uuid(7)) @db.Uuid
+  organizationId   String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number           String
+  employeeId       String                @db.Uuid
+  employeeName     String?
+  employeeCode     String?
+  /// The employee's user login, when linked (used for "my claims" and to stop self-approval).
+  employeeUserId   String?               @db.Uuid
+  branchId         String?               @db.Uuid
+  category         ReimbursementCategory
+  expenseDate      DateTime              @db.Date
+  description      String
+  /// Bill total including GST.
+  amountMinor      BigInt
+  /// GST shown on the bill (part of amountMinor).
+  gstMinor         BigInt                @default(0)
+  vendorName       String?
+  vendorGstin      String?
+  /// Input credit is claimed only when the bill is in the business's GSTIN.
+  claimInputCredit Boolean               @default(false)
+  status           ReimbursementStatus   @default(submitted)
+  approvedMinor    BigInt?
+  payout           ReimbursementPayout?
+  submittedBy      String?               @db.Uuid
+  submittedByName  String?
+  decidedBy        String?               @db.Uuid
+  decidedByName    String?
+  decidedAt        DateTime?             @db.Timestamptz(3)
+  decisionNote     String?
+  /// Set while the claim sits in a payroll run (draft, approved or paid).
+  payrollRunId     String?               @db.Uuid
+  payrollPeriod    String?
+  /// Set when the claim is paid in a full-and-final settlement.
+  exitId           String?               @db.Uuid
+  paidAt           DateTime?             @db.Timestamptz(3)
+  paidVia          String?
+  paymentReference String?
+  /// Idempotency key of the payment request.
+  paymentKey       String?
+  createdAt        DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime              @updatedAt @db.Timestamptz(3)
+
+  employee   Employee        @relation(fields: [organizationId, employeeId], references: [organizationId, id])
+  branch     Branch?         @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  payrollRun PayrollRun?     @relation(fields: [organizationId, payrollRunId], references: [organizationId, id])
+  exit       ExitSettlement? @relation(fields: [organizationId, exitId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, employeeId, createdAt(sort: Desc)])
+  @@index([organizationId, status, payout])
+  @@index([organizationId, employeeUserId, createdAt(sort: Desc)])
+  @@index([organizationId, payrollRunId])
+  @@index([organizationId, exitId])
+  @@map("reimbursements")
+}
+
+// ------------------------------------------------------------------ performance reviews
+
+enum ReviewCycleStatus {
+  draft
+  active
+  closed
+}
+
+enum ReviewItemKind {
+  goal
+  competency
+}
+
+/// A review period with its template of goals and competencies (`items`).
+model ReviewCycle {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  periodFrom     DateTime          @db.Date
+  periodTo       DateTime          @db.Date
+  selfDue        DateTime?         @db.Date
+  managerDue     DateTime?         @db.Date
+  status         ReviewCycleStatus @default(draft)
+  createdBy      String?           @db.Uuid
+  launchedAt     DateTime?         @db.Timestamptz(3)
+  closedAt       DateTime?         @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  items   ReviewCycleItem[]
+  reviews PerformanceReview[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@index([organizationId, status])
+  @@index([organizationId, periodTo(sort: Desc)])
+  @@map("review_cycles")
+}
+
+model ReviewCycleItem {
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  cycleId        String         @db.Uuid
+  lineNo         Int
+  /// g1, g2… for goals, c1, c2… for competencies.
+  key            String
+  title          String
+  kind           ReviewItemKind
+  description    String?
+  weight         Int?
+
+  cycle ReviewCycle @relation(fields: [organizationId, cycleId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([cycleId, lineNo])
+  @@unique([cycleId, key])
+  @@index([organizationId, cycleId])
+  @@map("review_cycle_items")
+}
+
+enum PerformanceReviewStatus {
+  self_review
+  manager_review
+  hr_review
+  completed
+}
+
+enum ReviewPart {
+  self
+  manager
+}
+
+/// The API returns `self: { ratings, summary, submittedAt, savedAt }` and
+/// `manager: { ratings, summary, overallRating, submittedAt, savedAt }`, ratings from performance_ratings.
+model PerformanceReview {
+  id                   String                  @id @default(uuid(7)) @db.Uuid
+  organizationId       String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  cycleId              String                  @db.Uuid
+  cycleName            String?
+  employeeId           String                  @db.Uuid
+  employeeName         String?
+  employeeCode         String?
+  designation          String?
+  department           String?
+  /// The employee's own login, when linked; only this user writes the self review.
+  employeeUserId       String?                 @db.Uuid
+  reviewerUserId       String                  @db.Uuid
+  reviewerName         String?
+  status               PerformanceReviewStatus @default(self_review)
+  selfSummary          String?
+  selfSubmittedAt      DateTime?               @db.Timestamptz(3)
+  selfSavedAt          DateTime?               @db.Timestamptz(3)
+  managerSummary       String?
+  managerOverallRating Int?
+  managerSubmittedAt   DateTime?               @db.Timestamptz(3)
+  managerSavedAt       DateTime?               @db.Timestamptz(3)
+  finalRating          Int?
+  finalComment         String?
+  finalizedBy          String?                 @db.Uuid
+  finalizedByName      String?
+  finalizedAt          DateTime?               @db.Timestamptz(3)
+  createdAt            DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime                @updatedAt @db.Timestamptz(3)
+
+  cycle    ReviewCycle         @relation(fields: [organizationId, cycleId], references: [organizationId, id])
+  employee Employee            @relation(fields: [organizationId, employeeId], references: [organizationId, id])
+  reviewer User                @relation("PerformanceReviewer", fields: [organizationId, reviewerUserId], references: [organizationId, id])
+  ratings  PerformanceRating[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, cycleId, employeeId])
+  @@index([organizationId, employeeUserId])
+  @@index([organizationId, reviewerUserId, status])
+  @@index([organizationId, updatedAt(sort: Desc)])
+  @@map("performance_reviews")
+}
+
+/// One rating (1–5, or not yet rated) with its comment, in the self or the reviewer's part.
+model PerformanceRating {
+  organizationId String     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  reviewId       String     @db.Uuid
+  part           ReviewPart
+  lineNo         Int
+  key            String
+  rating         Int?
+  comment        String?
+
+  review PerformanceReview @relation(fields: [organizationId, reviewId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([reviewId, part, lineNo])
+  @@index([organizationId, reviewId])
+  @@map("performance_ratings")
+}
+
+// ------------------------------------------------------------------ exits & full and final
+
+enum ExitType {
+  resignation
+  termination
+  retirement
+}
+
+enum ExitStatus {
+  notice
+  computed
+  approved
+  paid
+  cancelled
+}
+
+/// Employee exit and its full-and-final settlement. One live (not cancelled) exit per employee: partial
+/// unique index in prisma/constraints/hr.sql. The API returns
+/// `employee: { code, name, designation, department, joinDate, pan, uan, bankAccount, employmentType }`
+/// (snapshot), the computed lines as `earnings` / `deductions` / `employer` / `reimbursements`,
+/// `salaryPeriods`, `adjustments` (the ADJ_E / ADJ_D lines), and `leaveEncashment`, `gratuity` and
+/// `service` objects once computed.
+model ExitSettlement {
+  id                       String     @id @default(uuid(7)) @db.Uuid
+  organizationId           String     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number                   String
+  employeeId               String     @db.Uuid
+  employeeCode             String?
+  employeeName             String?
+  designation              String?
+  department               String?
+  employeeJoinDate         DateTime?  @db.Date
+  pan                      String?
+  uan                      String?
+  /// Masked: ••••1234
+  bankAccount              String?
+  employmentType           String?
+  branchId                 String?    @db.Uuid
+  type                     ExitType
+  reason                   String?
+  /// Day the resignation was handed in or the termination notice given.
+  noticeDate               DateTime   @db.Date
+  lastWorkingDay           DateTime   @db.Date
+  noticePeriodDays         Int?
+  noticeServedDays         Int?
+  shortfallDays            Int?
+  waiveNoticeRecovery      Boolean    @default(false)
+  noticePayInLieu          Boolean    @default(true)
+  status                   ExitStatus @default(notice)
+  /// Salary advances and approved claims the computed settlement recovers / pays (snapshot of the compute).
+  reimbursementIds         String[]   @default([]) @db.Uuid
+  advanceIds               String[]   @default([]) @db.Uuid
+  leaveEncDaysMilli        Int?
+  leaveEncPerDayBasisMinor BigInt?
+  leaveEncAmountMinor      BigInt?
+  gratuityEligible         Boolean?
+  gratuityServiceYears     Int?
+  gratuityCountedYears     Int?
+  gratuityBasisMinor       BigInt?
+  gratuityAmountMinor      BigInt?
+  gratuityCapped           Boolean?
+  gratuityReason           String?
+  serviceYears             Int?
+  serviceMonths            Int?
+  serviceDays              Int?
+  grossMinor               BigInt?
+  totalDeductionsMinor     BigInt?
+  netMinor                 BigInt?
+  /// The settlement rules the figures were computed with (configuration snapshot).
+  policy                   Json?
+  computedAt               DateTime?  @db.Timestamptz(3)
+  computedBy               String?
+  approvedBy               String?
+  approvedAt               DateTime?  @db.Timestamptz(3)
+  paidAt                   DateTime?  @db.Timestamptz(3)
+  paidVia                  String?
+  paymentReference         String?
+  paymentKey               String?
+  cancelledAt              DateTime?  @db.Timestamptz(3)
+  cancelReason             String?
+  createdBy                String?    @db.Uuid
+  createdAt                DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime   @updatedAt @db.Timestamptz(3)
+
+  employee      Employee             @relation(fields: [organizationId, employeeId], references: [organizationId, id])
+  branch        Branch?              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  lines         ExitSettlementLine[]
+  salaryPeriods ExitSalaryPeriod[]
+  claims        Reimbursement[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, employeeId])
+  @@index([organizationId, status, lastWorkingDay])
+  @@index([organizationId, lastWorkingDay(sort: Desc)])
+  @@map("exit_settlements")
+}
+
+model ExitSettlementLine {
+  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  exitId         String      @db.Uuid
+  kind           PayLineKind
+  lineNo         Int
+  code           String
+  name           String
+  amountMinor    BigInt
+  note           String?
+
+  exit ExitSettlement @relation(fields: [organizationId, exitId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([exitId, kind, lineNo])
+  @@index([organizationId, exitId])
+  @@map("exit_settlement_lines")
+}
+
+/// Salary for the days worked in the final month (one row per month paid by the settlement).
+model ExitSalaryPeriod {
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  exitId         String   @db.Uuid
+  lineNo         Int
+  /// YYYY-MM
+  period         String
+  from           DateTime @db.Date
+  to             DateTime @db.Date
+  daysInMonth    Int
+  paidDaysMilli  Int
+  grossMinor     BigInt
+
+  exit ExitSettlement @relation(fields: [organizationId, exitId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([exitId, lineNo])
+  @@index([organizationId, exitId])
+  @@map("exit_salary_periods")
+}
+
+/// Full-and-final settlement rules for the organisation (one row); see DEFAULT_FNF_POLICY.
+model SettlementPolicy {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  policy         Json
+  version        Int      @default(1)
+  updatedBy      String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@map("settlement_policies")
+}
