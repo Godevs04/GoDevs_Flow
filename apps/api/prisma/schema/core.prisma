@@ -235,11 +235,6 @@ model Branch {
   shipments        Shipment[]
   trips            Trip[]
 
-  // hrm and payroll
-  employees       Employee[]
-  reimbursements  Reimbursement[]
-  exitSettlements ExitSettlement[]
-
   // industry packs (restaurant, retail, manufacturing, services)
   floors            Floor[]
   diningTables      DiningTable[]
@@ -249,6 +244,10 @@ model Branch {
   workOrders        WorkOrder[]
   jobCards          JobCard[]
   appointments      Appointment[]
+  // hrm and payroll
+  employees         Employee[]
+  reimbursements    Reimbursement[]
+  exitSettlements   ExitSettlement[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

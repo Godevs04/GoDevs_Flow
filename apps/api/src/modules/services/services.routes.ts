@@ -349,7 +349,7 @@ servicesRouter.post('/jobs/:id/deliver', requirePermission('pos.sale.create'), a
     });
     if (done.count !== 1) throw new AppError('CONFLICT', 'The job changed; reload');
     await db().jobStatusEvent.create({ data: { jobCardId: id, status: 'delivered', by: req.auth!.userName, note: `Invoice ${invoice.number}${plan.apply ? ` · advance ${rupees(plan.apply)} adjusted` : ''}` } });
-    await afterWorkshopDelivery(view);
+    if (j.vehicleId) await afterWorkshopDelivery(view);
     return { invoice, change: plan.change };
   });
   await audit(req, { action: 'job.delivered', entity: 'jobCard', entityId: id, summary: `${j.number} delivered with invoice ${result.invoice.number}` });

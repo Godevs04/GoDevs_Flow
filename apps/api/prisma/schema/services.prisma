@@ -175,12 +175,13 @@ model JobCardLabour {
   warrantyCovered Boolean?
   warrantyMonths  Int?
   warrantyKm      Int?
-  /// Employee who did the work (HR record; no foreign key until HR is on PostgreSQL).
+  /// Employee who did the work.
   technicianId    String?  @db.Uuid
   technician      String?
 
-  jobCard JobCard  @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
-  product Product? @relation("JobCardLabour", fields: [organizationId, productId], references: [organizationId, id])
+  jobCard       JobCard   @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  product       Product?  @relation("JobCardLabour", fields: [organizationId, productId], references: [organizationId, id])
+  technicianRef Employee? @relation("JobCardLabourTechnician", fields: [organizationId, technicianId], references: [organizationId, id])
 
   @@unique([jobCardId, lineNo])
   @@index([organizationId, jobCardId])
@@ -196,7 +197,8 @@ model JobCardTechnician {
   employeeId     String? @db.Uuid
   name           String
 
-  jobCard JobCard @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  jobCard  JobCard   @relation(fields: [organizationId, jobCardId], references: [organizationId, id], onDelete: Cascade)
+  employee Employee? @relation("JobCardTechnician", fields: [organizationId, employeeId], references: [organizationId, id])
 
   @@unique([jobCardId, lineNo])
   @@index([organizationId, employeeId])
@@ -298,7 +300,7 @@ model Appointment {
   customerId     String?           @db.Uuid
   customerName   String?
   customerPhone  String?
-  /// Employee serving (HR record; no foreign key until HR is on PostgreSQL).
+  /// Employee serving.
   staffId        String?           @db.Uuid
   staffName      String?
   start          DateTime          @db.Timestamptz(3)
@@ -314,6 +316,7 @@ model Appointment {
   customer Customer?            @relation(fields: [organizationId, customerId], references: [organizationId, id])
   invoice  SalesInvoice?        @relation("AppointmentInvoice", fields: [organizationId, invoiceId], references: [organizationId, id])
   jobCard  JobCard?             @relation(fields: [organizationId, jobCardId], references: [organizationId, id])
+  staff    Employee?            @relation("AppointmentStaff", fields: [organizationId, staffId], references: [organizationId, id])
   services AppointmentService[]
 
   @@unique([organizationId, id])
