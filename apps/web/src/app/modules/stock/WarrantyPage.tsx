@@ -55,21 +55,20 @@ export function WarrantyPage() {
       ) : d && (
         <AnimatePresence mode="wait">
           <motion.div key={serial} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-            <div className={`relative overflow-hidden rounded-panel p-5 text-white shadow-[var(--shadow-lift)] ${d.warranty.active ? 'money-gradient' : 'bg-gradient-to-br from-[#4b5068] to-[#2a2e45]'}`}>
-              <div className="pointer-events-none absolute -top-10 -right-10 size-40 rounded-full bg-white/10 blur-2xl" aria-hidden />
-              <div className="flex items-center gap-2 text-[13px] font-medium text-white/80">
+            <div className={`relative overflow-hidden rounded-panel border p-5 ${d.warranty.active ? 'border-positive/25 bg-positive-soft' : 'border-line bg-sunken'}`}>
+              <div className={`flex items-center gap-2 text-[13px] font-medium ${d.warranty.active ? 'text-positive' : 'text-ink-2'}`}>
                 {d.warranty.active ? <ShieldCheck className="size-4" /> : <ShieldAlert className="size-4" />}
                 {d.warranty.active ? 'Under warranty' : d.warranty.until ? 'Warranty expired' : 'No warranty recorded'}
               </div>
               <p className="mt-2 text-[22px] leading-7 font-semibold">{d.product?.name ?? 'Unknown item'}</p>
-              <p className="font-mono text-[13px] text-white/75">{d.serial.serialNo}{d.product?.sku ? ` · ${d.product.sku}` : ''}</p>
+              <p className="font-mono text-[13px] text-ink-3">{d.serial.serialNo}{d.product?.sku ? ` · ${d.product.sku}` : ''}</p>
               <div className="mt-5 flex flex-wrap gap-6">
-                <div><p className="text-2xs tracking-wider text-white/60 uppercase">Covered until</p><p className="text-[17px] font-semibold">{d.warranty.until ? date(d.warranty.until) : '—'}</p></div>
-                {d.warranty.daysLeft !== null && <div><p className="text-2xs tracking-wider text-white/60 uppercase">{d.warranty.daysLeft >= 0 ? 'Days left' : 'Expired'}</p><p className="text-[17px] font-semibold tabular">{Math.abs(d.warranty.daysLeft)}{d.warranty.daysLeft < 0 ? ' days ago' : ''}</p></div>}
-                <div><p className="text-2xs tracking-wider text-white/60 uppercase">Status</p><p className="text-[17px] font-semibold">{SERIAL_STATUS[d.serial.status] ?? d.serial.status}</p></div>
+                <div><p className="text-[12px] text-ink-3">Covered until</p><p className="text-[17px] font-semibold">{d.warranty.until ? date(d.warranty.until) : '—'}</p></div>
+                {d.warranty.daysLeft !== null && <div><p className="text-[12px] text-ink-3">{d.warranty.daysLeft >= 0 ? 'Days left' : 'Expired'}</p><p className="text-[17px] font-semibold tabular">{Math.abs(d.warranty.daysLeft)}{d.warranty.daysLeft < 0 ? ' days ago' : ''}</p></div>}
+                <div><p className="text-[12px] text-ink-3">Status</p><p className="text-[17px] font-semibold">{SERIAL_STATUS[d.serial.status] ?? d.serial.status}</p></div>
               </div>
               {can('services.job.create') && d.serial.status === 'sold' && (
-                <Button className="mt-5 border-white/30 bg-white/15 text-white hover:bg-white/25" icon={<Wrench className="size-4" />} onClick={() => navigate(`/app/jobs?new=1&serial=${encodeURIComponent(d.serial.serialNo)}`)}>Open a job card</Button>
+                <Button className="mt-5" icon={<Wrench className="size-4" />} onClick={() => navigate(`/app/jobs?new=1&serial=${encodeURIComponent(d.serial.serialNo)}`)}>Open a job card</Button>
               )}
             </div>
             <Panel title="Sale & purchase">

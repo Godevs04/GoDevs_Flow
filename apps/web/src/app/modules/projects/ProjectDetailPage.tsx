@@ -155,7 +155,7 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
               <h2 className="flex items-center justify-between px-3 py-2.5 text-[12.5px] font-semibold">{c.label}<Badge>{col.length}</Badge></h2>
               {c.id === 'todo' && can('projects.task.create') && !closed && (
                 <form className="px-2 pb-2" onSubmit={(e) => { e.preventDefault(); if (title.trim().length >= 2) create.mutate(); }}>
-                  <Input aria-label="New task title" placeholder="+ Add a task and press Enter" value={title} onChange={(e) => setTitle(e.target.value)} disabled={create.isPending} className="h-8 bg-white/80 text-[13px]" />
+                  <Input aria-label="New task title" placeholder="+ Add a task and press Enter" value={title} onChange={(e) => setTitle(e.target.value)} disabled={create.isPending} className="h-8 bg-solid text-[13px]" />
                 </form>
               )}
               <div className="flex-1 space-y-2 px-2 pb-2">
@@ -166,7 +166,7 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
                       draggable={editable} onDragStart={(e) => { const ev = e as unknown as DragEvent; ev.dataTransfer?.setData('text/plain', t.id); setDragId(t.id); }} onDragEnd={() => setDragId(null)}
                       onKeyDown={(e) => onKey(e, t)} onClick={() => setOpenId(t.id)}
                       aria-roledescription="Task card" aria-describedby="board-help"
-                      className={cn('group w-full rounded-[12px] border bg-white/90 p-2.5 text-left shadow-sm transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', t.overdue ? 'border-danger/50' : 'border-white', dragId === t.id && 'opacity-50')}>
+                      className={cn('group w-full rounded-[12px] border bg-solid p-2.5 text-left shadow-sm transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', t.overdue ? 'border-danger/50' : 'border-white', dragId === t.id && 'opacity-50')}>
                       <div className="flex items-center justify-between gap-1">
                         <span className="flex items-center gap-1 font-mono text-2xs text-ink-3">{editable && <GripVertical className="size-3 opacity-40 group-hover:opacity-100" aria-hidden />}{t.number}</span>
                         {t.priority !== 'normal' && <Badge tone={PRIORITY[t.priority]}>{t.priority}</Badge>}

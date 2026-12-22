@@ -20,8 +20,8 @@ const STATUS_TONE: Record<string, { label: string; cls: string }> = {
   sent: { label: 'In kitchen', cls: 'bg-info-soft text-info' },
   preparing: { label: 'Cooking', cls: 'bg-warning-soft text-warning' },
   ready: { label: 'Ready', cls: 'bg-positive-soft text-positive' },
-  served: { label: 'Served', cls: 'bg-[#eceefa] text-ink-2' },
-  cancelled: { label: 'Cancelled', cls: 'bg-[#eceefa] text-ink-3 line-through' },
+  served: { label: 'Served', cls: 'bg-sunken text-ink-2' },
+  cancelled: { label: 'Cancelled', cls: 'bg-sunken text-ink-3 line-through' },
 };
 
 export function FoodDot({ type }: { type?: string }) {
@@ -123,7 +123,7 @@ export function OrderPage() {
         </div>
         <div className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2">
           {[{ id: '', name: 'All' }, ...usedCats].map((c) => (
-            <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition', cat === c.id ? 'brand-gradient text-white shadow-sm' : 'bg-white/70 text-ink-2 hover:bg-white')}>{c.name}</button>
+            <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition', cat === c.id ? 'brand-gradient text-white shadow-sm' : 'bg-solid text-ink-2 hover:bg-white')}>{c.name}</button>
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -134,7 +134,7 @@ export function OrderPage() {
               <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
                 {items.map((p) => (
                   <motion.button key={p.id} whileTap={{ scale: 0.96 }} disabled={!open || add.isPending} onClick={() => pick(p)}
-                    className="flex min-h-[78px] flex-col rounded-[12px] border border-white/80 bg-white/75 p-2.5 text-left shadow-[0_1px_2px_rgb(20_24_50/0.05)] transition hover:border-brand/40 hover:bg-white hover:shadow-md disabled:opacity-60">
+                    className="flex min-h-[78px] flex-col rounded-[12px] border border-line bg-solid p-2.5 text-left shadow-[0_1px_2px_rgb(20_24_50/0.05)] transition hover:border-brand/40 hover:bg-white hover:shadow-md disabled:opacity-60">
                     <span className="flex items-start gap-1.5"><FoodDot type={p.menu?.foodType} /><span className="line-clamp-2 text-[13px] leading-4 font-medium">{p.name}</span></span>
                     <span className="mt-auto flex items-center justify-between pt-1.5 text-[12.5px]">
                       <span className="font-semibold text-brand-strong tabular">{money(p.salePriceMinor)}</span>
@@ -173,7 +173,7 @@ export function OrderPage() {
                 <AnimatePresence initial={false}>
                   {g.rows.map((i) => (
                     <motion.li key={i.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                      <div className="flex items-start gap-2 rounded-[10px] px-2 py-2 hover:bg-white/60">
+                      <div className="flex items-start gap-2 rounded-[10px] px-2 py-2 hover:bg-solid">
                         <span className="pt-0.5"><FoodDot type={i.foodType} /></span>
                         <div className="min-w-0 flex-1">
                           <p className="text-[13.5px] leading-4 font-medium">{i.name}</p>

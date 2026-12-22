@@ -228,7 +228,7 @@ export function InvoicePrintView({ query, backTo, actions, aside }: {
         </div>
       </div>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="overflow-auto rounded-panel bg-[#e9ebf3]/70 p-6">
+        <div className="overflow-auto rounded-panel bg-sunken p-6">
           {query.isLoading || !inv ? <Skeleton className="mx-auto h-[600px] w-[560px] max-w-full" /> : <div className="shadow-[0_18px_50px_-20px_rgb(20_24_50/0.45)] ring-1 ring-black/5"><SaasInvoiceDocument inv={inv} /></div>}
         </div>
         {aside && <div className="no-print flex flex-col gap-4">{aside}</div>}

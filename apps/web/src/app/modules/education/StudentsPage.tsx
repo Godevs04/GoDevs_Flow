@@ -144,7 +144,7 @@ export function AdmissionDrawer({ open, onClose, batches }: { open: boolean; onC
             )}
           </Field>
           {course && (
-            <div className="rounded-[14px] border border-line bg-white/60 p-3">
+            <div className="rounded-[14px] border border-line bg-solid p-3">
               <div className="mb-2 flex items-center justify-between text-[13px]">
                 <span><b className="font-semibold">{course.name}</b> · fee {money(course.feeMinor)} <span className="text-ink-3">({course.gst.mode === 'exempt' ? 'GST exempt' : `incl. GST ${course.gst.rate / 100}%`})</span></span>
               </div>

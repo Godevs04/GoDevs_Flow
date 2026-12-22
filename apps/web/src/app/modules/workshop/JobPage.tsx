@@ -145,7 +145,7 @@ function EstimatePanel({ job: j, stock, editable, quote, settings, onChange }: {
       {!labour.length && <p className="py-1 text-[12.5px] text-ink-3">No labour on the estimate.</p>}
       <ul className="space-y-2">
         {labour.map((l, i) => (
-          <li key={i} className="rounded-[12px] border border-line bg-white/60 p-2">
+          <li key={i} className="rounded-[12px] border border-line bg-solid p-2">
             <div className="grid grid-cols-[minmax(0,1fr)_150px_80px_110px_90px_24px] items-center gap-2">
               <Input aria-label="Labour description" disabled={!editable} value={l.name} placeholder="Brake overhaul, wheel alignment…" onChange={(e) => set(i, { name: e.target.value })} />
               <Select aria-label="Technician" disabled={!editable} value={l.technicianId ?? ''} onChange={(e) => set(i, { technicianId: e.target.value || undefined })}>

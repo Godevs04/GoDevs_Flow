@@ -81,12 +81,12 @@ export function ChallanPrintPage() {
   return (
     <div className="flex h-full flex-col">
       <style>{`@page { size: 210mm 297mm; margin: 0; } @media screen { .gdf-print-root { display: none; } } @media print { body > *:not(.gdf-print-root) { display: none !important; } html, body { background: #fff !important; } }`}</style>
-      <div className="no-print flex items-center gap-2 border-b border-white/60 bg-white/60 px-5 py-3 backdrop-blur-xl">
+      <div className="no-print flex items-center gap-2 border-b border-line bg-solid px-5 py-3">
         <Button variant="ghost" icon={<ArrowLeft className="size-4" />} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/app/dispatch'))}>Back</Button>
         <p className="text-[14px] font-semibold">{data.data ? `Delivery challan ${data.data.challan.number}` : 'Loading…'}</p>
         <Button variant="primary" className="ml-auto" icon={<Printer className="size-4" />} disabled={!data.data} onClick={() => window.print()}>Print / Save PDF</Button>
       </div>
-      <div className="flex-1 overflow-auto bg-[#e9ebf3]/70 p-8">
+      <div className="flex-1 overflow-auto bg-sunken p-8">
         {!data.data ? <Skeleton className="mx-auto h-[600px] w-[560px]" /> : <div className="mx-auto w-fit shadow-[0_18px_50px_-20px_rgb(20_24_50/0.45)] ring-1 ring-black/5"><ChallanDocument data={data.data} /></div>}
       </div>
       {data.data && createPortal(<div className="gdf-print-root"><ChallanDocument data={data.data} /></div>, document.body)}

@@ -37,49 +37,52 @@ export function PlatformShell() {
     void navigate('/platform-admin/login', { replace: true });
   };
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-canvas">
       <div className="aurora" aria-hidden />
-      <aside className="glass-dark flex w-[240px] shrink-0 flex-col text-white/80">
-        <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-4">
-          <img src="/brand/icon-64.png" alt="" width={32} height={32} className="size-8" draggable={false} />
-          <div>
-            <p className="text-[13px] font-semibold text-white">GoDevsFlow</p>
-            <p className="text-2xs tracking-[0.06em] text-white/50 uppercase">Platform console</p>
+      <aside className="w-[252px] shrink-0 p-2 pr-0">
+        <div className="flex h-full flex-col rounded-[18px] border border-line/70 bg-rail p-3">
+          <div className="flex items-center gap-2.5 px-1">
+            <img src="/brand/icon-128.png" alt="" width={32} height={32} className="size-8" draggable={false} />
+            <div>
+              <p className="text-[14px] leading-4 font-extrabold tracking-[-0.02em] text-night">GoDevs<span className="text-brand-bright">Flow</span></p>
+              {/* Amber marks the TeamGoDevs console, so it is never mistaken for a business's own workspace. */}
+              <p className="mt-1 inline-flex rounded-[5px] border border-warning/25 bg-warning-soft px-1.5 text-[10px] font-semibold tracking-[0.06em] text-warning uppercase">Platform console</p>
+            </div>
           </div>
-        </div>
-        <nav aria-label="Platform" className="flex-1 px-2 py-3">
-          {NAV.filter((n) => !n.roles || n.roles.includes(user.role)).map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              className={({ isActive }) =>
-                clsx('relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] transition-colors', isActive ? 'font-medium text-white' : 'text-white/60 hover:bg-white/5 hover:text-white')
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {isActive && <motion.span layoutId="pnav" className="absolute inset-0 rounded-[10px] bg-gradient-to-r from-[#f59e0b]/95 to-[#d97706]/95" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}
-                  <n.icon className="relative size-4" strokeWidth={1.75} />
-                  <span className="relative">{n.label}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="flex items-center gap-2.5 border-t border-white/10 px-3 py-3">
-          <span className="flex size-7 items-center justify-center rounded-full bg-white/10 text-[11px] font-semibold text-white">{initials(user.name)}</span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] text-white">{user.name}</p>
-            <p className="text-2xs text-white/50">{ROLE_LABEL[user.role]}</p>
+          <nav aria-label="Platform" className="mt-5 flex-1 space-y-0.5">
+            {NAV.filter((n) => !n.roles || n.roles.includes(user.role)).map((n) => (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                end={n.end}
+                className={({ isActive }) =>
+                  clsx('relative flex h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] transition-colors', isActive ? 'font-medium text-white' : 'text-ink-2 hover:bg-solid/80 hover:text-ink')
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && <motion.span layoutId="pnav" className="absolute inset-0 rounded-[10px] bg-ink shadow-[0_1px_2px_rgb(16_24_40/0.12)]" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+                    <n.icon className={clsx('relative size-[18px]', isActive ? 'text-white' : 'text-ink-3')} strokeWidth={1.75} />
+                    <span className="relative">{n.label}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="flex items-center gap-2.5 rounded-[12px] border border-line bg-solid p-2">
+            <span className="flex size-8 items-center justify-center rounded-[9px] bg-warning-soft text-[11px] font-bold text-warning">{initials(user.name)}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] leading-4 font-medium">{user.name}</p>
+              <p className="mt-0.5 text-2xs text-ink-3">{ROLE_LABEL[user.role]}</p>
+            </div>
+            <button onClick={signOut} aria-label="Sign out" className="rounded-[8px] p-1.5 text-ink-3 hover:bg-sunken hover:text-ink">
+              <LogOut className="size-4" />
+            </button>
           </div>
-          <button onClick={signOut} aria-label="Sign out" className="rounded p-1.5 text-white/60 hover:bg-white/10 hover:text-white">
-            <LogOut className="size-4" />
-          </button>
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1360px] px-6 py-6 lg:px-8">
+        <div className="mx-auto max-w-[1400px] px-6 py-6 lg:px-8">
           <Outlet />
         </div>
       </main>
@@ -103,10 +106,9 @@ export function PlatformLoginPage() {
     }
   });
   return (
-    <div className="glass-dark relative flex min-h-screen items-center justify-center overflow-hidden px-4">
-      <div className="pointer-events-none absolute -top-40 left-1/4 size-[520px] rounded-full bg-[#00B86B]/25 blur-3xl" aria-hidden />
-      <div className="pointer-events-none absolute -bottom-40 right-1/4 size-[520px] rounded-full bg-[#f59e0b]/20 blur-3xl" aria-hidden />
-      <form onSubmit={submit} noValidate className="anim-pop relative w-full max-w-[380px] rounded-[20px] border border-white/60 bg-solid/95 p-7 shadow-[var(--shadow-lift)] backdrop-blur-xl">
+    <div className="relative flex min-h-screen items-center justify-center bg-rail px-4">
+      <form onSubmit={submit} noValidate className="anim-pop relative w-full max-w-[380px] rounded-[18px] border border-line bg-solid p-7 shadow-[var(--shadow-lift)]">
+        <img src="/brand/icon-128.png" alt="" width={40} height={40} className="mb-4 size-10" draggable={false} />
         <p className="text-2xs font-medium tracking-[0.08em] text-ink-3 uppercase">TeamGoDevs · internal</p>
         <h1 className="mt-1 text-[20px] font-semibold">Platform console</h1>
         <p className="mt-1 text-[13px] text-ink-3">Authorised operators only. All actions are audited.</p>

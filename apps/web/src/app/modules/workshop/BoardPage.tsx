@@ -81,7 +81,7 @@ export function WorkshopBoardPage() {
                     <AnimatePresence>
                       {col.map((j) => (
                         <motion.div key={j.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                          <Link to={`/app/workshop/jobs/${j.id}`} className={cn('block rounded-[12px] border bg-white/90 p-2.5 shadow-sm transition hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none', j.overdue ? 'border-danger/50' : 'border-white')}>
+                          <Link to={`/app/workshop/jobs/${j.id}`} className={cn('block rounded-[12px] border bg-solid p-2.5 shadow-sm transition hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none', j.overdue ? 'border-danger/50' : 'border-white')}>
                             <div className="flex items-center justify-between gap-1">
                               <Plate reg={j.asset.registrationNo} />
                               <span className="font-mono text-2xs text-ink-3">{j.number.split('/').pop()}</span>

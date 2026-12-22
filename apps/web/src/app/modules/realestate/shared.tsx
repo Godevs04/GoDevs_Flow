@@ -36,7 +36,7 @@ export const SOURCE_LABEL: Record<string, string> = { walk_in: 'Walk-in', websit
 export const UNIT_STATUS: Record<UnitStatus, { label: string; cell: string; tone: Tone }> = {
   available: { label: 'Available', cell: 'bg-positive-soft border-positive/40 text-positive hover:bg-positive/15', tone: 'positive' },
   hold: { label: 'On hold', cell: 'bg-warning-soft border-warning/50 text-warning hover:bg-warning/15', tone: 'warning' },
-  blocked: { label: 'Blocked', cell: 'bg-[#eceefa] border-ink-3/30 text-ink-3 hover:bg-[#e2e5f5]', tone: 'neutral' },
+  blocked: { label: 'Blocked', cell: 'bg-sunken border-ink-3/30 text-ink-3 hover:bg-[#e2e5f5]', tone: 'neutral' },
   booked: { label: 'Booked', cell: 'bg-info-soft border-info/40 text-info hover:bg-info/15', tone: 'info' },
   sold: { label: 'Sold', cell: 'bg-[#efe9ff] border-violet/40 text-violet hover:bg-violet/15', tone: 'violet' },
 };

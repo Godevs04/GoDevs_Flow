@@ -106,7 +106,7 @@ export function ReportsPage() {
               </tbody>
               {footer && (
                 <tfoot>
-                  <tr className="sticky bottom-0 bg-[#f5f6fc]/95 font-semibold backdrop-blur">
+                  <tr className="sticky bottom-0 bg-sunken/95 font-semibold">
                     {cols.map((c, i) => <Td key={c.key} align={c.money ? 'right' : undefined} className="border-t-2 border-line-strong">{i === 0 ? `Total · ${rows.length.toLocaleString('en-IN')} rows` : c.money && !['avgCost', 'avg'].includes(c.key) ? money(footer[c.key]) : ''}</Td>)}
                   </tr>
                 </tfoot>

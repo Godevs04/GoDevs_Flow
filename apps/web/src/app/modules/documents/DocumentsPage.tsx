@@ -115,7 +115,7 @@ export function DocumentsPage() {
 function FolderRow({ active, onClick, icon, label, count }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; count: number }) {
   return (
     <li>
-      <button onClick={onClick} aria-current={active || undefined} className={cn('flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left transition', active ? 'bg-solid font-semibold text-ink shadow-sm' : 'text-ink-2 hover:bg-white/60')}>
+      <button onClick={onClick} aria-current={active || undefined} className={cn('flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left transition', active ? 'bg-solid font-semibold text-ink shadow-sm' : 'text-ink-2 hover:bg-solid')}>
         {icon}<span className="min-w-0 flex-1 truncate">{label}</span><span className="text-2xs text-ink-3 tabular">{count}</span>
       </button>
     </li>
@@ -156,7 +156,7 @@ function DocumentDrawer({ doc, folders, onClose }: { doc: StoredDoc; folders: Fo
         <Field label="Title">{(f) => <Input {...f} value={title} disabled={!editable} onChange={(e) => setTitle(e.target.value)} />}</Field>
         <Field label="Folder">{(f) => <Select {...f} value={folderId} disabled={!editable} onChange={(e) => setFolderId(e.target.value)}><option value="">Unfiled</option>{folders.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
         <Field label="Note" optional>{(f) => <Input {...f} value={note} disabled={!editable} onChange={(e) => setNote(e.target.value)} placeholder="Valid till, reference number…" />}</Field>
-        <div className="rounded-[12px] border border-line bg-white/60 p-3">
+        <div className="rounded-[12px] border border-line bg-solid p-3">
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-semibold">Versions <Badge tone="violet">{d.versions.length}</Badge></p>
             <div className="flex gap-1.5">

@@ -80,7 +80,7 @@ export function BookingDrawer({ open, onClose, unit, project, lead }: { open: bo
           <Field label="Booking amount" hint="Before GST, if the project is taxable" error={errors.bookingAmountMinor}>{(p) => <MoneyInput {...p} value={bookingAmount} onChange={setBookingAmount} />}</Field>
           {quote.isError && <p role="alert" className="col-span-2 text-[12.5px] text-danger">{(quote.error as Error).message}</p>}
           {quote.data && (
-            <div className="col-span-2 rounded-[14px] border border-line bg-white/60 p-3 text-[13px]">
+            <div className="col-span-2 rounded-[14px] border border-line bg-solid p-3 text-[13px]">
               <div className="mb-2 flex justify-between font-medium"><span>Agreement value</span><span className="tabular">{money(quote.data.agreementValueMinor)}</span></div>
               <ul className="divide-y divide-line">
                 {quote.data.schedule.map((s) => <li key={s.key} className="flex justify-between py-1"><span>{s.label}{s.shareRate ? <span className="ml-1 text-2xs text-ink-3">{pct(s.shareRate)} of balance</span> : null}</span><span className="tabular">{money(s.amountMinor)}</span></li>)}

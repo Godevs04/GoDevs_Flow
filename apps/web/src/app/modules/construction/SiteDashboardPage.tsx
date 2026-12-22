@@ -77,7 +77,7 @@ function SiteCard({ p, onSetup }: { p: SiteRow; onSetup: () => void }) {
         <Badge tone={PROJECT_STATUS[p.status]?.tone}>{PROJECT_STATUS[p.status]?.label}</Badge>
       </header>
       <div className="mt-4 grid gap-4 sm:grid-cols-[150px_1fr]">
-        <div className="flex flex-col items-center justify-center rounded-[14px] bg-white/60 p-3">
+        <div className="flex flex-col items-center justify-center rounded-[14px] bg-solid p-3">
           <Ring value={p.progress} />
           <p className="mt-1 text-2xs text-ink-3">{p.progress == null ? 'No progress reported' : 'Average of reported activities'}</p>
         </div>
@@ -102,7 +102,7 @@ function SiteCard({ p, onSetup }: { p: SiteRow; onSetup: () => void }) {
         </div>
       </div>
       {p.lastReport && (
-        <footer className="mt-3 rounded-[12px] border border-line bg-white/50 p-2.5 text-[12.5px]">
+        <footer className="mt-3 rounded-[12px] border border-line bg-solid p-2.5 text-[12.5px]">
           <p className="flex items-center gap-1.5 text-2xs text-ink-3">Last report {date(p.lastReport.date)} · {WEATHER[p.lastReport.weather]?.icon}{WEATHER[p.lastReport.weather]?.label}</p>
           {p.lastReport.notes && <p className="mt-0.5 line-clamp-2">{p.lastReport.notes}</p>}
           {p.lastReport.hindrances && <p className="mt-0.5 text-warning">Hindrance: {p.lastReport.hindrances}</p>}

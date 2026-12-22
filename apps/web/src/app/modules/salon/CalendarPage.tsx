@@ -15,12 +15,12 @@ const DAY_START = 9;
 const DAY_END = 21;
 const HOUR_W = 132;
 const STATUS: Record<Appt['status'], { label: string; cls: string }> = {
-  booked: { label: 'Booked', cls: 'from-sky-500 to-indigo-500' },
-  confirmed: { label: 'Confirmed', cls: 'from-indigo-500 to-violet-500' },
-  arrived: { label: 'In chair', cls: 'from-fuchsia-500 to-pink-500' },
-  completed: { label: 'Billed', cls: 'from-emerald-500 to-teal-500' },
-  cancelled: { label: 'Cancelled', cls: 'from-slate-300 to-slate-400' },
-  no_show: { label: 'No-show', cls: 'from-rose-300 to-rose-400' },
+  booked: { label: 'Booked', cls: 'bg-[#eaf2ff] text-[#1d4ed8] border-[#a9c4f6]' },
+  confirmed: { label: 'Confirmed', cls: 'bg-[#f0ebff] text-[#5b34c7] border-[#c3b2f5]' },
+  arrived: { label: 'In chair', cls: 'bg-[#fdebf3] text-[#be185d] border-[#f3b0cd]' },
+  completed: { label: 'Billed', cls: 'bg-[#e7f6ee] text-[#05663f] border-[#9ad9b8]' },
+  cancelled: { label: 'Cancelled', cls: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
+  no_show: { label: 'No-show', cls: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
 };
 
 /** One lane per stylist across the day. Overlapping bookings for a stylist are refused by the server. */
@@ -90,9 +90,9 @@ export function SalonCalendarPage() {
                       const width = Math.max(44, ((+en - +st) / 3_600_000) * HOUR_W - 4);
                       return (
                         <motion.button key={a.id} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} onClick={() => setOpen(a)} style={{ left: left + 2, width }}
-                          className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-[10px] bg-gradient-to-r px-2 py-1 text-left text-white shadow-md transition hover:brightness-110', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
+                          className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-[10px] border border-l-[3px] px-2 py-1 text-left transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)]', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
                           <p className="truncate text-[12.5px] font-semibold">{a.customer.name}</p>
-                          <p className="truncate text-2xs text-white/85">{hhmm(a.start)} · {a.services.map((x) => x.name).join(', ')}</p>
+                          <p className="truncate text-2xs opacity-80">{hhmm(a.start)} · {a.services.map((x) => x.name).join(', ')}</p>
                         </motion.button>
                       );
                     })}

@@ -18,12 +18,12 @@ export interface Visit {
 export interface ClinicService { id: string; name: string; sku: string; salePriceMinor: number; taxRate: number; hsn?: string; attributes?: Record<string, string> }
 
 export const VISIT: Record<VisitStatus, { label: string; tone: 'info' | 'warning' | 'violet' | 'positive' | 'danger' | 'neutral'; cls: string }> = {
-  booked: { label: 'Booked', tone: 'info', cls: 'from-sky-500 to-indigo-500' },
-  arrived: { label: 'Waiting', tone: 'warning', cls: 'from-amber-500 to-orange-500' },
-  in_consultation: { label: 'With doctor', tone: 'violet', cls: 'from-violet-500 to-fuchsia-500' },
-  completed: { label: 'Seen', tone: 'positive', cls: 'from-emerald-500 to-teal-500' },
-  no_show: { label: 'No-show', tone: 'danger', cls: 'from-rose-300 to-rose-400' },
-  cancelled: { label: 'Cancelled', tone: 'neutral', cls: 'from-slate-300 to-slate-400' },
+  booked: { label: 'Booked', tone: 'info', cls: 'bg-[#eaf2ff] text-[#1d4ed8] border-[#a9c4f6]' },
+  arrived: { label: 'Waiting', tone: 'warning', cls: 'bg-[#fff2e6] text-[#b54708] border-[#f6c18f]' },
+  in_consultation: { label: 'With doctor', tone: 'violet', cls: 'bg-[#f0ebff] text-[#5b34c7] border-[#c3b2f5]' },
+  completed: { label: 'Seen', tone: 'positive', cls: 'bg-[#e7f6ee] text-[#05663f] border-[#9ad9b8]' },
+  no_show: { label: 'No-show', tone: 'danger', cls: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
+  cancelled: { label: 'Cancelled', tone: 'neutral', cls: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
 };
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

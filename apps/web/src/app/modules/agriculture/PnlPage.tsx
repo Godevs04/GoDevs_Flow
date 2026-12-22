@@ -56,9 +56,9 @@ export function PnlPage() {
                     <Figure label="Profit" value={rupees(r.profitMinor)} tone={r.profitMinor >= 0 ? 'positive' : 'danger'} sub={margin != null ? `${margin}% of sales` : undefined} />
                   </div>
                   <div className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
-                    <div className="rounded-[10px] bg-white/60 p-2"><p className="text-ink-3">Harvested</p><p className="font-semibold tabular">{qty(r.harvestedMilli, r.produce?.unit)}</p>{!!r.expectedYieldMilli && <p className="text-2xs text-ink-3">of ~{qty(r.expectedYieldMilli, r.produce?.unit)} expected</p>}</div>
-                    <div className="rounded-[10px] bg-white/60 p-2"><p className="text-ink-3">Yield per acre</p><p className="font-semibold tabular">{qty(r.yieldPerAcreMilli, r.produce?.unit)}</p></div>
-                    <div className={cn('rounded-[10px] p-2', unsold ? 'bg-warning-soft/60' : 'bg-white/60')}><p className="text-ink-3">Not yet sold</p><p className="font-semibold tabular">{qty(unsold, r.produce?.unit)}</p>{!!unsold && <p className="text-2xs text-ink-3">{money(r.unsoldValueMinor ?? 0)} at cost{r.avgPriceMinor != null ? ` · ~${money(Math.round((unsold * r.avgPriceMinor) / 1000))} at avg price` : ''}</p>}</div>
+                    <div className="rounded-[10px] bg-solid p-2"><p className="text-ink-3">Harvested</p><p className="font-semibold tabular">{qty(r.harvestedMilli, r.produce?.unit)}</p>{!!r.expectedYieldMilli && <p className="text-2xs text-ink-3">of ~{qty(r.expectedYieldMilli, r.produce?.unit)} expected</p>}</div>
+                    <div className="rounded-[10px] bg-solid p-2"><p className="text-ink-3">Yield per acre</p><p className="font-semibold tabular">{qty(r.yieldPerAcreMilli, r.produce?.unit)}</p></div>
+                    <div className={cn('rounded-[10px] p-2', unsold ? 'bg-warning-soft/60' : 'bg-solid')}><p className="text-ink-3">Not yet sold</p><p className="font-semibold tabular">{qty(unsold, r.produce?.unit)}</p>{!!unsold && <p className="text-2xs text-ink-3">{money(r.unsoldValueMinor ?? 0)} at cost{r.avgPriceMinor != null ? ` · ~${money(Math.round((unsold * r.avgPriceMinor) / 1000))} at avg price` : ''}</p>}</div>
                   </div>
                   <div className="mt-3"><ShareBar parts={parts.filter((p) => p.value > 0)} /></div>
                 </article>

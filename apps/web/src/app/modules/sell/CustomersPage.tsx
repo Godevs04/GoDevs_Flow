@@ -197,7 +197,7 @@ export function CustomerDetailPage() {
         <StatTile tone="brand" icon={<ShoppingBag className="size-4" />} label="Lifetime purchases" value={money(stats.spent)} sub={`${stats.visits.toLocaleString('en-IN')} bills`} />
         <StatTile tone="accent" label="Last visit" value={stats.last ? relative(stats.last) : 'Never'} sub={stats.last ? date(stats.last) : undefined} />
         <StatTile tone={c.balanceMinor > 0 ? 'warning' : 'neutral'} icon={<Wallet className="size-4" />} label="Owes you" value={money(Math.max(0, c.balanceMinor))} sub={c.creditLimitMinor ? `of ${money(c.creditLimitMinor)} limit` : 'No credit limit — cash only'}>
-          {used !== null && <div className="h-1.5 overflow-hidden rounded-full bg-white/70"><motion.div initial={{ width: 0 }} animate={{ width: `${used}%` }} className={used >= 90 ? 'h-full bg-danger' : 'h-full bg-warning'} /></div>}
+          {used !== null && <div className="h-1.5 overflow-hidden rounded-full bg-solid"><motion.div initial={{ width: 0 }} animate={{ width: `${used}%` }} className={used >= 90 ? 'h-full bg-danger' : 'h-full bg-warning'} /></div>}
         </StatTile>
         <StatTile tone="neutral" label="Loyalty & store credit" value={`${c.loyaltyPoints.toLocaleString('en-IN')} pts`} sub={creditNotes.length ? `${money(creditNotes.reduce((a, n) => a + n.balanceMinor, 0))} store credit` : 'No store credit'} />
       </div>

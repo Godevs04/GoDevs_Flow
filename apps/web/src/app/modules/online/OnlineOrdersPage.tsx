@@ -69,7 +69,7 @@ export function OnlineOrdersPage() {
                     <AnimatePresence>
                       {col.map((o) => (
                         <motion.button key={o.id} layout layoutId={o.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpen(o.id)}
-                          className="block w-full rounded-[12px] border border-white bg-white/85 p-3 text-left shadow-sm transition hover:border-brand/40 focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none">
+                          className="block w-full rounded-[12px] border border-white bg-solid p-3 text-left shadow-sm transition hover:border-brand/40 focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="truncate text-[13.5px] font-semibold">{o.customer.name}</p>
@@ -171,7 +171,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </div>
             <Stepper status={o.status} />
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-[12px] border border-line bg-white/60 p-3 text-[13px]">
+              <div className="rounded-[12px] border border-line bg-solid p-3 text-[13px]">
                 <p className="mb-1 text-2xs font-semibold tracking-wide text-ink-3 uppercase">Deliver to</p>
                 <p className="font-medium">{o.customer.name}</p>
                 <p className="text-ink-2">{o.shipTo.line1}{o.shipTo.line2 ? `, ${o.shipTo.line2}` : ''}</p>
@@ -179,7 +179,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 <p className="text-ink-2">{o.shipTo.city}, {o.shipTo.state} {o.shipTo.postalCode}</p>
                 <p className="mt-1 inline-flex items-center gap-1 text-ink-2"><Phone className="size-3.5 text-ink-3" /><a className="hover:underline" href={`tel:${o.customer.phone}`}>{o.customer.phone}</a>{o.customer.email && ` · ${o.customer.email}`}</p>
               </div>
-              <div className="rounded-[12px] border border-line bg-white/60 p-3 text-[13px]">
+              <div className="rounded-[12px] border border-line bg-solid p-3 text-[13px]">
                 <p className="mb-1 text-2xs font-semibold tracking-wide text-ink-3 uppercase">Billing & dispatch</p>
                 {d.data?.invoice ? <p>Invoice <Link className="font-mono text-brand hover:underline" to={`/app/sales/${d.data.invoice.id}`}>{d.data.invoice.number}</Link>{d.data.invoice.balanceMinor > 0 && <span className="text-warning"> · {money(d.data.invoice.balanceMinor)} due</span>}</p> : <p className="text-ink-3">Invoice is issued when the parcel ships.</p>}
                 {o.courier?.awb && <p className="mt-1">{o.courier.name} · <span className="font-mono">{o.courier.awb}</span>{o.courier.trackingUrl && <a className="ml-1 inline-flex items-center gap-0.5 text-brand hover:underline" href={o.courier.trackingUrl} target="_blank" rel="noreferrer noopener">Track <ExternalLink className="size-3" /></a>}</p>}

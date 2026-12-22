@@ -46,7 +46,7 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
     <div className="flex min-h-[560px] flex-col">
       <div className="flex-1 overflow-x-auto">
         <table className="w-full text-[13px]">
-          <thead className="sticky top-0 z-[1] bg-solid/90 backdrop-blur">
+          <thead className="sticky top-0 z-[1] bg-solid/90">
             <tr className="text-left text-[11.5px] tracking-[0.04em] text-ink-3 uppercase">
               <th className="px-4 py-2 font-semibold">Event</th>
               {(Object.keys(catalog.channels) as (keyof Catalog['channels'])[]).map((c) => (

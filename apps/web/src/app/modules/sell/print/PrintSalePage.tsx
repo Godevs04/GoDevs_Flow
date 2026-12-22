@@ -73,7 +73,7 @@ export function PrintSalePage({ source = 'sale' }: { source?: 'sale' | 'quotatio
         @media screen { .gdf-print-root { display: none; } }
         @media print { body > *:not(.gdf-print-root) { display: none !important; } html, body { background: #fff !important; } .gdf-print-root .gdf-doc { box-shadow: none !important; } }
       `}</style>
-      <div className="no-print flex flex-wrap items-center gap-2 border-b border-white/60 bg-white/60 px-5 py-3 backdrop-blur-xl">
+      <div className="no-print flex flex-wrap items-center gap-2 border-b border-line bg-solid px-5 py-3">
         <Button variant="ghost" icon={<ArrowLeft className="size-4" />} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(isQuote ? '/app/quotations' : `/app/sales/${id}`))}>Back</Button>
         <div className="min-w-0">
           <p className="truncate text-[14px] font-semibold">{data.data ? `${isQuote ? 'Quotation' : data.data.invoice.kind === 'credit_note' ? 'Credit note' : 'Invoice'} ${data.data.invoice.number}` : 'Loading…'}</p>
@@ -101,7 +101,7 @@ export function PrintSalePage({ source = 'sale' }: { source?: 'sale' | 'quotatio
           )}
         </div>
       </div>
-      <div className="flex-1 overflow-auto bg-[#e9ebf3]/70 p-8">
+      <div className="flex-1 overflow-auto bg-sunken p-8">
         {!data.data ? <Skeleton className="mx-auto h-[600px] w-[420px]" /> : (
           <div className="mx-auto w-fit" style={{ zoom }}>
             <div ref={previewRef} className="bg-white shadow-[0_18px_50px_-20px_rgb(20_24_50/0.45)] ring-1 ring-black/5">

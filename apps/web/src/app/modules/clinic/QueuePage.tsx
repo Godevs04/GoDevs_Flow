@@ -63,7 +63,7 @@ export function QueuePage() {
               {withDoctor.map((v) => (
                 <Panel key={v.id} className="border-violet/30">
                   <div className="flex items-center gap-4">
-                    <span className="flex size-14 items-center justify-center rounded-[16px] bg-gradient-to-br from-violet-500 to-fuchsia-500 text-[24px] font-bold text-white shadow-md">{v.token ?? '—'}</span>
+                    <span className="flex size-14 items-center justify-center rounded-[16px] border border-[#c3b2f5] bg-[#f0ebff] text-[24px] font-bold text-[#5b34c7]">{v.token ?? '—'}</span>
                     <div className="min-w-0 flex-1">
                       <p className="text-2xs font-semibold text-violet uppercase">With you now · {minutesSince(v.consultStartedAt ?? v.arrivedAt ?? new Date(now), now)} min</p>
                       <p className="truncate text-[17px] font-semibold">{v.patient.name}</p>
@@ -79,7 +79,7 @@ export function QueuePage() {
                     <AnimatePresence initial={false}>
                       {waiting.map((v, i) => (
                         <motion.li key={v.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={cn('flex items-center gap-3 px-4 py-3', i === 0 && 'bg-gradient-to-r from-amber-400/15 to-transparent')}>
-                          <span className={cn('flex size-11 items-center justify-center rounded-[12px] text-[18px] font-bold tabular', i === 0 ? 'bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow' : 'bg-sunken text-ink-2')}>{v.token}</span>
+                          <span className={cn('flex size-11 items-center justify-center rounded-[12px] text-[18px] font-bold tabular', i === 0 ? 'border border-[#f6c18f] bg-[#fff2e6] text-[#b54708]' : 'bg-sunken text-ink-2')}>{v.token}</span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate font-medium">{v.patient.name} <span className="text-2xs font-normal text-ink-3">{v.patient.mrn}</span></p>
                             <p className="flex items-center gap-1 text-2xs text-ink-3"><Clock className="size-3" />waiting {minutesSince(v.arrivedAt ?? new Date(now), now)} min · {v.kind === 'walk_in' ? 'walk-in' : `appt ${hhmm(v.start)}`}{v.purpose ? ` · ${v.purpose}` : ''}</p>

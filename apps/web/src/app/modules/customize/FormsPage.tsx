@@ -21,7 +21,7 @@ export function FormsPage() {
         : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !q.data!.items.length ? <Panel><EmptyState icon={<ClipboardPen className="size-5" />} title="No forms yet" body={can('core.customization.configure') ? 'Create one under Customisation → Forms: a site inspection, a customer feedback slip, a delivery checklist.' : 'Your admin has not set up any forms.'} /></Panel>
         : (
-          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-white/65 bg-panel shadow-[var(--shadow-glass)] backdrop-blur-xl">
+          <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line bg-panel shadow-[var(--shadow-glass)]">
             {q.data!.items.map((f) => (
               <li key={f.key}>
                 <Link to={`/app/forms/${f.key}`} className="flex items-center gap-4 px-4 py-3 hover:bg-brand-soft/40">

@@ -40,15 +40,15 @@ export function RoomChartPage() {
     return (
       <motion.button key={s.id} initial={{ opacity: 0, scaleX: 0.9 }} animate={{ opacity: 1, scaleX: 1 }} style={{ left: left + 1, width, top: 5 + lane * 0, originX: 0 }} onClick={() => navigate(`/app/stays/${s.id}`)}
         aria-label={`${s.guest.name}, ${STAY_STATUS[s.status].label}, ${fmtDay(s.checkIn)} to ${fmtDay(s.checkOut)}`}
-        className={cn('absolute z-[1] flex h-[36px] items-center overflow-hidden rounded-[10px] bg-gradient-to-r px-2 text-left text-white shadow-md transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', STAY_STATUS[s.status].bar, clippedLeft && 'rounded-l-none', s.checkOut > days.at(-1)! && 'rounded-r-none')}>
-        <span className="min-w-0"><span className="block truncate text-[12px] font-semibold leading-4">{s.guest.name}</span><span className="block truncate text-[10.5px] text-white/85">{s.adults + s.children} pax · {s.number.split('/').pop()}</span></span>
+        className={cn('absolute z-[1] flex h-[36px] items-center overflow-hidden rounded-[10px] border border-l-[3px] px-2 text-left transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)] focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', STAY_STATUS[s.status].bar, clippedLeft && 'rounded-l-none', s.checkOut > days.at(-1)! && 'rounded-r-none')}>
+        <span className="min-w-0"><span className="block truncate text-[12px] font-semibold leading-4">{s.guest.name}</span><span className="block truncate text-[10.5px] opacity-80">{s.adults + s.children} pax · {s.number.split('/').pop()}</span></span>
       </motion.button>
     );
   };
   return (
     <>
       <PageHeader title="Room chart" description="Rooms by night. Bars run from arrival afternoon to departure morning. Click an empty night to book that room."
-        meta={c && <>{(Object.keys(STAY_STATUS) as StayStatus[]).filter((k) => ['booked', 'checked_in', 'checked_out'].includes(k)).map((k) => <Badge key={k}><span className={cn('size-2 rounded-full bg-gradient-to-r', STAY_STATUS[k].bar)} />{STAY_STATUS[k].label}</Badge>)}</>}
+        meta={c && <>{(Object.keys(STAY_STATUS) as StayStatus[]).filter((k) => ['booked', 'checked_in', 'checked_out'].includes(k)).map((k) => <Badge key={k}><span className={cn('size-2.5 rounded-full border', STAY_STATUS[k].bar)} />{STAY_STATUS[k].label}</Badge>)}</>}
         actions={can('hotel.reservation.create') && <Button variant="primary" icon={<CalendarPlus className="size-4" />} onClick={() => setBooking({})}>New reservation</Button>} />
       <div className="mb-3 flex flex-wrap items-center gap-1">
         <Button size="sm" variant="ghost" aria-label="Previous week" onClick={() => setFrom(addDays(from, -7))}><ChevronLeft className="size-4" /></Button>

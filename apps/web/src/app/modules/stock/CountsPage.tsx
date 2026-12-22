@@ -131,7 +131,7 @@ export function CountDetailPage() {
         </>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <StatTile label="Counted" tone="brand" value={`${countedN} / ${lines.length}`}>
-          <div className="h-1.5 overflow-hidden rounded-full bg-white/70"><motion.div className="h-full rounded-full bg-brand" animate={{ width: `${lines.length ? (countedN / lines.length) * 100 : 0}%` }} /></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-solid"><motion.div className="h-full rounded-full bg-brand" animate={{ width: `${lines.length ? (countedN / lines.length) * 100 : 0}%` }} /></div>
         </StatTile>
         <StatTile label="Lines with a difference" tone={diffs.length ? 'warning' : 'accent'} value={diffs.length} sub="posted as one adjustment" />
         <StatTile label="Net units difference" tone="neutral" value={qty(diffs.reduce((a, l) => a + ((l.counted ?? 0) - l.systemQtyMilli), 0))} sub="uncounted lines are left unchanged" />

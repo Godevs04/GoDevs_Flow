@@ -116,7 +116,7 @@ export function EstimateBox({ lines, extra }: { lines: PLine[]; extra?: React.Re
     return calculateDocument(ready.map((l) => ({ qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate, taxRate: l.taxRate, priceIncludesTax: false })));
   }, [lines]);
   return (
-    <div className="rounded-[14px] border border-white/70 bg-gradient-to-br from-brand-soft/70 to-accent-soft/50 p-4">
+    <div className="rounded-[14px] border border-line bg-gradient-to-br from-brand-soft/70 to-accent-soft/50 p-4">
       <p className="text-[11.5px] font-semibold tracking-[0.04em] text-ink-3 uppercase">Estimate</p>
       <dl className="mt-2 space-y-1 text-[13px]">
         <div className="flex justify-between"><dt className="text-ink-2">Before tax</dt><dd className="tabular">{money(calc?.taxableMinor ?? 0)}</dd></div>
@@ -124,7 +124,7 @@ export function EstimateBox({ lines, extra }: { lines: PLine[]; extra?: React.Re
         <div className="flex justify-between"><dt className="text-ink-2">GST</dt><dd className="tabular">{money(calc?.taxMinor ?? 0)}</dd></div>
         {!!calc?.roundOffMinor && <div className="flex justify-between"><dt className="text-ink-2">Round off</dt><dd className="tabular">{money(calc.roundOffMinor)}</dd></div>}
       </dl>
-      <div className="mt-2 flex items-baseline justify-between border-t border-white/80 pt-2">
+      <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2">
         <span className="text-[13px] font-medium">Total</span>
         <span className="text-[22px] font-semibold tracking-[-0.02em] tabular">{money(calc?.totalMinor ?? 0)}</span>
       </div>

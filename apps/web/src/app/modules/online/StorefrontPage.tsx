@@ -65,7 +65,7 @@ function Shell({ info, children, cartCount, onCart }: { info?: StoreInfo; childr
   }, [accent]);
   return (
     <div className="min-h-screen" style={{ ['--store' as string]: accent }}>
-      <header className="sticky top-0 z-30 border-b border-white/60 bg-white/75 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-line bg-solid">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <Link to={`/shop/${slug}`} className="flex min-w-0 items-center gap-2.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-[11px] text-white shadow-sm" style={{ background: accent }}><Store className="size-4.5" /></span>

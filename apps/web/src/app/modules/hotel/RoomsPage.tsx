@@ -146,7 +146,7 @@ function GstSlabsPanel({ manage }: { manage: boolean }) {
           {!settings.data!.gstSlabs.length ? <p className="text-[13px] text-ink-3">No slab table: each room type's GST rate applies.</p> : (
             <ul className="flex flex-wrap gap-2">
               {settings.data!.gstSlabs.map((x, i, all) => (
-                <li key={i} className="rounded-[12px] border border-line bg-white/70 px-3 py-2 text-[13px]">
+                <li key={i} className="rounded-[12px] border border-line bg-solid px-3 py-2 text-[13px]">
                   <span className="text-ink-3">{x.upToMinor === null ? `Above ${money(all[i - 1]?.upToMinor ?? 0)}` : `Up to ${money(x.upToMinor)}`} / night</span> <b className="ml-1">{pct(x.taxRate)}</b>
                 </li>
               ))}

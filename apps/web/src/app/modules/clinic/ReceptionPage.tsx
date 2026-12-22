@@ -71,11 +71,11 @@ export function ReceptionPage() {
                           if (v) return (
                             <li key={s.start}>
                               <motion.button initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} onClick={() => setOpen(v.id)}
-                                className={cn('flex w-full items-center gap-2 rounded-[10px] bg-gradient-to-r px-2.5 py-1.5 text-left text-white shadow-sm transition hover:brightness-110', VISIT[v.status].cls)}>
+                                className={cn('flex w-full items-center gap-2 rounded-[10px] border border-l-[3px] px-2.5 py-1.5 text-left transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)]', VISIT[v.status].cls)}>
                                 <span className="w-11 shrink-0 text-2xs font-semibold tabular">{hhmm(s.start)}</span>
                                 <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{v.patient.name}</span>
-                                {v.token && <span className="rounded bg-white/25 px-1 text-2xs font-semibold">T{v.token}</span>}
-                                {!!v.patient.allergies?.length && <span className="rounded bg-white/25 px-1 text-2xs font-semibold" title={`Allergic: ${v.patient.allergies.join(', ')}`}>!</span>}
+                                {v.token && <span className="rounded bg-white/80 px-1 text-2xs font-semibold">T{v.token}</span>}
+                                {!!v.patient.allergies?.length && <span className="rounded bg-white/80 px-1 text-2xs font-semibold" title={`Allergic: ${v.patient.allergies.join(', ')}`}>!</span>}
                               </motion.button>
                             </li>
                           );
@@ -93,7 +93,7 @@ export function ReceptionPage() {
                         <div className="mt-2 border-t border-line pt-2">
                           <p className="px-1 pb-1 text-2xs font-semibold text-ink-3 uppercase">Walk-ins</p>
                           <ul className="grid gap-1">{walkIns.map((v) => (
-                            <li key={v.id}><button onClick={() => setOpen(v.id)} className={cn('flex w-full items-center gap-2 rounded-[10px] bg-gradient-to-r px-2.5 py-1.5 text-left text-white shadow-sm hover:brightness-110', VISIT[v.status].cls)}>
+                            <li key={v.id}><button onClick={() => setOpen(v.id)} className={cn('flex w-full items-center gap-2 rounded-[10px] border border-l-[3px] px-2.5 py-1.5 text-left hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)]', VISIT[v.status].cls)}>
                               <span className="w-11 shrink-0 text-2xs font-semibold">T{v.token}</span><span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{v.patient.name}</span>
                             </button></li>
                           ))}</ul>
@@ -109,7 +109,7 @@ export function ReceptionPage() {
                 {!waiting.length ? <p className="px-4 py-5 text-[13px] text-ink-3">Nobody waiting.</p> : (
                   <ul className="divide-y divide-line">{waiting.map((v) => (
                     <li key={v.id}><button onClick={() => setOpen(v.id)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-brand-soft/40">
-                      <span className={cn('flex size-8 items-center justify-center rounded-[10px] bg-gradient-to-br text-[13px] font-bold text-white', VISIT[v.status].cls)}>{v.token}</span>
+                      <span className={cn('flex size-8 items-center justify-center rounded-[10px] border text-[13px] font-bold', VISIT[v.status].cls)}>{v.token}</span>
                       <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{v.patient.name}</span><span className="block text-2xs text-ink-3">{v.doctorName} · {VISIT[v.status].label}</span></span>
                     </button></li>
                   ))}</ul>

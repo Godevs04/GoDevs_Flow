@@ -179,7 +179,7 @@ function ConditionGroup({ cond, fields, path, errors, depth, onChange, onRemove 
   const set = (i: number, c: Condition) => onChange({ ...cond, conditions: cond.conditions.map((x, j) => (j === i ? c : x)) });
   const remove = (i: number) => (cond.conditions.length === 1 ? onRemove() : onChange({ ...cond, conditions: cond.conditions.filter((_, j) => j !== i) }));
   return (
-    <div className={clsx('rounded-[12px] border p-2', depth === 1 ? 'border-violet/25 bg-[#f6f3ff]/60' : 'border-line-strong bg-solid/70')}>
+    <div className={clsx('rounded-[12px] border p-2', depth === 1 ? 'border-violet/25 bg-[#f6f3ff]' : 'border-line-strong bg-solid/70')}>
       <div className="mb-1.5 flex items-center gap-2 text-[12.5px]">
         <Select aria-label="Match" value={cond.op} onChange={(e) => onChange({ ...cond, op: e.target.value as 'and' | 'or' })} className="h-7 w-auto py-0 text-[12.5px]">
           <option value="and">All of these are true</option>

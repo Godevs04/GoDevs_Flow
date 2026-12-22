@@ -175,9 +175,9 @@ export function PosPage() {
   return (
     <div className="flex h-full flex-col">
       {/* top strip */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-white/60 bg-white/40 px-5 py-2.5 backdrop-blur-xl">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line bg-solid px-5 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="brand-gradient flex size-8 items-center justify-center rounded-[10px] text-white shadow-md"><ScanBarcode className="size-4" /></span>
+          <span className="flex size-8 items-center justify-center rounded-[10px] bg-brand-soft text-brand"><ScanBarcode className="size-4" /></span>
           <div>
             <p className="text-[14px] leading-4 font-semibold">Billing counter</p>
             <p className="text-2xs text-ink-3">{session.branches.find((b) => b.id === branchId)?.name ?? '—'}</p>
@@ -204,7 +204,7 @@ export function PosPage() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {!bill.lines.length ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 p-10 text-center">
-                <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="brand-gradient flex size-16 items-center justify-center rounded-[20px] text-white shadow-[0_16px_40px_-12px_rgb(0_127_76/0.7)]">
+                <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex size-16 items-center justify-center rounded-[18px] border border-line bg-sunken text-brand">
                   <ScanBarcode className="size-7" />
                 </motion.div>
                 <p className="text-[16px] font-semibold">Scan a barcode or type an item name</p>
@@ -212,8 +212,8 @@ export function PosPage() {
               </div>
             ) : (
               <table className="w-full text-left">
-                <thead className="sticky top-0 z-[1] bg-[#f6f7fd]/90 backdrop-blur">
-                  <tr className="text-[11.5px] font-semibold tracking-[0.02em] text-ink-3 uppercase">
+                <thead className="sticky top-0 z-[1] bg-sunken">
+                  <tr className="text-[12px] font-medium text-ink-3">
                     <th className="w-8 px-4 py-2">#</th><th className="py-2">Item</th><th className="w-[150px] py-2 text-center">Qty</th><th className="w-[120px] py-2 text-right">Rate</th><th className="w-[80px] py-2 text-right">Disc %</th><th className="w-[120px] py-2 pr-4 text-right">Amount</th><th className="w-10" />
                   </tr>
                 </thead>
@@ -270,10 +270,8 @@ export function PosPage() {
           <section className="glass rounded-[18px] p-4">
             <CustomerBox customer={bill.customer} onChange={(c) => setBill((b) => ({ ...b, customer: c }))} />
           </section>
-          <section className="glass-dark relative flex flex-1 flex-col overflow-hidden rounded-[18px] p-5 text-white">
-            <div className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[#00B86B]/40 blur-3xl" aria-hidden />
-            <div className="pointer-events-none absolute -bottom-24 -left-10 size-56 rounded-full bg-[#0ea5a0]/30 blur-3xl" aria-hidden />
-            <div className="relative flex items-center justify-between text-[12px] text-white/55">
+          <section className="glass relative flex flex-1 flex-col overflow-hidden rounded-panel p-5">
+            <div className="relative flex items-center justify-between text-[12px] text-ink-3">
               <span>{bill.lines.length} line{bill.lines.length === 1 ? '' : 's'} · {itemCount.toLocaleString('en-IN')} qty</span>
               <span>Estimate · final on save</span>
             </div>
@@ -286,15 +284,15 @@ export function PosPage() {
               <Row label="Round off" value={money(calc?.roundOffMinor ?? 0)} muted />
             </dl>
             <div className="relative mt-3 flex items-center gap-2">
-              <span className="text-[12px] text-white/55">Bill discount</span>
-              <MoneyInput aria-label="Bill discount" className="ml-auto w-[130px] [&_input]:border-white/15 [&_input]:bg-white/10 [&_input]:text-white [&_span]:text-white/50" value={bill.billDiscountMinor || null} onChange={(v) => setBill((b) => ({ ...b, billDiscountMinor: v ?? 0 }))} />
+              <span className="text-[12.5px] text-ink-2">Bill discount</span>
+              <MoneyInput aria-label="Bill discount" className="ml-auto w-[130px]" value={bill.billDiscountMinor || null} onChange={(v) => setBill((b) => ({ ...b, billDiscountMinor: v ?? 0 }))} />
             </div>
-            <div className="relative mt-auto pt-5">
-              <p className="text-[12px] text-white/55">Total payable</p>
-              <motion.p key={calc?.totalMinor ?? 0} initial={{ y: 6, opacity: 0.4 }} animate={{ y: 0, opacity: 1 }} className="text-[40px] leading-[48px] font-semibold tracking-[-0.03em] tabular">{money(calc?.totalMinor ?? 0)}</motion.p>
-              {calc && calc.totalMinor > 0 && <p className="mt-0.5 line-clamp-1 text-[11.5px] text-white/45">{amountInWords(calc.totalMinor)}</p>}
+            <div className="relative mt-auto rounded-[14px] border border-line bg-sunken p-4">
+              <p className="text-[12.5px] font-medium text-ink-2">Total payable</p>
+              <motion.p key={calc?.totalMinor ?? 0} initial={{ y: 6, opacity: 0.4 }} animate={{ y: 0, opacity: 1 }} className="text-[38px] leading-[46px] font-semibold tracking-[-0.035em] text-ink tabular">{money(calc?.totalMinor ?? 0)}</motion.p>
+              {calc && calc.totalMinor > 0 && <p className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-3">{amountInWords(calc.totalMinor)}</p>}
               <button disabled={!bill.lines.length} onClick={() => setPayOpen(true)}
-                className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-[14px] bg-gradient-to-r from-[#0ea5a0] to-[#2f6fdc] text-[16px] font-semibold text-white shadow-[0_14px_30px_-10px_rgb(14_165_160/0.9)] transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
+                className="mt-4 flex h-13 w-full items-center justify-center gap-2 rounded-[12px] border border-brand-strong/40 bg-brand py-3.5 text-[15.5px] font-semibold text-white shadow-[0_1px_2px_rgb(16_24_40/0.1),inset_0_1px_0_rgb(255_255_255/0.12)] transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-40">
                 <Wallet className="size-5" /> Take payment <span className="rounded-[6px] bg-white/20 px-1.5 font-mono text-[11px]">F9</span>
               </button>
             </div>
@@ -340,8 +338,8 @@ export function PosPage() {
 function Row({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
   return (
     <div className="flex items-center justify-between">
-      <dt className={muted ? 'text-white/45' : 'text-white/70'}>{label}</dt>
-      <dd className={cn('tabular', muted ? 'text-white/60' : 'font-medium')}>{value}</dd>
+      <dt className={muted ? 'text-ink-3' : 'text-ink-2'}>{label}</dt>
+      <dd className={cn('tabular', muted ? 'text-ink-2' : 'font-medium text-ink')}>{value}</dd>
     </div>
   );
 }
@@ -406,7 +404,7 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
       </div>
       <AnimatePresence>
         {items.length > 0 && q && (
-          <motion.ul initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="listbox" className="absolute right-3 left-3 z-20 mt-1.5 overflow-hidden rounded-[14px] border border-white/70 bg-solid p-1 shadow-[var(--shadow-lift)]">
+          <motion.ul initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="listbox" className="absolute right-3 left-3 z-20 mt-1.5 overflow-hidden rounded-[14px] border border-line bg-solid p-1 shadow-[var(--shadow-lift)]">
             {items.map((p, i) => (
               <li key={p.id} role="option" aria-selected={i === active}>
                 <button onMouseEnter={() => setActive(i)} onClick={() => (onAdd(p), setQ(''), inputRef.current?.focus())} className={cn('flex w-full items-center gap-3 rounded-[10px] px-3 py-2 text-left', i === active && 'bg-brand-soft/70')}>
@@ -436,16 +434,16 @@ function QuickPick({ onAdd }: { onAdd: (p: ProductLite) => void }) {
   return (
     <div className="border-t border-line">
       <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2">
-        <button onClick={() => setOpen((o) => !o)} className="mr-1 flex items-center gap-1 text-[12px] font-semibold text-ink-3 hover:text-ink"><Sparkles className="size-3.5" /> Quick pick</button>
+        <button onClick={() => setOpen((o) => !o)} className="mr-1 flex shrink-0 items-center gap-1 text-[12px] font-semibold whitespace-nowrap text-ink-3 hover:text-ink"><Sparkles className="size-3.5" /> Quick pick</button>
         {open && [{ id: '', name: 'All' }, ...cs].map((c) => (
-          <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-7 shrink-0 rounded-full px-3 text-[12.5px] font-medium transition', cat === c.id ? 'brand-gradient text-white shadow-sm' : 'bg-white/70 text-ink-2 hover:bg-white')}>{c.name}</button>
+          <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-7 shrink-0 rounded-full px-3 text-[12.5px] font-medium transition', cat === c.id ? 'bg-ink text-white' : 'border border-line bg-solid text-ink-2 hover:bg-sunken')}>{c.name}</button>
         ))}
       </div>
       {open && (
         <div className="grid max-h-[190px] grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2 overflow-y-auto px-3 pb-3">
           {list.isLoading && Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-[62px] rounded-[12px]" />)}
           {list.data?.items.map((p) => (
-            <motion.button key={p.id} whileTap={{ scale: 0.96 }} onClick={() => onAdd(p)} className="flex h-[62px] flex-col justify-between rounded-[12px] border border-white/80 bg-white/75 p-2 text-left shadow-[0_2px_8px_-4px_rgb(20_24_50/0.15)] transition hover:border-brand/40 hover:bg-white">
+            <motion.button key={p.id} whileTap={{ scale: 0.96 }} onClick={() => onAdd(p)} className="flex h-[62px] flex-col justify-between rounded-[12px] border border-line bg-solid p-2 text-left shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition hover:border-line-strong hover:bg-sunken">
               <span className="line-clamp-2 text-[12.5px] leading-4 font-medium">
                 {p.menu?.foodType && <span className={cn('mr-1 inline-block size-2 rounded-[2px] border', p.menu.foodType === 'veg' ? 'border-positive bg-positive' : 'border-danger bg-danger')} />}
                 {p.name}
@@ -474,7 +472,7 @@ function CustomerBox({ customer, onChange }: { customer: PartyLite | null; onCha
   if (customer) {
     return (
       <div className="flex items-start gap-3">
-        <span className="money-gradient flex size-10 items-center justify-center rounded-full text-white"><UserRound className="size-5" /></span>
+        <span className="flex size-10 items-center justify-center rounded-full bg-sunken text-ink-2"><UserRound className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{customer.name}</p>
           <p className="text-[12px] text-ink-3">{[customer.phone, customer.gstin].filter(Boolean).join(' · ') || 'No phone'}</p>
@@ -602,7 +600,7 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
       <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_220px]">
         <form className="space-y-2.5" onSubmit={(e) => (e.preventDefault(), !creditBlocked && submit.mutate())}>
           {METHODS.map((m) => (
-            <div key={m.id} className={cn('flex items-center gap-3 rounded-[12px] border p-2.5 transition', (amounts[m.id] ?? 0) > 0 ? 'border-brand/40 bg-brand-soft/40' : 'border-line bg-white/50')}>
+            <div key={m.id} className={cn('flex items-center gap-3 rounded-[12px] border p-2.5 transition', (amounts[m.id] ?? 0) > 0 ? 'border-brand/40 bg-brand-soft/50' : 'border-line bg-solid')}>
               <m.icon className="size-5 text-brand" />
               <span className="w-14 font-medium text-ink">{m.label}</span>
               <MoneyInput aria-label={`${m.label} amount`} className="flex-1" autoFocus={m.id === 'cash'} value={amounts[m.id] ?? null} onChange={(v) => setAmounts((a) => ({ ...a, [m.id]: v }))} />
@@ -631,16 +629,16 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
           <CustomFieldsEditor entity="sales_invoice" value={custom} onChange={setCustom} errors={errors} className="mt-3 grid" />
           <button type="submit" hidden />
         </form>
-        <div className="glass-dark flex flex-col rounded-[14px] p-4 text-white">
-          <p className="text-[12px] text-white/55">Bill total</p>
+        <div className="flex flex-col rounded-[14px] border border-line bg-sunken p-4">
+          <p className="text-[12.5px] font-medium text-ink-2">Bill total</p>
           <p className="text-[26px] font-semibold tabular">{money(totalEstimate)}</p>
           <div className="mt-3 space-y-1.5 text-[13px]">
-            <div className="flex justify-between"><span className="text-white/55">Received</span><span className="tabular">{money(paid)}</span></div>
-            {change > 0 && <div className="flex justify-between text-[#5eead4]"><span>Change to return</span><span className="font-semibold tabular">{money(change)}</span></div>}
-            {onCredit > 0 && <div className="flex justify-between text-amber-300"><span>On customer credit</span><span className="font-semibold tabular">{money(onCredit)}</span></div>}
+            <div className="flex justify-between"><span className="text-ink-3">Received</span><span className="tabular">{money(paid)}</span></div>
+            {change > 0 && <div className="flex justify-between text-positive"><span>Change to return</span><span className="font-semibold tabular">{money(change)}</span></div>}
+            {onCredit > 0 && <div className="flex justify-between text-warning"><span>On customer credit</span><span className="font-semibold tabular">{money(onCredit)}</span></div>}
           </div>
-          {creditBlocked && <p className="mt-3 rounded-[8px] bg-white/10 p-2 text-[12px] text-amber-200">Select a customer to leave a balance on credit, or collect the full amount.</p>}
-          <p className="mt-auto pt-3 text-[11px] text-white/40">Tax and total are confirmed by the server when you save.</p>
+          {creditBlocked && <p className="mt-3 rounded-[8px] border border-warning/25 bg-warning-soft p-2 text-[12px] text-warning">Select a customer to leave a balance on credit, or collect the full amount.</p>}
+          <p className="mt-auto pt-3 text-[11px] text-ink-3">Tax and total are confirmed by the server when you save.</p>
         </div>
       </div>
     </Dialog>
@@ -659,7 +657,7 @@ function DoneDialog({ result, onNew }: { result: SaleResult | null; onNew: () =>
       </>}>
       <div className="flex items-center gap-4">
         <motion.div initial={{ scale: 0.5, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}
-          className="money-gradient flex size-14 shrink-0 items-center justify-center rounded-full text-white shadow-[0_10px_30px_-8px_rgb(14_165_160/0.8)]">
+          className="flex size-14 shrink-0 items-center justify-center rounded-full bg-positive text-white">
           <CheckCircle2 className="size-7" />
         </motion.div>
         <div>

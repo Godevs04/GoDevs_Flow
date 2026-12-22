@@ -174,17 +174,17 @@ function MonthGrid() {
           <table className="border-separate border-spacing-0 text-[12px]">
             <thead>
               <tr>
-                <th className="sticky left-0 z-[2] min-w-[190px] border-b border-line bg-[#f5f6fc] px-4 py-2 text-left text-[11.5px] font-semibold text-ink-3 uppercase">Employee</th>
+                <th className="sticky left-0 z-[2] min-w-[190px] border-b border-line bg-sunken px-4 py-2 text-left text-[11.5px] font-semibold text-ink-3 uppercase">Employee</th>
                 {dates.map((d) => {
                   const dow = new Date(`${d}T12:00:00`).getDay();
                   return (
-                    <th key={d} title={holidays.get(d)} className={cn('border-b border-line px-0.5 py-1.5 text-center font-medium', dow === 0 ? 'bg-sunken/80 text-ink-3' : 'bg-[#f5f6fc] text-ink-2', holidays.has(d) && 'bg-[#efe9ff] text-violet', d === today && 'text-brand')}>
+                    <th key={d} title={holidays.get(d)} className={cn('border-b border-line px-0.5 py-1.5 text-center font-medium', dow === 0 ? 'bg-sunken/80 text-ink-3' : 'bg-sunken text-ink-2', holidays.has(d) && 'bg-[#efe9ff] text-violet', d === today && 'text-brand')}>
                       <span className="block text-2xs">{DOW[dow]![0]}</span>
                       <span className={cn('tabular', d === today && 'rounded-full bg-brand px-1 text-white')}>{Number(d.slice(8))}</span>
                     </th>
                   );
                 })}
-                <th className="border-b border-line bg-[#f5f6fc] px-3 text-right text-[11.5px] font-semibold text-ink-3 uppercase">P / A</th>
+                <th className="border-b border-line bg-sunken px-3 text-right text-[11.5px] font-semibold text-ink-3 uppercase">P / A</th>
               </tr>
             </thead>
             <tbody>

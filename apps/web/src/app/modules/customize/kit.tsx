@@ -84,7 +84,7 @@ export function SaveBar({ version, updatedByName, updatedAt, dirty, saving, onSa
   const [note, setNote] = useState('');
   const canSave = can('core.customization.configure');
   return (
-    <div className="sticky bottom-0 z-[2] flex flex-wrap items-center gap-2 border-t border-line bg-solid/85 px-4 py-2.5 backdrop-blur-xl">
+    <div className="sticky bottom-0 z-[2] flex flex-wrap items-center gap-2 border-t border-line bg-solid/85 px-4 py-2.5">
       <span className="flex items-center gap-2 text-[12.5px] text-ink-3">
         {version ? <Badge tone="brand">v{version}</Badge> : <Badge>Not saved yet</Badge>}
         {updatedAt && <span>saved {relative(updatedAt)}{updatedByName ? ` by ${updatedByName}` : ''}</span>}

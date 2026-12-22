@@ -37,7 +37,7 @@ export function FreightBillingPage() {
               <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto" role="listbox" aria-label="Paying parties">
                 {items.map((p) => (
                   <li key={p.customerId}>
-                    <button role="option" aria-selected={payer?.customerId === p.customerId} onClick={() => setPayer(p)} className={cn('w-full px-4 py-2.5 text-left transition', payer?.customerId === p.customerId ? 'bg-brand-soft/70' : 'hover:bg-white/60')}>
+                    <button role="option" aria-selected={payer?.customerId === p.customerId} onClick={() => setPayer(p)} className={cn('w-full px-4 py-2.5 text-left transition', payer?.customerId === p.customerId ? 'bg-brand-soft/70' : 'hover:bg-solid')}>
                       <span className="flex justify-between gap-2 text-[13px]"><b className="truncate font-medium">{p.name}</b><span className="tabular">{money(p.freightMinor)}</span></span>
                       <span className="block text-2xs text-ink-3">{p.shipments} LR · {p.delivered} delivered · {p.terms.map((t) => TERMS_LABEL[t]).join(', ')} · since {date(p.oldest)}</span>
                     </button>

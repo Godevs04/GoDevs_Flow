@@ -80,7 +80,7 @@ export function FarmPage() {
                           const pctYield = c.expectedYieldMilli ? Math.min(100, (c.harvestedMilli / c.expectedYieldMilli) * 100) : 0;
                           return (
                             <button key={c.id} onClick={() => setOpen(c)} title={`${c.crop} ${c.number}`}
-                              className={cn('absolute h-[26px] overflow-hidden rounded-full bg-gradient-to-r text-left text-[11.5px] font-medium text-white shadow-sm transition hover:brightness-105 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', CYCLE_STATUS[c.status].bar)}
+                              className={cn('absolute h-[26px] overflow-hidden rounded-full border text-left text-[11.5px] font-medium transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)] focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', CYCLE_STATUS[c.status].soft)}
                               style={{ left, width, top: 8 + (i % 2) * 30 }}>
                               {!!pctYield && <span className="absolute inset-y-0 left-0 bg-black/15" style={{ width: `${pctYield}%` }} aria-hidden />}
                               <span className="relative truncate px-2.5 leading-[26px] whitespace-nowrap">{c.crop}{c.variety ? ` · ${c.variety}` : ''} · {acres(c.areaMilliAcres)}</span>

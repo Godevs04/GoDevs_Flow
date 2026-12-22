@@ -70,7 +70,7 @@ export function AlterationsPage() {
                     <AnimatePresence>
                       {col.map((a) => (
                         <motion.article key={a.id} layout layoutId={a.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                          className={cn('rounded-[12px] border bg-white/85 p-3 shadow-sm', a.overdue ? 'border-danger/50' : 'border-white')}>
+                          className={cn('rounded-[12px] border bg-solid p-3 shadow-sm', a.overdue ? 'border-danger/50' : 'border-white')}>
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <p className="text-[13.5px] font-semibold">{a.customer.name}</p>
@@ -168,7 +168,7 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
           {can('pos.sale.create') && !!advance && <Field label="Advance paid by">{(f) => <Select {...f} value={advMethod} onChange={(e) => setAdvMethod(e.target.value as AdvanceMethod)}>{ADVANCE_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select>}</Field>}
         </div>
         {items.map((it, i) => (
-          <div key={i} className="rounded-[14px] border border-line bg-white/60 p-3">
+          <div key={i} className="rounded-[14px] border border-line bg-solid p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_1.4fr_120px_28px] items-end gap-2">
               <Field label="Garment">{(f) => <Input {...f} value={it.garment} onChange={(e) => setItem(i, { garment: e.target.value })} placeholder="Blouse, kurta, trouser" />}</Field>
               <Field label="Work">{(f) => <Input {...f} value={it.work} onChange={(e) => setItem(i, { work: e.target.value })} placeholder="Shorten sleeves by 1 inch" />}</Field>

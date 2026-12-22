@@ -19,7 +19,7 @@ function useRestore() {
 
 function RequirePlatform() {
   const status = useRestore();
-  if (status === 'unknown') return <div className="flex h-screen items-center justify-center bg-[#14201f] text-[13px] text-white/60">Loading…</div>;
+  if (status === 'unknown') return <div className="flex h-screen items-center justify-center bg-rail text-[13px] text-ink-3">Loading…</div>;
   if (status === 'signed-out') return <Navigate to="/platform-admin/login" replace />;
   return <PlatformShell />;
 }

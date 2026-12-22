@@ -44,7 +44,7 @@ export const ATT: Record<AttStatus, { short: string; label: string; cls: string 
   half_day: { short: '½', label: 'Half day', cls: 'bg-warning-soft text-warning border-warning/25' },
   leave: { short: 'L', label: 'Leave', cls: 'bg-info-soft text-info border-info/25' },
   holiday: { short: 'H', label: 'Holiday', cls: 'bg-[#efe9ff] text-violet border-violet/25' },
-  week_off: { short: 'WO', label: 'Week off', cls: 'bg-[#eceefa] text-ink-3 border-line-strong' },
+  week_off: { short: 'WO', label: 'Week off', cls: 'bg-sunken text-ink-3 border-line-strong' },
 };
 export const ATT_CYCLE: AttStatus[] = ['present', 'absent', 'half_day', 'leave', 'week_off'];
 

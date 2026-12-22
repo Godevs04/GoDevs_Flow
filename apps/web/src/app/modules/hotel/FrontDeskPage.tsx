@@ -71,10 +71,10 @@ function Lane({ title, icon, rows, empty, action }: { title: string; icon: React
           {rows.map((s, i) => (
             <motion.li key={s.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.02 }}>
               <div role="button" tabIndex={0} onClick={() => navigate(`/app/stays/${s.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/stays/${s.id}`)}
-                className="flex cursor-pointer items-center gap-3 px-4 py-2.5 outline-none hover:bg-brand-soft/40 focus-visible:bg-brand-soft/50">
-                <span className={cn('flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-[10px] text-white bg-gradient-to-br', STAY_STATUS[s.status].bar)}>
+                className="flex cursor-pointer items-center gap-3 px-4 py-2.5 outline-none hover:bg-sunken focus-visible:bg-sunken">
+                <span className={cn('flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-[10px] border', STAY_STATUS[s.status].bar)}>
                   <span className="text-[14px] font-bold leading-4">{s.roomNumber ?? '—'}</span>
-                  <span className="text-[9.5px] font-medium uppercase tracking-wide text-white/85">{s.roomNumber ? 'room' : 'no room'}</span>
+                  <span className="text-[9.5px] font-medium uppercase tracking-wide opacity-75">{s.roomNumber ? 'room' : 'no room'}</span>
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 truncate text-[13px] font-medium">{s.guest.name}{s.overdue && <Badge tone="danger">Overdue</Badge>}</span>

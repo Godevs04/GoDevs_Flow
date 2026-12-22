@@ -85,7 +85,7 @@ export function JobsPage() {
                     <AnimatePresence>
                       {col.map((j) => (
                         <motion.button key={j.id} layout layoutId={j.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpenId(j.id)}
-                          className={cn('w-full rounded-[12px] border bg-white/85 p-2.5 text-left shadow-sm transition hover:shadow-md', j.overdue ? 'border-danger/50' : 'border-white')}>
+                          className={cn('w-full rounded-[12px] border bg-solid p-2.5 text-left shadow-sm transition hover:shadow-md', j.overdue ? 'border-danger/50' : 'border-white')}>
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-mono text-2xs text-ink-3">{j.number}</span>
                             <span className="flex gap-1">{j.warranty && <Badge tone="positive"><ShieldCheck className="size-3" />warranty</Badge>}{j.priority !== 'normal' && <Badge tone={PRIORITY[j.priority]}>{j.priority}</Badge>}</span>

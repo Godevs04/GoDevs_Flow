@@ -200,15 +200,15 @@ function Register({ batch }: { batch: Batch }) {
           <table className="border-collapse text-[12px]">
             <thead>
               <tr>
-                <th scope="col" className="sticky top-0 left-0 z-[2] min-w-[190px] border-b border-line bg-[#f5f6fc] px-3 py-2 text-left font-semibold text-ink-3">Student</th>
-                {q.data.dates.map((d, i) => <th key={d} scope="col" title={q.data!.topics[i] ?? undefined} className="sticky top-0 z-[1] border-b border-line bg-[#f5f6fc] px-0.5 py-2 text-center font-medium text-ink-3"><span className="block text-[10px]">{WEEKDAYS[new Date(`${d}T12:00:00`).getDay()]![0]}</span>{Number(d.slice(8))}</th>)}
-                <th scope="col" className="sticky top-0 z-[1] border-b border-line bg-[#f5f6fc] px-3 py-2 text-right font-semibold text-ink-3">%</th>
+                <th scope="col" className="sticky top-0 left-0 z-[2] min-w-[190px] border-b border-line bg-sunken px-3 py-2 text-left font-semibold text-ink-3">Student</th>
+                {q.data.dates.map((d, i) => <th key={d} scope="col" title={q.data!.topics[i] ?? undefined} className="sticky top-0 z-[1] border-b border-line bg-sunken px-0.5 py-2 text-center font-medium text-ink-3"><span className="block text-[10px]">{WEEKDAYS[new Date(`${d}T12:00:00`).getDay()]![0]}</span>{Number(d.slice(8))}</th>)}
+                <th scope="col" className="sticky top-0 z-[1] border-b border-line bg-sunken px-3 py-2 text-right font-semibold text-ink-3">%</th>
               </tr>
             </thead>
             <tbody>
               {q.data.rows.map((r) => (
                 <tr key={r.studentId} className="hover:bg-brand-soft/30">
-                  <th scope="row" className="sticky left-0 z-[1] border-b border-line bg-white/95 px-3 py-1 text-left font-medium"><Link to={`/app/students/${r.studentId}`} className="hover:text-brand">{r.name}</Link></th>
+                  <th scope="row" className="sticky left-0 z-[1] border-b border-line bg-solid px-3 py-1 text-left font-medium"><Link to={`/app/students/${r.studentId}`} className="hover:text-brand">{r.name}</Link></th>
                   {r.marks.map((m, i) => (
                     <td key={i} className="border-b border-line px-0.5 py-1 text-center">
                       {m ? <span className={cn('inline-flex size-5 items-center justify-center rounded-[4px] text-[10px] font-semibold', MARK_TONE[m]!.cls)} title={MARK_TONE[m]!.label}>{MARK_TONE[m]!.short}</span> : <span className="text-ink-3">·</span>}
@@ -343,7 +343,7 @@ function CoursesDrawer({ open, onClose }: { open: boolean; onClose: () => void }
         courses.isLoading ? <Skeleton className="h-40" /> : courses.isError ? <ErrorState error={courses.error} onRetry={() => courses.refetch()} /> : !courses.data?.items.length ? <EmptyState title="No courses yet" body="Add a course with its fee and instalment plan." /> : (
           <ul className="space-y-2">
             {courses.data.items.map((c) => (
-              <li key={c.id} className={cn('rounded-[14px] border border-line bg-white/70 p-3', c.status !== 'active' && 'opacity-60')}>
+              <li key={c.id} className={cn('rounded-[14px] border border-line bg-solid p-3', c.status !== 'active' && 'opacity-60')}>
                 <div className="flex items-start justify-between gap-2">
                   <div><p className="font-medium">{c.name} <span className="font-mono text-2xs text-ink-3">{c.code}</span></p><p className="text-2xs text-ink-3">{c.durationMonths ? `${c.durationMonths} months · ` : ''}{c.activeStudents ?? 0} studying · {c.gst.mode === 'exempt' ? 'GST exempt' : `GST ${c.gst.rate / 100}% inclusive`}{c.gst.sac ? ` · SAC ${c.gst.sac}` : ''}</p></div>
                   <span className="font-semibold tabular">{money(c.feeMinor)}</span>

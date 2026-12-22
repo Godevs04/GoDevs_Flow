@@ -61,7 +61,7 @@ export function DispatchPage() {
                     <ul className="space-y-1.5">
                       {list.map((s) => (
                         <li key={s.id}>
-                          <label className={cn('flex cursor-pointer items-start gap-2 rounded-[10px] border bg-white/85 p-2 text-[12.5px] transition', picked.includes(s.id) ? 'border-brand ring-2 ring-brand/15' : 'border-white hover:border-line-strong')}>
+                          <label className={cn('flex cursor-pointer items-start gap-2 rounded-[10px] border bg-solid p-2 text-[12.5px] transition', picked.includes(s.id) ? 'border-brand ring-2 ring-brand/15' : 'border-white hover:border-line-strong')}>
                             <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} aria-label={`Select LR ${s.number}`} />
                             <span className="min-w-0 flex-1">
                               <span className="flex justify-between gap-2"><b className="font-mono text-[11.5px]">{s.number}</b><span className="tabular text-ink-2">{s.packages} pkg · {kg(s.chargedWeightGrams)}</span></span>
@@ -86,7 +86,7 @@ export function DispatchPage() {
                   const capKg = cap.get(t.vehicleId) ?? 0;
                   const pct = capKg ? Math.round((t.load!.weight / 1000 / capKg) * 100) : null;
                   return (
-                    <article key={t.id} className="rounded-[12px] border border-white bg-white/90 p-3 shadow-sm">
+                    <article key={t.id} className="rounded-[12px] border border-white bg-solid p-3 shadow-sm">
                       <div className="flex items-start justify-between gap-2">
                         <div><Link to={`/app/logistics/trips/${t.id}`} className="font-mono text-[12px] font-semibold hover:text-brand">{t.number}</Link><p className="flex items-center gap-1 text-[13px] font-semibold">{t.origin}<ArrowRight className="size-3" />{t.destination}</p><p className="text-[12px] text-ink-3"><Truck className="mr-1 inline size-3.5" />{t.vehicleNo} · {t.driverName}</p></div>
                         <Badge tone="info">{t.load!.n} LR</Badge>
@@ -117,7 +117,7 @@ export function DispatchPage() {
               <ul className="space-y-2 p-3">
                 {onRoad.map((t) => (
                   <li key={t.id}>
-                    <Link to={`/app/logistics/trips/${t.id}`} className="block rounded-[12px] border border-white bg-white/90 p-3 shadow-sm transition hover:shadow-md">
+                    <Link to={`/app/logistics/trips/${t.id}`} className="block rounded-[12px] border border-white bg-solid p-3 shadow-sm transition hover:shadow-md">
                       <p className="flex items-center justify-between text-[13px] font-semibold"><span className="flex items-center gap-1">{t.origin}<ArrowRight className="size-3" />{t.destination}</span><span className="font-mono text-2xs text-ink-3">{t.number.split('/').pop()}</span></p>
                       <p className="text-[12px] text-ink-3">{t.vehicleNo} · {t.driverName} · left {dateTime(t.startedAt)}</p>
                       <div className="mt-1.5 h-1.5 rounded-full bg-sunken"><div className="h-1.5 rounded-full bg-positive" style={{ width: `${t.load!.n ? (t.load!.delivered / t.load!.n) * 100 : 0}%` }} /></div>

@@ -30,11 +30,11 @@ export const ROOM_STATUS: Record<RoomStatus, { label: string; tone: Tone; tile: 
 };
 
 export const STAY_STATUS: Record<StayStatus, { label: string; tone: Tone; bar: string }> = {
-  booked: { label: 'Booked', tone: 'info', bar: 'from-sky-500 to-indigo-500' },
-  checked_in: { label: 'In house', tone: 'brand', bar: 'from-indigo-500 to-violet-500' },
-  checked_out: { label: 'Checked out', tone: 'neutral', bar: 'from-slate-400 to-slate-500' },
-  cancelled: { label: 'Cancelled', tone: 'neutral', bar: 'from-slate-300 to-slate-400' },
-  no_show: { label: 'No-show', tone: 'danger', bar: 'from-rose-300 to-rose-400' },
+  booked: { label: 'Booked', tone: 'info', bar: 'bg-[#eaf2ff] text-[#1d4ed8] border-[#a9c4f6]' },
+  checked_in: { label: 'In house', tone: 'brand', bar: 'bg-[#f0ebff] text-[#5b34c7] border-[#c3b2f5]' },
+  checked_out: { label: 'Checked out', tone: 'neutral', bar: 'bg-[#f1f2f4] text-[#4a5059] border-[#d5d8de]' },
+  cancelled: { label: 'Cancelled', tone: 'neutral', bar: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
+  no_show: { label: 'No-show', tone: 'danger', bar: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
 };
 
 export const SOURCES = [['walk_in', 'Walk-in'], ['phone', 'Phone'], ['website', 'Website'], ['ota', 'Online travel agent'], ['corporate', 'Corporate'], ['travel_agent', 'Travel agent']] as const;
