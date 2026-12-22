@@ -1,0 +1,120 @@
+// Automobile workshop: the vehicle register, the service-reminder log and workshop defaults. Workshop jobs
+// themselves are service job cards (JobCard, services pack) carrying the workshop extension fields.
+// The owner is snapshotted on the vehicle (customerName, customerPhone); the API returns it as
+// `customer: { name, phone }` and the last reminder as `lastReminder: { at, by, outcome, note }`
+// (modules/automobile/views.ts).
+
+enum WorkshopFuel {
+  petrol
+  diesel
+  cng
+  lpg
+  electric
+  hybrid
+}
+
+enum WorkshopReminderChannel {
+  call
+  sms
+  whatsapp
+  email
+  visit
+}
+
+enum WorkshopReminderOutcome {
+  booked
+  call_back
+  not_reachable
+  declined
+  serviced_elsewhere
+}
+
+model Vehicle {
+  id                  String                   @id @default(uuid(7)) @db.Uuid
+  organizationId      String                   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  /// Stored normalised: upper case, no spaces or dashes (TN37AB1234).
+  registrationNo      String
+  make                String
+  model               String
+  variant             String?
+  fuel                WorkshopFuel?
+  year                Int?
+  colour              String?
+  vin                 String?
+  engineNo            String?
+  odometerKm          Int                      @default(0)
+  odometerAt          DateTime?                @db.Timestamptz(3)
+  customerId          String                   @db.Uuid
+  customerName        String?
+  customerPhone       String?
+  /// NULL: registered without a branch (visible to all-branch users only).
+  branchId            String?                  @db.Uuid
+  insurer             String?
+  insuranceExpiry     DateTime?                @db.Timestamptz(3)
+  lastServiceAt       DateTime?                @db.Timestamptz(3)
+  /// The job card of the last delivered service. FK added when services.prisma (JobCard) lands.
+  lastJobId           String?                  @db.Uuid
+  nextServiceDate     DateTime?                @db.Timestamptz(3)
+  nextServiceKm       Int?
+  lastReminderAt      DateTime?                @db.Timestamptz(3)
+  lastReminderBy      String?
+  lastReminderOutcome WorkshopReminderOutcome?
+  lastReminderNote    String?
+  notes               String?
+  archivedAt          DateTime?                @db.Timestamptz(3)
+  createdAt           DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime                 @updatedAt @db.Timestamptz(3)
+
+  customerRecord Customer             @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  branch         Branch?              @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  reminders      ServiceReminderLog[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, registrationNo])
+  @@index([organizationId, customerId])
+  @@index([organizationId, branchId])
+  @@index([organizationId, nextServiceDate])
+  @@index([organizationId, vin])
+  @@index([organizationId, updatedAt(sort: Desc)])
+  @@map("vehicles")
+}
+
+/// Every reminder call or message made to a vehicle owner. Append-only.
+model ServiceReminderLog {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  organizationId String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  vehicleId      String                  @db.Uuid
+  registrationNo String?
+  at             DateTime                @default(now()) @db.Timestamptz(3)
+  by             String?
+  channel        WorkshopReminderChannel @default(call)
+  outcome        WorkshopReminderOutcome
+  note           String?
+  followUpOn     DateTime?               @db.Timestamptz(3)
+  createdAt      DateTime                @default(now()) @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [organizationId, vehicleId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, vehicleId, at(sort: Desc)])
+  @@map("service_reminder_logs")
+}
+
+/// Workshop defaults (one per organisation).
+model WorkshopSettings {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  organizationId        String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  serviceIntervalMonths Int      @default(6)
+  serviceIntervalKm     Int      @default(10000)
+  labourWarrantyMonths  Int      @default(1)
+  labourWarrantyKm      Int      @default(1000)
+  labourRateMinor       BigInt   @default(60000)
+  /// Empty: the built-in checklist (workshop.service.ts DEFAULT_INSPECTION).
+  inspectionItems       String[] @default([])
+  createdAt             DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId])
+  @@map("workshop_settings")
+}

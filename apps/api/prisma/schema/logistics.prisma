@@ -1,0 +1,325 @@
+// Logistics / transport: fleet, drivers, shipments (consignment notes / lorry receipts), trips and freight
+// settings. Freight is billed through the normal sales invoice; trip expenses are normal expenses with
+// ledger postings. Parties are snapshotted on the shipment and returned as `consignor` / `consignee`
+// objects; flattened value objects (pod, dispatchOverride, bata) and child tables (history, expenses) are
+// returned under their old names (modules/logistics/views.ts). A trip's shipments are the shipments whose
+// tripId points at it.
+
+enum FleetVehicleType {
+  truck
+  trailer
+  container
+  lcv
+  tempo
+  van
+  pickup
+  other
+}
+
+enum FleetOwnership {
+  own
+  attached
+  hired
+}
+
+enum FleetVehicleStatus {
+  available
+  on_trip
+  maintenance
+  inactive
+}
+
+enum FleetDriverStatus {
+  available
+  on_trip
+  off_duty
+  inactive
+}
+
+enum LogisticsShipmentStatus {
+  booked
+  picked_up
+  in_transit
+  delivered
+  failed
+  returned
+  cancelled
+}
+
+enum LogisticsFreightTerms {
+  paid
+  to_pay
+  billed
+}
+
+enum LogisticsTripStatus {
+  planned
+  dispatched
+  completed
+  cancelled
+}
+
+enum LogisticsTripExpenseType {
+  fuel
+  toll
+  bata
+  loading
+  repair
+  other
+}
+
+model FleetVehicle {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  organizationId  String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  registrationNo  String
+  type            FleetVehicleType   @default(truck)
+  make            String?
+  model           String?
+  capacityKg      Int                @default(0)
+  ownership       FleetOwnership     @default(own)
+  ownerName       String?
+  /// NULL: not tied to a branch (visible to all-branch users only).
+  branchId        String?            @db.Uuid
+  odometerKm      Int                @default(0)
+  fitnessExpiry   DateTime?          @db.Timestamptz(3)
+  insuranceExpiry DateTime?          @db.Timestamptz(3)
+  permitExpiry    DateTime?          @db.Timestamptz(3)
+  status          FleetVehicleStatus @default(available)
+  notes           String?
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  trips  Trip[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, registrationNo])
+  @@index([organizationId, status])
+  @@index([organizationId, branchId])
+  @@map("fleet_vehicles")
+}
+
+model Driver {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  organizationId  String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name            String
+  phone           String?
+  licenseNo       String?
+  licenseExpiry   DateTime?         @db.Timestamptz(3)
+  /// HR employee the driver is (attendance, payroll). FK added when hr.prisma (Employee) lands.
+  employeeId      String?           @db.Uuid
+  branchId        String?           @db.Uuid
+  bataPerDayMinor BigInt            @default(0)
+  status          FleetDriverStatus @default(available)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  trips  Trip[]
+
+  @@unique([organizationId, id])
+  /// One driver record per employee (NULLs do not collide).
+  @@unique([organizationId, employeeId])
+  @@index([organizationId, name])
+  @@index([organizationId, branchId])
+  @@map("drivers")
+}
+
+model Shipment {
+  id                  String                  @id @default(uuid(7)) @db.Uuid
+  organizationId      String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number              String
+  branchId            String                  @db.Uuid
+  date                DateTime                @default(now()) @db.Timestamptz(3)
+  // API `consignor: { customerId, name, phone, gstin, address, city }`
+  consignorCustomerId String                  @db.Uuid
+  consignorName       String
+  consignorPhone      String?
+  consignorGstin      String?
+  consignorAddress    String?
+  consignorCity       String?
+  // API `consignee: { … }`
+  consigneeCustomerId String                  @db.Uuid
+  consigneeName       String
+  consigneePhone      String?
+  consigneeGstin      String?
+  consigneeAddress    String?
+  consigneeCity       String?
+  origin              String
+  destination         String
+  packages            Int                     @default(1)
+  packaging           String?
+  description         String?
+  /// Actual and charged weight in grams.
+  weightGrams         Int                     @default(0)
+  chargedWeightGrams  Int                     @default(0)
+  declaredValueMinor  BigInt                  @default(0)
+  invoiceRef          String?
+  ewayBillNo          String?
+  freightTerms        LogisticsFreightTerms
+  /// Who pays the freight: paid → consignor, to-pay → consignee, billed → the account.
+  billToCustomerId    String?                 @db.Uuid
+  billToName          String?
+  /// Agreed freight before GST, and other charges (loading, door delivery…).
+  freightMinor        BigInt
+  otherChargesMinor   BigInt                  @default(0)
+  status              LogisticsShipmentStatus @default(booked)
+  tripId              String?                 @db.Uuid
+  tripNumber          String?
+  expectedBy          DateTime?               @db.Timestamptz(3)
+  // API `pod: { receiverName, receiverPhone, at, remarks, recordedBy, packagesReceived }` (NULL until delivered)
+  podReceiverName     String?
+  podReceiverPhone    String?
+  podAt               DateTime?               @db.Timestamptz(3)
+  podRemarks          String?
+  podRecordedBy       String?
+  podPackagesReceived Int?
+  failReason          String?
+  invoiceId           String?                 @db.Uuid
+  invoiceNumber       String?
+  createdBy           String?                 @db.Uuid
+  createdAt           DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime                @updatedAt @db.Timestamptz(3)
+
+  branch    Branch          @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  consignor Customer        @relation("ShipmentConsignor", fields: [organizationId, consignorCustomerId], references: [organizationId, id])
+  consignee Customer        @relation("ShipmentConsignee", fields: [organizationId, consigneeCustomerId], references: [organizationId, id])
+  billTo    Customer?       @relation("ShipmentBillTo", fields: [organizationId, billToCustomerId], references: [organizationId, id])
+  trip      Trip?           @relation(fields: [organizationId, tripId], references: [organizationId, id])
+  invoice   SalesInvoice?   @relation(fields: [organizationId, invoiceId], references: [organizationId, id])
+  history   ShipmentEvent[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, date(sort: Desc)])
+  @@index([organizationId, branchId, date(sort: Desc)])
+  @@index([organizationId, tripId])
+  @@index([organizationId, billToCustomerId, invoiceId])
+  @@map("shipments")
+}
+
+/// Status history of a shipment (append-only).
+model ShipmentEvent {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  organizationId String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  shipmentId     String                  @db.Uuid
+  status         LogisticsShipmentStatus
+  at             DateTime                @default(now()) @db.Timestamptz(3)
+  by             String?
+  note           String?
+
+  shipment Shipment @relation(fields: [organizationId, shipmentId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, shipmentId, at])
+  @@map("shipment_events")
+}
+
+model Trip {
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  organizationId      String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number              String
+  branchId            String              @db.Uuid
+  vehicleId           String              @db.Uuid
+  vehicleNo           String?
+  driverId            String              @db.Uuid
+  driverName          String?
+  origin              String?
+  destination         String?
+  plannedStart        DateTime?           @db.Timestamptz(3)
+  startedAt           DateTime?           @db.Timestamptz(3)
+  completedAt         DateTime?           @db.Timestamptz(3)
+  startOdometerKm     Int?
+  endOdometerKm       Int?
+  status              LogisticsTripStatus @default(planned)
+  note                String?
+  // API `dispatchOverride: { by, at, reason, issues }`: dispatched despite expired documents or overload.
+  overrideBy          String?
+  overrideAt          DateTime?           @db.Timestamptz(3)
+  overrideReason      String?
+  overrideIssues      String[]            @default([])
+  // API `bata: { days, ratePerDayMinor, amountMinor, expenseId }`: driver bata posted when the trip closed.
+  bataDays            Int?
+  bataRatePerDayMinor BigInt?
+  bataAmountMinor     BigInt?
+  bataExpenseId       String?             @db.Uuid
+  createdBy           String?             @db.Uuid
+  createdAt           DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime            @updatedAt @db.Timestamptz(3)
+
+  branch      Branch        @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  vehicle     FleetVehicle  @relation(fields: [organizationId, vehicleId], references: [organizationId, id])
+  driver      Driver        @relation(fields: [organizationId, driverId], references: [organizationId, id])
+  bataExpense Expense?      @relation("TripBata", fields: [organizationId, bataExpenseId], references: [organizationId, id])
+  shipments   Shipment[]
+  history     TripEvent[]
+  expenses    TripExpense[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, plannedStart(sort: Desc)])
+  @@index([organizationId, branchId, plannedStart(sort: Desc)])
+  @@index([organizationId, vehicleId, startedAt(sort: Desc)])
+  @@index([organizationId, driverId, status])
+  @@map("trips")
+}
+
+/// Status history of a trip (append-only).
+model TripEvent {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  tripId         String              @db.Uuid
+  status         LogisticsTripStatus
+  at             DateTime            @default(now()) @db.Timestamptz(3)
+  by             String?
+  note           String?
+
+  trip Trip @relation(fields: [organizationId, tripId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, tripId, at])
+  @@map("trip_events")
+}
+
+/// An expense recorded against a trip (the posted Expense is the accounting record).
+model TripExpense {
+  id             String                   @id @default(uuid(7)) @db.Uuid
+  organizationId String                   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  tripId         String                   @db.Uuid
+  expenseId      String                   @db.Uuid
+  number         String
+  type           LogisticsTripExpenseType
+  amountMinor    BigInt
+  method         PaymentMethod
+  date           DateTime                 @db.Timestamptz(3)
+  note           String?
+  /// Idempotency key of the request that recorded it.
+  key            String?
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
+
+  trip    Trip    @relation(fields: [organizationId, tripId], references: [organizationId, id], onDelete: Cascade)
+  expense Expense @relation(fields: [organizationId, expenseId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([tripId, key])
+  @@unique([organizationId, expenseId])
+  @@index([organizationId, tripId])
+  @@map("trip_expenses")
+}
+
+/// Freight GST settings (one per organisation). The rate and reverse-charge choice are the business's own.
+model LogisticsSettings {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  freightTaxRate Int      @default(500)
+  reverseCharge  Boolean  @default(false)
+  /// Printed on freight invoices when reverse charge is on; written by the business.
+  invoiceNote    String?
+  sac            String   @default("996511")
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId])
+  @@map("logistics_settings")
+}

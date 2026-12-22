@@ -211,6 +211,13 @@ model Branch {
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
 
+  // automobile, logistics
+  workshopVehicles Vehicle[]
+  fleetVehicles    FleetVehicle[]
+  drivers          Driver[]
+  shipments        Shipment[]
+  trips            Trip[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")

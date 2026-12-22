@@ -113,6 +113,7 @@ model SalesInvoice {
   allocations     CustomerReceiptAllocation[]
   quotations      Quotation[]
   challans        DeliveryChallan[]
+  shipments       Shipment[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

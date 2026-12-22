@@ -137,6 +137,10 @@ model Expense {
   branch  Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
   account Account @relation(fields: [organizationId, accountId], references: [organizationId, id])
 
+  // logistics
+  tripExpense TripExpense?
+  tripBata    Trip[]       @relation("TripBata")
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@index([organizationId, date(sort: Desc)])
