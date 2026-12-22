@@ -16,17 +16,17 @@ import { Attachments } from '../documents/Attachments';
 import { statusLabel, statusTone } from '../stock/common';
 
 export interface Supplier {
-  _id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; paymentTermsDays?: number; balanceMinor?: number; notes?: string;
+  id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; paymentTermsDays?: number; balanceMinor?: number; notes?: string;
   address?: { line1?: string; city?: string; state?: string; postalCode?: string };
   custom?: Record<string, unknown>;
 }
-interface ReceiptRow { _id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierInvoiceNo?: string; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string }
+interface ReceiptRow { id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierInvoiceNo?: string; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string }
 interface SupplierDetail {
   supplier: Supplier;
   receipts: ReceiptRow[];
-  payments: { _id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations: { number: string; amountMinor: number }[] }[];
-  orders: { _id: string; number: string; date: string; status: string; totalMinor: number }[];
-  ledger: { _id: string; date: string; number: string; memo?: string; debit?: number; credit?: number; balance: number }[];
+  payments: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations: { number: string; amountMinor: number }[] }[];
+  orders: { id: string; number: string; date: string; status: string; totalMinor: number }[];
+  ledger: { id: string; date: string; number: string; memo?: string; debit?: number; credit?: number; balance: number }[];
 }
 
 export function SuppliersPage() {
@@ -57,8 +57,8 @@ export function SuppliersPage() {
             <thead><tr><Th>Supplier</Th><Th>Contact</Th><Th>GSTIN</Th><Th align="right">Terms</Th><Th align="right">You owe</Th><CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((s, i) => (
-                <motion.tr key={s._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
-                  onClick={() => navigate(`/app/suppliers/${s._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/suppliers/${s._id}`)}
+                <motion.tr key={s.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
+                  onClick={() => navigate(`/app/suppliers/${s.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/suppliers/${s.id}`)}
                   className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td><p className="font-medium">{s.name}</p><p className="text-2xs text-ink-3">{[s.address?.city, s.address?.state].filter(Boolean).join(', ') || '—'}</p></Td>
                   <Td className="text-ink-2">{s.phone ?? s.email ?? '—'}</Td>
@@ -84,7 +84,7 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
   const [errors, setErrors] = useState<Record<string, string>>({});
   const customDefs = useCustomFieldDefs('supplier');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const key = supplier === 'new' ? 'new' : supplier?._id ?? null;
+  const key = supplier === 'new' ? 'new' : supplier?.id ?? null;
   if (key !== loadedFor) {
     setLoadedFor(key);
     setErrors({});
@@ -95,12 +95,12 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
   const save = useMutation({
     mutationFn: () => {
       const body = { name: d.name, phone: d.phone || undefined, email: d.email ?? '', gstin: d.gstin ?? '', address: d.address, paymentTermsDays: d.paymentTermsDays ?? 0, notes: d.notes || undefined, custom: customPayload(customDefs.data, d.custom) };
-      return supplier === 'new' ? tenantApi.post<Supplier>('/suppliers', body) : tenantApi.patch<Supplier>(`/suppliers/${(supplier as Supplier)._id}`, body);
+      return supplier === 'new' ? tenantApi.post<Supplier>('/suppliers', body) : tenantApi.patch<Supplier>(`/suppliers/${(supplier as Supplier).id}`, body);
     },
     onSuccess: (s) => {
       toast.success(supplier === 'new' ? `${s.name} added` : 'Supplier updated');
       void qc.invalidateQueries({ queryKey: ['suppliers'] });
-      void qc.invalidateQueries({ queryKey: ['supplier', s._id] });
+      void qc.invalidateQueries({ queryKey: ['supplier', s.id] });
       onCreated?.(s);
       onClose();
     },
@@ -152,8 +152,8 @@ export function SupplierDetailPage() {
       <PageHeader title={s.name} description={[s.gstin ? `GSTIN ${s.gstin}` : 'Unregistered supplier', s.phone, s.paymentTermsDays ? `${s.paymentTermsDays}-day terms` : 'pays on receipt'].filter(Boolean).join(' · ')}
         actions={<>
           {can('purchasing.supplier.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
-          {can('purchasing.order.create') && <Button icon={<ClipboardList className="size-4" />} onClick={() => navigate(`/app/purchase-orders/new?supplierId=${s._id}`)}>Purchase order</Button>}
-          {can('purchasing.receipt.create') && <Button icon={<PackageCheck className="size-4" />} onClick={() => navigate(`/app/purchases/new?supplierId=${s._id}`)}>Receive goods</Button>}
+          {can('purchasing.order.create') && <Button icon={<ClipboardList className="size-4" />} onClick={() => navigate(`/app/purchase-orders/new?supplierId=${s.id}`)}>Purchase order</Button>}
+          {can('purchasing.receipt.create') && <Button icon={<PackageCheck className="size-4" />} onClick={() => navigate(`/app/purchases/new?supplierId=${s.id}`)}>Receive goods</Button>}
           {can('purchasing.payment.create') && <Button variant="primary" icon={<Wallet className="size-4" />} disabled={(s.balanceMinor ?? 0) <= 0} onClick={() => setPaying(true)}>Pay supplier</Button>}
         </>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
@@ -171,7 +171,7 @@ export function SupplierDetailPage() {
             <tbody>{receipts.map((r) => {
               const late = r.balanceMinor > 0 && r.dueDate && new Date(r.dueDate) < new Date();
               return (
-                <Tr key={r._id} onClick={() => navigate(`/app/purchases/${r._id}`)}>
+                <Tr key={r.id} onClick={() => navigate(`/app/purchases/${r.id}`)}>
                   <Td className="font-mono whitespace-nowrap font-medium">{r.number} {r.kind === 'return' && <Badge tone="violet">Debit note</Badge>}</Td>
                   <Td className="text-ink-2">{date(r.date)}</Td><Td className="text-ink-2">{r.supplierInvoiceNo ?? '—'}</Td>
                   <Td>{r.dueDate ? <span className={late ? 'font-medium text-danger' : 'text-ink-2'}>{date(r.dueDate)}</span> : '—'}</Td>
@@ -186,7 +186,7 @@ export function SupplierDetailPage() {
           <Table className="text-[13px]">
             <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Narration</Th><Th align="right">Debit</Th><Th align="right">Credit</Th><Th align="right">Balance</Th></tr></thead>
             <tbody>{ledger.map((l) => (
-              <Tr key={`${l._id}-${l.number}-${l.balance}`}>
+              <Tr key={`${l.id}-${l.number}-${l.balance}`}>
                 <Td className="text-ink-2">{date(l.date)}</Td><Td className="font-mono whitespace-nowrap">{l.number}</Td><Td className="text-ink-2">{l.memo ?? ''}</Td>
                 <Td align="right">{l.debit ? money(l.debit) : ''}</Td><Td align="right">{l.credit ? money(l.credit) : ''}</Td>
                 <Td align="right" className="font-medium">{money(Math.abs(l.balance))} <span className="text-2xs text-ink-3">{l.balance >= 0 ? 'Cr' : 'Dr'}</span></Td>
@@ -198,7 +198,7 @@ export function SupplierDetailPage() {
           <Table>
             <thead><tr><Th>Number</Th><Th>Date</Th><Th>Method</Th><Th>Settled bills</Th><Th align="right">Amount</Th></tr></thead>
             <tbody>{payments.map((p) => (
-              <Tr key={p._id}>
+              <Tr key={p.id}>
                 <Td className="font-mono whitespace-nowrap font-medium">{p.number}</Td><Td className="text-ink-2">{date(p.date)}</Td>
                 <Td><Badge tone="info">{p.method.toUpperCase()}</Badge>{p.reference && <span className="ml-2 text-[12px] text-ink-3">{p.reference}</span>}</Td>
                 <Td className="text-[12px] text-ink-2">{p.allocations.map((a) => `${a.number} (${money(a.amountMinor)})`).join(', ') || 'Advance'}</Td>
@@ -211,7 +211,7 @@ export function SupplierDetailPage() {
           <Table>
             <thead><tr><Th>Number</Th><Th>Date</Th><Th>Status</Th><Th align="right">Total</Th></tr></thead>
             <tbody>{orders.map((o) => (
-              <Tr key={o._id} onClick={() => navigate(`/app/purchase-orders/${o._id}`)}>
+              <Tr key={o.id} onClick={() => navigate(`/app/purchase-orders/${o.id}`)}>
                 <Td className="font-mono whitespace-nowrap font-medium">{o.number}</Td><Td className="text-ink-2">{date(o.date)}</Td>
                 <Td><Badge tone={statusTone(o.status)}>{statusLabel(o.status)}</Badge></Td><Td align="right">{money(o.totalMinor)}</Td>
               </Tr>
@@ -221,7 +221,7 @@ export function SupplierDetailPage() {
       </Panel>
       <CustomFieldsPanel entity="supplier" values={s.custom} className="mt-4 max-w-2xl" />
       {s.address?.line1 && <div className="mt-4 max-w-md"><Panel title="Address"><Meta items={[['Street', s.address.line1], ['City', s.address.city ?? '—'], ['State', s.address.state ?? '—'], ['PIN', s.address.postalCode ?? '—']]} /></Panel></div>}
-      <div className="mt-4"><Attachments entityType="supplier" entityId={s._id} title="Supplier documents" /></div>
+      <div className="mt-4"><Attachments entityType="supplier" entityId={s.id} title="Supplier documents" /></div>
       <SupplierDrawer supplier={editing ? s : null} onClose={() => setEditing(false)} />
       <PayDialog open={paying} onClose={() => setPaying(false)} supplier={s} openBills={open} />
     </>
@@ -252,7 +252,7 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
     return { ...b, take };
   }).filter((b) => b.take > 0);
   const pay = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string }>(`/suppliers/${supplier._id}/payments`, { amountMinor: amount, method, reference: reference || undefined }),
+    mutationFn: () => tenantApi.post<{ number: string }>(`/suppliers/${supplier.id}/payments`, { amountMinor: amount, method, reference: reference || undefined }),
     onSuccess: (p) => {
       toast.success(`${p.number} recorded`);
       ['supplier', 'suppliers', 'purchases'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
@@ -276,7 +276,7 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
       {!preview.length ? <p className="text-[13px] text-ink-3">No open bills — this will be recorded as an advance.</p> : (
         <ul className="divide-y divide-line rounded-[10px] border border-line text-[13px]">
           {preview.map((b) => (
-            <li key={b._id} className="flex items-center gap-3 px-3 py-1.5">
+            <li key={b.id} className="flex items-center gap-3 px-3 py-1.5">
               <span className="font-mono">{b.number}</span><span className="text-ink-3">{date(b.date)}</span>
               <span className="ml-auto tabular">{money(b.take)}{b.take < b.balanceMinor && <span className="text-ink-3"> of {money(b.balanceMinor)}</span>}</span>
             </li>

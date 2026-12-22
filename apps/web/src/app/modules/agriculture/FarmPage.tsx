@@ -60,10 +60,10 @@ export function FarmPage() {
                   </div>
                 </div>
                 {plots.map((p) => {
-                  const mine = cycles.filter((c) => c.plotId === p._id);
+                  const mine = cycles.filter((c) => c.plotId === p.id);
                   const used = mine.filter((c) => ['planned', 'growing', 'harvesting'].includes(c.status)).reduce((a, c) => a + c.areaMilliAcres, 0);
                   return (
-                    <div key={p._id} className="grid grid-cols-[230px_1fr] border-b border-line last:border-0">
+                    <div key={p.id} className="grid grid-cols-[230px_1fr] border-b border-line last:border-0">
                       <div className="px-4 py-3">
                         <p className="text-[13px] font-semibold"><span className="font-mono text-2xs text-ink-3">{p.code}</span> {p.name}</p>
                         <p className="text-2xs text-ink-3">{acres(p.areaMilliAcres)} · {p.village ?? '—'}{p.surveyNo ? ` · S.No ${p.surveyNo}` : ''}</p>
@@ -79,7 +79,7 @@ export function FarmPage() {
                           const width = `max(56px, calc(${x(end)} - ${left}))`;
                           const pctYield = c.expectedYieldMilli ? Math.min(100, (c.harvestedMilli / c.expectedYieldMilli) * 100) : 0;
                           return (
-                            <button key={c._id} onClick={() => setOpen(c)} title={`${c.crop} ${c.number}`}
+                            <button key={c.id} onClick={() => setOpen(c)} title={`${c.crop} ${c.number}`}
                               className={cn('absolute h-[26px] overflow-hidden rounded-full bg-gradient-to-r text-left text-[11.5px] font-medium text-white shadow-sm transition hover:brightness-105 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', CYCLE_STATUS[c.status].bar)}
                               style={{ left, width, top: 8 + (i % 2) * 30 }}>
                               {!!pctYield && <span className="absolute inset-y-0 left-0 bg-black/15" style={{ width: `${pctYield}%` }} aria-hidden />}
@@ -98,12 +98,12 @@ export function FarmPage() {
         )}
       {!!cycles.length && (
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {cycles.filter((c) => ['planned', 'growing', 'harvesting'].includes(c.status)).map((c) => <CycleCard key={c._id} c={c} plot={plots.find((p) => p._id === c.plotId)} onOpen={() => setOpen(c)} />)}
+          {cycles.filter((c) => ['planned', 'growing', 'harvesting'].includes(c.status)).map((c) => <CycleCard key={c.id} c={c} plot={plots.find((p) => p.id === c.plotId)} onOpen={() => setOpen(c)} />)}
         </div>
       )}
       {plotOpen && <PlotDrawer onClose={() => setPlotOpen(false)} />}
       {cycleFor && <CycleDrawer plot={cycleFor === 'any' ? null : cycleFor} plots={plots} onClose={() => setCycleFor(null)} />}
-      {open && <CycleDetail c={cycles.find((x) => x._id === open._id) ?? open} plot={plots.find((p) => p._id === open.plotId)} onClose={() => setOpen(null)} />}
+      {open && <CycleDetail c={cycles.find((x) => x.id === open.id) ?? open} plot={plots.find((p) => p.id === open.plotId)} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -128,7 +128,7 @@ function CycleDetail({ c, plot, onClose }: { c: Cycle; plot?: Plot; onClose: () 
   const can = useCan();
   const qc = useQueryClient();
   const move = useMutation({
-    mutationFn: (status: string) => tenantApi.post(`/agriculture/cycles/${c._id}/status`, { status }),
+    mutationFn: (status: string) => tenantApi.post(`/agriculture/cycles/${c.id}/status`, { status }),
     onSuccess: () => (toast.success('Crop cycle updated'), qc.invalidateQueries({ queryKey: ['farm'] }), onClose()),
     onError: toast.error,
   });
@@ -186,24 +186,24 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
   const qc = useQueryClient();
   const can = useCan();
   const farm = useFarm();
-  const [f, setF] = useState({ plotId: plot?._id ?? plots[0]?._id ?? '', crop: '', variety: '', season: 'kharif', area: null as number | null, sowingDate: isoDay(), expectedHarvestDate: '', yieldQty: null as number | null, produceProductId: '', status: 'growing', newProduce: '', produceUnit: 'kg', produceHsn: '', produceTax: null as number | null });
+  const [f, setF] = useState({ plotId: plot?.id ?? plots[0]?.id ?? '', crop: '', variety: '', season: 'kharif', area: null as number | null, sowingDate: isoDay(), expectedHarvestDate: '', yieldQty: null as number | null, produceProductId: '', status: 'growing', newProduce: '', produceUnit: 'kg', produceHsn: '', produceTax: null as number | null });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const thePlot = plots.find((p) => p._id === f.plotId);
+  const thePlot = plots.find((p) => p.id === f.plotId);
   const used = (farm.data?.cycles ?? []).filter((c) => c.plotId === f.plotId && ['planned', 'growing', 'harvesting'].includes(c.status)).reduce((a, c) => a + c.areaMilliAcres, 0);
   const free = thePlot ? thePlot.areaMilliAcres - used : 0;
   // A new produce item needs its HSN and GST rate chosen here: nothing is assumed.
   const newProduceIncomplete = !f.produceProductId && !!f.newProduce.trim() && (!/^\d{4}(\d{2}){0,2}$/.test(f.produceHsn.trim()) || f.produceTax == null);
   const produceOptions = useMemo(() => {
-    const seen = new Map<string, { _id: string; name: string; unit: string }>();
-    for (const c of farm.data?.cycles ?? []) if (c.produce) seen.set(c.produce._id, c.produce);
+    const seen = new Map<string, { id: string; name: string; unit: string }>();
+    for (const c of farm.data?.cycles ?? []) if (c.produce) seen.set(c.produce.id, c.produce);
     return [...seen.values()];
   }, [farm.data]);
   const save = useMutation({
     mutationFn: async () => {
       let produceProductId = f.produceProductId || undefined;
       if (!produceProductId && f.newProduce.trim()) {
-        const p = await tenantApi.post<{ _id: string }>('/agriculture/produce', { name: f.newProduce.trim(), unit: f.produceUnit, hsn: f.produceHsn.trim(), taxRate: f.produceTax });
-        produceProductId = p._id;
+        const p = await tenantApi.post<{ id: string }>('/agriculture/produce', { name: f.newProduce.trim(), unit: f.produceUnit, hsn: f.produceHsn.trim(), taxRate: f.produceTax });
+        produceProductId = p.id;
       }
       return tenantApi.post('/agriculture/cycles', { plotId: f.plotId, crop: f.crop, variety: f.variety || undefined, season: f.season, areaMilliAcres: f.area ?? free, sowingDate: f.sowingDate, expectedHarvestDate: f.expectedHarvestDate || undefined, expectedYieldMilli: f.yieldQty ?? undefined, produceProductId, status: f.status });
     },
@@ -214,7 +214,7 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
     <Drawer open onClose={onClose} width={560} title="New crop cycle" subtitle="One crop on (part of) a plot, from sowing to the last harvest."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!f.plotId || f.crop.trim().length < 2 || newProduceIncomplete} onClick={() => save.mutate()}>Start cycle</Button></>}>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Plot" className="col-span-2" hint={thePlot ? `${acres(free)} free of ${acres(thePlot.areaMilliAcres)}` : undefined}>{(p) => <Select {...p} value={f.plotId} onChange={(e) => setF({ ...f, plotId: e.target.value })}>{plots.map((x) => <option key={x._id} value={x._id}>{x.code} · {x.name}</option>)}</Select>}</Field>
+        <Field label="Plot" className="col-span-2" hint={thePlot ? `${acres(free)} free of ${acres(thePlot.areaMilliAcres)}` : undefined}>{(p) => <Select {...p} value={f.plotId} onChange={(e) => setF({ ...f, plotId: e.target.value })}>{plots.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select>}</Field>
         <Field label="Crop" error={errors.crop}>{(p) => <Input {...p} list="crops" value={f.crop} onChange={(e) => setF({ ...f, crop: e.target.value })} placeholder="Turmeric" />}</Field>
         <datalist id="crops">{['Turmeric', 'Banana', 'Paddy', 'Sugarcane', 'Coconut', 'Groundnut', 'Maize', 'Onion', 'Tapioca'].map((x) => <option key={x} value={x} />)}</datalist>
         <Field label="Variety" optional>{(p) => <Input {...p} value={f.variety} onChange={(e) => setF({ ...f, variety: e.target.value })} placeholder="Erode local / G9" />}</Field>
@@ -223,8 +223,8 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
         <Field label="Sowing / planting date" error={errors.sowingDate}>{(p) => <Input {...p} type="date" value={f.sowingDate} onChange={(e) => setF({ ...f, sowingDate: e.target.value })} />}</Field>
         <Field label="Expected harvest" optional error={errors.expectedHarvestDate}>{(p) => <Input {...p} type="date" value={f.expectedHarvestDate} onChange={(e) => setF({ ...f, expectedHarvestDate: e.target.value })} />}</Field>
         <Field label="Status">{(p) => <Select {...p} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="growing">Sown — growing</option><option value="planned">Planned</option></Select>}</Field>
-        <Field label="Expected yield" optional>{(p) => <QtyInput {...p} unit={produceOptions.find((x) => x._id === f.produceProductId)?.unit ?? f.produceUnit} value={f.yieldQty} onChange={(v) => setF({ ...f, yieldQty: v })} />}</Field>
-        <Field label="Produce (stock item harvested)" className="col-span-2" hint="Harvests go into stock as this item">{(p) => <Select {...p} value={f.produceProductId} onChange={(e) => setF({ ...f, produceProductId: e.target.value })}><option value="">{can('catalog.product.create') ? 'New produce item…' : 'Choose later'}</option>{produceOptions.map((x) => <option key={x._id} value={x._id}>{x.name}</option>)}</Select>}</Field>
+        <Field label="Expected yield" optional>{(p) => <QtyInput {...p} unit={produceOptions.find((x) => x.id === f.produceProductId)?.unit ?? f.produceUnit} value={f.yieldQty} onChange={(v) => setF({ ...f, yieldQty: v })} />}</Field>
+        <Field label="Produce (stock item harvested)" className="col-span-2" hint="Harvests go into stock as this item">{(p) => <Select {...p} value={f.produceProductId} onChange={(e) => setF({ ...f, produceProductId: e.target.value })}><option value="">{can('catalog.product.create') ? 'New produce item…' : 'Choose later'}</option>{produceOptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
         {!f.produceProductId && can('catalog.product.create') && <>
           <Field label="New produce item" optional>{(p) => <Input {...p} value={f.newProduce} onChange={(e) => setF({ ...f, newProduce: e.target.value })} placeholder="Turmeric finger (dry)" />}</Field>
           <Field label="Unit">{(p) => <Select {...p} value={f.produceUnit} onChange={(e) => setF({ ...f, produceUnit: e.target.value })}>{['kg', 'quintal', 'tonne', 'bunch', 'nos', 'bag'].map((u) => <option key={u}>{u}</option>)}</Select>}</Field>

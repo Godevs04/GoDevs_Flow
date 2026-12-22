@@ -56,7 +56,7 @@ export function ShipmentsPage() {
               <thead><tr><Th>LR</Th><Th>Date</Th><Th>Route</Th><Th>Consignor → consignee</Th><Th align="right">Pkgs / weight</Th><Th>Terms</Th><Th align="right">Freight</Th><Th>Status</Th></tr></thead>
               <tbody>
                 {list.data!.items.map((s) => (
-                  <Tr key={s._id} onClick={() => setParams({ id: s._id })}>
+                  <Tr key={s.id} onClick={() => setParams({ id: s.id })}>
                     <Td className="font-mono text-[12px] whitespace-nowrap">{s.number}</Td>
                     <Td className="whitespace-nowrap text-ink-2">{date(s.date)}</Td>
                     <Td><span className="inline-flex items-center gap-1 font-medium">{s.origin}<ArrowRight className="size-3 text-ink-3" />{s.destination}</span></Td>
@@ -110,14 +110,14 @@ function BookShipment({ onClose, onBooked }: { onClose: () => void; onBooked: (i
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const grams = (s: string) => Math.round((Number(s) || 0) * 1000);
-  const party = (p: PartyLite | null, x: typeof blankParty) => (p ? { customerId: p._id, address: x.address || undefined } : { name: x.name || undefined, phone: x.phone || undefined, city: x.city || undefined, address: x.address || undefined, gstin: x.gstin || undefined });
+  const party = (p: PartyLite | null, x: typeof blankParty) => (p ? { customerId: p.id, address: x.address || undefined } : { name: x.name || undefined, phone: x.phone || undefined, city: x.city || undefined, address: x.address || undefined, gstin: x.gstin || undefined });
   const book = useMutation({
     mutationFn: () => tenantApi.post<Shipment>('/logistics/shipments', {
       branchId, consignor: party(cnor, a), consignee: party(cnee, b), origin: f.origin, destination: f.destination, packages: Number(f.packages) || 0, packaging: f.packaging || undefined, description: f.description || undefined,
       weightGrams: grams(f.weightKg), chargedWeightGrams: f.chargedKg ? grams(f.chargedKg) : undefined, declaredValueMinor: f.declared ?? 0, invoiceRef: f.invoiceRef || undefined, ewayBillNo: f.ewayBillNo || undefined,
-      freightTerms: f.terms, billToCustomerId: f.terms === 'billed' ? billTo?._id : undefined, freightMinor: f.freight ?? 0, otherChargesMinor: f.other ?? 0, expectedBy: f.expectedBy || undefined,
+      freightTerms: f.terms, billToCustomerId: f.terms === 'billed' ? billTo?.id : undefined, freightMinor: f.freight ?? 0, otherChargesMinor: f.other ?? 0, expectedBy: f.expectedBy || undefined,
     }),
-    onSuccess: (s) => (toast.success(`LR ${s.number} booked`), qc.invalidateQueries({ queryKey: ['logistics'] }), onBooked(s._id)),
+    onSuccess: (s) => (toast.success(`LR ${s.number} booked`), qc.invalidateQueries({ queryKey: ['logistics'] }), onBooked(s.id)),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : setErrors({}), toast.error(e)),
   });
   return (
@@ -161,7 +161,7 @@ function BookShipment({ onClose, onBooked }: { onClose: () => void; onBooked: (i
 function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
   const can = useCan();
   const qc = useQueryClient();
-  const res = useQuery({ queryKey: ['logistics', 'shipment', id], queryFn: () => tenantApi.get<{ shipment: Shipment; trip: { _id: string; number: string; vehicleNo: string; driverName: string; status: string } | null }>(`/logistics/shipments/${id}`), enabled: Boolean(id) });
+  const res = useQuery({ queryKey: ['logistics', 'shipment', id], queryFn: () => tenantApi.get<{ shipment: Shipment; trip: { id: string; number: string; vehicleNo: string; driverName: string; status: string } | null }>(`/logistics/shipments/${id}`), enabled: Boolean(id) });
   const s = res.data?.shipment;
   const [pod, setPod] = useState(false);
   const [bill, setBill] = useState(false);
@@ -177,11 +177,11 @@ function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: () => voi
         {s.status === 'in_transit' && can('logistics.trip.edit') && <Button variant="primary" icon={<Signature className="size-4" />} onClick={() => setPod(true)}>Record delivery</Button>}
         {!s.invoiceId && s.status !== 'cancelled' && can('logistics.freight.create') && <Button icon={<Receipt className="size-4" />} onClick={() => setBill(true)}>Invoice freight</Button>}
         {s.invoiceId && <Link to={`/app/sales/${s.invoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Invoice {s.invoiceNumber}</Button></Link>}
-        {s.status !== 'cancelled' && <Link to={`/app/logistics/shipments/${s._id}/print`}><Button icon={<Printer className="size-4" />}>Print LR</Button></Link>}
+        {s.status !== 'cancelled' && <Link to={`/app/logistics/shipments/${s.id}/print`}><Button icon={<Printer className="size-4" />}>Print LR</Button></Link>}
       </>}>
       {res.isLoading ? <TableSkeleton rows={6} cols={2} /> : res.isError ? <ErrorState error={res.error} onRetry={() => res.refetch()} /> : s && (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-1.5"><Badge tone={SHIP_TONE[s.status]}>{SHIP_LABEL[s.status]}</Badge><Badge tone="violet">{TERMS_LABEL[s.freightTerms]}</Badge>{res.data!.trip && <Link to={`/app/logistics/trips/${res.data!.trip._id}`}><Badge tone="brand">Trip {res.data!.trip.number} · {res.data!.trip.vehicleNo}</Badge></Link>}</div>
+          <div className="flex flex-wrap gap-1.5"><Badge tone={SHIP_TONE[s.status]}>{SHIP_LABEL[s.status]}</Badge><Badge tone="violet">{TERMS_LABEL[s.freightTerms]}</Badge>{res.data!.trip && <Link to={`/app/logistics/trips/${res.data!.trip.id}`}><Badge tone="brand">Trip {res.data!.trip.number} · {res.data!.trip.vehicleNo}</Badge></Link>}</div>
           <div className="grid gap-3 sm:grid-cols-2">
             {[['Consignor', s.consignor], ['Consignee', s.consignee]].map(([l, p]) => {
               const x = p as Shipment['consignor'];
@@ -215,13 +215,13 @@ function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: () => voi
 
 function InvoiceDialog({ shipment, onClose }: { shipment: Shipment; onClose: () => void }) {
   const qc = useQueryClient();
-  const quote = useBillQuote(`/logistics/shipments/${shipment._id}/invoice`, {});
+  const quote = useBillQuote(`/logistics/shipments/${shipment.id}/invoice`, {});
   const due = quote.data?.totalMinor ?? 0;
   const [rows, setRows] = useState<PayRow[]>([{ method: shipment.freightTerms === 'billed' ? 'bank' : 'cash', amountMinor: shipment.freightTerms === 'billed' ? 0 : due }]);
   useEffect(() => setRows((r) => (r.length === 1 && shipment.freightTerms !== 'billed' ? [{ ...r[0]!, amountMinor: due }] : r)), [due, shipment.freightTerms]);
   const [key] = useState(newKey);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string }>(`/logistics/shipments/${shipment._id}/invoice`, { payments: toPayments(rows, due).payments }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string }>(`/logistics/shipments/${shipment.id}/invoice`, { payments: toPayments(rows, due).payments }, { 'idempotency-key': key }),
     onSuccess: (r) => (toast.success(`Invoice ${r.number} created`), qc.invalidateQueries({ queryKey: ['logistics'] }), onClose()), onError: toast.error,
   });
   return (

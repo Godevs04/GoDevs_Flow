@@ -12,7 +12,7 @@ import { ADVANCE_METHODS, AdvanceChoiceField, advanceLeft, CancelJobDialog, Take
 import { Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, PartyPicker, SearchInput, Select, Skeleton, Tabs, toast, useDebounced, type PartyLite } from '../../../ui';
 
 interface AltItem { garment: string; work: string; measurements?: Record<string, string>; chargeMinor: number }
-interface Alteration extends AdvanceFields { _id: string; number: string; customer: { name: string; phone?: string }; kind: 'alteration' | 'stitching'; items: AltItem[]; tailor?: string; dueDate: string; status: string; chargeMinor: number; note?: string; overdue: boolean; invoiceNumber?: string; history: { status: string; at: string; by: string }[] }
+interface Alteration extends AdvanceFields { id: string; number: string; customer: { name: string; phone?: string }; kind: 'alteration' | 'stitching'; items: AltItem[]; tailor?: string; dueDate: string; status: string; chargeMinor: number; note?: string; overdue: boolean; invoiceNumber?: string; history: { status: string; at: string; by: string }[] }
 
 const COLS = [
   { id: 'received', label: 'Received', tone: 'from-sky-400/15', next: [{ s: 'in_progress', label: 'Start work' }] },
@@ -55,7 +55,7 @@ export function AlterationsPage() {
         : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel>
         : view === 'done' ? (
           <Panel flush>
-            {!items.length ? <EmptyState title="Nothing delivered yet" /> : <ul className="divide-y divide-line">{items.map((a) => <AltRow key={a._id} a={a} />)}</ul>}
+            {!items.length ? <EmptyState title="Nothing delivered yet" /> : <ul className="divide-y divide-line">{items.map((a) => <AltRow key={a.id} a={a} />)}</ul>}
           </Panel>
         ) : !items.length && !q ? (
           <Panel><EmptyState icon={<Scissors className="size-6" />} title="No garments in the workshop" body="Book an alteration or stitching job when a customer hands over a garment." action={can('retail.alteration.create') && <Button variant="primary" onClick={() => setCreating(true)}>New job</Button>} /></Panel>
@@ -69,7 +69,7 @@ export function AlterationsPage() {
                   <div className="flex-1 space-y-2 px-3 pb-3">
                     <AnimatePresence>
                       {col.map((a) => (
-                        <motion.article key={a._id} layout layoutId={a._id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                        <motion.article key={a.id} layout layoutId={a.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
                           className={cn('rounded-[12px] border bg-white/85 p-3 shadow-sm', a.overdue ? 'border-danger/50' : 'border-white')}>
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -87,7 +87,7 @@ export function AlterationsPage() {
                           </div>
                           {can('retail.alteration.edit') && (
                             <div className="mt-2 flex gap-1.5">
-                              {c.next.map((n) => <Button key={n.s} size="sm" variant={n.s === 'in_progress' && c.id === 'ready' ? 'ghost' : 'secondary'} className="flex-1" loading={move.isPending && move.variables?.id === a._id} onClick={() => (n.s === 'delivered' ? setDelivering(a) : move.mutate({ id: a._id, status: n.s }))}>{n.label}</Button>)}
+                              {c.next.map((n) => <Button key={n.s} size="sm" variant={n.s === 'in_progress' && c.id === 'ready' ? 'ghost' : 'secondary'} className="flex-1" loading={move.isPending && move.variables?.id === a.id} onClick={() => (n.s === 'delivered' ? setDelivering(a) : move.mutate({ id: a.id, status: n.s }))}>{n.label}</Button>)}
                               {can('pos.sale.create') && <Button size="sm" variant="ghost" aria-label={`Take advance for ${a.number}`} title="Take advance" icon={<ReceiptIndianRupee className="size-3.5" />} onClick={() => setActing({ alt: a, action: 'advance' })} />}
                               <Button size="sm" variant="ghost" aria-label={`Cancel ${a.number}`} title="Cancel" icon={<X className="size-3.5" />} onClick={() => setActing({ alt: a, action: 'cancel' })} />
                             </div>
@@ -104,8 +104,8 @@ export function AlterationsPage() {
         )}
       <NewAlteration open={creating} onClose={() => setCreating(false)} branchId={branchId} />
       {delivering && <DeliverAlteration alt={delivering} onClose={() => setDelivering(null)} onDone={() => qc.invalidateQueries({ queryKey: ['alterations'] })} />}
-      {acting?.action === 'advance' && <TakeAdvanceDialog path={`/alterations/${acting.alt._id}/advances`} title={`Advance for ${acting.alt.number}`} onClose={() => setActing(null)} onDone={() => void qc.invalidateQueries({ queryKey: ['alterations'] })} />}
-      {acting?.action === 'cancel' && <CancelJobDialog path={`/alterations/${acting.alt._id}/status`} title={`Cancel ${acting.alt.number}`} item={acting.alt} onClose={() => setActing(null)} onDone={() => void qc.invalidateQueries({ queryKey: ['alterations'] })} />}
+      {acting?.action === 'advance' && <TakeAdvanceDialog path={`/alterations/${acting.alt.id}/advances`} title={`Advance for ${acting.alt.number}`} onClose={() => setActing(null)} onDone={() => void qc.invalidateQueries({ queryKey: ['alterations'] })} />}
+      {acting?.action === 'cancel' && <CancelJobDialog path={`/alterations/${acting.alt.id}/status`} title={`Cancel ${acting.alt.number}`} item={acting.alt} onClose={() => setActing(null)} onDone={() => void qc.invalidateQueries({ queryKey: ['alterations'] })} />}
     </>
   );
 }
@@ -147,7 +147,7 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
   };
   const create = useMutation({
     mutationFn: () => tenantApi.post<{ number: string }>('/alterations', {
-      branchId, customerId: customer?._id, kind, tailor: tailor || undefined, dueDate: due, advanceMinor: advance ?? 0, advanceMethod: advMethod, saveMeasurements: save,
+      branchId, customerId: customer?.id, kind, tailor: tailor || undefined, dueDate: due, advanceMinor: advance ?? 0, advanceMethod: advMethod, saveMeasurements: save,
       items: items.map((i) => ({ garment: i.garment, work: i.work, chargeMinor: i.chargeMinor ?? 0, measurements: Object.fromEntries(Object.entries(i.m).filter(([k, v]) => k.trim() && v.trim())) })),
     }),
     onSuccess: (a) => (toast.success(`${a.number} booked`), qc.invalidateQueries({ queryKey: ['alterations'] }), reset(), onClose()),
@@ -196,7 +196,7 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
 
 /** Hands over the garment and bills the work; the amount comes from the server so GST and round-off are exact. */
 function DeliverAlteration({ alt, onClose, onDone }: { alt: Alteration; onClose: () => void; onDone: () => void }) {
-  const quote = useBillQuote(`/alterations/${alt._id}/deliver`, {});
+  const quote = useBillQuote(`/alterations/${alt.id}/deliver`, {});
   const q = quote.data as (BillQuote & { applyMinor?: number; dueMinor?: number; excessAdvanceMinor?: number }) | undefined;
   const due = Math.max(0, q?.dueMinor ?? q?.totalMinor ?? Math.max(0, alt.chargeMinor - advanceLeft(alt)));
   const billed = q?.totalMinor ?? alt.chargeMinor;
@@ -205,15 +205,15 @@ function DeliverAlteration({ alt, onClose, onDone }: { alt: Alteration; onClose:
   const [rows, setRows] = useState<PayRow[]>([{ method: 'cash', amountMinor: due }]);
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const [key] = useState(newKey);
-  const [inv, setInv] = useState<{ _id?: string; number: string | null; totalMinor?: number; balanceMinor?: number } | null>(null);
+  const [inv, setInv] = useState<{ id?: string; number: string | null; totalMinor?: number; balanceMinor?: number } | null>(null);
   const deliver = useMutation({
-    mutationFn: () => tenantApi.post<{ _id?: string; number: string | null; totalMinor?: number; balanceMinor?: number }>(`/alterations/${alt._id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id?: string; number: string | null; totalMinor?: number; balanceMinor?: number }>(`/alterations/${alt.id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), toast.success(r.number ? `Invoice ${r.number} created` : `${alt.number} delivered`), onDone()),
     onError: toast.error,
   });
   if (inv) {
     return (
-      <Dialog open onClose={onClose} title="Delivered" footer={<>{inv._id && <Link to={`/app/sales/${inv._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
+      <Dialog open onClose={onClose} title="Delivered" footer={<>{inv.id && <Link to={`/app/sales/${inv.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
         <div className="text-center">
           {inv.number ? <><p className="text-[13px] text-ink-3">{inv.number}</p><p className="text-[30px] font-semibold tabular">{money(inv.totalMinor ?? 0)}</p>{!!inv.balanceMinor && <p className="text-warning">{money(inv.balanceMinor)} on the customer's account</p>}</> : <p className="text-[14px]">Handed over — no charge for this work.</p>}
         </div>

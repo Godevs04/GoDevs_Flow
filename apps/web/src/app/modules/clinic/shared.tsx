@@ -4,18 +4,18 @@ import { tenantApi } from '../../../lib/api';
 import { EntityPicker } from '../../../ui';
 
 export interface Doctor {
-  _id: string; name: string; employeeId: string; userId?: string; branchId: string; specialty?: string; qualification?: string; registrationNo?: string;
+  id: string; name: string; employeeId: string; userId?: string; branchId: string; specialty?: string; qualification?: string; registrationNo?: string;
   consultationFeeMinor: number; followUpFeeMinor?: number; followUpDays?: number; slotMinutes: number; colour?: string; active: boolean;
   schedule: { weekday: number; start: string; end: string }[];
 }
-export interface Patient { _id: string; mrn: string; name: string; phone?: string; gender?: string; dob?: string; bloodGroup?: string; allergies: string[]; address?: string; emergencyContact?: string; customerId: string; lastVisitAt?: string; visitCount?: number; createdAt?: string }
+export interface Patient { id: string; mrn: string; name: string; phone?: string; gender?: string; dob?: string; bloodGroup?: string; allergies: string[]; address?: string; emergencyContact?: string; customerId: string; lastVisitAt?: string; visitCount?: number; createdAt?: string }
 export type VisitStatus = 'booked' | 'arrived' | 'in_consultation' | 'completed' | 'no_show' | 'cancelled';
 export interface Visit {
-  _id: string; number: string; branchId: string; patientId: string; patient: { name: string; mrn: string; phone?: string; allergies?: string[] }; doctorId: string; doctorName: string;
+  id: string; number: string; branchId: string; patientId: string; patient: { name: string; mrn: string; phone?: string; allergies?: string[] }; doctorId: string; doctorName: string;
   kind: 'appointment' | 'walk_in'; day: string; start?: string; end?: string; token?: number; status: VisitStatus; purpose?: string; arrivedAt?: string; consultStartedAt?: string; completedAt?: string;
   orders: { productId: string; name: string; qtyMilli: number }[]; feeMinor?: number; invoiceId?: string; invoiceNumber?: string;
 }
-export interface ClinicService { _id: string; name: string; sku: string; salePriceMinor: number; taxRate: number; hsn?: string; attributes?: Record<string, string> }
+export interface ClinicService { id: string; name: string; sku: string; salePriceMinor: number; taxRate: number; hsn?: string; attributes?: Record<string, string> }
 
 export const VISIT: Record<VisitStatus, { label: string; tone: 'info' | 'warning' | 'violet' | 'positive' | 'danger' | 'neutral'; cls: string }> = {
   booked: { label: 'Booked', tone: 'info', cls: 'from-sky-500 to-indigo-500' },

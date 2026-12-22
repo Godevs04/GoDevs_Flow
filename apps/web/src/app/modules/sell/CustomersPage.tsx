@@ -18,7 +18,7 @@ import { ReceivePaymentDialog } from './SalesPages';
 import { METHOD_LABEL, STATUS_LABEL, STATUS_TONE } from './shared';
 
 export interface Customer {
-  _id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; group?: string; priceTier: 'retail' | 'wholesale';
+  id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; group?: string; priceTier: 'retail' | 'wholesale';
   creditLimitMinor: number; creditDays: number; loyaltyPoints: number; balanceMinor: number; notes?: string; measurements?: Record<string, string>;
   address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string }; createdAt?: string;
   /** Org-defined custom field values (Customisation → Fields). */
@@ -58,8 +58,8 @@ export function CustomersPage() {
             <thead><tr><Th>Customer</Th><Th>GSTIN</Th><Th>Price list</Th><Th align="right">Loyalty</Th><Th align="right">Credit limit</Th><Th align="right">Due</Th><CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((c, i) => (
-                <motion.tr key={c._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
-                  tabIndex={0} onClick={() => navigate(`/app/customers/${c._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/customers/${c._id}`)}
+                <motion.tr key={c.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
+                  tabIndex={0} onClick={() => navigate(`/app/customers/${c.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/customers/${c.id}`)}
                   className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td>
                     <div className="flex items-center gap-2.5">
@@ -80,7 +80,7 @@ export function CustomersPage() {
         )}
         {list.data && <Pager page={pageNo} total={list.data.total} limit={list.data.limit} onPage={setPageNo} />}
       </Panel>
-      <CustomerDrawer customer={editing} onClose={() => setEditing(null)} onSaved={(c) => editing === 'new' && navigate(`/app/customers/${c._id}`)} />
+      <CustomerDrawer customer={editing} onClose={() => setEditing(null)} onSaved={(c) => editing === 'new' && navigate(`/app/customers/${c.id}`)} />
     </>
   );
 }
@@ -94,7 +94,7 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
   const [errors, setErrors] = useState<Record<string, string>>({});
   const customDefs = useCustomFieldDefs('customer');
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const key = customer === 'new' ? 'new' : customer?._id ?? null;
+  const key = customer === 'new' ? 'new' : customer?.id ?? null;
   if (key !== loadedFor) {
     setLoadedFor(key);
     setErrors({});
@@ -109,12 +109,12 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
         creditLimitMinor: d.creditLimitMinor ?? 0, creditDays: d.creditDays ?? 0, notes: d.notes || undefined, custom: customPayload(customDefs.data, d.custom),
         address: { line1: d.address?.line1 || undefined, line2: d.address?.line2 || undefined, city: d.address?.city || undefined, state: d.address?.state || undefined, postalCode: d.address?.postalCode || undefined },
       };
-      return customer === 'new' ? tenantApi.post<Customer>('/customers', body) : tenantApi.patch<Customer>(`/customers/${(customer as Customer)._id}`, body);
+      return customer === 'new' ? tenantApi.post<Customer>('/customers', body) : tenantApi.patch<Customer>(`/customers/${(customer as Customer).id}`, body);
     },
     onSuccess: (c) => {
       toast.success(customer === 'new' ? `${c.name} added` : 'Customer updated');
       void qc.invalidateQueries({ queryKey: ['customers'] });
-      void qc.invalidateQueries({ queryKey: ['customer', c._id] });
+      void qc.invalidateQueries({ queryKey: ['customer', c.id] });
       onSaved?.(c);
       onClose();
     },
@@ -156,12 +156,12 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
 
 interface CustomerDetail {
   customer: Customer;
-  invoices: { _id: string; number: string; kind: string; date: string; totalMinor: number; balanceMinor: number; status: string; lines?: { name: string }[] }[];
-  receipts: { _id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations?: { number: string }[] }[];
+  invoices: { id: string; number: string; kind: string; date: string; totalMinor: number; balanceMinor: number; status: string; lines?: { name: string }[] }[];
+  receipts: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations?: { number: string }[] }[];
   stats: { spent: number; visits: number; last?: string };
-  creditNotes: { _id: string; number: string; balanceMinor: number; date: string }[];
+  creditNotes: { id: string; number: string; balanceMinor: number; date: string }[];
 }
-interface Statement { lines: { _id: string; date: string; number: string; memo?: string; source?: { kind?: string; number?: string }; debit?: number; credit?: number; balance: number }[] }
+interface Statement { lines: { id: string; date: string; number: string; memo?: string; source?: { kind?: string; number?: string }; debit?: number; credit?: number; balance: number }[] }
 
 export function CustomerDetailPage() {
   const { id } = useParams();
@@ -203,7 +203,7 @@ export function CustomerDetailPage() {
       </div>
       <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
         <CustomFieldsPanel entity="customer" values={c.custom} />
-        <Attachments entityType="customer" entityId={c._id} title="Files (KYC, agreements, GST certificate)" />
+        <Attachments entityType="customer" entityId={c.id} title="Files (KYC, agreements, GST certificate)" />
       </div>
       <Panel flush>
         <div className="border-b border-line px-4 py-3">
@@ -218,7 +218,7 @@ export function CustomerDetailPage() {
           <Table>
             <thead><tr><Th>Bill</Th><Th>Date</Th><Th>Items</Th><Th>Status</Th><Th align="right">Total</Th><Th align="right">Due</Th></tr></thead>
             <tbody>{invoices.map((i) => (
-              <Tr key={i._id} onClick={() => navigate(`/app/sales/${i._id}`)}>
+              <Tr key={i.id} onClick={() => navigate(`/app/sales/${i.id}`)}>
                 <Td className="font-mono whitespace-nowrap font-medium">{i.number}</Td>
                 <Td className="text-ink-2">{dateTime(i.date)}</Td>
                 <Td className="max-w-xs truncate text-ink-2">{i.lines?.map((l) => l.name).join(', ')}</Td>
@@ -233,7 +233,7 @@ export function CustomerDetailPage() {
           <Table>
             <thead><tr><Th>Receipt</Th><Th>Date</Th><Th>Method</Th><Th>Settled</Th><Th align="right">Amount</Th></tr></thead>
             <tbody>{receipts.map((r) => (
-              <Tr key={r._id}><Td className="font-mono whitespace-nowrap">{r.number}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td>{METHOD_LABEL[r.method] ?? r.method}{r.reference && <span className="text-ink-3"> · {r.reference}</span>}</Td><Td className="text-ink-2">{r.allocations?.map((a) => a.number).join(', ') || 'On account'}</Td><Td align="right" className="font-medium">{money(r.amountMinor)}</Td></Tr>
+              <Tr key={r.id}><Td className="font-mono whitespace-nowrap">{r.number}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td>{METHOD_LABEL[r.method] ?? r.method}{r.reference && <span className="text-ink-3"> · {r.reference}</span>}</Td><Td className="text-ink-2">{r.allocations?.map((a) => a.number).join(', ') || 'On account'}</Td><Td align="right" className="font-medium">{money(r.amountMinor)}</Td></Tr>
             ))}</tbody>
           </Table>
         ))}
@@ -241,7 +241,7 @@ export function CustomerDetailPage() {
           <Table>
             <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Details</Th><Th align="right">Debit</Th><Th align="right">Credit</Th><Th align="right">Balance</Th></tr></thead>
             <tbody>{statement.data.lines.map((l) => (
-              <Tr key={`${l._id}-${l.balance}`}><Td className="text-ink-2">{date(l.date)}</Td><Td className="font-mono whitespace-nowrap text-[12px]">{l.source?.number ?? l.number}</Td><Td className="text-ink-2">{l.memo}</Td>
+              <Tr key={`${l.id}-${l.balance}`}><Td className="text-ink-2">{date(l.date)}</Td><Td className="font-mono whitespace-nowrap text-[12px]">{l.source?.number ?? l.number}</Td><Td className="text-ink-2">{l.memo}</Td>
                 <Td align="right">{l.debit ? money(l.debit) : ''}</Td><Td align="right">{l.credit ? money(l.credit) : ''}</Td><Td align="right" className="font-medium">{money(l.balance)}</Td></Tr>
             ))}</tbody>
           </Table>
@@ -249,7 +249,7 @@ export function CustomerDetailPage() {
         {tab === 'measurements' && <div className="p-4"><Meta items={measurements.map(([k, v]) => [k, v])} /></div>}
       </Panel>
       <CustomerDrawer customer={editing ? c : null} onClose={() => setEditing(false)} />
-      {paying && <ReceivePaymentDialog customerId={c._id} customerName={c.name} suggestedMinor={c.balanceMinor} onClose={() => setPaying(false)} />}
+      {paying && <ReceivePaymentDialog customerId={c.id} customerName={c.name} suggestedMinor={c.balanceMinor} onClose={() => setPaying(false)} />}
       <Dialog open={archiving} onClose={() => setArchiving(false)} title={`Archive ${c.name}?`} tone="danger"
         footer={<><Button onClick={() => setArchiving(false)}>Keep</Button><Button variant="danger" loading={archive.isPending} onClick={() => archive.mutate()}>Archive</Button></>}>
         They disappear from search and billing. Past bills and the ledger stay intact. Customers who still owe money cannot be archived.

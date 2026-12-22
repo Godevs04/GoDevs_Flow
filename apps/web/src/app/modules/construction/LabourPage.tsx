@@ -8,7 +8,7 @@ import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput
 import { newKey } from '../restaurant/payments';
 import { ProjectSelect, ReasonDialog, daysAgo, isoDay } from '../projects/shared';
 
-interface Sheet { _id: string; number: string; projectId: string; project?: { code: string; name: string }; date: string; lines: { trade: string; headcount: number; wageMinor: number; amountMinor: number }[]; totalMinor?: number; method: string; supplierName?: string; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string; at: string } }
+interface Sheet { id: string; number: string; projectId: string; project?: { code: string; name: string }; date: string; lines: { trade: string; headcount: number; wageMinor: number; amountMinor: number }[]; totalMinor?: number; method: string; supplierName?: string; note?: string; status?: 'posted' | 'reversed'; reversal?: { reason: string; at: string } }
 const trade = (t: string) => t.replace('_', ' ');
 /** Typical daily wages used only to pre-fill a new line; always editable. */
 const DEFAULT_WAGE: Record<string, number> = { mason: 90_000, helper: 60_000, carpenter: 95_000, bar_bender: 90_000, electrician: 95_000, plumber: 95_000, painter: 80_000, welder: 95_000, operator: 100_000, other: 70_000 };
@@ -39,7 +39,7 @@ export function LabourPage() {
             <Table>
               <thead><tr><Th>Date</Th><Th>Sheet</Th><Th>Project</Th><Th>Crew</Th><Th>Paid</Th>{list.data?.canSeeCosts && <Th align="right">Amount</Th>}<Th /></tr></thead>
               <tbody>{all.map((s) => (
-                <Tr key={s._id}>
+                <Tr key={s.id}>
                   <Td className="text-[12.5px] whitespace-nowrap">{date(s.date)}</Td>
                   <Td className="font-mono text-[12px] whitespace-nowrap">{s.number}</Td>
                   <Td className="text-[12.5px]">{s.project?.code}</Td>
@@ -63,7 +63,7 @@ export function LabourPage() {
           )}
         </Panel>
       </div>
-      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/labour/${reversing._id}/reverse`} invalidate={['construction', 'project', 'projects']} onClose={() => setReversing(null)}
+      {reversing && <ReasonDialog title={`Reverse ${reversing.number}`} path={`/construction/labour/${reversing.id}/reverse`} invalidate={['construction', 'project', 'projects']} onClose={() => setReversing(null)}
         body={<p>The wages come off {reversing.project?.code ?? 'the project'}'s labour cost and the payment entry is reversed{reversing.method === 'payable' ? `; ${reversing.supplierName ?? 'the labour contractor'}'s balance comes down` : ''}.</p>} />}
       {adding && <NewSheet trades={list.data?.trades ?? Object.keys(DEFAULT_WAGE)} initialProject={projectId} onClose={() => setAdding(false)} />}
     </>
@@ -81,7 +81,7 @@ function NewSheet({ trades, initialProject, onClose }: { trades: string[]; initi
   const [key] = useState(newKey);
   const total = lines.reduce((a, l) => a + l.headcount * (l.wageMinor ?? 0), 0);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string }>('/construction/labour', { projectId, date: day, method, supplierId: method === 'payable' ? supplier?._id : undefined, note: note || undefined, lines: lines.filter((l) => l.headcount > 0).map((l) => ({ trade: l.trade, headcount: l.headcount, wageMinor: l.wageMinor ?? 0 })) }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ number: string }>('/construction/labour', { projectId, date: day, method, supplierId: method === 'payable' ? supplier?.id : undefined, note: note || undefined, lines: lines.filter((l) => l.headcount > 0).map((l) => ({ trade: l.trade, headcount: l.headcount, wageMinor: l.wageMinor ?? 0 })) }, { 'idempotency-key': key }),
     onSuccess: (s) => (toast.success(`${s.number} recorded`), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: (e) => toast.error(e instanceof ApiError ? e : (e as Error)),
   });

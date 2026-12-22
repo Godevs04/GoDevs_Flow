@@ -6,7 +6,7 @@ import { date, money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, SearchInput, Select, Table, TableSkeleton, Td, Th, toast, useDebounced, type Tone } from '../../../ui';
 
-interface Coupon { _id: string; code: string; description?: string; kind: 'percent' | 'flat'; rate: number; flatMinor: number; maxDiscountMinor: number; minOrderMinor: number; validFrom?: string; validTo?: string; usageLimit: number; perCustomerLimit: number; usedCount: number; active: boolean; state: 'live' | 'inactive' | 'expired' | 'scheduled' | 'exhausted' }
+interface Coupon { id: string; code: string; description?: string; kind: 'percent' | 'flat'; rate: number; flatMinor: number; maxDiscountMinor: number; minOrderMinor: number; validFrom?: string; validTo?: string; usageLimit: number; perCustomerLimit: number; usedCount: number; active: boolean; state: 'live' | 'inactive' | 'expired' | 'scheduled' | 'exhausted' }
 
 const STATE: Record<Coupon['state'], { label: string; tone: Tone }> = { live: { label: 'Live', tone: 'positive' }, scheduled: { label: 'Scheduled', tone: 'info' }, expired: { label: 'Expired', tone: 'neutral' }, exhausted: { label: 'Fully used', tone: 'warning' }, inactive: { label: 'Off', tone: 'neutral' } };
 
@@ -39,7 +39,7 @@ export function CouponsPage() {
               <thead><tr><Th>Code</Th><Th>Offer</Th><Th>Minimum order</Th><Th>Valid</Th><Th align="right">Redeemed</Th><Th>Status</Th></tr></thead>
               <tbody>
                 {items.map((c) => (
-                  <tr key={c._id} tabIndex={can('ecommerce.coupon.manage') ? 0 : -1} onClick={() => can('ecommerce.coupon.manage') && setEditing(c)} onKeyDown={(e) => e.key === 'Enter' && can('ecommerce.coupon.manage') && setEditing(c)} className={can('ecommerce.coupon.manage') ? 'cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none' : ''}>
+                  <tr key={c.id} tabIndex={can('ecommerce.coupon.manage') ? 0 : -1} onClick={() => can('ecommerce.coupon.manage') && setEditing(c)} onKeyDown={(e) => e.key === 'Enter' && can('ecommerce.coupon.manage') && setEditing(c)} className={can('ecommerce.coupon.manage') ? 'cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none' : ''}>
                     <Td><span className="rounded-[7px] border border-dashed border-brand/40 bg-brand-soft/50 px-2 py-0.5 font-mono text-[12.5px] font-semibold text-brand-strong">{c.code}</span>{c.description && <span className="mt-0.5 block text-2xs text-ink-3">{c.description}</span>}</Td>
                     <Td className="font-medium">{offer(c)}</Td>
                     <Td className="text-ink-2">{c.minOrderMinor ? money(c.minOrderMinor) : '—'}</Td>
@@ -68,7 +68,7 @@ function CouponDrawer({ coupon, onClose }: { coupon: Coupon | null; onClose: () 
   const save = useMutation({
     mutationFn: () => {
       const body = { ...c, description: c.description || undefined, validFrom: c.validFrom || undefined, validTo: c.validTo || undefined };
-      return coupon ? tenantApi.patch(`/coupons/${coupon._id}`, body) : tenantApi.post('/coupons', body);
+      return coupon ? tenantApi.patch(`/coupons/${coupon.id}`, body) : tenantApi.post('/coupons', body);
     },
     onSuccess: () => (toast.success(`Coupon ${c.code.toUpperCase()} saved`), qc.invalidateQueries({ queryKey: ['coupons'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : undefined, toast.error(e)),

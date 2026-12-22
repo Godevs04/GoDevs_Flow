@@ -41,7 +41,7 @@ export function ProjectsPage() {
             <thead><tr><Th>Project</Th><Th>Status</Th><Th>Tasks</Th><Th>Next milestone</Th>{list.data?.canSeeCosts && <Th className="w-[26%]">Budget used</Th>}<Th>Schedule</Th></tr></thead>
             <tbody>
               {items.map((p) => (
-                <Tr key={p._id} onClick={() => navigate(`/app/projects/${p._id}`)}>
+                <Tr key={p.id} onClick={() => navigate(`/app/projects/${p.id}`)}>
                   <Td><p className="font-medium">{p.name}</p><p className="text-2xs text-ink-3"><span className="font-mono">{p.code}</span>{p.customer?.name ? ` · ${p.customer.name}` : ''}{p.kind === 'construction' ? ' · construction' : ''}</p></Td>
                   <Td><Badge tone={PROJECT_STATUS[p.status]?.tone}>{PROJECT_STATUS[p.status]?.label ?? p.status}</Badge></Td>
                   <Td className="text-[12.5px] tabular whitespace-nowrap">{p.tasks.open} open · {p.tasks.done} done{!!p.tasks.overdue && <span className="ml-1 font-semibold text-danger">· {p.tasks.overdue} late</span>}</Td>
@@ -71,7 +71,7 @@ export function NewProject({ open, onClose, branchId, onCreated, construction }:
   const create = useMutation({
     mutationFn: () => tenantApi.post<ProjectLite>('/projects', {
       name: f.name, code: f.code || undefined, kind: f.kind, branchId: f.branchId || branchId, manager: toPerson(f.manager) ?? undefined, status: f.status,
-      startDate: f.startDate || undefined, endDate: f.endDate || undefined, description: f.description || undefined, customerId: customer?._id,
+      startDate: f.startDate || undefined, endDate: f.endDate || undefined, description: f.description || undefined, customerId: customer?.id,
       customer: !customer && f.clientName ? { name: f.clientName, phone: f.clientPhone || undefined } : undefined,
       budget: { labourMinor: f.labour ?? 0, materialMinor: f.material ?? 0, subcontractMinor: f.subcontract ?? 0, expenseMinor: f.expense ?? 0 }, contractValueMinor: f.contract ?? 0,
     }),
@@ -81,7 +81,7 @@ export function NewProject({ open, onClose, branchId, onCreated, construction }:
       void qc.invalidateQueries({ queryKey: ['construction'] });
       setF(blank); setCustomer(null); setErrors({});
       onClose();
-      onCreated(p._id);
+      onCreated(p.id);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });

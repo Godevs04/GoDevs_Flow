@@ -11,7 +11,7 @@ import { NewProject } from '../projects/ProjectsPage';
 import { BudgetBar, Figure, PROJECT_STATUS, Progress, rupees, type Actuals, type Budget } from '../projects/shared';
 
 export interface SiteRow {
-  _id: string; code: string; name: string; status: string; customer?: { name: string }; site?: { warehouseId?: string; name?: string; address?: string; city?: string }; startDate?: string; endDate?: string;
+  id: string; code: string; name: string; status: string; customer?: { name: string }; site?: { warehouseId?: string; name?: string; address?: string; city?: string }; startDate?: string; endDate?: string;
   progress: number | null; activities: { name: string; percent: number }[]; lastReport: { date: string; weather: string; notes?: string; hindrances?: string } | null;
   siteStock: { items: number; valueMinor?: number }; labour7d: { manDays: number; amountMinor?: number }; pendingRequests: number; pendingBills: number;
   money: (Actuals & { budgetMinor: number; budget: Budget; contractValueMinor: number }) | null;
@@ -47,10 +47,10 @@ export function SiteDashboardPage() {
         : !items.length ? <Panel><EmptyState icon={<HardHat className="size-6" />} title="No construction projects yet" body="Create a construction project, then set up its site store to receive and issue materials." action={can('projects.project.create') && <Button variant="primary" onClick={() => setCreating(true)}>New construction project</Button>} /></Panel>
         : (
           <>
-            <div className="grid gap-4 xl:grid-cols-2">{live.map((p) => <SiteCard key={p._id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
+            <div className="grid gap-4 xl:grid-cols-2">{live.map((p) => <SiteCard key={p.id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
             {!!done.length && <>
               <h2 className="mt-8 mb-3 text-[13px] font-semibold text-ink-2">Completed and closed</h2>
-              <div className="grid gap-4 xl:grid-cols-2">{done.map((p) => <SiteCard key={p._id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
+              <div className="grid gap-4 xl:grid-cols-2">{done.map((p) => <SiteCard key={p.id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
             </>}
           </>
         )}
@@ -68,7 +68,7 @@ function SiteCard({ p, onSetup }: { p: SiteRow; onSetup: () => void }) {
     <article className="glass rounded-panel p-4">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <Link to={`/app/projects/${p._id}`} className="text-[15px] font-semibold hover:text-brand">{p.name}</Link>
+          <Link to={`/app/projects/${p.id}`} className="text-[15px] font-semibold hover:text-brand">{p.name}</Link>
           <p className="text-[12px] text-ink-3"><span className="font-mono">{p.code}</span>{p.customer?.name ? ` · ${p.customer.name}` : ''}</p>
           {p.site?.warehouseId ? <p className="mt-0.5 flex items-center gap-1 text-[12px] text-ink-2"><MapPin className="size-3 shrink-0" />{[p.site.address, p.site.city].filter(Boolean).join(', ') || p.site.name}</p>
             : !['active', 'planning', 'on_hold'].includes(p.status) ? null
@@ -135,7 +135,7 @@ function SiteSetup({ p, onClose }: { p: SiteRow; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState({ name: `${p.code} site`, address: '', city: '' });
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/construction/projects/${p._id}/site`, { name: f.name, address: f.address || undefined, city: f.city || undefined }),
+    mutationFn: () => tenantApi.post(`/construction/projects/${p.id}/site`, { name: f.name, address: f.address || undefined, city: f.city || undefined }),
     onSuccess: () => (toast.success('Site store created'), qc.invalidateQueries({ queryKey: ['construction'] }), qc.invalidateQueries({ queryKey: ['projects'] }), onClose()),
     onError: toast.error,
   });

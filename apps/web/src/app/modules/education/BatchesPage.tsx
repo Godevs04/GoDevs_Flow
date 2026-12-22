@@ -22,7 +22,7 @@ export function BatchesPage() {
   const [courses, setCourses] = useState(false);
   const [lockSettings, setLockSettings] = useState(false);
   const items = batches.data?.items ?? [];
-  const current = items.find((b) => b._id === selected) ?? items[0];
+  const current = items.find((b) => b.id === selected) ?? items[0];
   return (
     <>
       <PageHeader title="Batches & attendance" description="Who is in each batch, today's attendance and the month register."
@@ -41,9 +41,9 @@ export function BatchesPage() {
                 {items.map((b) => {
                   const fill = Math.round((b.enrolledCount / b.capacity) * 100);
                   return (
-                    <li key={b._id}>
-                      <button onClick={() => setSelected(b._id)} aria-current={current?._id === b._id || undefined}
-                        className={cn('w-full px-4 py-3 text-left transition hover:bg-brand-soft/40', current?._id === b._id && 'bg-brand-soft/70')}>
+                    <li key={b.id}>
+                      <button onClick={() => setSelected(b.id)} aria-current={current?.id === b.id || undefined}
+                        className={cn('w-full px-4 py-3 text-left transition hover:bg-brand-soft/40', current?.id === b.id && 'bg-brand-soft/70')}>
                         <div className="flex items-center justify-between gap-2"><span className="truncate font-medium">{b.name}</span><span className="text-2xs text-ink-3 tabular">{b.enrolledCount}/{b.capacity}</span></div>
                         <p className="truncate text-2xs text-ink-3">{timing(b)}{b.facultyNames.length ? ` · ${b.facultyNames.join(', ')}` : ''}</p>
                         <div className="mt-1.5 flex items-center gap-2">
@@ -57,7 +57,7 @@ export function BatchesPage() {
               </ul>
             )}
         </Panel>
-        {current ? <BatchDetail key={current._id} batch={current} /> : <Panel><EmptyState title="Choose a batch" /></Panel>}
+        {current ? <BatchDetail key={current.id} batch={current} /> : <Panel><EmptyState title="Choose a batch" /></Panel>}
       </div>
       <BatchDrawer open={creating} onClose={() => setCreating(false)} />
       <CoursesDrawer open={courses} onClose={() => setCourses(false)} />
@@ -86,7 +86,7 @@ function MarkAttendance({ batch }: { batch: Batch }) {
   const qc = useQueryClient();
   const can = useCan();
   const [day, setDay] = useState(localDay());
-  const q = useQuery({ queryKey: ['edu-attendance', batch._id, day], queryFn: () => tenantApi.get<AttendanceSheet>(`/education/batches/${batch._id}/attendance`, { date: day }) });
+  const q = useQuery({ queryKey: ['edu-attendance', batch.id, day], queryFn: () => tenantApi.get<AttendanceSheet>(`/education/batches/${batch.id}/attendance`, { date: day }) });
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [topic, setTopic] = useState('');
   const [focus, setFocus] = useState(0);
@@ -100,11 +100,11 @@ function MarkAttendance({ batch }: { batch: Batch }) {
   }, [q.data]);
   const isClassDay = batch.days.includes(new Date(`${day}T12:00:00`).getDay());
   const save = useMutation({
-    mutationFn: () => tenantApi.put(`/education/batches/${batch._id}/attendance`, { date: day, topic: topic || undefined, marks: students.map((s) => ({ studentId: s.studentId, status: marks[s.studentId] ?? 'present' })) }),
+    mutationFn: () => tenantApi.put(`/education/batches/${batch.id}/attendance`, { date: day, topic: topic || undefined, marks: students.map((s) => ({ studentId: s.studentId, status: marks[s.studentId] ?? 'present' })) }),
     onSuccess: () => {
       toast.success(`Attendance saved for ${date(day)}`);
-      void qc.invalidateQueries({ queryKey: ['edu-attendance', batch._id] });
-      void qc.invalidateQueries({ queryKey: ['edu-register', batch._id] });
+      void qc.invalidateQueries({ queryKey: ['edu-attendance', batch.id] });
+      void qc.invalidateQueries({ queryKey: ['edu-register', batch.id] });
       void qc.invalidateQueries({ queryKey: ['edu-batches'] });
     },
     onError: (e) => toast.error(e),
@@ -182,7 +182,7 @@ function MarkAttendance({ batch }: { batch: Batch }) {
 
 function Register({ batch }: { batch: Batch }) {
   const [month, setMonth] = useState(localDay().slice(0, 7));
-  const q = useQuery({ queryKey: ['edu-register', batch._id, month], queryFn: () => tenantApi.get<{ dates: string[]; topics: (string | null)[]; rows: { studentId: string; name: string; admissionNo: string; marks: (Mark | null)[]; rate: number | null }[] }>(`/education/batches/${batch._id}/register`, { month }) });
+  const q = useQuery({ queryKey: ['edu-register', batch.id, month], queryFn: () => tenantApi.get<{ dates: string[]; topics: (string | null)[]; rows: { studentId: string; name: string; admissionNo: string; marks: (Mark | null)[]; rate: number | null }[] }>(`/education/batches/${batch.id}/register`, { month }) });
   const shift = (n: number) => { const [y, m] = month.split('-').map(Number); const d = new Date(y!, m! - 1 + n, 1); setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); };
   const label = new Date(`${month}-01T12:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   return (
@@ -226,7 +226,7 @@ function Register({ batch }: { batch: Batch }) {
 }
 
 function Roster({ batch }: { batch: Batch }) {
-  const q = useQuery({ queryKey: ['edu-batch', batch._id], queryFn: () => tenantApi.get<{ roster: { _id: string; studentId: string; studentName: string; admissionNo: string; netFeeMinor: number; paidMinor: number }[] }>(`/education/batches/${batch._id}`) });
+  const q = useQuery({ queryKey: ['edu-batch', batch.id], queryFn: () => tenantApi.get<{ roster: { id: string; studentId: string; studentName: string; admissionNo: string; netFeeMinor: number; paidMinor: number }[] }>(`/education/batches/${batch.id}`) });
   if (q.isLoading) return <TableSkeleton rows={6} cols={4} />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const roster = q.data?.roster ?? [];
@@ -236,7 +236,7 @@ function Roster({ batch }: { batch: Batch }) {
       <thead><tr><Th>Adm. no</Th><Th>Student</Th><Th align="right">Net fee</Th><Th align="right">Paid</Th><Th align="right">Balance</Th></tr></thead>
       <tbody>
         {roster.map((r) => (
-          <Tr key={r._id}>
+          <Tr key={r.id}>
             <Td className="font-mono text-2xs text-ink-3">{r.admissionNo}</Td>
             <Td><Link to={`/app/students/${r.studentId}`} className="font-medium hover:text-brand">{r.studentName}</Link></Td>
             <Td align="right">{money(r.netFeeMinor)}</Td><Td align="right">{money(r.paidMinor)}</Td>
@@ -253,7 +253,7 @@ function BatchDrawer({ open, onClose }: { open: boolean; onClose: () => void }) 
   const can = useCan();
   const branchId = useTenant((s) => s.branchId);
   const courses = useCourses();
-  const staff = useQuery({ queryKey: ['employees', 'faculty-pick'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; designation?: string }[] }>('/employees', { limit: 100, status: 'active' }), enabled: open && can('hrm.employee.view') });
+  const staff = useQuery({ queryKey: ['employees', 'faculty-pick'], queryFn: () => tenantApi.get<{ items: { id: string; name: string; designation?: string }[] }>('/employees', { limit: 100, status: 'active' }), enabled: open && can('hrm.employee.view') });
   const blank = { courseId: '', code: '', name: '', startTime: '16:00', endTime: '18:00', room: '', capacity: '30', startDate: localDay() };
   const [f, setF] = useState(blank);
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
@@ -269,7 +269,7 @@ function BatchDrawer({ open, onClose }: { open: boolean; onClose: () => void }) 
     <Drawer open={open} onClose={onClose} title="New batch" subtitle="Seats set the admission limit; enrolment refuses students beyond it."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!f.courseId || !f.code || !f.name || !branchId} loading={m.isPending} onClick={() => m.mutate()}>Create batch</Button></>}>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Course" className="col-span-2" error={errors.courseId}>{(p) => <Select {...p} value={f.courseId} onChange={set('courseId')}><option value="">Choose a course</option>{courses.data?.items.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</Select>}</Field>
+        <Field label="Course" className="col-span-2" error={errors.courseId}>{(p) => <Select {...p} value={f.courseId} onChange={set('courseId')}><option value="">Choose a course</option>{courses.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}</Field>
         <Field label="Code" error={errors.code}>{(p) => <Input {...p} value={f.code} onChange={set('code')} placeholder="NEET-M26" />}</Field>
         <Field label="Seats" error={errors.capacity}>{(p) => <Input {...p} type="number" min={1} value={f.capacity} onChange={set('capacity')} />}</Field>
         <Field label="Batch name" className="col-span-2" error={errors.name}>{(p) => <Input {...p} value={f.name} onChange={set('name')} placeholder="NEET 2027 — Morning" />}</Field>
@@ -290,7 +290,7 @@ function BatchDrawer({ open, onClose }: { open: boolean; onClose: () => void }) 
             : staff.isLoading ? <Skeleton className="h-16" />
             : (
               <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-                {staff.data?.items.map((e) => <button key={e._id} type="button" aria-pressed={faculty.includes(e._id)} onClick={() => setFaculty(faculty.includes(e._id) ? faculty.filter((x) => x !== e._id) : [...faculty, e._id])} className={cn('rounded-full border px-2.5 py-1 text-[12.5px]', faculty.includes(e._id) ? 'border-brand bg-brand-soft text-brand-strong' : 'border-line-strong text-ink-2')}>{e.name}{e.designation ? <span className="text-ink-3"> · {e.designation}</span> : null}</button>)}
+                {staff.data?.items.map((e) => <button key={e.id} type="button" aria-pressed={faculty.includes(e.id)} onClick={() => setFaculty(faculty.includes(e.id) ? faculty.filter((x) => x !== e.id) : [...faculty, e.id])} className={cn('rounded-full border px-2.5 py-1 text-[12.5px]', faculty.includes(e.id) ? 'border-brand bg-brand-soft text-brand-strong' : 'border-line-strong text-ink-2')}>{e.name}{e.designation ? <span className="text-ink-3"> · {e.designation}</span> : null}</button>)}
               </div>
             )}
         </fieldset>
@@ -323,13 +323,13 @@ function CoursesDrawer({ open, onClose }: { open: boolean; onClose: () => void }
   const save = useMutation({
     mutationFn: () => {
       const body = { name: f.name, durationMonths: f.durationMonths ? Number(f.durationMonths) : undefined, feeMinor: f.feeMinor, gst: { mode: f.mode, rate: f.mode === 'taxable' ? rateBp : 0, sac: f.sac || undefined }, plan: plan.map((p) => ({ label: p.label, dueAfterDays: Number(p.dueAfterDays || 0), amountMinor: p.amountMinor ?? 0 })) };
-      return edit === 'new' ? tenantApi.post('/education/courses', { ...body, code: f.code }) : tenantApi.patch(`/education/courses/${(edit as Course)._id}`, body);
+      return edit === 'new' ? tenantApi.post('/education/courses', { ...body, code: f.code }) : tenantApi.patch(`/education/courses/${(edit as Course).id}`, body);
     },
     onSuccess: () => { toast.success('Course saved'); void qc.invalidateQueries({ queryKey: ['edu-courses'] }); setEdit(null); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   const archive = useMutation({
-    mutationFn: (c: Course) => tenantApi.patch(`/education/courses/${c._id}`, { status: c.status === 'active' ? 'archived' : 'active' }),
+    mutationFn: (c: Course) => tenantApi.patch(`/education/courses/${c.id}`, { status: c.status === 'active' ? 'archived' : 'active' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['edu-courses'] }),
     onError: (e) => toast.error(e),
   });
@@ -343,7 +343,7 @@ function CoursesDrawer({ open, onClose }: { open: boolean; onClose: () => void }
         courses.isLoading ? <Skeleton className="h-40" /> : courses.isError ? <ErrorState error={courses.error} onRetry={() => courses.refetch()} /> : !courses.data?.items.length ? <EmptyState title="No courses yet" body="Add a course with its fee and instalment plan." /> : (
           <ul className="space-y-2">
             {courses.data.items.map((c) => (
-              <li key={c._id} className={cn('rounded-[14px] border border-line bg-white/70 p-3', c.status !== 'active' && 'opacity-60')}>
+              <li key={c.id} className={cn('rounded-[14px] border border-line bg-white/70 p-3', c.status !== 'active' && 'opacity-60')}>
                 <div className="flex items-start justify-between gap-2">
                   <div><p className="font-medium">{c.name} <span className="font-mono text-2xs text-ink-3">{c.code}</span></p><p className="text-2xs text-ink-3">{c.durationMonths ? `${c.durationMonths} months · ` : ''}{c.activeStudents ?? 0} studying · {c.gst.mode === 'exempt' ? 'GST exempt' : `GST ${c.gst.rate / 100}% inclusive`}{c.gst.sac ? ` · SAC ${c.gst.sac}` : ''}</p></div>
                   <span className="font-semibold tabular">{money(c.feeMinor)}</span>
@@ -351,7 +351,7 @@ function CoursesDrawer({ open, onClose }: { open: boolean; onClose: () => void }
                 {c.plan.length > 0 && <p className="mt-1.5 text-[12px] text-ink-2">{c.plan.map((p) => `${p.label} ${money(p.amountMinor)}${p.dueAfterDays ? ` (+${p.dueAfterDays}d)` : ''}`).join(' · ')}</p>}
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" onClick={() => setEdit(c)}>Edit</Button>
-                  <Button size="sm" variant="ghost" loading={archive.isPending && archive.variables?._id === c._id} onClick={() => archive.mutate(c)}>{c.status === 'active' ? 'Archive' : 'Restore'}</Button>
+                  <Button size="sm" variant="ghost" loading={archive.isPending && archive.variables?.id === c.id} onClick={() => archive.mutate(c)}>{c.status === 'active' ? 'Archive' : 'Restore'}</Button>
                 </div>
               </li>
             ))}

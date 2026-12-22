@@ -3,23 +3,23 @@ import { tenantApi } from '../../../lib/api';
 import type { Tone } from '../../../ui';
 
 export interface Project {
-  _id: string; code: string; name: string; branchId: string; kind: string; location?: string; city?: string; registrationNo?: string; blocks: string[];
+  id: string; code: string; name: string; branchId: string; kind: string; location?: string; city?: string; registrationNo?: string; blocks: string[];
   gst: { mode: 'exempt' | 'taxable'; rate: number; sac?: string }; milestones: { key: string; label: string; shareRate: number }[];
   defaultBookingAmountMinor: number; status: string; units?: Record<string, number>; totalUnits?: number; unsoldValueMinor?: number;
 }
 export type UnitStatus = 'available' | 'hold' | 'blocked' | 'booked' | 'sold';
 export interface Unit {
-  _id: string; projectId: string; block: string; floor: number; number: string; type: string; facing?: string; carpetSqft: number; superSqft: number; basePriceMinor: number;
+  id: string; projectId: string; block: string; floor: number; number: string; type: string; facing?: string; carpetSqft: number; superSqft: number; basePriceMinor: number;
   status: UnitStatus; hold?: { until: string; leadId?: string; name?: string; by?: string; at?: string }; blockedReason?: string; bookingId?: string; bookingNumber?: string; customerName?: string;
 }
 export interface Lead {
-  _id: string; branchId: string; projectId?: string; name: string; phone?: string; email?: string; source: string; channelPartnerId?: string; assignedTo?: string; assignedName?: string;
+  id: string; branchId: string; projectId?: string; name: string; phone?: string; email?: string; source: string; channelPartnerId?: string; assignedTo?: string; assignedName?: string;
   requirement?: string; budgetMinor?: number; stage: LeadStage; lostReason?: string; nextFollowUp?: string; followUpDue?: boolean; bookingId?: string; createdAt: string; updatedAt: string;
-  visits: { _id: string; scheduledAt: string; status: 'scheduled' | 'done' | 'no_show' | 'cancelled'; doneAt?: string; withName?: string; feedback?: string }[];
+  visits: { id: string; scheduledAt: string; status: 'scheduled' | 'done' | 'no_show' | 'cancelled'; doneAt?: string; withName?: string; feedback?: string }[];
   history: { at: string; by: string; stage: string; note?: string }[];
 }
 export type LeadStage = 'new' | 'contacted' | 'visit_scheduled' | 'visited' | 'negotiation' | 'booked' | 'lost';
-export interface Partner { _id: string; name: string; firm?: string; rate: number; phone?: string }
+export interface Partner { id: string; name: string; firm?: string; rate: number; phone?: string }
 
 export const STAGES: { key: LeadStage; label: string; tone: Tone }[] = [
   { key: 'new', label: 'New', tone: 'info' },

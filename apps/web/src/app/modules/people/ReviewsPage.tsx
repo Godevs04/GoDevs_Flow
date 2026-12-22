@@ -8,12 +8,12 @@ import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Pa
 import { todayISO } from './shared';
 
 interface Item { key: string; title: string; kind: 'goal' | 'competency'; description?: string; weight?: number }
-interface Cycle { _id: string; name: string; periodFrom: string; periodTo: string; selfDue?: string; managerDue?: string; items: Item[]; status: 'draft' | 'active' | 'closed'; counts?: Record<string, number> }
+interface Cycle { id: string; name: string; periodFrom: string; periodTo: string; selfDue?: string; managerDue?: string; items: Item[]; status: 'draft' | 'active' | 'closed'; counts?: Record<string, number> }
 interface Rating { key: string; rating?: number; comment?: string }
 interface Part { ratings: Rating[]; summary?: string; submittedAt?: string; savedAt?: string; overallRating?: number }
 type RStatus = 'self_review' | 'manager_review' | 'hr_review' | 'completed';
 interface Review {
-  _id: string; cycleId: string; cycleName: string; employeeId: string; employeeName: string; employeeCode?: string; designation?: string; department?: string;
+  id: string; cycleId: string; cycleName: string; employeeId: string; employeeName: string; employeeCode?: string; designation?: string; department?: string;
   reviewerName: string; status: RStatus; self?: Part; manager?: Part; finalRating?: number; finalComment?: string; finalizedByName?: string; finalizedAt?: string;
   viewer: { hr: boolean; employee: boolean; reviewer: boolean }; updatedAt: string;
 }
@@ -54,8 +54,8 @@ export function ReviewsPage() {
               <thead><tr><Th>Employee</Th><Th>Cycle</Th><Th>Reviewer</Th><Th>Status</Th><Th align="right">Final rating</Th></tr></thead>
               <tbody>
                 {rows.data.items.map((r) => (
-                  <Tr key={r._id} onClick={() => setOpen(r._id)}>
-                    <Td className="font-medium"><button type="button" className="text-left hover:text-brand focus-visible:underline focus-visible:outline-none" onClick={(e) => { e.stopPropagation(); setOpen(r._id); }}>{r.employeeName}</button><span className="block text-2xs font-normal text-ink-3">{[r.designation, r.department].filter(Boolean).join(' · ')}</span></Td>
+                  <Tr key={r.id} onClick={() => setOpen(r.id)}>
+                    <Td className="font-medium"><button type="button" className="text-left hover:text-brand focus-visible:underline focus-visible:outline-none" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{r.employeeName}</button><span className="block text-2xs font-normal text-ink-3">{[r.designation, r.department].filter(Boolean).join(' · ')}</span></Td>
                     <Td>{r.cycleName}</Td>
                     <Td className="text-ink-2">{r.reviewerName}</Td>
                     <Td><Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge></Td>
@@ -127,7 +127,7 @@ function PartEditor({ review: r, cycle, which }: { review: Review; cycle: Cycle;
   const [overall, setOverall] = useState<number | undefined>(part?.overallRating);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: (submit: boolean) => tenantApi.put<Review>(`/reviews/${r._id}/${which}`, { ratings: Object.values(ratings), summary: summary || undefined, ...(which === 'manager' ? { overallRating: overall ?? null } : {}), submit }),
+    mutationFn: (submit: boolean) => tenantApi.put<Review>(`/reviews/${r.id}/${which}`, { ratings: Object.values(ratings), summary: summary || undefined, ...(which === 'manager' ? { overallRating: overall ?? null } : {}), submit }),
     onSuccess: (_x, submit) => { toast.success(submit ? 'Submitted' : 'Draft saved'); setErrors({}); void qc.invalidateQueries({ queryKey: ['reviews'] }); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -173,7 +173,7 @@ function Finalize({ review }: { review: Review }) {
   const [rating, setRating] = useState<number | undefined>(review.manager?.overallRating);
   const [comment, setComment] = useState('');
   const m = useMutation({
-    mutationFn: () => tenantApi.post<Review>(`/reviews/${review._id}/finalize`, { finalRating: rating, finalComment: comment || undefined }),
+    mutationFn: () => tenantApi.post<Review>(`/reviews/${review.id}/finalize`, { finalRating: rating, finalComment: comment || undefined }),
     onSuccess: () => { toast.success('Final rating recorded'); void qc.invalidateQueries({ queryKey: ['reviews'] }); },
     onError: toast.error,
   });
@@ -195,7 +195,7 @@ function Cycles() {
   const [assigning, setAssigning] = useState<Cycle | null>(null);
   const [closing, setClosing] = useState<Cycle | null>(null);
   const close = useMutation({
-    mutationFn: (c: Cycle) => tenantApi.post<Cycle>(`/reviews/cycles/${c._id}/close`),
+    mutationFn: (c: Cycle) => tenantApi.post<Cycle>(`/reviews/cycles/${c.id}/close`),
     onSuccess: (c) => { toast.success(`${c.name} closed`); setClosing(null); void qc.invalidateQueries({ queryKey: ['reviews'] }); },
     onError: toast.error,
   });
@@ -210,7 +210,7 @@ function Cycles() {
             {q.data.items.map((c) => {
               const total = Object.values(c.counts ?? {}).reduce((a, n) => a + n, 0);
               return (
-                <Tr key={c._id}>
+                <Tr key={c.id}>
                   <Td className="font-medium">{c.name}<span className="block text-2xs font-normal text-ink-3">{c.items.length} item(s)</span></Td>
                   <Td className="whitespace-nowrap text-ink-2">{date(c.periodFrom)} – {date(c.periodTo)}</Td>
                   <Td className="text-ink-2">{total ? `${c.counts?.completed ?? 0} of ${total} completed` : 'No one assigned'}</Td>
@@ -281,12 +281,12 @@ function CycleDrawer({ open, onClose }: { open: boolean; onClose: () => void }) 
 
 function AssignDrawer({ cycle, onClose }: { cycle: Cycle; onClose: () => void }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['reviews', 'assignable', cycle._id], queryFn: () => tenantApi.get<{ employees: { _id: string; name: string; code: string; designation?: string; userId?: string }[]; users: { _id: string; name: string; email: string }[]; assigned: { employeeId: string; reviewerName: string }[] }>('/reviews/assignable', { cycleId: cycle._id }) });
+  const q = useQuery({ queryKey: ['reviews', 'assignable', cycle.id], queryFn: () => tenantApi.get<{ employees: { id: string; name: string; code: string; designation?: string; userId?: string }[]; users: { id: string; name: string; email: string }[]; assigned: { employeeId: string; reviewerName: string }[] }>('/reviews/assignable', { cycleId: cycle.id }) });
   const [pick, setPick] = useState<Record<string, string>>({});
   const assigned = new Map((q.data?.assigned ?? []).map((a) => [a.employeeId, a.reviewerName]));
   const chosen = Object.entries(pick).filter(([, u]) => u);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ created: number; skipped: number }>(`/reviews/cycles/${cycle._id}/assign`, { assignments: chosen.map(([employeeId, reviewerUserId]) => ({ employeeId, reviewerUserId })) }),
+    mutationFn: () => tenantApi.post<{ created: number; skipped: number }>(`/reviews/cycles/${cycle.id}/assign`, { assignments: chosen.map(([employeeId, reviewerUserId]) => ({ employeeId, reviewerUserId })) }),
     onSuccess: (r) => { toast.success(`${r.created} review(s) opened`); void qc.invalidateQueries({ queryKey: ['reviews'] }); onClose(); },
     onError: toast.error,
   });
@@ -298,12 +298,12 @@ function AssignDrawer({ cycle, onClose }: { cycle: Cycle; onClose: () => void })
           <thead><tr><Th>Employee</Th><Th>Reviewer</Th></tr></thead>
           <tbody>
             {q.data.employees.map((e) => (
-              <Tr key={e._id}>
+              <Tr key={e.id}>
                 <Td className="font-medium">{e.name}<span className="block text-2xs font-normal text-ink-3">{e.code}{e.designation ? ` · ${e.designation}` : ''}{!e.userId ? ' · no login' : ''}</span></Td>
-                <Td>{assigned.has(e._id) ? <span className="text-ink-2">{assigned.get(e._id)}</span> : (
-                  <Select aria-label={`Reviewer for ${e.name}`} value={pick[e._id] ?? ''} onChange={(ev) => setPick((p) => ({ ...p, [e._id]: ev.target.value }))}>
+                <Td>{assigned.has(e.id) ? <span className="text-ink-2">{assigned.get(e.id)}</span> : (
+                  <Select aria-label={`Reviewer for ${e.name}`} value={pick[e.id] ?? ''} onChange={(ev) => setPick((p) => ({ ...p, [e.id]: ev.target.value }))}>
                     <option value="">Not in this cycle</option>
-                    {q.data.users.filter((u) => u._id !== e.userId).map((u) => <option key={u._id} value={u._id}>{u.name}</option>)}
+                    {q.data.users.filter((u) => u.id !== e.userId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                   </Select>
                 )}</Td>
               </Tr>

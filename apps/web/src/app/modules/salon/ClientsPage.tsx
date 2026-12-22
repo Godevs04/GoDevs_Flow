@@ -22,7 +22,7 @@ export function SalonClientsPage() {
   return (
     <>
       <PageHeader title="Client history" description="Everything a stylist should know before the client sits down: past services, favourites, packages, membership and preferences." />
-      <div className="mb-4 max-w-md"><PartyPicker kind="customers" value={picked} placeholder="Find a client by name or phone" onChange={(p) => { setPicked(p); if (p) setParams({ c: p._id }); }} /></div>
+      <div className="mb-4 max-w-md"><PartyPicker kind="customers" value={picked} placeholder="Find a client by name or phone" onChange={(p) => { setPicked(p); if (p) setParams({ c: p.id }); }} /></div>
       {id ? <ClientView id={id} /> : <Panel><EmptyState icon={<UserRound className="size-6" />} title="Choose a client" body="Search above, or open a client from a booking in the stylist calendar." /></Panel>}
     </>
   );
@@ -73,11 +73,11 @@ function ClientView({ id }: { id: string }) {
           </Panel>
           <Panel title="Packages">
             {!c.packages.length ? <p className="text-[13px] text-ink-3">None bought.</p> : <ul className="space-y-2 text-[13px]">{c.packages.map((p) => (
-              <li key={p._id}><p className="font-medium">{p.name} <span className="font-mono text-2xs text-ink-3">{p.number}</span></p>
+              <li key={p.id}><p className="font-medium">{p.name} <span className="font-mono text-2xs text-ink-3">{p.number}</span></p>
                 <p className="text-2xs text-ink-3">{p.items.map((i) => `${i.used}/${i.sessions} ${i.name}`).join(', ')} · {p.status === 'exhausted' ? 'used up' : p.expired ? 'expired' : `valid till ${date(p.expiresAt)}`}</p></li>
             ))}</ul>}
           </Panel>
-          {!!upcoming.length && <Panel title="Upcoming bookings"><ul className="space-y-1 text-[13px]">{upcoming.map((a) => <li key={a._id}>{date(a.start)} {hhmm(a.start)} · {a.services.map((s) => s.name).join(', ')} · {a.staffName}</li>)}</ul></Panel>}
+          {!!upcoming.length && <Panel title="Upcoming bookings"><ul className="space-y-1 text-[13px]">{upcoming.map((a) => <li key={a.id}>{date(a.start)} {hhmm(a.start)} · {a.services.map((s) => s.name).join(', ')} · {a.staffName}</li>)}</ul></Panel>}
         </div>
       </div>
     </div>
@@ -101,7 +101,7 @@ function Preferences({ id, profile }: { id: string; profile: Client['profile'] }
   return (
     <Panel title="Preferences" actions={edit && <Button size="sm" icon={<Save className="size-3.5" />} loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
       <div className="grid grid-cols-2 gap-2.5">
-        <Field label="Preferred stylist" className="col-span-2">{(p) => <Select {...p} disabled={!edit} value={f.preferredStaffId} onChange={set('preferredStaffId')}><option value="">No preference</option>{(staff.data?.staff ?? []).map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}</Select>}</Field>
+        <Field label="Preferred stylist" className="col-span-2">{(p) => <Select {...p} disabled={!edit} value={f.preferredStaffId} onChange={set('preferredStaffId')}><option value="">No preference</option>{(staff.data?.staff ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</Field>
         <Field label="Hair type" optional>{(p) => <Input {...p} disabled={!edit} value={f.hairType} placeholder="Wavy, dry" onChange={set('hairType')} />}</Field>
         <Field label="Skin type" optional>{(p) => <Input {...p} disabled={!edit} value={f.skinType} placeholder="Combination" onChange={set('skinType')} />}</Field>
         <Field label="Sensitivities" optional className="col-span-2" hint="Shown at checkout and booking">{(p) => <Input {...p} disabled={!edit} value={f.sensitivities} placeholder="e.g. ammonia hair colour" onChange={set('sensitivities')} />}</Field>

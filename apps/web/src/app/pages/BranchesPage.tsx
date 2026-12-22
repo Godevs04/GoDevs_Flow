@@ -33,7 +33,7 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
 
   const save = handleSubmit(async (v) => {
     try {
-      if (branch) await tenantApi.patch(`/branches/${branch._id}`, v);
+      if (branch) await tenantApi.patch(`/branches/${branch.id}`, v);
       else await tenantApi.post('/branches', v);
       await qc.invalidateQueries({ queryKey: ['branches'] });
       toast.success(branch ? 'Branch updated' : `Branch ${v.name} created`);
@@ -86,7 +86,7 @@ function WarehouseDrawer({ open, onClose, branch }: { open: boolean; onClose: ()
   const qc = useQueryClient();
   const { register, handleSubmit, formState, reset, setError } = useForm<WarehouseForm>({ resolver: zodResolver(warehouseSchema) });
   useEffect(() => {
-    if (open) reset({ name: '', code: `${branch.code}-`, branchId: branch._id, type: 'store' });
+    if (open) reset({ name: '', code: `${branch.code}-`, branchId: branch.id, type: 'store' });
   }, [open, branch, reset]);
   const save = handleSubmit(async (v) => {
     try {
@@ -137,14 +137,14 @@ export function BranchesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<'new' | 'edit' | 'warehouse' | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
-  const selected = branches.data?.items.find((b) => b._id === selectedId) ?? branches.data?.items[0];
+  const selected = branches.data?.items.find((b) => b.id === selectedId) ?? branches.data?.items[0];
   const warehouses = useQuery({
-    queryKey: ['warehouses', selected?._id],
-    queryFn: () => tenantApi.get<{ items: Warehouse[] }>('/warehouses', { branchId: selected!._id }),
+    queryKey: ['warehouses', selected?.id],
+    queryFn: () => tenantApi.get<{ items: Warehouse[] }>('/warehouses', { branchId: selected!.id }),
     enabled: Boolean(selected) && can('core.warehouse.view'),
   });
   const archive = useMutation({
-    mutationFn: (b: Branch) => tenantApi.patch(`/branches/${b._id}`, { archived: true }),
+    mutationFn: (b: Branch) => tenantApi.patch(`/branches/${b.id}`, { archived: true }),
     onSuccess: async () => {
       setSelectedId(null);
       setConfirmArchive(false);
@@ -171,14 +171,14 @@ export function BranchesPage() {
             ) : (
               <ul role="listbox" aria-label="Branches" className="p-1">
                 {branches.data!.items.map((b) => (
-                  <li key={b._id}>
+                  <li key={b.id}>
                     <button
                       role="option"
-                      aria-selected={selected?._id === b._id}
-                      onClick={() => setSelectedId(b._id)}
-                      className={clsx('flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left transition-colors', selected?._id === b._id ? 'bg-brand-soft' : 'hover:bg-canvas')}
+                      aria-selected={selected?.id === b.id}
+                      onClick={() => setSelectedId(b.id)}
+                      className={clsx('flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left transition-colors', selected?.id === b.id ? 'bg-brand-soft' : 'hover:bg-canvas')}
                     >
-                      <Building2 className={clsx('size-4 shrink-0', selected?._id === b._id ? 'text-brand' : 'text-ink-3')} strokeWidth={1.75} />
+                      <Building2 className={clsx('size-4 shrink-0', selected?.id === b.id ? 'text-brand' : 'text-ink-3')} strokeWidth={1.75} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{b.name}</span>
                         <span className="block text-[12px] text-ink-3">
@@ -236,7 +236,7 @@ export function BranchesPage() {
                       <thead><tr><Th>Name</Th><Th>Code</Th><Th>Type</Th></tr></thead>
                       <tbody>
                         {warehouses.data!.items.map((w) => (
-                          <Tr key={w._id}>
+                          <Tr key={w.id}>
                             <Td className="font-medium"><span className="flex items-center gap-2"><MapPin className="size-3.5 text-ink-3" />{w.name}</span></Td>
                             <Td className="font-mono text-[13px] text-ink-2">{w.code}</Td>
                             <Td><Badge>{TYPE_LABEL[w.type]}</Badge></Td>

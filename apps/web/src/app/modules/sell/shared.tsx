@@ -10,7 +10,7 @@ export interface InvoiceLine {
 export interface TaxRow { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number }
 export interface Payment { method: string; amountMinor: number; reference?: string }
 export interface Invoice {
-  _id: string; number: string; kind: 'invoice' | 'credit_note' | 'quotation'; date: string; validUntil?: string; branchId: string; warehouseId?: string; customerId?: string;
+  id: string; number: string; kind: 'invoice' | 'credit_note' | 'quotation'; date: string; validUntil?: string; branchId: string; warehouseId?: string; customerId?: string;
   customer?: { name?: string; phone?: string; gstin?: string; address?: string; stateCode?: string };
   placeOfSupply?: string; interState?: boolean; lines: InvoiceLine[]; billDiscountMinor?: number;
   subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number;

@@ -9,7 +9,7 @@ import { acres, Figure, rupees } from '../projects/shared';
 import { CYCLE_STATUS, type Cycle } from './shared';
 
 interface Row {
-  _id: string; number: string; crop: string; variety?: string; season: string; status: Cycle['status']; sowingDate: string; expectedHarvestDate?: string; plot?: { code: string; name: string }; areaMilliAcres: number;
+  id: string; number: string; crop: string; variety?: string; season: string; status: Cycle['status']; sowingDate: string; expectedHarvestDate?: string; plot?: { code: string; name: string }; areaMilliAcres: number;
   produce?: { name: string; unit: string }; harvestedMilli: number; expectedYieldMilli?: number; soldMilli: number; revenueMinor: number; avgPriceMinor: number | null;
   grossSalesMinor?: number; returnsMinor?: number; unsoldMilli?: number; unsoldValueMinor?: number;
   inputsMinor: number; labourMinor: number; expensesMinor: number; expenseHeads: Record<string, number>; costMinor: number; profitMinor: number; yieldPerAcreMilli: number; costPerAcreMinor: number;
@@ -42,7 +42,7 @@ export function PnlPage() {
               const margin = r.revenueMinor ? Math.round((r.profitMinor / r.revenueMinor) * 100) : null;
               const parts = [{ label: 'Inputs', value: r.inputsMinor }, { label: 'Labour', value: r.labourMinor }, ...Object.entries(r.expenseHeads).map(([k, v]) => ({ label: res.data?.heads[k] ?? k, value: v }))];
               return (
-                <article key={r._id} className="glass rounded-panel p-4">
+                <article key={r.id} className="glass rounded-panel p-4">
                   <header className="flex items-start justify-between gap-2">
                     <div>
                       <h2 className="text-[15px] font-semibold">{r.crop}{r.variety && <span className="font-normal text-ink-2"> · {r.variety}</span>}</h2>

@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { tenantApi } from '../../../lib/api';
 import type { Tone } from '../../../ui';
 
-export interface Course { _id: string; code: string; name: string; description?: string; durationMonths?: number; feeMinor: number; gst: { mode: 'exempt' | 'taxable'; rate: number; sac?: string }; plan: { label: string; dueAfterDays: number; amountMinor: number }[]; status: string; activeStudents?: number }
-export interface Batch { _id: string; code: string; name: string; branchId: string; courseId: string; courseName: string; days: number[]; startTime?: string; endTime?: string; room?: string; facultyIds: string[]; facultyNames: string[]; capacity: number; enrolledCount: number; status: string; attendanceRate30d?: number | null; startDate?: string }
-export interface Instalment { _id: string; label: string; dueDate: string; amountMinor: number; paidMinor: number }
+export interface Course { id: string; code: string; name: string; description?: string; durationMonths?: number; feeMinor: number; gst: { mode: 'exempt' | 'taxable'; rate: number; sac?: string }; plan: { label: string; dueAfterDays: number; amountMinor: number }[]; status: string; activeStudents?: number }
+export interface Batch { id: string; code: string; name: string; branchId: string; courseId: string; courseName: string; days: number[]; startTime?: string; endTime?: string; room?: string; facultyIds: string[]; facultyNames: string[]; capacity: number; enrolledCount: number; status: string; attendanceRate30d?: number | null; startDate?: string }
+export interface Instalment { id: string; label: string; dueDate: string; amountMinor: number; paidMinor: number }
 export interface Enrolment {
-  _id: string; studentId: string; studentName: string; admissionNo: string; batchId: string; batchName: string; courseId: string; courseName: string; status: 'active' | 'completed' | 'dropped' | 'transferred';
+  id: string; studentId: string; studentName: string; admissionNo: string; batchId: string; batchName: string; courseId: string; courseName: string; status: 'active' | 'completed' | 'dropped' | 'transferred';
   enrolledAt: string; feeMinor: number; concessionMinor: number; netFeeMinor: number; paidMinor: number; instalments: Instalment[];
   concessions: { kind: string; reason: string; amountMinor: number; at: string; by: string }[];
   receipts: { invoiceId: string; number: string; date: string; amountMinor: number; allocations: { label: string; amountMinor: number }[] }[];
@@ -14,7 +14,7 @@ export interface Enrolment {
   transfer?: { toEnrolmentId?: string; toBatchName?: string; fromEnrolmentId?: string; fromBatchName?: string; carriedPaidMinor?: number; at: string; by?: string; reason?: string };
   refunds?: { creditNoteId: string; number: string; invoiceNumber: string; date: string; amountMinor: number; method: string; reason: string; by?: string }[];
 }
-export interface Student { _id: string; admissionNo: string; name: string; branchId: string; phone?: string; email?: string; gender?: string; dob?: string; school?: string; guardian?: { name?: string; relation?: string; phone?: string }; address?: string; customerId: string; status: string; admittedAt: string; notes?: string }
+export interface Student { id: string; admissionNo: string; name: string; branchId: string; phone?: string; email?: string; gender?: string; dob?: string; school?: string; guardian?: { name?: string; relation?: string; phone?: string }; address?: string; customerId: string; status: string; admittedAt: string; notes?: string }
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const daysLabel = (d: number[]) => (d.length === 7 ? 'Daily' : [1, 2, 3, 4, 5].every((x) => d.includes(x)) && d.length === 5 ? 'Mon–Fri' : [1, 2, 3, 4, 5, 6].every((x) => d.includes(x)) && d.length === 6 ? 'Mon–Sat' : d.map((x) => WEEKDAYS[x]).join(', '));

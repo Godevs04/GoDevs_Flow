@@ -40,8 +40,8 @@ export function SalonCalendarPage() {
   useEffect(() => { if (isToday && scroller.current) scroller.current.scrollLeft = Math.max(0, nowX - 260); }, [isToday, r.data, nowX]);
   const items = useMemo(() => r.data?.items ?? [], [r.data]);
   const active = items.filter((a) => !['cancelled', 'no_show'].includes(a.status));
-  const lanes = useMemo(() => (r.data?.staff ?? []).map((s) => ({ ...s, items: items.filter((a) => a.staffId === s._id) })), [r.data, items]);
-  const unassigned = items.filter((a) => !a.staffId || !(r.data?.staff ?? []).some((s) => s._id === a.staffId));
+  const lanes = useMemo(() => (r.data?.staff ?? []).map((s) => ({ ...s, items: items.filter((a) => a.staffId === s.id) })), [r.data, items]);
+  const unassigned = items.filter((a) => !a.staffId || !(r.data?.staff ?? []).some((s) => s.id === a.staffId));
   const busyMin = (s: { items: Appt[] }) => s.items.filter((a) => !['cancelled', 'no_show'].includes(a.status)).reduce((x, a) => x + (+new Date(a.end) - +new Date(a.start)) / 60_000, 0);
 
   return (
@@ -66,7 +66,7 @@ export function SalonCalendarPage() {
             <div className="w-44 shrink-0 border-r border-line">
               <div className="h-9 border-b border-line" />
               {lanes.map((s) => (
-                <div key={s._id} className="flex h-[76px] flex-col justify-center border-b border-line px-3">
+                <div key={s.id} className="flex h-[76px] flex-col justify-center border-b border-line px-3">
                   <p className="truncate text-[13px] font-medium">{s.name}</p>
                   <p className="truncate text-2xs text-ink-3">{s.designation ?? 'Stylist'} · {Math.round(busyMin(s) / 6) / 10} h booked</p>
                 </div>
@@ -78,10 +78,10 @@ export function SalonCalendarPage() {
                   {Array.from({ length: DAY_END - DAY_START }).map((_, h) => <div key={h} style={{ width: HOUR_W }} className="border-l border-line px-2 pt-2 text-2xs font-semibold text-ink-3">{String(DAY_START + h).padStart(2, '0')}:00</div>)}
                 </div>
                 {lanes.map((s) => (
-                  <div key={s._id} className="relative h-[76px] border-b border-line">
+                  <div key={s.id} className="relative h-[76px] border-b border-line">
                     {Array.from({ length: (DAY_END - DAY_START) * 4 }).map((_, k) => (
                       <button key={k} aria-label={`Book ${s.name} at ${DAY_START + Math.floor(k / 4)}:${String((k % 4) * 15).padStart(2, '0')}`} disabled={!can('services.appointment.create')}
-                        onClick={() => setBooking({ staffId: s._id, time: `${String(DAY_START + Math.floor(k / 4)).padStart(2, '0')}:${String((k % 4) * 15).padStart(2, '0')}` })}
+                        onClick={() => setBooking({ staffId: s.id, time: `${String(DAY_START + Math.floor(k / 4)).padStart(2, '0')}:${String((k % 4) * 15).padStart(2, '0')}` })}
                         style={{ left: k * (HOUR_W / 4), width: HOUR_W / 4 }} className={cn('absolute inset-y-0 hover:bg-brand-soft/50', k % 4 === 0 && 'border-l border-line')} />
                     ))}
                     {s.items.map((a) => {
@@ -89,7 +89,7 @@ export function SalonCalendarPage() {
                       const left = ((st.getHours() + st.getMinutes() / 60) - DAY_START) * HOUR_W;
                       const width = Math.max(44, ((+en - +st) / 3_600_000) * HOUR_W - 4);
                       return (
-                        <motion.button key={a._id} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} onClick={() => setOpen(a)} style={{ left: left + 2, width }}
+                        <motion.button key={a.id} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} onClick={() => setOpen(a)} style={{ left: left + 2, width }}
                           className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-[10px] bg-gradient-to-r px-2 py-1 text-left text-white shadow-md transition hover:brightness-110', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
                           <p className="truncate text-[12.5px] font-semibold">{a.customer.name}</p>
                           <p className="truncate text-2xs text-white/85">{hhmm(a.start)} · {a.services.map((x) => x.name).join(', ')}</p>
@@ -125,11 +125,11 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
   const [when, setWhen] = useState({ day, time: '10:00' });
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => { if (state) { setStaffId(state.staffId ?? staff[0]?._id ?? ''); setWhen({ day, time: state.time ?? '10:00' }); setErrors({}); } }, [state, day, staff]);
-  const chosen = picked.map((id) => services.data?.items.find((s) => s._id === id)).filter(Boolean) as NonNullable<typeof services.data>['items'];
+  useEffect(() => { if (state) { setStaffId(state.staffId ?? staff[0]?.id ?? ''); setWhen({ day, time: state.time ?? '10:00' }); setErrors({}); } }, [state, day, staff]);
+  const chosen = picked.map((id) => services.data?.items.find((s) => s.id === id)).filter(Boolean) as NonNullable<typeof services.data>['items'];
   const minutes = chosen.reduce((a, s) => a + s.minutes, 0);
   const book = useMutation({
-    mutationFn: () => tenantApi.post('/salon/appointments', { branchId, customerId: customer?._id, customer: customer ? undefined : { name: name || undefined, phone: phone || undefined }, serviceIds: picked, staffId, start: new Date(`${when.day}T${when.time}:00`).toISOString(), note: note || undefined }),
+    mutationFn: () => tenantApi.post('/salon/appointments', { branchId, customerId: customer?.id, customer: customer ? undefined : { name: name || undefined, phone: phone || undefined }, serviceIds: picked, staffId, start: new Date(`${when.day}T${when.time}:00`).toISOString(), note: note || undefined }),
     onSuccess: () => { toast.success('Booked'); void qc.invalidateQueries({ queryKey: ['salon-calendar'] }); setCustomer(null); setName(''); setPhone(''); setPicked([]); setNote(''); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); if (e instanceof ApiError && e.code === 'CONFLICT') setErrors({ staffId: e.message }); toast.error(e); },
   });
@@ -146,12 +146,12 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
           <div className="space-y-2">
             <Select {...p} value="" onChange={(e) => e.target.value && setPicked([...picked, e.target.value])}>
               <option value="">Add a service…</option>
-              {(services.data?.items ?? []).filter((s) => !picked.includes(s._id)).map((s) => <option key={s._id} value={s._id}>{s.name} · {s.minutes} min · {money(s.salePriceMinor)}</option>)}
+              {(services.data?.items ?? []).filter((s) => !picked.includes(s.id)).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.minutes} min · {money(s.salePriceMinor)}</option>)}
             </Select>
-            <div className="flex flex-wrap gap-1.5">{chosen.map((s) => <Badge key={s._id} tone="brand">{s.name} · {s.minutes}m<button aria-label={`Remove ${s.name}`} onClick={() => setPicked(picked.filter((x) => x !== s._id))}><X className="size-3" /></button></Badge>)}</div>
+            <div className="flex flex-wrap gap-1.5">{chosen.map((s) => <Badge key={s.id} tone="brand">{s.name} · {s.minutes}m<button aria-label={`Remove ${s.name}`} onClick={() => setPicked(picked.filter((x) => x !== s.id))}><X className="size-3" /></button></Badge>)}</div>
           </div>
         )}</Field>
-        <Field label="Stylist" error={errors.staffId} className="col-span-2">{(p) => <Select {...p} value={staffId} onChange={(e) => setStaffId(e.target.value)}>{staff.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}</Select>}</Field>
+        <Field label="Stylist" error={errors.staffId} className="col-span-2">{(p) => <Select {...p} value={staffId} onChange={(e) => setStaffId(e.target.value)}>{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</Field>
         <Field label="Date" error={errors.start}>{(p) => <Input {...p} type="date" value={when.day} onChange={(e) => setWhen({ ...when, day: e.target.value })} />}</Field>
         <Field label="Time">{(p) => <Input {...p} type="time" step={900} value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} />}</Field>
         <Field label="Note" optional className="col-span-2">{(p) => <Input {...p} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
@@ -163,7 +163,7 @@ function BookDrawer({ state, onClose, day, staff, branchId }: { state: { staffId
 function ApptDialog({ appt, onClose, onCheckout }: { appt: Appt; onClose: () => void; onCheckout: () => void }) {
   const can = useCan();
   const qc = useQueryClient();
-  const status = useMutation({ mutationFn: (s: string) => tenantApi.post(`/appointments/${appt._id}/status`, { status: s }), onSuccess: () => (qc.invalidateQueries({ queryKey: ['salon-calendar'] }), toast.success('Updated'), onClose()), onError: toast.error });
+  const status = useMutation({ mutationFn: (s: string) => tenantApi.post(`/appointments/${appt.id}/status`, { status: s }), onSuccess: () => (qc.invalidateQueries({ queryKey: ['salon-calendar'] }), toast.success('Updated'), onClose()), onError: toast.error });
   const closed = ['completed', 'cancelled', 'no_show'].includes(appt.status);
   return (
     <Dialog open onClose={onClose} title={`${appt.customer.name} · ${hhmm(appt.start)}–${hhmm(appt.end)}`}
@@ -203,14 +203,14 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
   const [prods, setProds] = useState<ProdRow[]>([]);
   const [rows, setRows] = useState<PayRow[]>([{ method: 'cash', amountMinor: 0 }]);
   const [key, setKey] = useState(newKey);
-  const [inv, setInv] = useState<{ _id: string; number: string; totalMinor: number } | null>(null);
+  const [inv, setInv] = useState<{ id: string; number: string; totalMinor: number } | null>(null);
   useEffect(() => {
     if (!state) return;
     setInv(null); setKey(newKey()); setProds([]); setRows([{ method: 'cash', amountMinor: 0 }]);
-    setCustomer(appt?.customerId ? { _id: appt.customerId, name: appt.customer.name, phone: appt.customer.phone } : null);
+    setCustomer(appt?.customerId ? { id: appt.customerId, name: appt.customer.name, phone: appt.customer.phone } : null);
     setSvc((appt?.services ?? []).map((s, i) => ({ key: `${i}`, productId: s.productId, staffId: appt?.staffId ?? '', packageId: '' })));
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
-  const client = useQuery({ queryKey: ['salon-client', customer?._id], queryFn: () => tenantApi.get<ClientSummary>(`/salon/clients/${customer!._id}`), enabled: Boolean(state && customer?._id) });
+  const client = useQuery({ queryKey: ['salon-client', customer?.id], queryFn: () => tenantApi.get<ClientSummary>(`/salon/clients/${customer!.id}`), enabled: Boolean(state && customer?.id) });
   // a package session is offered automatically when the client has one for the service
   useEffect(() => {
     const pk = client.data?.packages.filter((p) => p.status === 'active' && !p.expired) ?? [];
@@ -219,15 +219,15 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
       const drawn = new Map<string, number>();
       return rs.map((r) => {
         if (r.packageId) return r;
-        const p = pk.find((x) => x.items.some((i) => i.serviceId === r.productId && i.used + (drawn.get(`${x._id}:${r.productId}`) ?? 0) < i.sessions));
+        const p = pk.find((x) => x.items.some((i) => i.serviceId === r.productId && i.used + (drawn.get(`${x.id}:${r.productId}`) ?? 0) < i.sessions));
         if (!p) return r;
-        drawn.set(`${p._id}:${r.productId}`, (drawn.get(`${p._id}:${r.productId}`) ?? 0) + 1);
-        return { ...r, packageId: p._id };
+        drawn.set(`${p.id}:${r.productId}`, (drawn.get(`${p.id}:${r.productId}`) ?? 0) + 1);
+        return { ...r, packageId: p.id };
       });
     });
   }, [client.data]);
   const body = useMemo(() => ({
-    branchId, appointmentId: appt?._id, customerId: appt ? undefined : customer?._id,
+    branchId, appointmentId: appt?.id, customerId: appt ? undefined : customer?.id,
     services: svc.map((s) => ({ productId: s.productId, staffId: s.staffId || undefined, packageId: s.packageId || undefined })),
     products: prods.map((p) => ({ productId: p.productId, qtyMilli: p.qtyMilli, staffId: p.staffId || undefined })),
   }), [branchId, appt, customer, svc, prods]);
@@ -236,16 +236,16 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
   const due = q?.totalMinor ?? 0;
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const bill = useMutation({
-    mutationFn: () => { const p = toPayments(rows); return tenantApi.post<{ _id: string; number: string; totalMinor: number }>('/salon/checkout', { ...body, payments: p.payments, tenderedMinor: p.tenderedMinor }, { 'idempotency-key': key }); },
+    mutationFn: () => { const p = toPayments(rows); return tenantApi.post<{ id: string; number: string; totalMinor: number }>('/salon/checkout', { ...body, payments: p.payments, tenderedMinor: p.tenderedMinor }, { 'idempotency-key': key }); },
     onSuccess: (r) => { setInv(r); toast.success(`Invoice ${r.number}`); void qc.invalidateQueries({ queryKey: ['salon-calendar'] }); void qc.invalidateQueries({ queryKey: ['salon-client'] }); void qc.invalidateQueries({ queryKey: ['salon-packages'] }); },
     onError: toast.error,
   });
   const pkgsFor = (productId: string) => (client.data?.packages ?? []).filter((p) => p.status === 'active' && !p.expired && p.items.some((i) => i.serviceId === productId && i.used < i.sessions));
-  const name = (id: string) => services.data?.items.find((s) => s._id === id)?.name ?? appt?.services.find((s) => s.productId === id)?.name ?? '';
+  const name = (id: string) => services.data?.items.find((s) => s.id === id)?.name ?? appt?.services.find((s) => s.productId === id)?.name ?? '';
   const m = client.data?.activeMembership;
   return (
     <Drawer open={Boolean(state)} onClose={onClose} width={620} title={appt ? `Check out ${appt.customer.name}` : 'Walk-in bill'} subtitle="Services from a prepaid package are billed at zero; members get their discount automatically."
-      footer={inv ? <><Link to={`/app/sales/${inv._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>
+      footer={inv ? <><Link to={`/app/sales/${inv.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>
         : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!q || (!svc.length && !prods.length) || quote.isFetching} loading={bill.isPending} onClick={() => bill.mutate()}>Create invoice · {money(due)}</Button></>}>
       {inv ? <div className="py-10 text-center"><p className="text-[13px] text-ink-3">{inv.number}</p><p className="text-[34px] font-semibold tabular">{money(inv.totalMinor)}</p></div> : (
         <div className="space-y-4 text-[13px]">
@@ -253,14 +253,14 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
           {customer && (
             <div className="flex flex-wrap items-center gap-1.5">
               {m ? <Badge tone="violet"><Crown className="size-3" />{m.name} · {pct(m.discountRate)} off {m.appliesTo === 'all' ? 'everything' : 'services'}</Badge> : client.data && <Badge>No membership</Badge>}
-              {(client.data?.packages ?? []).filter((p) => p.status === 'active' && !p.expired).map((p) => <Badge key={p._id} tone="accent"><Ticket className="size-3" />{p.name}: {p.items.map((i) => `${i.sessions - i.used} left`).join(', ')}</Badge>)}
+              {(client.data?.packages ?? []).filter((p) => p.status === 'active' && !p.expired).map((p) => <Badge key={p.id} tone="accent"><Ticket className="size-3" />{p.name}: {p.items.map((i) => `${i.sessions - i.used} left`).join(', ')}</Badge>)}
               {client.data?.profile?.sensitivities && <Badge tone="danger">Sensitive: {client.data.profile.sensitivities}</Badge>}
             </div>
           )}
           <section>
             <div className="mb-1.5 flex items-center justify-between"><h3 className="font-semibold">Services</h3>
-              <Select aria-label="Add a service" className="h-8 w-64" value="" onChange={(e) => e.target.value && setSvc([...svc, { key: newKey(), productId: e.target.value, staffId: appt?.staffId ?? staff[0]?._id ?? '', packageId: '' }])}>
-                <option value="">Add a service…</option>{(services.data?.items ?? []).map((s) => <option key={s._id} value={s._id}>{s.name} · {money(s.salePriceMinor)}</option>)}
+              <Select aria-label="Add a service" className="h-8 w-64" value="" onChange={(e) => e.target.value && setSvc([...svc, { key: newKey(), productId: e.target.value, staffId: appt?.staffId ?? staff[0]?.id ?? '', packageId: '' }])}>
+                <option value="">Add a service…</option>{(services.data?.items ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} · {money(s.salePriceMinor)}</option>)}
               </Select>
             </div>
             {!svc.length ? <p className="text-ink-3">No services.</p> : (
@@ -269,9 +269,9 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
                 return (
                   <li key={s.key} className="grid grid-cols-[1fr_140px_190px_24px] items-center gap-2 rounded-[10px] bg-sunken/50 px-2.5 py-1.5">
                     <span className="truncate font-medium">{name(s.productId)}</span>
-                    <Select aria-label="Stylist" className="h-8" value={s.staffId} onChange={(e) => setSvc(svc.map((x) => (x.key === s.key ? { ...x, staffId: e.target.value } : x)))}><option value="">No stylist</option>{staff.map((st) => <option key={st._id} value={st._id}>{st.name}</option>)}</Select>
+                    <Select aria-label="Stylist" className="h-8" value={s.staffId} onChange={(e) => setSvc(svc.map((x) => (x.key === s.key ? { ...x, staffId: e.target.value } : x)))}><option value="">No stylist</option>{staff.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</Select>
                     <Select aria-label="Pay with" className="h-8" value={s.packageId} onChange={(e) => setSvc(svc.map((x) => (x.key === s.key ? { ...x, packageId: e.target.value } : x)))}>
-                      <option value="">{m ? `Pay · ${pct(m.discountRate)} member off` : 'Pay'}</option>{options.map((p) => { const it = p.items.find((i) => i.serviceId === s.productId); return <option key={p._id} value={p._id}>Use package · {it ? it.sessions - it.used : 0} left</option>; })}
+                      <option value="">{m ? `Pay · ${pct(m.discountRate)} member off` : 'Pay'}</option>{options.map((p) => { const it = p.items.find((i) => i.serviceId === s.productId); return <option key={p.id} value={p.id}>Use package · {it ? it.sessions - it.used : 0} left</option>; })}
                     </Select>
                     <button aria-label="Remove service" onClick={() => setSvc(svc.filter((x) => x.key !== s.key))}><Trash2 className="size-4 text-ink-3 hover:text-danger" /></button>
                   </li>
@@ -281,14 +281,14 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
           </section>
           <section>
             <div className="mb-1.5 flex items-center justify-between"><h3 className="flex items-center gap-1.5 font-semibold"><ShoppingBag className="size-4" />Retail products</h3>
-              <ProductPicker kinds="standard" value={null} className="w-64" placeholder="Add a product" onChange={(p) => p && setProds([...prods, { key: newKey(), productId: p._id, name: p.name, qtyMilli: 1000, staffId: appt?.staffId ?? '' }])} />
+              <ProductPicker kinds="standard" value={null} className="w-64" placeholder="Add a product" onChange={(p) => p && setProds([...prods, { key: newKey(), productId: p.id, name: p.name, qtyMilli: 1000, staffId: appt?.staffId ?? '' }])} />
             </div>
             {!prods.length ? <p className="text-ink-3">None. Products sold here come out of stock.</p> : (
               <ul className="space-y-1.5">{prods.map((p) => (
                 <li key={p.key} className="grid grid-cols-[1fr_100px_150px_24px] items-center gap-2 rounded-[10px] bg-sunken/50 px-2.5 py-1.5">
                   <span className="truncate font-medium">{p.name}</span>
                   <QtyInput aria-label="Quantity" value={p.qtyMilli} onChange={(v) => setProds(prods.map((x) => (x.key === p.key ? { ...x, qtyMilli: v ?? 1000 } : x)))} />
-                  <Select aria-label="Sold by" className="h-8" value={p.staffId} onChange={(e) => setProds(prods.map((x) => (x.key === p.key ? { ...x, staffId: e.target.value } : x)))}><option value="">No stylist</option>{staff.map((st) => <option key={st._id} value={st._id}>{st.name}</option>)}</Select>
+                  <Select aria-label="Sold by" className="h-8" value={p.staffId} onChange={(e) => setProds(prods.map((x) => (x.key === p.key ? { ...x, staffId: e.target.value } : x)))}><option value="">No stylist</option>{staff.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</Select>
                   <button aria-label="Remove product" onClick={() => setProds(prods.filter((x) => x.key !== p.key))}><Trash2 className="size-4 text-ink-3 hover:text-danger" /></button>
                 </li>
               ))}</ul>

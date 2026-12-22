@@ -45,8 +45,8 @@ export function FrontDeskPage() {
             <StatTile label="Out of order" value={d!.rooms.out_of_order ?? 0} sub="not sellable" icon={<BedDouble className="size-4" />} tone="danger" />
           </div>
           <div className="grid gap-4 xl:grid-cols-3">
-            <Lane title="Arrivals" icon={<LogIn className="size-4 text-sky-600" />} empty="No more arrivals today" rows={d!.arrivals} action={(s) => can('hotel.reservation.edit') && <QuickLink to={`/app/stays/${s._id}?checkin=1`} label="Check in" />} />
-            <Lane title="Departures" icon={<LogOut className="size-4 text-violet-600" />} empty="No departures pending" rows={d!.departures} action={(s) => can('pos.sale.create') && <QuickLink to={`/app/stays/${s._id}?checkout=1`} label="Check out" />} />
+            <Lane title="Arrivals" icon={<LogIn className="size-4 text-sky-600" />} empty="No more arrivals today" rows={d!.arrivals} action={(s) => can('hotel.reservation.edit') && <QuickLink to={`/app/stays/${s.id}?checkin=1`} label="Check in" />} />
+            <Lane title="Departures" icon={<LogOut className="size-4 text-violet-600" />} empty="No departures pending" rows={d!.departures} action={(s) => can('pos.sale.create') && <QuickLink to={`/app/stays/${s.id}?checkout=1`} label="Check out" />} />
             <Lane title="In house" icon={<BedDouble className="size-4 text-indigo-600" />} empty="Nobody is staying tonight" rows={d!.inHouse} />
           </div>
         </>
@@ -69,8 +69,8 @@ function Lane({ title, icon, rows, empty, action }: { title: string; icon: React
       {!rows.length ? <p className="px-4 py-8 text-center text-[13px] text-ink-3">{empty}</p> : (
         <ul className="divide-y divide-line">
           {rows.map((s, i) => (
-            <motion.li key={s._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.02 }}>
-              <div role="button" tabIndex={0} onClick={() => navigate(`/app/stays/${s._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/stays/${s._id}`)}
+            <motion.li key={s.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.02 }}>
+              <div role="button" tabIndex={0} onClick={() => navigate(`/app/stays/${s.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/stays/${s.id}`)}
                 className="flex cursor-pointer items-center gap-3 px-4 py-2.5 outline-none hover:bg-brand-soft/40 focus-visible:bg-brand-soft/50">
                 <span className={cn('flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-[10px] text-white bg-gradient-to-br', STAY_STATUS[s.status].bar)}>
                   <span className="text-[14px] font-bold leading-4">{s.roomNumber ?? '—'}</span>
@@ -112,7 +112,7 @@ function Search() {
           <Table>
             <thead><tr><Th>Reservation</Th><Th>Guest</Th><Th>Room</Th><Th>Stay</Th><Th align="right">Tariff</Th><Th align="right">Folio</Th><Th>Status</Th></tr></thead>
             <tbody>{list.data!.items.map((s) => (
-              <Tr key={s._id} onClick={() => navigate(`/app/stays/${s._id}`)}>
+              <Tr key={s.id} onClick={() => navigate(`/app/stays/${s.id}`)}>
                 <Td className="font-mono text-[12px]">{s.number}</Td>
                 <Td><span className="font-medium">{s.guest.name}</span>{s.guest.phone && <span className="block text-2xs text-ink-3">{s.guest.phone}</span>}</Td>
                 <Td>{s.roomNumber ?? <span className="text-ink-3">—</span>} <span className="text-2xs text-ink-3">{s.roomTypeName}</span></Td>
@@ -150,7 +150,7 @@ function NightAudit({ open, onClose }: { open: boolean; onClose: () => void }) {
 interface AuditSchedule {
   timeZone: string;
   items: { branchId: string; branchName: string; enabled: boolean; localTime: string; updatedByName: string | null }[];
-  runs: { _id: string; branchId: string; night: string; trigger: 'schedule' | 'manual'; status: 'running' | 'done' | 'failed'; posted: number; inHouse: number; byName?: string; error: string | null }[];
+  runs: { id: string; branchId: string; night: string; trigger: 'schedule' | 'manual'; status: 'running' | 'done' | 'failed'; posted: number; inHouse: number; byName?: string; error: string | null }[];
 }
 
 /** Automatic night audit for the current branch: on/off, local time, and the last few runs. */
@@ -185,7 +185,7 @@ function AutoAudit({ branchId }: { branchId: string }) {
           {runs.length > 0 && (
             <ul className="mt-3 space-y-1 text-[12.5px]" aria-label="Recent night audits">
               {runs.map((r) => (
-                <li key={r._id} className="flex items-center gap-2">
+                <li key={r.id} className="flex items-center gap-2">
                   <Badge tone={r.status === 'done' ? 'positive' : r.status === 'failed' ? 'danger' : 'info'}>{r.status}</Badge>
                   <span>{fmtDay(r.night)}</span>
                   <span className="text-ink-3">{r.posted} posted · {r.inHouse} in house · {r.trigger === 'schedule' ? 'automatic' : `by ${r.byName ?? 'staff'}`}</span>

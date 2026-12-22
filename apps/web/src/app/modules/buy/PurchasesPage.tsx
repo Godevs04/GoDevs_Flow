@@ -20,7 +20,7 @@ interface ReceiptLine {
   taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; totalMinor: number; batchNo?: string; expiryDate?: string; mrpMinor?: number; serialNos?: string[]; returnedQtyMilli?: number;
 }
 interface Receipt {
-  _id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierId: string; supplier: { name: string; gstin?: string; phone?: string }; supplierInvoiceNo?: string; supplierInvoiceDate?: string;
+  id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierId: string; supplier: { name: string; gstin?: string; phone?: string }; supplierInvoiceNo?: string; supplierInvoiceDate?: string;
   purchaseOrderId?: string; originalReceiptId?: string; warehouseId: string; interState?: boolean; lines: ReceiptLine[]; taxSummary?: { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number }[];
   taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string; note?: string;
 }
@@ -64,8 +64,8 @@ export function PurchasesPage() {
               {list.data.items.map((r, i) => {
                 const late = r.balanceMinor > 0 && r.dueDate && new Date(r.dueDate) < new Date();
                 return (
-                  <motion.tr key={r._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
-                    onClick={() => navigate(`/app/purchases/${r._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/purchases/${r._id}`)}
+                  <motion.tr key={r.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
+                    onClick={() => navigate(`/app/purchases/${r.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/purchases/${r.id}`)}
                     className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                     <Td className="font-mono whitespace-nowrap font-medium">{r.number}{r.kind === 'return' && <Badge tone="violet" className="ml-2 font-sans">Debit note</Badge>}{r.status === 'void' && <Badge tone="danger" className="ml-2 font-sans">Void</Badge>}</Td>
                     <Td className="text-ink-2">{date(r.date)}</Td>
@@ -120,7 +120,7 @@ export function NewPurchasePage() {
     if (order.data && !prefilled) {
       const o = order.data;
       setPrefilled(true);
-      setSupplier({ _id: o.supplierId, name: o.supplier.name, gstin: o.supplier.gstin, phone: o.supplier.phone });
+      setSupplier({ id: o.supplierId, name: o.supplier.name, gstin: o.supplier.gstin, phone: o.supplier.phone });
       setWarehouseId(o.warehouseId);
       const pending = o.lines.filter((l) => l.qtyMilli > (l.receivedQtyMilli ?? 0));
       const ids = pending.map((l) => l.productId);
@@ -128,7 +128,7 @@ export function NewPurchasePage() {
       void Promise.all(ids.map((id) => tenantApi.get<{ product: PLine['product'] }>(`/products/${id}`).then((r) => r.product).catch(() => null))).then((prods) => {
         setLines(pending.map((l, i) => ({
           ...newPLine(),
-          product: prods[i] ?? { _id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' },
+          product: prods[i] ?? { id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' },
           qtyMilli: l.qtyMilli - (l.receivedQtyMilli ?? 0), pendingMilli: l.qtyMilli - (l.receivedQtyMilli ?? 0), unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0, taxRate: l.taxRate,
           mrpMinor: prods[i]?.mrpMinor ?? null, salePriceMinor: prods[i]?.salePriceMinor ?? null,
         })));
@@ -136,20 +136,20 @@ export function NewPurchasePage() {
     }
   }, [order.data, prefilled]);
   useEffect(() => {
-    if (!warehouseId && !orderId && whs.data?.length) setWarehouseId((whs.data.find((w) => w.branchId === branchId) ?? whs.data[0]!)._id);
+    if (!warehouseId && !orderId && whs.data?.length) setWarehouseId((whs.data.find((w) => w.branchId === branchId) ?? whs.data[0]!).id);
   }, [whs.data, branchId, warehouseId, orderId]);
 
   // one key per receipt form: a double click or retry after a timeout cannot post the bill twice
   const [idemKey] = useState(() => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`));
   const save = useMutation({
     mutationFn: () => {
-      const wh = whs.data?.find((w) => w._id === warehouseId);
+      const wh = whs.data?.find((w) => w.id === warehouseId);
       return tenantApi.post<Receipt>('/purchases', {
-        supplierId: supplier?._id, branchId: wh?.branchId ?? branchId, warehouseId: warehouseId || undefined, supplierInvoiceNo: invoiceNo || undefined, supplierInvoiceDate: invoiceDate || undefined,
+        supplierId: supplier?.id, branchId: wh?.branchId ?? branchId, warehouseId: warehouseId || undefined, supplierInvoiceNo: invoiceNo || undefined, supplierInvoiceDate: invoiceDate || undefined,
         purchaseOrderId: orderId ?? undefined, note: note || undefined,
         paid: paidNow && paidAmount ? { method: paidMethod, amountMinor: paidAmount, reference: paidRef || undefined } : undefined,
         lines: lines.filter(isReady).map((l) => ({
-          productId: l.product!._id, qtyMilli: l.qtyMilli!, freeQtyMilli: l.freeQtyMilli || undefined, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate,
+          productId: l.product!.id, qtyMilli: l.qtyMilli!, freeQtyMilli: l.freeQtyMilli || undefined, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate,
           ...(l.product!.tracking === 'batch' ? { batchNo: l.batchNo || undefined, expiryDate: l.expiryDate || undefined, mrpMinor: l.mrpMinor ?? undefined, salePriceMinor: l.salePriceMinor ?? undefined } : {}),
           ...(l.product!.tracking === 'serial' ? { serialNos: serialsOf(l) } : {}),
         })),
@@ -158,7 +158,7 @@ export function NewPurchasePage() {
     onSuccess: (r) => {
       toast.success(`${r.number} posted — ${money(r.totalMinor)}`);
       ['purchases', 'purchase-orders', 'purchase-order', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-      void navigate(`/app/purchases/${r._id}`, { replace: true });
+      void navigate(`/app/purchases/${r.id}`, { replace: true });
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -166,7 +166,7 @@ export function NewPurchasePage() {
   if (orderId && order.isLoading) return <Panel><TableSkeleton rows={4} /></Panel>;
   if (orderId && order.isError) return <ErrorState error={order.error} onRetry={() => order.refetch()} />;
   const ready = lines.filter(isReady).length;
-  const whName = whs.data?.find((w) => w._id === warehouseId)?.name;
+  const whName = whs.data?.find((w) => w.id === warehouseId)?.name;
 
   return (
     <>
@@ -225,7 +225,7 @@ export function PurchaseDetailPage() {
   const navigate = useNavigate();
   const whs = useWarehouses();
   const [returning, setReturning] = useState(false);
-  const detail = useQuery({ queryKey: ['purchase', id], queryFn: () => tenantApi.get<{ receipt: Receipt; returns: { _id: string; number: string; date: string; totalMinor: number }[] }>(`/purchases/${id}`) });
+  const detail = useQuery({ queryKey: ['purchase', id], queryFn: () => tenantApi.get<{ receipt: Receipt; returns: { id: string; number: string; date: string; totalMinor: number }[] }>(`/purchases/${id}`) });
   if (detail.isLoading) return <Panel><TableSkeleton rows={5} /></Panel>;
   if (detail.isError || !detail.data) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
   const { receipt: r, returns } = detail.data;
@@ -294,7 +294,7 @@ export function PurchaseDetailPage() {
             <Meta items={[
               ['Supplier', can('purchasing.supplier.view') ? <Link key="s" to={`/app/suppliers/${r.supplierId}`} className="text-brand hover:underline">{r.supplier.name}</Link> : r.supplier.name],
               ['GSTIN', r.supplier.gstin ?? '—'],
-              ['Location', whs.data?.find((w) => w._id === r.warehouseId)?.name ?? '—'],
+              ['Location', whs.data?.find((w) => w.id === r.warehouseId)?.name ?? '—'],
               ['Invoice date', r.supplierInvoiceDate ? date(r.supplierInvoiceDate) : '—'],
               ...(r.purchaseOrderId ? [['Order', <Link key="o" to={`/app/purchase-orders/${r.purchaseOrderId}`} className="text-brand hover:underline">View order</Link>] as [string, React.ReactNode]] : []),
               ...(r.originalReceiptId ? [['Against', <Link key="g" to={`/app/purchases/${r.originalReceiptId}`} className="text-brand hover:underline">Original receipt</Link>] as [string, React.ReactNode]] : []),
@@ -305,7 +305,7 @@ export function PurchaseDetailPage() {
             <Panel title="Debit notes" flush>
               <ul className="divide-y divide-line text-[13px]">
                 {returns.map((x) => (
-                  <li key={x._id}><Link to={`/app/purchases/${x._id}`} className="flex items-center gap-2 px-4 py-2 hover:bg-brand-soft/40"><span className="font-mono">{x.number}</span><span className="text-ink-3">{date(x.date)}</span><span className="ml-auto tabular">−{money(x.totalMinor)}</span></Link></li>
+                  <li key={x.id}><Link to={`/app/purchases/${x.id}`} className="flex items-center gap-2 px-4 py-2 hover:bg-brand-soft/40"><span className="font-mono">{x.number}</span><span className="text-ink-3">{date(x.date)}</span><span className="ml-auto tabular">−{money(x.totalMinor)}</span></Link></li>
                 ))}
               </ul>
             </Panel>
@@ -325,12 +325,12 @@ function ReturnDialog({ open, onClose, receipt }: { open: boolean; onClose: () =
   const [errors, setErrors] = useState<Record<string, string>>({});
   const chosen = Object.entries(qtys).filter(([, v]) => v && v > 0).map(([i, v]) => ({ index: Number(i), qtyMilli: v! }));
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Receipt>(`/purchases/${receipt._id}/return`, { lines: chosen, reason }),
+    mutationFn: () => tenantApi.post<Receipt>(`/purchases/${receipt.id}/return`, { lines: chosen, reason }),
     onSuccess: (dn) => {
       toast.success(`Debit note ${dn.number} posted`);
       ['purchases', 'purchase', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
-      void navigate(`/app/purchases/${dn._id}`);
+      void navigate(`/app/purchases/${dn.id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });

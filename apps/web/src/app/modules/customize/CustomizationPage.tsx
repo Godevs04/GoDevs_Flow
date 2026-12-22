@@ -65,7 +65,7 @@ function DashboardDefaults({ catalog }: { catalog: Catalog }) {
   const list = useConfigList<DashboardConfig>('dashboard');
   const [key, setKey] = useState('default');
   const saved = list.data?.items.find((c) => c.key === key);
-  const targets = [{ key: 'default', label: 'Everyone (organisation default)' }, ...catalog.roles.map((r) => ({ key: `role-${r._id}`, label: r.name }))];
+  const targets = [{ key: 'default', label: 'Everyone (organisation default)' }, ...catalog.roles.map((r) => ({ key: `role-${r.id}`, label: r.name }))];
   return (
     <div className="grid min-h-[560px] grid-cols-[240px_1fr]">
       <ListPane title="Default for">

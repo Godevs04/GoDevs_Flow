@@ -51,7 +51,7 @@ function Dues() {
       <div className="flex flex-wrap items-center gap-3">
         <Select aria-label="Batch" className="w-60" value={batchId} onChange={(e) => setBatchId(e.target.value)}>
           <option value="">All batches</option>
-          {batches.data?.items.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
+          {batches.data?.items.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </Select>
         <Checkbox label="Overdue only" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} />
         {d && <span className="ml-auto text-[13px] text-ink-3">{d.rows.length} students · {money(overdue)} overdue</span>}
@@ -89,7 +89,7 @@ function Collections() {
   const [to, setTo] = useState(localDay());
   const q = useQuery({
     queryKey: ['edu-collections', branchId, from, to],
-    queryFn: () => tenantApi.get<{ count: number; totalMinor: number; taxMinor: number; byDay: { day: string; amountMinor: number }[]; byCourse: { name: string; amountMinor: number }[]; byMethod: { method: string; amountMinor: number }[]; items: { _id: string; number: string; date: string; payer?: string; studentName?: string; admissionNo?: string; batchName?: string; totalMinor: number; methods: string[] }[] }>('/education/reports/collections', { branchId: branchId ?? undefined, from, to }),
+    queryFn: () => tenantApi.get<{ count: number; totalMinor: number; taxMinor: number; byDay: { day: string; amountMinor: number }[]; byCourse: { name: string; amountMinor: number }[]; byMethod: { method: string; amountMinor: number }[]; items: { id: string; number: string; date: string; payer?: string; studentName?: string; admissionNo?: string; batchName?: string; totalMinor: number; methods: string[] }[] }>('/education/reports/collections', { branchId: branchId ?? undefined, from, to }),
   });
   const d = q.data;
   return (
@@ -130,8 +130,8 @@ function Collections() {
                 <thead><tr><Th>Receipt</Th><Th>Date</Th><Th>Student</Th><Th>Batch</Th><Th>Payer</Th><Th>Method</Th><Th align="right">Amount</Th></tr></thead>
                 <tbody>
                   {d.items.map((i) => (
-                    <Tr key={i._id}>
-                      <Td><Link to={`/app/sales/${i._id}`} className="font-mono text-2xs text-brand hover:underline">{i.number}</Link></Td>
+                    <Tr key={i.id}>
+                      <Td><Link to={`/app/sales/${i.id}`} className="font-mono text-2xs text-brand hover:underline">{i.number}</Link></Td>
                       <Td className="text-[13px]">{date(i.date)}</Td>
                       <Td className="text-[13px]">{i.studentName ?? '—'}<span className="block font-mono text-2xs text-ink-3">{i.admissionNo}</span></Td>
                       <Td className="text-[13px]">{i.batchName ?? '—'}</Td>
@@ -156,7 +156,7 @@ function BatchStrength() {
   const [to, setTo] = useState(localDay());
   const q = useQuery({
     queryKey: ['edu-batch-report', branchId, from, to],
-    queryFn: () => tenantApi.get<{ items: { _id: string; name: string; courseName: string; facultyNames: string[]; timing: string; capacity: number; enrolled: number; sessions: number; attendanceRate: number | null; absentMarks: number; feeNetMinor: number; feePaidMinor: number }[] }>('/education/reports/batches', { branchId: branchId ?? undefined, from, to }),
+    queryFn: () => tenantApi.get<{ items: { id: string; name: string; courseName: string; facultyNames: string[]; timing: string; capacity: number; enrolled: number; sessions: number; attendanceRate: number | null; absentMarks: number; feeNetMinor: number; feePaidMinor: number }[] }>('/education/reports/batches', { branchId: branchId ?? undefined, from, to }),
   });
   const items = q.data?.items ?? [];
   const cap = items.reduce((a, b) => a + b.capacity, 0);
@@ -176,7 +176,7 @@ function BatchStrength() {
               {items.map((b) => {
                 const fill = Math.round((b.enrolled / b.capacity) * 100);
                 return (
-                  <Tr key={b._id}>
+                  <Tr key={b.id}>
                     <Td className="min-w-[230px]"><span className="font-medium">{b.name}</span><span className="block text-2xs text-ink-3">{b.courseName}{b.timing ? ` · ${b.timing}` : ''}</span></Td>
                     <Td className="text-[13px]">{b.facultyNames.join(', ') || '—'}</Td>
                     <Td align="right">{b.enrolled}/{b.capacity}</Td>

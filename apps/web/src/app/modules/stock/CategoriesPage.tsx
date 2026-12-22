@@ -35,7 +35,7 @@ export function CategoriesPage() {
     onError: (e) => (e instanceof ApiError && e.details?.fields?.name ? setEditing((x) => x && { ...x, error: e.details!.fields!.name }) : toast.error(e)),
   });
   const toggleReturn = useMutation({
-    mutationFn: (c: Category) => tenantApi.patch<Category>(`/categories/${c._id}`, { nonReturnable: !c.nonReturnable }),
+    mutationFn: (c: Category) => tenantApi.patch<Category>(`/categories/${c.id}`, { nonReturnable: !c.nonReturnable }),
     onSuccess: (c) => (toast.success(c.nonReturnable ? `${c.name}: returns refused on new bills` : `${c.name}: returns allowed again`), invalidate()),
     onError: toast.error,
   });
@@ -64,13 +64,13 @@ export function CategoriesPage() {
               <AnimatePresence initial={false}>
                 {items.map((c, i) => {
                   const hue = HUES[i % HUES.length];
-                  const isEditing = editing?.id === c._id;
+                  const isEditing = editing?.id === c.id;
                   return (
-                    <motion.li key={c._id} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ delay: Math.min(i, 12) * 0.015 }}
+                    <motion.li key={c.id} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ delay: Math.min(i, 12) * 0.015 }}
                       className="group flex items-center gap-3 px-4 py-2.5 hover:bg-brand-soft/30">
                       <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] text-[12px] font-bold text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${hue}, ${hue}aa)` }}>{c.name.slice(0, 2).toUpperCase()}</span>
                       {isEditing ? (
-                        <form className="flex flex-1 items-center gap-2" onSubmit={(e) => (e.preventDefault(), rename.mutate({ id: c._id, name: editing.name }))}>
+                        <form className="flex flex-1 items-center gap-2" onSubmit={(e) => (e.preventDefault(), rename.mutate({ id: c.id, name: editing.name }))}>
                           <div className="flex-1">
                             <Input autoFocus aria-label="Category name" value={editing.name} invalid={Boolean(editing.error)} onChange={(e) => setEditing({ ...editing, name: e.target.value, error: undefined })} onKeyDown={(e) => e.key === 'Escape' && setEditing(null)} />
                             {editing.error && <p className="mt-0.5 text-[12px] text-danger">{editing.error}</p>}
@@ -81,7 +81,7 @@ export function CategoriesPage() {
                       ) : (
                         <>
                           <div className="min-w-0 flex-1">
-                            <Link to={`/app/products?categoryId=${c._id}`} className="font-medium hover:text-brand">{c.name}</Link>
+                            <Link to={`/app/products?categoryId=${c.id}`} className="font-medium hover:text-brand">{c.name}</Link>
                             {c.nonReturnable && <Badge tone="neutral" className="ml-2">Non-returnable</Badge>}
                             <div className="mt-1 h-1 w-full max-w-[220px] overflow-hidden rounded-full bg-sunken">
                               <motion.div className="h-full rounded-full" style={{ background: hue }} initial={{ width: 0 }} animate={{ width: `${((c.productCount ?? 0) / maxCount) * 100}%` }} transition={{ duration: 0.5 }} />
@@ -90,8 +90,8 @@ export function CategoriesPage() {
                           <span className="w-20 text-right text-[12.5px] text-ink-3 tabular">{countOf(c.productCount ?? 0, 'item')}</span>
                           {manage && (
                             <span className="flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                              <Button size="sm" variant="ghost" aria-label={c.nonReturnable ? `Allow returns for ${c.name}` : `Make ${c.name} non-returnable`} title={c.nonReturnable ? 'Allow returns' : 'Make non-returnable'} icon={<Undo2 className="size-3.5" />} loading={toggleReturn.isPending && toggleReturn.variables?._id === c._id} onClick={() => toggleReturn.mutate(c)} />
-                              <Button size="sm" variant="ghost" aria-label={`Rename ${c.name}`} icon={<Pencil className="size-3.5" />} onClick={() => setEditing({ id: c._id, name: c.name })} />
+                              <Button size="sm" variant="ghost" aria-label={c.nonReturnable ? `Allow returns for ${c.name}` : `Make ${c.name} non-returnable`} title={c.nonReturnable ? 'Allow returns' : 'Make non-returnable'} icon={<Undo2 className="size-3.5" />} loading={toggleReturn.isPending && toggleReturn.variables?.id === c.id} onClick={() => toggleReturn.mutate(c)} />
+                              <Button size="sm" variant="ghost" aria-label={`Rename ${c.name}`} icon={<Pencil className="size-3.5" />} onClick={() => setEditing({ id: c.id, name: c.name })} />
                               <Button size="sm" variant="ghost" aria-label={`Archive ${c.name}`} icon={<Archive className="size-3.5" />} onClick={() => setArchiving(c)} />
                             </span>
                           )}
@@ -117,7 +117,7 @@ export function CategoriesPage() {
         )}
       </div>
       <Dialog open={Boolean(archiving)} onClose={() => setArchiving(null)} title={`Archive ${archiving?.name ?? ''}?`} tone="danger"
-        footer={<><Button onClick={() => setArchiving(null)}>Keep</Button><Button variant="danger" loading={archive.isPending} onClick={() => archiving && archive.mutate(archiving._id)}>Archive</Button></>}>
+        footer={<><Button onClick={() => setArchiving(null)}>Keep</Button><Button variant="danger" loading={archive.isPending} onClick={() => archiving && archive.mutate(archiving.id)}>Archive</Button></>}>
         {archiving?.productCount ? `${countOf(archiving.productCount, 'active item')} still use this category — move them first, or the server will refuse.` : 'It will no longer appear in pickers or filters.'}
       </Dialog>
     </>

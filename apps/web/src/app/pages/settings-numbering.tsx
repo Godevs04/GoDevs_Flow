@@ -9,7 +9,7 @@ import { Button, EmptyState, ErrorState, Field, Input, Panel, Select, Skeleton, 
 type Series = 'INV' | 'CN';
 interface Rule { series: Series; branchId?: string | null; pattern: string; pad: number }
 interface Settings { fyStartMonth: number; numberRules?: Rule[] }
-interface Branch { _id: string; name: string; code?: string }
+interface Branch { id: string; name: string; code?: string }
 
 const SERIES_LABEL: Record<Series, string> = { INV: 'Invoices', CN: 'Credit notes' };
 const DEFAULT = (s: Series) => `${s}/{BRANCH}/{FY}/{SEQ}`;
@@ -52,7 +52,7 @@ export function NumberingPanel() {
   });
   if (q.isError) return <Panel title="Bill numbering" className="mt-4"><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>;
   const list = branches.data?.items ?? [];
-  const codeOf = (id?: string | null) => (id ? list.find((b) => b._id === id)?.code : list[0]?.code) ?? 'MAIN';
+  const codeOf = (id?: string | null) => (id ? list.find((b) => b.id === id)?.code : list[0]?.code) ?? 'MAIN';
   const dirty = !!rules && !!q.data && JSON.stringify(strip(q.data.numberRules)) !== JSON.stringify(rules);
   const invalid = rules?.some((r) => problem(r.pattern)) ?? false;
   const upd = (i: number, p: Partial<Rule>) => setRules((rs) => rs!.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -78,7 +78,7 @@ export function NumberingPanel() {
                 <Field label="Branch" error={errors[`numberRules.${i}.branchId`]}>{(f) => (
                   <Select {...f} value={r.branchId ?? ''} onChange={(e) => upd(i, { branchId: e.target.value || null })}>
                     <option value="">All branches</option>
-                    {list.map((b) => <option key={b._id} value={b._id}>{b.name}{b.code ? ` (${b.code})` : ''}</option>)}
+                    {list.map((b) => <option key={b.id} value={b.id}>{b.name}{b.code ? ` (${b.code})` : ''}</option>)}
                   </Select>
                 )}</Field>
                 <Field label="Pattern" error={err}>{(f) => <Input {...f} className="font-mono" maxLength={40} value={r.pattern} onChange={(e) => upd(i, { pattern: e.target.value })} />}</Field>

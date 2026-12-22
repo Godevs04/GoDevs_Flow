@@ -10,7 +10,7 @@ import { Badge, Button, CountUp, EmptyState, ErrorState, PageHeader, Pager, Pane
 import { WarehouseSelect, type Warehouse } from './common';
 
 interface StockRow {
-  _id: string; name: string; sku: string; unit: string; tracking: string; avgCostMinor?: number; reorderLevelMilli?: number; reorderQtyMilli?: number;
+  id: string; name: string; sku: string; unit: string; tracking: string; avgCostMinor?: number; reorderLevelMilli?: number; reorderQtyMilli?: number;
   qtyMilli: number; byWarehouse: Record<string, number>; valueMinor: number; low: boolean;
   /** Held for open workshop jobs and online orders: on hand but not free to sell. */
   reservedMilli?: number; availableMilli?: number;
@@ -32,7 +32,7 @@ export function StockPage() {
     placeholderData: (p) => p,
   });
   const s = stock.data?.summary;
-  const whs = (stock.data?.warehouses ?? []).filter((w) => !warehouseId || w._id === warehouseId);
+  const whs = (stock.data?.warehouses ?? []).filter((w) => !warehouseId || w.id === warehouseId);
   const multi = !warehouseId && whs.length > 1 && whs.length <= 4;
 
   return (
@@ -67,7 +67,7 @@ export function StockPage() {
           <Table>
             <thead><tr>
               <Th>Item</Th>
-              {multi ? whs.map((w) => <Th key={w._id} align="right">{w.code || w.name}</Th>) : null}
+              {multi ? whs.map((w) => <Th key={w.id} align="right">{w.code || w.name}</Th>) : null}
               <Th align="right">On hand</Th><Th align="right">Reorder at</Th>{showValue && <Th align="right">Value</Th>}<Th />
             </tr></thead>
             <tbody>
@@ -75,14 +75,14 @@ export function StockPage() {
                 const out = r.qtyMilli <= 0;
                 const level = r.reorderLevelMilli ? Math.min(1, Math.max(0, r.qtyMilli / (r.reorderLevelMilli * 2))) : null;
                 return (
-                  <motion.tr key={r._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 15) * 0.012 }}
+                  <motion.tr key={r.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 15) * 0.012 }}
                     className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none" tabIndex={0}
-                    onClick={() => navigate(`/app/products/${r._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/products/${r._id}`)}>
+                    onClick={() => navigate(`/app/products/${r.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/products/${r.id}`)}>
                     <Td>
                       <p className="font-medium">{r.name}</p>
                       <p className="font-mono text-2xs text-ink-3">{r.sku}{r.tracking !== 'none' ? ` · ${r.tracking}` : ''}</p>
                     </Td>
-                    {multi ? whs.map((w) => <Td key={w._id} align="right" className="text-ink-2">{qty(r.byWarehouse[w._id] ?? 0)}</Td>) : null}
+                    {multi ? whs.map((w) => <Td key={w.id} align="right" className="text-ink-2">{qty(r.byWarehouse[w.id] ?? 0)}</Td>) : null}
                     <Td align="right">
                       <span className={out ? 'font-semibold text-danger' : r.low ? 'font-semibold text-warning' : 'font-semibold'}>{qty(r.qtyMilli, r.unit)}</span>
                       {(r.reservedMilli ?? 0) > 0 && (

@@ -2,10 +2,10 @@ import { ApiError, getAccessToken, refresh, tenantApi } from '../../../lib/api';
 
 export interface DocVersion { version: number; originalName?: string; mime?: string; sizeBytes?: number; uploadedByName?: string; at?: string; sha256?: string }
 export interface StoredDoc {
-  _id: string; title: string; folderId?: string | null; entityType: string; entityId?: string; entityLabel?: string; note?: string;
+  id: string; title: string; folderId?: string | null; entityType: string; entityId?: string; entityLabel?: string; note?: string;
   currentVersion: number; versions: DocVersion[]; createdAt: string; updatedAt: string;
 }
-export interface Folder { _id: string; name: string; color: string; count: number }
+export interface Folder { id: string; name: string; color: string; count: number }
 
 export const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.docx,.xlsx';
 export const MAX_MB = 10;

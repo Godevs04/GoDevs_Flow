@@ -112,7 +112,7 @@ test('supermarket receives a batch from a supplier and the stock ledger shows it
   await page.getByLabel('Expiry date').first().fill('2027-09-30');
   await page.getByLabel('Rate before GST').first().fill('58');
   await page.getByRole('button', { name: 'Post receipt' }).click();
-  await page.waitForURL(/\/app\/purchases\/[a-f0-9]{24}$/);
+  await page.waitForURL(/\/app\/purchases\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   await expect(page.getByText('Sambar powder')).toBeVisible();
   await page.goto('/app/stock/movements');
   await expect(page.getByText('Sambar powder').first()).toBeVisible();

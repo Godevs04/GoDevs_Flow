@@ -9,7 +9,7 @@ import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, PageHeader
 import { ProjectSelect, Progress, isoDay } from '../projects/shared';
 import { WEATHER, useSites } from './SiteDashboardPage';
 
-interface Dpr { _id: string; projectId: string; project?: { code: string; name: string }; date: string; weather: string; activities: { name: string; percent: number; note?: string }[]; notes?: string; hindrances?: string; by?: { name: string }; manpower: number }
+interface Dpr { id: string; projectId: string; project?: { code: string; name: string }; date: string; weather: string; activities: { name: string; percent: number; note?: string }[]; notes?: string; hindrances?: string; by?: { name: string }; manpower: number }
 
 export function ProgressPage() {
   const can = useCan();
@@ -30,7 +30,7 @@ export function ProgressPage() {
             {items.map((d) => {
               const editable = can('construction.dpr.create') && Date.now() - +new Date(d.date) <= 3 * 86_400_000;
               return (
-                <li key={d._id} className="relative">
+                <li key={d.id} className="relative">
                   <span className="absolute top-4 -left-[27px] size-3 rounded-full border-2 border-white bg-brand shadow" />
                   <article className="glass rounded-panel p-4">
                     <header className="flex flex-wrap items-center gap-2">
@@ -69,15 +69,15 @@ function DprEditor({ dpr, initialProject, onClose }: { dpr: Dpr | null; initialP
   const [acts, setActs] = useState<{ name: string; percent: number; note?: string }[]>(dpr?.activities ?? []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Carry forward the activities already being tracked on this project, at their last reported %.
-  const known = sites.data?.items.find((s) => s._id === projectId)?.activities ?? [];
+  const known = sites.data?.items.find((s) => s.id === projectId)?.activities ?? [];
   const pickProject = (id: string) => {
     setProjectId(id);
-    if (!dpr) setActs((sites.data?.items.find((s) => s._id === id)?.activities ?? []).filter((a) => a.percent < 100).map((a) => ({ ...a })));
+    if (!dpr) setActs((sites.data?.items.find((s) => s.id === id)?.activities ?? []).filter((a) => a.percent < 100).map((a) => ({ ...a })));
   };
   const save = useMutation({
     mutationFn: () => {
       const body = { weather: f.weather, notes: f.notes || undefined, hindrances: f.hindrances || undefined, activities: acts.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), percent: a.percent, note: a.note || undefined })) };
-      return dpr ? tenantApi.patch(`/construction/dpr/${dpr._id}`, body) : tenantApi.post('/construction/dpr', { ...body, projectId, date: f.date });
+      return dpr ? tenantApi.patch(`/construction/dpr/${dpr.id}`, body) : tenantApi.post('/construction/dpr', { ...body, projectId, date: f.date });
     },
     onSuccess: () => (toast.success('Progress report saved'), qc.invalidateQueries({ queryKey: ['construction'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),

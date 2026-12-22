@@ -12,7 +12,7 @@ import { days, newKey, todayISO } from './shared';
 type XStatus = 'notice' | 'computed' | 'approved' | 'paid' | 'cancelled';
 interface Line { code: string; name: string; amountMinor: number }
 interface Exit {
-  _id: string; number: string; employeeId: string; type: 'resignation' | 'termination' | 'retirement'; reason?: string; noticeDate: string; lastWorkingDay: string;
+  id: string; number: string; employeeId: string; type: 'resignation' | 'termination' | 'retirement'; reason?: string; noticeDate: string; lastWorkingDay: string;
   noticePeriodDays: number; noticeServedDays: number; shortfallDays: number; waiveNoticeRecovery?: boolean; noticePayInLieu?: boolean; status: XStatus;
   employee: { code: string; name: string; designation?: string; department?: string; joinDate: string; pan?: string; uan?: string; bankAccount?: string; employmentType?: string };
   salaryPeriods?: { period: string; from: string; to: string; daysInMonth: number; paidDaysMilli: number; grossMinor: number }[];
@@ -59,8 +59,8 @@ export function ExitsPage() {
               <thead><tr><Th>Settlement</Th><Th>Employee</Th><Th>Type</Th><Th>Last working day</Th><Th>Status</Th><Th align="right">Net payable</Th></tr></thead>
               <tbody>
                 {list.data.items.map((x) => (
-                  <Tr key={x._id} onClick={() => navigate(`/app/exits/${x._id}`)}>
-                    <Td className="font-medium"><Link to={`/app/exits/${x._id}`} onClick={(e) => e.stopPropagation()} className="hover:text-brand">{x.number}</Link></Td>
+                  <Tr key={x.id} onClick={() => navigate(`/app/exits/${x.id}`)}>
+                    <Td className="font-medium"><Link to={`/app/exits/${x.id}`} onClick={(e) => e.stopPropagation()} className="hover:text-brand">{x.number}</Link></Td>
                     <Td>{x.employee.name}<span className="block text-2xs text-ink-3">{x.employee.code}{x.employee.designation ? ` · ${x.employee.designation}` : ''}</span></Td>
                     <Td>{TYPE_LABEL[x.type]}</Td>
                     <Td className="whitespace-nowrap">{date(x.lastWorkingDay)}{x.shortfallDays > 0 && <span className="block text-2xs text-warning">{x.shortfallDays} day(s) notice short</span>}</Td>
@@ -83,13 +83,13 @@ function RecordExitDrawer({ open, defaultEmployee, onClose, onDone }: { open: bo
   const blank = { employeeId: defaultEmployee, type: 'resignation' as Exit['type'], noticeDate: todayISO(), lastWorkingDay: '', noticePeriodDays: '', reason: '' };
   const [d, setD] = useState(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const emps = useQuery({ queryKey: ['employees', 'pick-active'], enabled: open, queryFn: () => tenantApi.get<{ items: { _id: string; name: string; code: string; noticePeriodDays?: number }[] }>('/employees', { status: 'active,on_notice', limit: 500 }) });
+  const emps = useQuery({ queryKey: ['employees', 'pick-active'], enabled: open, queryFn: () => tenantApi.get<{ items: { id: string; name: string; code: string; noticePeriodDays?: number }[] }>('/employees', { status: 'active,on_notice', limit: 500 }) });
   const policy = useQuery({ queryKey: ['exit-policy'], enabled: open, queryFn: () => tenantApi.get<{ policy: Policy }>('/exits/policy') });
-  const emp = emps.data?.items.find((e) => e._id === d.employeeId);
+  const emp = emps.data?.items.find((e) => e.id === d.employeeId);
   const defaultNotice = emp?.noticePeriodDays ?? policy.data?.policy.noticePay.defaultNoticeDays;
   const save = useMutation({
     mutationFn: () => tenantApi.post<Exit>('/exits', { ...d, noticePeriodDays: d.noticePeriodDays ? Number(d.noticePeriodDays) : undefined }),
-    onSuccess: (x) => { toast.success(`${x.employee.name}: exit recorded`); void qc.invalidateQueries({ queryKey: ['exits'] }); void qc.invalidateQueries({ queryKey: ['employees'] }); setD(blank); setErrors({}); onDone(x._id); },
+    onSuccess: (x) => { toast.success(`${x.employee.name}: exit recorded`); void qc.invalidateQueries({ queryKey: ['exits'] }); void qc.invalidateQueries({ queryKey: ['employees'] }); setD(blank); setErrors({}); onDone(x.id); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   return (
@@ -98,7 +98,7 @@ function RecordExitDrawer({ open, defaultEmployee, onClose, onDone }: { open: bo
       <div className="space-y-3.5">
         <Field label="Employee" error={errors.employeeId}>{(f) => (
           <Select {...f} data-autofocus value={d.employeeId} onChange={(e) => setD({ ...d, employeeId: e.target.value })}>
-            <option value="">Choose…</option>{(emps.data?.items ?? []).map((e) => <option key={e._id} value={e._id}>{e.name} · {e.code}</option>)}
+            <option value="">Choose…</option>{(emps.data?.items ?? []).map((e) => <option key={e.id} value={e.id}>{e.name} · {e.code}</option>)}
           </Select>
         )}</Field>
         <Field label="Type">{(f) => <Select {...f} value={d.type} onChange={(e) => setD({ ...d, type: e.target.value as Exit['type'] })}>{Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
@@ -144,7 +144,7 @@ export function ExitDetailPage() {
           <Meta items={[['Employee', `${x.employee.name} (${x.employee.code})`], ['Type', TYPE_LABEL[x.type]], ['Reason', x.reason ?? '—'], ['Notice given', date(x.noticeDate)], ['Last working day', date(x.lastWorkingDay)], ['Notice', `${x.noticePeriodDays} days required, ${x.noticeServedDays} served`], ['Status', STATUS_LABEL[x.status]], ...(x.cancelReason ? [['Withdrawn because', x.cancelReason] as [string, string]] : [])]} />
         </Panel>
       ) : <Statement exit={x} company={company} />}
-      {dialog === 'approve' && <ConfirmDialog title={`Approve ${x.number}?`} body={`Books the settlement of ${money(x.netMinor ?? 0)} in the accounts, closes ${x.employee.name}'s advances and settles their open claims. The figures are checked again before approval.`} verb="Approve" path={`/exits/${x._id}/approve`} onClose={() => setDialog(null)} onDone={done} />}
+      {dialog === 'approve' && <ConfirmDialog title={`Approve ${x.number}?`} body={`Books the settlement of ${money(x.netMinor ?? 0)} in the accounts, closes ${x.employee.name}'s advances and settles their open claims. The figures are checked again before approval.`} verb="Approve" path={`/exits/${x.id}/approve`} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'pay' && <PayDialog exit={x} onClose={() => setDialog(null)} onDone={done} />}
       {dialog === 'cancel' && <CancelDialog exit={x} onClose={() => setDialog(null)} onDone={done} />}
     </>
@@ -156,7 +156,7 @@ function ComputePanel({ exit: x, onDone }: { exit: Exit; onDone: () => void }) {
   const [inLieu, setInLieu] = useState(x.noticePayInLieu ?? false);
   const [adj, setAdj] = useState<{ name: string; kind: 'earning' | 'deduction'; amountMinor: number | null }[]>(x.adjustments ?? []);
   const m = useMutation({
-    mutationFn: () => tenantApi.post<Exit>(`/exits/${x._id}/compute`, { waiveNoticeRecovery: waive, noticePayInLieu: inLieu, adjustments: adj.filter((a) => a.name.trim() && a.amountMinor).map((a) => ({ ...a, amountMinor: a.amountMinor ?? 0 })) }),
+    mutationFn: () => tenantApi.post<Exit>(`/exits/${x.id}/compute`, { waiveNoticeRecovery: waive, noticePayInLieu: inLieu, adjustments: adj.filter((a) => a.name.trim() && a.amountMinor).map((a) => ({ ...a, amountMinor: a.amountMinor ?? 0 })) }),
     onSuccess: (r) => { toast.success(`Net payable ${money(r.netMinor ?? 0)}`); onDone(); },
     onError: toast.error,
   });
@@ -259,7 +259,7 @@ function PayDialog({ exit: x, onClose, onDone }: { exit: Exit; onClose: () => vo
   const [reference, setReference] = useState('');
   const [key] = useState(newKey);
   const m = useMutation({
-    mutationFn: () => tenantApi.post<Exit>(`/exits/${x._id}/pay`, { method, reference: reference || undefined }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<Exit>(`/exits/${x.id}/pay`, { method, reference: reference || undefined }, { 'idempotency-key': key }),
     onSuccess: () => { toast.success(`${x.employee.name} settled and marked as exited`); onDone(); },
     onError: toast.error,
   });
@@ -277,7 +277,7 @@ function PayDialog({ exit: x, onClose, onDone }: { exit: Exit; onClose: () => vo
 
 function CancelDialog({ exit: x, onClose, onDone }: { exit: Exit; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState('');
-  const m = useMutation({ mutationFn: () => tenantApi.post<Exit>(`/exits/${x._id}/cancel`, { reason }), onSuccess: () => { toast.success(`${x.employee.name} is active again`); onDone(); }, onError: toast.error });
+  const m = useMutation({ mutationFn: () => tenantApi.post<Exit>(`/exits/${x.id}/cancel`, { reason }), onSuccess: () => { toast.success(`${x.employee.name} is active again`); onDone(); }, onError: toast.error });
   return (
     <Dialog open onClose={onClose} title={`Withdraw ${x.employee.name}'s exit?`} tone="danger"
       footer={<><Button onClick={onClose}>Back</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={m.isPending} onClick={() => m.mutate()}>Withdraw</Button></>}>

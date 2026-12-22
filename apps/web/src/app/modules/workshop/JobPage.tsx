@@ -14,7 +14,7 @@ import { AdvanceChoiceField, AdvanceSummary, CancelJobDialog, TakeAdvanceDialog,
 import { InspectionRow } from './BoardPage';
 import { ESTIMATE, FLOW, km, Plate, STATUS_LABEL, useTechnicians, waLink, type LabourLine, type Vehicle, type Warranty, type WorkshopJob, type WorkshopSettings } from './shared';
 
-interface JobView { job: WorkshopJob; vehicle: Vehicle; settings: WorkshopSettings; stock: Record<string, number>; products: { _id: string; trackInventory?: boolean; kind: string }[]; warranties: Warranty[] }
+interface JobView { job: WorkshopJob; vehicle: Vehicle; settings: WorkshopSettings; stock: Record<string, number>; products: { id: string; trackInventory?: boolean; kind: string }[]; warranties: Warranty[] }
 type LabourRow = Omit<LabourLine, 'unitPriceMinor'> & { unitPriceMinor: number | null };
 
 export function WorkshopJobPage() {
@@ -42,7 +42,7 @@ export function WorkshopJobPage() {
       <PageHeader title={`${j.number}`} description={`${v.make} ${v.model}${v.variant ? ` ${v.variant}` : ''} · ${j.customer.name}${j.customer.phone ? ` · ${j.customer.phone}` : ''} · in at ${km(j.odometerKm)}, ${dateTime(j.createdAt)}`}
         meta={<><Plate reg={v.registrationNo} /><Badge tone="brand">{STATUS_LABEL[j.status]}</Badge><Badge tone={est.tone}>{est.label}{j.estimate?.revision && j.estimate.revision > 1 ? ` · rev ${j.estimate.revision}` : ''}</Badge>{j.promisedAt && <Badge>Promised {dateTime(j.promisedAt)}</Badge>}{!!j.advanceMinor && <Badge tone="accent">Advance {money(j.advanceMinor)}</Badge>}{j.cancelReason && <Badge tone="danger">Cancelled: {j.cancelReason}</Badge>}</>}
         actions={<>
-          <Link to={`/app/workshop/jobs/${j._id}/print`}><Button icon={<Printer className="size-4" />}>Print</Button></Link>
+          <Link to={`/app/workshop/jobs/${j.id}/print`}><Button icon={<Printer className="size-4" />}>Print</Button></Link>
           {!closed && can('pos.sale.create') && <Button icon={<ReceiptIndianRupee className="size-4" />} onClick={() => setDialog('advance')}>Take advance</Button>}
           {editable && can('services.job.edit') && FLOW[j.status]?.includes('cancelled') && <Button variant="danger" onClick={() => setDialog('cancel')}>Cancel job</Button>}
           {editable && can('services.job.edit') && moves.map((s) => <Button key={s} loading={move.isPending && move.variables === s} onClick={() => move.mutate(s)}>{STATUS_LABEL[s]}</Button>)}
@@ -71,8 +71,8 @@ export function WorkshopJobPage() {
         </div>
       </div>
       {deliver && <DeliverDialog job={j} onClose={() => setDeliver(false)} onDone={refresh} />}
-      {dialog === 'advance' && <TakeAdvanceDialog path={`/jobs/${j._id}/advances`} title={`Advance for ${j.number}`} onClose={() => setDialog(null)} onDone={refresh} />}
-      {dialog === 'cancel' && <CancelJobDialog path={`/jobs/${j._id}/status`} title={`Cancel ${j.number}`} item={j} onClose={() => setDialog(null)} onDone={refresh}
+      {dialog === 'advance' && <TakeAdvanceDialog path={`/jobs/${j.id}/advances`} title={`Advance for ${j.number}`} onClose={() => setDialog(null)} onDone={refresh} />}
+      {dialog === 'cancel' && <CancelJobDialog path={`/jobs/${j.id}/status`} title={`Cancel ${j.number}`} item={j} onClose={() => setDialog(null)} onDone={refresh}
         consequence={j.parts.some((p) => p.issuedAt) ? 'Issued parts go back to the stores; no labour or parts are billed.' : 'No labour or parts are billed.'} />}
     </>
   );
@@ -85,15 +85,15 @@ function EstimatePanel({ job: j, stock, editable, quote, settings, onChange }: {
   const [dirty, setDirty] = useState(false);
   useEffect(() => { setLabour(j.labour.map((l) => ({ ...l }))); setDirty(false); }, [j]);
   const addPart = useMutation({
-    mutationFn: () => tenantApi.post(`/workshop/jobs/${j._id}/parts`, { productId: adding.product!._id, qtyMilli: adding.qty, warrantyCovered: adding.claim }),
+    mutationFn: () => tenantApi.post(`/workshop/jobs/${j.id}/parts`, { productId: adding.product!.id, qtyMilli: adding.qty, warrantyCovered: adding.claim }),
     onSuccess: () => (setAdding({ product: null, qty: 1000, claim: false }), onChange()), onError: toast.error,
   });
   const partAction = useMutation({
-    mutationFn: ({ i, action }: { i: number; action: 'issue' | 'return' | 'remove' }) => (action === 'remove' ? tenantApi.del(`/workshop/jobs/${j._id}/parts/${i}`) : tenantApi.post(`/workshop/jobs/${j._id}/parts/${i}/${action}`)),
+    mutationFn: ({ i, action }: { i: number; action: 'issue' | 'return' | 'remove' }) => (action === 'remove' ? tenantApi.del(`/workshop/jobs/${j.id}/parts/${i}`) : tenantApi.post(`/workshop/jobs/${j.id}/parts/${i}/${action}`)),
     onSuccess: (_d, v) => (toast.success(v.action === 'issue' ? 'Issued from stores' : v.action === 'return' ? 'Returned to stores' : 'Removed'), onChange()), onError: toast.error,
   });
   const saveLabour = useMutation({
-    mutationFn: () => tenantApi.patch(`/workshop/jobs/${j._id}`, { labour: labour.filter((l) => l.name.trim().length >= 2).map((l) => ({ productId: l.productId, name: l.name, hoursMilli: l.hoursMilli, unitPriceMinor: l.unitPriceMinor ?? 0, technicianId: l.technicianId || undefined, warrantyCovered: Boolean(l.warrantyCovered), warrantyMonths: l.warrantyMonths || undefined, warrantyKm: l.warrantyKm || undefined })) }),
+    mutationFn: () => tenantApi.patch(`/workshop/jobs/${j.id}`, { labour: labour.filter((l) => l.name.trim().length >= 2).map((l) => ({ productId: l.productId, name: l.name, hoursMilli: l.hoursMilli, unitPriceMinor: l.unitPriceMinor ?? 0, technicianId: l.technicianId || undefined, warrantyCovered: Boolean(l.warrantyCovered), warrantyMonths: l.warrantyMonths || undefined, warrantyKm: l.warrantyKm || undefined })) }),
     onSuccess: () => (toast.success('Labour saved'), onChange()), onError: toast.error,
   });
   const set = (i: number, p: Partial<LabourRow>) => (setLabour(labour.map((x, k) => (k === i ? { ...x, ...p } : x))), setDirty(true));
@@ -149,7 +149,7 @@ function EstimatePanel({ job: j, stock, editable, quote, settings, onChange }: {
             <div className="grid grid-cols-[minmax(0,1fr)_150px_80px_110px_90px_24px] items-center gap-2">
               <Input aria-label="Labour description" disabled={!editable} value={l.name} placeholder="Brake overhaul, wheel alignment…" onChange={(e) => set(i, { name: e.target.value })} />
               <Select aria-label="Technician" disabled={!editable} value={l.technicianId ?? ''} onChange={(e) => set(i, { technicianId: e.target.value || undefined })}>
-                <option value="">Technician…</option>{techs.data?.items.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
+                <option value="">Technician…</option>{techs.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </Select>
               <QtyInput aria-label="Hours" unit="h" value={l.hoursMilli} onChange={(h) => set(i, { hoursMilli: h ?? 0 })} />
               <MoneyInput aria-label="Rate per hour" value={l.unitPriceMinor} onChange={(m) => set(i, { unitPriceMinor: m })} />
@@ -189,7 +189,7 @@ function ApprovalPanel({ job: j, vehicle: v, quote, onChange }: { job: WorkshopJ
   const [via, setVia] = useState('phone');
   const [note, setNote] = useState('');
   const act = useMutation({
-    mutationFn: (action: string) => tenantApi.post(`/workshop/jobs/${j._id}/estimate`, { action, decidedBy: action === 'approve' || action === 'reject' ? by : undefined, via: action === 'approve' || action === 'reject' ? via : undefined, note: note || undefined }),
+    mutationFn: (action: string) => tenantApi.post(`/workshop/jobs/${j.id}/estimate`, { action, decidedBy: action === 'approve' || action === 'reject' ? by : undefined, via: action === 'approve' || action === 'reject' ? via : undefined, note: note || undefined }),
     onSuccess: (_d, a) => (toast.success({ send: 'Estimate sent', approve: 'Approval recorded', reject: 'Rejection recorded', revise: 'Estimate reopened for revision' }[a] ?? 'Saved'), setDecide(null), setNote(''), onChange()),
     onError: toast.error,
   });
@@ -235,7 +235,7 @@ function IntakePanel({ job: j, editable, onChange }: { job: WorkshopJob; editabl
   useEffect(() => { setF(init(j)); setDirty(false); }, [j]);
   const up = (p: Partial<typeof f>) => (setF({ ...f, ...p }), setDirty(true));
   const save = useMutation({
-    mutationFn: () => tenantApi.patch(`/workshop/jobs/${j._id}`, {
+    mutationFn: () => tenantApi.patch(`/workshop/jobs/${j.id}`, {
       complaints: f.complaints.filter((c) => c.text.trim().length >= 2), inspection: f.inspection, diagnosis: f.diagnosis || undefined, technicianIds: f.techIds,
       insurance: f.insurance.claimNo || f.insurance.insurer ? { ...f.insurance, approvedMinor: f.insurance.approvedMinor ?? undefined, status: f.insurance.status || undefined } : undefined,
       nextService: f.nextDate || f.nextKm ? { dueDate: f.nextDate || undefined, dueKm: Number(f.nextKm) || undefined } : undefined,
@@ -254,7 +254,7 @@ function IntakePanel({ job: j, editable, onChange }: { job: WorkshopJob; editabl
       <h3 className="mt-3 mb-1 text-[12px] font-semibold tracking-wide text-ink-3 uppercase">Inspection</h3>
       {!f.inspection.length ? <p className="text-[12px] text-ink-3">No inspection recorded.</p> : <ul className="divide-y divide-line">{f.inspection.map((r, i) => <InspectionRow key={r.item} disabled={!editable} item={r.item} result={r.result} note={r.note} onChange={(result, note) => up({ inspection: f.inspection.map((x, k) => (k === i ? { ...x, result, note } : x)) })} />)}</ul>}
       <h3 className="mt-3 mb-1 text-[12px] font-semibold tracking-wide text-ink-3 uppercase">Technicians</h3>
-      <div className="flex flex-wrap gap-x-3 gap-y-1">{techs.data?.items.map((t) => <Checkbox key={t._id} disabled={!editable} label={t.name} checked={f.techIds.includes(t._id)} onChange={(e) => up({ techIds: e.target.checked ? [...f.techIds, t._id] : f.techIds.filter((x) => x !== t._id) })} />)}</div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1">{techs.data?.items.map((t) => <Checkbox key={t.id} disabled={!editable} label={t.name} checked={f.techIds.includes(t.id)} onChange={(e) => up({ techIds: e.target.checked ? [...f.techIds, t.id] : f.techIds.filter((x) => x !== t.id) })} />)}</div>
       <h3 className="mt-3 mb-1 text-[12px] font-semibold tracking-wide text-ink-3 uppercase">Next service due</h3>
       <div className="grid grid-cols-2 gap-2">
         <Input aria-label="Next service date" type="date" disabled={!editable} value={f.nextDate} onChange={(e) => up({ nextDate: e.target.value })} />
@@ -288,7 +288,7 @@ function init(j: WorkshopJob) {
 }
 
 function DeliverDialog({ job, onClose, onDone }: { job: WorkshopJob; onClose: () => void; onDone: () => void }) {
-  const quote = useBillQuote(`/jobs/${job._id}/deliver`, {});
+  const quote = useBillQuote(`/jobs/${job.id}/deliver`, {});
   const q = quote.data as (BillQuote & { applyMinor?: number; dueMinor?: number; excessAdvanceMinor?: number }) | undefined;
   const due = Math.max(0, q?.dueMinor ?? q?.totalMinor ?? 0);
   const excess = q?.excessAdvanceMinor ?? 0;
@@ -296,15 +296,15 @@ function DeliverDialog({ job, onClose, onDone }: { job: WorkshopJob; onClose: ()
   const [rows, setRows] = useState<PayRow[]>([{ method: 'upi', amountMinor: due }]);
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const [key] = useState(newKey);
-  const [inv, setInv] = useState<{ _id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
+  const [inv, setInv] = useState<{ id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
   const deliver = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/jobs/${job._id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/jobs/${job.id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), toast.success(`Invoice ${r.number} created`), onDone()),
     onError: toast.error,
   });
   if (inv) {
     return (
-      <Dialog open onClose={onClose} title="Vehicle delivered" footer={<><Link to={`/app/sales/${inv._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>}>
+      <Dialog open onClose={onClose} title="Vehicle delivered" footer={<><Link to={`/app/sales/${inv.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>}>
         <div className="text-center"><p className="text-[13px] text-ink-3">{inv.number}</p><p className="text-[30px] font-semibold tabular">{money(inv.totalMinor)}</p>{!!inv.balanceMinor && <p className="text-warning">{money(inv.balanceMinor)} on the customer's account</p>}<p className="mt-2 text-[12.5px] text-ink-3">Next service reminder is scheduled on the vehicle.</p></div>
       </Dialog>
     );

@@ -17,7 +17,7 @@ import { ADVANCE_METHODS, AdvanceChoiceField, AdvanceSummary, CancelJobDialog, T
 interface Part { productId: string; name: string; qtyMilli: number; unitPriceMinor: number }
 interface Labour { productId?: string; name: string; hoursMilli: number; unitPriceMinor: number }
 interface Job extends AdvanceFields {
-  _id: string; number: string; branchId: string; customerId?: string; customer: { name: string; phone?: string }; asset: { kind?: string; brand?: string; model?: string; serialNo?: string; registrationNo?: string; notes?: string };
+  id: string; number: string; branchId: string; customerId?: string; customer: { name: string; phone?: string }; asset: { kind?: string; brand?: string; model?: string; serialNo?: string; registrationNo?: string; notes?: string };
   complaint: string; diagnosis?: string; technician?: string; priority: 'low' | 'normal' | 'high' | 'urgent'; status: string; promisedAt?: string; parts: Part[]; labour: Labour[]; estimateMinor: number;
   warranty: boolean; invoiceId?: string; invoiceNumber?: string; history: { status: string; at: string; by: string; note?: string }[]; overdue?: boolean; createdAt: string;
 }
@@ -65,7 +65,7 @@ export function JobsPage() {
           <Panel flush>
             {!items.length ? <EmptyState title="No closed jobs" /> : (
               <ul className="divide-y divide-line">{items.map((j) => (
-                <li key={j._id}><button onClick={() => setOpenId(j._id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-brand-soft/40">
+                <li key={j.id}><button onClick={() => setOpenId(j.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-[13px] hover:bg-brand-soft/40">
                   <span className="w-32 font-mono text-2xs text-ink-3">{j.number}</span><span className="flex-1"><b className="font-medium">{j.customer.name}</b> · {assetLine(j.asset)}</span>
                   <span className="text-ink-3">{j.invoiceNumber ?? ''}</span><Badge tone={j.status === 'delivered' ? 'positive' : 'neutral'}>{LABEL[j.status]}</Badge>
                 </button></li>
@@ -84,7 +84,7 @@ export function JobsPage() {
                   <div className="flex-1 space-y-2 px-2 pb-2">
                     <AnimatePresence>
                       {col.map((j) => (
-                        <motion.button key={j._id} layout layoutId={j._id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpenId(j._id)}
+                        <motion.button key={j.id} layout layoutId={j.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpenId(j.id)}
                           className={cn('w-full rounded-[12px] border bg-white/85 p-2.5 text-left shadow-sm transition hover:shadow-md', j.overdue ? 'border-danger/50' : 'border-white')}>
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-mono text-2xs text-ink-3">{j.number}</span>
@@ -115,7 +115,7 @@ export function JobsPage() {
 
 function useTechnicians() {
   const can = useCan();
-  return useQuery({ queryKey: ['employees', 'names'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string }[] }>('/employees', { limit: 200 }), enabled: can('hrm.employee.view'), staleTime: 300_000 });
+  return useQuery({ queryKey: ['employees', 'names'], queryFn: () => tenantApi.get<{ items: { id: string; name: string }[] }>('/employees', { limit: 200 }), enabled: can('hrm.employee.view'), staleTime: 300_000 });
 }
 
 function NewJob({ open, onClose, branchId, onCreated }: { open: boolean; onClose: () => void; branchId: string | null; onCreated: (id: string) => void }) {
@@ -130,7 +130,7 @@ function NewJob({ open, onClose, branchId, onCreated }: { open: boolean; onClose
   const [errors, setErrors] = useState<Record<string, string>>({});
   const create = useMutation({
     mutationFn: () => tenantApi.post<Job>('/jobs', {
-      branchId, customerId: customer?._id, customer: customer ? undefined : { name: f.name || undefined, phone: f.phone || undefined },
+      branchId, customerId: customer?.id, customer: customer ? undefined : { name: f.name || undefined, phone: f.phone || undefined },
       asset: { kind: f.kind || undefined, brand: f.brand || undefined, model: f.model || undefined, serialNo: f.serialNo || undefined, registrationNo: f.registrationNo || undefined, notes: f.notes || undefined },
       complaint: f.complaint, technician: f.technician || undefined, priority: f.priority, promisedAt: f.promisedAt ? new Date(f.promisedAt).toISOString() : undefined, advanceMinor: f.advance ?? 0, advanceMethod: f.advanceMethod,
     }),
@@ -139,7 +139,7 @@ function NewJob({ open, onClose, branchId, onCreated }: { open: boolean; onClose
       void qc.invalidateQueries({ queryKey: ['jobs'] });
       setF(blank); setCustomer(null); setErrors({});
       onClose();
-      onCreated(j._id);
+      onCreated(j.id);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -161,7 +161,7 @@ function NewJob({ open, onClose, branchId, onCreated }: { open: boolean; onClose
           : <Field label="Serial / IMEI" optional hint="Warranty is checked automatically">{(p) => <Input {...p} className="font-mono uppercase" value={f.serialNo} onChange={(e) => set({ serialNo: e.target.value })} />}</Field>}
         <Field label="Complaint" className="col-span-2" error={errors.complaint}>{(p) => <Input {...p} value={f.complaint} onChange={(e) => set({ complaint: e.target.value })} placeholder="What the customer reports" />}</Field>
         <Field label="Condition / accessories" optional className="col-span-2">{(p) => <Input {...p} value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Scratches on back, charger included…" />}</Field>
-        <Field label="Technician" optional>{(p) => <><Input {...p} list="techs" value={f.technician} onChange={(e) => set({ technician: e.target.value })} /><datalist id="techs">{techs.data?.items.map((t) => <option key={t._id} value={t.name} />)}</datalist></>}</Field>
+        <Field label="Technician" optional>{(p) => <><Input {...p} list="techs" value={f.technician} onChange={(e) => set({ technician: e.target.value })} /><datalist id="techs">{techs.data?.items.map((t) => <option key={t.id} value={t.name} />)}</datalist></>}</Field>
         <Field label="Priority">{(p) => <Select {...p} value={f.priority} onChange={(e) => set({ priority: e.target.value })}>{Object.keys(PRIORITY).map((x) => <option key={x} value={x}>{x}</option>)}</Select>}</Field>
         <Field label="Promised by" optional>{(p) => <Input {...p} type="datetime-local" value={f.promisedAt} onChange={(e) => set({ promisedAt: e.target.value })} />}</Field>
         {can('pos.sale.create') && <Field label="Advance received" optional hint="Posted as a receipt; adjusted on the invoice">{(p) => <MoneyInput {...p} value={f.advance} onChange={(v) => set({ advance: v })} />}</Field>}
@@ -175,7 +175,7 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
   const can = useCan();
   const qc = useQueryClient();
   const techs = useTechnicians();
-  const res = useQuery({ queryKey: ['job', id], queryFn: () => tenantApi.get<{ job: Job; history: { _id: string; number: string; createdAt: string; complaint: string; status: string; invoiceNumber?: string }[] }>(`/jobs/${id}`), enabled: Boolean(id) });
+  const res = useQuery({ queryKey: ['job', id], queryFn: () => tenantApi.get<{ job: Job; history: { id: string; number: string; createdAt: string; complaint: string; status: string; invoiceNumber?: string }[] }>(`/jobs/${id}`), enabled: Boolean(id) });
   const j = res.data?.job;
   const [parts, setParts] = useState<(Part & { product?: ProductLite | null })[]>([]);
   const [labour, setLabour] = useState<(Omit<Labour, 'unitPriceMinor'> & { unitPriceMinor: number | null })[]>([]);
@@ -213,7 +213,7 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
     <Drawer open={Boolean(id)} onClose={onClose} width={760} title={j ? `${j.number} · ${j.customer.name}` : 'Job card'} subtitle={j ? `${assetLine(j.asset)} · opened ${dateTime(j.createdAt)}` : undefined}
       footer={j && <>
         {editable && FLOW[j.status]!.includes('cancelled') && <Button variant="danger" className="mr-auto" onClick={() => setDialog('cancel')}>Cancel job</Button>}
-        <Link to={`/app/jobs/${j._id}/print`}><Button icon={<Printer className="size-4" />}>Print</Button></Link>
+        <Link to={`/app/jobs/${j.id}/print`}><Button icon={<Printer className="size-4" />}>Print</Button></Link>
         {!['delivered', 'cancelled'].includes(j.status) && can('pos.sale.create') && <Button icon={<ReceiptIndianRupee className="size-4" />} onClick={() => setDialog('advance')}>Take advance</Button>}
         {editable && FLOW[j.status]!.filter((s) => s !== 'cancelled').map((s) => <Button key={s} disabled={dirty} onClick={() => move.mutate(s)}>{LABEL[s]}</Button>)}
         {j.status === 'ready' && can('pos.sale.create') && <Button variant="primary" icon={<Truck className="size-4" />} disabled={dirty} onClick={() => setDeliverOpen(true)}>Deliver & bill</Button>}
@@ -234,7 +234,7 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
             <div className="rounded-[12px] bg-sunken/60 p-3 text-[13px]"><p className="text-2xs font-semibold text-ink-3 uppercase">Complaint</p><p>{j.complaint}</p>{j.asset.notes && <p className="mt-1 text-[12px] text-ink-3">Condition: {j.asset.notes}</p>}</div>
             <div className="grid gap-2">
               <Field label="Diagnosis">{(p) => <Input {...p} disabled={!editable} value={diagnosis} onChange={(e) => (setDiagnosis(e.target.value), setDirty(true))} placeholder="What's wrong" />}</Field>
-              <Field label="Technician">{(p) => <><Input {...p} disabled={!editable} list="techs-d" value={technician} onChange={(e) => (setTechnician(e.target.value), setDirty(true))} /><datalist id="techs-d">{techs.data?.items.map((t) => <option key={t._id} value={t.name} />)}</datalist></>}</Field>
+              <Field label="Technician">{(p) => <><Input {...p} disabled={!editable} list="techs-d" value={technician} onChange={(e) => (setTechnician(e.target.value), setDirty(true))} /><datalist id="techs-d">{techs.data?.items.map((t) => <option key={t.id} value={t.name} />)}</datalist></>}</Field>
             </div>
           </div>
           <section>
@@ -244,7 +244,7 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
               {parts.map((p, i) => (
                 <li key={i} className="grid grid-cols-[minmax(0,1fr)_90px_120px_90px_28px] items-center gap-2">
                   {p.name && !p.product ? <div className="truncate rounded-control border border-line bg-sunken/60 px-3 py-2 text-[13px]">{p.name}</div>
-                    : <ProductPicker value={p.product ?? null} placeholder="Spare part" onChange={(x) => (setParts(parts.map((y, k) => (k === i ? { ...y, product: x, productId: x?._id ?? '', name: '', unitPriceMinor: x?.salePriceMinor ?? 0 } : y))), setDirty(true))} />}
+                    : <ProductPicker value={p.product ?? null} placeholder="Spare part" onChange={(x) => (setParts(parts.map((y, k) => (k === i ? { ...y, product: x, productId: x?.id ?? '', name: '', unitPriceMinor: x?.salePriceMinor ?? 0 } : y))), setDirty(true))} />}
                   <QtyInput aria-label="Quantity" value={p.qtyMilli} onChange={(v) => (setParts(parts.map((y, k) => (k === i ? { ...y, qtyMilli: v ?? 0 } : y))), setDirty(true))} />
                   <MoneyInput aria-label="Price" disabled={!editable || !can('catalog.price.edit')} value={p.unitPriceMinor} onChange={(v) => (setParts(parts.map((y, k) => (k === i ? { ...y, unitPriceMinor: v ?? 0 } : y))), setDirty(true))} />
                   <span className="text-right text-[12.5px] tabular">{money(Math.round((p.unitPriceMinor * p.qtyMilli) / 1000))}</span>
@@ -276,15 +276,15 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
             </Panel>
             <Panel title="Earlier visits">
               {!res.data!.history.length ? <p className="text-[12.5px] text-ink-3">First visit for this {j.asset.registrationNo ? 'vehicle' : 'device'}.</p> : (
-                <ul className="space-y-1.5 text-[12.5px]">{res.data!.history.map((h) => <li key={h._id}><b className="font-mono text-2xs">{h.number}</b> · {date(h.createdAt)} · <span className="text-ink-2">{h.complaint}</span></li>)}</ul>
+                <ul className="space-y-1.5 text-[12.5px]">{res.data!.history.map((h) => <li key={h.id}><b className="font-mono text-2xs">{h.number}</b> · {date(h.createdAt)} · <span className="text-ink-2">{h.complaint}</span></li>)}</ul>
               )}
             </Panel>
           </div>
         </div>
       )}
       {j && deliverOpen && <DeliverDialog job={j} totalMinor={total} onClose={() => setDeliverOpen(false)} onDone={refresh} />}
-      {j && dialog === 'advance' && <TakeAdvanceDialog path={`/jobs/${j._id}/advances`} title={`Advance for ${j.number}`} onClose={() => setDialog(null)} onDone={refresh} />}
-      {j && dialog === 'cancel' && <CancelJobDialog path={`/jobs/${j._id}/status`} title={`Cancel ${j.number}`} item={j} consequence="No parts or labour are billed." onClose={() => setDialog(null)} onDone={refresh} />}
+      {j && dialog === 'advance' && <TakeAdvanceDialog path={`/jobs/${j.id}/advances`} title={`Advance for ${j.number}`} onClose={() => setDialog(null)} onDone={refresh} />}
+      {j && dialog === 'cancel' && <CancelJobDialog path={`/jobs/${j.id}/status`} title={`Cancel ${j.number}`} item={j} consequence="No parts or labour are billed." onClose={() => setDialog(null)} onDone={refresh} />}
     </Drawer>
   );
 }
@@ -292,7 +292,7 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
 function DeliverDialog({ job, totalMinor, onClose, onDone }: { job: Job; totalMinor: number; onClose: () => void; onDone: () => void }) {
   const partsValue = job.parts.reduce((a, p) => a + Math.round((p.unitPriceMinor * p.qtyMilli) / 1000), 0);
   const estimate = job.warranty ? totalMinor - partsValue : totalMinor;
-  const quote = useBillQuote(`/jobs/${job._id}/deliver`, {});
+  const quote = useBillQuote(`/jobs/${job.id}/deliver`, {});
   const q = quote.data as (BillQuote & { applyMinor?: number; dueMinor?: number; excessAdvanceMinor?: number }) | undefined;
   const due = Math.max(0, q?.dueMinor ?? q?.totalMinor ?? estimate);
   const excess = q?.excessAdvanceMinor ?? 0;
@@ -300,15 +300,15 @@ function DeliverDialog({ job, totalMinor, onClose, onDone }: { job: Job; totalMi
   const [rows, setRows] = useState<PayRow[]>([{ method: 'cash', amountMinor: due }]);
   useEffect(() => setRows((r) => (r.length === 1 ? [{ ...r[0]!, amountMinor: due }] : r)), [due]);
   const [key] = useState(newKey);
-  const [inv, setInv] = useState<{ _id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
+  const [inv, setInv] = useState<{ id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
   const deliver = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/jobs/${job._id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/jobs/${job.id}/deliver`, { payments: due ? toPayments(rows, due).payments : [], excessAdvance }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), toast.success(`Invoice ${r.number} created`), onDone()),
     onError: toast.error,
   });
   if (inv) {
     return (
-      <Dialog open onClose={onClose} title="Delivered" footer={<><Link to={`/app/sales/${inv._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>}>
+      <Dialog open onClose={onClose} title="Delivered" footer={<><Link to={`/app/sales/${inv.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>}>
         <div className="text-center"><p className="text-[13px] text-ink-3">{inv.number}</p><p className="text-[30px] font-semibold tabular">{money(inv.totalMinor)}</p>{!!inv.balanceMinor && <p className="text-warning">{money(inv.balanceMinor)} on the customer's account</p>}</div>
       </Dialog>
     );

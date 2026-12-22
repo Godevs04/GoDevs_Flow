@@ -12,7 +12,7 @@ import {
 // ---- support access -----------------------------------------------------------
 
 export interface SupportGrantRow {
-  _id: string;
+  id: string;
   organizationId: string;
   organization?: { name: string; slug: string } | null;
   reason: string;
@@ -48,7 +48,7 @@ export function SupportGrantsPage() {
             <thead><tr><Th>Tenant</Th><Th>Reason</Th><Th>Granted by</Th><Th>Ends</Th><Th align="right">Reads so far</Th></tr></thead>
             <tbody>
               {grants.data!.items.map((g) => (
-                <Tr key={g._id} onClick={() => navigate(`/platform-admin/tenants/${g.organizationId}/support`)}>
+                <Tr key={g.id} onClick={() => navigate(`/platform-admin/tenants/${g.organizationId}/support`)}>
                   <Td className="font-medium">{g.organization?.name ?? '—'}</Td>
                   <Td className="max-w-[360px] truncate text-ink-2" title={g.reason}>{g.reason}</Td>
                   <Td className="text-ink-2">{g.grantedBy?.name ?? '—'}</Td>
@@ -65,7 +65,7 @@ export function SupportGrantsPage() {
 }
 
 interface SupportMeta {
-  organization: { _id: string; name: string };
+  organization: { id: string; name: string };
   grant: SupportGrantRow | null;
   resources: { key: string; label: string; columns: { key: string; label: string; kind?: 'money' | 'date' | 'qty' | 'text' }[] }[];
 }
@@ -92,7 +92,7 @@ export function SupportViewPage() {
   const active = Boolean(meta.data?.grant);
   const data = useQuery({
     queryKey: ['p', 'support', id, resource, search, page],
-    queryFn: () => platformApi.get<{ rows: (Record<string, Cell> & { _id: string })[]; total: number; pageSize: number }>(`/tenants/${id}/support/data/${resource}`, { q: search, page, pageSize: 25 }),
+    queryFn: () => platformApi.get<{ rows: (Record<string, Cell> & { id: string })[]; total: number; pageSize: number }>(`/tenants/${id}/support/data/${resource}`, { q: search, page, pageSize: 25 }),
     enabled: active,
     placeholderData: keepPreviousData,
     retry: false,
@@ -132,7 +132,7 @@ export function SupportViewPage() {
                 <thead><tr>{def!.columns.map((c) => <Th key={c.key} align={c.kind === 'money' || c.kind === 'qty' ? 'right' : undefined}>{c.label}</Th>)}</tr></thead>
                 <tbody>
                   {data.data!.rows.map((r) => (
-                    <Tr key={r._id}>{def!.columns.map((c) => <Td key={c.key} align={c.kind === 'money' || c.kind === 'qty' ? 'right' : undefined}>{renderCell(r[c.key], c.kind)}</Td>)}</Tr>
+                    <Tr key={r.id}>{def!.columns.map((c) => <Td key={c.key} align={c.kind === 'money' || c.kind === 'qty' ? 'right' : undefined}>{renderCell(r[c.key], c.kind)}</Td>)}</Tr>
                   ))}
                 </tbody>
               </Table>
@@ -153,9 +153,9 @@ export function SupportViewPage() {
 
 // ---- deployments ----------------------------------------------------------------
 
-interface Release { _id: string; version: string; title: string; notes?: string; releasedAt: string }
+interface Release { id: string; version: string; title: string; notes?: string; releasedAt: string }
 interface Deployment {
-  _id: string; customerName: string; organizationId?: string; environment: 'production' | 'staging' | 'uat'; url: string; region: string; appVersion: string; dbHostLabel: string;
+  id: string; customerName: string; organizationId?: string; environment: 'production' | 'staging' | 'uat'; url: string; region: string; appVersion: string; dbHostLabel: string;
   status: 'active' | 'decommissioned'; notes?: string; lastDeployedAt?: string; history: { version: string; at: string; by: string }[]; behind: boolean; releasesBehind: number;
 }
 
@@ -183,7 +183,7 @@ export function DeploymentsPage() {
     onError: fieldErrors,
   });
   const record = useMutation({
-    mutationFn: () => platformApi.post(`/deployments/${upgrade!._id}/version`, { version }),
+    mutationFn: () => platformApi.post(`/deployments/${upgrade!.id}/version`, { version }),
     onSuccess: async () => (setUpgrade(null), await invalidate(), toast.success('Version recorded')),
     onError: (e) => toast.error(e),
   });
@@ -193,7 +193,7 @@ export function DeploymentsPage() {
     onError: fieldErrors,
   });
   const decommission = useMutation({
-    mutationFn: (d: Deployment) => platformApi.patch(`/deployments/${d._id}`, { status: d.status === 'active' ? 'decommissioned' : 'active' }),
+    mutationFn: (d: Deployment) => platformApi.patch(`/deployments/${d.id}`, { status: d.status === 'active' ? 'decommissioned' : 'active' }),
     onSuccess: async () => (await invalidate(), toast.success('Deployment updated')),
     onError: (e) => toast.error(e),
   });
@@ -217,7 +217,7 @@ export function DeploymentsPage() {
               <thead><tr><Th>Customer</Th><Th>Environment</Th><Th>Region</Th><Th>DB host</Th><Th>Version</Th><Th>Last deployed</Th>{canEdit && <Th align="right">Actions</Th>}</tr></thead>
               <tbody>
                 {deployments.data!.items.map((d) => (
-                  <Tr key={d._id} className={d.status === 'decommissioned' ? 'opacity-60' : undefined}>
+                  <Tr key={d.id} className={d.status === 'decommissioned' ? 'opacity-60' : undefined}>
                     <Td><span className="font-medium">{d.customerName}</span><a href={d.url} target="_blank" rel="noreferrer noopener" className="block text-[12px] text-brand hover:underline">{d.url.replace(/^https:\/\//, '')}</a></Td>
                     <Td className="capitalize">{d.environment}{d.status === 'decommissioned' && <Badge className="ml-1">decommissioned</Badge>}</Td>
                     <Td className="text-ink-2">{d.region}</Td>
@@ -228,7 +228,7 @@ export function DeploymentsPage() {
                       <Td align="right">
                         <div className="flex justify-end gap-1.5">
                           {d.status === 'active' && <Button size="sm" onClick={() => (setUpgrade(d), setVersion(deployments.data!.latest ?? d.appVersion))}>Record version</Button>}
-                          <Button size="sm" variant="ghost" loading={decommission.isPending && decommission.variables?._id === d._id} onClick={() => decommission.mutate(d)}>{d.status === 'active' ? 'Decommission' : 'Reactivate'}</Button>
+                          <Button size="sm" variant="ghost" loading={decommission.isPending && decommission.variables?.id === d.id} onClick={() => decommission.mutate(d)}>{d.status === 'active' ? 'Decommission' : 'Reactivate'}</Button>
                         </div>
                       </Td>
                     )}
@@ -244,7 +244,7 @@ export function DeploymentsPage() {
           ) : (
             <ul className="divide-y divide-line">
               {versions.map((r) => (
-                <li key={r._id} className="px-4 py-3">
+                <li key={r.id} className="px-4 py-3">
                   <p className="flex items-center gap-2"><span className="font-mono font-semibold">{r.version}</span><span className="font-medium">{r.title}</span>{r.version === releases.data!.latest && <Badge tone="brand">Latest</Badge>}</p>
                   <p className="text-[12px] text-ink-3">{date(r.releasedAt)}</p>
                   {r.notes && <p className="mt-1 text-[13px] whitespace-pre-line text-ink-2">{r.notes}</p>}
@@ -261,7 +261,7 @@ export function DeploymentsPage() {
           <Field label="Customer" error={errors.customerName}>{(p) => <Input {...p} value={draft.customerName} onChange={set('customerName')} data-autofocus />}</Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Environment" error={errors.environment}>{(p) => <Select {...p} value={draft.environment} onChange={set('environment')}><option value="production">Production</option><option value="staging">Staging</option><option value="uat">UAT</option></Select>}</Field>
-            <Field label="Version" error={errors.appVersion}>{(p) => <Select {...p} value={draft.appVersion} onChange={set('appVersion')}><option value="">Choose…</option>{versions.map((r) => <option key={r._id} value={r.version}>{r.version} — {r.title}</option>)}</Select>}</Field>
+            <Field label="Version" error={errors.appVersion}>{(p) => <Select {...p} value={draft.appVersion} onChange={set('appVersion')}><option value="">Choose…</option>{versions.map((r) => <option key={r.id} value={r.version}>{r.version} — {r.title}</option>)}</Select>}</Field>
           </div>
           <Field label="Environment URL" hint="https only, without user name or password" error={errors.url}>{(p) => <Input {...p} value={draft.url} onChange={set('url')} inputMode="url" />}</Field>
           <div className="grid grid-cols-2 gap-3">
@@ -275,7 +275,7 @@ export function DeploymentsPage() {
       <Dialog open={upgrade !== null} onClose={() => setUpgrade(null)} title={`Record version for ${upgrade?.customerName}`}
         footer={<><Button onClick={() => setUpgrade(null)}>Cancel</Button><Button variant="primary" disabled={!version || version === upgrade?.appVersion} loading={record.isPending} onClick={() => record.mutate()}>Record</Button></>}>
         <p className="mb-3">Record this after the rollout has finished. Currently on <span className="font-mono">{upgrade?.appVersion}</span>.</p>
-        <Field label="Now running">{(p) => <Select {...p} value={version} onChange={(e) => setVersion(e.target.value)}>{versions.map((r) => <option key={r._id} value={r.version}>{r.version} — {r.title}</option>)}</Select>}</Field>
+        <Field label="Now running">{(p) => <Select {...p} value={version} onChange={(e) => setVersion(e.target.value)}>{versions.map((r) => <option key={r.id} value={r.version}>{r.version} — {r.title}</option>)}</Select>}</Field>
       </Dialog>
 
       <Dialog open={relOpen} onClose={() => setRelOpen(false)} title="Add a release" wide

@@ -36,8 +36,8 @@ export interface Catalog {
   channels: Record<string, { label: string; available: boolean; configured?: boolean }>;
   events: { key: string; label: string }[];
   navigation: { path: string; label: string; icon: string; permission: string; moduleId: string; locked: boolean }[];
-  roles: { _id: string; name: string; key: string }[];
-  users: { _id: string; name: string; email: string }[];
+  roles: { id: string; name: string; key: string }[];
+  users: { id: string; name: string; email: string }[];
 }
 
 export function useCatalog() {
@@ -80,7 +80,7 @@ export function customPayload(defs: readonly { key: string }[] | undefined, valu
 }
 
 export interface WorkflowTask {
-  _id: string;
+  id: string;
   kind: 'approval' | 'task';
   status: 'pending' | 'approved' | 'rejected' | 'done' | 'superseded';
   workflowKey: string;
@@ -104,7 +104,7 @@ export interface WorkflowTask {
 }
 
 export interface NotificationItem {
-  _id: string;
+  id: string;
   event?: string;
   title: string;
   body?: string;

@@ -16,7 +16,7 @@ import {
 interface CostLine { productId: string; name?: string; unit?: string; qtyMilli: number; grossQtyMilli: number; scrapRate: number; unitCostMinor: number; costMinor: number }
 interface Cost { lines: CostLine[]; materialMinor: number; conversionMinor: number; unitCostMinor: number }
 interface Operation { name: string; workCentre?: string; minutes: number; costMinor: number }
-interface Bom { _id: string; productId: string; name: string; outputQtyMilli: number; components: { productId: string; qtyMilli: number; scrapRate: number }[]; operations: Operation[]; overheadMinor: number; version: number; product?: { name: string; sku: string; unit: string; salePriceMinor: number }; cost: Cost }
+interface Bom { id: string; productId: string; name: string; outputQtyMilli: number; components: { productId: string; qtyMilli: number; scrapRate: number }[]; operations: Operation[]; overheadMinor: number; version: number; product?: { name: string; sku: string; unit: string; salePriceMinor: number }; cost: Cost }
 
 export function BomsPage() {
   const can = useCan();
@@ -33,7 +33,7 @@ export function BomsPage() {
           {list.data!.items.map((b, i) => {
             const margin = b.product?.salePriceMinor ? b.product.salePriceMinor - b.cost.unitCostMinor : null;
             return (
-              <motion.button key={b._id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} onClick={() => setEditing(b)}
+              <motion.button key={b.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} onClick={() => setEditing(b)}
                 className="glass rounded-panel p-4 text-left transition hover:shadow-[var(--shadow-lift)]">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -77,7 +77,7 @@ function BomDrawer({ bom, onClose }: { bom: Bom | 'new' | null; onClose: () => v
   const [ops, setOps] = useState<(Omit<Operation, 'costMinor'> & { costMinor: number | null })[]>([]);
   const [overhead, setOverhead] = useState<number | null>(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const key = bom === 'new' ? 'new' : bom?._id ?? null;
+  const key = bom === 'new' ? 'new' : bom?.id ?? null;
   if (key !== loaded) {
     setLoaded(key);
     setErrors({});
@@ -108,7 +108,7 @@ function BomDrawer({ bom, onClose }: { bom: Bom | 'new' | null; onClose: () => v
       footer={editable ? <><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!productId || comps.some((c) => !c.productId || !c.qtyMilli)} loading={save.isPending} onClick={() => save.mutate()}>Save {bom === 'new' ? 'BOM' : 'new version'}</Button></> : <Button onClick={onClose}>Close</Button>}>
       <div className="space-y-5">
         <div className="grid grid-cols-[minmax(0,1fr)_180px] gap-3">
-          <Field label="Finished product" error={errors.productId}>{(f) => bom === 'new' ? <ProductPicker id={f.id} kinds="finished_good,semi_finished,standard" value={product} onChange={(p) => (setProduct(p), setProductId(p?._id ?? ''))} /> : <div className="rounded-control border border-line bg-sunken/60 px-3 py-2">{productLabel}</div>}</Field>
+          <Field label="Finished product" error={errors.productId}>{(f) => bom === 'new' ? <ProductPicker id={f.id} kinds="finished_good,semi_finished,standard" value={product} onChange={(p) => (setProduct(p), setProductId(p?.id ?? ''))} /> : <div className="rounded-control border border-line bg-sunken/60 px-3 py-2">{productLabel}</div>}</Field>
           <Field label="Batch output">{(f) => <QtyInput {...f} unit={product?.unit} value={output} onChange={setOutput} />}</Field>
         </div>
         <section>
@@ -118,7 +118,7 @@ function BomDrawer({ bom, onClose }: { bom: Bom | 'new' | null; onClose: () => v
             {comps.map((c, i) => (
               <li key={i} className="grid grid-cols-[minmax(0,1fr)_110px_90px_90px_28px] items-center gap-2">
                 {c.name && !c.product ? <div className="truncate rounded-control border border-line bg-sunken/60 px-3 py-2 text-[13px]">{c.name}</div>
-                  : <ProductPicker kinds="raw_material,semi_finished,ingredient,standard" value={c.product} placeholder="Material" onChange={(p) => setComp(i, { product: p, productId: p?._id ?? '', name: undefined, unit: p?.unit, unitCostMinor: p?.avgCostMinor || p?.purchasePriceMinor || 0 })} />}
+                  : <ProductPicker kinds="raw_material,semi_finished,ingredient,standard" value={c.product} placeholder="Material" onChange={(p) => setComp(i, { product: p, productId: p?.id ?? '', name: undefined, unit: p?.unit, unitCostMinor: p?.avgCostMinor || p?.purchasePriceMinor || 0 })} />}
                 <QtyInput aria-label="Quantity" unit={c.unit ?? c.product?.unit} value={c.qtyMilli} onChange={(v) => setComp(i, { qtyMilli: v })} />
                 <RateInput value={c.scrapRate} onChange={(v) => setComp(i, { scrapRate: v })} />
                 <span className="text-right text-[12.5px] tabular">{money(Math.round((c.unitCostMinor * Math.round(((c.qtyMilli ?? 0) * (10_000 + c.scrapRate)) / 10_000)) / 1000))}</span>
@@ -160,7 +160,7 @@ function BomDrawer({ bom, onClose }: { bom: Bom | 'new' | null; onClose: () => v
 // ================================================================ work orders
 
 interface WOMaterial { productId: string; name: string; requiredQtyMilli: number; issuedQtyMilli: number; costMinor: number; availableMilli?: number }
-interface WorkOrder { _id: string; number: string; branchId: string; warehouseId: string; bomId: string; productId: string; productName: string; plannedQtyMilli: number; producedQtyMilli: number; rejectedQtyMilli: number; status: 'planned' | 'released' | 'in_progress' | 'completed' | 'cancelled'; startDate?: string; dueDate?: string; workCentre?: string; materials: WOMaterial[]; operations: { name: string; workCentre?: string; done: boolean }[]; qc: { at: string; by: string; passedQtyMilli: number; rejectedQtyMilli: number; note?: string }[]; materialCostMinor: number; absorbedCostMinor: number; conversionCostMinor: number; note?: string; createdAt: string }
+interface WorkOrder { id: string; number: string; branchId: string; warehouseId: string; bomId: string; productId: string; productName: string; plannedQtyMilli: number; producedQtyMilli: number; rejectedQtyMilli: number; status: 'planned' | 'released' | 'in_progress' | 'completed' | 'cancelled'; startDate?: string; dueDate?: string; workCentre?: string; materials: WOMaterial[]; operations: { name: string; workCentre?: string; done: boolean }[]; qc: { at: string; by: string; passedQtyMilli: number; rejectedQtyMilli: number; note?: string }[]; materialCostMinor: number; absorbedCostMinor: number; conversionCostMinor: number; note?: string; createdAt: string }
 
 const WO_TONE: Record<string, 'neutral' | 'info' | 'warning' | 'positive' | 'danger'> = { planned: 'neutral', released: 'info', in_progress: 'warning', completed: 'positive', cancelled: 'danger' };
 const WO_STEPS = ['planned', 'released', 'in_progress', 'completed'] as const;
@@ -195,7 +195,7 @@ export function WorkOrdersPage() {
                 const done = Math.min(1, (w.producedQtyMilli + w.rejectedQtyMilli) / Math.max(1, w.plannedQtyMilli));
                 const late = w.dueDate && new Date(w.dueDate) < new Date() && !['completed', 'cancelled'].includes(w.status);
                 return (
-                  <Tr key={w._id} onClick={() => setOpenId(w._id)}>
+                  <Tr key={w.id} onClick={() => setOpenId(w.id)}>
                     <Td className="font-mono whitespace-nowrap text-[12.5px]">{w.number}</Td>
                     <Td className="font-medium">{w.productName}</Td>
                     <Td>
@@ -224,13 +224,13 @@ export function WorkOrdersPage() {
 function NewWorkOrder({ open, onClose, onCreated, branchId }: { open: boolean; onClose: () => void; onCreated: (id: string) => void; branchId: string | null }) {
   const qc = useQueryClient();
   const boms = useQuery({ queryKey: ['boms'], queryFn: () => tenantApi.get<{ items: Bom[] }>('/boms'), enabled: open });
-  const whs = useQuery({ queryKey: ['warehouses', branchId], queryFn: () => tenantApi.get<{ items: { _id: string; name: string }[] }>('/warehouses', { branchId: branchId ?? undefined }), enabled: open });
+  const whs = useQuery({ queryKey: ['warehouses', branchId], queryFn: () => tenantApi.get<{ items: { id: string; name: string }[] }>('/warehouses', { branchId: branchId ?? undefined }), enabled: open });
   const [f, setF] = useState({ bomId: '', qty: 1000 as number | null, warehouseId: '', dueDate: '', workCentre: '', note: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const bom = boms.data?.items.find((b) => b._id === f.bomId);
+  const bom = boms.data?.items.find((b) => b.id === f.bomId);
   const create = useMutation({
     mutationFn: () => tenantApi.post<WorkOrder>('/work-orders', { branchId, bomId: f.bomId, plannedQtyMilli: f.qty, warehouseId: f.warehouseId || undefined, dueDate: f.dueDate || undefined, workCentre: f.workCentre || undefined, note: f.note || undefined }),
-    onSuccess: (w) => (toast.success(`${w.number} planned`), qc.invalidateQueries({ queryKey: ['work-orders'] }), onClose(), onCreated(w._id)),
+    onSuccess: (w) => (toast.success(`${w.number} planned`), qc.invalidateQueries({ queryKey: ['work-orders'] }), onClose(), onCreated(w.id)),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   const scale = bom && f.qty ? f.qty / bom.outputQtyMilli : 0;
@@ -241,13 +241,13 @@ function NewWorkOrder({ open, onClose, onCreated, branchId }: { open: boolean; o
         <Field label="Product (active BOM)" className="col-span-2" error={errors.bomId}>{(p) => (
           <Select {...p} value={f.bomId} onChange={(e) => setF({ ...f, bomId: e.target.value })}>
             <option value="">{boms.isLoading ? 'Loading…' : boms.data?.items.length ? 'Choose…' : 'No BOMs yet — create one first'}</option>
-            {boms.data?.items.map((b) => <option key={b._id} value={b._id}>{b.product?.name ?? b.name} · v{b.version}</option>)}
+            {boms.data?.items.map((b) => <option key={b.id} value={b.id}>{b.product?.name ?? b.name} · v{b.version}</option>)}
           </Select>
         )}</Field>
         <Field label="Quantity to make" error={errors.plannedQtyMilli}>{(p) => <QtyInput {...p} unit={bom?.product?.unit} value={f.qty} onChange={(v) => setF({ ...f, qty: v })} />}</Field>
         <Field label="Warehouse" optional hint="Default: branch main store">{(p) => (
           <Select {...p} value={f.warehouseId} onChange={(e) => setF({ ...f, warehouseId: e.target.value })}>
-            <option value="">Default</option>{whs.data?.items.map((w) => <option key={w._id} value={w._id}>{w.name}</option>)}
+            <option value="">Default</option>{whs.data?.items.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </Select>
         )}</Field>
         <Field label="Due date" optional>{(p) => <Input {...p} type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />}</Field>

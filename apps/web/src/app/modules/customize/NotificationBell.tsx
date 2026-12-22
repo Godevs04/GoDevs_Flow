@@ -74,8 +74,8 @@ export function NotificationBell() {
             {!items.length ? <p className="px-4 py-10 text-center text-[13px] text-ink-3">You are all caught up. Approvals, tasks and alerts from your workflows show up here.</p> : (
               <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
                 {items.map((n) => (
-                  <li key={n._id}>
-                    <button onClick={() => { if (!n.readAt) readOne.mutate(n._id); setOpen(false); if (n.link) void navigate(n.link); }}
+                  <li key={n.id}>
+                    <button onClick={() => { if (!n.readAt) readOne.mutate(n.id); setOpen(false); if (n.link) void navigate(n.link); }}
                       className={clsx('flex w-full gap-2.5 px-3.5 py-2.5 text-left hover:bg-sunken/70', !n.readAt && 'bg-brand-soft/35')}>
                       <span className={clsx('mt-1.5 size-2 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-brand')} aria-label={n.readAt ? undefined : 'Unread'} />
                       <span className="min-w-0 flex-1">

@@ -26,7 +26,7 @@ export function SalonServicesPage() {
           <Table>
             <thead><tr><Th>Service</Th><Th align="right">Duration</Th><Th align="right">Price (incl. GST)</Th><Th align="right">GST</Th><Th>SAC</Th><Th align="right">Commission</Th><Th /></tr></thead>
             <tbody>{items.map((s) => (
-              <Tr key={s._id}>
+              <Tr key={s.id}>
                 <Td className="font-medium">{s.name}<span className="ml-2 font-mono text-2xs text-ink-3">{s.sku}</span></Td>
                 <Td align="right">{s.minutes} min</Td>
                 <Td align="right" className="tabular">{money(s.salePriceMinor)}</Td>
@@ -59,7 +59,7 @@ function ServiceDialog({ state, onClose }: { state: SalonService | 'new' | null;
   const commission = f.commission.trim() === '' ? null : Math.round(Number(f.commission) * 100);
   const save = useMutation({
     mutationFn: () => s
-      ? tenantApi.patch(`/salon/services/${s._id}`, { priceMinor: price ?? 0, minutes: Number(f.minutes), taxRate: Number(f.taxRate), commissionRate: commission })
+      ? tenantApi.patch(`/salon/services/${s.id}`, { priceMinor: price ?? 0, minutes: Number(f.minutes), taxRate: Number(f.taxRate), commissionRate: commission })
       : tenantApi.post('/salon/services', { name: f.name, priceMinor: price ?? 0, minutes: Number(f.minutes), taxRate: Number(f.taxRate), sac: f.sac, commissionRate: commission ?? undefined }),
     onSuccess: () => { toast.success('Saved'); void qc.invalidateQueries({ queryKey: ['salon-services'] }); onClose(); },
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },

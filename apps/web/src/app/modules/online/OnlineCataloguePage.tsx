@@ -7,13 +7,13 @@ import { money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, Tabs, Table, TableSkeleton, Td, Th, toast, useDebounced } from '../../../ui';
 
-interface Listing { _id: string; publicId: string; published: boolean; title: string; description?: string; images: string[]; sort: number; variants: { productId: string; key: string; label?: string; published: boolean }[] }
+interface Listing { id: string; publicId: string; published: boolean; title: string; description?: string; images: string[]; sort: number; variants: { productId: string; key: string; label?: string; published: boolean }[] }
 interface Row {
-  product: { _id: string; name: string; sku: string; salePriceMinor: number; mrpMinor?: number; category?: string; serial: boolean };
+  product: { id: string; name: string; sku: string; salePriceMinor: number; mrpMinor?: number; category?: string; serial: boolean };
   listing: Listing | null;
   variants: { productId: string; label: string; sku: string; published: boolean; onHandMilli: number; reservedMilli: number; availableMilli: number }[];
 }
-interface Storefront { _id: string; slug: string; enabled: boolean; displayName: string; tagline?: string; branchId: string; warehouseId: string; codEnabled: boolean; codMaxMinor: number; onlinePayEnabled: boolean; shippingFeeMinor: number; freeShippingAboveMinor: number; supportPhone?: string; supportEmail?: string; returnPolicy?: string; accent: string }
+interface Storefront { id: string; slug: string; enabled: boolean; displayName: string; tagline?: string; branchId: string; warehouseId: string; codEnabled: boolean; codMaxMinor: number; onlinePayEnabled: boolean; shippingFeeMinor: number; freeShippingAboveMinor: number; supportPhone?: string; supportEmail?: string; returnPolicy?: string; accent: string }
 
 const units = (m: number) => (m / 1000).toLocaleString('en-IN');
 
@@ -58,7 +58,7 @@ export function OnlineCataloguePage() {
                 {list.data.items.map((r) => {
                   const avail = r.variants.reduce((a, v) => a + (v.published ? v.availableMilli : 0), 0);
                   return (
-                    <tr key={r.product._id} className="hover:bg-brand-soft/30">
+                    <tr key={r.product.id} className="hover:bg-brand-soft/30">
                       <Td>
                         <span className="flex items-center gap-2.5">
                           {r.listing?.images?.[0] ? <img src={r.listing.images[0]} alt="" className="size-10 rounded-[9px] object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <span className="grid size-10 place-items-center rounded-[9px] bg-sunken text-ink-3"><ImagePlus className="size-4" /></span>}
@@ -104,7 +104,7 @@ function ListingDrawer({ row, onClose }: { row: Row; onClose: () => void }) {
   const [variants, setVariants] = useState(row.variants.map((v) => ({ productId: v.productId, label: v.label, published: v.published })));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: () => tenantApi.put(`/online-listings/${row.product._id}`, { published, title, description: description || undefined, images: images.map((x) => x.trim()).filter(Boolean), sort, variants: variants.map(({ productId, published: p }) => ({ productId, published: p })) }),
+    mutationFn: () => tenantApi.put(`/online-listings/${row.product.id}`, { published, title, description: description || undefined, images: images.map((x) => x.trim()).filter(Boolean), sort, variants: variants.map(({ productId, published: p }) => ({ productId, published: p })) }),
     onSuccess: () => (toast.success(published ? `${title} is live online` : `${title} saved (hidden)`), qc.invalidateQueries({ queryKey: ['online-listings'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : undefined, toast.error(e)),
   });
@@ -148,7 +148,7 @@ function StorefrontDrawer({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const branches = useTenant((s) => s.session?.branches ?? []);
   const cur = useQuery({ queryKey: ['storefront'], queryFn: () => tenantApi.get<{ storefront: Storefront | null }>('/storefront') });
-  const whs = useQuery({ queryKey: ['warehouses'], queryFn: () => tenantApi.get<{ items: { _id: string; name: string; code: string; branchId: string }[] }>('/warehouses') });
+  const whs = useQuery({ queryKey: ['warehouses'], queryFn: () => tenantApi.get<{ items: { id: string; name: string; code: string; branchId: string }[] }>('/warehouses') });
   const [f, setF] = useState<Partial<Storefront>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -176,7 +176,7 @@ function StorefrontDrawer({ onClose }: { onClose: () => void }) {
             <Field label="Store name" error={errors.displayName}>{(p) => <Input {...p} value={f.displayName ?? ''} onChange={(e) => set({ displayName: e.target.value })} />}</Field>
             <Field label="Tagline" optional className="col-span-2">{(p) => <Input {...p} value={f.tagline ?? ''} onChange={(e) => set({ tagline: e.target.value })} placeholder="Handwoven in Kanchipuram since 1962" />}</Field>
             <Field label="Invoicing branch" error={errors.branchId}>{(p) => <Select {...p} value={f.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value, warehouseId: undefined })}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}</Field>
-            <Field label="Online stock location" error={errors.warehouseId} hint="Keep a dedicated location so counter sales do not sell reserved stock.">{(p) => <Select {...p} value={f.warehouseId ?? ''} onChange={(e) => set({ warehouseId: e.target.value })}><option value="">Choose…</option>{branchWhs.map((w) => <option key={w._id} value={w._id}>{w.name} ({w.code})</option>)}</Select>}</Field>
+            <Field label="Online stock location" error={errors.warehouseId} hint="Keep a dedicated location so counter sales do not sell reserved stock.">{(p) => <Select {...p} value={f.warehouseId ?? ''} onChange={(e) => set({ warehouseId: e.target.value })}><option value="">Choose…</option>{branchWhs.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.code})</option>)}</Select>}</Field>
           </div>
           <fieldset className="space-y-2 rounded-[12px] border border-line p-3">
             <legend className="px-1 text-[13px] font-medium text-ink-2">Payment</legend>

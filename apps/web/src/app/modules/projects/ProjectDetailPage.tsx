@@ -11,8 +11,8 @@ import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Me
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
 import { BudgetBar, Figure, PersonSelect, PROJECT_STATUS, isoDay, personKey, rupees, toPerson, type Actuals, type ProjectLite } from './shared';
 
-interface Milestone { _id: string; name: string; dueDate?: string; amountMinor: number; status: 'pending' | 'completed' | 'billed'; invoiceId?: string; invoiceNumber?: string; completedAt?: string }
-interface Task { _id: string; number: string; title: string; description?: string; status: Col; assignee?: { kind: string; id: string; name: string } | null; dueDate?: string; priority: 'low' | 'normal' | 'high' | 'urgent'; rank: number; milestoneId?: string; estimateHoursMilli?: number; loggedHoursMilli: number; overdue: boolean }
+interface Milestone { id: string; name: string; dueDate?: string; amountMinor: number; status: 'pending' | 'completed' | 'billed'; invoiceId?: string; invoiceNumber?: string; completedAt?: string }
+interface Task { id: string; number: string; title: string; description?: string; status: Col; assignee?: { kind: string; id: string; name: string } | null; dueDate?: string; priority: 'low' | 'normal' | 'high' | 'urgent'; rank: number; milestoneId?: string; estimateHoursMilli?: number; loggedHoursMilli: number; overdue: boolean }
 type Col = 'todo' | 'in_progress' | 'review' | 'done';
 interface Detail { project: ProjectLite; milestones: Milestone[]; taskCounts: Record<string, number>; actuals: Actuals | null }
 
@@ -84,7 +84,7 @@ function useTasks(projectId: string) {
 function Board({ project, closed, milestones }: { project: ProjectLite; closed: boolean; milestones: Milestone[] }) {
   const can = useCan();
   const qc = useQueryClient();
-  const tasks = useTasks(project._id);
+  const tasks = useTasks(project.id);
   const [items, setItems] = useState<Task[]>([]);
   useEffect(() => setItems(tasks.data?.items ?? []), [tasks.data]);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -97,23 +97,23 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
   const byCol = (c: Col) => items.filter((t) => t.status === c).sort((a, b) => a.rank - b.rank);
   const move = useMutation({
     mutationFn: ({ id, status, index }: { id: string; status: Col; index: number }) => tenantApi.post<Task>(`/tasks/${id}/move`, { status, index }),
-    onError: (e) => (toast.error(e), qc.invalidateQueries({ queryKey: ['tasks', project._id] })),
-    onSuccess: () => (qc.invalidateQueries({ queryKey: ['tasks', project._id] }), qc.invalidateQueries({ queryKey: ['project', project._id] })),
+    onError: (e) => (toast.error(e), qc.invalidateQueries({ queryKey: ['tasks', project.id] })),
+    onSuccess: () => (qc.invalidateQueries({ queryKey: ['tasks', project.id] }), qc.invalidateQueries({ queryKey: ['project', project.id] })),
   });
   const create = useMutation({
-    mutationFn: () => tenantApi.post<Task>(`/projects/${project._id}/tasks`, { title }),
-    onSuccess: () => (setTitle(''), qc.invalidateQueries({ queryKey: ['tasks', project._id] })),
+    mutationFn: () => tenantApi.post<Task>(`/projects/${project.id}/tasks`, { title }),
+    onSuccess: () => (setTitle(''), qc.invalidateQueries({ queryKey: ['tasks', project.id] })),
     onError: toast.error,
   });
   /** Optimistic local move, then the server renumbers ranks. */
   const moveTo = (id: string, status: Col, index: number) => {
-    const t = items.find((x) => x._id === id);
+    const t = items.find((x) => x.id === id);
     if (!t) return;
-    const dest = byCol(status).filter((x) => x._id !== id);
+    const dest = byCol(status).filter((x) => x.id !== id);
     const at = Math.max(0, Math.min(index, dest.length));
     dest.splice(at, 0, { ...t, status });
-    const ranks = new Map(dest.map((x, i) => [x._id, (i + 1) * 1000]));
-    setItems(items.map((x) => (ranks.has(x._id) ? { ...x, status: x._id === id ? status : x.status, rank: ranks.get(x._id)! } : x)));
+    const ranks = new Map(dest.map((x, i) => [x.id, (i + 1) * 1000]));
+    setItems(items.map((x) => (ranks.has(x.id) ? { ...x, status: x.id === id ? status : x.status, rank: ranks.get(x.id)! } : x)));
     setAnnounce(`${t.title} moved to ${COLS.find((c) => c.id === status)!.label}, position ${at + 1}`);
     move.mutate({ id, status, index: at });
     requestAnimationFrame(() => cardRefs.current.get(id)?.focus());
@@ -122,17 +122,17 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
     if (!editable || !e.shiftKey) return;
     const ci = COLS.findIndex((c) => c.id === t.status);
     const col = byCol(t.status);
-    const pos = col.findIndex((x) => x._id === t._id);
-    if (e.key === 'ArrowRight' && ci < COLS.length - 1) { e.preventDefault(); moveTo(t._id, COLS[ci + 1]!.id, byCol(COLS[ci + 1]!.id).length); }
-    if (e.key === 'ArrowLeft' && ci > 0) { e.preventDefault(); moveTo(t._id, COLS[ci - 1]!.id, byCol(COLS[ci - 1]!.id).length); }
-    if (e.key === 'ArrowUp' && pos > 0) { e.preventDefault(); moveTo(t._id, t.status, pos - 1); }
-    if (e.key === 'ArrowDown' && pos < col.length - 1) { e.preventDefault(); moveTo(t._id, t.status, pos + 1); }
+    const pos = col.findIndex((x) => x.id === t.id);
+    if (e.key === 'ArrowRight' && ci < COLS.length - 1) { e.preventDefault(); moveTo(t.id, COLS[ci + 1]!.id, byCol(COLS[ci + 1]!.id).length); }
+    if (e.key === 'ArrowLeft' && ci > 0) { e.preventDefault(); moveTo(t.id, COLS[ci - 1]!.id, byCol(COLS[ci - 1]!.id).length); }
+    if (e.key === 'ArrowUp' && pos > 0) { e.preventDefault(); moveTo(t.id, t.status, pos - 1); }
+    if (e.key === 'ArrowDown' && pos < col.length - 1) { e.preventDefault(); moveTo(t.id, t.status, pos + 1); }
   };
   const dropIndex = (e: DragEvent, c: Col) => {
-    const cards = byCol(c).filter((x) => x._id !== dragId);
+    const cards = byCol(c).filter((x) => x.id !== dragId);
     const y = e.clientY;
     const i = cards.findIndex((x) => {
-      const r = cardRefs.current.get(x._id)?.getBoundingClientRect();
+      const r = cardRefs.current.get(x.id)?.getBoundingClientRect();
       return r ? y < r.top + r.height / 2 : false;
     });
     return i === -1 ? cards.length : i;
@@ -161,12 +161,12 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
               <div className="flex-1 space-y-2 px-2 pb-2">
                 <AnimatePresence>
                   {col.map((t) => (
-                    <motion.button key={t._id} layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                      ref={(el: HTMLButtonElement | null) => { if (el) cardRefs.current.set(t._id, el); else cardRefs.current.delete(t._id); }}
-                      draggable={editable} onDragStart={(e) => { const ev = e as unknown as DragEvent; ev.dataTransfer?.setData('text/plain', t._id); setDragId(t._id); }} onDragEnd={() => setDragId(null)}
-                      onKeyDown={(e) => onKey(e, t)} onClick={() => setOpenId(t._id)}
+                    <motion.button key={t.id} layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                      ref={(el: HTMLButtonElement | null) => { if (el) cardRefs.current.set(t.id, el); else cardRefs.current.delete(t.id); }}
+                      draggable={editable} onDragStart={(e) => { const ev = e as unknown as DragEvent; ev.dataTransfer?.setData('text/plain', t.id); setDragId(t.id); }} onDragEnd={() => setDragId(null)}
+                      onKeyDown={(e) => onKey(e, t)} onClick={() => setOpenId(t.id)}
                       aria-roledescription="Task card" aria-describedby="board-help"
-                      className={cn('group w-full rounded-[12px] border bg-white/90 p-2.5 text-left shadow-sm transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', t.overdue ? 'border-danger/50' : 'border-white', dragId === t._id && 'opacity-50')}>
+                      className={cn('group w-full rounded-[12px] border bg-white/90 p-2.5 text-left shadow-sm transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', t.overdue ? 'border-danger/50' : 'border-white', dragId === t.id && 'opacity-50')}>
                       <div className="flex items-center justify-between gap-1">
                         <span className="flex items-center gap-1 font-mono text-2xs text-ink-3">{editable && <GripVertical className="size-3 opacity-40 group-hover:opacity-100" aria-hidden />}{t.number}</span>
                         {t.priority !== 'normal' && <Badge tone={PRIORITY[t.priority]}>{t.priority}</Badge>}
@@ -195,7 +195,7 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
 // ---------------------------------------------------------------- list view
 
 function TaskList({ project, closed, milestones }: { project: ProjectLite; closed: boolean; milestones: Milestone[] }) {
-  const tasks = useTasks(project._id);
+  const tasks = useTasks(project.id);
   const [sort, setSort] = useState<'due' | 'status' | 'priority'>('due');
   const [who, setWho] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -210,7 +210,7 @@ function TaskList({ project, closed, milestones }: { project: ProjectLite; close
         <Table>
           <thead><tr><Th>Task</Th><Th>Status</Th><Th>Assignee</Th><Th>Due</Th><Th>Priority</Th><Th align="right">Logged</Th></tr></thead>
           <tbody>{rows.map((t) => (
-            <Tr key={t._id} onClick={() => setOpenId(t._id)}>
+            <Tr key={t.id} onClick={() => setOpenId(t.id)}>
               <Td><span className="mr-2 font-mono text-2xs text-ink-3">{t.number}</span>{t.title}</Td>
               <Td><Badge tone={t.status === 'done' ? 'positive' : t.status === 'review' ? 'warning' : t.status === 'in_progress' ? 'violet' : 'neutral'}>{COLS.find((c) => c.id === t.status)?.label}</Badge></Td>
               <Td className="text-[12.5px]">{t.assignee?.name ?? <span className="text-ink-3">—</span>}</Td>
@@ -229,7 +229,7 @@ function TaskList({ project, closed, milestones }: { project: ProjectLite; close
 function TaskDrawer({ id, tasks, project, milestones, closed, onClose }: { id: string | null; tasks: Task[]; project: ProjectLite; milestones: Milestone[]; closed: boolean; onClose: () => void }) {
   const can = useCan();
   const qc = useQueryClient();
-  const t = tasks.find((x) => x._id === id);
+  const t = tasks.find((x) => x.id === id);
   const [f, setF] = useState({ title: '', description: '', assignee: '', dueDate: '', priority: 'normal', milestoneId: '', estimate: null as number | null, status: 'todo' as Col });
   useEffect(() => { if (t) setF({ title: t.title, description: t.description ?? '', assignee: personKey(t.assignee), dueDate: t.dueDate?.slice(0, 10) ?? '', priority: t.priority, milestoneId: t.milestoneId ?? '', estimate: t.estimateHoursMilli ?? null, status: t.status }); }, [t]);
   const editable = !closed && can('projects.task.edit');
@@ -238,7 +238,7 @@ function TaskDrawer({ id, tasks, project, milestones, closed, onClose }: { id: s
       await tenantApi.patch(`/tasks/${id}`, { title: f.title, description: f.description || undefined, assignee: toPerson(f.assignee), dueDate: f.dueDate || undefined, priority: f.priority, milestoneId: f.milestoneId || undefined, estimateHoursMilli: f.estimate ?? undefined });
       if (t && f.status !== t.status) await tenantApi.post(`/tasks/${id}/move`, { status: f.status });
     },
-    onSuccess: () => (toast.success('Task saved'), qc.invalidateQueries({ queryKey: ['tasks', project._id] }), onClose()),
+    onSuccess: () => (toast.success('Task saved'), qc.invalidateQueries({ queryKey: ['tasks', project.id] }), onClose()),
     onError: toast.error,
   });
   return (
@@ -251,10 +251,10 @@ function TaskDrawer({ id, tasks, project, milestones, closed, onClose }: { id: s
           <Field label="Priority">{(p) => <Select {...p} disabled={!editable} value={f.priority} onChange={(e) => setF({ ...f, priority: e.target.value })}>{Object.keys(PRIORITY).map((x) => <option key={x}>{x}</option>)}</Select>}</Field>
           <Field label="Assignee">{(p) => <PersonSelect id={p.id} value={f.assignee} onChange={(k) => setF({ ...f, assignee: k })} />}</Field>
           <Field label="Due date" optional>{(p) => <Input {...p} type="date" disabled={!editable} value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} />}</Field>
-          <Field label="Milestone" optional>{(p) => <Select {...p} disabled={!editable} value={f.milestoneId} onChange={(e) => setF({ ...f, milestoneId: e.target.value })}><option value="">None</option>{milestones.map((m) => <option key={m._id} value={m._id}>{m.name}</option>)}</Select>}</Field>
+          <Field label="Milestone" optional>{(p) => <Select {...p} disabled={!editable} value={f.milestoneId} onChange={(e) => setF({ ...f, milestoneId: e.target.value })}><option value="">None</option>{milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>}</Field>
           <Field label="Estimate" optional>{(p) => <QtyInput {...p} unit="h" value={f.estimate} onChange={(v) => setF({ ...f, estimate: v })} />}</Field>
           <Field label="Description" optional className="col-span-2">{(p) => <textarea id={p.id} disabled={!editable} rows={4} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} className="w-full rounded-control border border-line-strong bg-solid/90 p-3 text-[13px] focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />}</Field>
-          <div className="col-span-2 text-[12.5px] text-ink-3">{qty(t.loggedHoursMilli, 'h')} logged on this task. <Link className="text-brand hover:underline" to={`/app/timesheets?project=${project._id}`}>Book time</Link></div>
+          <div className="col-span-2 text-[12.5px] text-ink-3">{qty(t.loggedHoursMilli, 'h')} logged on this task. <Link className="text-brand hover:underline" to={`/app/timesheets?project=${project.id}`}>Book time</Link></div>
         </div>
       )}
     </Drawer>
@@ -268,13 +268,13 @@ function Milestones({ project, milestones, closed }: { project: ProjectLite; mil
   const qc = useQueryClient();
   const [f, setF] = useState({ name: '', dueDate: '', amount: null as number | null });
   const [billing, setBilling] = useState<Milestone | null>(null);
-  const refresh = () => (qc.invalidateQueries({ queryKey: ['project', project._id] }), qc.invalidateQueries({ queryKey: ['projects'] }));
+  const refresh = () => (qc.invalidateQueries({ queryKey: ['project', project.id] }), qc.invalidateQueries({ queryKey: ['projects'] }));
   const add = useMutation({
-    mutationFn: () => tenantApi.post(`/projects/${project._id}/milestones`, { name: f.name, dueDate: f.dueDate || undefined, amountMinor: f.amount ?? 0 }),
+    mutationFn: () => tenantApi.post(`/projects/${project.id}/milestones`, { name: f.name, dueDate: f.dueDate || undefined, amountMinor: f.amount ?? 0 }),
     onSuccess: () => (setF({ name: '', dueDate: '', amount: null }), refresh()),
     onError: toast.error,
   });
-  const complete = useMutation({ mutationFn: (mid: string) => tenantApi.post(`/projects/${project._id}/milestones/${mid}/complete`), onSuccess: () => (toast.success('Milestone completed — ready to bill'), refresh()), onError: toast.error });
+  const complete = useMutation({ mutationFn: (mid: string) => tenantApi.post(`/projects/${project.id}/milestones/${mid}/complete`), onSuccess: () => (toast.success('Milestone completed — ready to bill'), refresh()), onError: toast.error });
   const total = milestones.reduce((a, m) => a + m.amountMinor, 0);
   return (
     <Panel flush title={`Milestones · ${money(total)} billable in all`}>
@@ -282,13 +282,13 @@ function Milestones({ project, milestones, closed }: { project: ProjectLite; mil
         <Table>
           <thead><tr><Th>Milestone</Th><Th>Due</Th><Th align="right">Amount (before GST)</Th><Th>Status</Th><Th /></tr></thead>
           <tbody>{milestones.map((m) => (
-            <Tr key={m._id}>
+            <Tr key={m.id}>
               <Td className="font-medium">{m.name}</Td>
               <Td className="text-[12.5px]">{date(m.dueDate)}</Td>
               <Td align="right">{money(m.amountMinor)}</Td>
               <Td>{m.status === 'billed' ? <Badge tone="positive"><CheckCircle2 className="size-3" />Billed</Badge> : m.status === 'completed' ? <Badge tone="warning">Reached — to bill</Badge> : <Badge>Pending</Badge>}</Td>
               <Td align="right">
-                {m.status === 'pending' && can('projects.project.edit') && !closed && <Button size="sm" loading={complete.isPending && complete.variables === m._id} onClick={() => complete.mutate(m._id)}>Mark reached</Button>}
+                {m.status === 'pending' && can('projects.project.edit') && !closed && <Button size="sm" loading={complete.isPending && complete.variables === m.id} onClick={() => complete.mutate(m.id)}>Mark reached</Button>}
                 {m.status === 'completed' && can('projects.billing.create') && m.amountMinor > 0 && <Button size="sm" variant="primary" icon={<Receipt className="size-3.5" />} onClick={() => setBilling(m)}>Bill client</Button>}
                 {m.status === 'billed' && m.invoiceId && can('pos.sale.view') && <Link to={`/app/sales/${m.invoiceId}`}><Button size="sm" icon={<ExternalLink className="size-3.5" />}>{m.invoiceNumber}</Button></Link>}
                 {m.status === 'billed' && !can('pos.sale.view') && <span className="font-mono text-2xs text-ink-3">{m.invoiceNumber}</span>}
@@ -313,19 +313,19 @@ function Milestones({ project, milestones, closed }: { project: ProjectLite; mil
 
 function BillDialog({ project, milestone, onClose, onDone }: { project: ProjectLite; milestone: Milestone; onClose: () => void; onDone: () => void }) {
   const can = useCan();
-  const quote = useBillQuote(`/projects/${project._id}/milestones/${milestone._id}/bill`, {});
+  const quote = useBillQuote(`/projects/${project.id}/milestones/${milestone.id}/bill`, {});
   const due = quote.data?.totalMinor ?? 0;
   const [rows, setRows] = useState<PayRow[]>([{ method: 'bank', amountMinor: null }]);
   const [key] = useState(newKey);
-  const [inv, setInv] = useState<{ _id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
+  const [inv, setInv] = useState<{ id: string; number: string; totalMinor: number; balanceMinor?: number } | null>(null);
   const bill = useMutation({
-    mutationFn: () => tenantApi.post<{ _id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/projects/${project._id}/milestones/${milestone._id}/bill`, { payments: toPayments(rows, due).payments }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ id: string; number: string; totalMinor: number; balanceMinor?: number }>(`/projects/${project.id}/milestones/${milestone.id}/bill`, { payments: toPayments(rows, due).payments }, { 'idempotency-key': key }),
     onSuccess: (r) => (setInv(r), toast.success(`Invoice ${r.number} created`), onDone()),
     onError: toast.error,
   });
   if (inv) {
     return (
-      <Dialog open onClose={onClose} title="Milestone billed" footer={<>{can('pos.sale.view') && <Link to={`/app/sales/${inv._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
+      <Dialog open onClose={onClose} title="Milestone billed" footer={<>{can('pos.sale.view') && <Link to={`/app/sales/${inv.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link>}<Button variant="primary" onClick={onClose}>Done</Button></>}>
         <div className="text-center"><p className="text-[13px] text-ink-3">{inv.number}</p><p className="text-[30px] font-semibold tabular">{money(inv.totalMinor)}</p>{!!inv.balanceMinor && <p className="text-warning">{money(inv.balanceMinor)} receivable from {project.customer?.name}</p>}</div>
       </Dialog>
     );
@@ -346,16 +346,16 @@ function BillDialog({ project, milestone, onClose, onDone }: { project: ProjectL
 
 // ---------------------------------------------------------------- costs
 
-interface CostRow { _id: string; kind: string; category?: string; date: string; amountMinor: number; description?: string; source?: { kind: string; number?: string }; status: string; expenseId?: string }
+interface CostRow { id: string; kind: string; category?: string; date: string; amountMinor: number; description?: string; source?: { kind: string; number?: string }; status: string; expenseId?: string }
 
 function Costs({ project, closed }: { project: ProjectLite; closed: boolean }) {
   const can = useCan();
   const qc = useQueryClient();
-  const res = useQuery({ queryKey: ['project-costs', project._id], queryFn: () => tenantApi.get<{ items: CostRow[]; heads: { key: string; label: string; budgetMinor: number; actualMinor: number; detail: string }[]; actuals: Actuals; accounts: { _id: string; code: string; name: string }[] }>(`/projects/${project._id}/costs`) });
+  const res = useQuery({ queryKey: ['project-costs', project.id], queryFn: () => tenantApi.get<{ items: CostRow[]; heads: { key: string; label: string; budgetMinor: number; actualMinor: number; detail: string }[]; actuals: Actuals; accounts: { id: string; code: string; name: string }[] }>(`/projects/${project.id}/costs`) });
   const [adding, setAdding] = useState(false);
   const voidIt = useMutation({
-    mutationFn: (cid: string) => tenantApi.post(`/projects/${project._id}/costs/${cid}/void`),
-    onSuccess: () => (toast.success('Expense voided and reversed in the ledger'), qc.invalidateQueries({ queryKey: ['project-costs', project._id] }), qc.invalidateQueries({ queryKey: ['project', project._id] })),
+    mutationFn: (cid: string) => tenantApi.post(`/projects/${project.id}/costs/${cid}/void`),
+    onSuccess: () => (toast.success('Expense voided and reversed in the ledger'), qc.invalidateQueries({ queryKey: ['project-costs', project.id] }), qc.invalidateQueries({ queryKey: ['project', project.id] })),
     onError: toast.error,
   });
   if (res.isLoading) return <Skeleton className="h-80 rounded-panel" />;
@@ -375,13 +375,13 @@ function Costs({ project, closed }: { project: ProjectLite; closed: boolean }) {
           <Table>
             <thead><tr><Th>Date</Th><Th>Head</Th><Th>Details</Th><Th>Document</Th><Th align="right">Amount</Th><Th /></tr></thead>
             <tbody>{d.items.map((c) => (
-              <Tr key={c._id} className={c.status === 'void' ? 'opacity-50' : ''}>
+              <Tr key={c.id} className={c.status === 'void' ? 'opacity-50' : ''}>
                 <Td className="text-[12.5px] whitespace-nowrap">{date(c.date)}</Td>
                 <Td><Badge tone={c.kind === 'material' ? 'accent' : c.kind === 'labour' ? 'violet' : c.kind === 'subcontract' ? 'warning' : 'neutral'}>{c.kind}</Badge></Td>
                 <Td className="max-w-[320px] truncate text-[12.5px]" title={c.description}>{c.description}</Td>
                 <Td className="font-mono text-2xs text-ink-3">{c.source?.number}{c.status === 'void' && ' · void'}</Td>
                 <Td align="right" className={c.status === 'void' ? 'line-through' : ''}>{money(c.amountMinor)}</Td>
-                <Td align="right">{c.kind === 'expense' && c.status === 'posted' && can('accounting.expense.void') && <button aria-label={`Void ${c.source?.number}`} className="text-ink-3 hover:text-danger" onClick={() => window.confirm(`Void ${c.source?.number}? The ledger entry is reversed.`) && voidIt.mutate(c._id)}><Trash2 className="size-4" /></button>}</Td>
+                <Td align="right">{c.kind === 'expense' && c.status === 'posted' && can('accounting.expense.void') && <button aria-label={`Void ${c.source?.number}`} className="text-ink-3 hover:text-danger" onClick={() => window.confirm(`Void ${c.source?.number}? The ledger entry is reversed.`) && voidIt.mutate(c.id)}><Trash2 className="size-4" /></button>}</Td>
               </Tr>
             ))}</tbody>
           </Table>
@@ -392,14 +392,14 @@ function Costs({ project, closed }: { project: ProjectLite; closed: boolean }) {
   );
 }
 
-function ExpenseDrawer({ project, accounts, onClose }: { project: ProjectLite; accounts: { _id: string; code: string; name: string }[]; onClose: () => void }) {
+function ExpenseDrawer({ project, accounts, onClose }: { project: ProjectLite; accounts: { id: string; code: string; name: string }[]; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ date: isoDay(), accountId: accounts.find((a) => a.code === '6500')?._id ?? accounts[0]?._id ?? '', payee: '', amount: null as number | null, tax: null as number | null, method: 'upi', reference: '', note: '' });
+  const [f, setF] = useState({ date: isoDay(), accountId: accounts.find((a) => a.code === '6500')?.id ?? accounts[0]?.id ?? '', payee: '', amount: null as number | null, tax: null as number | null, method: 'upi', reference: '', note: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [key] = useState(newKey);
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/projects/${project._id}/expenses`, { date: f.date, accountId: f.accountId, payee: f.payee || undefined, amountMinor: f.amount ?? 0, taxMinor: f.tax ?? 0, method: f.method, reference: f.reference || undefined, note: f.note || undefined }, { 'idempotency-key': key }),
-    onSuccess: () => (toast.success('Expense booked to the project and the ledger'), qc.invalidateQueries({ queryKey: ['project-costs', project._id] }), qc.invalidateQueries({ queryKey: ['project', project._id] }), onClose()),
+    mutationFn: () => tenantApi.post(`/projects/${project.id}/expenses`, { date: f.date, accountId: f.accountId, payee: f.payee || undefined, amountMinor: f.amount ?? 0, taxMinor: f.tax ?? 0, method: f.method, reference: f.reference || undefined, note: f.note || undefined }, { 'idempotency-key': key }),
+    onSuccess: () => (toast.success('Expense booked to the project and the ledger'), qc.invalidateQueries({ queryKey: ['project-costs', project.id] }), qc.invalidateQueries({ queryKey: ['project', project.id] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
   return (
@@ -407,7 +407,7 @@ function ExpenseDrawer({ project, accounts, onClose }: { project: ProjectLite; a
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Book expense</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Date" error={errors.date}>{(p) => <Input {...p} type="date" value={f.date} max={isoDay()} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
-        <Field label="Expense account" error={errors.accountId}>{(p) => <Select {...p} value={f.accountId} onChange={(e) => setF({ ...f, accountId: e.target.value })}>{accounts.map((a) => <option key={a._id} value={a._id}>{a.code} · {a.name}</option>)}</Select>}</Field>
+        <Field label="Expense account" error={errors.accountId}>{(p) => <Select {...p} value={f.accountId} onChange={(e) => setF({ ...f, accountId: e.target.value })}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</Select>}</Field>
         <Field label="Paid to" optional className="col-span-2">{(p) => <Input {...p} value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} />}</Field>
         <Field label="Amount (incl. GST)" error={errors.amountMinor}>{(p) => <MoneyInput {...p} value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />}</Field>
         <Field label="GST input credit" optional error={errors.taxMinor}>{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>

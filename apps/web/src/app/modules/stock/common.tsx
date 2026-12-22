@@ -4,7 +4,7 @@ import { ApiError, tenantApi } from '../../../lib/api';
 import { useCan, useTenant } from '../../../lib/session';
 import { Input, Select, type Tone } from '../../../ui';
 
-export interface Warehouse { _id: string; name: string; code: string; branchId: string; type?: string }
+export interface Warehouse { id: string; name: string; code: string; branchId: string; type?: string }
 
 /**
  * Stock locations the user may see. Falls back to the inventory endpoint's list for roles that
@@ -43,12 +43,12 @@ export function WarehouseSelect({ value, onChange, allLabel, id, className, inva
   return (
     <Select id={id} aria-label={id ? undefined : 'Stock location'} invalid={invalid} className={className} value={value} onChange={(e) => onChange(e.target.value)}>
       {allLabel !== undefined ? <option value="">{allLabel}</option> : !value && <option value="">Choose location…</option>}
-      {(whs.data ?? []).filter((w) => w._id !== exclude).map((w) => <option key={w._id} value={w._id}>{w.name}{bName.get(w.branchId) ? ` · ${bName.get(w.branchId)}` : ''}</option>)}
+      {(whs.data ?? []).filter((w) => w.id !== exclude).map((w) => <option key={w.id} value={w.id}>{w.name}{bName.get(w.branchId) ? ` · ${bName.get(w.branchId)}` : ''}</option>)}
     </Select>
   );
 }
 
-export interface BatchRow { batchId: string; batchNo: string; expiryDate?: string; qtyMilli: number; warehouseId: string; warehouseName?: string; daysLeft: number | null; valueMinor: number; mrpMinor?: number; product?: { _id: string; name: string; sku: string; unit: string; drug?: { genericName?: string; schedule?: string } } }
+export interface BatchRow { batchId: string; batchNo: string; expiryDate?: string; qtyMilli: number; warehouseId: string; warehouseName?: string; daysLeft: number | null; valueMinor: number; mrpMinor?: number; product?: { id: string; name: string; sku: string; unit: string; drug?: { genericName?: string; schedule?: string } } }
 
 /** All batches with stock (any expiry). Shared cache across pickers on one screen. */
 export function useBatches(enabled = true) {
@@ -57,7 +57,7 @@ export function useBatches(enabled = true) {
 
 export function BatchSelect({ productId, warehouseId, value, onChange, id }: { productId: string; warehouseId?: string; value: string; onChange: (batchId: string) => void; id?: string }) {
   const b = useBatches();
-  const rows = (b.data?.items ?? []).filter((r) => r.product?._id === productId && (!warehouseId || r.warehouseId === warehouseId));
+  const rows = (b.data?.items ?? []).filter((r) => r.product?.id === productId && (!warehouseId || r.warehouseId === warehouseId));
   return (
     <Select id={id} aria-label="Batch" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{b.isLoading ? 'Loading…' : rows.length ? 'Choose batch…' : 'No batch in stock'}</option>
@@ -93,7 +93,7 @@ export const parseSerials = (text: string) => [...new Set(text.split(/[\s,;]+/).
  */
 export function SerialPicker({ productId, warehouseId, value, onChange, label = 'Serial numbers to take out' }: { productId: string; warehouseId: string; value: string[]; onChange: (v: string[]) => void; label?: string }) {
   const [q, setQ] = useState('');
-  const list = useQuery({ queryKey: ['stock-serials', productId, warehouseId], enabled: Boolean(productId && warehouseId), queryFn: () => tenantApi.get<{ items: { _id: string; serialNo: string }[] }>('/stock/serials', { productId, warehouseId, status: 'in_stock' }) });
+  const list = useQuery({ queryKey: ['stock-serials', productId, warehouseId], enabled: Boolean(productId && warehouseId), queryFn: () => tenantApi.get<{ items: { id: string; serialNo: string }[] }>('/stock/serials', { productId, warehouseId, status: 'in_stock' }) });
   const items = (list.data?.items ?? []).filter((s) => !q || s.serialNo.includes(q.trim().toUpperCase()));
   const toggle = (sn: string) => onChange(value.includes(sn) ? value.filter((x) => x !== sn) : [...value, sn]);
   return (
@@ -108,7 +108,7 @@ export function SerialPicker({ productId, warehouseId, value, onChange, label = 
             {items.map((s) => {
               const on = value.includes(s.serialNo);
               return (
-                <button key={s._id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(s.serialNo)}
+                <button key={s.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(s.serialNo)}
                   className={`h-7 rounded-full border px-2.5 font-mono text-[12px] transition focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none ${on ? 'border-brand bg-brand text-white' : 'border-line-strong bg-solid text-ink-2 hover:border-brand/50'}`}>
                   {s.serialNo}
                 </button>

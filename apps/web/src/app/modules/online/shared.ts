@@ -2,7 +2,7 @@ import type { Tone } from '../../../ui';
 
 export interface OrderLine { productId: string; name: string; variantLabel?: string; sku?: string; image?: string; qtyMilli: number; unitPriceMinor: number; mrpMinor?: number; discountMinor: number; totalMinor: number; serialNos?: string[] }
 export interface OnlineOrder {
-  _id: string; number: string; status: OrderStatus; placedAt: string; customer: { name: string; phone: string; email?: string };
+  id: string; number: string; status: OrderStatus; placedAt: string; customer: { name: string; phone: string; email?: string };
   shipTo: { line1: string; line2?: string; landmark?: string; city: string; state: string; stateCode: string; postalCode: string };
   lines: OrderLine[]; couponCode?: string; subtotalMinor: number; discountMinor: number; shippingMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number; interState?: boolean;
   paymentMethod: 'cod' | 'online'; paymentStatus: PaymentStatus; payment?: { method?: string; reference?: string; amountMinor?: number; at?: string; by?: string; receiptId?: string; receiptNumber?: string };

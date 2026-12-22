@@ -40,7 +40,7 @@ export function FormsPage() {
   );
 }
 
-interface Submission { _id: string; number: string; values: Record<string, unknown>; submittedByName?: string; createdAt: string; formVersion: number }
+interface Submission { id: string; number: string; values: Record<string, unknown>; submittedByName?: string; createdAt: string; formVersion: number }
 
 export function FormPage() {
   const { key } = useParams();
@@ -112,7 +112,7 @@ function Answers({ form }: { form: FormDef }) {
             <thead><tr><Th>No.</Th>{cols.map((c) => <Th key={c.key}>{c.label}</Th>)}<Th>By</Th><Th>When</Th></tr></thead>
             <tbody>
               {q.data!.items.map((s) => (
-                <Tr key={s._id}>
+                <Tr key={s.id}>
                   <Td className="whitespace-nowrap font-mono text-[12px]">{s.number}</Td>
                   {cols.map((c) => <Td key={c.key} className="max-w-[220px] truncate">{s.values[c.key] === undefined ? <span className="text-ink-3">—</span> : formatCustomValue(c, s.values[c.key])}</Td>)}
                   <Td className="whitespace-nowrap">{s.submittedByName}</Td>

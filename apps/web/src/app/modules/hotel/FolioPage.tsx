@@ -12,11 +12,11 @@ import { addDays, fmtDay, hotelToday, ID_TYPES, nightsBetween, StayBadge, type C
 
 interface Detail {
   reservation: Stay; today: string;
-  roomType: { _id: string; name: string; rateMinor: number; maxOccupancy: number; maxExtraBeds: number; extraBedRateMinor: number } | null;
-  room: { _id: string; number: string; floor: string; status: RoomStatus } | null;
-  customer: { _id: string; name: string; phone?: string; email?: string; gstin?: string; balanceMinor?: number } | null;
-  invoices: { _id: string; number: string; totalMinor: number; balanceMinor: number; status: string; date: string }[];
-  folio: { postedMinor: number; pending: Omit<Charge, '_id' | 'date'>[]; pendingMinor: number; depositLeftMinor: number };
+  roomType: { id: string; name: string; rateMinor: number; maxOccupancy: number; maxExtraBeds: number; extraBedRateMinor: number } | null;
+  room: { id: string; number: string; floor: string; status: RoomStatus } | null;
+  customer: { id: string; name: string; phone?: string; email?: string; gstin?: string; balanceMinor?: number } | null;
+  invoices: { id: string; number: string; totalMinor: number; balanceMinor: number; status: string; date: string }[];
+  folio: { postedMinor: number; pending: Omit<Charge, 'id' | 'date'>[]; pendingMinor: number; depositLeftMinor: number };
 }
 type DialogKind = 'checkin' | 'checkout' | 'charge' | 'restaurant' | 'deposit' | 'dates' | 'room' | 'cancel' | null;
 
@@ -54,7 +54,7 @@ export function FolioPage() {
           {open_ && can('hotel.folio.create') && <Button icon={<HandCoins className="size-4" />} onClick={() => setOpen('deposit')}>Advance</Button>}
           {r.status === 'booked' && can('hotel.reservation.edit') && <Button variant="primary" icon={<LogIn className="size-4" />} disabled={d.today < r.checkIn} title={d.today < r.checkIn ? `Arrives ${fmtDay(r.checkIn)}` : undefined} onClick={() => setOpen('checkin')}>Check in</Button>}
           {r.status === 'checked_in' && can('pos.sale.create') && <Button variant="primary" icon={<LogOut className="size-4" />} onClick={() => setOpen('checkout')}>Check out & bill</Button>}
-          {r.status !== 'cancelled' && <Link to={`/app/stays/${r._id}/registration-card`}><Button icon={<Printer className="size-4" />}>Registration card</Button></Link>}
+          {r.status !== 'cancelled' && <Link to={`/app/stays/${r.id}/registration-card`}><Button icon={<Printer className="size-4" />}>Registration card</Button></Link>}
           {r.invoiceId && can('pos.sale.view') && <Link to={`/app/sales/${r.invoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Invoice</Button></Link>}
         </div>} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -68,7 +68,7 @@ export function FolioPage() {
             <Table>
               <thead><tr><Th>Date</Th><Th>Description</Th><Th align="right">Qty</Th><Th align="right">Rate</Th><Th align="right">Amount</Th><Th className="w-10"><span className="sr-only">Actions</span></Th></tr></thead>
               <tbody>
-                {charges.map((c) => <ChargeRow key={c._id} c={c} stayId={r._id} canVoid={r.status === 'checked_in' && can('hotel.folio.void')} />)}
+                {charges.map((c) => <ChargeRow key={c.id} c={c} stayId={r.id} canVoid={r.status === 'checked_in' && can('hotel.folio.void')} />)}
                 {d.folio.pending.map((c, i) => (
                   <tr key={`p${i}`} className="border-t border-dashed border-line text-ink-3 italic">
                     <Td className="whitespace-nowrap">{c.night ? fmtDay(c.night) : ''}</Td><Td>{c.name} <Badge tone="warning" className="not-italic">to post</Badge></Td>
@@ -86,7 +86,7 @@ export function FolioPage() {
         <div className="space-y-4">
           <Panel title="Guest">
             <Meta items={[
-              ['Name', d.customer ? <Link className="text-brand hover:underline" to={`/app/customers/${d.customer._id}`}>{d.customer.name}</Link> : r.guest.name],
+              ['Name', d.customer ? <Link className="text-brand hover:underline" to={`/app/customers/${d.customer.id}`}>{d.customer.name}</Link> : r.guest.name],
               ['Phone', r.guest.phone ?? '—'],
               ...(d.customer?.gstin ? [['GSTIN', d.customer.gstin] as [string, string]] : []),
               ['Guests', `${r.adults} adult${r.adults === 1 ? '' : 's'}${r.children ? `, ${r.children} child${r.children === 1 ? '' : 'ren'}` : ''}${r.extraBeds ? ` · ${r.extraBeds} extra bed` : ''}`],
@@ -114,7 +114,7 @@ export function FolioPage() {
           </Panel>
           {!!d.invoices.length && (
             <Panel title="Invoices" flush>
-              <ul className="divide-y divide-line text-[13px]">{d.invoices.map((i) => <li key={i._id}><Link to={`/app/sales/${i._id}`} className="flex justify-between px-4 py-2 hover:bg-brand-soft/40"><span className="font-mono text-[12px]">{i.number}</span><span className="tabular">{money(i.totalMinor)} <Badge tone={i.status === 'paid' ? 'positive' : 'warning'}>{i.status}</Badge></span></Link></li>)}</ul>
+              <ul className="divide-y divide-line text-[13px]">{d.invoices.map((i) => <li key={i.id}><Link to={`/app/sales/${i.id}`} className="flex justify-between px-4 py-2 hover:bg-brand-soft/40"><span className="font-mono text-[12px]">{i.number}</span><span className="tabular">{money(i.totalMinor)} <Badge tone={i.status === 'paid' ? 'positive' : 'warning'}>{i.status}</Badge></span></Link></li>)}</ul>
             </Panel>
           )}
           <Panel title="History">
@@ -146,7 +146,7 @@ function ChargeRow({ c, stayId, canVoid }: { c: Charge; stayId: string; canVoid:
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
   const v = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/reservations/${stayId}/charges/${c._id}/void`, { reason }),
+    mutationFn: () => tenantApi.post(`/hotel/reservations/${stayId}/charges/${c.id}/void`, { reason }),
     onSuccess: () => (toast.success('Charge voided'), setVoiding(false), refresh()),
     onError: toast.error,
   });
@@ -180,11 +180,11 @@ function CheckInDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   const [children, setChildren] = useState(r.children);
   const [extraBeds, setExtraBeds] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const avail = useQuery({ queryKey: ['hotel', 'availability', branchId, d.today, r.checkOut], queryFn: () => tenantApi.get<{ rooms: { _id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; free: boolean }[] }>('/hotel/availability', { branchId: branchId ?? undefined, from: d.today, to: r.checkOut }) });
-  const rooms = (avail.data?.rooms ?? []).filter((x) => x.roomTypeId === r.roomTypeId && (x.free || x._id === r.roomId));
-  const chosen = rooms.find((x) => x._id === roomId);
+  const avail = useQuery({ queryKey: ['hotel', 'availability', branchId, d.today, r.checkOut], queryFn: () => tenantApi.get<{ rooms: { id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; free: boolean }[] }>('/hotel/availability', { branchId: branchId ?? undefined, from: d.today, to: r.checkOut }) });
+  const rooms = (avail.data?.rooms ?? []).filter((x) => x.roomTypeId === r.roomTypeId && (x.free || x.id === r.roomId));
+  const chosen = rooms.find((x) => x.id === roomId);
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/reservations/${r._id}/check-in`, { roomId: roomId || undefined, idProof: { type: idType, number: idNo }, adults, children, extraBeds }),
+    mutationFn: () => tenantApi.post(`/hotel/reservations/${r.id}/check-in`, { roomId: roomId || undefined, idProof: { type: idType, number: idNo }, adults, children, extraBeds }),
     onSuccess: () => (toast.success(`${r.guest.name} checked in`), refresh(), onClose()),
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields as Record<string, string>); toast.error(e); },
   });
@@ -196,7 +196,7 @@ function CheckInDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
         <Field label="Room" className="col-span-2" error={errors.roomId} hint={chosen && chosen.status !== 'vacant_clean' ? `Room ${chosen.number} is ${chosen.status.replace(/_/g, ' ')} — housekeeping must mark it clean first` : `${r.roomTypeName} rooms free until ${fmtDay(r.checkOut)}`}>{(p) => (
           <Select {...p} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
             <option value="">Choose a room</option>
-            {rooms.map((x) => <option key={x._id} value={x._id}>{x.number} · {x.floor} · {x.status === 'vacant_clean' ? 'ready' : x.status.replace(/_/g, ' ')}</option>)}
+            {rooms.map((x) => <option key={x.id} value={x.id}>{x.number} · {x.floor} · {x.status === 'vacant_clean' ? 'ready' : x.status.replace(/_/g, ' ')}</option>)}
           </Select>
         )}</Field>
         <Field label="ID proof">{(p) => <Select {...p} value={idType} onChange={(e) => setIdType(e.target.value)}>{ID_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>}</Field>
@@ -219,23 +219,23 @@ function CheckOutDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   // A bill discount follows the counter's discount rules (above the cashier limit needs discount approval) and needs a reason.
   const [discount, setDiscount] = useState<number | null>(null);
   const [reason, setReason] = useState('');
-  const quote = useBillQuote(`/hotel/reservations/${r._id}/check-out`, discount ? { billDiscountMinor: discount } : {});
+  const quote = useBillQuote(`/hotel/reservations/${r.id}/check-out`, discount ? { billDiscountMinor: discount } : {});
   const q = quote.data as (BillQuote & { applyMinor: number; dueMinor: number; depositLeftMinor: number; excessDepositMinor: number }) | undefined;
   const due = q?.dueMinor ?? 0;
   const [rows, setRows] = useState<PayRow[]>([{ method: 'upi', amountMinor: null }]);
   useEffect(() => setRows((x) => (x.length === 1 ? [{ ...x[0]!, amountMinor: due }] : x)), [due]);
   const [excess, setExcess] = useState<'keep' | 'cash' | 'upi' | 'bank' | 'card'>(can('hotel.folio.refund') ? 'cash' : 'keep');
   const [key] = useState(newKey);
-  const [done, setDone] = useState<{ invoice: { _id: string; number: string; totalMinor: number }; change: number; refunded: number } | null>(null);
+  const [done, setDone] = useState<{ invoice: { id: string; number: string; totalMinor: number }; change: number; refunded: number } | null>(null);
   const go = useMutation({
-    mutationFn: () => tenantApi.post<{ invoice: { _id: string; number: string; totalMinor: number }; change: number; refunded: number }>(`/hotel/reservations/${r._id}/check-out`, { payments: toPayments(rows).payments, excessDeposit: excess, ...(discount ? { billDiscountMinor: discount, discountReason: reason } : {}) }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post<{ invoice: { id: string; number: string; totalMinor: number }; change: number; refunded: number }>(`/hotel/reservations/${r.id}/check-out`, { payments: toPayments(rows).payments, excessDeposit: excess, ...(discount ? { billDiscountMinor: discount, discountReason: reason } : {}) }, { 'idempotency-key': key }),
     onSuccess: (x) => (setDone(x), refresh(), toast.success(`Invoice ${x.invoice.number}`)),
     onError: toast.error,
   });
   const early = d.today < r.checkOut;
   return (
     <Dialog open onClose={onClose} wide title={done ? 'Checked out' : `Check out ${r.guest.name}`}
-      footer={done ? <><Link to={`/app/sales/${done.invoice._id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>
+      footer={done ? <><Link to={`/app/sales/${done.invoice.id}`}><Button icon={<ExternalLink className="size-4" />}>Open invoice</Button></Link><Button variant="primary" onClick={onClose}>Done</Button></>
         : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" icon={<LogOut className="size-4" />} loading={go.isPending} disabled={!q || (Boolean(discount) && reason.trim().length < 2)} onClick={() => go.mutate()}>Create invoice & check out</Button></>}>
       {done ? (
         <div className="space-y-2 text-center">
@@ -283,7 +283,7 @@ function ChargeDialog({ stay, onClose }: { stay: Stay; onClose: () => void }) {
   const [q, setQ] = useState<number | null>(1000);
   const [note, setNote] = useState('');
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/reservations/${stay._id}/charges`, { kind, productId: item!._id, qtyMilli: q ?? 1000, note: note || undefined }),
+    mutationFn: () => tenantApi.post(`/hotel/reservations/${stay.id}/charges`, { kind, productId: item!.id, qtyMilli: q ?? 1000, note: note || undefined }),
     onSuccess: () => (toast.success(`${item!.name} posted to room ${stay.roomNumber}`), refresh(), onClose()),
     onError: toast.error,
   });
@@ -306,9 +306,9 @@ function ChargeDialog({ stay, onClose }: { stay: Stay; onClose: () => void }) {
 function RestaurantDialog({ stay, onClose }: { stay: Stay; onClose: () => void }) {
   const refresh = useRefresh();
   const branchId = useTenant((s) => s.branchId);
-  const orders = useQuery({ queryKey: ['hotel', 'restaurant-open', branchId], queryFn: () => tenantApi.get<{ items: { _id: string; number: string; type: string; tableName?: string; customer?: { name?: string }; amountMinor: number; itemCount: number; unsent: number; openedAt: string }[] }>('/restaurant/orders', { branchId: branchId ?? undefined, status: 'open' }) });
+  const orders = useQuery({ queryKey: ['hotel', 'restaurant-open', branchId], queryFn: () => tenantApi.get<{ items: { id: string; number: string; type: string; tableName?: string; customer?: { name?: string }; amountMinor: number; itemCount: number; unsent: number; openedAt: string }[] }>('/restaurant/orders', { branchId: branchId ?? undefined, status: 'open' }) });
   const go = useMutation({
-    mutationFn: (orderId: string) => tenantApi.post(`/hotel/reservations/${stay._id}/restaurant-orders`, { orderId }),
+    mutationFn: (orderId: string) => tenantApi.post(`/hotel/reservations/${stay.id}/restaurant-orders`, { orderId }),
     onSuccess: () => (toast.success(`Order posted to room ${stay.roomNumber}`), refresh(), onClose()),
     onError: toast.error,
   });
@@ -318,10 +318,10 @@ function RestaurantDialog({ stay, onClose }: { stay: Stay; onClose: () => void }
       {orders.isLoading ? <Skeleton className="h-32" /> : orders.isError ? <ErrorState error={orders.error} /> : !orders.data!.items.length ? <EmptyState title="No open restaurant orders" /> : (
         <ul className="divide-y divide-line rounded-[12px] border border-line">
           {orders.data!.items.map((o) => (
-            <li key={o._id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+            <li key={o.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
               <span className="min-w-0 flex-1"><span className="font-medium">{o.tableName ? `Table ${o.tableName}` : o.customer?.name || o.type}</span> <span className="font-mono text-2xs text-ink-3">{o.number}</span><span className="block text-2xs text-ink-3">{o.itemCount} items{o.unsent ? ` · ${o.unsent} not sent to kitchen` : ''}</span></span>
               <span className="tabular font-medium">{money(o.amountMinor)}</span>
-              <Button size="sm" disabled={o.unsent > 0 || !o.itemCount} loading={go.isPending && go.variables === o._id} onClick={() => go.mutate(o._id)}>Post to room</Button>
+              <Button size="sm" disabled={o.unsent > 0 || !o.itemCount} loading={go.isPending && go.variables === o.id} onClick={() => go.mutate(o.id)}>Post to room</Button>
             </li>
           ))}
         </ul>
@@ -337,7 +337,7 @@ function DepositDialog({ stay, onClose }: { stay: Stay; onClose: () => void }) {
   const [ref, setRef] = useState('');
   const [key] = useState(newKey);
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/reservations/${stay._id}/deposits`, { amountMinor: amount, method, reference: ref || undefined }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post(`/hotel/reservations/${stay.id}/deposits`, { amountMinor: amount, method, reference: ref || undefined }, { 'idempotency-key': key }),
     onSuccess: () => (toast.success('Advance received'), refresh(), onClose()),
     onError: toast.error,
   });
@@ -360,7 +360,7 @@ function DatesDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   const [checkIn, setCheckIn] = useState(r.checkIn);
   const [checkOut, setCheckOut] = useState(r.checkOut);
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/reservations/${r._id}/dates`, { checkIn: inHouse ? undefined : checkIn, checkOut }),
+    mutationFn: () => tenantApi.post(`/hotel/reservations/${r.id}/dates`, { checkIn: inHouse ? undefined : checkIn, checkOut }),
     onSuccess: () => (toast.success('Dates changed'), refresh(), onClose()),
     onError: toast.error,
   });
@@ -381,12 +381,12 @@ function RoomDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   const refresh = useRefresh();
   const branchId = useTenant((s) => s.branchId);
   const from = r.status === 'checked_in' ? (d.today > r.checkIn ? d.today : r.checkIn) : r.checkIn;
-  const avail = useQuery({ queryKey: ['hotel', 'availability', branchId, from, r.checkOut], queryFn: () => tenantApi.get<{ rooms: { _id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; free: boolean }[]; types: { _id: string; name: string }[] }>('/hotel/availability', { branchId: branchId ?? undefined, from, to: r.checkOut }) });
+  const avail = useQuery({ queryKey: ['hotel', 'availability', branchId, from, r.checkOut], queryFn: () => tenantApi.get<{ rooms: { id: string; number: string; floor: string; roomTypeId: string; status: RoomStatus; free: boolean }[]; types: { id: string; name: string }[] }>('/hotel/availability', { branchId: branchId ?? undefined, from, to: r.checkOut }) });
   const [roomId, setRoomId] = useState('');
-  const rooms = useMemo(() => (avail.data?.rooms ?? []).filter((x) => x.free && x._id !== r.roomId && (r.status !== 'checked_in' || x.status === 'vacant_clean')), [avail.data, r]);
-  const tname = new Map((avail.data?.types ?? []).map((t) => [t._id, t.name]));
+  const rooms = useMemo(() => (avail.data?.rooms ?? []).filter((x) => x.free && x.id !== r.roomId && (r.status !== 'checked_in' || x.status === 'vacant_clean')), [avail.data, r]);
+  const tname = new Map((avail.data?.types ?? []).map((t) => [t.id, t.name]));
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/reservations/${r._id}/room`, { roomId }),
+    mutationFn: () => tenantApi.post(`/hotel/reservations/${r.id}/room`, { roomId }),
     onSuccess: () => (toast.success('Room updated'), refresh(), onClose()),
     onError: toast.error,
   });
@@ -397,7 +397,7 @@ function RoomDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
         <Field label="Room" hint={r.status === 'checked_in' ? `From tonight; room ${r.roomNumber} goes to housekeeping` : 'Another room type changes what is held for this booking; the agreed tariff stays'}>{(p) => (
           <Select {...p} value={roomId} onChange={(e) => setRoomId(e.target.value)}>
             <option value="">Choose…</option>
-            {rooms.map((x) => <option key={x._id} value={x._id}>{x.number} · {tname.get(x.roomTypeId)} · {x.floor}</option>)}
+            {rooms.map((x) => <option key={x.id} value={x.id}>{x.number} · {tname.get(x.roomTypeId)} · {x.floor}</option>)}
           </Select>
         )}</Field>
       )}
@@ -416,10 +416,10 @@ function CancelDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
   const [excess, setExcess] = useState<'keep' | 'cash' | 'upi' | 'bank'>(can('hotel.folio.refund') ? 'upi' : 'keep');
   const [rows, setRows] = useState<PayRow[]>([{ method: 'upi', amountMinor: null }]);
   const [key] = useState(newKey);
-  const preview = useBillQuote(`/hotel/reservations/${r._id}/cancel`, { outcome, reason: reason || 'preview', chargeMinor: charge ?? 0 });
+  const preview = useBillQuote(`/hotel/reservations/${r.id}/cancel`, { outcome, reason: reason || 'preview', chargeMinor: charge ?? 0 });
   const q = preview.data as (BillQuote & { applyMinor: number; dueMinor: number; excessDepositMinor: number }) | undefined;
   const go = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/reservations/${r._id}/cancel`, { outcome, reason, chargeMinor: charge ?? 0, excessDeposit: excess, payments: toPayments(rows).payments }, { 'idempotency-key': key }),
+    mutationFn: () => tenantApi.post(`/hotel/reservations/${r.id}/cancel`, { outcome, reason, chargeMinor: charge ?? 0, excessDeposit: excess, payments: toPayments(rows).payments }, { 'idempotency-key': key }),
     onSuccess: () => { toast.success(outcome === 'no_show' ? 'Marked as no-show' : 'Reservation cancelled'); void refresh(); onClose(); void navigate('/app/front-desk'); },
     onError: toast.error,
   });

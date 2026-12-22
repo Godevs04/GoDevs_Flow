@@ -10,7 +10,7 @@ import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, PageHeader
 import { fmtDay, ROOM_STATUS, type Room, type RoomStatus } from './shared';
 
 interface HkRoom extends Room { typeName?: string; typeCode?: string; guest?: { name: string; checkOut: string; departing: boolean }; arrivalToday?: string }
-interface Board { today: string; rooms: HkRoom[]; staff: { _id: string; name: string; designation?: string; department?: string }[]; log: { _id: string; roomNumber: string; from?: string; to?: string; action: string; assigneeName?: string; note?: string; by?: string; at: string }[] }
+interface Board { today: string; rooms: HkRoom[]; staff: { id: string; name: string; designation?: string; department?: string }[]; log: { id: string; roomNumber: string; from?: string; to?: string; action: string; assigneeName?: string; note?: string; by?: string; at: string }[] }
 
 const FILTERS: { id: 'all' | RoomStatus | 'mine'; label: string }[] = [{ id: 'all', label: 'All rooms' }, { id: 'vacant_dirty', label: 'Dirty' }, { id: 'vacant_clean', label: 'Clean' }, { id: 'occupied', label: 'Occupied' }, { id: 'out_of_order', label: 'Out of order' }];
 
@@ -35,7 +35,7 @@ export function HousekeepingPage() {
         </div>
         <Select aria-label="Housekeeper" className="h-8 w-52" value={staff} onChange={(e) => setStaff(e.target.value)}>
           <option value="">Everyone</option>
-          {b?.staff.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+          {b?.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </Select>
       </div>
       {board.isLoading ? <div className="grid grid-cols-3 gap-3 md:grid-cols-6">{Array.from({ length: 12 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-panel" />)}</div>
@@ -52,7 +52,7 @@ export function HousekeepingPage() {
                     {rooms.filter((r) => r.floor === fl).map((r, i) => {
                       const s = ROOM_STATUS[r.status];
                       return (
-                        <motion.button key={r._id} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 16) * 0.015 }} whileHover={{ y: -2 }}
+                        <motion.button key={r.id} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 16) * 0.015 }} whileHover={{ y: -2 }}
                           onClick={() => setOpen(r)} aria-label={`Room ${r.number}, ${s.label}`}
                           className={cn('glass relative flex min-h-[112px] flex-col rounded-[14px] border-2 bg-gradient-to-br p-3 text-left', s.tile, priority(r) && 'ring-2 ring-danger/60')}>
                           <div className="flex items-start justify-between">
@@ -78,7 +78,7 @@ export function HousekeepingPage() {
                 {!b!.log.length ? <p className="px-4 py-5 text-[13px] text-ink-3">No room changes yet today.</p> : (
                   <ol className="max-h-[560px] divide-y divide-line overflow-y-auto text-[12.5px]">
                     {b!.log.map((l) => (
-                      <li key={l._id} className="px-4 py-2">
+                      <li key={l.id} className="px-4 py-2">
                         <p><b>Room {l.roomNumber}</b> {l.action === 'assign' ? <>assigned to {l.assigneeName}</> : <>{(l.from ?? '').replace(/_/g, ' ')} → <span className="font-medium">{(l.to ?? '').replace(/_/g, ' ')}</span></>}</p>
                         <p className="text-2xs text-ink-3">{relative(l.at)}{l.by ? ` · ${l.by}` : ''}{l.note ? ` · ${l.note}` : ''}</p>
                       </li>
@@ -101,12 +101,12 @@ function RoomDialog({ room, staff, onClose }: { room: HkRoom; staff: Board['staf
   const [note, setNote] = useState('');
   const refresh = () => qc.invalidateQueries({ queryKey: ['hotel'] });
   const status = useMutation({
-    mutationFn: (s: RoomStatus) => tenantApi.post(`/hotel/rooms/${room._id}/status`, { status: s, note: note || undefined }),
+    mutationFn: (s: RoomStatus) => tenantApi.post(`/hotel/rooms/${room.id}/status`, { status: s, note: note || undefined }),
     onSuccess: (_, s) => (toast.success(`Room ${room.number}: ${ROOM_STATUS[s].label}`), refresh(), onClose()),
     onError: toast.error,
   });
   const assign = useMutation({
-    mutationFn: () => tenantApi.post(`/hotel/rooms/${room._id}/assign`, { employeeId: assignee || null }),
+    mutationFn: () => tenantApi.post(`/hotel/rooms/${room.id}/assign`, { employeeId: assignee || null }),
     onSuccess: () => (toast.success(assignee ? 'Assigned' : 'Unassigned'), refresh(), onClose()),
     onError: toast.error,
   });
@@ -120,7 +120,7 @@ function RoomDialog({ room, staff, onClose }: { room: HkRoom; staff: Board['staf
         {room.status === 'occupied' && <p className="text-[13px] text-ink-3">Occupied by {room.guest?.name}. The room turns dirty automatically on check-out.</p>}
         {manage && room.status !== 'occupied' && (
           <div className="flex items-end gap-2">
-            <Field label="Housekeeper" className="flex-1">{(p) => <Select {...p} value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Unassigned</option>{staff.map((x) => <option key={x._id} value={x._id}>{x.name}{x.designation ? ` · ${x.designation}` : ''}</option>)}</Select>}</Field>
+            <Field label="Housekeeper" className="flex-1">{(p) => <Select {...p} value={assignee} onChange={(e) => setAssignee(e.target.value)}><option value="">Unassigned</option>{staff.map((x) => <option key={x.id} value={x.id}>{x.name}{x.designation ? ` · ${x.designation}` : ''}</option>)}</Select>}</Field>
             <Button loading={assign.isPending} disabled={assignee === (room.hk?.assigneeId ?? '')} onClick={() => assign.mutate()}>Assign</Button>
           </div>
         )}

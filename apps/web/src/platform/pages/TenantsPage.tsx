@@ -67,7 +67,7 @@ export function TenantsPage() {
             </thead>
             <tbody>
               {tenants.data!.items.map((t) => (
-                <Tr key={t._id} onClick={() => navigate(`/platform-admin/tenants/${t._id}`)}>
+                <Tr key={t.id} onClick={() => navigate(`/platform-admin/tenants/${t.id}`)}>
                   <Td>
                     <span className="block font-medium">{t.name}</span>
                     <span className="block font-mono text-2xs text-ink-3">{t.slug}</span>
@@ -178,7 +178,7 @@ export function TenantDetailPage() {
                 ]} />
                 {canOperate && subForm && plans.data && (
                   <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-[1.3fr_1fr_1fr_1fr_auto] sm:items-end">
-                    <Field label="Plan">{(p) => <Select {...p} value={subForm.planId} onChange={(e) => setSubForm({ ...subForm, planId: e.target.value })}>{plans.data.items.map((pl) => <option key={pl._id} value={pl._id}>{pl.name}</option>)}</Select>}</Field>
+                    <Field label="Plan">{(p) => <Select {...p} value={subForm.planId} onChange={(e) => setSubForm({ ...subForm, planId: e.target.value })}>{plans.data.items.map((pl) => <option key={pl.id} value={pl.id}>{pl.name}</option>)}</Select>}</Field>
                     <Field label="Status">{(p) => (
                       <Select {...p} value={subForm.status} onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}>
                         {['trialing', 'active', 'past_due', 'suspended', 'cancelled'].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}

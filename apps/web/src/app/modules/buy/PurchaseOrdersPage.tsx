@@ -17,7 +17,7 @@ export interface PoLine {
   taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; totalMinor: number; receivedQtyMilli: number;
 }
 export interface PurchaseOrder {
-  _id: string; number: string; date: string; expectedDate?: string; supplierId: string; supplier: { name: string; phone?: string; gstin?: string; stateCode?: string };
+  id: string; number: string; date: string; expectedDate?: string; supplierId: string; supplier: { name: string; phone?: string; gstin?: string; stateCode?: string };
   branchId: string; warehouseId: string; interState?: boolean; lines: PoLine[]; status: string; note?: string; approvedAt?: string; createdBy?: string;
   subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number;
 }
@@ -62,8 +62,8 @@ export function PurchaseOrdersPage() {
               {list.data.items.map((o, i) => {
                 const late = o.expectedDate && ['approved', 'partially_received'].includes(o.status) && new Date(o.expectedDate) < new Date(new Date().toDateString());
                 return (
-                  <motion.tr key={o._id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
-                    onClick={() => navigate(`/app/purchase-orders/${o._id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/purchase-orders/${o._id}`)}
+                  <motion.tr key={o.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }} tabIndex={0}
+                    onClick={() => navigate(`/app/purchase-orders/${o.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/purchase-orders/${o.id}`)}
                     className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                     <Td className="font-mono whitespace-nowrap font-medium">{o.number}</Td>
                     <Td className="text-ink-2">{date(o.date)}</Td>
@@ -110,31 +110,31 @@ export function PurchaseOrderEditorPage() {
     if (existing.data && !loaded) {
       const o = existing.data;
       setLoaded(true);
-      setSupplier({ _id: o.supplierId, name: o.supplier.name, phone: o.supplier.phone, gstin: o.supplier.gstin });
+      setSupplier({ id: o.supplierId, name: o.supplier.name, phone: o.supplier.phone, gstin: o.supplier.gstin });
       setWarehouseId(o.warehouseId);
       setExpectedDate(o.expectedDate ? isoDay(new Date(o.expectedDate)) : '');
       setNote(o.note ?? '');
-      setLines(o.lines.map((l) => ({ ...newPLine(), product: { _id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' }, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0, taxRate: l.taxRate })));
+      setLines(o.lines.map((l) => ({ ...newPLine(), product: { id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' }, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0, taxRate: l.taxRate })));
     }
   }, [existing.data, loaded]);
   useEffect(() => {
-    if (!warehouseId && !id && whs.data?.length) setWarehouseId((whs.data.find((w) => w.branchId === branchId) ?? whs.data[0]!)._id);
+    if (!warehouseId && !id && whs.data?.length) setWarehouseId((whs.data.find((w) => w.branchId === branchId) ?? whs.data[0]!).id);
   }, [whs.data, branchId, warehouseId, id]);
 
   const save = useMutation({
     mutationFn: (submit: boolean) => {
-      const wh = whs.data?.find((w) => w._id === warehouseId);
+      const wh = whs.data?.find((w) => w.id === warehouseId);
       const body = {
-        supplierId: supplier?._id, branchId: wh?.branchId ?? existing.data?.branchId ?? branchId, warehouseId: warehouseId || undefined, expectedDate: expectedDate || undefined, note: note || undefined, submit,
-        lines: lines.filter(isReady).map((l) => ({ productId: l.product!._id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate })),
+        supplierId: supplier?.id, branchId: wh?.branchId ?? existing.data?.branchId ?? branchId, warehouseId: warehouseId || undefined, expectedDate: expectedDate || undefined, note: note || undefined, submit,
+        lines: lines.filter(isReady).map((l) => ({ productId: l.product!.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate })),
       };
       return id ? tenantApi.patch<PurchaseOrder>(`/purchase-orders/${id}`, body) : tenantApi.post<PurchaseOrder>('/purchase-orders', body);
     },
     onSuccess: (o, submit) => {
       toast.success(`${o.number} ${submit ? 'sent for approval' : 'saved as draft'}`);
       void qc.invalidateQueries({ queryKey: ['purchase-orders'] });
-      void qc.invalidateQueries({ queryKey: ['purchase-order', o._id] });
-      void navigate(`/app/purchase-orders/${o._id}`, { replace: true });
+      void qc.invalidateQueries({ queryKey: ['purchase-order', o.id] });
+      void navigate(`/app/purchase-orders/${o.id}`, { replace: true });
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
   });
@@ -142,7 +142,7 @@ export function PurchaseOrderEditorPage() {
   if (id && existing.isLoading) return <Panel><TableSkeleton rows={4} /></Panel>;
   if (id && existing.isError) return <ErrorState error={existing.error} onRetry={() => existing.refetch()} />;
   const ready = lines.filter(isReady).length;
-  const whName = whs.data?.find((w) => w._id === warehouseId)?.name;
+  const whName = whs.data?.find((w) => w.id === warehouseId)?.name;
 
   return (
     <>
@@ -209,11 +209,11 @@ export function PurchaseOrderDetailPage() {
       <PageHeader title={o.number} description={`${o.supplier.name} · ${date(o.date)}${o.expectedDate ? ` · expected ${date(o.expectedDate)}` : ''}`}
         meta={<Badge tone={statusTone(o.status)}>{statusLabel(o.status)}</Badge>}
         actions={<>
-          {editable && <Button icon={<Pencil className="size-4" />} onClick={() => navigate(`/app/purchase-orders/${o._id}/edit`)}>Edit</Button>}
+          {editable && <Button icon={<Pencil className="size-4" />} onClick={() => navigate(`/app/purchase-orders/${o.id}/edit`)}>Edit</Button>}
           {['draft', 'pending_approval', 'approved'].includes(o.status) && can('purchasing.order.edit') && <Button variant="danger" icon={<Ban className="size-4" />} onClick={() => setActing('cancel')}>Cancel</Button>}
           {o.status === 'pending_approval' && can('purchasing.order.reject') && <Button icon={<Undo2 className="size-4" />} onClick={() => setActing('reject')}>Send back</Button>}
           {['draft', 'pending_approval'].includes(o.status) && can('purchasing.order.approve') && <Button variant="primary" icon={<Check className="size-4" />} onClick={() => setActing('approve')}>Approve</Button>}
-          {receivable && <Button variant="primary" icon={<PackageCheck className="size-4" />} onClick={() => navigate(`/app/purchases/new?orderId=${o._id}`)}>Receive goods</Button>}
+          {receivable && <Button variant="primary" icon={<PackageCheck className="size-4" />} onClick={() => navigate(`/app/purchases/new?orderId=${o.id}`)}>Receive goods</Button>}
         </>} />
 
       {stepAt >= 0 && (
@@ -262,7 +262,7 @@ export function PurchaseOrderDetailPage() {
             <Meta items={[
               ['Supplier', can('purchasing.supplier.view') ? <Link key="s" to={`/app/suppliers/${o.supplierId}`} className="text-brand hover:underline">{o.supplier.name}</Link> : o.supplier.name],
               ['GSTIN', o.supplier.gstin ?? '—'],
-              ['Deliver to', whs.data?.find((w) => w._id === o.warehouseId)?.name ?? '—'],
+              ['Deliver to', whs.data?.find((w) => w.id === o.warehouseId)?.name ?? '—'],
               ['Tax type', o.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'],
               ['Approved', o.approvedAt ? dateTime(o.approvedAt) : '—'],
               ['Note', o.note ?? '—'],
