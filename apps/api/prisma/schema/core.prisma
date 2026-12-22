@@ -219,6 +219,11 @@ model Branch {
   salonPackages       SalonPackage[]
   salonMemberships    SalonMembership[]
 
+  // hrm and payroll
+  employees       Employee[]
+  reimbursements  Reimbursement[]
+  exitSettlements ExitSettlement[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -320,6 +325,10 @@ model User {
   roles        UserRole[]
   branches     UserBranch[]
   doctors      Doctor[]
+
+  // hrm
+  employees          Employee[]
+  performanceReviews PerformanceReview[] @relation("PerformanceReviewer")
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
