@@ -53,7 +53,7 @@ test('restaurant: seat a table, send KOT, kitchen marks ready live, bill settles
   await expect(page.getByText(/KOT\/RSP\//).first()).toBeVisible();
 
   // kitchen screen in a separate browser: the ticket arrives and is bumped
-  const kitchenCtx = await browser.newContext({ baseURL: 'http://127.0.0.1:5173', viewport: { width: 1440, height: 900 } });
+  const kitchenCtx = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1440, height: 900 } });
   const kitchen = await kitchenCtx.newPage();
   await tenantLogin(kitchen, 'kitchen@annapoorna.demo');
   await kitchen.goto('/app/kitchen');

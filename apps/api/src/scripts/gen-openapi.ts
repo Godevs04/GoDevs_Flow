@@ -61,6 +61,8 @@ function walk(stack: Layer[], prefix: string, inherited: Auth) {
       if (r.stack.some((l) => l.handle === (authenticatePlatform as unknown))) routeAuth = 'platform';
       const guard = r.stack.find((l) => l.handle.guardInfo)?.handle.guardInfo;
       const handlers = r.stack.map((l) => l.handle).filter((h) => !h.guardInfo && h !== (authenticate as unknown) && h !== (authenticatePlatform as unknown));
+      // Multi-path routes (e.g. the /api/v1/docs redirect) are aliases, not API operations.
+      if (typeof r.path !== 'string') continue;
       const full = (prefix + r.path).replace(/\/+/g, '/');
       for (const m of Object.keys(r.methods).filter((k) => r.methods[k] && k !== '_all')) {
         ops.push({ method: m, path: full, params: [...full.matchAll(/:(\w+)/g)].map((x) => x[1]!), module: r.module ?? full.split('/')[3] ?? 'api', auth: routeAuth, guard, handlers });
@@ -100,7 +102,10 @@ async function probe(op: Op) {
       if (!advanced) return;
     }
   };
-  await Promise.race([run().catch(() => undefined), new Promise((r) => setTimeout(r, 1500).unref())]);
+  // A referenced timer: with no database connected nothing else keeps the process alive while a handler waits.
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([run().catch(() => undefined), new Promise((r) => { timer = setTimeout(r, 1500); })]);
+  clearTimeout(timer);
   setSchemaProbe(null);
   return found;
 }
