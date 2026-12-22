@@ -101,7 +101,7 @@ export const nilgiri: OrgSpec = {
 async function supermarketHistory(h: H) {
   const wh = h.wh.get('IND-ST')!;
   const inv = h.user('inventory@nilgirifresh.demo');
-  const pid = (n: string) => h.products.get(n)!._id;
+  const pid = (n: string) => h.products.get(n)!.id;
   for (const d of [-13, -4]) {
     h.at(h.day(d, 21, 50), 'produce wastage', () => inv.post('/stock/adjustments', { warehouseId: wh, reason: 'wastage', note: 'Spoiled produce removed at closing', lines: [{ productId: pid('Tomato'), qtyMilli: -h.r.int(1500, 3500) }, { productId: pid('Banana (Robusta)'), qtyMilli: -h.r.int(1000, 2500) }, { productId: pid('Beans'), qtyMilli: -h.r.int(500, 1500) }] }));
   }

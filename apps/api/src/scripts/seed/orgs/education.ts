@@ -91,8 +91,8 @@ async function educationHistory(h: H) {
   const batches = new Map<string, Doc>();
   for (const b of BATCHES) {
     batches.set(b.code, await owner.post<Doc>('/education/batches', {
-      branchId, courseId: courses.get(b.course)!._id, code: b.code, name: b.name, days: b.days, startTime: b.start, endTime: b.end, room: b.room, capacity: b.cap,
-      facultyIds: b.faculty.map((n) => h.employees.get(n)!._id), startDate: iso(h.day(-52, 12)), status: 'running',
+      branchId, courseId: courses.get(b.course)!.id, code: b.code, name: b.name, days: b.days, startTime: b.start, endTime: b.end, room: b.room, capacity: b.cap,
+      facultyIds: b.faculty.map((n) => h.employees.get(n)!.id), startDate: iso(h.day(-52, 12)), status: 'running',
     }));
   }
 
@@ -123,13 +123,13 @@ async function educationHistory(h: H) {
     const when = a.day === -1 ? h.day(-1, 10 + (k % 7), (k * 7) % 60) : h.day(a.day, 9 + (k % 9), (k * 11) % 60);
     h.at(when, 'admission', async () => {
       // The front office (cashier role) admits students and collects the first fee.
-      const out = await office.post<{ student: Doc; enrolment: Doc & { instalments: { _id: string; amountMinor: number }[] } }>('/education/students', {
+      const out = await office.post<{ student: Doc; enrolment: Doc & { instalments: { id: string; amountMinor: number }[] } }>('/education/students', {
         branchId, name: a.name, gender: FIRST_F.includes(a.name.split(' ')[0]!) ? 'female' : 'male', school: a.batch.course === 'TNPSC-G4' ? undefined : r.pick(SCHOOLS),
         phone: a.batch.course === 'TNPSC-G4' ? phone : undefined, guardian: a.batch.course === 'TNPSC-G4' ? {} : { name: `${father} ${a.name.split(' ').at(-1)}`.replace(/ [A-Z]$/, ''), relation: 'Father', phone },
-        enrol: { batchId: batches.get(a.batch.code)!._id, plan: { kind: 'course' } },
+        enrol: { batchId: batches.get(a.batch.code)!.id, plan: { kind: 'course' } },
       });
-      a.enrolmentId = out.enrolment._id;
-      a.studentId = out.student._id;
+      a.enrolmentId = out.enrolment.id;
+      a.studentId = out.student.id;
     });
     if (a.payFirst !== 'none') {
       h.at(new Date(when.getTime() + 25 * 60_000), 'fee at admission', async () => {
@@ -168,8 +168,8 @@ async function educationHistory(h: H) {
   const refunded = leavers[1];
   if (refunded) {
     h.at(h.day(-7 + 1, 15, 40), 'fee refund', async () => {
-      const e = await accounts.get<{ enrolments: { _id: string; paidMinor: number }[] }>(`/education/students/${refunded.studentId}`);
-      const paid = e.enrolments.find((x) => x._id === refunded.enrolmentId)?.paidMinor ?? 0;
+      const e = await accounts.get<{ enrolments: { id: string; paidMinor: number }[] }>(`/education/students/${refunded.studentId}`);
+      const paid = e.enrolments.find((x) => x.id === refunded.enrolmentId)?.paidMinor ?? 0;
       const amount = Math.floor((paid * 0.5) / 100) * 100;
       if (amount > 0) await accounts.post(`/education/enrolments/${refunded.enrolmentId}/refund`, { amountMinor: amount, method: 'bank', reason: 'Relocation within 45 days — 50% refund of fees paid as per policy' });
     });
@@ -178,14 +178,14 @@ async function educationHistory(h: H) {
   const mover = admissions.find((a) => a.day < -20 && a.batch.code === 'JEE-E' && !merit.includes(a));
   if (mover) {
     h.at(h.day(-8, 12, 5), 'batch transfer', async () => {
-      const out = await owner.post<{ enrolment: Doc }>(`/education/enrolments/${mover.enrolmentId}/transfer`, { toBatchId: batches.get('JEE-WE')!._id, reason: 'Joined school tuition in the evenings — prefers weekends' });
-      mover.enrolmentId = out.enrolment._id;
+      const out = await owner.post<{ enrolment: Doc }>(`/education/enrolments/${mover.enrolmentId}/transfer`, { toBatchId: batches.get('JEE-WE')!.id, reason: 'Joined school tuition in the evenings — prefers weekends' });
+      mover.enrolmentId = out.enrolment.id;
     });
   }
 
   // Attendance: every class day from the batch start, marked by the faculty after class.
   for (const b of BATCHES) {
-    const batchId = () => batches.get(b.code)!._id;
+    const batchId = () => batches.get(b.code)!.id;
     for (let d = -50; d <= 0; d++) {
       const date = h.day(d, 12);
       if (!b.days.includes(date.getDay())) continue;

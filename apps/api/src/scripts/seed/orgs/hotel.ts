@@ -113,8 +113,8 @@ async function hotelHistory(h: H) {
   };
   const rate = { DLX: rs(3_800), STE: rs(8_200) };
   const roomIds = new Map<string, string>();
-  for (const x of ROOMS) roomIds.set(x.no, (await owner.post<Doc>('/hotel/rooms', { branchId, number: x.no, floor: x.floor, roomTypeId: types[x.type]._id }))._id);
-  const hkStaff = ['Rani Kannan', 'Muthu Lingam', 'Selvi Rajendran'].map((n) => h.employees.get(n)!._id);
+  for (const x of ROOMS) roomIds.set(x.no, (await owner.post<Doc>('/hotel/rooms', { branchId, number: x.no, floor: x.floor, roomTypeId: types[x.type].id })).id);
+  const hkStaff = ['Rani Kannan', 'Muthu Lingam', 'Selvi Rajendran'].map((n) => h.employees.get(n)!.id);
 
   // ---------------------------------------------------------------- plan the month
   const taken = new Map<string, Set<number>>(ROOMS.map((x) => [x.no, new Set<number>()]));
@@ -174,13 +174,13 @@ async function hotelHistory(h: H) {
     h.at(bookAt, 'hotel booking', async () => {
       const who: Api = p.source === 'corporate' ? owner : desk;
       const s = await who.post<Doc>('/hotel/reservations', {
-        branchId, customerId: h.customers.get(p.guest)!._id, roomTypeId: types[p.type]._id, roomId: p.allocate ? roomIds.get(p.room) : undefined,
+        branchId, customerId: h.customers.get(p.guest)!.id, roomTypeId: types[p.type].id, roomId: p.allocate ? roomIds.get(p.room) : undefined,
         checkIn: D(p.arr), checkOut: D(p.dep), adults: p.adults, children: p.children, source: p.source,
         rateMinor: p.source === 'corporate' ? Math.round((rate[p.type] * 0.9) / 100) * 100 : undefined,
         note: p.source === 'ota' ? `OTA booking ${ref(p)} — pay at hotel` : p.source === 'corporate' ? 'Corporate rate, company invoice with GSTIN' : undefined,
         deposit: p.deposit ? { amountMinor: p.deposit, method: r.chance(0.6) ? 'upi' : 'bank', reference: `UTR${r.int(100000000, 999999999)}` } : undefined,
       });
-      p.stayId = s._id;
+      p.stayId = s.id;
     });
     if (p.outcome === 'cancel') {
       h.at(h.day(Math.min(p.arr - 1, p.book + r.int(1, 3)), 16, r.int(0, 50)), 'hotel cancel', async () => {
@@ -221,7 +221,7 @@ async function hotelHistory(h: H) {
       if (!lines.length) continue;
       h.at(evening, 'folio charge', async () => {
         if (!p.checkedIn || p.checkedOut) return;
-        for (const [kind, name, q] of lines) await desk.post(`/hotel/reservations/${p.stayId}/charges`, { kind, productId: h.products.get(name)!._id, qtyMilli: units(q), note: kind === 'laundry' ? `Slip ${r.int(400, 999)}` : undefined });
+        for (const [kind, name, q] of lines) await desk.post(`/hotel/reservations/${p.stayId}/charges`, { kind, productId: h.products.get(name)!.id, qtyMilli: units(q), note: kind === 'laundry' ? `Slip ${r.int(400, 999)}` : undefined });
       });
     }
     const checksOut = p.dep < 0 || (p.dep === 0 && leftToday.has(p.room));

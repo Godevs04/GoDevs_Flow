@@ -8,13 +8,13 @@
  * (local disk or S3) under a random key and downloaded through a short-lived signed link.
  */
 import type { Request } from 'express';
-import { Types } from 'mongoose';
 import { evaluate } from '@godevsflow/shared/permissions';
+import { db, type Prisma } from '../../db/client';
 import { AppError } from '../../lib/errors';
+import { isUuid } from '../../lib/list';
 import { defineJob, enqueue, jobsLogger } from '../../lib/jobs/queue';
 import { runWithTenant } from '../../lib/tenant-context';
 import { loadTenantAuth, type TenantAuth } from '../../middleware/auth';
-import { JobRun } from '../../models/jobs';
 import { newStorageKey, storage } from '../documents/storage';
 
 /** Result files stay downloadable for this long. */
@@ -28,12 +28,12 @@ export interface TrackedJobOutput {
 
 export interface TrackedJobContext {
   auth: TenantAuth;
-  runId: Types.ObjectId;
+  runId: string;
   progress(pct: number): Promise<void>;
 }
 
 export interface TrackedJobDef<I> {
-  /** Validates and normalises the stored input (empty objects do not survive a round trip through MongoDB). */
+  /** Validates and normalises the stored input (it comes back from a JSON column). */
   parse: (raw: unknown) => I;
   /** Every one of these must be granted, at start and again when the job runs. */
   permissions: (input: I) => string[];
@@ -64,11 +64,11 @@ export async function startTrackedJob<I>(req: Request, type: string, input: I) {
   input = def.parse(input);
   const missing = missingPermission(req.auth!, def, input);
   if (missing) throw new AppError('FORBIDDEN', 'You do not have permission to run this export', { permission: missing });
-  const running = await JobRun.countDocuments({ startedBy: req.auth!.userId, status: { $in: ['queued', 'running'] } });
+  const running = await db().jobRun.count({ where: { startedBy: req.auth!.userId, status: { in: ['queued', 'running'] } } });
   if (running >= 5) throw new AppError('CONFLICT', 'You already have 5 exports in progress. Wait for one to finish.');
-  const [run] = await JobRun.create([{ type, label: def.label(input), input, startedBy: req.auth!.userId, startedByName: req.auth!.userName }]);
-  await enqueue('job.run', { organizationId: String(req.auth!.organizationId), runId: String(run!._id) });
-  return (await JobRun.findById(run!._id).lean())!;
+  const run = await db().jobRun.create({ data: { type, label: def.label(input), input: JSON.parse(JSON.stringify(input ?? {})) as Prisma.InputJsonValue, startedBy: req.auth!.userId, startedByName: req.auth!.userName } });
+  await enqueue('job.run', { organizationId: req.auth!.organizationId, runId: run.id });
+  return (await db().jobRun.findUnique({ where: { id: run.id } }))!;
 }
 
 interface RunData { organizationId: string; runId: string }
@@ -76,23 +76,23 @@ interface RunData { organizationId: string; runId: string }
 const safeError = (err: unknown) => (err instanceof AppError ? err.message : 'The job failed on our side. Try again; if it keeps failing, contact support.');
 
 defineJob<RunData>('job.run', async (data, ctx) => {
-  const organizationId = new Types.ObjectId(data.organizationId);
+  const { organizationId, runId } = data;
+  if (!isUuid(organizationId) || !isUuid(runId)) return;
   await runWithTenant({ organizationId }, async () => {
-    const runId = new Types.ObjectId(data.runId);
-    const run = await JobRun.findOneAndUpdate(
-      { _id: runId, status: { $in: ['queued', 'running'] } },
-      { $set: { status: 'running', startedAt: new Date() }, $inc: { attempts: 1 } },
-      { returnDocument: 'after' },
-    ).lean();
+    // Claim the run atomically: a duplicate delivery of a finished run finds nothing to claim.
+    const [run] = await db().jobRun.updateManyAndReturn({
+      where: { id: runId, status: { in: ['queued', 'running'] } },
+      data: { status: 'running', startedAt: new Date(), attempts: { increment: 1 } },
+    });
     if (!run) return; // already finished (duplicate delivery) or removed
     const def = tracked.get(run.type);
     const fail = async (message: string) => {
-      await JobRun.updateOne({ _id: runId }, { $set: { status: 'failed', error: message, finishedAt: new Date() } });
+      await db().jobRun.update({ where: { id: runId }, data: { status: 'failed', error: message, finishedAt: new Date() } });
     };
     if (!def) return fail('This kind of job is no longer available');
     let auth: TenantAuth;
     try {
-      auth = await loadTenantAuth(run.startedBy as Types.ObjectId, organizationId);
+      auth = await loadTenantAuth(run.startedBy, organizationId);
     } catch (err) {
       return fail(safeError(err));
     }
@@ -109,36 +109,39 @@ defineJob<RunData>('job.run', async (data, ctx) => {
         auth, runId,
         progress: async (pct) => {
           const p = Math.max(0, Math.min(99, Math.round(pct)));
-          await JobRun.updateOne({ _id: runId, status: 'running' }, { $max: { progress: p } });
+          await db().jobRun.updateMany({ where: { id: runId, status: 'running', progress: { lt: p } }, data: { progress: p } });
           await ctx.progress(p);
         },
       });
-      let file: { storageKey: string; filename: string; contentType: string; sizeBytes: number } | undefined;
+      let file: { fileStorageKey: string; fileName: string; fileContentType: string; fileSizeBytes: number } | undefined;
       if (out.file) {
-        const storageKey = newStorageKey(String(organizationId));
+        const storageKey = newStorageKey(organizationId);
         await storage().put(storageKey, out.file.data);
-        file = { storageKey, filename: out.file.filename, contentType: out.file.contentType, sizeBytes: out.file.data.length };
+        file = { fileStorageKey: storageKey, fileName: out.file.filename, fileContentType: out.file.contentType, fileSizeBytes: out.file.data.length };
       }
-      await JobRun.updateOne({ _id: runId }, {
-        $set: { status: 'succeeded', progress: 100, result: { summary: out.summary, rows: out.rows, file }, finishedAt: new Date(), expiresAt: file ? new Date(Date.now() + RESULT_TTL_MS) : undefined },
-        $unset: { error: 1 },
+      await db().jobRun.update({
+        where: { id: runId },
+        data: {
+          status: 'succeeded', progress: 100, resultSummary: out.summary, resultRows: out.rows ?? null, ...file,
+          finishedAt: new Date(), expiresAt: file ? new Date(Date.now() + RESULT_TTL_MS) : null, error: null,
+        },
       });
     } catch (err) {
-      jobsLogger.warn({ err, runId: data.runId, type: run.type, attempt: ctx.attempt }, 'job run failed');
+      jobsLogger.warn({ err, runId, type: run.type, attempt: ctx.attempt }, 'job run failed');
       if (ctx.isFinal || err instanceof AppError) return fail(safeError(err));
-      await JobRun.updateOne({ _id: runId }, { $set: { status: 'queued', error: safeError(err) } });
+      await db().jobRun.update({ where: { id: runId }, data: { status: 'queued', error: safeError(err) } });
       throw err; // retried with backoff
     }
   });
 }, { attempts: 2, backoffMs: 5_000 });
 
 /** Public shape of a run (never the storage key). */
-export function publicRun(r: { _id: unknown; type: string; label: string; status: string; progress?: number | null; result?: { summary?: string | null; rows?: number | null; file?: { filename?: string | null; sizeBytes?: number | null } | null } | null; error?: string | null; createdAt?: Date; startedAt?: Date | null; finishedAt?: Date | null; expiresAt?: Date | null; input?: unknown }) {
+export function publicRun(r: { id: string; type: string; label: string; status: string; progress: number; input: unknown; resultSummary: string | null; resultRows: number | null; fileName: string | null; fileSizeBytes: number | null; error: string | null; createdAt: Date; startedAt: Date | null; finishedAt: Date | null; expiresAt: Date | null }) {
   const expired = Boolean(r.expiresAt && r.expiresAt.getTime() < Date.now());
   return {
-    _id: r._id, type: r.type, label: r.label, status: r.status, progress: r.progress ?? 0, input: r.input,
-    summary: r.result?.summary ?? null, rows: r.result?.rows ?? null,
-    file: r.result?.file?.filename ? { filename: r.result.file.filename, sizeBytes: r.result.file.sizeBytes ?? 0, expired } : null,
-    error: r.error ?? null, createdAt: r.createdAt, startedAt: r.startedAt ?? null, finishedAt: r.finishedAt ?? null, expiresAt: r.expiresAt ?? null,
+    id: r.id, type: r.type, label: r.label, status: r.status, progress: r.progress, input: r.input,
+    summary: r.resultSummary, rows: r.resultRows,
+    file: r.fileName ? { filename: r.fileName, sizeBytes: r.fileSizeBytes ?? 0, expired } : null,
+    error: r.error, createdAt: r.createdAt, startedAt: r.startedAt, finishedAt: r.finishedAt, expiresAt: r.expiresAt,
   };
 }

@@ -1,0 +1,107 @@
+// Background jobs: user-started job runs (exports and other heavy work), and the hotel night-audit
+// schedule and its per-night run log (the hotel module owns the logic; the tables live here with the
+// other scheduled work).
+
+enum JobStatus {
+  queued
+  running
+  succeeded
+  failed
+}
+
+/// One run of a user-started job. Visible only to the user who started it (and only in their organisation).
+model JobRun {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  organizationId  String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  type            String
+  label           String
+  status          JobStatus @default(queued)
+  /// 0–100.
+  progress        Int       @default(0)
+  /// The job's parameters, validated by the job definition on start and again when it runs.
+  input           Json      @default("{}")
+  startedBy       String    @db.Uuid
+  startedByName   String?
+  attempts        Int       @default(0)
+  resultSummary   String?
+  resultRows      Int?
+  /// Storage adapter key of the result file. Never returned by the API.
+  fileStorageKey  String?
+  fileName        String?
+  fileContentType String?
+  fileSizeBytes   Int?
+  error           String?
+  startedAt       DateTime? @db.Timestamptz(3)
+  finishedAt      DateTime? @db.Timestamptz(3)
+  /// The result file is downloadable until then.
+  expiresAt       DateTime? @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [organizationId, startedBy], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, startedBy, createdAt(sort: Desc)])
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@map("job_runs")
+}
+
+/// Automatic night audit for a hotel branch, run at a local (IST) time each day.
+model NightAuditSchedule {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String   @db.Uuid
+  enabled        Boolean  @default(false)
+  /// HH:MM in Asia/Kolkata. Before 12:00 audits the previous night; from 12:00 audits that day's night.
+  localTime      String   @default("23:30")
+  updatedByName  String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, branchId])
+  @@index([enabled])
+  @@map("hotel_night_audit_schedules")
+}
+
+enum NightAuditTrigger {
+  schedule
+  manual
+}
+
+enum NightAuditStatus {
+  running
+  done
+  failed
+}
+
+/// One record per branch per business date. `scheduledAt` is the claim that makes the automatic run
+/// happen once per date even with several API instances; manual runs add to the same record.
+model NightAuditRun {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId       String             @db.Uuid
+  /// Business date audited, YYYY-MM-DD (IST), kept as text like the rest of the hotel module's nights.
+  night          String
+  /// Trigger of the latest run.
+  trigger        NightAuditTrigger?
+  status         NightAuditStatus?
+  inHouse        Int                @default(0)
+  posted         Int                @default(0)
+  runs           Int                @default(0)
+  scheduledAt    DateTime?          @db.Timestamptz(3)
+  byName         String?
+  error          String?
+  finishedAt     DateTime?          @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @db.Timestamptz(3)
+
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, branchId, night])
+  @@index([organizationId, night(sort: Desc)])
+  @@map("hotel_night_audit_runs")
+}
