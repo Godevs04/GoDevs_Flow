@@ -77,7 +77,7 @@ async function manufacturingHistory(h: H) {
   const prod = h.user('production@kongu.demo');
   const branchId = h.branch.get('PL1')!;
   const warehouseId = h.wh.get('PL1-RM')!;
-  const id = (n: string) => h.products.get(n)!._id;
+  const id = (n: string) => h.products.get(n)!.id;
   const boms: Record<string, Doc> = {};
   const def: [string, [string, number, number?][], [string, string, number, number][], number][] = [
     ['Pump mounting bracket PB-40', [['MS sheet 3 mm', 1.6, 300], ['Hex bolt M10 × 40', 4], ['Hex nut M10', 4], ['Spring washer M10', 4], ['Red oxide primer', 0.05]], [['Laser cutting', 'Laser', 4, 1_800], ['Bending', 'Press brake', 3, 1_200], ['Welding', 'Weld bay', 6, 2_600], ['Painting', 'Paint booth', 4, 900]], 1_500],
@@ -97,8 +97,8 @@ async function manufacturingHistory(h: H) {
     let woId = '';
     const start = day >= 0 ? h.today(0.2) : h.day(day, 9, 30);
     h.at(start, 'work order', async () => {
-      const w = await prod.post<Doc & { operations: unknown[] }>('/work-orders', { branchId, warehouseId, bomId: boms[product]!._id, plannedQtyMilli: qty * 1000, startDate: h.day(day, 12).toISOString().slice(0, 10), dueDate: h.day(day + 4, 12).toISOString().slice(0, 10), workCentre: 'Plant 1', note: flow === 'planned' ? 'Waiting for customer schedule confirmation' : undefined });
-      woId = w._id;
+      const w = await prod.post<Doc & { operations: unknown[] }>('/work-orders', { branchId, warehouseId, bomId: boms[product]!.id, plannedQtyMilli: qty * 1000, startDate: h.day(day, 12).toISOString().slice(0, 10), dueDate: h.day(day + 4, 12).toISOString().slice(0, 10), workCentre: 'Plant 1', note: flow === 'planned' ? 'Waiting for customer schedule confirmation' : undefined });
+      woId = w.id;
       if (flow === 'planned') return;
       if (flow === 'cancel') {
         await owner.post(`/work-orders/${woId}/cancel`, { reason: 'Customer deferred the order to next quarter' }).catch(() => owner.post(`/work-orders/${woId}/cancel`));
@@ -157,9 +157,9 @@ async function konguPeople(h: H) {
   const { owner } = h;
   const hr = h.user('hr@kongu.demo');
   const prod = h.user('production@kongu.demo');
-  const emp = (n: string) => h.employees.get(n)!._id;
-  const users = await owner.get<{ items: { _id: string; email: string }[] }>('/users?pageSize=100');
-  const userId = (email: string) => users.items.find((u) => u.email === email)!._id;
+  const emp = (n: string) => h.employees.get(n)!.id;
+  const users = await owner.get<{ items: { id: string; email: string }[] }>('/users?pageSize=100');
+  const userId = (email: string) => users.items.find((u) => u.email === email)!.id;
   const ownerId = userId(h.spec.ownerEmail);
   // Staff who log in are linked to their employee records: they file their own claims and self reviews.
   for (const [name, email] of [['Senthil Velan', 'production@kongu.demo'], ['Hari Prasad', 'hr@kongu.demo'], ['Nithya Krishnan', 'stores@kongu.demo']] as const) {
@@ -175,14 +175,14 @@ async function konguPeople(h: H) {
   const tripDay = at(prevStart, 17, 9);
   h.at(at(prevStart, 17, 19), 'expense claim', async () => {
     const c = await prod.post<Doc>('/reimbursements', { category: 'travel', expenseDate: ymd(tripDay), description: 'Taxi to Coimbatore Foundry Works — casting quality review', amountMinor: 184_000, vendorName: 'Kovai Call Taxi' });
-    await postRaw(prod, `/documents?entityType=reimbursement&entityId=${c._id}&title=${encodeURIComponent('Taxi bill')}`, bill('Kovai Call Taxi — trip receipt', [`Date: ${ymd(tripDay)}`, 'Tiruppur SIDCO to Coimbatore Foundry Works and back', 'Distance: 112 km', 'Fare: Rs 1,840.00 (incl. tolls)']), 'application/pdf', 'taxi-receipt.pdf');
+    await postRaw(prod, `/documents?entityType=reimbursement&entityId=${c.id}&title=${encodeURIComponent('Taxi bill')}`, bill('Kovai Call Taxi — trip receipt', [`Date: ${ymd(tripDay)}`, 'Tiruppur SIDCO to Coimbatore Foundry Works and back', 'Distance: 112 km', 'Fare: Rs 1,840.00 (incl. tolls)']), 'application/pdf', 'taxi-receipt.pdf');
     clock(at(prevStart, 19, 11, 20));
-    await owner.post(`/reimbursements/${c._id}/approve`, { payout: 'payroll' });
+    await owner.post(`/reimbursements/${c.id}/approve`, { payout: 'payroll' });
   });
   // 2. A fuel claim HR entered for a CNC operator, waiting for the owner's approval.
   h.at(h.day(-2, 17, 40), 'expense claim', async () => {
     const c = await hr.post<Doc>('/reimbursements', { employeeId: emp('Gowtham S'), category: 'fuel', expenseDate: ymd(h.day(-3, 12)), description: 'Two-wheeler fuel — urgent bearing pickup from Kovai Fasteners', amountMinor: 45_000, gstMinor: 0, vendorName: 'Indian Oil — Avinashi Road' });
-    await postRaw(hr, `/documents?entityType=reimbursement&entityId=${c._id}&title=${encodeURIComponent('Fuel bill')}`, bill('Indian Oil — fuel receipt', ['Petrol 4.21 L @ Rs 106.89', 'Amount: Rs 450.00']), 'application/pdf', 'fuel-bill.pdf');
+    await postRaw(hr, `/documents?entityType=reimbursement&entityId=${c.id}&title=${encodeURIComponent('Fuel bill')}`, bill('Indian Oil — fuel receipt', ['Petrol 4.21 L @ Rs 106.89', 'Amount: Rs 450.00']), 'application/pdf', 'fuel-bill.pdf');
   });
 
   // 3. Half-year review: HR launches it; the production manager reviews his team.
@@ -190,7 +190,7 @@ async function konguPeople(h: H) {
   const to = new Date(today.getFullYear(), today.getMonth() + 1, 0, 12);
   const mon = (d: Date) => d.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
   const rate = (rs: number[], note: string[]) => ['g1', 'g2', 'c1', 'c2', 'c3'].map((key, i) => ({ key, rating: rs[i], comment: note[i] || undefined }));
-  const reviewOf = async (api: typeof owner, name: string) => (await api.get<{ items: Doc[] }>('/reviews?scope=all')).items.find((r) => r.employeeName === name)!._id;
+  const reviewOf = async (api: typeof owner, name: string) => (await api.get<{ items: Doc[] }>('/reviews?scope=all')).items.find((r) => r.employeeName === name)!.id;
   h.at(h.day(-14, 10), 'review cycle', async () => {
     const cycle = await hr.post<Doc>('/reviews/cycles', {
       name: `Half-year review ${mon(from)} – ${mon(to)}`, periodFrom: ymd(from), periodTo: ymd(to), selfDue: ymd(h.day(-5, 12)), managerDue: ymd(h.day(7, 12)),
@@ -202,7 +202,7 @@ async function konguPeople(h: H) {
         { kind: 'competency', title: 'Ownership of problems' },
       ],
     });
-    await hr.post(`/reviews/cycles/${cycle._id}/assign`, { assignments: [
+    await hr.post(`/reviews/cycles/${cycle.id}/assign`, { assignments: [
       { employeeId: emp('Senthil Velan'), reviewerUserId: ownerId },
       { employeeId: emp('Nithya Krishnan'), reviewerUserId: userId('production@kongu.demo') },
       { employeeId: emp('Palanisamy R'), reviewerUserId: userId('production@kongu.demo') },
@@ -240,10 +240,10 @@ async function konguPeople(h: H) {
   });
   h.at(at(lwd, 1, 10, 30), 'full and final', async () => {
     const exit = (await hr.get<{ items: Doc[] }>('/exits')).items.find((x) => String(x.employeeId) === leaver)!;
-    await hr.post(`/exits/${exit._id}/compute`, { adjustments: [{ name: 'Tool kit not returned', kind: 'deduction', amountMinor: 120_000 }] });
+    await hr.post(`/exits/${exit.id}/compute`, { adjustments: [{ name: 'Tool kit not returned', kind: 'deduction', amountMinor: 120_000 }] });
     clock(at(lwd, 1, 16));
-    await owner.post(`/exits/${exit._id}/approve`);
+    await owner.post(`/exits/${exit.id}/approve`);
     clock(at(lwd, 2, 11));
-    await owner.post(`/exits/${exit._id}/pay`, { method: 'bank', reference: 'NEFT KPC-FNF-01' });
+    await owner.post(`/exits/${exit.id}/pay`, { method: 'bank', reference: 'NEFT KPC-FNF-01' });
   });
 }

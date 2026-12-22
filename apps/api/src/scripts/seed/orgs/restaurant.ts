@@ -102,17 +102,17 @@ async function restaurantHistory(h: H) {
   const ground = await owner.post<Doc>('/restaurant/floors', { branchId, name: 'Ground floor', sort: 1 });
   const ac = await owner.post<Doc>('/restaurant/floors', { branchId, name: 'AC hall', sort: 2 });
   const tables: Doc[] = [];
-  for (let i = 0; i < 8; i++) tables.push(await owner.post<Doc>('/restaurant/tables', { branchId, floorId: ground._id, name: `T${i + 1}`, seats: i < 2 ? 2 : i === 7 ? 6 : 4, shape: i === 7 ? 'long' : i % 3 === 0 ? 'round' : 'square', x: (i % 4) * 6 + 1, y: Math.floor(i / 4) * 6 + 1 }));
-  for (let i = 0; i < 6; i++) tables.push(await owner.post<Doc>('/restaurant/tables', { branchId, floorId: ac._id, name: `A${i + 1}`, seats: i === 5 ? 8 : 4, shape: i === 5 ? 'long' : 'square', x: (i % 3) * 7 + 1, y: Math.floor(i / 3) * 6 + 1 }));
-  const pid = (n: string) => h.products.get(n)!._id;
+  for (let i = 0; i < 8; i++) tables.push(await owner.post<Doc>('/restaurant/tables', { branchId, floorId: ground.id, name: `T${i + 1}`, seats: i < 2 ? 2 : i === 7 ? 6 : 4, shape: i === 7 ? 'long' : i % 3 === 0 ? 'round' : 'square', x: (i % 4) * 6 + 1, y: Math.floor(i / 4) * 6 + 1 }));
+  for (let i = 0; i < 6; i++) tables.push(await owner.post<Doc>('/restaurant/tables', { branchId, floorId: ac.id, name: `A${i + 1}`, seats: i === 5 ? 8 : 4, shape: i === 5 ? 'long' : 'square', x: (i % 3) * 7 + 1, y: Math.floor(i / 3) * 6 + 1 }));
+  const pid = (n: string) => h.products.get(n)!.id;
 
   const items = (menu: string[], n: number) => r.sample(menu, n).map((name) => {
     const p = h.products.get(name)!;
-    const mods = h.spec4.get(p._id)!.menu?.modifiers;
+    const mods = h.spec4.get(p.id)!.menu?.modifiers;
     return { productId: pid(name), qtyMilli: units(r.chance(0.3) ? 2 : 1), modifiers: mods && r.chance(0.25) ? [mods[0]!.name] : [], note: r.chance(0.1) ? r.pick(['Less spicy', 'No onion', 'Extra crispy', 'Parcel the gravy separately']) : undefined };
   });
   const bill = async (orderId: string, split: boolean) => {
-    const o = await cashier.get<{ amountMinor: number; items: { _id: string; status: string; qtyMilli: number; unitPriceMinor: number; modifiers?: { priceMinor: number }[] }[] }>(`/restaurant/orders/${orderId}`);
+    const o = await cashier.get<{ amountMinor: number; items: { id: string; status: string; qtyMilli: number; unitPriceMinor: number; modifiers?: { priceMinor: number }[] }[] }>(`/restaurant/orders/${orderId}`);
     const lineTotal = (i: (typeof o.items)[number]) => Math.round(((i.unitPriceMinor + (i.modifiers ?? []).reduce((a, m) => a + m.priceMinor, 0)) * i.qtyMilli) / 1000);
     const method = r.next() < 0.45 ? 'upi' : r.next() < 0.75 ? 'cash' : 'card';
     const attempt = async (payments: { method: string; amountMinor: number }[], itemIds?: string[]) => {
@@ -126,15 +126,15 @@ async function restaurantHistory(h: H) {
     const live = o.items.filter((i) => i.status !== 'cancelled');
     if (split && live.length >= 2) {
       const first = live.slice(0, Math.ceil(live.length / 2));
-      const a = await attempt([{ method: 'upi', amountMinor: first.reduce((s, i) => s + lineTotal(i), 0) }], first.map((i) => i._id));
-      h.sales.push({ id: a._id, number: a.number, totalMinor: a.totalMinor, day: 0, lineCount: first.length });
+      const a = await attempt([{ method: 'upi', amountMinor: first.reduce((s, i) => s + lineTotal(i), 0) }], first.map((i) => i.id));
+      h.sales.push({ id: a.id, number: a.number, totalMinor: a.totalMinor, day: 0, lineCount: first.length });
       const rest = await cashier.get<{ amountMinor: number }>(`/restaurant/orders/${orderId}`);
       const b = await attempt([{ method: 'upi', amountMinor: rest.amountMinor }]);
-      h.sales.push({ id: b._id, number: b.number, totalMinor: b.totalMinor, day: 0, lineCount: live.length - first.length });
+      h.sales.push({ id: b.id, number: b.number, totalMinor: b.totalMinor, day: 0, lineCount: live.length - first.length });
       return;
     }
     const inv = await attempt([{ method, amountMinor: o.amountMinor }]);
-    h.sales.push({ id: inv._id, number: inv.number, totalMinor: inv.totalMinor, day: 0, lineCount: live.length });
+    h.sales.push({ id: inv.id, number: inv.number, totalMinor: inv.totalMinor, day: 0, lineCount: live.length });
   };
 
   for (let d = -30; d <= 0; d++) {
@@ -149,7 +149,7 @@ async function restaurantHistory(h: H) {
     let shift = '';
     const openAt = d === 0 ? h.today(0.01) : h.day(d, 7, 45);
     h.at(openAt, 'open register', async () => {
-      shift = (await cashier.post<Doc>('/registers/open', { branchId, register: 'Counter 1', openingFloatMinor: 300_000 }))._id;
+      shift = (await cashier.post<Doc>('/registers/open', { branchId, register: 'Counter 1', openingFloatMinor: 300_000 })).id;
     });
     slots.forEach((s, k) => {
       const start = d === 0 ? h.today(0.05 + (0.75 * k) / slots.length) : h.day(d, s.hour, s.minute);
@@ -160,12 +160,12 @@ async function restaurantHistory(h: H) {
       let orderId = '';
       h.at(start, 'restaurant order', async () => {
         const body = {
-          branchId, type, tableId: type === 'dine_in' ? table._id : undefined, covers: type === 'dine_in' ? r.int(1, 4) : undefined,
+          branchId, type, tableId: type === 'dine_in' ? table.id : undefined, covers: type === 'dine_in' ? r.int(1, 4) : undefined,
           customer: type === 'delivery' ? { name: r.pick(['Ganesh', 'Harini', 'Rahul', 'Fathima', 'Suresh']), phone: `98${r.int(40000000, 99999999)}`, address: `${r.int(2, 140)}, ${r.pick(['Thadagam Road', 'Avarampalayam', 'Gandhipuram', 'Race Course'])}, Coimbatore` } : type === 'takeaway' ? { name: r.pick(['Walk-in', 'Mohan', 'Revathi', 'Imran']) } : undefined,
           items: items(s.menu, r.int(2, type === 'dine_in' ? 5 : 3)),
         };
         try {
-          orderId = (await captain.post<Doc>('/restaurant/orders', body))._id;
+          orderId = (await captain.post<Doc>('/restaurant/orders', body)).id;
         } catch (e) {
           if (e instanceof SeedHttpError && e.code === 'INVALID_STATE') return; // table still busy
           throw e;
@@ -196,28 +196,28 @@ async function restaurantHistory(h: H) {
   ];
   live.forEach((o, k) => {
     h.at(h.today(0.88 + k * 0.02), 'open table', async () => {
-      const order = await captain.post<{ _id: string }>('/restaurant/orders', { branchId, type: 'dine_in', tableId: tables[o.t]!._id, covers: r.int(2, 4), items: o.menu.map((n) => ({ productId: pid(n), qtyMilli: 1000 })) });
-      await captain.post(`/restaurant/orders/${order._id}/kot`);
-      const ids = (await captain.get<{ items: { _id: string }[] }>(`/restaurant/orders/${order._id}`)).items.map((i) => i._id);
+      const order = await captain.post<{ id: string }>('/restaurant/orders', { branchId, type: 'dine_in', tableId: tables[o.t]!.id, covers: r.int(2, 4), items: o.menu.map((n) => ({ productId: pid(n), qtyMilli: 1000 })) });
+      await captain.post(`/restaurant/orders/${order.id}/kot`);
+      const ids = (await captain.get<{ items: { id: string }[] }>(`/restaurant/orders/${order.id}`)).items.map((i) => i.id);
       for (const [i, st] of o.status.entries()) {
         const path = ['preparing', 'ready', 'served'];
-        for (const step of path.slice(0, path.indexOf(st) + 1)) await kitchen.post(`/restaurant/kitchen/${order._id}/items/${ids[i]}`, { status: step });
+        for (const step of path.slice(0, path.indexOf(st) + 1)) await kitchen.post(`/restaurant/kitchen/${order.id}/items/${ids[i]}`, { status: step });
       }
     });
   });
   h.at(h.today(0.97), 'takeaway in kitchen', async () => {
-    const o = await cashier.post<{ _id: string }>('/restaurant/orders', { branchId, type: 'takeaway', customer: { name: 'Mohan (phone order)' }, items: [{ productId: pid('Veg biryani'), qtyMilli: 2000 }, { productId: pid('Medu vada (2 pcs)'), qtyMilli: 1000 }] });
-    await cashier.post(`/restaurant/orders/${o._id}/kot`);
+    const o = await cashier.post<{ id: string }>('/restaurant/orders', { branchId, type: 'takeaway', customer: { name: 'Mohan (phone order)' }, items: [{ productId: pid('Veg biryani'), qtyMilli: 2000 }, { productId: pid('Medu vada (2 pcs)'), qtyMilli: 1000 }] });
+    await cashier.post(`/restaurant/orders/${o.id}/kot`);
   });
 
   // reservations
   h.at(h.day(-1, 18), 'reservations', async () => {
     const today8 = h.day(0, 20);
-    await captain.post('/restaurant/reservations', { branchId, name: 'Ashok Kumar', phone: '9944055123', at: today8.toISOString(), covers: 6, tableId: tables[13]!._id, note: 'Birthday — cake from outside allowed' });
+    await captain.post('/restaurant/reservations', { branchId, name: 'Ashok Kumar', phone: '9944055123', at: today8.toISOString(), covers: 6, tableId: tables[13]!.id, note: 'Birthday — cake from outside allowed' });
     await captain.post('/restaurant/reservations', { branchId, name: 'Nandhini S', phone: '9789012345', at: h.day(0, 20, 30).toISOString(), covers: 4, note: 'Prefers AC hall' });
     await captain.post('/restaurant/reservations', { branchId, name: 'Sterling Tech team lunch', phone: '0422 4500 900', at: h.day(1, 13).toISOString(), covers: 12, note: 'Set veg meals, bill to company' });
     const c = await captain.post<Doc>('/restaurant/reservations', { branchId, name: 'Ramesh', phone: '9840099887', at: h.day(-1, 20).toISOString(), covers: 2 });
-    await captain.post(`/restaurant/reservations/${c._id}/no_show`);
+    await captain.post(`/restaurant/reservations/${c.id}/no_show`);
   });
 
   // kitchen wastage

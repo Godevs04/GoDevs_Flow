@@ -11,12 +11,12 @@ import './seed/env';
  * ~45 days of history (purchases, sales, returns, registers, expenses, attendance, payroll,
  * industry workflows) recorded through the real API on the days they happened — see ./seed/.
  */
-import mongoose from 'mongoose';
+import pg from 'pg';
 import { config } from '../config';
-import { connectDb, syncIndexes } from '../db';
+import { connectDb, db, disconnectDb } from '../db/client';
 import { hashPassword } from '../lib/auth-tokens';
+import { withoutTenant } from '../lib/tenant-context';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
-import { ModuleDefinition, Organization, PlatformUser, SubscriptionPlan } from '../models';
 import { syncModuleCatalog } from '../modules/platform/catalog-sync';
 import { installClock } from './seed/clock';
 import { seedOrganisation } from './seed/engine';
@@ -29,14 +29,32 @@ import { seedPlatformBilling } from './seed/platform-billing';
 const args = new Set(process.argv.slice(2));
 const PASSWORD = process.env.SEED_PASSWORD || 'GoDevs-demo-2026';
 
+/** The owner connection, used only to empty the tables on --reset (the app role cannot TRUNCATE). */
+const OWNER_URL = process.env.DATABASE_MIGRATE_URL ?? '';
+
 function assertSafeTarget() {
-  const host = new URL(config.MONGODB_URI.replace('mongodb+srv://', 'https://').replace('mongodb://', 'http://')).hostname;
-  // SEED_ALLOW_HOSTS lets a dev container stack name its database host (e.g. `mongo`).
+  // SEED_ALLOW_HOSTS lets a dev container stack name its database host (e.g. `postgres`).
   // It never overrides NODE_ENV=production.
   const allowed = ['127.0.0.1', 'localhost', '::1', ...(process.env.SEED_ALLOW_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean)];
-  const local = allowed.includes(host);
-  if (config.isProd || !local) {
-    throw new Error(`Refusing to ${args.has('--reset') ? 'reset' : 'seed'} a non-local database (${host}, NODE_ENV=${config.NODE_ENV})`);
+  const urls = [config.DATABASE_URL, ...(args.has('--reset') ? [OWNER_URL] : [])];
+  for (const url of urls) {
+    if (!url) throw new Error('--reset needs DATABASE_MIGRATE_URL (the schema owner) to empty the tables');
+    const host = new URL(url).hostname;
+    if (config.isProd || !allowed.includes(host)) {
+      throw new Error(`Refusing to ${args.has('--reset') ? 'reset' : 'seed'} a non-local database (${host}, NODE_ENV=${config.NODE_ENV})`);
+    }
+  }
+}
+
+/** Empties every application table (schema and migrations stay). Owner connection, one statement. */
+async function resetDatabase() {
+  const c = new pg.Client({ connectionString: OWNER_URL });
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ t: string }>("SELECT quote_ident(tablename) AS t FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'");
+    if (rows.length) await c.query(`TRUNCATE ${rows.map((r) => r.t).join(', ')} RESTART IDENTITY CASCADE`);
+  } finally {
+    await c.end();
   }
 }
 
@@ -65,28 +83,30 @@ const PLANS = [
 
 async function seedPlatform() {
   await syncModuleCatalog();
-  for (const p of PLANS) await SubscriptionPlan.updateOne({ code: p.code }, { $set: { includedModules: p.includedModules }, $setOnInsert: { ...p, includedModules: undefined } }, { upsert: true });
+  for (const { limits, ...p } of PLANS) {
+    const caps = { usersLimit: limits.users, branchesLimit: limits.branches, warehousesLimit: limits.warehouses };
+    await db().subscriptionPlan.upsert({ where: { code: p.code }, update: { includedModules: p.includedModules }, create: { ...p, ...caps } });
+  }
   // Publish every implemented module with a list price; unimplemented ones stay in draft.
   for (const m of MODULE_CATALOG.filter((x) => x.implemented && !x.alwaysOn)) {
     const [monthly, annual] = PRICES[m.id] ?? [69_900, 699_000];
-    await ModuleDefinition.updateOne({ moduleId: m.id, lifecycle: { $in: ['draft', 'published'] } }, { $set: { lifecycle: 'published', priceMonthlyMinor: monthly, priceAnnualMinor: annual } });
+    await db().moduleDefinition.updateMany({ where: { moduleId: m.id, lifecycle: { in: ['draft', 'published'] } }, data: { lifecycle: 'published', priceMonthlyMinor: monthly, priceAnnualMinor: annual } });
   }
   const email = 'admin@teamgodevs.demo';
-  if (!(await PlatformUser.exists({ email }))) {
-    await PlatformUser.create({ email, name: 'TeamGoDevs Admin', role: 'super_admin', passwordHash: await hashPassword(PASSWORD) });
-    await PlatformUser.create({ email: 'support@teamgodevs.demo', name: 'TeamGoDevs Support', role: 'support', passwordHash: await hashPassword(PASSWORD) });
+  if (!(await db().platformUser.findUnique({ where: { email }, select: { id: true } }))) {
+    await db().platformUser.create({ data: { email, name: 'TeamGoDevs Admin', role: 'super_admin', passwordHash: await hashPassword(PASSWORD) } });
+    await db().platformUser.create({ data: { email: 'support@teamgodevs.demo', name: 'TeamGoDevs Support', role: 'support', passwordHash: await hashPassword(PASSWORD) } });
   }
   console.log('✓ platform: plans, module catalogue, platform users');
 }
 
 async function main() {
   assertSafeTarget();
-  await connectDb(config.MONGODB_URI, config.MONGO_DB_NAME);
   if (args.has('--reset')) {
-    await mongoose.connection.dropDatabase();
-    console.log('✓ database dropped');
+    await resetDatabase();
+    console.log('✓ database emptied');
   }
-  await syncIndexes();
+  await connectDb(config.DATABASE_URL);
   if (!args.has('--industry')) await seedPlatform();
   else await syncModuleCatalog();
   installClock();
@@ -99,18 +119,18 @@ async function main() {
   }
   // Suspend one tenant so the platform console shows a realistic mix.
   for (const o of ORGS.filter((x) => x.suspended)) {
-    await Organization.updateOne({ name: o.name, status: 'active' }, { $set: { status: 'suspended', suspendedReason: 'Demo: suspended to illustrate tenant suspension' } });
+    await withoutTenant('seed: demo suspension', () => db().organization.updateMany({ where: { name: o.name, status: 'active' }, data: { status: 'suspended', suspendedReason: 'Demo: suspended to illustrate tenant suspension' } }));
   }
   // ---- SaaS billing & platform operations demo (platform work package); works with SEED_ONLY ----
   setClock(null);
   await seedPlatformBilling();
   console.log(`\nSeeded ${ORGS.length} organisations in ${((performance.now() - t0) / 1000).toFixed(0)}s.`);
   console.log(`\nAll demo accounts use the password from SEED_PASSWORD (default documented in docs/local-dev-credentials.md).`);
-  await mongoose.disconnect();
+  await disconnectDb();
 }
 
 main().catch(async (e) => {
   console.error(e instanceof Error ? e.message : e);
-  await mongoose.disconnect().catch(() => undefined);
+  await disconnectDb().catch(() => undefined);
   process.exit(1);
 });

@@ -73,7 +73,7 @@ export const vastra: OrgSpec = {
 async function boutiqueHistory(h: H) {
   const branchId = h.branch.get('TNR')!;
   const store = h.user('store@vastra.demo');
-  const c = (n: string) => h.customers.get(n)!._id;
+  const c = (n: string) => h.customers.get(n)!.id;
   const jobs: { day: number; customer: string; items: { garment: string; work: string; charge: number }[]; flow: string[]; tailor: string; due: number; advance: number }[] = [
     { day: -24, customer: 'Anjali Ramesh', items: [{ garment: 'Silk saree blouse', work: 'Princess cut, back hooks, piping', charge: 950 }], flow: ['in_progress', 'ready', 'delivered'], tailor: 'Ganesan', due: -18, advance: 500 },
     { day: -15, customer: 'Deepa Krishnan', items: [{ garment: 'Anarkali suit', work: 'Shorten length by 2 inches, take in waist', charge: 350 }], flow: ['in_progress', 'ready', 'delivered'], tailor: 'Fathima', due: -11, advance: 0 },
@@ -86,7 +86,7 @@ async function boutiqueHistory(h: H) {
     let id = '';
     h.at(j.day === 0 ? h.today(0.5) : h.day(j.day, 12, 30), 'alteration', async () => {
       const a = await store.post<Doc>('/alterations', { branchId, customerId: c(j.customer), kind: j.items[0]!.garment.includes('Pattu') ? 'stitching' : 'alteration', tailor: j.tailor, dueDate: h.day(j.due, 12).toISOString().slice(0, 10), advanceMinor: j.advance * 100, advanceMethod: j.advance >= 1_000 ? 'upi' : 'cash', items: j.items.map((i) => ({ garment: i.garment, work: i.work, chargeMinor: i.charge * 100 })) });
-      id = a._id;
+      id = a.id;
     });
     j.flow.forEach((status, k) => {
       const d = Math.min(j.day + k + 1, j.due);

@@ -129,17 +129,17 @@ async function clinicHistory(h: H) {
   // ---- setup: GST settings (configurable; this demo keeps consultations at nil), services, doctors
   await owner.put('/clinic/settings', { consultationTaxRate: 0, consultationSac: '9993', defaultSlotMinutes: 15 });
   const svc = new Map<string, string>();
-  for (const [name, price, type] of SERVICES) svc.set(name, (await owner.post<Doc>('/clinic/services', { name, priceMinor: rs(price), type, taxRate: 0, sac: '9993' }))._id);
-  const users = await owner.get<{ items: { _id: string; email: string }[] }>('/users?pageSize=100');
+  for (const [name, price, type] of SERVICES) svc.set(name, (await owner.post<Doc>('/clinic/services', { name, priceMinor: rs(price), type, taxRate: 0, sac: '9993' })).id);
+  const users = await owner.get<{ items: { id: string; email: string }[] }>('/users?pageSize=100');
   const doctorId = new Map<string, string>();
   for (const d of DOCTORS) {
     const doc = await owner.post<Doc>('/clinic/doctors', {
-      employeeId: h.employees.get(d.employee)!._id, branchId, userId: users.items.find((u) => u.email === d.email)?._id,
+      employeeId: h.employees.get(d.employee)!.id, branchId, userId: users.items.find((u) => u.email === d.email)?.id,
       specialty: d.key === 'meena' ? 'General medicine & diabetes' : 'Paediatrics', qualification: d.key === 'meena' ? 'MBBS, MD (General Medicine)' : 'MBBS, DCH',
       registrationNo: d.key === 'meena' ? 'TNMC 58213' : 'TNMC 71904', consultationFeeMinor: rs(d.fee), followUpFeeMinor: rs(d.followUpFee), followUpDays: d.followUpDays,
       slotMinutes: d.slot, schedule: d.schedule,
     });
-    doctorId.set(d.key, doc._id);
+    doctorId.set(d.key, doc.id);
   }
 
   // ---- patients: the regulars are registered before the month starts; walk-ins register on the day
@@ -147,8 +147,8 @@ async function clinicHistory(h: H) {
   const register = async (api: Api, name: string, gender: string, year: number, allergies: string[], phone: string) => {
     if (patientId.has(name)) return patientId.get(name)!;
     const p = await api.post<Doc>('/clinic/patients', { name, gender, dob: `${year}-${String(r.int(1, 12)).padStart(2, '0')}-${String(r.int(1, 28)).padStart(2, '0')}`, phone, allergies, bloodGroup: r.pick(['A+', 'B+', 'O+', 'O+', 'AB+', 'B-'] as const), branchId, address: r.pick(['R.S. Puram', 'Saibaba Colony', 'Gandhipuram', 'Race Course', 'Vadavalli', 'Ramanathapuram']) + ', Coimbatore' });
-    patientId.set(name, p._id);
-    return p._id;
+    patientId.set(name, p.id);
+    return p.id;
   };
   const phoneOf = (i: number) => `98430${String(41_000 + i * 37).padStart(5, '0')}`;
   ADULTS.forEach(([name, gender, year, allergies], i) => h.at(h.day(-40 + (i % 4), 10, 5 + i), 'patient registration', () => register(desk, name, gender, year, allergies, phoneOf(i))));
@@ -209,7 +209,7 @@ async function clinicHistory(h: H) {
           if (+arrive > now) continue;
           h.at(arrive, 'walk-in', async () => {
             const pid = newcomer ? await register(desk, newcomer[0], newcomer[1], newcomer[2], [], `97899${String(52_000 + fresh * 41 + r.int(0, 30)).padStart(5, '0')}`) : patientId.get(patient)!;
-            v.id = (await desk.post<Doc>('/clinic/walk-ins', { branchId, patientId: pid, doctorId: doctor(), purpose: t.purpose }))._id;
+            v.id = (await desk.post<Doc>('/clinic/walk-ins', { branchId, patientId: pid, doctorId: doctor(), purpose: t.purpose })).id;
           });
         } else {
           const lead = r.int(0, 3);
@@ -218,7 +218,7 @@ async function clinicHistory(h: H) {
           if (+bookAt > now) bookAt = h.today(0.05 + r.next() * 0.1);
           if (+bookAt >= +start) continue;
           h.at(bookAt, 'book appointment', async () => {
-            v.id = (await desk.post<Doc>('/clinic/appointments', { branchId, patientId: patientId.get(patient)!, doctorId: doctor(), start: start.toISOString(), purpose: t.purpose }))._id;
+            v.id = (await desk.post<Doc>('/clinic/appointments', { branchId, patientId: patientId.get(patient)!, doctorId: doctor(), start: start.toISOString(), purpose: t.purpose })).id;
           });
           if (outcome === 'cancelled') {
             const at = new Date(Math.min(+bookAt + r.int(2, 20) * 3_600_000, +start - 30 * 60_000, now));
@@ -252,9 +252,9 @@ async function clinicHistory(h: H) {
   }
   // the doctor adds a note to a finished record the next morning
   h.at(h.day(-6, 9, 5), 'record addendum', async () => {
-    const list = await desk.get<{ items: { _id: string; status: string; doctorId: string }[] }>(`/clinic/visits?day=${h.day(-7, 12).toISOString().slice(0, 10)}&status=completed`);
+    const list = await desk.get<{ items: { id: string; status: string; doctorId: string }[] }>(`/clinic/visits?day=${h.day(-7, 12).toISOString().slice(0, 10)}&status=completed`);
     const first = list.items.find((x) => x.doctorId === doctorId.get('meena'));
-    if (first) await h.user('dr.meena@lotusclinic.demo').post(`/clinic/visits/${first._id}/record/addenda`, { text: 'Lab report reviewed on phone with the patient: values within normal limits. Continue the same advice.' });
+    if (first) await h.user('dr.meena@lotusclinic.demo').post(`/clinic/visits/${first.id}/record/addenda`, { text: 'Lab report reviewed on phone with the patient: values within normal limits. Continue the same advice.' });
   });
   h.stats.clinicVisits = visits.length;
 }

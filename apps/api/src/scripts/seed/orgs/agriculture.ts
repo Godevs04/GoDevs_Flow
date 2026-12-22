@@ -76,7 +76,7 @@ async function farmHistory(h: H) {
   const thn = h.branch.get('THN')!;
   const erodeWh = h.wh.get('MAIN-ST')!;
   const thnWh = h.wh.get('THN-ST')!;
-  const pid = (n: string) => h.products.get(n)!._id;
+  const pid = (n: string) => h.products.get(n)!.id;
   const iso = (d: number) => h.day(d, 12).toISOString().slice(0, 10);
   const plots: Record<string, string> = {};
   const cyc: Record<string, string> = {};
@@ -84,18 +84,18 @@ async function farmHistory(h: H) {
 
   // ---------------------------------------------------------------- season stock bought before the books were opened in the system
   h.at(h.day(-58, 10), 'season stock (Erode)', () => owner.post('/purchases', {
-    supplierId: h.suppliers.get('Erode Agro Service Centre')!._id, branchId: erode, warehouseId: erodeWh, supplierInvoiceNo: 'EASC/3187', supplierInvoiceDate: iso(-58),
+    supplierId: h.suppliers.get('Erode Agro Service Centre')!.id, branchId: erode, warehouseId: erodeWh, supplierInvoiceNo: 'EASC/3187', supplierInvoiceDate: iso(-58),
     lines: [['DAP 50 kg', 12, 1_350], ['Urea 45 kg', 20, 267], ['Muriate of potash 50 kg', 15, 1_700], ['Coriander seed', 30, 160]].map(([n, q, p]) => ({ productId: pid(n as string), qtyMilli: units(q as number), unitPriceMinor: rs(p as number) })),
   }));
   h.at(h.day(-57, 11), 'season stock (Theni)', () => owner.post('/purchases', {
-    supplierId: h.suppliers.get('Theni Seeds & Fertilisers')!._id, branchId: thn, warehouseId: thnWh, supplierInvoiceNo: 'TSF/0921', supplierInvoiceDate: iso(-57),
+    supplierId: h.suppliers.get('Theni Seeds & Fertilisers')!.id, branchId: thn, warehouseId: thnWh, supplierInvoiceNo: 'TSF/0921', supplierInvoiceDate: iso(-57),
     lines: [['Water-soluble NPK 19:19:19', 200, 140], ['Muriate of potash 50 kg', 20, 1_700], ['Urea 45 kg', 15, 267], ['Banana bunch cover sleeve', 3000, 6], ['Chlorpyrifos 20% EC', 10, 480]].map(([n, q, p]) => ({ productId: pid(n as string), qtyMilli: units(q as number), unitPriceMinor: rs(p as number) })),
   }));
 
   // ---------------------------------------------------------------- plots, equipment and crop cycles
   h.at(h.day(-59, 10), 'plots and cycles', async () => {
     const plot = async (code: string, name: string, branchId: string, village: string, surveyNo: string, acres: number, irrigation: string, tenure: string, soil: string) => {
-      plots[code] = (await fm.post<Doc>('/agriculture/plots', { code, name, branchId, village, surveyNo, areaMilliAcres: units(acres), irrigation, tenure, soil }))._id;
+      plots[code] = (await fm.post<Doc>('/agriculture/plots', { code, name, branchId, village, surveyNo, areaMilliAcres: units(acres), irrigation, tenure, soil })).id;
     };
     await plot('KE', 'Kodumudi east', erode, 'Kodumudi', '214/2A', 4.5, 'drip', 'owned', 'Red loam');
     await plot('KW', 'Kodumudi west', erode, 'Kodumudi', '214/3', 3, 'borewell', 'owned', 'Red loam');
@@ -104,17 +104,17 @@ async function farmHistory(h: H) {
     await plot('BR', 'Bodi road plot', thn, 'Markayankottai', '301/2', 3, 'borewell', 'leased', 'Red sandy loam');
     // Equipment belongs to a farm (branch) and is only costed to that farm's crops: all of it is kept at Erode.
     for (const [code, name, kind, ownership, cost, farm] of [['TR-1', 'Mahindra 575 DI tractor', 'tractor', 'owned', 685_000, erode], ['PS-1', 'HTP power sprayer', 'sprayer', 'owned', 18_500, erode], ['BO-1', 'Turmeric boiler (drum type)', 'boiler', 'owned', 145_000, erode], ['PU-1', '7.5 HP submersible pumpset', 'pump', 'owned', 62_000, erode]] as const) {
-      eq[code] = (await fm.post<Doc>('/agriculture/equipment', { branchId: farm, code, name, kind, ownership, costMinor: rs(cost), purchaseDate: code === 'TR-1' ? '2021-03-18' : undefined }))._id;
+      eq[code] = (await fm.post<Doc>('/agriculture/equipment', { branchId: farm, code, name, kind, ownership, costMinor: rs(cost), purchaseDate: code === 'TR-1' ? '2021-03-18' : undefined })).id;
     }
     await fm.patch(`/agriculture/equipment/${eq['BO-1']}`, { status: 'idle', note: 'Used at turmeric harvest (Feb–Mar)' });
-    const cycle = async (key: string, body: Record<string, unknown>) => { cyc[key] = (await fm.post<Doc>('/agriculture/cycles', body))._id; };
+    const cycle = async (key: string, body: Record<string, unknown>) => { cyc[key] = (await fm.post<Doc>('/agriculture/cycles', body)).id; };
     await cycle('turmericE', { plotId: plots.KE, crop: 'Turmeric', variety: 'Erode local', season: 'annual', areaMilliAcres: units(4.5), sowingDate: '2026-06-08', expectedHarvestDate: '2027-02-22', expectedYieldMilli: units(9_900), produceProductId: pid('Turmeric finger (dried)'), warehouseId: erodeWh });
     await cycle('turmericW', { plotId: plots.KW, crop: 'Turmeric', variety: 'Salem (BSR-2)', season: 'annual', areaMilliAcres: units(3), sowingDate: '2026-06-20', expectedHarvestDate: '2027-03-05', expectedYieldMilli: units(6_300), produceProductId: pid('Turmeric finger (dried)'), warehouseId: erodeWh });
     await cycle('g9', { plotId: plots.CG, crop: 'Banana', variety: 'Grand Naine (G9)', season: 'perennial', areaMilliAcres: units(5), sowingDate: '2025-12-18', expectedHarvestDate: iso(-30), expectedYieldMilli: units(110_000), produceProductId: pid('Banana G9'), warehouseId: thnWh });
     await cycle('nendran', { plotId: plots.BR, crop: 'Banana', variety: 'Nendran', season: 'perennial', areaMilliAcres: units(3), sowingDate: '2026-03-04', expectedHarvestDate: iso(24), expectedYieldMilli: units(45_000), produceProductId: pid('Banana Nendran'), warehouseId: thnWh });
   });
   h.at(h.day(-57, 9), 'coriander sowing', async () => {
-    cyc.coriander = (await fm.post<Doc>('/agriculture/cycles', { plotId: plots.SC, crop: 'Coriander (leaf)', variety: 'CO-4', season: 'rabi', areaMilliAcres: units(2), sowingDate: iso(-57), expectedHarvestDate: iso(-16), expectedYieldMilli: units(6_000), produceProductId: pid('Coriander leaves'), warehouseId: erodeWh }))._id;
+    cyc.coriander = (await fm.post<Doc>('/agriculture/cycles', { plotId: plots.SC, crop: 'Coriander (leaf)', variety: 'CO-4', season: 'rabi', areaMilliAcres: units(2), sowingDate: iso(-57), expectedHarvestDate: iso(-16), expectedYieldMilli: units(6_000), produceProductId: pid('Coriander leaves'), warehouseId: erodeWh })).id;
   });
 
   // ---------------------------------------------------------------- input applications (stock issues costed to the crop)
@@ -173,7 +173,7 @@ async function farmHistory(h: H) {
     h.at(h.day(d, 7, 30), 'harvest', () => who.post('/agriculture/harvests', { cycleId: cyc[key], date: iso(d), note, lines: grades.map(([grade, q]) => ({ productId: pid(product), grade, qtyMilli: units(q) })) }));
   const sale = (who: typeof fm, branchId: string, warehouseId: string, key: string | null, d: number, buyer: string, product: string, qty: number, price: number, paid: number) =>
     h.at(h.day(d, 14), 'produce sale', () => who.post('/agriculture/sales', {
-      branchId, warehouseId, customerId: h.customers.get(buyer)!._id, cycleId: key ? cyc[key] : undefined,
+      branchId, warehouseId, customerId: h.customers.get(buyer)!.id, cycleId: key ? cyc[key] : undefined,
       lines: [{ productId: pid(product), qtyMilli: units(qty), unitPriceMinor: rs(price) }], payments: paid ? [{ method: 'bank', amountMinor: rs(paid) }] : [],
     }));
   // coriander: three pickings, sold at Erode market, then the cycle is closed
@@ -221,7 +221,7 @@ async function farmHistory(h: H) {
   // buyers settle their accounts
   for (const [d, buyer] of [[-20, 'Madurai Banana Traders'], [-10, 'Theni Fruits Exports'], [-9, 'Murugan Vegetable Stores, Erode market'], [-4, 'Raja Commission Agency, Cumbum']] as const) {
     h.at(h.day(d, 16, 30), 'buyer receipt', async () => {
-      const id = h.customers.get(buyer)!._id;
+      const id = h.customers.get(buyer)!.id;
       const c = await owner.get<{ customer: { balanceMinor: number } }>(`/customers/${id}`);
       const due = c.customer.balanceMinor ?? 0;
       if (due > 0) await accounts.post(`/customers/${id}/receipts`, { amountMinor: Math.round(due * 0.7), method: 'bank', reference: `NEFT${h.r.int(100000, 999999)}`, note: 'Part settlement of bills' });
