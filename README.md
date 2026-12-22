@@ -32,9 +32,6 @@ pnpm dev:api                  # http://127.0.0.1:4000  (/healthz, /readyz)
 pnpm dev:web                  # http://127.0.0.1:5173  (/app, /platform-admin)
 ```
 
-The baseline migration in `apps/api/prisma/migrations` is still pending (see the "Data layer: PostgreSQL" section of
-the implementation checklist); until it is committed, `pnpm dev:db` creates the role and database but has no migration to apply.
-
 Demo sign-ins are listed in `docs/local-dev-credentials.md`, which is created locally and never committed.
 
 ## Checks

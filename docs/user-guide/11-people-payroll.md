@@ -81,7 +81,8 @@ the business.
      bill was checked;
    - **Pay it** either **With the next salary** or **Directly from cash, bank or UPI**.
 4. Claims paid with salary appear on the payslip as a separate, non-taxable line. They are booked when the
-   payroll run is approved and paid with the run. Claims paid directly are settled with **Pay now** →
+   payroll run is approved and paid with the run. In the payroll run, a **Reimbursed** column then shows
+   each person's amount, and the **Net pay** figure says how much of it is reimbursement (not taxed). Claims paid directly are settled with **Pay now** →
    **Record payment**, which books the expense (and the GST input credit, if claimed).
 
 A claim is *submitted*, *approved*, *rejected*, *paid* or *cancelled*. The claimant can cancel a submitted

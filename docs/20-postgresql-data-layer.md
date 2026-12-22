@@ -221,8 +221,10 @@ owner connection (default: the OS user on `localhost:5432`).
 ## 7. Migrations and deployment
 
 - Migrations live in `prisma/migrations` and are applied with `prisma migrate deploy`, then
-  `node scripts/apply-rls.mjs` (`pnpm db:migrate` runs both). The baseline migration has not been generated yet
-  (see doc 08, "Data layer: PostgreSQL"); until it exists, `prisma migrate deploy` has nothing to apply.
+  `node scripts/apply-rls.mjs` (`pnpm db:migrate` runs both). The first migration, `20261222000000_baseline`, creates the whole schema.
+- The `organizationId` default is written in PostgreSQL's normalized form
+  (`(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid`) so introspection compares equal and the
+  drift check stays clean. Keep that spelling in new models.
 - A destructive migration (drop or retype a column holding data) needs a backup and an explicit review
   before it runs.
 - CI checks that the migrations reproduce the schema

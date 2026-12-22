@@ -127,11 +127,11 @@ Plans, module catalogue with draft/publish gate, per-tenant module switches and 
 ## Phase 7 — QA and production readiness 🟡
 | Item | Status |
 |---|---|
-| Unit + integration tests (shared 62, API 218 + 1 Redis-only skip in 34 files) | ✅ run 20 Dec 2026 |
+| Unit + integration tests (shared 62, API 243 in 37 files incl. the Redis-only BullMQ test, which CI now runs against a Redis service) | ✅ run 22 Dec 2026 on PostgreSQL |
 | Browser E2E (20 tests incl. daily operations) | ✅ 20/20 run 20 Dec 2026 against the 18-business seed (one flaky failure on an earlier run, see QA report 18) |
 | Visual QA of every screen (135 screenshots across 18 businesses + platform; defects fixed) | ✅ 20 Dec 2026 |
 | User guide (MD + PDF, 23 chapters) and engineering pack (MD + PDF) | ✅ |
-| Load test (25 concurrent tills, gap-free numbering, no oversell, idempotency race) | ✅ measured, see QA report |
+| Load test (25 concurrent tills, gap-free numbering, no oversell, idempotency race) | ✅ re-measured on PostgreSQL, see [doc 21](21-qa-report-postgresql.md) |
 | Backup / restore drill with checksum verification | ✅ measured |
 | Lint (ESLint, type-aware) | ✅ 0 problems, enforced in CI |
 | Dependency scan (`pnpm audit --prod`) | ✅ clean (20 Dec 2026) |
@@ -139,8 +139,8 @@ Plans, module catalogue with draft/publish gate, per-tenant module switches and 
 
 ## Data layer: PostgreSQL
 The data layer moved from MongoDB/Mongoose to PostgreSQL 17 + Prisma 7 (owner decision, 2026-12-22). Design:
-[doc 20](20-postgresql-data-layer.md); schema map: [doc 02](02-database-schema.md). Ticks below mean the code and
-its tests are in the repository; a recorded PostgreSQL test run is not yet part of the QA reports.
+[doc 20](20-postgresql-data-layer.md); schema map: [doc 02](02-database-schema.md). The recorded test run is in
+[doc 21](21-qa-report-postgresql.md).
 
 | Item | Status | Where |
 |---|---|---|
@@ -149,12 +149,12 @@ its tests are in the repository; a recorded PostgreSQL test run is not yet part 
 | Row-level security on every tenant table, restricted app role, append-only REVOKEs | ✅ | `apps/api/prisma/rls.sql` |
 | Code-level tenant guard, `withoutTenant(reason)` bypass, `inTransaction` with retries and post-commit callbacks | ✅ | `src/db/client.ts`, `src/lib/tenant-context.ts` |
 | Test harness: per-run template database, per-file copy, app role with RLS in force | ✅ | `test/global-setup.ts`, `test/helpers.ts` |
-| Database tests: foreign keys (incl. cross-tenant), RLS via raw SQL, rollback, deferred balance trigger, concurrent numbering / oversell / idempotency, stock and ledger reconciliation, index use | ✅ | `test/database.test.ts` |
-| Backup → restore → verify drill (row counts and checksums per table) | ✅ | `scripts/db-backup.mjs`, `test/database.test.ts` (skips with a warning where `pg_dump` is older than the server) |
-| CI on PostgreSQL 17 (service container, app role, migration drift check) | 🟡 | `.github/workflows/ci.yml` written; the drift check and `pnpm db:migrate` need the baseline migration |
-| Baseline migration in `prisma/migrations` | ◻ | Pending. Until it exists, `pnpm db:migrate`, `pnpm dev:db` and the compose `migrate` service have nothing to apply |
-| MongoDB removed (Mongoose dependency, `src/db.ts`, `src/models/*`, `lib/tenant-plugin.ts`, remaining `_id` / Mongoose uses in tests) | ◻ | Pending |
-| Demo seed (18 businesses) verified on PostgreSQL | ◻ | Pending |
+| Database tests: foreign keys (incl. cross-tenant), RLS via raw SQL, rollback, deferred balance trigger, concurrent numbering / oversell / idempotency / credit limit / purchase receipts, stock and ledger reconciliation, index use, migration drift | ✅ | `test/database.test.ts` (13 tests) |
+| Backup → restore → verify drill (row counts and checksums per table, taken in the dump's snapshot) | ✅ | `scripts/db-backup.mjs`, `test/database.test.ts` (fails in CI if the client tools are missing; CI installs PostgreSQL 17 tools) |
+| CI on PostgreSQL 17 (service container, app role, migration drift check) | ✅ | `.github/workflows/ci.yml` |
+| Baseline migration in `prisma/migrations` | ✅ | `20261222000000_baseline`; replays to the schema with no drift (tested) |
+| MongoDB removed (Mongoose dependency, `src/db.ts`, `src/models/*`, `lib/tenant-plugin.ts`, remaining `_id` / Mongoose uses in tests) | ✅ | No Mongo code, dependency or test left |
+| Demo seed (18 businesses) verified on PostgreSQL | ✅ | 18 organisations in 328 s, no negative stock; E2E 20/20 and 135 screens on it |
 
 ## Blocked items
 | Item | Needed | Next step |

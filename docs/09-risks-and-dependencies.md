@@ -13,5 +13,5 @@
 | 9 | Healthcare/pharmacy data sensitivity & regulation | Compliance claims | Stricter permission class `sensitive`, no certification claims |
 | 10 | WhatsApp Business API provider not chosen | Notifications channel | Adapter interface; provider choice needed (Meta Cloud API vs BSP) |
 | 11 | Cloud provider not chosen | Deployment | Provider-agnostic containers + env config |
-| 12 | Baseline migration not yet generated; Mongoose code and some `_id`-based tests still in the repository | `pnpm db:migrate`, the compose `migrate` service and the CI drift check have nothing to apply; test files that still use `_id` or Mongoose need converting before they can pass on PostgreSQL | Tracked in doc 08, "Data layer: PostgreSQL" |
+| 12 | Prisma's pg adapter sends batched statements on one connection; pg 8 warns this is deprecated and pg 9 will refuse it | A future `pg` major upgrade could break batched queries | Pin `pg` to 8.x until `@prisma/adapter-pg` supports pg 9; re-test before upgrading |
 | 13 | Connection limits under several API instances | Exhausted `max_connections` | `DATABASE_POOL_MAX` per process (default 20); keep instances × pool under the server limit or use PgBouncer in transaction mode (doc 10) |

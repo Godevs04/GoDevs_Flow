@@ -84,3 +84,11 @@ People only receive email or WhatsApp messages if their profile has an email add
 **Tax and legal settings**
 - TDS rates and limits, gratuity and leave-encashment rules and the hotel GST slab table are settings that start
   from default values. GoDevsFlow does not update them when the law changes — check them with your adviser.
+
+**Records and audit**
+- The activity log entry for a sale, return or most other actions is written just after the change is saved, not
+  in the same database transaction. If the server stops in that moment, the change is kept but its log line is
+  missing. Financial records themselves (invoices, journals, stock movements) are always complete.
+- A few links that can point at more than one kind of record are checked by the application, not by a database
+  foreign key: the source document of a journal entry, the person on a project task or timesheet (a user or an
+  employee), and some journal links on year-end closing and fixed assets.
