@@ -12,10 +12,18 @@ import { minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import type { OnlineOrderStatus, OnlinePaymentStatus } from '../../generated/prisma/client';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
+import { registerDocumentParent } from '../documents/documents.routes';
 import { createReturn, createSale, receivePayment } from '../sales/sales.service';
 import { ORDER_INCLUDE, SLUG_RE, availability, endReservations, fulfilmentCtx, keepHolds, loadStore, orderById, orderView, randomToken, reserveStock, shippingService, sweepHoldsLazily, variantLabel } from './ecommerce.service';
 
 export const ecommerceRouter = Router();
+
+// Documents attached to an online order: visible to whoever may view the order (ecommerce.order.view, checked
+// by the documents module) and confined to the user's branches through the order's branch.
+registerDocumentParent('online_order', async (id) => {
+  const x = await db().onlineOrder.findUnique({ where: { id }, select: { number: true, branchId: true } });
+  return x && { label: x.number, branchId: x.branchId };
+});
 
 // ------------------------------------------------------------------ storefront settings
 
