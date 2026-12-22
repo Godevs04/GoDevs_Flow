@@ -8,7 +8,7 @@ import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, uid } from '../../lib/list';
 import { objectId } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { DOC_TYPES } from '../../models/business';
+import { DocType } from '../../generated/prisma/enums';
 import { formatCustomValue } from '@godevsflow/shared/customization';
 import { customFieldDefs } from '../customization/custom-fields';
 import { receiptBytes } from './escpos';
@@ -32,7 +32,7 @@ export const printingRouter = Router();
 /** Creates the starter templates (A4 invoice, 80 mm and 58 mm receipts, KOT) the first time they are needed. */
 export async function ensureDefaultTemplates() {
   if (await db().documentTemplate.findFirst({ select: { id: true } })) return;
-  const starters: { name: string; docType: (typeof DOC_TYPES)[number]; preset: PaperPreset; isDefault: boolean }[] = [
+  const starters: { name: string; docType: DocType; preset: PaperPreset; isDefault: boolean }[] = [
     { name: 'A4 tax invoice', docType: 'sales_invoice', preset: 'A4', isDefault: false },
     { name: '80 mm receipt', docType: 'sales_invoice', preset: '80mm', isDefault: true },
     { name: '58 mm receipt', docType: 'sales_invoice', preset: '58mm', isDefault: false },
@@ -126,7 +126,7 @@ printingRouter.put('/settings/logo', requirePermission('core.organization.config
 
 printingRouter.get('/print/templates', requirePermission('pos.template.view'), async (req, res) => {
   await ensureDefaultTemplates();
-  const docType = typeof req.query.docType === 'string' && (DOC_TYPES as readonly string[]).includes(req.query.docType) ? (req.query.docType as (typeof DOC_TYPES)[number]) : undefined;
+  const docType = typeof req.query.docType === 'string' && (Object.values(DocType) as string[]).includes(req.query.docType) ? (req.query.docType as DocType) : undefined;
   if (typeof req.query.docType === 'string' && !docType) {
     res.json({ items: [], profiles: await db().printerProfile.findMany({ orderBy: { name: 'asc' } }) });
     return;
@@ -144,7 +144,7 @@ printingRouter.get('/print/templates/:id', requirePermission('pos.template.view'
   res.json({ template: t, versions });
 });
 
-const templateSchema = z.object({ name: z.string().trim().min(2).max(60), docType: z.enum(DOC_TYPES), paper: paperSchema, settings: templateSettingsSchema, isDefault: z.boolean().optional(), branchIds: z.array(objectId).max(100).optional() });
+const templateSchema = z.object({ name: z.string().trim().min(2).max(60), docType: z.enum(DocType), paper: paperSchema, settings: templateSettingsSchema, isDefault: z.boolean().optional(), branchIds: z.array(objectId).max(100).optional() });
 
 printingRouter.post('/print/templates', requirePermission('pos.template.configure'), async (req, res) => {
   const input = parse(templateSchema, req.body);

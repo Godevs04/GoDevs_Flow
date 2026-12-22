@@ -9,7 +9,7 @@ import { dateRange, oid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { ACCOUNT_TYPES } from '../../models/business';
+import { AccountType } from '../../generated/prisma/enums';
 import { booksRouter } from './books.routes';
 import { buildStatement, STATEMENT_KINDS } from './statements';
 import { ensureChartOfAccounts, JOURNAL_INCLUDE, journalOut, METHOD_ACCOUNT, postJournal, reverseJournal, reverseSource } from './ledger.service';
@@ -37,7 +37,7 @@ accountingRouter.get('/accounts', requirePermission('accounting.account.view'), 
 });
 
 accountingRouter.post('/accounts', requirePermission('accounting.account.manage'), async (req, res) => {
-  const input = parse(z.object({ code: z.string().trim().regex(/^\d{4,6}$/, 'Use a 4–6 digit code'), name: z.string().trim().min(2).max(80), type: z.enum(ACCOUNT_TYPES), subtype: optStr(30) }), req.body);
+  const input = parse(z.object({ code: z.string().trim().regex(/^\d{4,6}$/, 'Use a 4–6 digit code'), name: z.string().trim().min(2).max(80), type: z.enum(AccountType), subtype: optStr(30) }), req.body);
   if (['receivable', 'payable', 'inventory', 'cogs', 'tax'].includes(input.subtype ?? '')) throw new AppError('VALIDATION_FAILED', 'System account types are reserved', { fields: { subtype: 'Reserved' } });
   try {
     const a = await db().account.create({ data: input });
