@@ -169,7 +169,7 @@ async function kanchiHistory(h: H) {
     for (const p of kanchi.products) {
       if (p.kind === 'service') continue;
       const doc = h.products.get(p.name)!;
-      await owner.put(`/online-listings/${doc._id}`, {
+      await owner.put(`/online-listings/${doc.id}`, {
         published: p.name !== 'Kalamkari table runner', title: p.name, description: DESCRIBE[p.cat ?? ''] ?? '', images: [], sort: (sort += 10),
       });
     }
@@ -252,7 +252,7 @@ async function kanchiHistory(h: H) {
       if (couponCode === 'FLASH300') flash++;
       usedPhones.add(person.phone);
       const list = await owner.get<{ items: Doc[] }>(`/online-orders?q=${encodeURIComponent(res.number)}&limit=1`);
-      st.id = list.items[0]!._id;
+      st.id = list.items[0]!.id;
       st.online = online;
       st.total = res.totalMinor;
       st.lines = cart.length;
@@ -296,15 +296,15 @@ async function kanchiHistory(h: H) {
 
   // document library
   const folders = new Map<string, string>();
-  const supplier = h.suppliers.get('Thirukachi Silk Weavers Co-operative Society')!._id;
+  const supplier = h.suppliers.get('Thirukachi Silk Weavers Co-operative Society')!.id;
   let agreement = '';
   let oldCard = '';
   h.at(h.day(-39, 15), 'document folders', async () => {
     for (const [name, color] of [['Supplier agreements', 'amber'], ['Staff records', 'sky'], ['Courier & logistics', 'emerald'], ['Tax & compliance', 'slate']] as const) {
-      folders.set(name, (await owner.post<Doc>('/documents/folders', { name, color }))._id);
+      folders.set(name, (await owner.post<Doc>('/documents/folders', { name, color })).id);
     }
     const old = await upload(owner, { folderId: folders.get('Courier & logistics')!, title: 'Courier rate card (2025)' }, 'courier-rates-2025.csv', 'text/csv', csv([['Zone', 'Up to 500 g (Rs)', 'Each extra 500 g (Rs)'], ['Within Tamil Nadu', '45', '25'], ['South India', '60', '35'], ['Rest of India', '85', '50']]));
-    oldCard = old._id;
+    oldCard = old.id;
   });
   h.at(h.day(-36, 16), 'supplier agreement', async () => {
     const d = await upload(owner, { entityType: 'supplier', entityId: supplier, folderId: folders.get('Supplier agreements')!, title: 'Weaving supply agreement', note: 'Signed copy; renew every financial year' }, 'weaving-supply-agreement.pdf', 'application/pdf', pdf('Weaving supply agreement — draft for signature', [
@@ -314,23 +314,23 @@ async function kanchiHistory(h: H) {
       'Quality: sarees are checked at our studio; defective pieces are returned within 7 days.',
       'This is sample data generated for a demo organisation.',
     ]));
-    agreement = d._id;
+    agreement = d.id;
   });
   h.at(h.day(-34, 11), 'offer letters', async () => {
     for (const name of ['Prakash Elumalai', 'Tamilselvi Ganesan']) {
-      await upload(owner, { entityType: 'employee', entityId: h.employees.get(name)!._id, folderId: folders.get('Staff records')!, title: `Offer letter — ${name}` }, `offer-letter-${name.split(' ')[0]!.toLowerCase()}.pdf`, 'application/pdf', pdf(`Offer letter — ${name}`, [
+      await upload(owner, { entityType: 'employee', entityId: h.employees.get(name)!.id, folderId: folders.get('Staff records')!, title: `Offer letter — ${name}` }, `offer-letter-${name.split(' ')[0]!.toLowerCase()}.pdf`, 'application/pdf', pdf(`Offer letter — ${name}`, [
         `Dear ${name.split(' ')[0]},`, 'We are pleased to offer you a position at Kanchi Kalanjiyam, Kanchipuram.',
         'Your designation, salary and joining date are as recorded in the employee profile.', 'Please sign and return a copy of this letter.', 'This is sample data generated for a demo organisation.',
       ]));
     }
-    await upload(owner, { entityType: 'employee', entityId: h.employees.get('Divya Ramanathan')!._id, folderId: folders.get('Staff records')!, title: 'Joining checklist' }, 'joining-checklist.txt', 'text/plain', text('Joining checklist\n\n- Signed offer letter received\n- Bank details for salary recorded\n- Storefront and app login created\n- Dispatch process walkthrough done\n'));
+    await upload(owner, { entityType: 'employee', entityId: h.employees.get('Divya Ramanathan')!.id, folderId: folders.get('Staff records')!, title: 'Joining checklist' }, 'joining-checklist.txt', 'text/plain', text('Joining checklist\n\n- Signed offer letter received\n- Bank details for salary recorded\n- Storefront and app login created\n- Dispatch process walkthrough done\n'));
   });
   h.at(h.day(-30, 12), 'rate card', async () => {
     await upload(owner, { folderId: folders.get('Courier & logistics')!, title: 'Courier rate card (2026)', note: 'Negotiated rates for parcels up to 2 kg' }, 'courier-rates-2026.csv', 'text/csv', csv([['Zone', 'Up to 500 g (Rs)', 'Each extra 500 g (Rs)'], ['Within Tamil Nadu', '42', '22'], ['South India', '55', '30'], ['Rest of India', '78', '45']]));
     await owner.req('DELETE', `/documents/${oldCard}`);
   });
   h.at(h.day(-26, 15), 'care guide', async () => {
-    await upload(owner, { entityType: 'product', entityId: h.products.get('Kanchipuram bridal silk — heavy zari, arakku red')!._id, title: 'Care guide for silk sarees' }, 'silk-care-guide.pdf', 'application/pdf', pdf('Caring for your Kanchipuram silk', [
+    await upload(owner, { entityType: 'product', entityId: h.products.get('Kanchipuram bridal silk — heavy zari, arakku red')!.id, title: 'Care guide for silk sarees' }, 'silk-care-guide.pdf', 'application/pdf', pdf('Caring for your Kanchipuram silk', [
       'Dry clean only. Do not wring or soak.', 'Store wrapped in muslin, away from direct sunlight.', 'Refold every two to three months to protect the zari along the folds.', 'Air the saree for an hour after wearing before storing.',
     ]));
   });

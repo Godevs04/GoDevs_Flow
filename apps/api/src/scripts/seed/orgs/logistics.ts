@@ -80,8 +80,8 @@ const TRUCKS = [
   { registrationNo: 'TN30BF1194', type: 'lcv', make: 'Tata', model: 'Ultra 1918', capacityKg: 5_000, odometerKm: 61_500, driver: 'Sivakumar T' },
 ];
 
-interface TripLite { _id: string; number: string; vehicleId: string; startedAt: string; startOdometerKm: number; destination: string; driverId: string }
-interface Ship { _id: string; status: string; date: string; freightTerms: string; destination: string; chargedWeightGrams: number; invoiceId?: string; consignee: { name: string } }
+interface TripLite { id: string; number: string; vehicleId: string; startedAt: string; startOdometerKm: number; destination: string; driverId: string }
+interface Ship { id: string; status: string; date: string; freightTerms: string; destination: string; chargedWeightGrams: number; invoiceId?: string; consignee: { name: string } }
 
 async function logisticsHistory(h: H) {
   const { r, owner } = h;
@@ -99,10 +99,10 @@ async function logisticsHistory(h: H) {
       registrationNo: t.registrationNo, type: t.type, make: t.make, model: t.model, capacityKg: t.capacityKg, ownership: 'own', odometerKm: t.odometerKm, branchId,
       fitnessExpiry: iso(h.day(r.int(15, 300), 12)), insuranceExpiry: iso(h.day(r.int(25, 330), 12)), permitExpiry: iso(h.day(r.int(40, 360), 12)),
     });
-    const d = await owner.post<Doc>('/logistics/drivers', { employeeId: h.employees.get(t.driver)!._id, licenseNo: `TN30 ${2005 + TRUCKS.indexOf(t)}${String(1_100_000 + TRUCKS.indexOf(t) * 3301)}`, licenseExpiry: iso(h.day(r.int(60, 900), 12)), branchId, bataPerDayMinor: t.type === 'lcv' ? 50_000 : 60_000 });
-    trucks.set(String(v._id), { id: String(v._id), cap: t.capacityKg, driverId: String(d._id), lcv: t.type === 'lcv' });
+    const d = await owner.post<Doc>('/logistics/drivers', { employeeId: h.employees.get(t.driver)!.id, licenseNo: `TN30 ${2005 + TRUCKS.indexOf(t)}${String(1_100_000 + TRUCKS.indexOf(t) * 3301)}`, licenseExpiry: iso(h.day(r.int(60, 900), 12)), branchId, bataPerDayMinor: t.type === 'lcv' ? 50_000 : 60_000 });
+    trucks.set(String(v.id), { id: String(v.id), cap: t.capacityKg, driverId: String(d.id), lcv: t.type === 'lcv' });
   }
-  const cust = (n: string) => h.customers.get(n)!._id;
+  const cust = (n: string) => h.customers.get(n)!.id;
   const consignors = Object.keys(LOADS);
 
   // --- daily bookings
@@ -130,8 +130,8 @@ async function logisticsHistory(h: H) {
           freightTerms: terms, freightMinor: freight, otherChargesMinor: packages > 40 ? 30_000 : 0, expectedBy: iso(h.day(day + (KM[dest]! > 200 ? 2 : 1), 12)),
         });
         if (terms === 'paid') {
-          const q = await acc.post<{ totalMinor: number }>(`/logistics/shipments/${s._id}/invoice`, { payments: [], preview: true });
-          await acc.post(`/logistics/shipments/${s._id}/invoice`, { payments: [{ method: r.chance(0.6) ? 'upi' : 'cash', amountMinor: q.totalMinor }] });
+          const q = await acc.post<{ totalMinor: number }>(`/logistics/shipments/${s.id}/invoice`, { payments: [], preview: true });
+          await acc.post(`/logistics/shipments/${s.id}/invoice`, { payments: [{ method: r.chance(0.6) ? 'upi' : 'cash', amountMinor: q.totalMinor }] });
         }
       });
     }
@@ -140,7 +140,7 @@ async function logisticsHistory(h: H) {
       h.at(h.day(day, 13, 40), 'cancel shipment', async () => {
         const list = await ops.get<{ items: Ship[] }>('/logistics/shipments?status=booked&unassigned=1&unbilled=1&terms=billed&limit=5');
         const s = list.items[0];
-        if (s) await owner.post(`/logistics/shipments/${s._id}/status`, { status: 'cancelled', note: 'Consignor postponed the despatch' });
+        if (s) await owner.post(`/logistics/shipments/${s.id}/status`, { status: 'cancelled', note: 'Consignor postponed the despatch' });
       });
     }
 
@@ -149,14 +149,14 @@ async function logisticsHistory(h: H) {
     if (past(planAt) && day < 0) {
       h.at(planAt, 'plan & dispatch trips', async () => {
         const waiting = (await ops.get<{ items: Ship[] }>('/logistics/shipments?status=booked&unassigned=1&limit=500')).items;
-        const vehicles = (await ops.get<{ items: { _id: string; status: string; odometerKm: number; capacityKg: number }[] }>('/logistics/vehicles')).items.filter((v) => v.status === 'available');
-        const drivers = new Set((await ops.get<{ items: { _id: string; status: string }[] }>('/logistics/drivers')).items.filter((d) => d.status === 'available').map((d) => d._id));
+        const vehicles = (await ops.get<{ items: { id: string; status: string; odometerKm: number; capacityKg: number }[] }>('/logistics/vehicles')).items.filter((v) => v.status === 'available');
+        const drivers = new Set((await ops.get<{ items: { id: string; status: string }[] }>('/logistics/drivers')).items.filter((d) => d.status === 'available').map((d) => d.id));
         const groups = new Map<string, Ship[]>();
         for (const s of waiting) groups.set(s.destination, [...(groups.get(s.destination) ?? []), s]);
         const order = [...groups.entries()].sort((a, b) => b[1].reduce((x, s) => x + s.chargedWeightGrams, 0) - a[1].reduce((x, s) => x + s.chargedWeightGrams, 0));
         for (const [dest, list] of order) {
           const weight = list.reduce((a, s) => a + s.chargedWeightGrams, 0) / 1000;
-          const ready = vehicles.filter((v) => drivers.has(trucks.get(v._id)!.driverId)).sort((a, b) => a.capacityKg - b.capacityKg);
+          const ready = vehicles.filter((v) => drivers.has(trucks.get(v.id)!.driverId)).sort((a, b) => a.capacityKg - b.capacityKg);
           const fit = ready.find((v) => v.capacityKg >= weight) ?? ready.at(-1);
           if (!fit) continue;
           // wait to fill the truck unless the oldest consignment has already waited two days
@@ -165,15 +165,15 @@ async function logisticsHistory(h: H) {
           let load = 0;
           const chosen = list.filter((s) => (load + s.chargedWeightGrams / 1000 <= fit.capacityKg ? ((load += s.chargedWeightGrams / 1000), true) : false));
           if (!chosen.length) continue;
-          const t = await ops.post<Doc>('/logistics/trips', { branchId, vehicleId: fit._id, driverId: trucks.get(fit._id)!.driverId, origin: 'Salem', destination: dest, plannedStart: h.day(day, 20).toISOString(), shipmentIds: chosen.map((s) => s._id) });
+          const t = await ops.post<Doc>('/logistics/trips', { branchId, vehicleId: fit.id, driverId: trucks.get(fit.id)!.driverId, origin: 'Salem', destination: dest, plannedStart: h.day(day, 20).toISOString(), shipmentIds: chosen.map((s) => s.id) });
           setClock(h.day(day, 20, 5));
-          await ops.post(`/logistics/trips/${t._id}/dispatch`, { startOdometerKm: fit.odometerKm + r.int(0, 12) });
+          await ops.post(`/logistics/trips/${t.id}/dispatch`, { startOdometerKm: fit.odometerKm + r.int(0, 12) });
           const km = KM[dest]! * 2;
           const litres = Math.round(km / (fit.capacityKg > 12_000 ? 3.6 : fit.capacityKg > 6_000 ? 4.4 : 6.2));
-          await ops.post(`/logistics/trips/${t._id}/expenses`, { type: 'fuel', amountMinor: litres * 9_350, method: r.chance(0.7) ? 'card' : 'cash', payee: 'Shevaroy Fuels, Five Roads', reference: `BPCL${r.int(10_000, 99_999)}`, note: `${litres} L diesel` });
-          await ops.post(`/logistics/trips/${t._id}/expenses`, { type: 'loading', amountMinor: Math.round(load / 1000) * 12_000 + 30_000, method: 'cash', payee: 'Godown loading crew', note: `${Math.round(load).toLocaleString('en-IN')} kg loaded` });
+          await ops.post(`/logistics/trips/${t.id}/expenses`, { type: 'fuel', amountMinor: litres * 9_350, method: r.chance(0.7) ? 'card' : 'cash', payee: 'Shevaroy Fuels, Five Roads', reference: `BPCL${r.int(10_000, 99_999)}`, note: `${litres} L diesel` });
+          await ops.post(`/logistics/trips/${t.id}/expenses`, { type: 'loading', amountMinor: Math.round(load / 1000) * 12_000 + 30_000, method: 'cash', payee: 'Godown loading crew', note: `${Math.round(load).toLocaleString('en-IN')} kg loaded` });
           vehicles.splice(vehicles.indexOf(fit), 1);
-          drivers.delete(trucks.get(fit._id)!.driverId);
+          drivers.delete(trucks.get(fit.id)!.driverId);
         }
       });
     }
@@ -192,18 +192,18 @@ async function logisticsHistory(h: H) {
         for (const t of trips) {
           const km = KM[t.destination] ?? 200;
           const hoursOut = (t0 - +new Date(t.startedAt)) / 3_600_000;
-          const view = await ops.get<{ shipments: Ship[] }>(`/logistics/trips/${t._id}`);
+          const view = await ops.get<{ shipments: Ship[] }>(`/logistics/trips/${t.id}`);
           if (phase === 'deliver') {
             if (hoursOut < km / 22) continue;
             for (const s of view.shipments.filter((x) => x.status === 'in_transit')) {
               if (r.chance(0.05)) {
-                await ops.post(`/logistics/shipments/${s._id}/status`, { status: 'failed', note: r.pick(['Consignee godown closed — weekly holiday', 'Consignee asked to deliver next week', 'Address not traceable; consignee phone switched off']) });
+                await ops.post(`/logistics/shipments/${s.id}/status`, { status: 'failed', note: r.pick(['Consignee godown closed — weekly holiday', 'Consignee asked to deliver next week', 'Address not traceable; consignee phone switched off']) });
                 continue;
               }
-              await ops.post(`/logistics/shipments/${s._id}/status`, { status: 'delivered', pod: { receiverName: r.chance(0.7) ? r.pick(['Senthil', 'Karthik', 'Prakash', 'Mahesh', 'Imran']) + ' (stores)' : r.pick(['Murugesan', 'Ramesh', 'Suresh', 'Lakshmanan', 'Ganesh']), at: new Date(t0 - r.int(20, 90) * 60_000).toISOString(), remarks: r.chance(0.15) ? 'One bag torn — contents intact, noted on POD' : 'Received in good condition, seal intact' } });
+              await ops.post(`/logistics/shipments/${s.id}/status`, { status: 'delivered', pod: { receiverName: r.chance(0.7) ? r.pick(['Senthil', 'Karthik', 'Prakash', 'Mahesh', 'Imran']) + ' (stores)' : r.pick(['Murugesan', 'Ramesh', 'Suresh', 'Lakshmanan', 'Ganesh']), at: new Date(t0 - r.int(20, 90) * 60_000).toISOString(), remarks: r.chance(0.15) ? 'One bag torn — contents intact, noted on POD' : 'Received in good condition, seal intact' } });
               if (s.freightTerms === 'to_pay' && !s.invoiceId) {
-                const q = await acc.post<{ totalMinor: number }>(`/logistics/shipments/${s._id}/invoice`, { payments: [], preview: true });
-                await acc.post(`/logistics/shipments/${s._id}/invoice`, { payments: [{ method: r.chance(0.5) ? 'cash' : 'upi', amountMinor: q.totalMinor }] });
+                const q = await acc.post<{ totalMinor: number }>(`/logistics/shipments/${s.id}/invoice`, { payments: [], preview: true });
+                await acc.post(`/logistics/shipments/${s.id}/invoice`, { payments: [{ method: r.chance(0.5) ? 'cash' : 'upi', amountMinor: q.totalMinor }] });
               }
             }
             continue;
@@ -211,10 +211,10 @@ async function logisticsHistory(h: H) {
           // close: everything handed over and the truck is back (about 32 km/h door to door, with stops)
           if (view.shipments.some((x) => ['in_transit', 'picked_up'].includes(x.status)) || hoursOut < (km * 2) / 32) continue;
           const tolls = Math.round(km / 60) * 2 * 18_500;
-          await ops.post(`/logistics/trips/${t._id}/expenses`, { type: 'toll', amountMinor: tolls, method: 'bank', payee: 'FASTag recharge', note: `Salem ⇄ ${t.destination}` });
+          await ops.post(`/logistics/trips/${t.id}/expenses`, { type: 'toll', amountMinor: tolls, method: 'bank', payee: 'FASTag recharge', note: `Salem ⇄ ${t.destination}` });
           // driver bata (per-day rate on the driver) is posted by the system when the trip is closed
-          if (r.chance(0.12)) await ops.post(`/logistics/trips/${t._id}/expenses`, { type: 'repair', amountMinor: r.int(8, 40) * 10_000, method: 'cash', payee: 'Roadside puncture shop', note: 'Tyre puncture on return' });
-          await ops.post(`/logistics/trips/${t._id}/complete`, { endOdometerKm: t.startOdometerKm + km * 2 + r.int(0, 35), bataMethod: 'cash' });
+          if (r.chance(0.12)) await ops.post(`/logistics/trips/${t.id}/expenses`, { type: 'repair', amountMinor: r.int(8, 40) * 10_000, method: 'cash', payee: 'Roadside puncture shop', note: 'Tyre puncture on return' });
+          await ops.post(`/logistics/trips/${t.id}/complete`, { endOdometerKm: t.startOdometerKm + km * 2 + r.int(0, 35), bataMethod: 'cash' });
         }
       });
     }
@@ -223,7 +223,7 @@ async function logisticsHistory(h: H) {
     if (past(retryAt)) {
       h.at(retryAt, 're-attempt failed', async () => {
         const failed = (await ops.get<{ items: Ship[] }>('/logistics/shipments?status=failed&limit=50')).items;
-        for (const [i, s] of failed.entries()) await ops.post(`/logistics/shipments/${s._id}/status`, i === 0 && day === -12 ? { status: 'returned', note: 'Consignee refused — returned to consignor' } : { status: 'booked', note: 'Re-attempt with the next trip' });
+        for (const [i, s] of failed.entries()) await ops.post(`/logistics/shipments/${s.id}/status`, i === 0 && day === -12 ? { status: 'returned', note: 'Consignee refused — returned to consignor' } : { status: 'booked', note: 'Re-attempt with the next trip' });
       });
     }
   }
@@ -235,7 +235,7 @@ async function logisticsHistory(h: H) {
       for (const name of contract) {
         const list = (await acc.get<{ items: Ship[] }>(`/logistics/shipments?billTo=${cust(name)}&unbilled=1&status=delivered,returned&limit=200`)).items;
         if (!list.length) continue;
-        await acc.post('/logistics/billing/consolidated', { customerId: cust(name), shipmentIds: list.map((s) => s._id), payments: [] });
+        await acc.post('/logistics/billing/consolidated', { customerId: cust(name), shipmentIds: list.map((s) => s.id), payments: [] });
       }
     });
   }
@@ -251,11 +251,11 @@ async function logisticsHistory(h: H) {
 
   // one truck goes for scheduled maintenance for a few days
   h.at(h.day(-13, 8), 'maintenance', async () => {
-    const v = (await owner.get<{ items: { _id: string; status: string; registrationNo: string }[] }>('/logistics/vehicles')).items.find((x) => x.registrationNo === 'TN30AZ8841');
-    if (v?.status === 'available') await owner.patch(`/logistics/vehicles/${v._id}`, { status: 'maintenance' });
+    const v = (await owner.get<{ items: { id: string; status: string; registrationNo: string }[] }>('/logistics/vehicles')).items.find((x) => x.registrationNo === 'TN30AZ8841');
+    if (v?.status === 'available') await owner.patch(`/logistics/vehicles/${v.id}`, { status: 'maintenance' });
   });
   h.at(h.day(-10, 8), 'maintenance done', async () => {
-    const v = (await owner.get<{ items: { _id: string; status: string; registrationNo: string }[] }>('/logistics/vehicles')).items.find((x) => x.registrationNo === 'TN30AZ8841');
-    if (v?.status === 'maintenance') await owner.patch(`/logistics/vehicles/${v._id}`, { status: 'available' });
+    const v = (await owner.get<{ items: { id: string; status: string; registrationNo: string }[] }>('/logistics/vehicles')).items.find((x) => x.registrationNo === 'TN30AZ8841');
+    if (v?.status === 'maintenance') await owner.patch(`/logistics/vehicles/${v.id}`, { status: 'available' });
   });
 }
