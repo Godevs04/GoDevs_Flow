@@ -405,7 +405,8 @@ ecommerceRouter.post('/online-orders/:id/rto', requirePermission('ecommerce.orde
   const cn = await inTransaction(async () => {
     const inv = o.invoiceId ? await db().salesInvoice.findFirst({ where: { id: o.invoiceId }, include: { lines: { orderBy: { lineNo: 'asc' } } } }) : null;
     if (!inv) throw notFound('Invoice');
-    const lines = inv.lines.map((l) => ({ index: l.lineNo, qtyMilli: l.qtyMilli - l.returnedQtyMilli })).filter((l) => l.qtyMilli > 0);
+    // `index` is the line's position on the invoice (lines ordered by lineNo), as createReturn expects.
+    const lines = inv.lines.map((l, index) => ({ index, qtyMilli: l.qtyMilli - l.returnedQtyMilli })).filter((l) => l.qtyMilli > 0);
     const unpaid = inv.balanceMinor >= inv.totalMinor;
     if (!unpaid && !input.refundMethod) throw new AppError('VALIDATION_FAILED', 'This order was paid. Choose how the refund is given.', { fields: { refundMethod: 'Required' } });
     const c = await createReturn(ctx, inv.id, { lines, refundMethod: unpaid ? 'adjust_balance' : input.refundMethod!, reason: `RTO ${o.number}: ${input.reason}`, restock: true, idempotencyKey: key, allowNonReturnable: true });
@@ -427,7 +428,8 @@ ecommerceRouter.post('/online-orders/:id/return', requirePermission('ecommerce.o
   const ctx = await ctxFrom(req);
   const cn = await inTransaction(async () => {
     const c = await createReturn(ctx, o.invoiceId!, { lines: input.lines, refundMethod: input.refundMethod, reason: `Return ${o.number}: ${input.reason}`, restock: input.restock, idempotencyKey: key });
-    const invLines = await db().salesInvoiceLine.findMany({ where: { invoiceId: o.invoiceId!, lineNo: { lt: o.lines.length } }, select: { qtyMilli: true, returnedQtyMilli: true } });
+    // The order's goods are the invoice's first lines (shipping, if any, comes after them).
+    const invLines = await db().salesInvoiceLine.findMany({ where: { invoiceId: o.invoiceId! }, select: { qtyMilli: true, returnedQtyMilli: true }, orderBy: { lineNo: 'asc' }, take: o.lines.length });
     const allBack = invLines.every((l) => l.returnedQtyMilli >= l.qtyMilli);
     const r = await db().onlineOrder.updateMany({ where: { id: o.id, status: 'delivered' }, data: allBack ? { status: 'returned' } : { updatedAt: new Date() } });
     if (r.count !== 1) throw new AppError('CONFLICT', 'This order changed; reload');

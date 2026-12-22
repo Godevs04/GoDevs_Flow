@@ -149,7 +149,7 @@ describe('serial-tracked items online', () => {
     const phone = await product(o.token, { name: 'Smartphone X1', salePriceMinor: 1_500_000, taxRate: 1800, tracking: 'serial', warrantyMonths: 12 });
     const sup = await api().post('/api/v1/suppliers').set(A(o)).send({ name: 'Mobile Distributors' });
     const grn = await api().post('/api/v1/purchases').set(A(o)).send({ supplierId: sup.body.id, branchId: o.branchId, lines: [{ productId: phone.id, qtyMilli: 2000, unitPriceMinor: 1_000_000, serialNos: ['IMEI-1001', 'IMEI-1002'] }] });
-    expect(grn.status).toBe(201);
+    expect(grn.status, JSON.stringify(grn.body)).toBe(201);
     const slug = `ser-${randomUUID().slice(0, 8)}`;
     await api().put('/api/v1/storefront').set(A(o)).send({ slug, enabled: true, displayName: 'Phones', branchId: o.branchId, warehouseId: o.warehouseId, codEnabled: true, codMaxMinor: 0, onlinePayEnabled: false, shippingFeeMinor: 0, freeShippingAboveMinor: 0 });
     const l = await api().put(`/api/v1/online-listings/${phone.id}`).set(A(o)).send({ published: true, title: 'Smartphone X1' });

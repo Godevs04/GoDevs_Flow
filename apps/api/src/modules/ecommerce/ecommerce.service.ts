@@ -203,6 +203,13 @@ export const ONLINE_HOLD_MINUTES = 30;
  * `expiresAt` = a lapsing hold. The running counter is incremented with INSERT … ON CONFLICT, which
  * row-locks it until the transaction ends: two checkouts racing for the last unit serialise there, and
  * the second sees the first one's hold.
+ *
+ * Lock order. This takes only reserved_stock counter locks (items in product-id order, so two checkouts
+ * never wait on each other crosswise) and reads stock_balances without locking. inventory's reserve()
+ * and moveStock lock balance rows first, then the counter; since this path never waits for a balance
+ * lock there is no cycle with them, and it stays safe: a sale that has decremented the balance but not
+ * yet touched the counter finds this hold when it does, and refuses (assertNotReserved). It is not
+ * built on reserve() because online holds need an expiry and one counter lock per item for the order.
  */
 export async function reserveStock(order: { id: string; number?: string; warehouseId: string; lines: { productId: string; qtyMilli: number; name?: string | null }[] }, opts: { expiresAt?: Date } = {}) {
   const products = new Map((await db().product.findMany({ where: { id: { in: order.lines.map((l) => l.productId) } }, select: { id: true, kind: true, trackInventory: true, name: true } })).map((p) => [p.id, p]));
@@ -212,7 +219,7 @@ export async function reserveStock(order: { id: string; number?: string; warehou
     if (!p || p.kind === 'service' || !p.trackInventory) continue;
     need.set(l.productId, (need.get(l.productId) ?? 0) + l.qtyMilli);
   }
-  for (const [productId, qty] of need) {
+  for (const [productId, qty] of [...need].sort(([a], [b]) => a.localeCompare(b))) {
     const [counter] = await rawQuery<{ qtyMilli: bigint }>(Prisma.sql`
       INSERT INTO reserved_stock (id, "organizationId", "productId", "warehouseId", "qtyMilli", "updatedAt")
       VALUES (${newId()}::uuid, ${orgId()}::uuid, ${productId}::uuid, ${order.warehouseId}::uuid, ${qty}, now())
