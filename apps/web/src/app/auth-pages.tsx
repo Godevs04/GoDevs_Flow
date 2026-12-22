@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Building2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { emailSchema, loginSchema, passwordSchema, registerSchema } from '@godevsflow/shared/schemas';
@@ -11,21 +11,7 @@ import { applyServerErrors } from '../lib/forms';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { useTenant, type TenantSession } from '../lib/session';
 import { Button, Field, Input, Select } from '../ui';
-
-function Wordmark() {
-  return (
-    <div className="flex items-center gap-2">
-      <svg viewBox="0 0 32 32" className="size-8 drop-shadow-[0_6px_14px_rgb(81_70_229/0.45)]" aria-hidden>
-        <defs>
-          <linearGradient id="gdf-mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5146e5" /><stop offset="0.6" stopColor="#7c4dff" /><stop offset="1" stopColor="#0ea5a0" /></linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="9" fill="url(#gdf-mark)" />
-        <path d="M9 11h14M9 16h9M9 21h14" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-      <span className="text-[16px] font-semibold tracking-[-0.01em]">GoDevs<span className="text-gradient">Flow</span></span>
-    </div>
-  );
-}
+import { Wordmark } from '../ui/brand';
 
 export function AuthFrame({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
@@ -157,17 +143,42 @@ export function LoginPage() {
 const businessStep = registerSchema.shape.organization;
 const ownerStep = z.object({ name: z.string().trim().min(2, 'Enter your full name').max(100), email: emailSchema, password: passwordSchema });
 
+interface PublicPlan { code: string; name: string; trialDays: number; priceMonthlyMinor: number }
+
+/** Plans on offer, for the plan chosen on the homepage (absent or unknown: the default plan, chosen by the server). */
+function usePublicPlans() {
+  const [plans, setPlans] = useState<PublicPlan[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch('/api/v1/public/catalog')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { plans: PublicPlan[] } | null) => live && setPlans(d?.plans ?? []))
+      .catch(() => live && setPlans([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return plans;
+}
+
 export function RegisterPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const setSession = useTenant((s) => s.setSession);
   const [step, setStep] = useState<1 | 2>(1);
   const [business, setBusiness] = useState<z.output<typeof businessStep> | null>(null);
-  const bForm = useForm<z.input<typeof businessStep>>({ resolver: zodResolver(businessStep), defaultValues: { name: '', industry: 'retail', gstin: '', city: '', state: '' } });
+  const plans = usePublicPlans();
+  const wanted = params.get('plan');
+  const [planCode, setPlanCode] = useState<string | null>(null);
+  const chosen = plans?.find((p) => p.code === (planCode ?? wanted)) ?? null;
+  const industryParam = params.get('industry');
+  const startIndustry = (INDUSTRIES as readonly string[]).includes(industryParam ?? '') ? (industryParam as (typeof INDUSTRIES)[number]) : 'retail';
+  const bForm = useForm<z.input<typeof businessStep>>({ resolver: zodResolver(businessStep), defaultValues: { name: '', industry: startIndustry, gstin: '', city: '', state: '' } });
   const oForm = useForm<z.input<typeof ownerStep>>({ resolver: zodResolver(ownerStep), defaultValues: { name: '', email: '', password: '' } });
 
   const submitOwner = oForm.handleSubmit(async (owner) => {
     try {
-      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { organization: business, owner });
+      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { ...(chosen ? { planCode: chosen.code } : {}), organization: business, owner });
       setSession(res.accessToken, res.session);
       void navigate('/app', { replace: true });
     } catch (e) {
@@ -181,6 +192,24 @@ export function RegisterPage() {
       <p className="text-[12px] font-medium text-ink-3">Step {step} of 2</p>
       <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.01em]">{step === 1 ? 'Your business' : 'Your owner account'}</h1>
       <p className="mt-1 text-ink-3">{step === 1 ? 'A main branch and store are created for you. You can add more later.' : 'You will be the Owner, with full control of the organisation.'}</p>
+      {plans && plans.length > 1 && (
+        <label className="mt-4 flex items-center justify-between gap-3 rounded-[12px] bg-brand-soft/70 px-3 py-2 text-[13px]">
+          <span className="text-ink-2">Free trial of</span>
+          <select
+            className="rounded-[8px] border border-line bg-white px-2 py-1 font-medium text-ink"
+            value={chosen?.code ?? ''}
+            onChange={(e) => setPlanCode(e.target.value || null)}
+            aria-label="Plan for the free trial"
+          >
+            {!chosen && <option value="">Recommended plan</option>}
+            {plans.map((p) => (
+              <option key={p.code} value={p.code}>
+                {p.name} · {p.trialDays} days free
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {step === 1 ? (
         <form

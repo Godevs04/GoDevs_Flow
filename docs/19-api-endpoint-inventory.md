@@ -1,6 +1,6 @@
 # API Endpoint Inventory (generated)
 
-Generated from the route files by `node scripts/gen-api-doc.mjs` — 630 routes. Paths are mounted under
+Generated from the route files by `node scripts/gen-api-doc.mjs` — 631 routes. Paths are mounted under
 `/api/v1` (platform routes under `/api/v1/platform`). "Permission" is the RBAC check on the route; `—` means the
 route checks access inside the handler (for example "own records only") or is part of sign-in. Every tenant route
 is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` means any permission from the list
@@ -537,6 +537,7 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | GET | `/modules` | — |
 | PATCH | `/modules/:moduleId` | `platform operator` |
 | GET | `/audit-logs` | `platform operator` |
+| GET | `/public/catalog` | `public / signed` |
 | GET | `/billing/overview` | `core.subscription.view` |
 | GET | `/billing/invoices` | `core.subscription.view` |
 | GET | `/billing/invoices/:id` | `core.subscription.view` |

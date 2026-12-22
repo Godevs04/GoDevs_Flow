@@ -4125,6 +4125,10 @@
        "schema": {
         "type": "object",
         "properties": {
+         "planCode": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,39}$"
+         },
          "organization": {
           "type": "object",
           "properties": {
@@ -31962,6 +31966,29 @@
      },
      "403": {
       "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/public/catalog": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPublicCatalog",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
      },
      "404": {
       "$ref": "#/components/responses/Error"

@@ -10,6 +10,7 @@ import { useCan, useTenant } from '../../lib/session';
 import { Badge, BarChart, CountUp, ErrorState, Panel, ShareBar, Skeleton, StatTile, StatusDot, Tabs } from '../../ui';
 import { HomeDashboard } from '../modules/customize/dashboard';
 import { METHOD_LABEL } from '../modules/sell/shared';
+import { DiscoverModules } from './discover';
 import type { AuditEvent, Branch, Organization, Paged, UserRow } from '../types';
 
 interface Step {
@@ -322,6 +323,7 @@ export function HomePage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">
           <SetupChecklist />
+          <DiscoverModules />
           {session.activeModules.length <= 1 && (
             <div className="rounded-panel border border-dashed border-line-strong px-5 py-4 text-[13px] text-ink-2">
               Billing, inventory, accounts and the other business modules appear here once they are activated for your organisation.

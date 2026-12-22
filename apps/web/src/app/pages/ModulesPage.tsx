@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Blocks, ShoppingCart } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { getModule } from '@godevsflow/shared/modules';
 import { refresh, tenantApi } from '../../lib/api';
 import { money } from '../../lib/format';
@@ -38,6 +38,19 @@ export function ModulesPage() {
   const market = useQuery({ queryKey: ['marketplace'], queryFn: () => tenantApi.get<{ interval: 'monthly' | 'annual'; items: MarketItem[] }>('/marketplace') });
   const marketBy = new Map((market.data?.items ?? []).map((x) => [x.moduleId, x]));
   const [buy, setBuy] = useState<{ m: ModuleRow; item: MarketItem; key: string } | null>(null);
+  // Arriving from a recommendation (?focus=<moduleId>): bring that module into view and, when it can be
+  // bought by this user right now, open its order straight away. Runs once per visit.
+  const [params] = useSearchParams();
+  const focus = params.get('focus');
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focus || focused.current || !modules.data || !market.data) return;
+    focused.current = true;
+    document.getElementById(`module-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const m = modules.data.items.find((x) => x.moduleId === focus);
+    const item = market.data.items.find((x) => x.moduleId === focus);
+    if (m && item && !m.entitlement && item.quote && !item.openOrder && can('core.subscription.manage')) setBuy({ m, item, key: crypto.randomUUID() });
+  }, [focus, modules.data, market.data, can]);
   const order = useMutation({
     mutationFn: (b: { m: ModuleRow; key: string }) => tenantApi.post<{ order: { number: string; status: string }; invoice: { number: string; totalMinor: number } | null; activated: string[] }>('/marketplace/orders', { moduleId: b.m.moduleId }, { 'idempotency-key': b.key }),
     onSuccess: async (r, b) => {
@@ -91,7 +104,7 @@ export function ModulesPage() {
                   const ent = m.entitlement?.status;
                   const canActivate = (ent === 'available' || ent === 'deactivated') && m.missingDependencies.length === 0;
                   return (
-                    <li key={m.moduleId} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+                    <li key={m.moduleId} id={`module-${m.moduleId}`} className={`flex scroll-mt-24 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 transition-colors ${focus === m.moduleId ? 'bg-brand-soft/60' : ''}`}>
                       <div className="min-w-[240px] flex-1">
                         <p className="flex items-center gap-2 font-medium">{m.name}<span className="font-mono text-2xs font-normal text-ink-3">v{m.version}</span></p>
                         <p className="text-[13px] text-ink-3">{m.description}</p>

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { ApiError } from './lib/api';
 import { Toaster } from './ui';
 import './styles.css';
@@ -20,7 +20,8 @@ const queryClient = new QueryClient({
 
 // Each experience is a separate chunk: tenant users never download platform-console code and vice versa.
 const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/app" replace /> },
+  // Public homepage: brand, products, industries and live pricing; its own chunk, no session needed.
+  { path: '/', lazy: async () => ({ Component: (await import('./home/LandingPage')).LandingPage }) },
   { path: '/platform-admin/*', lazy: async () => ({ Component: (await import('./platform/PlatformApp')).PlatformApp }) },
   { path: '*', lazy: async () => ({ Component: (await import('./app/TenantApp')).TenantApp }) },
 ]);

@@ -1,5 +1,23 @@
 # Getting started
 
+## The GoDevsFlow homepage
+
+The address without a path (for example `https://your-godevsflow-address/`) opens the public homepage. It needs no
+account and has no links that leave GoDevsFlow. From it a visitor can:
+
+- read what each module does, grouped by Operations, Finance, People, Industry packs, Foundation and Platform,
+  with its monthly price and the plans that include it;
+- pick their trade (restaurant, boutique, pharmacy, manufacturing and so on) and see the packs made for it and
+  the plan that already includes them;
+- compare plans by month or by year. Prices, trial lengths and limits come live from the plans and modules
+  TeamGoDevs has published in the platform console, so the homepage never shows a price the product does not
+  charge;
+- **Sign in**, or **Start free trial** with the chosen plan and trade already filled in on the registration form.
+
+![Homepage](screenshots/landing-home.png)
+
+![Homepage — pricing](screenshots/landing-pricing.png)
+
 ## Signing in
 
 Open the address your administrator gave you and sign in with your work email and password.
@@ -36,6 +54,18 @@ A restaurant owner sees the same frame with restaurant quick actions:
 - **Jump to…** (<kbd>⌘ K</kbd> or <kbd>Ctrl K</kbd>) finds any screen by name.
 - The **Branch** selector at the top decides which branch you are billing and receiving in. Staff assigned to a
   single branch do not see it.
+
+## Recommended for your business
+
+Owners and anyone allowed to view modules see **Recommended for your business** on Home: up to three modules the
+business does not have yet, its own trade's pack first, at the price it would pay. **Buy** opens the Modules
+screen with that module's order ready to confirm; staff without permission to manage the subscription see
+**Details** instead. A module already ordered shows whether payment is awaited or being confirmed.
+
+![Recommended for your business — a pharmacy on the Starter plan](screenshots/home-recommended.png)
+
+The trade's own pack comes first, then the modules that pack needs (directly or through another module), then
+other general modules. Packs made for other trades are never suggested.
 
 ## If you see "This module is not active"
 
