@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { api, auth, businessOrg, login, openingStock, PASSWORD, product, roleId, useDatabase } from './helpers';
+import { api, auth, businessOrg, login, openingStock, PASSWORD, product, registerOrg, roleId, useDatabase } from './helpers';
 
 useDatabase();
 
@@ -11,7 +10,7 @@ async function addUser(o: Org, roleKey: string, name: string) {
   const email = `${roleKey}-${randomUUID().slice(0, 6)}@example.test`;
   const res = await api().post('/api/v1/users').set(auth(o.token)).send({ name, email, password: PASSWORD, roleIds: [await roleId(o.token, roleKey)], branchAccess: { all: true, branchIds: [] } });
   if (res.status !== 201) throw new Error(`user failed: ${JSON.stringify(res.body)}`);
-  return { id: res.body._id as string, token: await login(email) };
+  return { id: res.body.id as string, token: await login(email) };
 }
 
 const put = (token: string, kind: string, key: string, data: unknown, extra: Record<string, unknown> = {}) => api().put(`/api/v1/customization/${kind}/${key}`).set(auth(token)).send({ data, ...extra });
@@ -19,7 +18,7 @@ const put = (token: string, kind: string, key: string, data: unknown, extra: Rec
 async function supplierAndItem(o: Org) {
   const sup = await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Thanjavur Rice Mills', gstin: '33AACFT2001A1Z4' });
   const rice = await product(o.token, { name: 'Ponni rice 25 kg', salePriceMinor: 145_000, taxRate: 500, unit: 'bag' });
-  return { supplierId: sup.body._id as string, productId: rice._id };
+  return { supplierId: sup.body.id as string, productId: rice.id };
 }
 
 describe('custom fields', () => {
@@ -50,24 +49,24 @@ describe('custom fields', () => {
     expect(created.body.custom).toEqual({ preferred_fabric: 'Silk', pincode: '641002', family_size: 4, occasions: ['Wedding'], vip: true });
 
     // update: partial custom keeps other values; invalid value refused; no custom leaves values untouched
-    const patched = await api().patch(`/api/v1/customers/${created.body._id}`).set(auth(o.token)).send({ custom: { family_size: 5 } });
+    const patched = await api().patch(`/api/v1/customers/${created.body.id}`).set(auth(o.token)).send({ custom: { family_size: 5 } });
     expect(patched.status).toBe(200);
     expect(patched.body.custom.preferred_fabric).toBe('Silk');
     expect(patched.body.custom.family_size).toBe(5);
-    expect((await api().patch(`/api/v1/customers/${created.body._id}`).set(auth(o.token)).send({ custom: { family_size: 0 } })).status).toBe(422);
-    expect((await api().patch(`/api/v1/customers/${created.body._id}`).set(auth(o.token)).send({ notes: 'Prefers weekend fittings' })).body.custom.family_size).toBe(5);
+    expect((await api().patch(`/api/v1/customers/${created.body.id}`).set(auth(o.token)).send({ custom: { family_size: 0 } })).status).toBe(422);
+    expect((await api().patch(`/api/v1/customers/${created.body.id}`).set(auth(o.token)).send({ notes: 'Prefers weekend fittings' })).body.custom.family_size).toBe(5);
 
     // other entities: supplier with no fields refuses custom values; invoice custom fields are validated and printed
     expect((await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Kovai Silks', custom: { x: 1 } })).status).toBe(422);
     await put(o.token, 'fields', 'sales_invoice', { fields: [{ key: 'delivery_slot', label: 'Delivery slot', type: 'dropdown', required: true, options: ['Morning', 'Evening'], printOnInvoice: true }] });
     const item = await product(o.token, { name: 'Silk saree', salePriceMinor: 500_000, taxRate: 500 });
-    await openingStock(o.token, o.warehouseId, [{ productId: item._id, qtyMilli: 5000, unitCostMinor: 300_000 }]);
-    const sale = { branchId: o.branchId, customerId: created.body._id, lines: [{ productId: item._id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 525_000 }] };
+    await openingStock(o.token, o.warehouseId, [{ productId: item.id, qtyMilli: 5000, unitCostMinor: 300_000 }]);
+    const sale = { branchId: o.branchId, customerId: created.body.id, lines: [{ productId: item.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 525_000 }] };
     expect((await api().post('/api/v1/sales').set(auth(o.token)).send(sale)).status).toBe(422);
     const inv = await api().post('/api/v1/sales').set(auth(o.token)).send({ ...sale, custom: { delivery_slot: 'Evening' } });
     expect(inv.status).toBe(201);
     expect(inv.body.custom).toEqual({ delivery_slot: 'Evening' });
-    const print = await api().get(`/api/v1/print/sales/${inv.body._id}`).set(auth(o.token));
+    const print = await api().get(`/api/v1/print/sales/${inv.body.id}`).set(auth(o.token));
     expect(print.body.customFields).toEqual(expect.arrayContaining([
       expect.objectContaining({ ref: 'sales_invoice.delivery_slot', value: 'Evening', printOnInvoice: true }),
       expect.objectContaining({ ref: 'customer.vip', value: 'Yes', printOnInvoice: true }),
@@ -115,15 +114,15 @@ describe('workflows', () => {
     // below threshold: approved directly
     const small = await api().post('/api/v1/purchase-orders').set(auth(pm.token)).send({ supplierId, branchId: o.branchId, lines: [{ productId, qtyMilli: 10_000, unitPriceMinor: 127_000 }], submit: true });
     expect(small.status).toBe(201);
-    expect((await api().post(`/api/v1/purchase-orders/${small.body._id}/approve`).set(auth(bm.token))).status).toBe(200);
+    expect((await api().post(`/api/v1/purchase-orders/${small.body.id}/approve`).set(auth(bm.token))).status).toBe(200);
 
     // above threshold: held
     const big = await api().post('/api/v1/purchase-orders').set(auth(pm.token)).send({ supplierId, branchId: o.branchId, lines: [{ productId, qtyMilli: 50_000, unitPriceMinor: 127_000 }], submit: true });
     expect(big.status).toBe(201);
-    const held = await api().post(`/api/v1/purchase-orders/${big.body._id}/approve`).set(auth(bm.token));
+    const held = await api().post(`/api/v1/purchase-orders/${big.body.id}/approve`).set(auth(bm.token));
     expect(held.status).toBe(409);
     expect(held.body.error.details.reason).toBe('WORKFLOW_APPROVAL_PENDING');
-    const recv = await api().post('/api/v1/purchases').set(auth(o.token)).send({ supplierId, branchId: o.branchId, purchaseOrderId: big.body._id, lines: [{ productId, qtyMilli: 50_000, unitPriceMinor: 127_000 }] });
+    const recv = await api().post('/api/v1/purchases').set(auth(o.token)).send({ supplierId, branchId: o.branchId, purchaseOrderId: big.body.id, lines: [{ productId, qtyMilli: 50_000, unitPriceMinor: 127_000 }] });
     expect(recv.status).toBe(409);
 
     const inbox = await api().get('/api/v1/approvals?box=mine').set(auth(bm.token));
@@ -131,30 +130,30 @@ describe('workflows', () => {
     const task = inbox.body.items[0];
     expect(task.canDecide).toBe(true);
     expect((await api().get('/api/v1/approvals?box=mine').set(auth(pm.token))).body.items).toHaveLength(0);
-    expect((await api().post(`/api/v1/approvals/${task._id}/approve`).set(auth(pm.token)).send({})).status).toBe(403);
+    expect((await api().post(`/api/v1/approvals/${task.id}/approve`).set(auth(pm.token)).send({})).status).toBe(403);
     const bell = await api().get('/api/v1/notifications').set(auth(bm.token));
     expect(bell.body.unread).toBeGreaterThan(0);
     expect(bell.body.items[0].title).toMatch(/Approval needed/);
 
     // rejection needs a reason and sends the order back to draft
-    expect((await api().post(`/api/v1/approvals/${task._id}/reject`).set(auth(bm.token)).send({})).status).toBe(422);
-    const rej = await api().post(`/api/v1/approvals/${task._id}/reject`).set(auth(bm.token)).send({ comment: 'Rate is ₹20 above last bill' });
+    expect((await api().post(`/api/v1/approvals/${task.id}/reject`).set(auth(bm.token)).send({})).status).toBe(422);
+    const rej = await api().post(`/api/v1/approvals/${task.id}/reject`).set(auth(bm.token)).send({ comment: 'Rate is ₹20 above last bill' });
     expect(rej.status).toBe(200);
-    expect((await api().get(`/api/v1/purchase-orders/${big.body._id}`).set(auth(o.token))).body.status).toBe('draft');
-    expect((await api().post(`/api/v1/approvals/${task._id}/approve`).set(auth(bm.token)).send({})).status).toBe(409);
+    expect((await api().get(`/api/v1/purchase-orders/${big.body.id}`).set(auth(o.token))).body.status).toBe('draft');
+    expect((await api().post(`/api/v1/approvals/${task.id}/approve`).set(auth(bm.token)).send({})).status).toBe(409);
 
     // resubmitted at a lower rate (still above ₹50,000): a fresh approval, approved by the manager
-    const edited = await api().patch(`/api/v1/purchase-orders/${big.body._id}`).set(auth(pm.token)).send({ supplierId, branchId: o.branchId, lines: [{ productId, qtyMilli: 50_000, unitPriceMinor: 125_000 }], submit: true });
+    const edited = await api().patch(`/api/v1/purchase-orders/${big.body.id}`).set(auth(pm.token)).send({ supplierId, branchId: o.branchId, lines: [{ productId, qtyMilli: 50_000, unitPriceMinor: 125_000 }], submit: true });
     expect(edited.status).toBe(200);
     const again = (await api().get('/api/v1/approvals?box=mine').set(auth(bm.token))).body.items[0];
-    expect(again._id).not.toBe(task._id);
-    const ok = await api().post(`/api/v1/approvals/${again._id}/approve`).set(auth(bm.token)).send({ comment: 'Matches the mill rate' });
+    expect(again.id).not.toBe(task.id);
+    const ok = await api().post(`/api/v1/approvals/${again.id}/approve`).set(auth(bm.token)).send({ comment: 'Matches the mill rate' });
     expect(ok.status).toBe(200);
     expect(ok.body.outcome).toMatch(/approved/);
-    const po = (await api().get(`/api/v1/purchase-orders/${big.body._id}`).set(auth(o.token))).body;
+    const po = (await api().get(`/api/v1/purchase-orders/${big.body.id}`).set(auth(o.token))).body;
     expect(po.status).toBe('approved');
     expect(po.approvedBy).toBe(bm.id);
-    const grn = await api().post('/api/v1/purchases').set(auth(o.token)).send({ supplierId, branchId: o.branchId, purchaseOrderId: big.body._id, lines: [{ productId, qtyMilli: 50_000, unitPriceMinor: 125_000 }] });
+    const grn = await api().post('/api/v1/purchases').set(auth(o.token)).send({ supplierId, branchId: o.branchId, purchaseOrderId: big.body.id, lines: [{ productId, qtyMilli: 50_000, unitPriceMinor: 125_000 }] });
     expect(grn.status).toBe(201);
 
     const requester = await api().get('/api/v1/notifications').set(auth(pm.token));
@@ -170,10 +169,10 @@ describe('workflows', () => {
     const bm = await addUser(o, 'branch_manager', 'Bala Manager');
     await put(o.token, 'workflows', 'all-pos', { name: 'Every PO', trigger: 'purchase_order.submitted', actions: [{ type: 'require_approval', approver: { kind: 'user', id: bm.id } }, { type: 'escalate', afterHours: 2, to: { kind: 'user', id: o.session.user.id } }] });
     const draft = await api().post('/api/v1/purchase-orders').set(auth(o.token)).send({ supplierId, branchId: o.branchId, lines: [{ productId, qtyMilli: 1000, unitPriceMinor: 127_000 }] });
-    const first = await api().post(`/api/v1/purchase-orders/${draft.body._id}/approve`).set(auth(o.token));
+    const first = await api().post(`/api/v1/purchase-orders/${draft.body.id}/approve`).set(auth(o.token));
     expect(first.status).toBe(409);
     expect(first.body.error.message).toMatch(/Sent for workflow approval to Bala Manager/);
-    expect((await api().get(`/api/v1/purchase-orders/${draft.body._id}`).set(auth(o.token))).body.status).toBe('pending_approval');
+    expect((await api().get(`/api/v1/purchase-orders/${draft.body.id}`).set(auth(o.token))).body.status).toBe('pending_approval');
 
     const { runEscalations } = await import('../src/modules/customization/workflow.service');
     expect(await runEscalations(new Date(Date.now() + 60 * 60_000))).toBe(0);
@@ -200,12 +199,12 @@ describe('workflows', () => {
     });
     expect(saved.status).toBe(200);
     const item = await product(o.token, { name: 'Television 43"', salePriceMinor: 2_500_000, taxRate: 1800, priceIncludesTax: false, reorderLevelMilli: 2000 });
-    await openingStock(o.token, o.warehouseId, [{ productId: item._id, qtyMilli: 3000, unitCostMinor: 2_000_000 }]);
+    await openingStock(o.token, o.warehouseId, [{ productId: item.id, qtyMilli: 3000, unitCostMinor: 2_000_000 }]);
     await put(o.token, 'workflows', 'low-stock', { name: 'Low stock alert', trigger: 'stock.below_reorder', actions: [{ type: 'notify', to: [{ kind: 'user', id: bm.id }], message: 'Reorder {{productName}}: {{qty}} left' }] });
-    const sale = await api().post('/api/v1/sales').set(auth(o.token)).set('idempotency-key', 'big-sale-1').send({ branchId: o.branchId, newCustomer: { name: 'Karthik', phone: '9876500011' }, lines: [{ productId: item._id, qtyMilli: 1000 }], payments: [{ method: 'card', amountMinor: 2_950_000 }] });
+    const sale = await api().post('/api/v1/sales').set(auth(o.token)).set('idempotency-key', 'big-sale-1').send({ branchId: o.branchId, newCustomer: { name: 'Karthik', phone: '9876500011' }, lines: [{ productId: item.id, qtyMilli: 1000 }], payments: [{ method: 'card', amountMinor: 2_950_000 }] });
     expect(sale.status).toBe(201);
     // idempotent replay does not fire the workflow twice
-    expect((await api().post('/api/v1/sales').set(auth(o.token)).set('idempotency-key', 'big-sale-1').send({ branchId: o.branchId, newCustomer: { name: 'Karthik', phone: '9876500011' }, lines: [{ productId: item._id, qtyMilli: 1000 }], payments: [{ method: 'card', amountMinor: 2_950_000 }] })).status).toBe(201);
+    expect((await api().post('/api/v1/sales').set(auth(o.token)).set('idempotency-key', 'big-sale-1').send({ branchId: o.branchId, newCustomer: { name: 'Karthik', phone: '9876500011' }, lines: [{ productId: item.id, qtyMilli: 1000 }], payments: [{ method: 'card', amountMinor: 2_950_000 }] })).status).toBe(201);
     const bell = (await api().get('/api/v1/notifications').set(auth(bm.token))).body.items.map((n: { title: string; deliveries: { channel: string; status: string }[] }) => n);
     const big = bell.filter((n: { title: string }) => n.title.startsWith('Big bill'));
     expect(big).toHaveLength(1);
@@ -215,11 +214,54 @@ describe('workflows', () => {
     expect(bell.some((n: { title: string }) => n.title === 'Reorder Television 43": 2 left')).toBe(true);
     const tasks = await api().get('/api/v1/approvals?box=tasks').set(auth(bm.token));
     expect(tasks.body.items).toHaveLength(1);
-    expect((await api().post(`/api/v1/approvals/${tasks.body.items[0]._id}/done`).set(auth(bm.token)).send({ comment: 'Called' })).status).toBe(200);
+    expect((await api().post(`/api/v1/approvals/${tasks.body.items[0].id}/done`).set(auth(bm.token)).send({ comment: 'Called' })).status).toBe(200);
     // second sale keeps stock below the level: no repeat "below reorder" event
-    await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: item._id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 2_950_000 }] });
+    await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: item.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 2_950_000 }] });
     const runs = await api().get('/api/v1/customization/workflows/low-stock/runs').set(auth(o.token));
     expect(runs.body.items).toHaveLength(1);
+  });
+});
+
+describe('workflow engine on its own', () => {
+  it('creates approvals with escalation, decides them once, escalates once and notifies through the bell', async () => {
+    const o = await registerOrg();
+    const bm = await addUser(o as unknown as Org, 'branch_manager', 'Bala Manager');
+    const saved = await put(o.token, 'workflows', 'any-po', { name: 'Every PO', trigger: 'purchase_order.submitted', actions: [{ type: 'require_approval', approver: { kind: 'user', id: bm.id }, note: 'Check rates' }, { type: 'escalate', afterHours: 2, to: { kind: 'user', id: o.session.user.id } }] });
+    expect(saved.status).toBe(200);
+    const { emitEventAs, runEscalations } = await import('../src/modules/customization/workflow.service');
+    const { runWithTenant } = await import('../src/lib/tenant-context');
+    const entityId = randomUUID();
+    const ev = { type: 'purchase_order.submitted' as const, entity: 'testRecord', entityId, label: 'PO/T/1 · Mill · ₹1,000.00', link: '/app/x', payload: { totalMinor: 100_000, supplierName: 'Mill', lineCount: 1 } };
+    const actor = { userId: o.session.user.id as string, userName: 'Owner' };
+    expect(await runWithTenant({ organizationId: o.orgId }, () => emitEventAs(actor, ev))).toEqual(['any-po']);
+    // a second event while one is pending does not create another approval
+    await runWithTenant({ organizationId: o.orgId }, () => emitEventAs(actor, ev));
+    const inbox = await api().get('/api/v1/approvals').set(auth(bm.token));
+    expect(inbox.body.items).toHaveLength(1);
+    const task = inbox.body.items[0];
+    expect(task).toMatchObject({ entity: 'testRecord', entityId, status: 'pending', canDecide: true, assignee: { kind: 'user', id: bm.id, name: 'Bala Manager' }, escalation: { afterHours: 2, to: { kind: 'user', id: o.session.user.id } } });
+    expect(task._id).toBeUndefined();
+    expect((await api().get('/api/v1/notifications').set(auth(bm.token))).body.items[0].title).toBe('Approval needed: PO/T/1 · Mill · ₹1,000.00');
+    expect((await api().get(`/api/v1/customization/workflows/any-po/runs`).set(auth(o.token))).body.items).toHaveLength(2);
+
+    expect(await runEscalations(new Date(Date.now() + 3_600_000))).toBe(0);
+    expect(await runEscalations(new Date(Date.now() + 3 * 3_600_000))).toBe(1);
+    expect(await runEscalations(new Date(Date.now() + 5 * 3_600_000))).toBe(0);
+    const bell = await api().get('/api/v1/notifications?unread=true').set(auth(o.token));
+    expect(bell.body.items[0].title).toMatch(/^Escalated to you/);
+    expect(bell.body.items[0].deliveries).toEqual([expect.objectContaining({ channel: 'in_app', status: 'delivered' })]);
+    expect((await api().post(`/api/v1/notifications/${bell.body.items[0].id}/read`).set(auth(o.token))).body.readAt).toBeTruthy();
+
+    expect((await api().post(`/api/v1/approvals/${task.id}/reject`).set(auth(bm.token)).send({})).status).toBe(422);
+    const ok = await api().post(`/api/v1/approvals/${task.id}/approve`).set(auth(bm.token)).send({ comment: 'Fine' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.task).toMatchObject({ status: 'approved', decidedByName: 'Bala Manager', comment: 'Fine' });
+    expect((await api().post(`/api/v1/approvals/${task.id}/approve`).set(auth(bm.token)).send({})).status).toBe(409);
+    await new Promise((r) => setTimeout(r, 50));
+    const owner = await api().get('/api/v1/notifications').set(auth(o.token));
+    expect(owner.body.items.some((n: { title: string }) => n.title === 'PO/T/1 · Mill · ₹1,000.00 approved by Bala Manager')).toBe(true);
+    const log = (await api().get('/api/v1/audit-logs').set(auth(o.token))).body.items.map((e: { action: string }) => e.action);
+    expect(log).toEqual(expect.arrayContaining(['approval.approved', 'approval.escalated']));
   });
 });
 
@@ -313,14 +355,15 @@ describe('navigation, dashboard and isolation', () => {
     const aTask = (await api().get('/api/v1/approvals?box=all').set(auth(a.token))).body.items[0];
     expect(aTask).toBeDefined();
     expect((await api().get('/api/v1/approvals?box=all').set(auth(b.token))).body.items).toHaveLength(0);
-    expect((await api().post(`/api/v1/approvals/${aTask._id}/approve`).set(auth(b.token)).send({})).status).toBe(404);
-    expect((await api().get(`/api/v1/approvals/${aTask._id}`).set(auth(b.token))).status).toBe(404);
+    expect((await api().post(`/api/v1/approvals/${aTask.id}/approve`).set(auth(b.token)).send({})).status).toBe(404);
+    expect((await api().get(`/api/v1/approvals/${aTask.id}`).set(auth(b.token))).status).toBe(404);
     // escalation worker re-enters each tenant: tasks from both orgs stay in their org
-    const { WorkflowTask } = await import('../src/models/customization');
+    const { db } = await import('../src/db/client');
     const { withoutTenant } = await import('../src/lib/tenant-context');
-    const all = await withoutTenant('test: verify org stamp', () => WorkflowTask.find({}, { organizationId: 1 }).lean());
-    expect(all.every((t) => String(t.organizationId) === a.orgId || String(t.organizationId) !== b.orgId)).toBe(true);
-    expect(mongoose.connection.readyState).toBe(1);
+    const all = await withoutTenant('test: verify org stamp', () => db().workflowTask.findMany({ select: { organizationId: true } }));
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((t) => t.organizationId === a.orgId || t.organizationId !== b.orgId)).toBe(true);
+    expect(all.some((t) => t.organizationId === b.orgId)).toBe(false);
   });
 
   it('denies customisation to roles without the permission', async () => {

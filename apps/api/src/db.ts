@@ -8,7 +8,6 @@ import './models/dispatch';
 import './models/hotel';
 import './models/healthcare';
 import './models/salon';
-import './models/customization';
 // --- jobs package ---
 import './models/jobs';
 // ---- SaaS billing & platform operations (platform work package) ----
