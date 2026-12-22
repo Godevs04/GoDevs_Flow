@@ -29,8 +29,18 @@ export class SeedHttpError extends Error {
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class Api {
-  constructor(readonly token: string, readonly email: string) {}
-  async req<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  constructor(public token: string, readonly email: string, private readonly password?: string) {}
+  /**
+   * A token lives 15 minutes of real time. Seeding one business over a slow link (a cloud database) can take
+   * longer, so an expired session signs in again and the request is retried once. A 401 is returned before
+   * the handler runs, so the retried request has not been applied.
+   */
+  async relogin() {
+    if (!this.password) return false;
+    this.token = (await login(this.email, this.password, new Date())).token;
+    return true;
+  }
+  async req<T = any>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
     const res = await fetch(`${base}${path}`, {
       method,
       headers: { authorization: `Bearer ${this.token}`, 'x-gdf-client': 'web', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
@@ -38,6 +48,7 @@ export class Api {
     });
     const text = await res.text();
     const json = text ? JSON.parse(text) : undefined;
+    if (res.status === 401 && !retried && (await this.relogin())) return this.req<T>(method, path, body, true);
     if (!res.ok) throw new SeedHttpError(res.status, json, `${method} ${path}`);
     return json as T;
   }
@@ -62,11 +73,11 @@ export async function login(email: string, password: string, restore: Date | nul
   const json = await res.json();
   setClock(restore);
   if (!res.ok) throw new Error(`login ${email} failed: ${JSON.stringify(json)}`);
-  return new Api(json.accessToken, email);
+  return new Api(json.accessToken, email, password);
 }
 
 /** Raw-body upload (documents) as `api`: file name in a header, metadata in the query string. */
-export async function postRaw<T = any>(api: Api, path: string, data: Uint8Array, mime: string, fileName: string): Promise<T> {
+export async function postRaw<T = any>(api: Api, path: string, data: Uint8Array, mime: string, fileName: string, retried = false): Promise<T> {
   const res = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${api.token}`, 'x-gdf-client': 'web', 'content-type': mime, 'x-file-name': encodeURIComponent(fileName) },
@@ -74,6 +85,7 @@ export async function postRaw<T = any>(api: Api, path: string, data: Uint8Array,
   });
   const text = await res.text();
   const json = text ? JSON.parse(text) : undefined;
+  if (res.status === 401 && !retried && (await api.relogin())) return postRaw<T>(api, path, data, mime, fileName, true);
   if (!res.ok) throw new SeedHttpError(res.status, json, `POST ${path}`);
   return json as T;
 }
