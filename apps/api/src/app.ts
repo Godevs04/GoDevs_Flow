@@ -50,6 +50,7 @@ import { jobsMode } from './lib/jobs/queue';
 import { redisStatus } from './lib/redis';
 // ---- SaaS billing, marketplace & support access (platform work package) ----
 import { tenantBillingRouter } from './modules/platform/tenant-billing.routes';
+import { publicRouter } from './modules/platform/public.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -102,6 +103,8 @@ export function createApp() {
   v1.use('/auth', authRouter);
   // Session-less routes with their own tenant resolution: public storefront (by slug) and signed document links.
   v1.use(storefrontRouter, documentFilesRouter);
+  // Public homepage: plans and modules on sale (read-only, no session).
+  v1.use(publicRouter);
   // --- jobs package: signed export downloads (session-less, before `authenticate`) ---
   v1.use(jobFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.

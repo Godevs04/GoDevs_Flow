@@ -43,6 +43,8 @@ export const addressSchema = z.object({
 export type Address = z.infer<typeof addressSchema>;
 
 export const registerSchema = z.object({
+  /** Plan to start the trial on (from the public homepage); the default plan when absent. */
+  planCode: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{1,39}$/, 'Unknown plan').optional(),
   organization: z.object({
     name: trimmed(2, 120),
     industry: z.enum(INDUSTRIES),

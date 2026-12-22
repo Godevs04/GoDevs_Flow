@@ -60,7 +60,7 @@ authRouter.post('/register', async (req, res) => {
   // One owner email may own several organisations, but we keep registration explicit.
   let result;
   try {
-    result = await registerOrganization(input);
+    result = await registerOrganization(input, { planCode: input.planCode });
   } catch (e) {
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'Could not create the organisation. Try again.');
     throw e;

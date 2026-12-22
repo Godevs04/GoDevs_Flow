@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { SYSTEM_ROLES, type RegisterInput } from '@godevsflow/shared';
 import { db, inTransaction } from '../../db/client';
 import { hashPassword } from '../../lib/auth-tokens';
-import { conflict } from '../../lib/errors';
+import { AppError, conflict } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { runWithTenant } from '../../lib/tenant-context';
 
@@ -22,6 +22,7 @@ function slugify(name: string) {
 export async function registerOrganization(input: RegisterInput, opts: { planCode?: string } = {}) {
   const passwordHash = await hashPassword(input.owner.password);
   const plan = await db().subscriptionPlan.findFirst({ where: { code: opts.planCode ?? DEFAULT_PLAN_CODE, status: 'active' } });
+  if (!plan && opts.planCode) throw new AppError('VALIDATION_FAILED', 'That plan is not available. Choose another plan.', { fields: { planCode: 'This plan is not available' } });
   if (!plan) throw conflict('Registration is temporarily unavailable: no active trial plan is configured');
   const published = await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } });
   const publishedIds = new Set(published.map((m) => m.moduleId));
