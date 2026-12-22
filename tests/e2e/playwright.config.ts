@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Runs against the real stack: MongoDB (pnpm dev:db), API (pnpm dev:api) and web (pnpm dev:web),
+ * Runs against the real stack: PostgreSQL (pnpm dev:db), API (pnpm dev:api) and web (pnpm dev:web),
  * seeded with `pnpm db:seed:reset`. Servers are reused if already running.
  */
 export default defineConfig({
