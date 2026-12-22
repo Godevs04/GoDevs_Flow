@@ -5,9 +5,9 @@ import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
-import { dateRange, oid, page, search } from '../../lib/list';
+import { dateRange, uid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, objectId, optStr } from '../../lib/z';
+import { dateStr, minor, uuid, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { AccountType } from '../../generated/prisma/enums';
 import { booksRouter } from './books.routes';
@@ -88,7 +88,7 @@ accountingRouter.get('/journals', requirePermission('accounting.journal.view'), 
   const { limit, skip, page: p } = page(req);
   const where: Prisma.JournalEntryWhereInput = { ...dateRange(req), ...search(req, ['number', 'memo', 'sourceNumber']) };
   if (typeof req.query.kind === 'string' && req.query.kind) where.kind = ['auto', 'manual', 'reversal'].includes(req.query.kind) ? (req.query.kind as 'auto') : { in: [] };
-  if (oid(req.query.accountId)) where.lines = { some: { accountId: oid(req.query.accountId) } };
+  if (uid(req.query.accountId)) where.lines = { some: { accountId: uid(req.query.accountId) } };
   const [items, total] = await Promise.all([
     db().journalEntry.findMany({ where, include: JOURNAL_INCLUDE, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }),
     db().journalEntry.count({ where }),
@@ -99,7 +99,7 @@ accountingRouter.get('/journals', requirePermission('accounting.journal.view'), 
 accountingRouter.post('/journals', requirePermission('accounting.journal.create'), async (req, res) => {
   const input = parse(z.object({
     date: dateStr, memo: z.string().trim().min(3, 'Describe the entry').max(300),
-    lines: z.array(z.object({ accountId: objectId, debitMinor: minor.default(0), creditMinor: minor.default(0), note: optStr(200) })).min(2, 'A journal needs at least two lines').max(100),
+    lines: z.array(z.object({ accountId: uuid, debitMinor: minor.default(0), creditMinor: minor.default(0), note: optStr(200) })).min(2, 'A journal needs at least two lines').max(100),
   }), req.body);
   for (const l of input.lines) if ((l.debitMinor > 0) === (l.creditMinor > 0)) throw new AppError('VALIDATION_FAILED', 'Each line needs either a debit or a credit');
   const accounts = new Map((await db().account.findMany({ where: { id: { in: input.lines.map((l) => l.accountId) } } })).map((a) => [a.id, a]));
@@ -143,8 +143,8 @@ accountingRouter.get('/expenses', requirePermission('accounting.expense.view'), 
 
 accountingRouter.post('/expenses', requirePermission('accounting.expense.create'), async (req, res) => {
   const input = parse(z.object({
-    date: dateStr, accountId: objectId, payee: optStr(120), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), taxMinor: minor.default(0),
-    method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), reference: optStr(80), note: optStr(300), branchId: objectId.optional(),
+    date: dateStr, accountId: uuid, payee: optStr(120), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), taxMinor: minor.default(0),
+    method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), reference: optStr(80), note: optStr(300), branchId: uuid.optional(),
   }), req.body);
   if (input.taxMinor >= input.amountMinor) throw new AppError('VALIDATION_FAILED', 'Tax must be less than the amount', { fields: { taxMinor: 'Too high' } });
   const account = await db().account.findUnique({ where: { id: input.accountId } });

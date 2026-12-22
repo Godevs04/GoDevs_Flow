@@ -20,7 +20,7 @@ import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { nextNumber } from '../../lib/sequence';
-import { minor, objectId, optStr } from '../../lib/z';
+import { minor, uuid, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { paidDays, payrollSettings } from '../payroll/payroll.service';
@@ -88,7 +88,7 @@ exitsRouter.get('/exits/:id', requirePermission('hrm.exit.view'), async (req, re
 // ------------------------------------------------------------------ record the exit
 
 const startSchema = z.object({
-  employeeId: objectId,
+  employeeId: uuid,
   type: z.enum(['resignation', 'termination', 'retirement']),
   noticeDate: z.string().regex(DAY, 'Choose the date notice was given'),
   lastWorkingDay: z.string().regex(DAY, 'Choose the last working day'),

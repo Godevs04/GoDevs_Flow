@@ -6,7 +6,7 @@ import { audit } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, uid } from '../../lib/list';
-import { objectId } from '../../lib/z';
+import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { DocType } from '../../generated/prisma/enums';
 import { formatCustomValue } from '@godevsflow/shared/customization';
@@ -85,7 +85,7 @@ const settingsSchema = z.object({
   invoiceTerms: z.string().max(1200).optional(),
   /** Invoice / credit-note number rules; see modules/sales/numbering.ts. Existing numbers never change. */
   numberRules: z.array(z.object({
-    series: z.enum(NUMBER_SERIES), branchId: objectId.nullable().optional(), pad: z.number().int().min(1).max(8).default(DEFAULT_PAD),
+    series: z.enum(NUMBER_SERIES), branchId: uuid.nullable().optional(), pad: z.number().int().min(1).max(8).default(DEFAULT_PAD),
     pattern: z.string().trim().superRefine((v, c) => { const p = patternProblem(v); if (p) c.addIssue({ code: 'custom', message: p }); }),
   })).max(60).optional(),
 });
@@ -144,7 +144,7 @@ printingRouter.get('/print/templates/:id', requirePermission('pos.template.view'
   res.json({ template: t, versions });
 });
 
-const templateSchema = z.object({ name: z.string().trim().min(2).max(60), docType: z.enum(DocType), paper: paperSchema, settings: templateSettingsSchema, isDefault: z.boolean().optional(), branchIds: z.array(objectId).max(100).optional() });
+const templateSchema = z.object({ name: z.string().trim().min(2).max(60), docType: z.enum(DocType), paper: paperSchema, settings: templateSettingsSchema, isDefault: z.boolean().optional(), branchIds: z.array(uuid).max(100).optional() });
 
 printingRouter.post('/print/templates', requirePermission('pos.template.configure'), async (req, res) => {
   const input = parse(templateSchema, req.body);
@@ -198,7 +198,7 @@ printingRouter.delete('/print/templates/:id', requirePermission('pos.template.co
 });
 
 printingRouter.post('/print/profiles', requirePermission('pos.template.configure'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(2).max(60), kind: z.enum(['thermal_58', 'thermal_80', 'laser_a4', 'laser_a5', 'custom']), widthMm: z.number().min(40).max(420).optional(), connection: z.enum(['browser', 'escpos_connector']).default('browser'), connectorUrl: z.string().url().regex(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//, 'The connector must run on this computer').optional(), branchId: objectId.optional(), isDefault: z.boolean().optional() }), req.body);
+  const input = parse(z.object({ name: z.string().trim().min(2).max(60), kind: z.enum(['thermal_58', 'thermal_80', 'laser_a4', 'laser_a5', 'custom']), widthMm: z.number().min(40).max(420).optional(), connection: z.enum(['browser', 'escpos_connector']).default('browser'), connectorUrl: z.string().url().regex(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//, 'The connector must run on this computer').optional(), branchId: uuid.optional(), isDefault: z.boolean().optional() }), req.body);
   const p = await db().printerProfile.create({ data: { ...input, charsPerLine: input.kind === 'thermal_58' ? 32 : input.kind === 'thermal_80' ? 48 : undefined } }).catch((e: unknown) => {
     if (isDuplicateKey(e)) throw new AppError('VALIDATION_FAILED', 'A printer profile with this name exists', { fields: { name: 'Already exists' } });
     throw e;

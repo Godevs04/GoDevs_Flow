@@ -7,7 +7,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, dateRange, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, objectId, optStr, PAY_METHOD } from '../../lib/z';
+import { dateStr, minor, uuid, optStr, PAY_METHOD } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { registerDocumentParent } from '../documents/documents.routes';
 import { createSale, quoteSale } from '../sales/sales.service';
@@ -47,7 +47,7 @@ export function assertOpen(p: { status: string; code: string }) {
   if (CLOSED.includes(p.status)) throw new AppError('INVALID_STATE', `Project ${p.code} is ${p.status}; reopen it first`);
 }
 
-const personInput = z.object({ kind: z.enum(['user', 'employee']), id: objectId });
+const personInput = z.object({ kind: z.enum(['user', 'employee']), id: uuid });
 export async function resolvePerson(p?: z.infer<typeof personInput> | null) {
   if (!p) return undefined;
   if (p.kind === 'user') {
@@ -133,8 +133,8 @@ const budgetSchema = z.object({ labourMinor: minor.default(0), materialMinor: mi
 const budgetColumns = (b: z.infer<typeof budgetSchema>) => ({ budgetLabourMinor: b.labourMinor, budgetMaterialMinor: b.materialMinor, budgetSubcontractMinor: b.subcontractMinor, budgetExpenseMinor: b.expenseMinor });
 const projectSchema = z.object({
   name: z.string().trim().min(3, 'Name the project').max(120), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,20}$/, 'Letters, digits and dashes').optional(),
-  kind: z.enum(['general', 'construction']).default('general'), branchId: objectId,
-  customerId: objectId.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
+  kind: z.enum(['general', 'construction']).default('general'), branchId: uuid,
+  customerId: uuid.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
   manager: personInput.optional(), startDate: dateStr.optional(), endDate: dateStr.optional(),
   budgetMinor: minor.optional(), budget: budgetSchema.optional(), contractValueMinor: minor.default(0),
   status: z.enum(['planning', 'active']).default('planning'), description: optStr(1000),
@@ -213,7 +213,7 @@ projectsRouter.patch('/projects/:id', requirePermission('projects.project.edit')
   const input = parse(z.object({
     name: z.string().trim().min(3).max(120).optional(), manager: personInput.nullable().optional(), startDate: dateStr.optional(), endDate: dateStr.optional(),
     budgetMinor: minor.optional(), budget: budgetSchema.optional(), contractValueMinor: minor.optional(), description: optStr(1000), status: z.enum(PROJECT_STATUS).optional(),
-    customerId: objectId.optional(),
+    customerId: uuid.optional(),
   }), req.body);
   const p = await loadProject(req, id);
   const data: Prisma.ProjectUncheckedUpdateManyInput = {};
@@ -318,7 +318,7 @@ projectsRouter.post('/projects/:id/milestones/:mid/bill', requirePermission('pro
 // ---------------------------------------------------------------- tasks
 
 const taskSchema = z.object({
-  title: z.string().trim().min(2, 'Name the task').max(160), description: optStr(2000), milestoneId: objectId.optional(), assignee: personInput.nullable().optional(),
+  title: z.string().trim().min(2, 'Name the task').max(160), description: optStr(2000), milestoneId: uuid.optional(), assignee: personInput.nullable().optional(),
   dueDate: dateStr.optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'), estimateHoursMilli: z.number().int().min(0).max(10_000_000).optional(),
   status: z.enum(TASK_STATUS).default('todo'),
 });
@@ -430,7 +430,7 @@ async function bookedOn(personId: string, date: Date, except?: string) {
 
 projectsRouter.post('/timesheets', requirePermission('projects.timesheet.create'), async (req, res) => {
   const input = parse(z.object({
-    projectId: objectId, taskId: objectId.optional(), date: dateStr, person: personInput, hoursMilli: z.number().int().positive('Enter the hours').max(24_000, 'At most 24 hours a day'),
+    projectId: uuid, taskId: uuid.optional(), date: dateStr, person: personInput, hoursMilli: z.number().int().positive('Enter the hours').max(24_000, 'At most 24 hours a day'),
     costRateMinor: minor.optional(), note: optStr(300),
   }), req.body);
   const p = await loadProject(req, input.projectId);
@@ -473,7 +473,7 @@ projectsRouter.patch('/timesheets/:id', requirePermission('projects.timesheet.cr
   const ctx = await ctxFrom(req);
   if (!(await ownEntry(req, t)) && !ctx.can('projects.project.edit')) throw new AppError('FORBIDDEN', 'You can only change your own time entries', { permission: 'projects.project.edit' });
   const input = parsePatch(z.object({
-    date: dateStr, taskId: objectId.nullable(), hoursMilli: z.number().int().positive('Enter the hours').max(24_000, 'At most 24 hours a day'), costRateMinor: minor, note: optStr(300),
+    date: dateStr, taskId: uuid.nullable(), hoursMilli: z.number().int().positive('Enter the hours').max(24_000, 'At most 24 hours a day'), costRateMinor: minor, note: optStr(300),
   }).partial(), req.body);
   if (input.costRateMinor !== undefined && !ctx.can('projects.cost.view')) throw new AppError('FORBIDDEN', 'You cannot set cost rates', { permission: 'projects.cost.view' });
   const data: Prisma.TimesheetUncheckedUpdateManyInput = {};
@@ -547,7 +547,7 @@ projectsRouter.post('/projects/:id/expenses', requirePermission('projects.cost.c
   const p = await loadProject(req, idParam(req, 'id', 'Project'));
   assertOpen(p);
   const input = parse(z.object({
-    date: dateStr, accountId: objectId, payee: optStr(120), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), taxMinor: minor.default(0),
+    date: dateStr, accountId: uuid, payee: optStr(120), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), taxMinor: minor.default(0),
     method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), reference: optStr(80), note: optStr(300),
   }), req.body);
   const key = idemKey(req);

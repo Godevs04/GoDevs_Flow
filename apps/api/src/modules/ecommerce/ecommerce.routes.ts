@@ -8,7 +8,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, page, search } from '../../lib/list';
 import { withoutTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr } from '../../lib/z';
+import { minor, uuid, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import type { OnlineOrderStatus, OnlinePaymentStatus } from '../../generated/prisma/client';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
@@ -38,7 +38,7 @@ ecommerceRouter.put('/storefront', requirePermission('ecommerce.listing.manage')
   const input = parse(z.object({
     slug: z.string().trim().toLowerCase().regex(SLUG_RE, 'Use 3–40 lowercase letters, digits or hyphens'),
     enabled: z.boolean(), displayName: z.string().trim().min(2).max(80), tagline: optStr(160),
-    branchId: objectId, warehouseId: objectId,
+    branchId: uuid, warehouseId: uuid,
     codEnabled: z.boolean(), codMaxMinor: minor.default(0), onlinePayEnabled: z.boolean().default(false),
     shippingFeeMinor: minor.max(1_000_000).default(0), freeShippingAboveMinor: minor.default(0),
     supportPhone: optStr(20), supportEmail: z.string().trim().email().max(120).optional().or(z.literal('').transform(() => undefined)), returnPolicy: optStr(1500),
@@ -129,7 +129,7 @@ ecommerceRouter.put('/online-listings/:productId', requirePermission('ecommerce.
   const input = parse(z.object({
     published: z.boolean(), title: z.string().trim().min(2).max(140), description: optStr(4000),
     images: z.array(httpsUrl).max(8).default([]), sort: z.number().int().min(0).max(100_000).default(0),
-    variants: z.array(z.object({ productId: objectId, published: z.boolean() })).max(200).default([]),
+    variants: z.array(z.object({ productId: uuid, published: z.boolean() })).max(200).default([]),
   }).strict(), req.body);
   const product = await db().product.findFirst({ where: { id: productId, status: 'active' } });
   if (!product) throw notFound('Product');

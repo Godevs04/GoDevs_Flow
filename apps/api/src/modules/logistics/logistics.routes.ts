@@ -17,7 +17,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { branchOrOrgWide, branchScope, dateRange, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { minor, objectId, optStr, PAY_METHOD, rate } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { expenseRecordedAfterCommit } from '../customization/hooks';
@@ -95,7 +95,7 @@ logisticsRouter.put('/logistics/settings', requirePermission('logistics.freight.
 const vehicleSchema = z.object({
   registrationNo: z.string().trim().min(4, 'Enter the registration number').max(20), type: z.enum(['truck', 'trailer', 'container', 'lcv', 'tempo', 'van', 'pickup', 'other']).default('truck'),
   make: optStr(40), model: optStr(60), capacityKg: z.number().int().min(0).max(100_000).default(0), ownership: z.enum(['own', 'attached', 'hired']).default('own'), ownerName: optStr(120),
-  branchId: objectId.optional(), odometerKm: kmInt.optional(), fitnessExpiry: dateOnly.optional(), insuranceExpiry: dateOnly.optional(), permitExpiry: dateOnly.optional(),
+  branchId: uuid.optional(), odometerKm: kmInt.optional(), fitnessExpiry: dateOnly.optional(), insuranceExpiry: dateOnly.optional(), permitExpiry: dateOnly.optional(),
   status: z.enum(['available', 'maintenance', 'inactive']).optional(), notes: optStr(300),
 });
 const vehicleDates = (v: { fitnessExpiry?: string; insuranceExpiry?: string; permitExpiry?: string }) =>
@@ -154,7 +154,7 @@ logisticsRouter.patch('/logistics/vehicles/:id', requirePermission('logistics.fl
 });
 
 const driverSchema = z.object({
-  name: optStr(120), phone: optStr(20), licenseNo: optStr(30), licenseExpiry: dateOnly.optional(), employeeId: objectId.optional(), branchId: objectId.optional(),
+  name: optStr(120), phone: optStr(20), licenseNo: optStr(30), licenseExpiry: dateOnly.optional(), employeeId: uuid.optional(), branchId: uuid.optional(),
   bataPerDayMinor: minor.default(0), status: z.enum(['available', 'off_duty', 'inactive']).optional(),
 });
 
@@ -206,7 +206,7 @@ logisticsRouter.patch('/logistics/drivers/:id', requirePermission('logistics.fle
 
 // ---------------------------------------------------------------- shipments
 
-const partyInput = z.object({ customerId: objectId.optional(), name: optStr(120), phone: optStr(20), gstin: optStr(15), address: optStr(200), city: optStr(60) });
+const partyInput = z.object({ customerId: uuid.optional(), name: optStr(120), phone: optStr(20), gstin: optStr(15), address: optStr(200), city: optStr(60) });
 type Party = { customerId: string; name: string; phone?: string; gstin?: string; address?: string; city?: string };
 type Address = { line1?: string; city?: string } | null;
 
@@ -229,12 +229,12 @@ const partyColumns = (prefix: 'consignor' | 'consignee', p: Party) => ({
 });
 
 const shipmentSchema = z.object({
-  branchId: objectId, date: dateOnly.optional(), consignor: partyInput, consignee: partyInput,
+  branchId: uuid, date: dateOnly.optional(), consignor: partyInput, consignee: partyInput,
   origin: z.string().trim().min(2, 'Enter the origin').max(60), destination: z.string().trim().min(2, 'Enter the destination').max(60),
   packages: z.number().int().min(1, 'At least one package').max(100_000), packaging: optStr(40), description: optStr(200),
   weightGrams: z.number().int().min(0).max(100_000_000), chargedWeightGrams: z.number().int().min(0).max(100_000_000).optional(),
   declaredValueMinor: minor.default(0), invoiceRef: optStr(60), ewayBillNo: optStr(20),
-  freightTerms: z.enum(FREIGHT_TERMS), billToCustomerId: objectId.optional(), freightMinor: minor.refine((v) => v > 0, 'Enter the freight'), otherChargesMinor: minor.default(0), expectedBy: dateOnly.optional(),
+  freightTerms: z.enum(FREIGHT_TERMS), billToCustomerId: uuid.optional(), freightMinor: minor.refine((v) => v > 0, 'Enter the freight'), otherChargesMinor: minor.default(0), expectedBy: dateOnly.optional(),
 });
 
 logisticsRouter.get('/logistics/shipments', requirePermission('logistics.shipment.view'), async (req, res) => {
@@ -451,7 +451,7 @@ logisticsRouter.post('/logistics/shipments/:id/invoice', requirePermission('logi
 
 /** One invoice for many shipments of one account (typically "billed" consignments for the month). */
 logisticsRouter.post('/logistics/billing/consolidated', requirePermission('logistics.freight.create'), async (req, res) => {
-  const input = parse(z.object({ customerId: objectId, shipmentIds: z.array(objectId).min(1, 'Choose shipments').max(200), payments, preview: z.boolean().optional(), billDiscountMinor: minor.optional() }), req.body);
+  const input = parse(z.object({ customerId: uuid, shipmentIds: z.array(uuid).min(1, 'Choose shipments').max(200), payments, preview: z.boolean().optional(), billDiscountMinor: minor.optional() }), req.body);
   if (await replayed(req, res)) return;
   const ids = [...new Set(input.shipmentIds)];
   const rows = await loadShipments(req, ids);
@@ -507,7 +507,7 @@ async function assignable(req: Request, ids: string[]) {
 }
 
 logisticsRouter.post('/logistics/trips', requirePermission('logistics.trip.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, vehicleId: objectId, driverId: objectId, origin: z.string().trim().min(2).max(60), destination: z.string().trim().min(2).max(60), plannedStart: z.string().optional(), shipmentIds: z.array(objectId).max(200).default([]), note: optStr(300) }), req.body);
+  const input = parse(z.object({ branchId: uuid, vehicleId: uuid, driverId: uuid, origin: z.string().trim().min(2).max(60), destination: z.string().trim().min(2).max(60), plannedStart: z.string().optional(), shipmentIds: z.array(uuid).max(200).default([]), note: optStr(300) }), req.body);
   const [v, d, branch] = await Promise.all([
     db().fleetVehicle.findFirst({ where: { id: input.vehicleId, ...fleetScope(req) } }),
     db().driver.findFirst({ where: { id: input.driverId, ...fleetScope(req) } }),
@@ -578,7 +578,7 @@ logisticsRouter.get('/logistics/trips/:id', requirePermission('logistics.trip.vi
 });
 
 logisticsRouter.post('/logistics/trips/:id/shipments', requirePermission('logistics.trip.edit'), async (req, res) => {
-  const input = parse(z.object({ add: z.array(objectId).max(200).default([]), remove: z.array(objectId).max(200).default([]) }), req.body);
+  const input = parse(z.object({ add: z.array(uuid).max(200).default([]), remove: z.array(uuid).max(200).default([]) }), req.body);
   const t = await loadTrip(req);
   if (t.status !== 'planned') throw new AppError('INVALID_STATE', 'Shipments can be changed only before the trip is dispatched');
   await inTransaction(async () => {

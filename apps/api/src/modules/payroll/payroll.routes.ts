@@ -6,7 +6,7 @@ import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
-import { minor, objectId, optStr, rate } from '../../lib/z';
+import { minor, uuid, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import '../hrm/hr-common';
@@ -181,7 +181,7 @@ payrollRouter.get('/payroll/advances', requirePermission('payroll.run.view'), as
 });
 
 payrollRouter.post('/payroll/advances', requirePermission('payroll.run.create'), async (req, res) => {
-  const input = parse(z.object({ employeeId: objectId, amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), monthlyRecoveryMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'bank', 'upi']), note: optStr(200) }), req.body);
+  const input = parse(z.object({ employeeId: uuid, amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), monthlyRecoveryMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'bank', 'upi']), note: optStr(200) }), req.body);
   if (input.monthlyRecoveryMinor > input.amountMinor) throw new AppError('VALIDATION_FAILED', 'Monthly recovery cannot exceed the advance', { fields: { monthlyRecoveryMinor: 'Too high' } });
   const e = await db().employee.findUnique({ where: { id: input.employeeId }, select: { id: true, name: true } });
   if (!e) throw notFound('Employee');

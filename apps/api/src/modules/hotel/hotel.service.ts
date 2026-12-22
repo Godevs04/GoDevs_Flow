@@ -56,7 +56,7 @@ export function chargeOut(c: ChargeRow) {
 }
 
 /**
- * A reservation as the API returns it (the Mongo document's shape, `_id` → `id`): `guest` and `idProof` as
+ * A reservation as the API returns it (the API shape): `guest` and `idProof` as
  * objects; charges, deposits, refunds and history (child tables) under their old property names.
  */
 export function stayOut(r: StayRow) {

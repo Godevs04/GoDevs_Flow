@@ -17,7 +17,7 @@ import { parse } from '../../lib/http';
 import { jobsLogger } from '../../lib/jobs/queue';
 import { branchScope } from '../../lib/list';
 import { currentTenant, runWithTenant, withoutTenant } from '../../lib/tenant-context';
-import { objectId } from '../../lib/z';
+import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { addDays, businessDate, postNight, snapshotRooms, TZ } from './hotel.service';
 
@@ -164,7 +164,7 @@ nightAuditRouter.get('/hotel/night-audit/schedule', requirePermission('hotel.fol
 });
 
 nightAuditRouter.put('/hotel/night-audit/schedule', requirePermission('hotel.room.manage', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, enabled: z.boolean(), localTime: z.string().regex(HHMM, 'Use a 24-hour time like 23:30') }).strict(), req.body);
+  const input = parse(z.object({ branchId: uuid, enabled: z.boolean(), localTime: z.string().regex(HHMM, 'Use a 24-hour time like 23:30') }).strict(), req.body);
   const branchId = input.branchId;
   if (!(await db().branch.findFirst({ where: { id: branchId, archivedAt: null }, select: { id: true } }))) throw notFound('Branch');
   const data = { enabled: input.enabled, localTime: input.localTime, updatedByName: req.auth!.userName };

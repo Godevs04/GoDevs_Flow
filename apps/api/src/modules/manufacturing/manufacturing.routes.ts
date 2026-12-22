@@ -8,7 +8,7 @@ import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, page } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { dateStr, minor, objectId, optStr, qtyMilli, rate } from '../../lib/z';
+import { dateStr, minor, uuid, optStr, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { postJournal } from '../accounting/ledger.service';
 import { allocateBatches, moveStock, updateAverageCost, warehouseOf } from '../inventory/stock.service';
@@ -25,8 +25,8 @@ const fullWorkOrder = async (id: string) => workOrderOut(await db().workOrder.fi
 // ---------------------------------------------------------------- bills of materials
 
 const bomSchema = z.object({
-  productId: objectId, name: optStr(80), outputQtyMilli: qtyMilli.default(1000),
-  components: z.array(z.object({ productId: objectId, qtyMilli, scrapRate: rate.default(0) })).min(1, 'Add at least one component').max(100),
+  productId: uuid, name: optStr(80), outputQtyMilli: qtyMilli.default(1000),
+  components: z.array(z.object({ productId: uuid, qtyMilli, scrapRate: rate.default(0) })).min(1, 'Add at least one component').max(100),
   operations: z.array(z.object({ name: z.string().trim().min(1).max(60), workCentre: optStr(60), minutes: z.number().int().min(0).max(100_000).default(0), costMinor: minor.default(0) })).max(50).default([]),
   overheadMinor: minor.default(0),
 });
@@ -107,7 +107,7 @@ manufacturingRouter.get('/work-orders/:id', requirePermission('manufacturing.wor
 });
 
 manufacturingRouter.post('/work-orders', requirePermission('manufacturing.workorder.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, warehouseId: objectId.optional(), bomId: objectId, plannedQtyMilli: qtyMilli, startDate: dateStr.optional(), dueDate: dateStr.optional(), workCentre: optStr(60), note: optStr(300) }), req.body);
+  const input = parse(z.object({ branchId: uuid, warehouseId: uuid.optional(), bomId: uuid, plannedQtyMilli: qtyMilli, startDate: dateStr.optional(), dueDate: dateStr.optional(), workCentre: optStr(60), note: optStr(300) }), req.body);
   const bom = await db().bom.findFirst({ where: { id: input.bomId, status: 'active' }, include: BOM_INCLUDE });
   if (!bom) throw notFound('Active BOM');
   const product = await db().product.findUnique({ where: { id: bom.productId }, select: { name: true } });
@@ -156,7 +156,7 @@ async function lockWorkOrder(id: string) {
 /** Issues raw material to the order (FEFO for batch items). Omit lines to issue everything still required. */
 manufacturingRouter.post('/work-orders/:id/issue', requirePermission('manufacturing.workorder.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Work order');
-  const input = parse(z.object({ lines: z.array(z.object({ productId: objectId, qtyMilli })).max(100).optional() }), req.body);
+  const input = parse(z.object({ lines: z.array(z.object({ productId: uuid, qtyMilli })).max(100).optional() }), req.body);
   const w0 = await db().workOrder.findFirst({ where: { id, ...branchScope(req) }, select: { id: true, number: true } });
   if (!w0) throw notFound('Work order');
   const ref = { kind: 'work_order', id, number: w0.number };

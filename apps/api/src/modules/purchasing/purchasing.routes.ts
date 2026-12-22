@@ -7,9 +7,9 @@ import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
-import { branchScope, dateRange, oid, page, search } from '../../lib/list';
+import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, objectId, optStr, qtyMilli, rate } from '../../lib/z';
+import { dateStr, minor, uuid, optStr, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { branchContext } from '../sales/sales.service';
 import { createPurchaseReturn, createReceipt, paySupplier } from './purchase.service';
@@ -98,8 +98,8 @@ purchasingRouter.post('/suppliers/:id/payments', requirePermission('purchasing.p
 
 // ---- purchase orders
 
-const poLine = z.object({ productId: objectId, qtyMilli, unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional() });
-const poSchema = z.object({ supplierId: objectId, branchId: objectId, warehouseId: objectId.optional(), expectedDate: dateStr.optional(), note: optStr(500), lines: z.array(poLine).min(1, 'Add at least one item').max(300), submit: z.boolean().default(false) });
+const poLine = z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional() });
+const poSchema = z.object({ supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), expectedDate: dateStr.optional(), note: optStr(500), lines: z.array(poLine).min(1, 'Add at least one item').max(300), submit: z.boolean().default(false) });
 
 /** Prices an order: header columns (supplier snapshot, totals) and its lines. */
 async function buildPo(req: Request, input: z.infer<typeof poSchema>) {
@@ -131,7 +131,7 @@ purchasingRouter.get('/purchase-orders', requirePermission('purchasing.order.vie
   const { limit, skip, page: p } = page(req);
   const where: Prisma.PurchaseOrderWhereInput = { ...branchScope(req), ...dateRange(req), ...search(req, ['number', 'supplierName']) };
   if (typeof req.query.status === 'string' && req.query.status) where.status = { in: req.query.status.split(',').filter((x) => PO_STATUSES.includes(x)) as 'draft'[] };
-  if (oid(req.query.supplierId)) where.supplierId = oid(req.query.supplierId);
+  if (uid(req.query.supplierId)) where.supplierId = uid(req.query.supplierId);
   const [items, total] = await Promise.all([db().purchaseOrder.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }), db().purchaseOrder.count({ where })]);
   res.json({ items: items.map(purchaseHead), total, page: p, limit });
 });
@@ -207,7 +207,7 @@ for (const action of ['approve', 'reject', 'cancel'] as const) purchasingRouter.
 // ---- goods receipts (with supplier bill) and returns
 
 const receiptLine = z.object({
-  productId: objectId, qtyMilli, freeQtyMilli: z.number().int().min(0).optional(), unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional(),
+  productId: uuid, qtyMilli, freeQtyMilli: z.number().int().min(0).optional(), unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional(),
   batchNo: optStr(40), expiryDate: optStr(10), mfgDate: optStr(10), mrpMinor: minor.optional(), salePriceMinor: minor.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(1000).optional(),
 });
 
@@ -217,7 +217,7 @@ purchasingRouter.get('/purchases', requirePermission('purchasing.receipt.view'),
   if (req.query.kind === 'receipt' || req.query.kind === 'return') where.kind = req.query.kind;
   else if (typeof req.query.kind === 'string' && req.query.kind) where.id = { in: [] };
   if (req.query.due === 'true') where.balanceMinor = { gt: 0 };
-  if (oid(req.query.supplierId)) where.supplierId = oid(req.query.supplierId);
+  if (uid(req.query.supplierId)) where.supplierId = uid(req.query.supplierId);
   const [items, total] = await Promise.all([db().purchaseReceipt.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }), db().purchaseReceipt.count({ where })]);
   res.json({ items: items.map(purchaseHead), total, page: p, limit });
 });
@@ -231,7 +231,7 @@ purchasingRouter.get('/purchases/:id', requirePermission('purchasing.receipt.vie
 
 purchasingRouter.post('/purchases', requirePermission('purchasing.receipt.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    supplierId: objectId, branchId: objectId, warehouseId: objectId.optional(), supplierInvoiceNo: optStr(40), supplierInvoiceDate: optStr(10), purchaseOrderId: objectId.optional(),
+    supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), supplierInvoiceNo: optStr(40), supplierInvoiceDate: optStr(10), purchaseOrderId: uuid.optional(),
     lines: z.array(receiptLine).min(1, 'Add the items received').max(500), paid: z.object({ method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), amountMinor: minor, reference: optStr(80) }).optional(), note: optStr(500),
   }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);

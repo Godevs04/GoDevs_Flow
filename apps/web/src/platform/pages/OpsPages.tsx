@@ -266,7 +266,7 @@ export function DeploymentsPage() {
           <Field label="Environment URL" hint="https only, without user name or password" error={errors.url}>{(p) => <Input {...p} value={draft.url} onChange={set('url')} inputMode="url" />}</Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Region" error={errors.region}>{(p) => <Input {...p} value={draft.region} onChange={set('region')} placeholder="ap-south-1 (Mumbai)" />}</Field>
-            <Field label="Database host label" hint="A name, e.g. mongo-prod-blr-1" error={errors.dbHostLabel}>{(p) => <Input {...p} value={draft.dbHostLabel} onChange={set('dbHostLabel')} className="font-mono" />}</Field>
+            <Field label="Database host label" hint="A name, e.g. pg-prod-blr-1" error={errors.dbHostLabel}>{(p) => <Input {...p} value={draft.dbHostLabel} onChange={set('dbHostLabel')} className="font-mono" />}</Field>
           </div>
           <Field label="Notes" optional error={errors.notes}>{(p) => <Input {...p} value={draft.notes} onChange={set('notes')} />}</Field>
         </div>

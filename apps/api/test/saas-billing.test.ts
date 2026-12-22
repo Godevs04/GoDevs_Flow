@@ -454,8 +454,9 @@ describe('dedicated deployments', () => {
     expect((await api().post('/api/v1/platform/releases').set(auth(sa)).send({ version: '1.1.0', title: 'Billing', notes: 'SaaS billing', releasedAt: '2026-12-01' })).status).toBe(201);
     expect((await api().post('/api/v1/platform/releases').set(auth(sa)).send({ version: '1.1.0', title: 'Dup', releasedAt: '2026-12-01' })).status).toBe(409);
 
-    const base = { customerName: 'Kovai Mills', environment: 'production', url: 'https://erp.kovaimills.in', region: 'ap-south-1', appVersion: '1.0.0', dbHostLabel: 'mongo-prod-blr-1' };
+    const base = { customerName: 'Kovai Mills', environment: 'production', url: 'https://erp.kovaimills.in', region: 'ap-south-1', appVersion: '1.0.0', dbHostLabel: 'pg-prod-blr-1' };
     expect((await api().post('/api/v1/platform/deployments').set(auth(op)).send({ ...base, dbHostLabel: 'mongodb://admin:secret@10.0.0.4' })).status).toBe(422);
+    expect((await api().post('/api/v1/platform/deployments').set(auth(op)).send({ ...base, dbHostLabel: 'postgresql://admin:secret@10.0.0.4/gdf' })).status).toBe(422);
     expect((await api().post('/api/v1/platform/deployments').set(auth(op)).send({ ...base, url: 'https://admin:pw@erp.kovaimills.in' })).status).toBe(422);
     expect((await api().post('/api/v1/platform/deployments').set(auth(op)).send({ ...base, url: 'http://erp.kovaimills.in' })).status).toBe(422);
     expect((await api().post('/api/v1/platform/deployments').set(auth(op)).send({ ...base, appVersion: '0.9.0' })).status).toBe(422);

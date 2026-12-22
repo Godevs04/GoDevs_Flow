@@ -16,7 +16,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchOrOrgWide, branchScope, page, search, searchText, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { minor, objectId, optStr, qtyMilli } from '../../lib/z';
+import { minor, uuid, optStr, qtyMilli } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { endHolds, freeStock, reserve } from '../inventory/reservations.service';
 import { ADVANCE_METHODS, postAdvanceReceipt } from '../sales/advances.service';
@@ -87,8 +87,8 @@ const vehicleSchema = z.object({
   make: z.string().trim().min(2, 'Enter the make').max(40), model: z.string().trim().min(1, 'Enter the model').max(60), variant: optStr(60),
   fuel: z.enum(FUELS).optional(), year: z.number().int().min(1950).max(2100).optional(), colour: optStr(30),
   vin: optStr(30), engineNo: optStr(30), odometerKm: kmInt.optional(),
-  customerId: objectId.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
-  insurer: optStr(80), insuranceExpiry: dateOnly.optional(), nextServiceDate: dateOnly.optional(), nextServiceKm: kmInt.optional(), notes: optStr(500), branchId: objectId.optional(),
+  customerId: uuid.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
+  insurer: optStr(80), insuranceExpiry: dateOnly.optional(), nextServiceDate: dateOnly.optional(), nextServiceKm: kmInt.optional(), notes: optStr(500), branchId: uuid.optional(),
 });
 
 async function ownerFor(input: { customerId?: string; customer?: { name?: string; phone?: string } }) {
@@ -269,9 +269,9 @@ async function technicianRefs(ids: string[], branchId: string) {
 
 automobileRouter.post('/workshop/jobs', requirePermission('automobile.job.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    branchId: objectId, vehicleId: objectId, odometerKm: kmInt, fuelLevel: z.enum(['empty', 'quarter', 'half', 'three_quarter', 'full']).optional(),
+    branchId: uuid, vehicleId: uuid, odometerKm: kmInt, fuelLevel: z.enum(['empty', 'quarter', 'half', 'three_quarter', 'full']).optional(),
     complaints: z.array(z.string().trim().min(2).max(200)).min(1, 'Record at least one complaint').max(30), inspection: inspectionSchema.default([]),
-    technicianIds: z.array(objectId).max(6).default([]), priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'), promisedAt: z.string().optional(),
+    technicianIds: z.array(uuid).max(6).default([]), priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'), promisedAt: z.string().optional(),
     /** Taken at intake as a customer receipt on account (cash unless `advanceMethod` says otherwise); applied at delivery. */
     advanceMinor: minor.default(0), advanceMethod: z.enum(ADVANCE_METHODS).default('cash'), advanceReference: optStr(80),
     insurance: insuranceSchema.optional(), notes: optStr(300),
@@ -374,7 +374,7 @@ async function labourProductId() {
 }
 
 const labourInput = z.object({
-  productId: objectId.optional(), name: z.string().trim().min(2).max(80), hoursMilli: qtyMilli, unitPriceMinor: minor, technicianId: objectId.optional(),
+  productId: uuid.optional(), name: z.string().trim().min(2).max(80), hoursMilli: qtyMilli, unitPriceMinor: minor, technicianId: uuid.optional(),
   warrantyCovered: z.boolean().default(false), warrantyMonths: z.number().int().min(0).max(60).optional(), warrantyKm: z.number().int().min(0).max(200_000).optional(),
 });
 
@@ -391,7 +391,7 @@ function estimateAfterChange(j: WorkshopJob, newMinor: number, by: string) {
 
 automobileRouter.patch('/workshop/jobs/:id', requirePermission('automobile.job.edit'), async (req, res) => {
   const input = parse(z.object({
-    complaints: complaintsSchema.optional(), inspection: inspectionSchema.optional(), diagnosis: optStr(1000), technicianIds: z.array(objectId).max(6).optional(),
+    complaints: complaintsSchema.optional(), inspection: inspectionSchema.optional(), diagnosis: optStr(1000), technicianIds: z.array(uuid).max(6).optional(),
     priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), promisedAt: z.string().optional(), insurance: insuranceSchema.optional(),
     nextService: z.object({ dueDate: dateOnly.optional(), dueKm: kmInt.optional() }).optional(), labour: z.array(labourInput).max(50).optional(),
   }), req.body);
@@ -429,7 +429,7 @@ automobileRouter.patch('/workshop/jobs/:id', requirePermission('automobile.job.e
 
 automobileRouter.post('/workshop/jobs/:id/parts', requirePermission('automobile.job.edit'), async (req, res) => {
   const input = parse(z.object({
-    productId: objectId, qtyMilli, unitPriceMinor: minor.optional(), warrantyCovered: z.boolean().default(false),
+    productId: uuid, qtyMilli, unitPriceMinor: minor.optional(), warrantyCovered: z.boolean().default(false),
     warrantyMonths: z.number().int().min(0).max(60).optional(), warrantyKm: z.number().int().min(0).max(200_000).optional(),
   }), req.body);
   const j = await loadJob(req);

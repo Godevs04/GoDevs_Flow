@@ -14,7 +14,7 @@ import { idParam, parse } from '../../lib/http';
 import { branchScope, page, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { productOut } from '../catalog/product-view';
 import { createSale, quoteSale, type SaleLineInput } from '../sales/sales.service';
@@ -73,7 +73,7 @@ salonRouter.get('/salon/services', requireAnyPermission(['salon.service.view', '
 });
 
 salonRouter.post('/salon/services', requirePermission('salon.service.manage'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(2).max(120), priceMinor: minor, minutes: z.number().int().min(5).max(600), taxRate: GST.default(1800), sac: SAC.default('999721'), commissionRate: rate.optional(), categoryId: objectId.optional() }), req.body);
+  const input = parse(z.object({ name: z.string().trim().min(2).max(120), priceMinor: minor, minutes: z.number().int().min(5).max(600), taxRate: GST.default(1800), sac: SAC.default('999721'), commissionRate: rate.optional(), categoryId: uuid.optional() }), req.body);
   if (input.categoryId && !(await db().category.findUnique({ where: { id: input.categoryId }, select: { id: true } }))) throw notFound('Category');
   const n = await db().product.count({ where: { sku: { startsWith: 'SAL-' } } });
   const p = await inTransaction(async (tx) => {
@@ -132,7 +132,7 @@ salonRouter.get('/salon/calendar', requirePermission('services.appointment.view'
  * employee row, so two desks booking the same stylist at once are serialised and cannot overlap.
  */
 salonRouter.post('/salon/appointments', requirePermission('services.appointment.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, customerId: objectId.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(), serviceIds: z.array(objectId).min(1, 'Choose a service').max(10), staffId: objectId, start: z.string().min(10), note: optStr(300) }), req.body);
+  const input = parse(z.object({ branchId: uuid, customerId: uuid.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(), serviceIds: z.array(uuid).min(1, 'Choose a service').max(10), staffId: uuid, start: z.string().min(10), note: optStr(300) }), req.body);
   const services = await db().product.findMany({ where: { id: { in: input.serviceIds }, kind: 'service' } });
   if (services.length !== new Set(input.serviceIds).size) throw new AppError('VALIDATION_FAILED', 'Choose services from the service menu', { fields: { serviceIds: 'Unknown service' } });
   const ordered = input.serviceIds.map((id) => services.find((s) => s.id === id)!);
@@ -179,7 +179,7 @@ salonRouter.get('/salon/package-plans', requireAnyPermission(['salon.package.vie
 });
 
 salonRouter.post('/salon/package-plans', requirePermission('salon.package.manage'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(3).max(120), priceMinor: minor.refine((v) => v > 0, 'Enter the package price'), taxRate: GST.default(1800), sac: SAC.default('999722'), validityDays: z.number().int().min(7).max(1100).default(180), items: z.array(z.object({ serviceId: objectId, sessions: z.number().int().min(1).max(100) })).min(1).max(10) }), req.body);
+  const input = parse(z.object({ name: z.string().trim().min(3).max(120), priceMinor: minor.refine((v) => v > 0, 'Enter the package price'), taxRate: GST.default(1800), sac: SAC.default('999722'), validityDays: z.number().int().min(7).max(1100).default(180), items: z.array(z.object({ serviceId: uuid, sessions: z.number().int().min(1).max(100) })).min(1).max(10) }), req.body);
   const svc = (await db().product.findMany({ where: { id: { in: input.items.map((i) => i.serviceId) }, ...MENU_CANDIDATES } })).filter(isMenuService);
   if (svc.length !== new Set(input.items.map((i) => i.serviceId)).size) throw new AppError('VALIDATION_FAILED', 'Packages contain services from the menu', { fields: { items: 'Unknown service' } });
   const plan = await inTransaction(async (tx) => {
@@ -217,7 +217,7 @@ salonRouter.get('/salon/packages', requirePermission('salon.package.view'), asyn
 
 /** Sells a package: a GST invoice for the package product now, sessions redeemed at zero value on later visits. */
 salonRouter.post('/salon/packages', requirePermission('salon.package.create', { branchFrom: bodyBranch }), requirePermission('pos.sale.create'), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, planId: objectId, customerId: objectId, payments: PAYMENTS, tenderedMinor: minor.optional(), preview: z.boolean().optional() }), req.body);
+  const input = parse(z.object({ branchId: uuid, planId: uuid, customerId: uuid, payments: PAYMENTS, tenderedMinor: minor.optional(), preview: z.boolean().optional() }), req.body);
   const plan = await db().salonPackagePlan.findFirst({ where: { id: input.planId, active: true }, include: PLAN_INCLUDE });
   if (!plan) throw notFound('Package');
   const lines = [{ productId: plan.productId, qtyMilli: 1000 }];
@@ -287,7 +287,7 @@ async function activeMembership(customerId: string) {
 }
 
 salonRouter.post('/salon/memberships', requirePermission('salon.package.create', { branchFrom: bodyBranch }), requirePermission('pos.sale.create'), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, planId: objectId, customerId: objectId, payments: PAYMENTS, tenderedMinor: minor.optional(), preview: z.boolean().optional() }), req.body);
+  const input = parse(z.object({ branchId: uuid, planId: uuid, customerId: uuid, payments: PAYMENTS, tenderedMinor: minor.optional(), preview: z.boolean().optional() }), req.body);
   const plan = await db().salonMembershipPlan.findFirst({ where: { id: input.planId, active: true } });
   if (!plan) throw notFound('Membership plan');
   const lines = [{ productId: plan.productId, qtyMilli: 1000 }];
@@ -322,9 +322,9 @@ salonRouter.post('/salon/memberships', requirePermission('salon.package.create',
 // ---------------------------------------------------------------- checkout (visit billing)
 
 const checkoutSchema = z.object({
-  branchId: objectId, appointmentId: objectId.optional(), customerId: objectId.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
-  services: z.array(z.object({ productId: objectId, staffId: objectId.optional(), packageId: objectId.optional() })).max(20).default([]),
-  products: z.array(z.object({ productId: objectId, qtyMilli, staffId: objectId.optional() })).max(30).default([]),
+  branchId: uuid, appointmentId: uuid.optional(), customerId: uuid.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
+  services: z.array(z.object({ productId: uuid, staffId: uuid.optional(), packageId: uuid.optional() })).max(20).default([]),
+  products: z.array(z.object({ productId: uuid, qtyMilli, staffId: uuid.optional() })).max(30).default([]),
   payments: PAYMENTS, tenderedMinor: minor.optional(), billDiscountMinor: minor.optional(), preview: z.boolean().optional(),
 });
 
@@ -534,7 +534,7 @@ salonRouter.get('/salon/clients/:customerId', requireAnyPermission(['salon.clien
 
 salonRouter.put('/salon/clients/:customerId/profile', requirePermission('salon.client.edit'), async (req, res) => {
   const id = idParam(req, 'customerId', 'Client');
-  const input = parse(z.object({ preferredStaffId: objectId.nullable().optional(), hairType: optStr(60), skinType: optStr(60), preferences: optStr(1000), sensitivities: optStr(500) }), req.body);
+  const input = parse(z.object({ preferredStaffId: uuid.nullable().optional(), hairType: optStr(60), skinType: optStr(60), preferences: optStr(1000), sensitivities: optStr(500) }), req.body);
   if (!(await db().customer.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Client');
   const staff = input.preferredStaffId ? await db().employee.findUnique({ where: { id: input.preferredStaffId }, select: { id: true, name: true } }) : null;
   if (input.preferredStaffId && !staff) throw notFound('Stylist');

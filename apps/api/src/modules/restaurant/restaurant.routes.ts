@@ -9,7 +9,7 @@ import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../..
 import { branchScope, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { emit } from '../../realtime';
 import { productOut } from '../catalog/product-view';
@@ -78,7 +78,7 @@ async function assertBranch(branchId: string) {
 }
 
 restaurantRouter.post('/restaurant/floors', requirePermission('restaurant.table.manage', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, name: z.string().trim().min(1).max(40), sort: z.number().int().min(0).optional() }), req.body);
+  const input = parse(z.object({ branchId: uuid, name: z.string().trim().min(1).max(40), sort: z.number().int().min(0).optional() }), req.body);
   await assertBranch(input.branchId);
   try {
     const f = await db().floor.create({ data: input });
@@ -95,7 +95,7 @@ async function assertFloor(floorId: string, branchId: string) {
 }
 
 restaurantRouter.post('/restaurant/tables', requirePermission('restaurant.table.manage', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, floorId: objectId, name: z.string().trim().min(1).max(20), seats: z.number().int().min(1).max(40).default(4), shape: z.enum(['square', 'round', 'long']).default('square'), x: z.number().int().min(0).max(40).default(0), y: z.number().int().min(0).max(40).default(0) }), req.body);
+  const input = parse(z.object({ branchId: uuid, floorId: uuid, name: z.string().trim().min(1).max(20), seats: z.number().int().min(1).max(40).default(4), shape: z.enum(['square', 'round', 'long']).default('square'), x: z.number().int().min(0).max(40).default(0), y: z.number().int().min(0).max(40).default(0) }), req.body);
   await assertFloor(input.floorId, input.branchId);
   try {
     const t = await db().diningTable.create({ data: input });
@@ -108,7 +108,7 @@ restaurantRouter.post('/restaurant/tables', requirePermission('restaurant.table.
 });
 
 restaurantRouter.patch('/restaurant/tables/:id', requirePermission('restaurant.table.manage'), async (req, res) => {
-  const input = parsePatch(z.object({ name: z.string().trim().min(1).max(20), seats: z.number().int().min(1).max(40), shape: z.enum(['square', 'round', 'long']), x: z.number().int().min(0).max(40), y: z.number().int().min(0).max(40), floorId: objectId }).partial(), req.body);
+  const input = parsePatch(z.object({ name: z.string().trim().min(1).max(20), seats: z.number().int().min(1).max(40), shape: z.enum(['square', 'round', 'long']), x: z.number().int().min(0).max(40), y: z.number().int().min(0).max(40), floorId: uuid }).partial(), req.body);
   const t = await db().diningTable.findFirst({ where: { id: idParam(req, 'id', 'Table'), ...branchScope(req) } });
   if (!t) throw notFound('Table');
   if (input.floorId) await assertFloor(input.floorId, t.branchId);
@@ -130,7 +130,7 @@ restaurantRouter.delete('/restaurant/tables/:id', requirePermission('restaurant.
 
 // ---------------------------------------------------------------- orders
 
-const itemInput = z.object({ productId: objectId, qtyMilli, modifiers: z.array(z.string().trim().max(60)).max(20).default([]), note: optStr(140) });
+const itemInput = z.object({ productId: uuid, qtyMilli, modifiers: z.array(z.string().trim().max(60)).max(20).default([]), note: optStr(140) });
 
 async function priceItems(items: z.infer<typeof itemInput>[]) {
   const products = new Map((await db().product.findMany({ where: { id: { in: items.map((i) => i.productId) }, status: 'active' } })).map((p) => [p.id, p]));
@@ -149,7 +149,7 @@ async function priceItems(items: z.infer<typeof itemInput>[]) {
 
 restaurantRouter.post('/restaurant/orders', requirePermission('restaurant.order.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    branchId: objectId, type: z.enum(['dine_in', 'takeaway', 'delivery']), tableId: objectId.optional(), covers: z.number().int().min(1).max(60).optional(),
+    branchId: uuid, type: z.enum(['dine_in', 'takeaway', 'delivery']), tableId: uuid.optional(), covers: z.number().int().min(1).max(60).optional(),
     customer: z.object({ name: optStr(80), phone: optStr(20), address: optStr(200) }).optional(), items: z.array(itemInput).max(100).default([]),
   }), req.body);
   if (input.type === 'dine_in' && !input.tableId) throw new AppError('VALIDATION_FAILED', 'Choose a table', { fields: { tableId: 'Required for dine-in' } });
@@ -277,7 +277,7 @@ restaurantRouter.post('/restaurant/orders/:id/kot', requirePermission('restauran
 
 restaurantRouter.post('/restaurant/orders/:id/transfer', requirePermission('restaurant.order.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Order');
-  const { tableId } = parse(z.object({ tableId: objectId }), req.body);
+  const { tableId } = parse(z.object({ tableId: uuid }), req.body);
   const o = await loadOrder(req, id);
   if (o.status !== 'open') throw new AppError('INVALID_STATE', 'This order is closed');
   const out = await inTransaction(async () => {
@@ -297,7 +297,7 @@ restaurantRouter.post('/restaurant/orders/:id/transfer', requirePermission('rest
 /** Merges another open order (e.g. a neighbouring table) into this one and frees its table. */
 restaurantRouter.post('/restaurant/orders/:id/merge', requirePermission('restaurant.order.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Order');
-  const { fromOrderId } = parse(z.object({ fromOrderId: objectId }), req.body);
+  const { fromOrderId } = parse(z.object({ fromOrderId: uuid }), req.body);
   if (fromOrderId === id) throw new AppError('VALIDATION_FAILED', 'Choose a different order');
   const target = await loadOrder(req, id);
   const out = await inTransaction(async () => {
@@ -324,9 +324,9 @@ restaurantRouter.post('/restaurant/orders/:id/merge', requirePermission('restaur
 restaurantRouter.post('/restaurant/orders/:id/bill', requirePermission('pos.sale.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Order');
   const input = parse(z.object({
-    itemIds: z.array(objectId).optional(), customerId: objectId.optional(), newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20) }).optional(),
+    itemIds: z.array(uuid).optional(), customerId: uuid.optional(), newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20) }).optional(),
     billDiscountMinor: minor.optional(), discountRate: rate.optional(),
-    payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80), creditNoteId: objectId.optional() })).max(10).default([]),
+    payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80), creditNoteId: uuid.optional() })).max(10).default([]),
     tenderedMinor: minor.optional(), serviceChargeRate: rate.optional(), notes: optStr(300), preview: z.boolean().optional(),
   }), req.body);
   const o = await loadOrder(req, id);
@@ -440,7 +440,7 @@ restaurantRouter.get('/restaurant/reservations', requirePermission('restaurant.o
 });
 
 restaurantRouter.post('/restaurant/reservations', requirePermission('restaurant.order.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, name: z.string().trim().min(2).max(80), phone: optStr(20), at: z.string().datetime({ local: true, offset: true }), covers: z.number().int().min(1).max(60), tableId: objectId.optional(), note: optStr(200) }), req.body);
+  const input = parse(z.object({ branchId: uuid, name: z.string().trim().min(2).max(80), phone: optStr(20), at: z.string().datetime({ local: true, offset: true }), covers: z.number().int().min(1).max(60), tableId: uuid.optional(), note: optStr(200) }), req.body);
   await assertBranch(input.branchId);
   if (input.tableId && !(await db().diningTable.findFirst({ where: { id: input.tableId, branchId: input.branchId }, select: { id: true } }))) throw new AppError('VALIDATION_FAILED', 'Choose a table of this branch', { fields: { tableId: 'Not found' } });
   const r = await db().tableReservation.create({ data: { ...input, at: new Date(input.at) } });

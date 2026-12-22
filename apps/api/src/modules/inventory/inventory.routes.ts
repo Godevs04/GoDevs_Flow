@@ -5,8 +5,8 @@ import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
-import { branchScope, dateRange, oid, page, search, uid } from '../../lib/list';
-import { minor, objectId, optStr } from '../../lib/z';
+import { branchScope, dateRange, uid, page, search } from '../../lib/list';
+import { minor, uuid, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { StockMovementType } from '../../generated/prisma/enums';
 import { productOut } from '../catalog/product-view';
@@ -27,10 +27,10 @@ async function visibleWarehouses(req: Parameters<typeof branchScope>[0]) {
 inventoryRouter.get('/stock', requirePermission('inventory.stock.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req, 500);
   const whs = await visibleWarehouses(req);
-  const wh = oid(req.query.warehouseId);
+  const wh = uid(req.query.warehouseId);
   const whIds = wh ? whs.filter((w) => w.id === wh).map((w) => w.id) : whs.map((w) => w.id);
   const where: Prisma.ProductWhereInput = { status: 'active', trackInventory: true, kind: { notIn: ['service', 'menu_item'] }, ...search(req, ['name', 'sku', 'barcode']) };
-  if (oid(req.query.categoryId)) where.categoryId = oid(req.query.categoryId);
+  if (uid(req.query.categoryId)) where.categoryId = uid(req.query.categoryId);
   const products = await db().product.findMany({ where, select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, reorderLevelMilli: true, reorderQtyMilli: true, tracking: true, categoryId: true, salePriceMinor: true }, orderBy: { name: 'asc' } });
   const bal = await db().stockBalance.groupBy({ by: ['productId', 'warehouseId'], where: { warehouseId: { in: whIds }, productId: { in: products.map((x) => x.id) } }, _sum: { qtyMilli: true } });
   const byP = new Map<string, { total: number; byWarehouse: Record<string, number> }>();
@@ -60,9 +60,9 @@ inventoryRouter.get('/stock/movements', requirePermission('inventory.stock.view'
   const { limit, skip, page: p } = page(req, 500);
   const whs = await visibleWarehouses(req);
   const visible = whs.map((w) => w.id);
-  const requested = oid(req.query.warehouseId);
+  const requested = uid(req.query.warehouseId);
   const where: Prisma.StockMovementWhereInput = { warehouseId: requested ? (visible.includes(requested) ? requested : { in: [] }) : { in: visible }, ...dateRange(req) };
-  if (oid(req.query.productId)) where.productId = oid(req.query.productId);
+  if (uid(req.query.productId)) where.productId = uid(req.query.productId);
   if (typeof req.query.type === 'string' && req.query.type) where.type = (Object.values(StockMovementType) as string[]).includes(req.query.type) ? (req.query.type as StockMovementType) : { in: [] };
   const [items, total] = await Promise.all([db().stockMovement.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }), db().stockMovement.count({ where })]);
   const products = new Map((await db().product.findMany({ where: { id: { in: [...new Set(items.map((i) => i.productId))] } }, select: { id: true, name: true, sku: true, unit: true } })).map((x) => [x.id, x]));
@@ -127,7 +127,7 @@ inventoryRouter.get('/serials/:serialNo', requirePermission('inventory.stock.vie
 // ---- adjustments
 
 const serialNosSchema = z.array(z.string().trim().min(1).max(60)).max(500).optional();
-const adjLine = z.object({ productId: objectId, qtyMilli: z.number().int().refine((v) => v !== 0, 'Cannot be zero'), batchId: objectId.optional(), batchNo: optStr(40), expiryDate: optStr(10), unitCostMinor: minor.optional(), serialNos: serialNosSchema });
+const adjLine = z.object({ productId: uuid, qtyMilli: z.number().int().refine((v) => v !== 0, 'Cannot be zero'), batchId: uuid.optional(), batchNo: optStr(40), expiryDate: optStr(10), unitCostMinor: minor.optional(), serialNos: serialNosSchema });
 
 inventoryRouter.get('/stock/adjustments', requirePermission('inventory.adjustment.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
@@ -140,7 +140,7 @@ inventoryRouter.get('/stock/adjustments', requirePermission('inventory.adjustmen
 });
 
 inventoryRouter.post('/stock/adjustments', requirePermission('inventory.adjustment.create'), async (req, res) => {
-  const input = parse(z.object({ warehouseId: objectId, reason: z.enum(['damage', 'expiry', 'theft', 'wastage', 'correction', 'opening', 'other']), note: optStr(300), lines: z.array(adjLine).min(1).max(300) }), req.body);
+  const input = parse(z.object({ warehouseId: uuid, reason: z.enum(['damage', 'expiry', 'theft', 'wastage', 'correction', 'opening', 'other']), note: optStr(300), lines: z.array(adjLine).min(1).max(300) }), req.body);
   const wh = (await visibleWarehouses(req)).find((w) => w.id === input.warehouseId);
   if (!wh) throw notFound('Stock location');
   const adj = await inTransaction(async () => createAdjustment(await ctxFrom(req), input));
@@ -164,7 +164,7 @@ inventoryRouter.get('/stock/transfers', requirePermission('inventory.transfer.vi
 });
 
 inventoryRouter.post('/stock/transfers', requirePermission('inventory.transfer.create'), async (req, res) => {
-  const input = parse(z.object({ fromWarehouseId: objectId, toWarehouseId: objectId, note: optStr(300), lines: z.array(z.object({ productId: objectId, qtyMilli: z.number().int().positive(), batchId: objectId.optional(), serialNos: serialNosSchema })).min(1).max(300) }), req.body);
+  const input = parse(z.object({ fromWarehouseId: uuid, toWarehouseId: uuid, note: optStr(300), lines: z.array(z.object({ productId: uuid, qtyMilli: z.number().int().positive(), batchId: uuid.optional(), serialNos: serialNosSchema })).min(1).max(300) }), req.body);
   const whs = await visibleWarehouses(req);
   if (!whs.some((w) => w.id === input.fromWarehouseId)) throw notFound('Source location');
   const t = await inTransaction(async () => dispatchTransfer(await ctxFrom(req), input));
@@ -200,7 +200,7 @@ inventoryRouter.get('/stock/counts/:id', requirePermission('inventory.count.view
 });
 
 inventoryRouter.post('/stock/counts', requirePermission('inventory.count.create'), async (req, res) => {
-  const input = parse(z.object({ warehouseId: objectId, categoryId: objectId.optional(), note: optStr(300) }), req.body);
+  const input = parse(z.object({ warehouseId: uuid, categoryId: uuid.optional(), note: optStr(300) }), req.body);
   if (!(await visibleWarehouses(req)).some((w) => w.id === input.warehouseId)) throw notFound('Stock location');
   const c = await inTransaction(async () => startCount(await ctxFrom(req), input));
   await audit(req, { action: 'stock.count_started', entity: 'stockCount', entityId: c.id, summary: `Physical count ${c.number} started (${c.lines.length} lines)` });

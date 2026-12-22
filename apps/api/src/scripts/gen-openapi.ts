@@ -85,13 +85,13 @@ async function probe(op: Op) {
     if (input === BODY && !found.body) { found.body = schema; found.partial = partial; throw CAPTURED; }
     if (input === QUERY && !found.query) found.query = schema;
   });
-  const oid = OID;
+  const probeId = OID;
   const req = {
     method: op.method.toUpperCase(), path: op.path, url: op.path, originalUrl: op.path, body: BODY, query: QUERY,
     params: Object.fromEntries(op.params.map((p) => [p, OID])), headers: {}, cookies: {}, signedCookies: {},
     app: { get: () => undefined }, get: () => undefined, header: () => undefined, ip: '127.0.0.1', id: 'openapi-probe', log: silentLog,
-    auth: { userId: oid, userName: 'probe', email: 'probe@example.invalid', organizationId: oid, organizationName: 'probe', roleIds: [], standing: 'active', entitledModules: [], grants: ['*'], activeModules: [], branchAccess: { all: true, branchIds: [] } },
-    platform: { userId: oid, name: 'probe', email: 'probe@example.invalid', role: 'super_admin' },
+    auth: { userId: probeId, userName: 'probe', email: 'probe@example.invalid', organizationId: probeId, organizationName: 'probe', roleIds: [], standing: 'active', entitledModules: [], grants: ['*'], activeModules: [], branchAccess: { all: true, branchIds: [] } },
+    platform: { userId: probeId, name: 'probe', email: 'probe@example.invalid', role: 'super_admin' },
   };
   const res: unknown = new Proxy({}, { get: (_t, k) => (k === 'headersSent' ? false : k === 'locals' ? {} : () => res) });
   const run = async () => {

@@ -13,7 +13,7 @@ import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { productOut } from '../catalog/product-view';
 import { createSale, quoteSale } from '../sales/sales.service';
@@ -125,7 +125,7 @@ healthcareRouter.post('/clinic/services', requirePermission('healthcare.settings
 
 const scheduleSchema = z.array(z.object({ weekday: z.number().int().min(0).max(6), start: z.string().regex(HHMM, 'Use HH:mm'), end: z.string().regex(HHMM, 'Use HH:mm') }).refine((s) => s.start < s.end, 'Session must end after it starts')).max(28);
 const doctorSchema = z.object({
-  employeeId: objectId, branchId: objectId, userId: objectId.optional(), specialty: optStr(80), qualification: optStr(120), registrationNo: optStr(40),
+  employeeId: uuid, branchId: uuid, userId: uuid.optional(), specialty: optStr(80), qualification: optStr(120), registrationNo: optStr(40),
   consultationFeeMinor: minor, followUpFeeMinor: minor.optional(), followUpDays: z.number().int().min(0).max(60).default(0),
   slotMinutes: z.number().int().min(5).max(120).default(15), schedule: scheduleSchema.default([]), colour: optStr(20), active: z.boolean().default(true),
 });
@@ -184,7 +184,7 @@ const MRN_EPOCH = new Date('2000-06-01T00:00:00Z');
 const patientSchema = z.object({
   name: z.string().trim().min(2, 'Enter the patient name').max(120), phone: z.string().trim().regex(/^[0-9+\- ]{8,16}$/, 'Enter a valid phone').optional(),
   gender: z.enum(['female', 'male', 'other']).optional(), dob: z.string().regex(DAY, 'Use YYYY-MM-DD').optional(), bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).optional(),
-  allergies: z.array(z.string().trim().min(2).max(80)).max(20).default([]), address: optStr(300), emergencyContact: optStr(120), branchId: objectId.optional(), customerId: objectId.optional(),
+  allergies: z.array(z.string().trim().min(2).max(80)).max(20).default([]), address: optStr(300), emergencyContact: optStr(120), branchId: uuid.optional(), customerId: uuid.optional(),
 });
 
 healthcareRouter.get('/clinic/patients', requirePermission('healthcare.patient.view'), async (req, res) => {
@@ -275,7 +275,7 @@ async function deskTargets(input: { branchId: string; patientId: string; doctorI
 const patientSnapshot = (pt: { name: string; mrn: string; phone: string | null; allergies: string[] }) => ({ patientName: pt.name, patientMrn: pt.mrn, patientPhone: pt.phone, patientAllergies: pt.allergies });
 
 healthcareRouter.post('/clinic/appointments', requirePermission('healthcare.appointment.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, patientId: objectId, doctorId: objectId, start: z.string().min(10), purpose: optStr(160) }), req.body);
+  const input = parse(z.object({ branchId: uuid, patientId: uuid, doctorId: uuid, start: z.string().min(10), purpose: optStr(160) }), req.body);
   const start = new Date(input.start);
   if (isNaN(+start)) throw new AppError('VALIDATION_FAILED', 'Choose a valid slot', { fields: { start: 'Invalid' } });
   const { doctor, pt, branch } = await deskTargets(input);
@@ -309,7 +309,7 @@ async function nextToken(doctorId: string, day: string) {
 }
 
 healthcareRouter.post('/clinic/walk-ins', requirePermission('healthcare.appointment.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, patientId: objectId, doctorId: objectId, purpose: optStr(160) }), req.body);
+  const input = parse(z.object({ branchId: uuid, patientId: uuid, doctorId: uuid, purpose: optStr(160) }), req.body);
   const { doctor, pt, branch } = await deskTargets(input);
   const now = new Date();
   const day = localDay(now);
@@ -420,8 +420,8 @@ const recordSchema = z.object({
   vitals: z.object({ bpSystolic: n(40, 300), bpDiastolic: n(20, 200), pulse: n(20, 250), respRate: n(4, 80), spo2: n(50, 100), tempDeciC: n(300, 450), weightGrams: n(300, 400_000), heightCm: n(30, 250) }).partial().default({}),
   complaints: optStr(2000), history: optStr(2000), examination: optStr(2000), diagnosis: optStr(1000), notes: optStr(4000), advice: optStr(2000),
   followUpOn: z.string().regex(DAY).optional().nullable(),
-  prescription: z.array(z.object({ productId: objectId.optional().nullable(), drug: z.string().trim().min(2, 'Enter the medicine').max(160), dose: optStr(60), frequency: optStr(60), duration: optStr(60), instructions: optStr(200) })).max(40).default([]),
-  orders: z.array(z.object({ productId: objectId, qtyMilli: qtyMilli.default(1000) })).max(30).default([]),
+  prescription: z.array(z.object({ productId: uuid.optional().nullable(), drug: z.string().trim().min(2, 'Enter the medicine').max(160), dose: optStr(60), frequency: optStr(60), duration: optStr(60), instructions: optStr(200) })).max(40).default([]),
+  orders: z.array(z.object({ productId: uuid, qtyMilli: qtyMilli.default(1000) })).max(30).default([]),
   finalise: z.boolean().default(false),
 });
 
@@ -516,7 +516,7 @@ healthcareRouter.post('/clinic/visits/:id/bill', requirePermission('pos.sale.cre
   const id = idParam(req, 'id', 'Visit');
   const input = parse(z.object({
     payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]),
-    extra: z.array(z.object({ productId: objectId, qtyMilli: qtyMilli.default(1000) })).max(30).default([]),
+    extra: z.array(z.object({ productId: uuid, qtyMilli: qtyMilli.default(1000) })).max(30).default([]),
     waiveFee: z.boolean().default(false), billDiscountMinor: minor.optional(), preview: z.boolean().optional(), tenderedMinor: minor.optional(),
   }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);

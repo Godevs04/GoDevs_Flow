@@ -9,7 +9,7 @@ import { newId } from '../../lib/ids';
 import { branchScope, isUuid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { endHolds } from '../inventory/reservations.service';
 import { sellerOf } from '../printing/seller';
@@ -55,8 +55,8 @@ const JOB_FLOW: Record<string, string[]> = {
 const JOB_STATUS = ['open', 'diagnosed', 'awaiting_parts', 'in_progress', 'ready', 'delivered', 'cancelled'] as const;
 type JobStatus = (typeof JOB_STATUS)[number];
 
-const partSchema = z.object({ productId: objectId, qtyMilli, unitPriceMinor: minor.optional() });
-const labourSchema = z.object({ productId: objectId.optional(), name: z.string().trim().min(2).max(80), hoursMilli: qtyMilli.default(1000), unitPriceMinor: minor });
+const partSchema = z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor.optional() });
+const labourSchema = z.object({ productId: uuid.optional(), name: z.string().trim().min(2).max(80), hoursMilli: qtyMilli.default(1000), unitPriceMinor: minor });
 const advanceChoice = z.enum([...ADVANCE_METHODS, 'keep']).default('keep');
 const anyJobView = requireAnyPermission(['services.job.view', 'automobile.job.view']);
 
@@ -122,7 +122,7 @@ servicesRouter.get('/jobs/:id', anyJobView, async (req, res) => {
 
 servicesRouter.post('/jobs', requirePermission('services.job.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    branchId: objectId, customerId: objectId.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
+    branchId: uuid, customerId: uuid.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(),
     asset: z.object({ kind: optStr(40), brand: optStr(60), model: optStr(80), serialNo: optStr(60), registrationNo: optStr(20), notes: optStr(300) }).prefault({}),
     complaint: z.string().trim().min(3, 'Describe the problem').max(1000), technician: optStr(80), priority: z.enum(['low', 'normal', 'high', 'urgent']).default('normal'),
     promisedAt: z.string().optional(), slaHours: z.number().int().min(1).max(2000).optional(),
@@ -407,7 +407,7 @@ servicesRouter.get('/appointments', requirePermission('services.appointment.view
 });
 
 servicesRouter.post('/appointments', requirePermission('services.appointment.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, customerId: objectId.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(), serviceIds: z.array(objectId).min(1, 'Choose a service').max(10), staffId: objectId.optional(), start: z.string().min(10), note: optStr(300) }), req.body);
+  const input = parse(z.object({ branchId: uuid, customerId: uuid.optional(), customer: z.object({ name: optStr(120), phone: optStr(20) }).optional(), serviceIds: z.array(uuid).min(1, 'Choose a service').max(10), staffId: uuid.optional(), start: z.string().min(10), note: optStr(300) }), req.body);
   const customer = await resolveCustomer(input);
   const found = await db().product.findMany({ where: { id: { in: input.serviceIds }, kind: 'service' } });
   const byId = new Map(found.map((s) => [s.id, s]));
@@ -450,7 +450,7 @@ servicesRouter.post('/appointments/:id/status', requirePermission('services.appo
 /** Bills a completed appointment's services (with optional staff commission attribution). */
 servicesRouter.post('/appointments/:id/bill', requirePermission('pos.sale.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Appointment');
-  const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), extraProductIds: z.array(z.object({ productId: objectId, qtyMilli })).max(30).default([]), preview: z.boolean().optional() }), req.body);
+  const input = parse(z.object({ payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), extraProductIds: z.array(z.object({ productId: uuid, qtyMilli })).max(30).default([]), preview: z.boolean().optional() }), req.body);
   const a = await db().appointment.findFirst({ where: { id, ...branchScope(req) }, include: APPOINTMENT_INCLUDE });
   if (!a) throw notFound('Appointment');
   if (a.invoiceId) throw new AppError('INVALID_STATE', 'Already billed');

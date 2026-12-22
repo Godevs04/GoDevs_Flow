@@ -11,7 +11,7 @@ import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { requireTenant } from '../../lib/tenant-context';
-import { dateStr, minor, objectId, optStr, qtyMilli, rate } from '../../lib/z';
+import { dateStr, minor, uuid, optStr, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { dispatchTransfer } from '../inventory/operations.service';
@@ -19,9 +19,7 @@ import { actor, ensurePackAccounts, issueStock, PACK_ACCOUNTS, paySupplierDirect
 import { fyStart, loadPackSettings, savePackSettings, tdsOn } from '../projects/pack-settings';
 import { assertOpen, loadProject, projectActuals, type ProjectRow } from '../projects/projects.routes';
 import { projectOut, reversalColumns, sourceColumns } from '../projects/views';
-import {
-  CONTRACT_INCLUDE, contractOut, DPR_INCLUDE, dprOut, findContract, findLabourSheet, findMr, findSiteIssue, labourSheetOut, LINES, MR_INCLUDE, mrOut, raBillOut, siteIssueOut, type MrRow,
-} from './views';
+import { CONTRACT_INCLUDE, contractOut, DPR_INCLUDE, dprOut, findContract, findLabourSheet, findMr, findSiteIssue, labourSheetOut, LINES, MR_INCLUDE, mrOut, raBillOut, siteIssueOut, type MrRow } from './views';
 
 export const constructionRouter = Router();
 const idemKey = (req: Request) => req.get('idempotency-key')?.slice(0, 80) || undefined;
@@ -160,7 +158,7 @@ constructionRouter.get('/construction/projects/:id/site-stock', requirePermissio
 
 // ---------------------------------------------------------------- material requests
 
-const mrLine = z.object({ productId: objectId, qtyMilli, note: optStr(120) });
+const mrLine = z.object({ productId: uuid, qtyMilli, note: optStr(120) });
 
 /**
  * Per line of a request: quantity requested, ordered or transferred against it, and received at site.
@@ -231,7 +229,7 @@ constructionRouter.get('/construction/material-requests', requirePermission('con
 });
 
 constructionRouter.post('/construction/material-requests', requirePermission('construction.material.create'), async (req, res) => {
-  const input = parse(z.object({ projectId: objectId, requiredBy: dateStr.optional(), note: optStr(300), lines: z.array(mrLine).min(1, 'Add the materials needed').max(100) }), req.body);
+  const input = parse(z.object({ projectId: uuid, requiredBy: dateStr.optional(), note: optStr(300), lines: z.array(mrLine).min(1, 'Add the materials needed').max(100) }), req.body);
   const p = await siteProject(req, input.projectId);
   assertOpen(p);
   if (new Set(input.lines.map((l) => l.productId)).size !== input.lines.length) throw new AppError('VALIDATION_FAILED', 'Each material appears once per request; add the quantities together', { fields: { lines: 'Repeated item' } });
@@ -289,8 +287,8 @@ constructionRouter.post('/construction/material-requests/:id/fulfil', requirePer
   const { mr, p } = await loadRequest(req);
   if (!FULFILLABLE.includes(mr.status)) throw new AppError('INVALID_STATE', mr.status === 'submitted' ? 'Approve the request before ordering or transferring material' : `This request is ${mr.status}`);
   const input = parse(z.discriminatedUnion('via', [
-    z.object({ via: z.literal('purchase_order'), supplierId: objectId, expectedDate: dateStr.optional(), lines: z.array(z.object({ productId: objectId, qtyMilli, unitPriceMinor: minor, taxRate: rate.optional() })).min(1).max(100) }),
-    z.object({ via: z.literal('transfer'), fromWarehouseId: objectId, lines: z.array(z.object({ productId: objectId, qtyMilli })).min(1).max(100) }),
+    z.object({ via: z.literal('purchase_order'), supplierId: uuid, expectedDate: dateStr.optional(), lines: z.array(z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor, taxRate: rate.optional() })).min(1).max(100) }),
+    z.object({ via: z.literal('transfer'), fromWarehouseId: uuid, lines: z.array(z.object({ productId: uuid, qtyMilli })).min(1).max(100) }),
   ]), req.body);
   const allowed = new Set(mr.lines.map((l) => l.productId));
   for (const l of input.lines) if (!allowed.has(l.productId)) throw new AppError('VALIDATION_FAILED', 'Only items on the request can be supplied against it');
@@ -391,7 +389,7 @@ const loadIssue = findSiteIssue;
 
 /** Material consumed at site: a real stock issue from the site store, charged to the project at average cost. */
 constructionRouter.post('/construction/issues', requirePermission('construction.material.create'), async (req, res) => {
-  const input = parse(z.object({ projectId: objectId, date: dateStr.optional(), activity: optStr(120), note: optStr(300), lines: z.array(z.object({ productId: objectId, qtyMilli })).min(1, 'Add the materials used').max(100) }), req.body);
+  const input = parse(z.object({ projectId: uuid, date: dateStr.optional(), activity: optStr(120), note: optStr(300), lines: z.array(z.object({ productId: uuid, qtyMilli })).min(1, 'Add the materials used').max(100) }), req.body);
   const p = await siteProject(req, input.projectId);
   assertOpen(p);
   const key = idemKey(req);
@@ -496,7 +494,7 @@ const loadContractRow = findContract;
 
 constructionRouter.post('/construction/contracts', requirePermission('construction.contract.create'), async (req, res) => {
   const input = parse(z.object({
-    projectId: objectId, supplierId: objectId, scope: z.string().trim().min(3, 'Describe the scope of work').max(300), valueMinor: minor.refine((v) => v > 0, 'Enter the contract value'), taxRate: rate.default(1800),
+    projectId: uuid, supplierId: uuid, scope: z.string().trim().min(3, 'Describe the scope of work').max(300), valueMinor: minor.refine((v) => v > 0, 'Enter the contract value'), taxRate: rate.default(1800),
     retentionRate: z.number().int().min(0).max(2000, 'Retention above 20% is not allowed').default(500), contractorType: z.enum(['individual_huf', 'other', 'none']).optional(),
   }), req.body);
   const p = await loadProject(req, input.projectId);
@@ -795,7 +793,7 @@ const loadSheet = findLabourSheet;
 /** A day's labour at site by trade (headcount × daily wage), paid on the day or booked to the labour contractor; charged to the project. */
 constructionRouter.post('/construction/labour', requirePermission('construction.labour.create'), async (req, res) => {
   const input = parse(z.object({
-    projectId: objectId, date: dateStr, method: z.enum(['cash', 'bank', 'upi', 'payable']).default('cash'), supplierId: objectId.optional(), note: optStr(300),
+    projectId: uuid, date: dateStr, method: z.enum(['cash', 'bank', 'upi', 'payable']).default('cash'), supplierId: uuid.optional(), note: optStr(300),
     lines: z.array(z.object({ trade: z.enum(LABOUR_TRADES), headcount: z.number().int().min(1, 'At least one').max(2000), wageMinor: minor.refine((v) => v > 0, 'Enter the wage') })).min(1, 'Add at least one trade').max(20),
   }), req.body);
   const p = await loadProject(req, input.projectId);
@@ -891,7 +889,7 @@ const dprSchema = z.object({
 const activityRows = (a: z.infer<typeof dprSchema>['activities']) => a.map((x, i) => ({ lineNo: i + 1, name: x.name, percent: x.percent, note: x.note }));
 
 constructionRouter.post('/construction/dpr', requirePermission('construction.dpr.create'), async (req, res) => {
-  const input = parse(dprSchema.extend({ projectId: objectId, date: dateStr }), req.body);
+  const input = parse(dprSchema.extend({ projectId: uuid, date: dateStr }), req.body);
   const p = await loadProject(req, input.projectId);
   assertOpen(p);
   const date = day(input.date);

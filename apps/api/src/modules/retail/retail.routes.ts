@@ -10,7 +10,7 @@ import { newId } from '../../lib/ids';
 import { branchScope, dateRange, isUuid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { ADVANCE_METHODS, advanceLeft, postAdvanceReceipt, postAdvanceRefund, previewWithAdvance, saleWithAdvance } from '../sales/advances.service';
 import { invoiceHead } from '../sales/views';
@@ -72,7 +72,7 @@ retailRouter.get('/alterations', requirePermission('retail.alteration.view'), as
 
 retailRouter.post('/alterations', requirePermission('retail.alteration.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    branchId: objectId, customerId: objectId, invoiceId: objectId.optional(), kind: z.enum(['alteration', 'stitching']).default('alteration'),
+    branchId: uuid, customerId: uuid, invoiceId: uuid.optional(), kind: z.enum(['alteration', 'stitching']).default('alteration'),
     items: z.array(z.object({ garment: z.string().trim().min(2).max(60), work: z.string().trim().min(2).max(300), measurements: z.record(z.string().max(30), z.string().max(30)).optional(), chargeMinor: minor.default(0) })).min(1).max(20),
     tailor: optStr(80), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a due date'), note: optStr(500), saveMeasurements: z.boolean().default(true),
     /** Taken at the counter as a customer receipt (cash unless `advanceMethod` says otherwise). */

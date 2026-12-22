@@ -6,7 +6,7 @@ import { audit, diff } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { page, search } from '../../lib/list';
-import { minor, objectId, optStr, rate } from '../../lib/z';
+import { minor, uuid, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { customFromBody } from '../customization/custom-fields';
 import { leaveHold, onLeaveRequested } from '../customization/hooks';
@@ -39,7 +39,7 @@ const employeeSchema = z.object({
   phone: optStr(20), email: z.string().trim().email('Enter a valid email').optional().or(z.literal('').transform(() => undefined)),
   gender: z.enum(['female', 'male', 'other']).optional(), dob: optStr(10),
   joinDate: z.string().regex(DAY, 'Choose the joining date'),
-  department: optStr(60), designation: optStr(60), branchId: objectId.optional(),
+  department: optStr(60), designation: optStr(60), branchId: uuid.optional(),
   employmentType: z.enum(['full_time', 'part_time', 'contract', 'intern']).default('full_time'),
   monthlyCtcMinor: minor.default(0), pfApplicable: z.boolean().default(true), esiApplicable: z.boolean().default(true), ptApplicable: z.boolean().default(true), tdsMonthlyMinor: minor.default(0),
   bank: z.object({ accountName: optStr(80), accountNo: z.string().trim().regex(/^\d{6,20}$/, 'Account number is 6–20 digits').optional().or(z.literal('').transform(() => undefined)), ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like HDFC0001234').optional().or(z.literal('').transform(() => undefined)) }).optional(),
@@ -48,7 +48,7 @@ const employeeSchema = z.object({
   weeklyOff: z.array(z.number().int().min(0).max(6)).max(3).default([0]),
   isCommissionEarner: z.boolean().default(false), commissionRate: rate.default(0),
   /** The staff login of this employee (for self-service claims and reviews); null unlinks. */
-  userId: objectId.nullable().optional(),
+  userId: uuid.nullable().optional(),
   noticePeriodDays: z.number().int().min(0).max(365).nullable().optional(),
 });
 
@@ -231,7 +231,7 @@ hrmRouter.get('/attendance/month', requirePermission('hrm.attendance.view'), asy
 hrmRouter.post('/attendance', requirePermission('hrm.attendance.create'), async (req, res) => {
   const input = parse(z.object({
     date: z.string().regex(DAY),
-    entries: z.array(z.object({ employeeId: objectId, status: z.enum(ATT_STATUS), checkIn: z.string().regex(/^\d{2}:\d{2}$/).optional(), checkOut: z.string().regex(/^\d{2}:\d{2}$/).optional(), overtimeMinutes: z.number().int().min(0).max(960).default(0), note: optStr(140) })).min(1).max(1000),
+    entries: z.array(z.object({ employeeId: uuid, status: z.enum(ATT_STATUS), checkIn: z.string().regex(/^\d{2}:\d{2}$/).optional(), checkOut: z.string().regex(/^\d{2}:\d{2}$/).optional(), overtimeMinutes: z.number().int().min(0).max(960).default(0), note: optStr(140) })).min(1).max(1000),
   }), req.body);
   if (input.date > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) throw new AppError('VALIDATION_FAILED', 'Attendance cannot be marked for future dates');
   const ids = [...new Set(input.entries.map((e) => e.employeeId))];
@@ -271,7 +271,7 @@ hrmRouter.get('/leave', requirePermission('hrm.leave.view'), async (req, res) =>
 });
 
 hrmRouter.post('/leave', requirePermission('hrm.leave.create'), async (req, res) => {
-  const input = parse(z.object({ employeeId: objectId, type: z.enum(LEAVE_TYPES), from: z.string().regex(DAY), to: z.string().regex(DAY), halfDay: z.boolean().default(false), reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
+  const input = parse(z.object({ employeeId: uuid, type: z.enum(LEAVE_TYPES), from: z.string().regex(DAY), to: z.string().regex(DAY), halfDay: z.boolean().default(false), reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
   if (input.to < input.from) throw new AppError('VALIDATION_FAILED', 'End date is before start date', { fields: { to: 'Before start' } });
   if (input.halfDay && input.from !== input.to) throw new AppError('VALIDATION_FAILED', 'A half day must be a single date');
   const e = await db().employee.findUnique({ where: { id: input.employeeId }, select: { id: true, name: true } });

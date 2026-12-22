@@ -5,8 +5,8 @@ import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
-import { branchScope, dateRange, oid, page, search } from '../../lib/list';
-import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { branchScope, dateRange, uid, page, search } from '../../lib/list';
+import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { createReturn, createSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
 import { INVOICE_INCLUDE, invoiceHead, invoiceOut, shiftOut } from './views';
@@ -20,16 +20,16 @@ const METHODS = ['cash', 'upi', 'card', 'bank', 'credit_note', 'loyalty', 'other
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 
 export const saleSchema = z.object({
-  branchId: objectId,
-  warehouseId: objectId.optional(),
-  customerId: objectId.optional(),
+  branchId: uuid,
+  warehouseId: uuid.optional(),
+  customerId: uuid.optional(),
   newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20), gstin: optStr(15) }).optional(),
   lines: z.array(z.object({
-    productId: objectId, qtyMilli, unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(),
-    batchId: objectId.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(500).optional(), note: optStr(200), staffId: objectId.optional(), name: optStr(160),
+    productId: uuid, qtyMilli, unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(),
+    batchId: uuid.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(500).optional(), note: optStr(200), staffId: uuid.optional(), name: optStr(160),
   })).min(1, 'Add at least one item').max(500),
   billDiscountMinor: minor.optional(),
-  payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80), creditNoteId: objectId.optional() })).max(10).default([]),
+  payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80), creditNoteId: uuid.optional() })).max(10).default([]),
   tenderedMinor: minor.optional(),
   prescription: z.object({ doctorName: optStr(120), rxNo: optStr(60), patientName: optStr(120) }).optional(),
   notes: optStr(500),
@@ -51,7 +51,7 @@ salesRouter.get('/sales', requirePermission('pos.sale.view'), async (req, res) =
   const AND: Prisma.SalesInvoiceWhereInput[] = [];
   if (typeof req.query.kind === 'string' && req.query.kind) where.kind = ['invoice', 'credit_note'].includes(req.query.kind) ? (req.query.kind as 'invoice') : { in: [] };
   if (typeof req.query.status === 'string' && req.query.status) where.status = { in: req.query.status.split(',').filter((x) => STATUSES.includes(x)) as 'paid'[] };
-  if (oid(req.query.customerId)) where.customerId = oid(req.query.customerId);
+  if (uid(req.query.customerId)) where.customerId = uid(req.query.customerId);
   if (typeof req.query.method === 'string' && /^[a-z_]{2,20}$/.test(req.query.method)) where.payments = METHODS.includes(req.query.method) ? { some: { method: req.query.method as 'cash' } } : { some: { id: { in: [] } } };
   if (req.query.due === 'true') where.balanceMinor = { gt: 0 };
   AND.push({ status: { not: 'void' } });
@@ -132,7 +132,7 @@ salesRouter.get('/registers/:id', requirePermission('pos.register.view'), async 
 });
 
 salesRouter.post('/registers/open', requirePermission('pos.register.view', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, register: z.string().trim().min(1).max(40).default('Counter 1'), openingFloatMinor: minor.default(0) }), req.body);
+  const input = parse(z.object({ branchId: uuid, register: z.string().trim().min(1).max(40).default('Counter 1'), openingFloatMinor: minor.default(0) }), req.body);
   if (await db().registerShift.findFirst({ where: { status: 'open', openedBy: req.auth!.userId }, select: { id: true } })) throw new AppError('INVALID_STATE', 'You already have an open shift. Close it first.');
   if (await db().registerShift.findFirst({ where: { status: 'open', branchId: input.branchId, register: input.register }, select: { id: true } })) throw new AppError('INVALID_STATE', `${input.register} is already open`);
   // Partial unique indexes (one open shift per user, per register) settle a race between two opens.

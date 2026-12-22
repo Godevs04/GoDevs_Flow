@@ -16,7 +16,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, parse } from '../../lib/http';
 import { uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { minor, objectId, optStr } from '../../lib/z';
+import { minor, uuid, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { documentCounts } from '../documents/documents.routes';
@@ -82,7 +82,7 @@ reimbursementsRouter.get('/reimbursements/:id', requireAnyPermission(ANY), async
 });
 
 const claimSchema = z.object({
-  employeeId: objectId.optional(),
+  employeeId: uuid.optional(),
   category: z.enum(REIMBURSEMENT_CATEGORIES),
   expenseDate: z.string().regex(DAY, 'Choose the bill date'),
   description: z.string().trim().min(3, 'Say what the expense was for').max(300),

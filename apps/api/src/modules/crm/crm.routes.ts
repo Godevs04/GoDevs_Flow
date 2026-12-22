@@ -8,7 +8,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
 import { page, search } from '../../lib/list';
-import { minor, objectId, optStr } from '../../lib/z';
+import { minor, uuid, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { receivePayment } from '../sales/sales.service';
 import { receiptOut } from '../sales/views';
@@ -131,7 +131,7 @@ crmRouter.delete('/customers/:id', requirePermission('crm.customer.delete'), asy
 
 crmRouter.post('/customers/:id/receipts', requirePermission('crm.receipt.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
-  const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300), branchId: objectId.optional() }), req.body);
+  const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300), branchId: uuid.optional() }), req.body);
   const rc = await inTransaction(async () => receivePayment(await ctxFrom(req), { ...input, customerId: id }));
   await audit(req, { action: 'customer.receipt', entity: 'customer', entityId: id, summary: `Receipt ${rc.number} of ₹${(input.amountMinor / 100).toFixed(2)}` });
   res.status(201).json(rc);

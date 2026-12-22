@@ -6,8 +6,8 @@ import { AppError, conflict, notFound } from '../../lib/errors';
 import { db, inTransaction, Prisma } from '../../db/client';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { bumpCounter, withoutNulls } from '../../lib/json';
-import { oid, page, search } from '../../lib/list';
-import { optStr, minor, objectId, rate } from '../../lib/z';
+import { uid, page, search } from '../../lib/list';
+import { optStr, minor, uuid, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { ProductKind } from '../../generated/prisma/enums';
 import { customFromBody } from '../customization/custom-fields';
@@ -17,7 +17,7 @@ export const catalogRouter = Router();
 
 // ---- categories --------------------------------------------------------------
 
-const categorySchema = z.object({ name: z.string().trim().min(2, 'At least 2 characters').max(80), parentId: objectId.optional(), nonReturnable: z.boolean().optional() });
+const categorySchema = z.object({ name: z.string().trim().min(2, 'At least 2 characters').max(80), parentId: uuid.optional(), nonReturnable: z.boolean().optional() });
 
 catalogRouter.get('/categories', requirePermission('catalog.product.view'), async (_req, res) => {
   const items = await db().category.findMany({ where: { archivedAt: null }, orderBy: { name: 'asc' } });
@@ -66,7 +66,7 @@ const productSchema = z.object({
   sku: z.string().trim().max(40).optional(),
   barcode: optStr(32),
   kind: z.enum(ProductKind).default('standard'),
-  categoryId: objectId.optional().nullable(),
+  categoryId: uuid.optional().nullable(),
   brand: optStr(80),
   unit: z.string().trim().min(1).max(12).default('pcs'),
   hsn: z.string().trim().regex(/^(\d{4}|\d{6}|\d{8})?$/, 'HSN/SAC is 4, 6 or 8 digits').optional(),
@@ -126,13 +126,13 @@ async function stockByProduct(productIds: string[], warehouseId?: string) {
 catalogRouter.get('/products', requirePermission('catalog.product.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req, 500);
   const where: Prisma.ProductWhereInput = { status: req.query.status === 'archived' ? 'archived' : 'active', ...search(req, ['name', 'sku', 'barcode', 'brand', 'drugGenericName']) };
-  if (oid(req.query.categoryId)) where.categoryId = oid(req.query.categoryId);
+  if (uid(req.query.categoryId)) where.categoryId = uid(req.query.categoryId);
   const kinds = (Object.values(ProductKind) as string[]);
   if (typeof req.query.kind === 'string' && req.query.kind) where.kind = { in: req.query.kind.split(',').filter((k) => kinds.includes(k)) as ProductInput['kind'][] };
   if (req.query.sellable === 'true') where.kind = { notIn: ['raw_material', 'ingredient'] };
   const [items, total] = await Promise.all([db().product.findMany({ where, orderBy: { name: 'asc' }, skip, take: limit }), db().product.count({ where })]);
   // stock per product (optionally at a warehouse)
-  const by = await stockByProduct(items.map((i) => i.id), oid(req.query.warehouseId));
+  const by = await stockByProduct(items.map((i) => i.id), uid(req.query.warehouseId));
   res.json({ items: items.map((i) => ({ ...productOut(i), stockMilli: by.get(i.id) ?? 0 })), total, page: p, limit });
 });
 
@@ -285,7 +285,7 @@ catalogRouter.post('/products/:id/archive', requirePermission('catalog.product.d
 
 catalogRouter.put('/products/:id/recipe', requirePermission('restaurant.recipe.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Product');
-  const input = parse(z.object({ ingredients: z.array(z.object({ productId: objectId, qtyMilli: z.number().int().positive(), wastageRate: z.number().int().min(0).max(MAX_WASTAGE_RATE, 'Expected wastage can be at most 90%').default(0) })).max(60), note: optStr(500) }), req.body);
+  const input = parse(z.object({ ingredients: z.array(z.object({ productId: uuid, qtyMilli: z.number().int().positive(), wastageRate: z.number().int().min(0).max(MAX_WASTAGE_RATE, 'Expected wastage can be at most 90%').default(0) })).max(60), note: optStr(500) }), req.body);
   const p = await db().product.findUnique({ where: { id } });
   if (!p || p.kind !== 'menu_item') throw new AppError('VALIDATION_FAILED', 'Recipes belong to menu items');
   if (input.ingredients.some((i) => i.productId === id)) throw new AppError('VALIDATION_FAILED', 'An item cannot be its own ingredient');

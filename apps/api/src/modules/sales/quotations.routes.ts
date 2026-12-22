@@ -12,9 +12,9 @@ import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
-import { branchScope, dateRange, oid, page, search } from '../../lib/list';
+import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { dateStr, minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { customFromBody } from '../customization/custom-fields';
 import { sellerOf } from '../printing/seller';
@@ -26,10 +26,10 @@ const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? r
 const startOfToday = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 const OPEN = ['draft', 'sent', 'accepted'] as const;
 
-const lineSchema = z.object({ productId: objectId, qtyMilli, unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(), name: optStr(120), note: optStr(200) });
+const lineSchema = z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(), name: optStr(120), note: optStr(200) });
 const quoteSchema = z.object({
-  branchId: objectId,
-  customerId: objectId,
+  branchId: uuid,
+  customerId: uuid,
   validUntil: dateStr,
   lines: z.array(lineSchema).min(1, 'Add at least one item').max(200),
   billDiscountMinor: minor.optional(),
@@ -100,7 +100,7 @@ quotationsRouter.get('/quotations', requirePermission('pos.quotation.view'), asy
   const { limit, skip, page: p } = page(req);
   const where: Prisma.QuotationWhereInput = { ...branchScope(req), ...dateRange(req), ...search(req, ['number', 'customerName', 'customerPhone']) };
   if (typeof req.query.status === 'string' && req.query.status) where.status = { in: req.query.status.split(',').filter((x) => STATUSES.includes(x)) as 'draft'[] };
-  if (oid(req.query.customerId)) where.customerId = oid(req.query.customerId);
+  if (uid(req.query.customerId)) where.customerId = uid(req.query.customerId);
   const [items, total, counts, pipeline] = await Promise.all([
     db().quotation.findMany({ where, orderBy: [{ date: 'desc' }, { number: 'desc' }], skip, take: limit }),
     db().quotation.count({ where }),
@@ -239,7 +239,7 @@ quotationsRouter.post('/quotations/:id/convert', requirePermission('pos.sale.cre
   const id = idParam(req, 'id', 'Quotation');
   const input = parse(z.object({
     payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]),
-    warehouseId: objectId.optional(),
+    warehouseId: uuid.optional(),
     preview: z.boolean().optional(),
     taxRates: z.enum(['current', 'quoted']).optional(),
     custom: z.record(z.string(), z.unknown()).optional(),

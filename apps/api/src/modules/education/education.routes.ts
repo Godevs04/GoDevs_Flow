@@ -19,7 +19,7 @@ import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../..
 import { branchScope, page, search, searchText, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD, rate } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { loadPackSettings, savePackSettings } from '../projects/pack-settings';
 import { employeesByIds } from '../realestate/employees';
@@ -133,11 +133,11 @@ educationRouter.patch('/education/courses/:id', requirePermission('education.bat
 // ---------------------------------------------------------------- batches
 
 const batchSchema = z.object({
-  branchId: objectId, courseId: objectId, code: z.string().trim().min(2).max(20), name: z.string().trim().min(2).max(80),
+  branchId: uuid, courseId: uuid, code: z.string().trim().min(2).max(20), name: z.string().trim().min(2).max(80),
   startDate: z.string().regex(DAY, 'Use YYYY-MM-DD').optional(), endDate: z.string().regex(DAY, 'Use YYYY-MM-DD').optional(),
   days: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one day').max(7).default([1, 2, 3, 4, 5]),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Use HH:MM').optional(), endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Use HH:MM').optional(),
-  room: optStr(40), facultyIds: z.array(objectId).max(6).default([]), capacity: z.number().int().min(1, 'At least one seat').max(1000),
+  room: optStr(40), facultyIds: z.array(uuid).max(6).default([]), capacity: z.number().int().min(1, 'At least one seat').max(1000),
   status: z.enum(['upcoming', 'running', 'completed', 'cancelled']).default('running'),
 });
 
@@ -246,7 +246,7 @@ educationRouter.get('/education/batches/:id/attendance', requirePermission('educ
 
 educationRouter.put('/education/batches/:id/attendance', requirePermission('education.attendance.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Batch');
-  const input = parse(z.object({ date: z.string().regex(DAY, 'Use YYYY-MM-DD'), topic: optStr(160), marks: z.array(z.object({ studentId: objectId, status: z.enum(['present', 'absent', 'late', 'excused']) })).min(1, 'Mark at least one student').max(1000) }), req.body);
+  const input = parse(z.object({ date: z.string().regex(DAY, 'Use YYYY-MM-DD'), topic: optStr(160), marks: z.array(z.object({ studentId: uuid, status: z.enum(['present', 'absent', 'late', 'excused']) })).min(1, 'Mark at least one student').max(1000) }), req.body);
   if (input.date > localDay()) throw new AppError('VALIDATION_FAILED', 'Attendance cannot be marked for a future date', { fields: { date: 'In the future' } });
   const b = await db().eduBatch.findFirst({ where: { id, ...branchScope(req) } });
   if (!b) throw notFound('Batch');
@@ -304,7 +304,7 @@ const planSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('one_time'), dueDate: z.string().regex(DAY).optional() }),
   z.object({ kind: z.literal('custom'), instalments: z.array(z.object({ label: z.string().trim().min(1).max(60), dueDate: z.string().regex(DAY, 'Use YYYY-MM-DD'), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero') })).min(1).max(24) }),
 ]);
-const enrolSchema = z.object({ batchId: objectId, plan: planSchema.prefault({ kind: 'course' }) });
+const enrolSchema = z.object({ batchId: uuid, plan: planSchema.prefault({ kind: 'course' }) });
 
 /** Enrols inside the caller's transaction. Capacity is enforced by a conditional increment on the batch. */
 async function enrol(req: Request, student: { id: string; name: string; admissionNo: string; customerId: string }, input: z.infer<typeof enrolSchema>) {
@@ -388,12 +388,12 @@ educationRouter.get('/education/students/:id', requirePermission('education.stud
 
 const PHONE = z.string().trim().regex(/^[+\d][\d\s-]{6,15}$/, 'Enter a valid phone number').optional().or(z.literal('').transform(() => undefined));
 const studentSchema = z.object({
-  branchId: objectId, name: z.string().trim().min(2, 'At least 2 characters').max(120), dob: z.string().regex(DAY).optional(), gender: z.enum(['female', 'male', 'other']).optional(),
+  branchId: uuid, name: z.string().trim().min(2, 'At least 2 characters').max(120), dob: z.string().regex(DAY).optional(), gender: z.enum(['female', 'male', 'other']).optional(),
   phone: PHONE,
   email: z.string().trim().email('Enter a valid email').optional().or(z.literal('').transform(() => undefined)),
   school: optStr(120), address: optStr(300), notes: optStr(500),
   guardian: z.object({ name: optStr(120), relation: optStr(30), phone: PHONE }).prefault({}),
-  customerId: objectId.optional(),
+  customerId: uuid.optional(),
   enrol: enrolSchema.optional(),
 });
 
@@ -434,7 +434,7 @@ educationRouter.patch('/education/students/:id', requirePermission('education.st
 });
 
 educationRouter.post('/education/enrolments', requirePermission('education.student.create'), async (req, res) => {
-  const input = parse(enrolSchema.extend({ studentId: objectId }), req.body);
+  const input = parse(enrolSchema.extend({ studentId: uuid }), req.body);
   const s = await db().eduStudent.findFirst({ where: { id: input.studentId, ...branchScope(req) } });
   if (!s) throw notFound('Student');
   if (s.status !== 'active') throw new AppError('INVALID_STATE', `${s.name} is marked ${s.status}`);
@@ -598,7 +598,7 @@ educationRouter.post('/education/enrolments/:id/refund', requirePermission('educ
  * difference simply falls due on the new plan.
  */
 educationRouter.post('/education/enrolments/:id/transfer', requirePermission('education.student.edit'), async (req, res) => {
-  const input = parse(z.object({ toBatchId: objectId, reason: z.string().trim().min(3, 'Give a reason').max(300), refundMethod: z.enum(['cash', 'bank', 'upi']).optional(), plan: planSchema.prefault({ kind: 'course' }), preview: z.boolean().optional() }), req.body);
+  const input = parse(z.object({ toBatchId: uuid, reason: z.string().trim().min(3, 'Give a reason').max(300), refundMethod: z.enum(['cash', 'bank', 'upi']).optional(), plan: planSchema.prefault({ kind: 'course' }), preview: z.boolean().optional() }), req.body);
   const e = await findEnrolment({ id: idParam(req, 'id', 'Enrolment'), ...branchScope(req) });
   if (!e) throw notFound('Enrolment');
   if (e.status !== 'active') throw new AppError('INVALID_STATE', 'Only an active enrolment can be transferred');
@@ -656,9 +656,9 @@ educationRouter.post('/education/enrolments/:id/transfer', requirePermission('ed
 // ---------------------------------------------------------------- fee collection
 
 const collectSchema = z.object({
-  enrolmentId: objectId,
+  enrolmentId: uuid,
   /** Explicit split across instalments; otherwise `amountMinor` settles the earliest-due instalments first. */
-  allocations: z.array(z.object({ instalmentId: objectId, amountMinor: minor.refine((v) => v > 0) })).max(24).optional(),
+  allocations: z.array(z.object({ instalmentId: uuid, amountMinor: minor.refine((v) => v > 0) })).max(24).optional(),
   amountMinor: minor.optional(),
   payments: z.array(z.object({ method: PAY_METHOD.exclude(['credit_note', 'loyalty']), amountMinor: minor, reference: optStr(80) })).max(6).default([]),
   preview: z.boolean().optional(),

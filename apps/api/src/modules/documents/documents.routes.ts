@@ -19,7 +19,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { page, searchText, uid } from '../../lib/list';
 import { runWithTenant } from '../../lib/tenant-context';
-import { objectId, optStr, UUID_RE } from '../../lib/z';
+import { uuid, optStr, UUID_RE } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { sniff, MAX_UPLOAD_BYTES } from './sniff';
 import { newStorageKey, sha256, storage } from './storage';
@@ -228,7 +228,7 @@ async function storeVersion(req: Request, file: { data: Buffer; name: string; mi
 }
 
 const uploadMeta = z.object({
-  entityType: z.enum(DOC_ENTITY_TYPES).default('general'), entityId: objectId.optional(), folderId: objectId.optional(),
+  entityType: z.enum(DOC_ENTITY_TYPES).default('general'), entityId: uuid.optional(), folderId: uuid.optional(),
   title: optStr(140), note: optStr(500),
 });
 
@@ -268,7 +268,7 @@ documentsRouter.post('/documents/:id/versions', requirePermission('documents.doc
 });
 
 documentsRouter.patch('/documents/:id', requirePermission('documents.document.edit'), async (req, res) => {
-  const input = parse(z.object({ title: z.string().trim().min(1).max(140), folderId: objectId.nullable().optional(), note: optStr(500) }).strict(), req.body);
+  const input = parse(z.object({ title: z.string().trim().min(1).max(140), folderId: uuid.nullable().optional(), note: optStr(500) }).strict(), req.body);
   const d = await loadDoc(req);
   if (input.folderId && !(await liveFolder(input.folderId))) throw new AppError('VALIDATION_FAILED', 'Choose a folder', { fields: { folderId: 'Not found' } });
   const updated = await db().storedDocument.update({ where: { id: d.id }, data: { title: input.title, note: input.note ?? null, ...(input.folderId !== undefined ? { folderId: input.folderId } : {}) }, include: withVersions });

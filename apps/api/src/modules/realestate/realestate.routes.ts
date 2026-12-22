@@ -21,7 +21,7 @@ import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../..
 import { branchScope, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD, rate } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { ensurePackAccounts, PACK_ACCOUNTS } from '../projects/costing';
@@ -59,7 +59,7 @@ const demandCtx = (ctx: Ctx): Ctx => ({ ...ctx, can: (p) => p === 'wholesale.cre
 
 const milestoneSchema = z.object({ key: z.string().trim().min(1).max(30).regex(/^[a-z0-9_]+$/, 'Lower-case letters, digits, _'), label: z.string().trim().min(2).max(80), shareRate: rate.refine((v) => v > 0, 'Must be more than zero') });
 const projectSchema = z.object({
-  branchId: objectId, code: z.string().trim().min(2).max(12).regex(/^[A-Za-z0-9-]+$/, 'Letters, digits and dashes only'), name: z.string().trim().min(2).max(120),
+  branchId: uuid, code: z.string().trim().min(2).max(12).regex(/^[A-Za-z0-9-]+$/, 'Letters, digits and dashes only'), name: z.string().trim().min(2).max(120),
   kind: z.enum(['apartments', 'villas', 'plots', 'commercial']).default('apartments'), location: optStr(200), city: optStr(80), registrationNo: optStr(60),
   blocks: z.array(z.string().trim().min(1).max(20)).min(1, 'Add at least one block or phase').max(40),
   gst: z.object({ mode: z.enum(['exempt', 'taxable']), rate: rate.default(0), sac: optStr(10) }),
@@ -209,7 +209,7 @@ realEstateRouter.patch('/re/units/:id', requirePermission('real-estate.project.m
 
 realEstateRouter.post('/re/units/:id/hold', requirePermission('real-estate.unit.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Unit');
-  const input = parse(z.object({ hours: z.number().int().min(1).max(168).default(48), leadId: objectId.optional(), name: z.string().trim().min(2, 'Who is it held for?').max(120) }), req.body);
+  const input = parse(z.object({ hours: z.number().int().min(1).max(168).default(48), leadId: uuid.optional(), name: z.string().trim().min(2, 'Who is it held for?').max(120) }), req.body);
   await releaseExpiredHolds();
   if (input.leadId && !(await db().reLead.findFirst({ where: { id: input.leadId }, select: { id: true } }))) throw notFound('Lead');
   const until = new Date(Date.now() + input.hours * 3_600_000);
@@ -253,7 +253,7 @@ realEstateRouter.get('/re/partners', requirePermission('real-estate.lead.view'),
   res.json({ items: await db().reChannelPartner.findMany({ where: { ...branchScope(req) }, orderBy: { name: 'asc' } }) });
 });
 realEstateRouter.post('/re/partners', requirePermission('real-estate.project.manage', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(partnerSchema.extend({ branchId: objectId }), req.body);
+  const input = parse(partnerSchema.extend({ branchId: uuid }), req.body);
   if (!(await db().branch.findFirst({ where: { id: input.branchId, archivedAt: null }, select: { id: true } }))) throw notFound('Branch');
   const p = await db().reChannelPartner.create({ data: input });
   await audit(req, { action: 're.partner.created', entity: 'channelPartner', entityId: p.id, summary: `Channel partner ${p.name} at ${input.rate / 100}%` });
@@ -295,8 +295,8 @@ realEstateRouter.get('/re/leads', requirePermission('real-estate.lead.view'), as
 });
 
 const leadSchema = z.object({
-  branchId: objectId, projectId: objectId.optional(), name: z.string().trim().min(2, 'At least 2 characters').max(120), phone: PHONE.optional(), email: z.string().trim().email().optional().or(z.literal('').transform(() => undefined)),
-  source: z.enum(LEAD_SOURCES).default('walk_in'), channelPartnerId: objectId.optional(), assignedTo: objectId.optional(), requirement: optStr(300), budgetMinor: minor.optional(),
+  branchId: uuid, projectId: uuid.optional(), name: z.string().trim().min(2, 'At least 2 characters').max(120), phone: PHONE.optional(), email: z.string().trim().email().optional().or(z.literal('').transform(() => undefined)),
+  source: z.enum(LEAD_SOURCES).default('walk_in'), channelPartnerId: uuid.optional(), assignedTo: uuid.optional(), requirement: optStr(300), budgetMinor: minor.optional(),
   nextFollowUp: z.string().optional(), note: optStr(300),
 });
 
@@ -461,8 +461,8 @@ realEstateRouter.get('/re/bookings/:id', requirePermission('real-estate.booking.
 });
 
 const bookingSchema = z.object({
-  unitId: objectId, customerId: objectId.optional(), customer: z.object({ name: z.string().trim().min(2).max(120), phone: PHONE, email: z.string().trim().email().optional().or(z.literal('').transform(() => undefined)) }).optional(),
-  leadId: objectId.optional(), salesPersonId: objectId.optional(), channelPartnerId: objectId.optional(),
+  unitId: uuid, customerId: uuid.optional(), customer: z.object({ name: z.string().trim().min(2).max(120), phone: PHONE, email: z.string().trim().email().optional().or(z.literal('').transform(() => undefined)) }).optional(),
+  leadId: uuid.optional(), salesPersonId: uuid.optional(), channelPartnerId: uuid.optional(),
   discountMinor: minor.default(0), bookingAmountMinor: minor.refine((v) => v > 0, 'Enter the booking amount'),
   payments: z.array(z.object({ method: PAY_METHOD.exclude(['credit_note', 'loyalty']), amountMinor: minor, reference: optStr(80) })).max(6).default([]),
   notes: optStr(500), preview: z.boolean().optional(),
@@ -579,7 +579,7 @@ realEstateRouter.post('/re/bookings', requirePermission('real-estate.booking.cre
 
 realEstateRouter.post('/re/bookings/:id/demands', requirePermission('real-estate.booking.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Booking');
-  const input = parse(z.object({ scheduleId: objectId, dueDays: z.number().int().min(0).max(90).default(15), preview: z.boolean().optional() }), req.body);
+  const input = parse(z.object({ scheduleId: uuid, dueDays: z.number().int().min(0).max(90).default(15), preview: z.boolean().optional() }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
   if (key && !input.preview) {
     const done = await db().salesInvoice.findFirst({ where: { idempotencyKey: key }, include: INVOICE_INCLUDE });
@@ -609,7 +609,7 @@ const receiptById = async (id: string) => {
 
 realEstateRouter.post('/re/bookings/:id/receipts', requirePermission('real-estate.receipt.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Booking');
-  const input = parse(z.object({ scheduleId: objectId, amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300) }), req.body);
+  const input = parse(z.object({ scheduleId: uuid, amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300) }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
   const b = await findBooking({ id, ...branchScope(req) });
   if (!b) throw notFound('Booking');

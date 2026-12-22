@@ -13,7 +13,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, dateRange, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { objectId, optStr, qtyMilli } from '../../lib/z';
+import { uuid, optStr, qtyMilli } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { sellerOf } from '../printing/seller';
 import { CHALLAN_INCLUDE, challanOut, customerSnapshot } from './views';
@@ -111,7 +111,7 @@ const transportSchema = {
 
 dispatchRouter.post('/dispatch', requirePermission('wholesale.dispatch.create'), async (req, res) => {
   const input = parse(z.object({
-    invoiceId: objectId,
+    invoiceId: uuid,
     lines: z.array(z.object({ lineIndex: z.number().int().min(0), qtyMilli })).min(1, 'Choose what goes on this load').max(200),
     shipTo: optStr(300),
     note: optStr(300),

@@ -13,7 +13,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, objectId, optStr, signedMinor } from '../../lib/z';
+import { dateStr, minor, uuid, optStr, signedMinor } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal } from './ledger.service';
 
@@ -288,7 +288,7 @@ const alreadyMatched = (number: string) => (e: unknown): never => { if (isDuplic
 
 booksRouter.post('/bank/lines/:id/match', requirePermission('accounting.bank.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
-  const { journalId } = parse(z.object({ journalId: objectId }), req.body);
+  const { journalId } = parse(z.object({ journalId: uuid }), req.body);
   const line = await lineFor(id);
   if (line.status !== 'unmatched') throw new AppError('INVALID_STATE', 'This line is already matched or ignored');
   const item = (await bookItems(orgOf(req), line.accountId)).find((i) => i.id === journalId);
@@ -322,7 +322,7 @@ booksRouter.post('/bank/lines/:id/ignore', requirePermission('accounting.bank.ma
 /** Books a bank-only item (charges, interest, a direct debit) and matches the line to it. */
 booksRouter.post('/bank/lines/:id/post', requirePermission('accounting.bank.manage'), requirePermission('accounting.journal.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
-  const input = parse(z.object({ accountId: objectId, memo: optStr(200) }), req.body);
+  const input = parse(z.object({ accountId: uuid, memo: optStr(200) }), req.body);
   const line = await lineFor(id);
   if (line.status !== 'unmatched') throw new AppError('INVALID_STATE', 'This line is already matched or ignored');
   const bank = await bankAccount(line.accountId);
@@ -450,8 +450,8 @@ booksRouter.get('/assets/:id', requirePermission('accounting.asset.view'), async
 const assetInput = z.object({
   name: z.string().trim().min(2).max(120),
   category: z.string().trim().min(2).max(60).default('Furniture & equipment'),
-  accountId: objectId.optional(),
-  branchId: objectId.optional(),
+  accountId: uuid.optional(),
+  branchId: uuid.optional(),
   location: optStr(120),
   serialNo: optStr(80),
   purchaseDate: dateStr,
@@ -463,7 +463,7 @@ const assetInput = z.object({
   wdvRateBps: z.number().int().min(1).max(10_000).optional(),
   funding: z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('paid'), method: z.enum(['cash', 'bank', 'upi', 'card']) }),
-    z.object({ mode: z.literal('payable'), supplierId: objectId }),
+    z.object({ mode: z.literal('payable'), supplierId: uuid }),
     z.object({ mode: z.literal('existing') }),
   ]),
 }).superRefine((v, ctx) => {

@@ -14,7 +14,7 @@ import { audit } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { uid } from '../../lib/list';
-import { objectId, optStr } from '../../lib/z';
+import { uuid, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { can, DAY } from './hr-common';
 import { CYCLE_INCLUDE, cycleOut, day, REVIEW_INCLUDE, reviewOut, type ReviewOut } from './hr-out';
@@ -126,7 +126,7 @@ reviewsRouter.get('/reviews/assignable', requirePermission('hrm.review.manage'),
 
 /** Assigns reviewers and opens the reviews; the first assignment starts the cycle. */
 reviewsRouter.post('/reviews/cycles/:id/assign', requirePermission('hrm.review.manage'), async (req, res) => {
-  const { assignments } = parse(z.object({ assignments: z.array(z.object({ employeeId: objectId, reviewerUserId: objectId })).min(1).max(500) }), req.body);
+  const { assignments } = parse(z.object({ assignments: z.array(z.object({ employeeId: uuid, reviewerUserId: uuid })).min(1).max(500) }), req.body);
   const cycle = await db().reviewCycle.findUnique({ where: { id: idParam(req, 'id', 'Cycle') } });
   if (!cycle) throw notFound('Cycle');
   if (cycle.status === 'closed') throw new AppError('INVALID_STATE', 'This cycle is closed');

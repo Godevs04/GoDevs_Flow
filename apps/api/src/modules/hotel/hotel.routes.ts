@@ -10,15 +10,11 @@ import { newId } from '../../lib/ids';
 import { branchOrOrgWide, branchScope, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
-import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { quoteSale } from '../sales/sales.service';
 import { manualAudit, nightAuditRouter } from './night-audit';
-import {
-  addDays, businessDate, chargeRows, collectDeposit, DEPOSIT_METHODS, depositLeft, findStayWhere, fmtNight, holdRoom, holdType, hotelSettings, invoiceLines, isDay, linkRestaurantOrders,
-  loadInvoice, loadStay, lockStay, logRoom, maskId, nightCharges, nightsOf, planSettlement, postCharges, refundDeposit, releaseRoom, releaseStay, releaseType, roomCountsByType, roomOut,
-  saveGstSlabs, settleFolio, slabRate, snapshotRooms, type ChargeDoc, type InvoiceOut,
-} from './hotel.service';
+import { addDays, businessDate, chargeRows, collectDeposit, DEPOSIT_METHODS, depositLeft, findStayWhere, fmtNight, holdRoom, holdType, hotelSettings, invoiceLines, isDay, linkRestaurantOrders, loadInvoice, loadStay, lockStay, logRoom, maskId, nightCharges, nightsOf, planSettlement, postCharges, refundDeposit, releaseRoom, releaseStay, releaseType, roomCountsByType, roomOut, saveGstSlabs, settleFolio, slabRate, snapshotRooms, type ChargeDoc, type InvoiceOut } from './hotel.service';
 import { sellerOf } from '../printing/seller';
 
 export const hotelRouter = Router();
@@ -112,7 +108,7 @@ hotelRouter.get('/hotel/room-types', requirePermission('hotel.reservation.view')
 });
 
 const typeSchema = z.object({
-  branchId: objectId, name: z.string().trim().min(2).max(60), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,10}$/, '2–10 letters or digits'),
+  branchId: uuid, name: z.string().trim().min(2).max(60), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{2,10}$/, '2–10 letters or digits'),
   rateMinor: minor.refine((v) => v > 0, 'Enter the tariff'), extraBedRateMinor: minor.default(0), maxOccupancy: z.number().int().min(1).max(12).default(2), maxExtraBeds: z.number().int().min(0).max(4).default(1),
   /** GST rate on the tariff (RATE_SCALE). Required: the applicable slab is the hotel's decision, not a default. */
   taxRate: rate, sac: z.string().trim().regex(/^\d{4,8}$/, '4–8 digits').default('996311'), description: optStr(300),
@@ -162,7 +158,7 @@ hotelRouter.get('/hotel/rooms', requirePermission('hotel.reservation.view'), asy
 });
 
 hotelRouter.post('/hotel/rooms', requirePermission('hotel.room.manage', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId, number: z.string().trim().min(1).max(10), roomTypeId: objectId, floor: z.string().trim().min(1).max(30).default('Ground') }), req.body);
+  const input = parse(z.object({ branchId: uuid, number: z.string().trim().min(1).max(10), roomTypeId: uuid, floor: z.string().trim().min(1).max(30).default('Ground') }), req.body);
   const t = await db().hotelRoomType.findFirst({ where: { id: input.roomTypeId, branchId: input.branchId, archivedAt: null } });
   if (!t) throw new AppError('VALIDATION_FAILED', 'Choose a room type of this branch', { fields: { roomTypeId: 'Not found' } });
   try {
@@ -179,7 +175,7 @@ const openStatuses: StayStatus[] = ['booked', 'checked_in'];
 
 hotelRouter.patch('/hotel/rooms/:id', requirePermission('hotel.room.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Room');
-  const input = parse(z.object({ roomTypeId: objectId.optional(), floor: z.string().trim().min(1).max(30).optional() }), req.body);
+  const input = parse(z.object({ roomTypeId: uuid.optional(), floor: z.string().trim().min(1).max(30).optional() }), req.body);
   const r = await db().hotelRoom.findFirst({ where: { id, ...branchScope(req), archivedAt: null } });
   if (!r) throw notFound('Room');
   if (input.roomTypeId && input.roomTypeId !== r.roomTypeId) {
@@ -337,7 +333,7 @@ const guestSchema = z.object({ name: optStr(120), phone: z.string().trim().regex
 
 hotelRouter.post('/hotel/reservations', requirePermission('hotel.reservation.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    branchId: objectId, customerId: objectId.optional(), customer: guestSchema.optional(), roomTypeId: objectId, roomId: objectId.optional(),
+    branchId: uuid, customerId: uuid.optional(), customer: guestSchema.optional(), roomTypeId: uuid, roomId: uuid.optional(),
     checkIn: day, checkOut: day, adults: z.number().int().min(1).max(12).default(1), children: z.number().int().min(0).max(8).default(0),
     rateMinor: minor.optional(), source: z.enum(['walk_in', 'phone', 'website', 'ota', 'corporate', 'travel_agent']).default('phone'), note: optStr(500),
     deposit: z.object({ amountMinor: minor, method: z.enum(DEPOSIT_METHODS), reference: optStr(80) }).optional(),
@@ -429,7 +425,7 @@ hotelRouter.post('/hotel/reservations/:id/dates', requirePermission('hotel.reser
 /** Allocates (or changes) the room. For an in-house guest this is a room move from tonight on. */
 hotelRouter.post('/hotel/reservations/:id/room', requirePermission('hotel.reservation.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Reservation');
-  const { roomId } = parse(z.object({ roomId: objectId }), req.body);
+  const { roomId } = parse(z.object({ roomId: uuid }), req.body);
   const s = await findStay(req, id);
   if (!['booked', 'checked_in'].includes(s.status)) throw new AppError('INVALID_STATE', 'Only open reservations can be allocated a room');
   const room = await db().hotelRoom.findFirst({ where: { id: roomId, branchId: s.branchId, archivedAt: null } });
@@ -486,7 +482,7 @@ hotelRouter.post('/hotel/reservations/:id/deposits', requirePermission('hotel.fo
 hotelRouter.post('/hotel/reservations/:id/check-in', requirePermission('hotel.reservation.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Reservation');
   const input = parse(z.object({
-    roomId: objectId.optional(), idProof: z.object({ type: z.enum(['aadhaar', 'passport', 'driving_licence', 'voter_id', 'pan', 'other']), number: z.string().trim().min(4, 'Enter the ID number').max(30) }),
+    roomId: uuid.optional(), idProof: z.object({ type: z.enum(['aadhaar', 'passport', 'driving_licence', 'voter_id', 'pan', 'other']), number: z.string().trim().min(4, 'Enter the ID number').max(30) }),
     adults: z.number().int().min(1).max(12).optional(), children: z.number().int().min(0).max(8).optional(), extraBeds: z.number().int().min(0).max(4).default(0),
   }), req.body);
   const s = await findStay(req, id);
@@ -528,7 +524,7 @@ hotelRouter.post('/hotel/reservations/:id/check-in', requirePermission('hotel.re
 });
 
 const chargeSchema = z.object({
-  kind: z.enum(['laundry', 'minibar', 'fnb', 'extra_bed', 'other']), productId: objectId, qtyMilli: qtyMilli.default(1000), unitPriceMinor: minor.optional(), note: optStr(200),
+  kind: z.enum(['laundry', 'minibar', 'fnb', 'extra_bed', 'other']), productId: uuid, qtyMilli: qtyMilli.default(1000), unitPriceMinor: minor.optional(), note: optStr(200),
 });
 
 hotelRouter.post('/hotel/reservations/:id/charges', requirePermission('hotel.folio.create'), async (req, res) => {
@@ -579,7 +575,7 @@ hotelRouter.post('/hotel/reservations/:id/charges/:chargeId/void', requirePermis
 /** Moves an open restaurant order onto the guest's folio ("post to room"); it is invoiced with the stay at check-out. */
 hotelRouter.post('/hotel/reservations/:id/restaurant-orders', requirePermission('hotel.folio.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Reservation');
-  const { orderId } = parse(z.object({ orderId: objectId }), req.body);
+  const { orderId } = parse(z.object({ orderId: uuid }), req.body);
   const ctx = await ctxFrom(req);
   if (!ctx.can('restaurant.order.view')) throw new AppError('FORBIDDEN', 'Posting restaurant orders needs the restaurant module and order access', { permission: 'restaurant.order.view' });
   const s = await findStay(req, id);
@@ -742,7 +738,7 @@ hotelRouter.post('/hotel/reservations/:id/cancel', requirePermission('hotel.rese
 
 /** Night audit: posts tonight's room (and extra-bed) charge to every in-house folio, once per night. */
 hotelRouter.post('/hotel/night-audit', requirePermission('hotel.folio.create', { branchFrom: bodyBranch }), async (req, res) => {
-  const input = parse(z.object({ branchId: objectId.optional(), night: day.optional() }), req.body);
+  const input = parse(z.object({ branchId: uuid.optional(), night: day.optional() }), req.body);
   const night = input.night ?? businessDate();
   if (night > businessDate()) throw new AppError('VALIDATION_FAILED', 'Future nights cannot be posted');
   // one run record per branch per business date (jobs package: night-audit.ts)
@@ -818,7 +814,7 @@ hotelRouter.post('/hotel/rooms/:id/status', requirePermission('hotel.housekeepin
 
 hotelRouter.post('/hotel/rooms/:id/assign', requirePermission('hotel.housekeeping.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Room');
-  const { employeeId, note } = parse(z.object({ employeeId: objectId.nullable(), note: optStr(200) }), req.body);
+  const { employeeId, note } = parse(z.object({ employeeId: uuid.nullable(), note: optStr(200) }), req.body);
   const r = await db().hotelRoom.findFirst({ where: { id, ...branchScope(req), archivedAt: null } });
   if (!r) throw notFound('Room');
   const e = employeeId ? await db().employee.findFirst({ where: { id: employeeId, status: 'active', OR: [{ branchId: r.branchId }, { branchId: null }] }, select: { id: true, name: true } }) : null;

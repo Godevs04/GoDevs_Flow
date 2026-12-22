@@ -18,8 +18,6 @@ export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID
 
 /** A UUID from untrusted input, or undefined. */
 export const uid = (v: unknown) => (isUuid(v) ? v.toLowerCase() : undefined);
-/** @deprecated MongoDB-era name; same as `uid`. */
-export const oid = uid;
 
 /** The search text from ?q=, trimmed and capped; '' when absent. */
 export function searchText(req: Request) {

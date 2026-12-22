@@ -8,7 +8,7 @@ import { newId } from '../../lib/ids';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, dateRange, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, objectId, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
+import { dateStr, minor, uuid, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { productOut } from '../catalog/product-view';
 import { createReceipt } from '../purchasing/purchase.service';
@@ -82,7 +82,7 @@ agricultureRouter.get('/agriculture/overview', requirePermission('agriculture.cy
 });
 
 const plotSchema = z.object({
-  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,20}$/, 'Letters, digits and dashes'), name: z.string().trim().min(2).max(80), branchId: objectId,
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,20}$/, 'Letters, digits and dashes'), name: z.string().trim().min(2).max(80), branchId: uuid,
   village: optStr(80), surveyNo: optStr(40), areaMilliAcres: z.number().int().positive('Enter the area').max(100_000_000), soil: optStr(40),
   irrigation: z.enum(['borewell', 'canal', 'drip', 'sprinkler', 'rainfed', 'open_well']).default('borewell'), tenure: z.enum(['owned', 'leased']).default('owned'),
 });
@@ -131,9 +131,9 @@ agricultureRouter.post('/agriculture/produce', requirePermission('agriculture.cy
 });
 
 const cycleSchema = z.object({
-  plotId: objectId, warehouseId: objectId.optional(), crop: z.string().trim().min(2).max(60), variety: optStr(60),
+  plotId: uuid, warehouseId: uuid.optional(), crop: z.string().trim().min(2).max(60), variety: optStr(60),
   season: z.enum(['kharif', 'rabi', 'summer', 'annual', 'perennial']).default('kharif'), areaMilliAcres: z.number().int().positive('Enter the area').max(100_000_000),
-  sowingDate: dateStr, expectedHarvestDate: dateStr.optional(), expectedYieldMilli: z.number().int().min(0).max(1e12).optional(), produceProductId: objectId.optional(), note: optStr(300),
+  sowingDate: dateStr, expectedHarvestDate: dateStr.optional(), expectedYieldMilli: z.number().int().min(0).max(1e12).optional(), produceProductId: uuid.optional(), note: optStr(300),
   status: z.enum(['planned', 'growing']).default('growing'),
 });
 
@@ -182,7 +182,7 @@ agricultureRouter.post('/agriculture/cycles/:id/status', requirePermission('agri
 agricultureRouter.patch('/agriculture/cycles/:id', requirePermission('agriculture.cycle.edit'), async (req, res) => {
   const c = await loadCycle(req, idParam(req, 'id', 'Crop cycle'));
   assertActive(c);
-  const input = parse(z.object({ variety: optStr(60), expectedHarvestDate: dateStr.optional(), expectedYieldMilli: z.number().int().min(0).max(1e12).optional(), produceProductId: objectId.optional(), note: optStr(300) }), req.body);
+  const input = parse(z.object({ variety: optStr(60), expectedHarvestDate: dateStr.optional(), expectedYieldMilli: z.number().int().min(0).max(1e12).optional(), produceProductId: uuid.optional(), note: optStr(300) }), req.body);
   if (input.produceProductId && !(await isProduce(input.produceProductId))) throw notFound('Produce item');
   const out = await db().cropCycle.update({
     where: { id: c.id },
@@ -202,9 +202,9 @@ agricultureRouter.get('/agriculture/inputs', requirePermission('agriculture.inpu
 
 agricultureRouter.post('/agriculture/inputs', requirePermission('agriculture.input.create'), async (req, res) => {
   const input = parse(z.object({
-    cycleId: objectId, date: dateStr.optional(), warehouseId: objectId.optional(), note: optStr(300),
+    cycleId: uuid, date: dateStr.optional(), warehouseId: uuid.optional(), note: optStr(300),
     method: z.enum(['basal', 'top_dressing', 'spray', 'drip', 'seed_treatment', 'sowing', 'other']).default('other'),
-    lines: z.array(z.object({ productId: objectId, qtyMilli })).min(1, 'Add the inputs applied').max(50),
+    lines: z.array(z.object({ productId: uuid, qtyMilli })).min(1, 'Add the inputs applied').max(50),
   }), req.body);
   const c = await loadCycle(req, input.cycleId);
   assertActive(c);
@@ -295,7 +295,7 @@ agricultureRouter.get('/agriculture/expenses', requirePermission('agriculture.in
 
 agricultureRouter.post('/agriculture/expenses', requirePermission('agriculture.input.create'), async (req, res) => {
   const input = parse(z.object({
-    cycleId: objectId, date: dateStr, head: z.enum(Object.keys(FARM_EXPENSE) as [string, ...string[]]), accountId: objectId.optional(), equipmentId: objectId.optional(),
+    cycleId: uuid, date: dateStr, head: z.enum(Object.keys(FARM_EXPENSE) as [string, ...string[]]), accountId: uuid.optional(), equipmentId: uuid.optional(),
     payee: optStr(120), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), taxMinor: minor.default(0), method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), reference: optStr(80), note: optStr(300),
   }), req.body);
   const c = await loadCycle(req, input.cycleId);
@@ -353,7 +353,7 @@ agricultureRouter.get('/agriculture/equipment', requirePermission('agriculture.p
 
 const equipmentSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,20}$/, 'Letters, digits and dashes'), name: z.string().trim().min(2).max(80),
-  kind: z.enum(['tractor', 'power_tiller', 'sprayer', 'pump', 'harvester', 'boiler', 'polisher', 'vehicle', 'other']).default('other'), branchId: objectId,
+  kind: z.enum(['tractor', 'power_tiller', 'sprayer', 'pump', 'harvester', 'boiler', 'polisher', 'vehicle', 'other']).default('other'), branchId: uuid,
   ownership: z.enum(['owned', 'hired']).default('owned'), purchaseDate: dateStr.optional(), costMinor: minor.optional(), note: optStr(200),
 });
 
@@ -388,8 +388,8 @@ agricultureRouter.get('/agriculture/harvests', requirePermission('agriculture.ha
 
 agricultureRouter.post('/agriculture/harvests', requirePermission('agriculture.harvest.create'), async (req, res) => {
   const input = parse(z.object({
-    cycleId: objectId, date: dateStr.optional(), note: optStr(300),
-    lines: z.array(z.object({ productId: objectId, grade: optStr(20), qtyMilli, unitCostMinor: minor.optional() })).min(1, 'Enter the quantity harvested').max(20),
+    cycleId: uuid, date: dateStr.optional(), note: optStr(300),
+    lines: z.array(z.object({ productId: uuid, grade: optStr(20), qtyMilli, unitCostMinor: minor.optional() })).min(1, 'Enter the quantity harvested').max(20),
   }), req.body);
   const c = await loadCycle(req, input.cycleId);
   assertActive(c);
@@ -486,8 +486,8 @@ agricultureRouter.get('/agriculture/sales', requirePermission('agriculture.harve
 });
 
 const saleSchema = z.object({
-  branchId: objectId, warehouseId: objectId, customerId: objectId.optional(), newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20), gstin: optStr(15) }).optional(),
-  cycleId: objectId.optional(), lines: z.array(z.object({ productId: objectId, qtyMilli, unitPriceMinor: minor })).min(1, 'Add the produce sold').max(30),
+  branchId: uuid, warehouseId: uuid, customerId: uuid.optional(), newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20), gstin: optStr(15) }).optional(),
+  cycleId: uuid.optional(), lines: z.array(z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor })).min(1, 'Add the produce sold').max(30),
   payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]), notes: optStr(300), preview: z.boolean().optional(),
 });
 
@@ -543,8 +543,8 @@ agricultureRouter.get('/agriculture/procurements', requirePermission('agricultur
  */
 agricultureRouter.post('/agriculture/procurements', requirePermission('agriculture.procurement.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    branchId: objectId, warehouseId: objectId, supplierId: objectId.optional(), farmer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20), village: optStr(60) }).optional(),
-    lines: z.array(z.object({ productId: objectId, qtyMilli, unitPriceMinor: minor, grade: optStr(20) })).min(1, 'Add the produce bought').max(30),
+    branchId: uuid, warehouseId: uuid, supplierId: uuid.optional(), farmer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20), village: optStr(60) }).optional(),
+    lines: z.array(z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor, grade: optStr(20) })).min(1, 'Add the produce bought').max(30),
     paid: z.object({ method: z.enum(['cash', 'bank', 'upi']), amountMinor: minor }).optional(), note: optStr(300),
   }), req.body);
   if (!input.supplierId && !input.farmer) throw new AppError('VALIDATION_FAILED', 'Choose or enter the farmer', { fields: { supplierId: 'Required' } });
