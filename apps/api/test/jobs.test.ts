@@ -2,11 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
-import { JobRun, NightAuditRun } from '../src/models/jobs';
+import { db } from '../src/db/client';
 import { HotelReservation } from '../src/models/hotel';
 import { LocalDiskStorage, useStorage } from '../src/modules/documents/storage';
 import { dueNight, localTime, runScheduledNightAudits } from '../src/modules/hotel/night-audit';
@@ -33,14 +32,14 @@ async function addUser(owner: string, key: string) {
   const email = `${key}-${randomUUID().slice(0, 6)}@example.test`;
   const r = await api().post(`${V}/users`).set(auth(owner)).send({ name: `User ${key}`, email, password: PASSWORD, roleIds: [await roleId(owner, key)], branchAccess: { all: true, branchIds: [] } });
   if (r.status !== 201) throw new Error(JSON.stringify(r.body));
-  return { id: r.body._id as string, token: await login(email) };
+  return { id: r.body.id as string, token: await login(email) };
 }
 
 /** An org with one GST sale, so reports and statements have rows. */
 async function orgWithSale() {
   const o = await businessOrg();
   const svc = await product(o.token, { name: 'Alignment check', kind: 'service', salePriceMinor: 11_800, taxRate: 1800, priceIncludesTax: true, trackInventory: false });
-  const sale = await api().post(`${V}/sales`).set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: svc._id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 11_800 }] });
+  const sale = await api().post(`${V}/sales`).set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: svc.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 11_800 }] });
   expect(sale.status).toBe(201);
   return { ...o, invoiceNumber: sale.body.number as string };
 }
@@ -50,9 +49,9 @@ async function runExport(token: string, body: Record<string, unknown>) {
   expect(start.status, JSON.stringify(start.body)).toBe(202);
   expect(['queued', 'running', 'succeeded']).toContain(start.body.status);
   await drainJobs();
-  const run = await api().get(`${V}/job-runs/${start.body._id}`).set(auth(token));
+  const run = await api().get(`${V}/job-runs/${start.body.id}`).set(auth(token));
   expect(run.status).toBe(200);
-  return run.body as { _id: string; status: string; progress: number; summary: string; rows: number; file: { filename: string; sizeBytes: number; expired: boolean } | null; error: string | null; label: string };
+  return run.body as { id: string; status: string; progress: number; summary: string; rows: number; file: { filename: string; sizeBytes: number; expired: boolean } | null; error: string | null; label: string };
 }
 
 async function download(token: string, id: string) {
@@ -95,7 +94,7 @@ describe('job queue (in-process mode)', () => {
     let tenantSeen: unknown = 'unset';
     const { currentTenant } = await import('../src/lib/tenant-context');
     defineJob<null>('test.context', async () => { tenantSeen = currentTenant(); });
-    await runWithTenant({ organizationId: new mongoose.Types.ObjectId() }, () => enqueue('test.context', null));
+    await runWithTenant({ organizationId: randomUUID() }, () => enqueue('test.context', null));
     await drainJobs();
     expect(tenantSeen).toBeUndefined();
 
@@ -123,10 +122,10 @@ describe('job queue (in-process mode)', () => {
 });
 
 describe('health', () => {
-  it('reports Mongo and Redis status', async () => {
+  it('reports database and Redis status', async () => {
     const res = await api().get('/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok', mongo: 'up', redis: 'not_configured', jobs: 'in-process' });
+    expect(res.body).toEqual({ status: 'ok', database: 'up', redis: 'not_configured', jobs: 'in-process' });
   });
 });
 
@@ -139,7 +138,7 @@ describe('background exports', () => {
     expect(run.file).toMatchObject({ filename: 'sales-register-2000-01-01_to_2099-12-31.csv', expired: false });
     expect(JSON.stringify(run)).not.toContain('storageKey');
 
-    const { res, text, link } = await download(o.token, run._id);
+    const { res, text, link } = await download(o.token, run.id);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.headers['content-disposition']).toContain('sales-register-2000-01-01_to_2099-12-31.csv');
@@ -156,7 +155,7 @@ describe('background exports', () => {
     if (audit.status === 200) expect(JSON.stringify(audit.body)).toContain('export.downloaded');
 
     const mine = await api().get(`${V}/job-runs`).set(auth(o.token));
-    expect(mine.body.items.map((x: { _id: string }) => x._id)).toContain(run._id);
+    expect(mine.body.items.map((x: { id: string }) => x.id)).toContain(run.id);
   });
 
   it('builds financial statement CSVs on the server', async () => {
@@ -164,7 +163,7 @@ describe('background exports', () => {
     const tb = await runExport(o.token, { kind: 'statement:trial-balance', params: { to: '2099-12-31' } });
     expect(tb.status).toBe('succeeded');
     expect(tb.label).toBe('Trial balance as at 2099-12-31 (CSV)');
-    const { text } = await download(o.token, tb._id);
+    const { text } = await download(o.token, tb.id);
     const rows = text.slice(1).split('\r\n');
     expect(rows[0]).toBe('Code,Account,Type,Debit,Credit');
     const total = rows.at(-1)!.split(',');
@@ -173,10 +172,10 @@ describe('background exports', () => {
     expect(text).toContain('118.00');
 
     const pl = await runExport(o.token, { kind: 'statement:profit-loss', params: { from: '2000-01-01', to: '2099-12-31' } });
-    const plText = (await download(o.token, pl._id)).text;
+    const plText = (await download(o.token, pl.id)).text;
     expect(plText).toContain('Revenue,100.00');
     const gst = await runExport(o.token, { kind: 'statement:gst', params: { from: '2000-01-01', to: '2099-12-31' } });
-    const gstText = (await download(o.token, gst._id)).text;
+    const gstText = (await download(o.token, gst.id)).text;
     expect(gstText).toContain('Outward,18,Sales B2C,100.00,9.00,9.00,0.00,0.00');
     expect(gstText).toContain('Net payable,18.00');
     for (const kind of ['balance-sheet', 'cash-flow']) expect((await runExport(o.token, { kind: `statement:${kind}`, params: {} })).status).toBe('succeeded');
@@ -198,15 +197,15 @@ describe('background exports', () => {
 
     // access lost between start and run: the run fails with a clear reason, no file is produced
     const accountant = await addUser(o.token, 'accountant');
-    const orgId = new mongoose.Types.ObjectId(o.orgId);
-    const runId = await runWithTenant({ organizationId: orgId }, async () => (await JobRun.create([{ type: 'export.csv', label: 'Trial balance (CSV)', input: { kind: 'statement:trial-balance', params: {} }, startedBy: new mongoose.Types.ObjectId(accountant.id), startedByName: 'Acc' }]))[0]!._id);
+    const orgId = o.orgId;
+    const runId = await runWithTenant({ organizationId: orgId }, async () => (await db().jobRun.create({ data: { type: 'export.csv', label: 'Trial balance (CSV)', input: { kind: 'statement:trial-balance', params: {} }, startedBy: accountant.id, startedByName: 'Acc' } })).id);
     expect((await api().patch(`${V}/users/${accountant.id}`).set(auth(o.token)).send({ roleIds: [await roleId(o.token, 'cashier')] })).status).toBe(200);
-    await enqueue('job.run', { organizationId: o.orgId, runId: String(runId) });
+    await enqueue('job.run', { organizationId: o.orgId, runId });
     await drainJobs();
-    const failed = await runWithTenant({ organizationId: orgId }, () => JobRun.findById(runId).lean());
+    const failed = await runWithTenant({ organizationId: orgId }, () => db().jobRun.findUnique({ where: { id: runId } }));
     expect(failed).toMatchObject({ status: 'failed' });
     expect(failed!.error).toContain('no longer have permission');
-    expect(failed!.result?.file?.storageKey).toBeUndefined();
+    expect(failed!.fileStorageKey).toBeNull();
   });
 
   it('keeps runs private to the user who started them and to their organisation', async () => {
@@ -214,30 +213,29 @@ describe('background exports', () => {
     const run = await runExport(o.token, { kind: 'report:item-sales' });
     expect(run.status).toBe('succeeded');
     const colleague = await addUser(o.token, 'accountant');
-    expect((await api().get(`${V}/job-runs/${run._id}`).set(auth(colleague.token))).status).toBe(404);
-    expect((await api().post(`${V}/job-runs/${run._id}/link`).set(auth(colleague.token)).send({})).status).toBe(404);
+    expect((await api().get(`${V}/job-runs/${run.id}`).set(auth(colleague.token))).status).toBe(404);
+    expect((await api().post(`${V}/job-runs/${run.id}/link`).set(auth(colleague.token)).send({})).status).toBe(404);
     expect((await api().get(`${V}/job-runs`).set(auth(colleague.token))).body.items).toHaveLength(0);
 
     const other = await registerOrg();
-    expect((await api().get(`${V}/job-runs/${run._id}`).set(auth(other.token))).status).toBe(404);
-    expect((await api().post(`${V}/job-runs/${run._id}/link`).set(auth(other.token)).send({})).status).toBe(404);
+    expect((await api().get(`${V}/job-runs/${run.id}`).set(auth(other.token))).status).toBe(404);
+    expect((await api().post(`${V}/job-runs/${run.id}/link`).set(auth(other.token)).send({})).status).toBe(404);
     // a validly signed link naming another organisation finds nothing
-    const forged = signJobLink({ o: other.orgId, j: run._id, u: String(other.session.user.id), e: Date.now() + 60_000 });
+    const forged = signJobLink({ o: other.orgId, j: run.id, u: String(other.session.user.id), e: Date.now() + 60_000 });
     expect((await api().get(`${V}/job-files/${forged}`)).status).toBe(404);
     // expired link
-    const expired = signJobLink({ o: o.orgId, j: run._id, u: String(o.session.user.id), e: Date.now() - 1 });
+    const expired = signJobLink({ o: o.orgId, j: run.id, u: String(o.session.user.id), e: Date.now() - 1 });
     expect((await api().get(`${V}/job-files/${expired}`)).status).toBe(404);
     // expired result file
-    await runWithTenant({ organizationId: new mongoose.Types.ObjectId(o.orgId) }, () => JobRun.updateOne({ _id: run._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } }));
-    const late = await api().post(`${V}/job-runs/${run._id}/link`).set(auth(o.token)).send({});
+    await runWithTenant({ organizationId: o.orgId }, () => db().jobRun.update({ where: { id: run.id }, data: { expiresAt: new Date(Date.now() - 1000) } }));
+    const late = await api().post(`${V}/job-runs/${run.id}/link`).set(auth(o.token)).send({});
     expect(late.status).toBe(409);
-    expect((await api().get(`${V}/job-runs/${run._id}`).set(auth(o.token))).body.file.expired).toBe(true);
+    expect((await api().get(`${V}/job-runs/${run.id}`).set(auth(o.token))).body.file.expired).toBe(true);
   });
 
   it('refuses a link while the job is not finished', async () => {
     const o = await registerOrg();
-    const orgId = new mongoose.Types.ObjectId(o.orgId);
-    const id = await runWithTenant({ organizationId: orgId }, async () => (await JobRun.create([{ type: 'export.csv', label: 'x', startedBy: new mongoose.Types.ObjectId(String(o.session.user.id)) }]))[0]!._id);
+    const id = await runWithTenant({ organizationId: o.orgId }, async () => (await db().jobRun.create({ data: { type: 'export.csv', label: 'x', startedBy: String(o.session.user.id) } })).id);
     const r = await api().post(`${V}/job-runs/${id}/link`).set(auth(o.token)).send({});
     expect(r.status).toBe(409);
     expect(r.body.error.message).toContain('not finished');
@@ -262,10 +260,10 @@ describe('scheduled hotel night audit', () => {
   it('posts the due night once per business date per branch, and only for enabled branches', async () => {
     const o = await businessOrg();
     const t = await api().post(`${V}/hotel/room-types`).set(auth(o.token)).send({ branchId: o.branchId, name: 'Deluxe', code: 'DLX', rateMinor: 300_000, maxOccupancy: 2, taxRate: 1200 });
-    const room = await api().post(`${V}/hotel/rooms`).set(auth(o.token)).send({ branchId: o.branchId, number: '201', roomTypeId: t.body._id });
-    const r = await api().post(`${V}/hotel/reservations`).set(auth(o.token)).send({ branchId: o.branchId, roomTypeId: t.body._id, roomId: room.body._id, checkIn: today(), checkOut: plus(2), adults: 1, customer: { name: 'Lakshmi N', phone: '9840011111' } });
+    const room = await api().post(`${V}/hotel/rooms`).set(auth(o.token)).send({ branchId: o.branchId, number: '201', roomTypeId: t.body.id });
+    const r = await api().post(`${V}/hotel/reservations`).set(auth(o.token)).send({ branchId: o.branchId, roomTypeId: t.body.id, roomId: room.body.id, checkIn: today(), checkOut: plus(2), adults: 1, customer: { name: 'Lakshmi N', phone: '9840011111' } });
     expect(r.status).toBe(201);
-    expect((await api().post(`${V}/hotel/reservations/${r.body._id}/check-in`).set(auth(o.token)).send({ idProof: { type: 'aadhaar', number: '1234 5678 9012' } })).status).toBe(200);
+    expect((await api().post(`${V}/hotel/reservations/${r.body.id}/check-in`).set(auth(o.token)).send({ idProof: { type: 'aadhaar', number: '1234 5678 9012' } })).status).toBe(200);
 
     // not enabled yet: nothing happens
     const late = ist(today(), '23:59');
@@ -283,10 +281,10 @@ describe('scheduled hotel night audit', () => {
     expect(await runScheduledNightAudits(ist(today(), '22:00'))).toBe(0);
     expect(await runScheduledNightAudits(late)).toBe(1);
     expect(await runScheduledNightAudits(late)).toBe(0);
-    const orgId = new mongoose.Types.ObjectId(o.orgId);
-    const stay = await runWithTenant({ organizationId: orgId }, () => HotelReservation.findById(r.body._id).lean());
+    const orgId = o.orgId;
+    const stay = await runWithTenant({ organizationId: orgId }, () => HotelReservation.findById(r.body.id).lean());
     expect(stay!.charges.filter((c) => c.kind === 'room' && c.night === today())).toHaveLength(1);
-    const runs = await runWithTenant({ organizationId: orgId }, () => NightAuditRun.find({}).lean());
+    const runs = await runWithTenant({ organizationId: orgId }, () => db().nightAuditRun.findMany());
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ night: today(), status: 'done', trigger: 'schedule', posted: 1, inHouse: 1, runs: 1 });
 
@@ -324,13 +322,13 @@ describe.runIf(Boolean(process.env.TEST_REDIS_URL))('job queue on Redis (BullMQ)
     const o = await orgWithSale();
     const start = await api().post(`${V}/exports`).set(auth(o.token)).send({ kind: 'report:sales-register', params: { from: '2000-01-01', to: '2099-12-31' } });
     expect(start.status).toBe(202);
-    let run = start.body as { status: string; _id: string };
+    let run = start.body as { status: string; id: string };
     for (let i = 0; i < 100 && run.status !== 'succeeded' && run.status !== 'failed'; i++) {
       await new Promise((r) => setTimeout(r, 100));
-      run = (await api().get(`${V}/job-runs/${run._id}`).set(auth(o.token))).body;
+      run = (await api().get(`${V}/job-runs/${run.id}`).set(auth(o.token))).body;
     }
     expect(run.status).toBe('succeeded');
-    expect((await download(o.token, run._id)).text).toContain(o.invoiceNumber);
+    expect((await download(o.token, run.id)).text).toContain(o.invoiceNumber);
 
     const attempts: number[] = [];
     let done: () => void = () => undefined;
