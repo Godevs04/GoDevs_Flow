@@ -201,23 +201,23 @@ model Branch {
   userAccess   UserBranch[]
 
   // business core (catalog, inventory, sales, purchasing, accounting, printing)
-  stockBalances    StockBalance[]
-  stockMovements   StockMovement[]
-  stockAdjustments StockAdjustment[]
-  transfersOut     StockTransfer[]   @relation("TransferFromBranch")
-  transfersIn      StockTransfer[]   @relation("TransferToBranch")
-  stockCounts      StockCount[]
-  salesInvoices    SalesInvoice[]
-  customerReceipts CustomerReceipt[]
-  registerShifts   RegisterShift[]
-  quotations       Quotation[]
-  deliveryChallans DeliveryChallan[]
-  purchaseOrders   PurchaseOrder[]
-  purchaseReceipts PurchaseReceipt[]
-  journalEntries   JournalEntry[]
-  expenses         Expense[]
-  fixedAssets      FixedAsset[]
-  printerProfiles  PrinterProfile[]
+  stockBalances       StockBalance[]
+  stockMovements      StockMovement[]
+  stockAdjustments    StockAdjustment[]
+  transfersOut        StockTransfer[]      @relation("TransferFromBranch")
+  transfersIn         StockTransfer[]      @relation("TransferToBranch")
+  stockCounts         StockCount[]
+  salesInvoices       SalesInvoice[]
+  customerReceipts    CustomerReceipt[]
+  registerShifts      RegisterShift[]
+  quotations          Quotation[]
+  deliveryChallans    DeliveryChallan[]
+  purchaseOrders      PurchaseOrder[]
+  purchaseReceipts    PurchaseReceipt[]
+  journalEntries      JournalEntry[]
+  expenses            Expense[]
+  fixedAssets         FixedAsset[]
+  printerProfiles     PrinterProfile[]
   // jobs.prisma
   nightAuditSchedules NightAuditSchedule[]
   nightAuditRuns      NightAuditRun[]
@@ -236,6 +236,10 @@ model Branch {
   workOrders        WorkOrder[]
   jobCards          JobCard[]
   appointments      Appointment[]
+  // hrm and payroll
+  employees         Employee[]
+  reimbursements    Reimbursement[]
+  exitSettlements   ExitSettlement[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -351,6 +355,10 @@ model User {
   documentsCreated     StoredDocument[]        @relation("DocumentCreator")
   documentsDeleted     StoredDocument[]        @relation("DocumentDeleter")
   documentVersions     StoredDocumentVersion[] @relation("DocumentUploader")
+
+  // hrm
+  employees          Employee[]
+  performanceReviews PerformanceReview[] @relation("PerformanceReviewer")
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
