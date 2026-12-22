@@ -16,12 +16,12 @@
  *  - if a rendered number already exists (e.g. two different patterns that print the same text), the
  *    next sequence is taken; the unique index on the invoice number is the final guard.
  */
-import type { ClientSession, Types } from 'mongoose';
 import { financialYear } from '@godevsflow/shared/billing';
+import { db } from '../../db/client';
 import { AppError } from '../../lib/errors';
+import { bumpCounter } from '../../lib/json';
 import { nextNumber } from '../../lib/sequence';
-import { Sequence } from '../../models';
-import { BusinessSettings, SalesInvoice } from '../../models/business';
+import { currentTenant } from '../../lib/tenant-context';
 
 export const NUMBER_SERIES = ['INV', 'CN'] as const;
 export type NumberSeries = (typeof NUMBER_SERIES)[number];
@@ -29,7 +29,7 @@ export const DEFAULT_PATTERN = (series: NumberSeries) => `${series}/{BRANCH}/{FY
 export const DEFAULT_PAD = 5;
 const TOKENS = ['{BRANCH}', '{FY}', '{SEQ}'];
 
-export interface NumberRule { series: NumberSeries; branchId?: Types.ObjectId | string | null; pattern: string; pad: number }
+export interface NumberRule { series: NumberSeries; branchId?: string | null; pattern: string; pad: number }
 
 /** Returns an error message, or null when the pattern is usable. */
 export function patternProblem(pattern: string): string | null {
@@ -48,30 +48,29 @@ export function renderNumber(pattern: string, o: { branchCode?: string; fyShort:
   return pattern.replace('{BRANCH}', o.branchCode ?? '').replace('{FY}', o.fyShort).replace('{SEQ}', String(o.seq).padStart(o.pad, '0'));
 }
 
-function pickRule(rules: NumberRule[] | null | undefined, series: NumberSeries, branchId: Types.ObjectId) {
+function pickRule(rules: NumberRule[] | null | undefined, series: NumberSeries, branchId: string) {
   const mine = (rules ?? []).filter((r) => r.series === series);
   return mine.find((r) => r.branchId && String(r.branchId) === String(branchId)) ?? mine.find((r) => !r.branchId) ?? null;
 }
 
 /** Next invoice or credit-note number for a branch, inside the caller's transaction. */
-export async function documentNumber(ctx: { session?: ClientSession; settings: { fyStartMonth: number } }, series: NumberSeries, branch: { _id: Types.ObjectId; code?: string | null }, date = new Date()) {
-  const { session } = ctx;
-  const settings = await BusinessSettings.findOne({}, { numberRules: 1 }, { session }).lean();
-  const rule = pickRule(settings?.numberRules as NumberRule[] | undefined, series, branch._id);
+export async function documentNumber(ctx: { settings: { fyStartMonth: number } }, series: NumberSeries, branch: { id: string; code?: string | null }, date = new Date()) {
+  const settings = await db().businessSettings.findFirst({ select: { numberRules: true } });
+  const rule = pickRule(settings?.numberRules as NumberRule[] | undefined, series, branch.id);
   const legacy = !rule || (rule.pattern === DEFAULT_PATTERN(series) && (rule.pad ?? DEFAULT_PAD) === DEFAULT_PAD);
   const fy = financialYear(date, ctx.settings.fyStartMonth);
   const fyShort = `${fy.slice(2, 4)}-${fy.slice(5)}`;
   for (let attempt = 0; attempt < 50; attempt++) {
     let number: string;
     if (legacy) {
-      number = await nextNumber(session, series, { scope: branch.code ?? undefined, date, fyStartMonth: ctx.settings.fyStartMonth });
+      number = await nextNumber(series, { scope: branch.code ?? undefined, date, fyStartMonth: ctx.settings.fyStartMonth });
     } else {
       if (patternProblem(rule.pattern)) throw new AppError('INVALID_STATE', `The ${series === 'INV' ? 'invoice' : 'credit note'} number pattern "${rule.pattern}" is not valid. Fix it under Settings → Billing.`);
       const key = ['NUM', series, rule.pattern, rule.pattern.includes('{BRANCH}') ? branch.code ?? '' : '', rule.pattern.includes('{FY}') ? fy : ''].join('|');
-      const seq = await Sequence.findOneAndUpdate({ key }, { $inc: { value: 1 } }, { upsert: true, returnDocument: 'after', session });
-      number = renderNumber(rule.pattern, { branchCode: branch.code ?? '', fyShort, seq: seq!.value, pad: rule.pad ?? DEFAULT_PAD });
+      const seq = await bumpCounter(currentTenant()!.organizationId, key);
+      number = renderNumber(rule.pattern, { branchCode: branch.code ?? '', fyShort, seq, pad: rule.pad ?? DEFAULT_PAD });
     }
-    if (!(await SalesInvoice.exists({ number }).session(session ?? null))) return number;
+    if (!(await db().salesInvoice.findFirst({ where: { number }, select: { id: true } }))) return number;
   }
   throw new AppError('CONFLICT', 'Could not find a free document number. Change the number pattern under Settings → Billing.');
 }

@@ -1,5 +1,4 @@
 import { Router, type Request, type Response } from 'express';
-import { Types } from 'mongoose';
 import { z } from 'zod';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { evaluate } from '@godevsflow/shared/permissions';
@@ -8,20 +7,19 @@ import {
   PATTERN_PRESETS, PERIODS, TRIGGERS, UNHIDEABLE_PATHS, validateFormSubmission, WIDGET_CATALOG, type ConfigKind, type CustomEntity, type DashboardConfig,
   type FormConfig, type NavigationConfig, type Period, type WidgetType,
 } from '@godevsflow/shared/customization';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError, forbidden, notFound } from '../../lib/errors';
-import { idParam, inTransaction, parse } from '../../lib/http';
-import { branchScope, page } from '../../lib/list';
+import { idParam, parse } from '../../lib/http';
+import { branchScope, isUuid, page } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { optStr } from '../../lib/z';
+import { currentTenant } from '../../lib/tenant-context';
+import { optStr, UUID_RE, uuid } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
-import { AuditLog, Role, User } from '../../models';
-import { Account, Customer, Expense, Product, PurchaseReceipt, SalesInvoice, StockBalance, Supplier } from '../../models/business';
-import { CustomConfig, CustomConfigVersion, FormSubmission, Notification, UserDashboard, WorkflowRun, WorkflowTask } from '../../models/customization';
 import { archiveConfig, getConfig, history, KIND_LABEL, rollbackConfig, saveConfig } from './config.service';
 import { customFieldDefs } from './custom-fields';
-import { channelStatus, notifyByRules } from './notify.service';
-import { canDecide, completeTask, decide } from './workflow.service';
+import { channelStatus, notificationInclude, notifyByRules } from './notify.service';
+import { canDecide, completeTask, decide, taskOut } from './workflow.service';
 
 export const customizationRouter = Router();
 
@@ -49,8 +47,8 @@ function summaryOf(kind: ConfigKind, key: string, data: unknown): string {
 
 customizationRouter.get('/customization/catalog', requirePermission('core.customization.view'), async (req, res) => {
   const [roles, users] = await Promise.all([
-    Role.find({ archivedAt: null }, { name: 1, key: 1 }).sort({ name: 1 }).lean(),
-    User.find({ status: 'active' }, { name: 1, email: 1 }).sort({ name: 1 }).lean(),
+    db().role.findMany({ where: { archivedAt: null }, select: { id: true, name: true, key: true }, orderBy: { name: 'asc' } }),
+    db().user.findMany({ where: { status: 'active' }, select: { id: true, name: true, email: true }, orderBy: { name: 'asc' } }),
   ]);
   res.json({
     entities: CUSTOM_ENTITY_KEYS.map((k) => ({ key: k, label: CUSTOM_FIELD_ENTITIES[k].label })),
@@ -63,8 +61,8 @@ customizationRouter.get('/customization/catalog', requirePermission('core.custom
     channels: Object.fromEntries(Object.entries(CHANNELS).map(([k, c]) => [k, { ...c, configured: channelStatus()[k as keyof typeof CHANNELS] }])),
     events: NOTIFICATION_EVENTS.map((e) => ({ key: e, label: eventLabel(e) })),
     navigation: navCatalog(req),
-    roles: roles.map((r) => ({ _id: r._id, name: r.name, key: r.key })),
-    users: users.map((u) => ({ _id: u._id, name: u.name, email: u.email })),
+    roles,
+    users,
   });
 });
 
@@ -72,15 +70,15 @@ customizationRouter.get('/customization/catalog', requirePermission('core.custom
 
 customizationRouter.get('/customization/:kind', requirePermission('core.customization.view'), async (req, res) => {
   const kind = kindParam(req);
-  const items = await CustomConfig.find({ kind }).sort({ status: 1, updatedAt: -1 }).lean();
-  res.json({ items: items.map((c) => ({ key: c.key, version: c.version, status: c.status, updatedAt: (c as { updatedAt?: Date }).updatedAt, updatedByName: c.updatedByName, summary: summaryOf(kind, c.key, c.data), data: c.data })) });
+  const items = await db().customConfig.findMany({ where: { kind }, orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }] });
+  res.json({ items: items.map((c) => ({ key: c.key, version: c.version, status: c.status, updatedAt: c.updatedAt, updatedByName: c.updatedByName, summary: summaryOf(kind, c.key, c.data), data: c.data })) });
 });
 
 customizationRouter.get('/customization/:kind/:key', requirePermission('core.customization.view'), async (req, res) => {
   const kind = kindParam(req);
-  const c = await CustomConfig.findOne({ kind, key: String(req.params.key) }).lean();
+  const c = await db().customConfig.findFirst({ where: { kind, key: String(req.params.key) } });
   if (!c) throw notFound(KIND_LABEL[kind]);
-  res.json({ key: c.key, version: c.version, status: c.status, data: c.data, updatedAt: (c as { updatedAt?: Date }).updatedAt, updatedByName: c.updatedByName });
+  res.json({ key: c.key, version: c.version, status: c.status, data: c.data, updatedAt: c.updatedAt, updatedByName: c.updatedByName });
 });
 
 customizationRouter.put('/customization/:kind/:key', requirePermission('core.customization.configure'), async (req, res) => {
@@ -95,7 +93,10 @@ customizationRouter.put('/customization/:kind/:key', requirePermission('core.cus
     if ((d.hidden ?? []).some((p) => UNHIDEABLE_PATHS.includes(p))) throw new AppError('VALIDATION_FAILED', 'Customisation, Modules and Roles cannot be hidden', { fields: { hidden: 'Cannot hide this item' } });
   }
   if (kind === 'workflows' || kind === 'notifications') await assertRecipientsExist(body.data);
-  if (kind === 'dashboard' && key.startsWith('role-') && !(await Role.exists({ _id: key.slice(5) }))) throw notFound('Role');
+  if (kind === 'dashboard' && key.startsWith('role-')) {
+    const roleId = key.slice(5).toLowerCase();
+    if (!isUuid(roleId) || !(await db().role.findUnique({ where: { id: roleId }, select: { id: true } }))) throw notFound('Role');
+  }
   const c = await saveConfig(req, kind, key, body.data, { expectedVersion: body.expectedVersion, note: body.note });
   res.json({ key: c.key, version: c.version, status: c.status, data: c.data });
 });
@@ -107,21 +108,21 @@ async function assertRecipientsExist(data: unknown) {
     if (Array.isArray(v)) v.forEach(walk);
     else if (v && typeof v === 'object') {
       const o = v as Record<string, unknown>;
-      if ((o.kind === 'role' || o.kind === 'user') && typeof o.id === 'string' && /^[a-f\d]{24}$/i.test(o.id)) found.push({ kind: o.kind, id: o.id });
+      if ((o.kind === 'role' || o.kind === 'user') && typeof o.id === 'string' && UUID_RE.test(o.id)) found.push({ kind: o.kind, id: o.id.toLowerCase() });
       else Object.values(o).forEach(walk);
     }
   };
   walk(data);
-  const roles = found.filter((r) => r.kind === 'role').map((r) => r.id);
-  const users = found.filter((r) => r.kind === 'user').map((r) => r.id);
-  const [nr, nu] = await Promise.all([Role.countDocuments({ _id: { $in: roles } }), User.countDocuments({ _id: { $in: users } })]);
-  if (nr !== new Set(roles).size || nu !== new Set(users).size) throw new AppError('VALIDATION_FAILED', 'A chosen role or person does not exist in this organisation', { fields: { recipients: 'Unknown role or user' } });
+  const roles = [...new Set(found.filter((r) => r.kind === 'role').map((r) => r.id))];
+  const users = [...new Set(found.filter((r) => r.kind === 'user').map((r) => r.id))];
+  const [nr, nu] = await Promise.all([db().role.count({ where: { id: { in: roles } } }), db().user.count({ where: { id: { in: users } } })]);
+  if (nr !== roles.length || nu !== users.length) throw new AppError('VALIDATION_FAILED', 'A chosen role or person does not exist in this organisation', { fields: { recipients: 'Unknown role or user' } });
 }
 
 customizationRouter.get('/customization/:kind/:key/versions', requirePermission('core.customization.view'), async (req, res) => {
   const kind = kindParam(req);
   const items = await history(kind, String(req.params.key));
-  res.json({ items: items.map((v) => ({ version: v.version, action: v.action, fromVersion: v.fromVersion, note: v.note, createdAt: (v as { createdAt?: Date }).createdAt, createdByName: v.createdByName, data: v.data, summary: summaryOf(kind, v.key, v.data ?? {}) })) });
+  res.json({ items: items.map((v) => ({ version: v.version, action: v.action, fromVersion: v.fromVersion, note: v.note, createdAt: v.createdAt, createdByName: v.createdByName, data: v.data, summary: summaryOf(kind, v.key, v.data ?? {}) })) });
 });
 
 customizationRouter.post('/customization/:kind/:key/rollback', requirePermission('core.customization.configure'), async (req, res) => {
@@ -140,7 +141,7 @@ customizationRouter.post('/customization/:kind/:key/archive', requirePermission(
 
 customizationRouter.post('/customization/:kind/:key/restore', requirePermission('core.customization.configure'), async (req, res) => {
   const kind = kindParam(req);
-  const c = await CustomConfig.findOne({ kind, key: String(req.params.key) }).lean();
+  const c = await db().customConfig.findFirst({ where: { kind, key: String(req.params.key) } });
   if (!c) throw notFound(KIND_LABEL[kind]);
   if (c.status !== 'archived') throw new AppError('INVALID_STATE', 'Not archived');
   const out = await saveConfig(req, kind, c.key, c.data, { action: 'restore' });
@@ -148,7 +149,7 @@ customizationRouter.post('/customization/:kind/:key/restore', requirePermission(
 });
 
 customizationRouter.get('/customization/workflows/:key/runs', requirePermission('core.customization.view'), async (req, res) => {
-  const items = await WorkflowRun.find({ workflowKey: String(req.params.key) }).sort({ createdAt: -1 }).limit(30).lean();
+  const items = await db().workflowRun.findMany({ where: { workflowKey: String(req.params.key) }, orderBy: { createdAt: 'desc' }, take: 30 });
   res.json({ items });
 });
 
@@ -171,12 +172,14 @@ async function activeForm(key: string) {
 }
 
 customizationRouter.get('/forms', requireAnyPermission(['core.form.view', 'core.form.create']), async (_req, res) => {
-  const forms = await CustomConfig.find({ kind: 'forms', status: 'active' }).sort({ updatedAt: -1 }).lean();
-  const counts = await FormSubmission.aggregate<{ _id: string; n: number; last: Date }>([{ $group: { _id: '$formKey', n: { $sum: 1 }, last: { $max: '$createdAt' } } }]);
-  const m = new Map(counts.map((c) => [c._id, c]));
+  const [forms, counts] = await Promise.all([
+    db().customConfig.findMany({ where: { kind: 'forms', status: 'active' }, orderBy: { updatedAt: 'desc' } }),
+    db().formSubmission.groupBy({ by: ['formKey'], _count: { _all: true }, _max: { createdAt: true } }),
+  ]);
+  const m = new Map(counts.map((c) => [c.formKey, { n: c._count._all, last: c._max.createdAt }]));
   res.json({
-    items: forms.filter((f) => (f.data as FormConfig).active !== false).map((f) => {
-      const d = f.data as FormConfig;
+    items: forms.filter((f) => (f.data as unknown as FormConfig).active !== false).map((f) => {
+      const d = f.data as unknown as FormConfig;
       return { key: f.key, version: f.version, name: d.name, description: d.description, fieldCount: d.fields.length, submissions: m.get(f.key)?.n ?? 0, lastSubmittedAt: m.get(f.key)?.last ?? null };
     }),
   });
@@ -190,16 +193,16 @@ customizationRouter.get('/forms/:key', requireAnyPermission(['core.form.view', '
 customizationRouter.post('/forms/:key/submissions', requirePermission('core.form.create'), async (req, res) => {
   const key = String(req.params.key);
   const c = await activeForm(key);
-  const body = parse(z.object({ values: z.record(z.string(), z.unknown()), branchId: z.string().regex(/^[a-f\d]{24}$/i).optional() }), req.body);
+  const body = parse(z.object({ values: z.record(z.string(), z.unknown()), branchId: uuid.optional() }), req.body);
   const { values, errors } = validateFormSubmission(c.data, body.values);
   if (Object.keys(errors).length) throw new AppError('VALIDATION_FAILED', 'Some answers need attention', { fields: Object.fromEntries(Object.entries(errors).map(([k, v]) => [`values.${k}`, v])) });
   if (body.branchId && !req.auth!.branchAccess.all && !req.auth!.branchAccess.branchIds.includes(body.branchId)) throw forbidden('You do not have access to this branch');
-  const sub = await inTransaction(async (session) => {
-    const number = await nextNumber(session, 'FRM', { scope: key.slice(0, 12).toUpperCase(), plain: false, pad: 4 });
-    const [s] = await FormSubmission.create([{ formKey: key, formVersion: c.version, number, values, branchId: body.branchId, submittedBy: req.auth!.userId, submittedByName: req.auth!.userName }], { session });
-    return s!;
+  const sub = await inTransaction(async (tx) => {
+    const number = await nextNumber('FRM', { scope: key.slice(0, 12).toUpperCase(), plain: false, pad: 4 });
+    const s = await tx.formSubmission.create({ data: { formKey: key, formVersion: c.version, number, values: values as Prisma.InputJsonValue, branchId: body.branchId, submittedBy: req.auth!.userId, submittedByName: req.auth!.userName } });
+    await audit(req, { action: 'form.submitted', entity: 'formSubmission', entityId: s.id, summary: `${c.data.name} ${s.number} submitted` });
+    return s;
   });
-  await audit(req, { action: 'form.submitted', entity: 'formSubmission', entityId: sub._id, summary: `${c.data.name} ${sub.number} submitted` });
   await notifyByRules({ event: 'form.submitted', title: `${c.data.name}: ${sub.number}`, body: `Submitted by ${req.auth!.userName}`, link: `/app/forms/${key}` }, { exceptUserId: req.auth!.userId });
   res.status(201).json(sub);
 });
@@ -207,8 +210,8 @@ customizationRouter.post('/forms/:key/submissions', requirePermission('core.form
 customizationRouter.get('/forms/:key/submissions', requirePermission('core.form.view'), async (req, res) => {
   const key = String(req.params.key);
   const { limit, skip, page: p } = page(req);
-  const filter = { formKey: key, ...branchScopeOptional(req) };
-  const [items, total] = await Promise.all([FormSubmission.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(), FormSubmission.countDocuments(filter)]);
+  const where = { formKey: key, ...branchScopeOptional(req) };
+  const [items, total] = await Promise.all([db().formSubmission.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: limit }), db().formSubmission.count({ where })]);
   res.json({ items, total, page: p, limit });
 });
 
@@ -216,7 +219,7 @@ customizationRouter.get('/forms/:key/submissions', requirePermission('core.form.
 function branchScopeOptional(req: Request) {
   const a = req.auth!.branchAccess;
   if (a.all) return {};
-  return { $or: [{ branchId: null }, { branchId: { $in: a.branchIds.map((id) => new Types.ObjectId(id)) } }] };
+  return { OR: [{ branchId: null }, { branchId: { in: [...a.branchIds] } }] };
 }
 
 function csvCell(v: unknown) {
@@ -229,10 +232,10 @@ customizationRouter.get('/forms/:key/submissions/export', requirePermission('cor
   const key = String(req.params.key);
   const c = await getConfig<FormConfig>('forms', key);
   if (!c) throw notFound('Form');
-  const rows = await FormSubmission.find({ formKey: key, ...branchScopeOptional(req) }).sort({ createdAt: 1 }).limit(20_000).lean();
+  const rows = await db().formSubmission.findMany({ where: { formKey: key, ...branchScopeOptional(req) }, orderBy: { createdAt: 'asc' }, take: 20_000 });
   const fields = c.data.fields;
   const header = ['Number', 'Submitted at', 'Submitted by', 'Form version', ...fields.map((f) => f.label)];
-  const lines = rows.map((r) => [r.number, (r as { createdAt?: Date }).createdAt, r.submittedByName, r.formVersion, ...fields.map((f) => (r.values as Record<string, unknown>)?.[f.key])].map(csvCell).join(','));
+  const lines = rows.map((r) => [r.number, r.createdAt, r.submittedByName, r.formVersion, ...fields.map((f) => (r.values as Record<string, unknown> | null)?.[f.key])].map(csvCell).join(','));
   await audit(req, { action: 'form.exported', entity: 'form', entityId: undefined, summary: `${c.data.name}: ${rows.length} submission(s) exported` });
   res.setHeader('content-type', 'text/csv; charset=utf-8');
   res.setHeader('content-disposition', `attachment; filename="${key}-${new Date().toISOString().slice(0, 10)}.csv"`);
@@ -241,45 +244,46 @@ customizationRouter.get('/forms/:key/submissions/export', requirePermission('cor
 
 // ------------------------------------------------------------------ approvals inbox
 
-function mineFilter(req: Request) {
+/** Items assigned to the caller (directly or through a role), or escalated to them. */
+function mineFilter(req: Request): Prisma.WorkflowTaskWhereInput {
   const a = req.auth!;
   if (a.grants.includes('*')) return {};
   const ids = [a.userId, ...a.roleIds];
-  return { $or: [{ 'assignee.id': { $in: ids } }, { escalatedAt: { $ne: null }, 'escalation.to.id': { $in: ids } }] };
+  return { OR: [{ assigneeId: { in: ids } }, { escalatedAt: { not: null }, escalationToId: { in: ids } }] };
 }
 
 customizationRouter.get('/approvals', requirePermission('core.approval.view'), async (req, res) => {
   const box = typeof req.query.box === 'string' ? req.query.box : 'mine';
   const { limit, skip, page: p } = page(req, 100);
-  let filter: Record<string, unknown>;
-  if (box === 'mine') filter = { kind: 'approval', status: 'pending', ...mineFilter(req) };
-  else if (box === 'tasks') filter = { kind: 'task', ...(req.query.status === 'done' ? { status: 'done' } : { status: 'pending' }), ...mineFilter(req) };
-  else if (box === 'requested') filter = { requestedBy: req.auth!.userId };
-  else if (box === 'decided') filter = { kind: 'approval', status: { $in: ['approved', 'rejected'] }, ...(req.auth!.grants.includes('*') || evaluate(req.auth!, 'core.customization.view').allowed ? {} : { decidedBy: req.auth!.userId }) };
+  let where: Prisma.WorkflowTaskWhereInput;
+  if (box === 'mine') where = { kind: 'approval', status: 'pending', ...mineFilter(req) };
+  else if (box === 'tasks') where = { kind: 'task', status: req.query.status === 'done' ? 'done' : 'pending', ...mineFilter(req) };
+  else if (box === 'requested') where = { requestedBy: req.auth!.userId };
+  else if (box === 'decided') where = { kind: 'approval', status: { in: ['approved', 'rejected'] }, ...(req.auth!.grants.includes('*') || evaluate(req.auth!, 'core.customization.view').allowed ? {} : { decidedBy: req.auth!.userId }) };
   else if (box === 'all') {
     if (!evaluate(req.auth!, 'core.customization.view').allowed) throw forbidden('Only customisation admins can see every approval', { permission: 'core.customization.view' });
-    filter = {};
+    where = {};
   } else throw notFound('Inbox');
   const [items, total, mine, tasks] = await Promise.all([
-    WorkflowTask.find(filter).sort({ status: 1, createdAt: -1 }).skip(skip).limit(limit).lean(),
-    WorkflowTask.countDocuments(filter),
-    WorkflowTask.countDocuments({ kind: 'approval', status: 'pending', ...mineFilter(req) }),
-    WorkflowTask.countDocuments({ kind: 'task', status: 'pending', ...mineFilter(req) }),
+    db().workflowTask.findMany({ where, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], skip, take: limit }),
+    db().workflowTask.count({ where }),
+    db().workflowTask.count({ where: { kind: 'approval', status: 'pending', ...mineFilter(req) } }),
+    db().workflowTask.count({ where: { kind: 'task', status: 'pending', ...mineFilter(req) } }),
   ]);
   const owner = req.auth!.grants.includes('*');
-  res.json({ items: items.map((t) => ({ ...t, canDecide: t.status === 'pending' && canDecide(req.auth!, t) && (owner || t.kind === 'task' || String(t.requestedBy ?? '') !== String(req.auth!.userId)) })), total, page: p, limit, counts: { mine, tasks } });
+  res.json({ items: items.map((t) => ({ ...taskOut(t), canDecide: t.status === 'pending' && canDecide(req.auth!, t) && (owner || t.kind === 'task' || t.requestedBy !== req.auth!.userId) })), total, page: p, limit, counts: { mine, tasks } });
 });
 
 customizationRouter.get('/approvals/:id', requirePermission('core.approval.view'), async (req, res) => {
   // Same visibility as the inboxes: assigned to you (or escalated to you), requested or decided by you, or a customisation admin.
   const a = req.auth!;
   const admin = a.grants.includes('*') || evaluate(a, 'core.customization.view').allowed;
-  const t = await WorkflowTask.findOne({
-    _id: idParam(req, 'id', 'Approval'),
-    ...(admin ? {} : { $or: [...(mineFilter(req).$or ?? []), { requestedBy: a.userId }, { decidedBy: a.userId }] }),
-  }).lean();
+  const mine = mineFilter(req).OR ?? [];
+  const t = await db().workflowTask.findFirst({
+    where: { id: idParam(req, 'id', 'Approval'), ...(admin ? {} : { OR: [...(Array.isArray(mine) ? mine : [mine]), { requestedBy: a.userId }, { decidedBy: a.userId }] }) },
+  });
   if (!t) throw notFound('Approval');
-  res.json(t);
+  res.json(taskOut(t));
 });
 
 for (const decision of ['approve', 'reject'] as const) {
@@ -297,24 +301,24 @@ customizationRouter.post('/approvals/:id/done', requirePermission('core.approval
 // ------------------------------------------------------------------ notifications
 
 customizationRouter.get('/notifications', requirePermission('core.notification.view'), async (req, res) => {
-  const filter: Record<string, unknown> = { userId: req.auth!.userId };
-  if (req.query.unread === 'true') filter.readAt = null;
+  const userId = req.auth!.userId;
   const [items, unread] = await Promise.all([
-    Notification.find(filter).sort({ createdAt: -1 }).limit(Math.min(Number(req.query.limit) || 30, 100)).lean(),
-    Notification.countDocuments({ userId: req.auth!.userId, readAt: null }),
+    db().notification.findMany({ where: { userId, ...(req.query.unread === 'true' ? { readAt: null } : {}) }, orderBy: { createdAt: 'desc' }, take: Math.min(Number(req.query.limit) || 30, 100), include: notificationInclude }),
+    db().notification.count({ where: { userId, readAt: null } }),
   ]);
   res.json({ items, unread });
 });
 
 customizationRouter.post('/notifications/read-all', requirePermission('core.notification.view'), async (req, res) => {
-  const r = await Notification.updateMany({ userId: req.auth!.userId, readAt: null }, { $set: { readAt: new Date() } });
-  res.json({ updated: r.modifiedCount });
+  const r = await db().notification.updateMany({ where: { userId: req.auth!.userId, readAt: null }, data: { readAt: new Date() } });
+  res.json({ updated: r.count });
 });
 
 customizationRouter.post('/notifications/:id/read', requirePermission('core.notification.view'), async (req, res) => {
-  const n = await Notification.findOneAndUpdate({ _id: idParam(req, 'id', 'Notification'), userId: req.auth!.userId }, { $set: { readAt: new Date() } }, { returnDocument: 'after' }).lean();
-  if (!n) throw notFound('Notification');
-  res.json(n);
+  const where = { id: idParam(req, 'id', 'Notification'), userId: req.auth!.userId };
+  const r = await db().notification.updateMany({ where, data: { readAt: new Date() } });
+  if (!r.count) throw notFound('Notification');
+  res.json(await db().notification.findFirst({ where, include: notificationInclude }));
 });
 
 // ------------------------------------------------------------------ home dashboard
@@ -335,10 +339,10 @@ function visibleWidgets(req: Request, d: DashboardConfig): DashboardConfig {
 }
 
 customizationRouter.get('/dashboard-layout', requirePermission('core.dashboard.configure'), async (req, res) => {
-  const mine = await UserDashboard.findOne({ userId: req.auth!.userId }).lean();
+  const mine = await db().userDashboard.findFirst({ where: { userId: req.auth!.userId } });
   const role = await roleDefault(req);
   const source = mine ? 'user' : role ? (role.roleId ? 'role' : 'org') : 'default';
-  const layout = (mine?.data as DashboardConfig | undefined) ?? role?.data ?? DEFAULT_DASHBOARD;
+  const layout = (mine?.data as unknown as DashboardConfig | undefined) ?? role?.data ?? DEFAULT_DASHBOARD;
   res.json({ source, version: mine?.version ?? 0, layout: visibleWidgets(req, layout), hiddenCount: layout.widgets.length - visibleWidgets(req, layout).widgets.length });
 });
 
@@ -346,14 +350,20 @@ customizationRouter.put('/dashboard-layout', requirePermission('core.dashboard.c
   const data = parse(dashboardConfigSchema, req.body?.layout);
   const denied = data.widgets.filter((w) => !evaluate(req.auth!, WIDGET_CATALOG[w.type].permission).allowed);
   if (denied.length) throw forbidden(`You cannot add "${WIDGET_CATALOG[denied[0]!.type].label}"`, { permission: WIDGET_CATALOG[denied[0]!.type].permission });
-  const doc = await UserDashboard.findOneAndUpdate({ userId: req.auth!.userId }, { $set: { data }, $inc: { version: 1 } }, { upsert: true, returnDocument: 'after' }).lean();
-  await audit(req, { action: 'dashboard.saved', entity: 'userDashboard', entityId: doc!._id, summary: `Home dashboard saved with ${data.widgets.length} widget(s)` });
-  res.json({ source: 'user', version: doc!.version, layout: data });
+  const json = data as unknown as Prisma.InputJsonValue;
+  const userId = req.auth!.userId;
+  const doc = await db().userDashboard.upsert({
+    where: { organizationId_userId: { organizationId: req.auth!.organizationId, userId } },
+    update: { data: json, version: { increment: 1 } },
+    create: { userId, data: json, version: 1 },
+  });
+  await audit(req, { action: 'dashboard.saved', entity: 'userDashboard', entityId: doc.id, summary: `Home dashboard saved with ${data.widgets.length} widget(s)` });
+  res.json({ source: 'user', version: doc.version, layout: data });
 });
 
 customizationRouter.delete('/dashboard-layout', requirePermission('core.dashboard.configure'), async (req, res) => {
-  const r = await UserDashboard.deleteOne({ userId: req.auth!.userId });
-  if (r.deletedCount) await audit(req, { action: 'dashboard.reset', entity: 'userDashboard', summary: 'Home dashboard reset to the default layout' });
+  const r = await db().userDashboard.deleteMany({ where: { userId: req.auth!.userId } });
+  if (r.count) await audit(req, { action: 'dashboard.reset', entity: 'userDashboard', summary: 'Home dashboard reset to the default layout' });
   res.status(204).end();
 });
 
@@ -365,19 +375,43 @@ function periodRange(period: Period) {
   const from = period === 'today' ? today : period === '7d' ? new Date(today.getTime() - 6 * 86_400_000) : period === '30d' ? new Date(today.getTime() - 29 * 86_400_000) : new Date(now.getFullYear(), now.getMonth(), 1);
   return { from, to: now };
 }
-const signedTotal = { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: ['$totalMinor', -1] }, '$totalMinor'] };
+
+type BranchWhere = { branchId?: string | { in: string[] } };
+const scope = (req: Request) => branchScope(req) as BranchWhere;
+const orgId = () => currentTenant()!.organizationId;
+
+/** branchScope as SQL on the invoice alias `i`. */
+function branchSql(req: Request) {
+  const b = scope(req).branchId;
+  if (b === undefined) return Prisma.empty;
+  if (typeof b === 'string') return Prisma.sql`AND i."branchId" = ${b}::uuid`;
+  return Prisma.sql`AND i."branchId" = ANY(${b.in}::uuid[])`;
+}
+
+/** Invoices that count as sales in a period: not void, on or after `from`, in the caller's branches. */
+const salesWhere = (req: Request, from: Date, invoicesOnly = false) =>
+  Prisma.sql`i."organizationId" = ${orgId()}::uuid AND i.status <> 'void' AND i.date >= ${from} ${invoicesOnly ? Prisma.sql`AND i.kind = 'invoice'` : Prisma.empty} ${branchSql(req)}`;
+/** Credit notes count negative. */
+const SIGNED_TOTAL = Prisma.sql`CASE WHEN i.kind = 'credit_note' THEN -i."totalMinor" ELSE i."totalMinor" END`;
 
 const WIDGET_DATA: Record<Exclude<WidgetType, 'business_pulse'>, (req: Request, period: Period) => Promise<unknown>> = {
   async sales_summary(req, period) {
     const { from } = periodRange(period);
-    const [r] = await SalesInvoice.aggregate([{ $match: { ...branchScope(req), status: { $ne: 'void' }, date: { $gte: from } } }, { $group: { _id: null, sales: { $sum: signedTotal }, bills: { $sum: { $cond: [{ $eq: ['$kind', 'invoice'] }, 1, 0] } }, due: { $sum: { $cond: [{ $eq: ['$kind', 'invoice'] }, '$balanceMinor', 0] } } } }]);
-    return { salesMinor: r?.sales ?? 0, bills: r?.bills ?? 0, avgMinor: r?.bills ? Math.round(r.sales / r.bills) : 0, onCreditMinor: r?.due ?? 0 };
+    const [r] = await rawQuery<{ sales: bigint; bills: bigint; due: bigint }>(Prisma.sql`
+      SELECT coalesce(sum(${SIGNED_TOTAL}), 0)::bigint AS sales, count(*) FILTER (WHERE i.kind = 'invoice') AS bills,
+             coalesce(sum(i."balanceMinor") FILTER (WHERE i.kind = 'invoice'), 0)::bigint AS due
+      FROM sales_invoices i WHERE ${salesWhere(req, from)}`);
+    const sales = Number(r?.sales ?? 0);
+    const bills = Number(r?.bills ?? 0);
+    return { salesMinor: sales, bills, avgMinor: bills ? Math.round(sales / bills) : 0, onCreditMinor: Number(r?.due ?? 0) };
   },
   async sales_trend(req, period) {
     const { from } = periodRange(period);
-    const fmt = period === 'today' ? '%H' : '%Y-%m-%d';
-    const rows = await SalesInvoice.aggregate([{ $match: { ...branchScope(req), status: { $ne: 'void' }, date: { $gte: from } } }, { $group: { _id: { $dateToString: { format: fmt, date: '$date', timezone: 'Asia/Kolkata' } }, sales: { $sum: signedTotal }, bills: { $sum: { $cond: [{ $eq: ['$kind', 'invoice'] }, 1, 0] } } } }, { $sort: { _id: 1 } }]);
-    const m = new Map(rows.map((r) => [r._id as string, r]));
+    const fmt = period === 'today' ? 'HH24' : 'YYYY-MM-DD';
+    const rows = await rawQuery<{ k: string; sales: bigint; bills: bigint }>(Prisma.sql`
+      SELECT to_char(i.date AT TIME ZONE 'Asia/Kolkata', ${fmt}) AS k, coalesce(sum(${SIGNED_TOTAL}), 0)::bigint AS sales, count(*) FILTER (WHERE i.kind = 'invoice') AS bills
+      FROM sales_invoices i WHERE ${salesWhere(req, from)} GROUP BY 1 ORDER BY 1`);
+    const m = new Map(rows.map((r) => [r.k, { sales: Number(r.sales), bills: Number(r.bills) }]));
     if (period === 'today') {
       const hours = Array.from({ length: new Date().getHours() + 1 }, (_, h) => String(h).padStart(2, '0'));
       return { unit: 'hour', points: hours.map((h) => ({ key: h, salesMinor: m.get(h)?.sales ?? 0, bills: m.get(h)?.bills ?? 0 })) };
@@ -388,49 +422,63 @@ const WIDGET_DATA: Record<Exclude<WidgetType, 'business_pulse'>, (req: Request, 
   },
   async top_products(req, period) {
     const { from } = periodRange(period);
-    const items = await SalesInvoice.aggregate([{ $match: { ...branchScope(req), status: { $ne: 'void' }, kind: 'invoice', date: { $gte: from } } }, { $unwind: '$lines' }, { $group: { _id: '$lines.productId', name: { $first: '$lines.name' }, qty: { $sum: '$lines.qtyMilli' }, amount: { $sum: '$lines.totalMinor' } } }, { $sort: { amount: -1 } }, { $limit: 8 }]);
-    return { items };
+    const rows = await rawQuery<{ id: string | null; name: string; qty: bigint; amount: bigint }>(Prisma.sql`
+      SELECT l."productId" AS id, min(l.name) AS name, sum(l."qtyMilli")::bigint AS qty, sum(l."totalMinor")::bigint AS amount
+      FROM sales_invoice_lines l JOIN sales_invoices i ON i."organizationId" = l."organizationId" AND i.id = l."invoiceId"
+      WHERE l."organizationId" = ${orgId()}::uuid AND ${salesWhere(req, from, true)}
+      GROUP BY l."productId" ORDER BY amount DESC LIMIT 8`);
+    return { items: rows.map((r) => ({ id: r.id, name: r.name, qty: Number(r.qty), amount: Number(r.amount) })) };
   },
   async payment_mix(req, period) {
     const { from } = periodRange(period);
-    const items = await SalesInvoice.aggregate([{ $match: { ...branchScope(req), status: { $ne: 'void' }, kind: 'invoice', date: { $gte: from } } }, { $unwind: '$payments' }, { $group: { _id: '$payments.method', amount: { $sum: '$payments.amountMinor' } } }, { $sort: { amount: -1 } }]);
-    return { items };
+    const rows = await rawQuery<{ id: string; amount: bigint }>(Prisma.sql`
+      SELECT p.method::text AS id, sum(p."amountMinor")::bigint AS amount
+      FROM sales_invoice_payments p JOIN sales_invoices i ON i."organizationId" = p."organizationId" AND i.id = p."invoiceId"
+      WHERE p."organizationId" = ${orgId()}::uuid AND ${salesWhere(req, from, true)}
+      GROUP BY p.method ORDER BY amount DESC`);
+    return { items: rows.map((r) => ({ id: r.id, amount: Number(r.amount) })) };
   },
   async low_stock() {
-    const prods = await Product.find({ status: 'active', reorderLevelMilli: { $gt: 0 } }, { name: 1, reorderLevelMilli: 1, unit: 1 }).lean();
-    const bal = await StockBalance.aggregate<{ _id: Types.ObjectId; q: number }>([{ $match: { productId: { $in: prods.map((p) => p._id) } } }, { $group: { _id: '$productId', q: { $sum: '$qtyMilli' } } }]);
-    const m = new Map(bal.map((b) => [String(b._id), b.q]));
-    const low = prods.map((p) => ({ _id: p._id, name: p.name, unit: p.unit, qtyMilli: m.get(String(p._id)) ?? 0, reorderLevelMilli: p.reorderLevelMilli ?? 0 })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli);
+    const prods = await db().product.findMany({ where: { status: 'active', reorderLevelMilli: { gt: 0 } }, select: { id: true, name: true, reorderLevelMilli: true, unit: true } });
+    const bal = prods.length ? await db().stockBalance.groupBy({ by: ['productId'], where: { productId: { in: prods.map((p) => p.id) } }, _sum: { qtyMilli: true } }) : [];
+    const m = new Map(bal.map((b) => [b.productId, Number(b._sum.qtyMilli ?? 0)]));
+    const low = prods.map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: m.get(p.id) ?? 0, reorderLevelMilli: p.reorderLevelMilli ?? 0 })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli);
     return { count: low.length, items: low.slice(0, 10) };
   },
   async receivables() {
+    const where = { balanceMinor: { gt: 0 } };
     const [top, sum] = await Promise.all([
-      Customer.find({ balanceMinor: { $gt: 0 } }, { name: 1, balanceMinor: 1, creditLimitMinor: 1, phone: 1 }).sort({ balanceMinor: -1 }).limit(8).lean(),
-      Customer.aggregate([{ $match: { balanceMinor: { $gt: 0 } } }, { $group: { _id: null, total: { $sum: '$balanceMinor' }, n: { $sum: 1 } } }]),
+      db().customer.findMany({ where, select: { id: true, name: true, balanceMinor: true, creditLimitMinor: true, phone: true }, orderBy: { balanceMinor: 'desc' }, take: 8 }),
+      db().customer.aggregate({ where, _sum: { balanceMinor: true }, _count: { _all: true } }),
     ]);
-    return { totalMinor: sum[0]?.total ?? 0, count: sum[0]?.n ?? 0, items: top };
+    return { totalMinor: Number(sum._sum.balanceMinor ?? 0), count: sum._count._all, items: top };
   },
   async payables(req) {
-    const now = new Date();
-    const [sum, top] = await Promise.all([
-      PurchaseReceipt.aggregate([{ $match: { ...branchScope(req), kind: 'receipt', balanceMinor: { $gt: 0 } } }, { $group: { _id: null, total: { $sum: '$balanceMinor' }, overdue: { $sum: { $cond: [{ $lt: ['$dueDate', now] }, '$balanceMinor', 0] } } } }]),
-      Supplier.find({ balanceMinor: { $gt: 0 } }, { name: 1, balanceMinor: 1 }).sort({ balanceMinor: -1 }).limit(6).lean(),
+    const where = { ...scope(req), kind: 'receipt' as const, balanceMinor: { gt: 0 } };
+    const [all, overdue, top] = await Promise.all([
+      db().purchaseReceipt.aggregate({ where, _sum: { balanceMinor: true } }),
+      db().purchaseReceipt.aggregate({ where: { ...where, dueDate: { lt: new Date() } }, _sum: { balanceMinor: true } }),
+      db().supplier.findMany({ where: { balanceMinor: { gt: 0 } }, select: { id: true, name: true, balanceMinor: true }, orderBy: { balanceMinor: 'desc' }, take: 6 }),
     ]);
-    return { totalMinor: sum[0]?.total ?? 0, overdueMinor: sum[0]?.overdue ?? 0, items: top };
+    return { totalMinor: Number(all._sum.balanceMinor ?? 0), overdueMinor: Number(overdue._sum.balanceMinor ?? 0), items: top };
   },
   async pending_approvals(req) {
-    const filter = { kind: 'approval', status: 'pending', ...mineFilter(req) };
-    const [count, items] = await Promise.all([WorkflowTask.countDocuments(filter), WorkflowTask.find(filter, { entityLabel: 1, workflowName: 1, createdAt: 1, requestedByName: 1, escalatedAt: 1 }).sort({ createdAt: 1 }).limit(6).lean()]);
+    const where: Prisma.WorkflowTaskWhereInput = { kind: 'approval', status: 'pending', ...mineFilter(req) };
+    const [count, items] = await Promise.all([
+      db().workflowTask.count({ where }),
+      db().workflowTask.findMany({ where, select: { id: true, entityLabel: true, workflowName: true, createdAt: true, requestedByName: true, escalatedAt: true }, orderBy: { createdAt: 'asc' }, take: 6 }),
+    ]);
     return { count, items };
   },
   async expenses(req, period) {
     const { from } = periodRange(period);
-    const rows = await Expense.aggregate<{ _id: Types.ObjectId; amount: number; n: number }>([{ $match: { ...branchScope(req), status: 'posted', date: { $gte: from } } }, { $group: { _id: '$accountId', amount: { $sum: '$amountMinor' }, n: { $sum: 1 } } }, { $sort: { amount: -1 } }]);
-    const accounts = new Map((await Account.find({ _id: { $in: rows.map((r) => r._id) } }, { name: 1 }).lean()).map((a) => [String(a._id), a.name]));
-    return { totalMinor: rows.reduce((a, r) => a + r.amount, 0), items: rows.slice(0, 8).map((r) => ({ name: accounts.get(String(r._id)) ?? 'Other', amount: r.amount, n: r.n })) };
+    const rows = await db().expense.groupBy({ by: ['accountId'], where: { ...(scope(req) as Prisma.ExpenseWhereInput), status: 'posted', date: { gte: from } }, _sum: { amountMinor: true }, _count: { _all: true } });
+    const accounts = new Map((await db().account.findMany({ where: { id: { in: rows.map((r) => r.accountId) } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
+    const items = rows.map((r) => ({ name: accounts.get(r.accountId) ?? 'Other', amount: Number(r._sum.amountMinor ?? 0), n: r._count._all })).sort((a, b) => b.amount - a.amount);
+    return { totalMinor: items.reduce((a, r) => a + r.amount, 0), items: items.slice(0, 8) };
   },
   async recent_activity() {
-    const items = await AuditLog.find({}, { actorName: 1, action: 1, summary: 1, at: 1 }).sort({ at: -1 }).limit(8).lean();
+    const items = await db().auditLog.findMany({ select: { id: true, actorName: true, action: true, summary: true, at: true }, orderBy: { at: 'desc' }, take: 8 });
     return { items };
   },
 };
@@ -444,6 +492,3 @@ customizationRouter.get('/widgets/:type', requirePermission('core.dashboard.conf
   const period = (typeof req.query.period === 'string' && req.query.period in PERIODS ? req.query.period : 'today') as Period;
   res.json({ type, period, data: await WIDGET_DATA[type](req, period) });
 });
-
-// Keep `CustomConfigVersion` referenced for model registration in this router's import graph.
-void CustomConfigVersion;
