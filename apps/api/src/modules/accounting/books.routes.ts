@@ -4,18 +4,17 @@
  * respect the lock date and can only be undone by reversal.
  */
 import { createHash } from 'node:crypto';
-import { Router } from 'express';
-import { Types } from 'mongoose';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
+import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, objectId, optStr, signedMinor } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { Account, JournalEntry } from '../../models/business';
-import { BankStatementLine, BooksLock, DepreciationRun, FixedAsset, YearClose } from '../../models/finance';
 import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal } from './ledger.service';
 
 export const booksRouter = Router();
@@ -27,6 +26,7 @@ const monthEnd = (month: string) => { const [y, m] = month.split('-').map(Number
 const monthIndex = (month: string) => { const [y, m] = month.split('-').map(Number) as [number, number]; return y * 12 + (m - 1); };
 const monthOf = (idx: number) => `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, '0')}`;
 const MONTH = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
+const orgOf = (req: Request) => req.auth!.organizationId;
 
 /** Manual postings may not touch accounts that documents maintain. */
 const DOCUMENT_SUBTYPES = ['receivable', 'payable', 'inventory'];
@@ -40,17 +40,22 @@ function fiscalYear(startYear: number, fyStartMonth: number) {
   return { start, end, label };
 }
 
+/** Sets the organisation's single books-lock row (created on first use). */
+async function setLock(orgId: string, data: { lockedThrough: Date | null; note?: string | null; updatedBy: string }) {
+  await db().booksLock.upsert({ where: { organizationId: orgId }, create: data, update: data });
+}
+
 /** Income and expense balances for a year, excluding any closing entry already posted for it. */
-async function profitAndLossLines(start: Date, end: Date) {
+async function profitAndLossLines(orgId: string, start: Date, end: Date) {
   await ensureChartOfAccounts();
-  const accounts = await Account.find({ type: { $in: ['income', 'expense'] } }).sort({ code: 1 }).lean();
-  const rows = await JournalEntry.aggregate<{ _id: Types.ObjectId; dr: number; cr: number }>([
-    { $match: { date: { $gte: start, $lte: end }, 'source.kind': { $ne: 'year_close' } } },
-    { $unwind: '$lines' },
-    { $group: { _id: '$lines.accountId', dr: { $sum: '$lines.debitMinor' }, cr: { $sum: '$lines.creditMinor' } } },
-  ]);
-  const bal = new Map(rows.map((r) => [String(r._id), r]));
-  const lines = accounts.map((a) => { const b = bal.get(String(a._id)); return { code: a.code, name: a.name, type: a.type, netMinor: (b?.dr ?? 0) - (b?.cr ?? 0) }; }).filter((l) => l.netMinor !== 0);
+  const accounts = await db().account.findMany({ where: { type: { in: ['income', 'expense'] } }, orderBy: { code: 'asc' } });
+  const rows = await rawQuery<{ accountId: string; dr: bigint; cr: bigint }>(Prisma.sql`
+    SELECT l."accountId", SUM(l."debitMinor") AS dr, SUM(l."creditMinor") AS cr
+    FROM journal_lines l JOIN journal_entries e ON e."organizationId" = l."organizationId" AND e.id = l."entryId"
+    WHERE l."organizationId" = ${orgId}::uuid AND e.date >= ${start} AND e.date <= ${end} AND e."sourceKind" IS DISTINCT FROM 'year_close'
+    GROUP BY l."accountId"`);
+  const bal = new Map(rows.map((r) => [r.accountId, Number(r.dr) - Number(r.cr)]));
+  const lines = accounts.map((a) => ({ code: a.code, name: a.name, type: a.type, netMinor: bal.get(a.id) ?? 0 })).filter((l) => l.netMinor !== 0);
   const netProfitMinor = -lines.reduce((s, l) => s + l.netMinor, 0);
   return { lines, netProfitMinor };
 }
@@ -58,9 +63,9 @@ async function profitAndLossLines(start: Date, end: Date) {
 booksRouter.get('/books/periods', requirePermission('accounting.period.view'), async (req, res) => {
   const ctx = await ctxFrom(req);
   const [lock, years, first] = await Promise.all([
-    BooksLock.findOne({}).lean(),
-    YearClose.find({}).sort({ start: -1 }).lean(),
-    JournalEntry.findOne({}, { date: 1 }).sort({ date: 1 }).lean(),
+    db().booksLock.findFirst(),
+    db().yearClose.findMany({ orderBy: { start: 'desc' } }),
+    db().journalEntry.findFirst({ select: { date: true }, orderBy: { date: 'asc' } }),
   ]);
   const fyStartMonth = ctx.settings.fyStartMonth;
   const now = new Date();
@@ -72,19 +77,19 @@ booksRouter.get('/books/periods', requirePermission('accounting.period.view'), a
     const fy = fiscalYear(y, fyStartMonth);
     if (!closed.has(fy.start.getTime())) closable.push({ startYear: y, label: fy.label, start: fy.start, end: fy.end });
   }
-  res.json({ lock: lock?.lockedThrough ? { lockedThrough: ymd(lock.lockedThrough), note: lock.note } : null, years, closable, fyStartMonth, current: fiscalYear(currentStart, fyStartMonth) });
+  res.json({ lock: lock?.lockedThrough ? { lockedThrough: ymd(lock.lockedThrough), note: lock.note ?? undefined } : null, years, closable, fyStartMonth, current: fiscalYear(currentStart, fyStartMonth) });
 });
 
 booksRouter.put('/books/lock', requirePermission('accounting.period.manage'), async (req, res) => {
   const input = parse(z.object({ lockedThrough: dateStr.nullable(), note: optStr(200) }), req.body);
-  const latestClose = await YearClose.findOne({ status: 'closed' }).sort({ end: -1 }).lean();
+  const latestClose = await db().yearClose.findFirst({ where: { status: 'closed' }, orderBy: { end: 'desc' } });
   const target = input.lockedThrough ? endOfDay(input.lockedThrough) : null;
   if (target && target > new Date()) throw new AppError('VALIDATION_FAILED', 'The lock date cannot be in the future', { fields: { lockedThrough: 'Must be today or earlier' } });
   if (latestClose && (!target || target < latestClose.end)) {
     throw new AppError('INVALID_STATE', `${latestClose.label} is closed, so the books stay locked at least to ${ymd(latestClose.end)}. Reopen the year first.`);
   }
-  const before = await BooksLock.findOne({}).lean();
-  await BooksLock.updateOne({}, { $set: { lockedThrough: target, note: input.note, updatedBy: req.auth!.userId } }, { upsert: true });
+  const before = await db().booksLock.findFirst();
+  await setLock(orgOf(req), { lockedThrough: target, note: input.note ?? null, updatedBy: req.auth!.userId });
   await audit(req, {
     action: 'books.lock_changed', entity: 'booksLock',
     summary: target ? `Books locked through ${input.lockedThrough}${before?.lockedThrough ? ` (was ${ymd(before.lockedThrough)})` : ''}` : `Books unlocked (was ${before?.lockedThrough ? ymd(before.lockedThrough) : 'open'})`,
@@ -96,19 +101,19 @@ booksRouter.get('/books/year-close/preview', requirePermission('accounting.perio
   const startYear = parse(z.coerce.number().int().min(2000).max(2100), req.query.startYear);
   const ctx = await ctxFrom(req);
   const fy = fiscalYear(startYear, ctx.settings.fyStartMonth);
-  const pl = await profitAndLossLines(fy.start, fy.end);
+  const pl = await profitAndLossLines(orgOf(req), fy.start, fy.end);
   res.json({ ...fy, ...pl });
 });
 
 booksRouter.post('/books/year-close', requirePermission('accounting.period.manage'), async (req, res) => {
   const { startYear } = parse(z.object({ startYear: z.number().int().min(2000).max(2100) }), req.body);
-  const result = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
+  const result = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
     const fy = fiscalYear(startYear, ctx.settings.fyStartMonth);
     if (fy.end >= new Date()) throw new AppError('INVALID_STATE', `${fy.label} has not ended yet`);
-    if (await YearClose.exists({ start: fy.start, status: 'closed' }).session(session)) throw new AppError('CONFLICT', `${fy.label} is already closed`);
-    const pl = await profitAndLossLines(fy.start, fy.end);
-    const attempt = await YearClose.countDocuments({ start: fy.start }).session(session);
+    if (await tx.yearClose.findFirst({ where: { start: fy.start, status: 'closed' }, select: { id: true } })) throw new AppError('CONFLICT', `${fy.label} is already closed`);
+    const pl = await profitAndLossLines(orgOf(req), fy.start, fy.end);
+    const attempt = await tx.yearClose.count({ where: { start: fy.start } });
     const je = await postJournal(ctx, {
       date: fy.end, memo: `Year-end close ${fy.label}: profit and loss transferred to retained earnings`, kind: 'auto', allowLocked: true,
       source: { kind: 'year_close', number: fy.label }, postingKey: `year_close:${ymd(fy.start)}:${attempt + 1}`,
@@ -117,42 +122,47 @@ booksRouter.post('/books/year-close', requirePermission('accounting.period.manag
         { account: '3100', credit: pl.netProfitMinor > 0 ? pl.netProfitMinor : 0, debit: pl.netProfitMinor < 0 ? -pl.netProfitMinor : 0 },
       ],
     });
-    const [yc] = await YearClose.create([{
-      label: fy.label, start: fy.start, end: fy.end, netProfitMinor: pl.netProfitMinor, journalId: je?._id, journalNumber: je?.number, closedBy: req.auth!.userId, closedAt: new Date(),
-    }], { session });
-    const lock = await BooksLock.findOne({}, null, { session }).lean();
-    if (!lock?.lockedThrough || lock.lockedThrough < fy.end) {
-      await BooksLock.updateOne({}, { $set: { lockedThrough: fy.end, note: `${fy.label} closed`, updatedBy: req.auth!.userId } }, { upsert: true, session });
-    }
-    return yc!.toObject() as { _id: Types.ObjectId; label: string; netProfitMinor: number; journalNumber?: string };
-  }).catch((e) => { if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'This year is already closed'); throw e; });
-  await audit(req, { action: 'books.year_closed', entity: 'yearClose', entityId: result._id, summary: `${result.label} closed; net ${result.netProfitMinor >= 0 ? 'profit' : 'loss'} ₹${(Math.abs(result.netProfitMinor) / 100).toFixed(2)} moved to retained earnings${result.journalNumber ? ` (${result.journalNumber})` : ''}` });
+    // A partial unique index allows one closed row per year: a concurrent close fails here.
+    const yc = await tx.yearClose.create({
+      data: { label: fy.label, start: fy.start, end: fy.end, netProfitMinor: pl.netProfitMinor, journalId: je?.id, journalNumber: je?.number, closedBy: req.auth!.userId, closedAt: new Date() },
+    });
+    const lock = await tx.booksLock.findFirst();
+    if (!lock?.lockedThrough || lock.lockedThrough < fy.end) await setLock(orgOf(req), { lockedThrough: fy.end, note: `${fy.label} closed`, updatedBy: req.auth!.userId });
+    return yc;
+  }).catch((e: unknown) => { if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'This year is already closed'); throw e; });
+  await audit(req, { action: 'books.year_closed', entity: 'yearClose', entityId: result.id, summary: `${result.label} closed; net ${result.netProfitMinor >= 0 ? 'profit' : 'loss'} ₹${(Math.abs(result.netProfitMinor) / 100).toFixed(2)} moved to retained earnings${result.journalNumber ? ` (${result.journalNumber})` : ''}` });
   res.status(201).json(result);
 });
 
 booksRouter.post('/books/year-close/:id/reopen', requirePermission('accounting.period.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Closed year');
   const { reason } = parse(z.object({ reason: z.string().trim().min(5, 'Say why the year is being reopened').max(300) }), req.body);
-  const result = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const yc = await YearClose.findOne({ _id: id, status: 'closed' }, null, { session }).lean();
+  const result = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    const yc = await tx.yearClose.findFirst({ where: { id, status: 'closed' } });
     if (!yc) throw new AppError('INVALID_STATE', 'This year is not closed');
-    if (await YearClose.exists({ status: 'closed', start: { $gt: yc.start } }).session(session)) throw new AppError('INVALID_STATE', 'Reopen the later closed years first');
+    if (await tx.yearClose.findFirst({ where: { status: 'closed', start: { gt: yc.start } }, select: { id: true } })) throw new AppError('INVALID_STATE', 'Reopen the later closed years first');
+    // Flip first: of two concurrent reopens only one gets here with count 1.
+    const flipped = await tx.yearClose.updateMany({ where: { id, status: 'closed' }, data: { status: 'reopened', reopenedBy: req.auth!.userId, reopenedAt: new Date(), reopenReason: reason } });
+    if (flipped.count !== 1) throw new AppError('INVALID_STATE', 'This year is not closed');
     let reversal: Awaited<ReturnType<typeof postJournal>> = null;
     if (yc.journalId) {
-      const je = await JournalEntry.findById(yc.journalId, null, { session }).lean();
+      const je = await tx.journalEntry.findUnique({ where: { id: yc.journalId }, include: { lines: { orderBy: { lineNo: 'asc' } } } });
       if (!je) throw notFound('Closing journal');
       reversal = await postJournal(ctx, {
-        date: yc.end, memo: `Reopen ${yc.label}: closing entry ${je.number} reversed — ${reason}`, kind: 'reversal', reversalOf: je._id, allowLocked: true,
+        date: yc.end, memo: `Reopen ${yc.label}: closing entry ${je.number} reversed — ${reason}`, kind: 'reversal', reversalOf: je.id, allowLocked: true,
         source: { kind: 'year_close', number: yc.label },
-        lines: je.lines.map((l) => ({ account: l.accountCode!, debit: l.creditMinor ?? 0, credit: l.debitMinor ?? 0 })),
+        lines: je.lines.map((l) => ({ account: l.accountCode, debit: l.creditMinor, credit: l.debitMinor })),
       });
-      await JournalEntry.updateOne({ _id: je._id }, { $set: { reversedBy: reversal!._id } }, { session });
+      if (reversal) {
+        const marked = await tx.journalEntry.updateMany({ where: { id: je.id, reversedBy: null }, data: { reversedBy: reversal.id } });
+        if (marked.count !== 1) throw new AppError('CONFLICT', `${je.number} is already reversed`);
+        await tx.yearClose.update({ where: { id }, data: { reversalJournalId: reversal.id } });
+      }
     }
-    await YearClose.updateOne({ _id: yc._id }, { $set: { status: 'reopened', reversalJournalId: reversal?._id, reopenedBy: req.auth!.userId, reopenedAt: new Date(), reopenReason: reason } }, { session });
-    const previous = await YearClose.findOne({ status: 'closed', end: { $lt: yc.start } }, null, { session }).sort({ end: -1 }).lean();
-    await BooksLock.updateOne({}, { $set: { lockedThrough: previous?.end ?? null, note: `${yc.label} reopened`, updatedBy: req.auth!.userId } }, { upsert: true, session });
-    return { ...yc, status: 'reopened' as const };
+    const previous = await tx.yearClose.findFirst({ where: { status: 'closed', end: { lt: yc.start } }, orderBy: { end: 'desc' } });
+    await setLock(orgOf(req), { lockedThrough: previous?.end ?? null, note: `${yc.label} reopened`, updatedBy: req.auth!.userId });
+    return { ...yc, status: 'reopened' as const, reversalJournalId: reversal?.id ?? null, reopenReason: reason };
   });
   await audit(req, { action: 'books.year_reopened', entity: 'yearClose', entityId: id, summary: `${result.label} reopened: ${reason}` });
   res.json(result);
@@ -160,38 +170,44 @@ booksRouter.post('/books/year-close/:id/reopen', requirePermission('accounting.p
 
 // ================================================================ bank reconciliation
 
-async function bankAccount(id: Types.ObjectId) {
-  const a = await Account.findById(id).lean();
+async function bankAccount(id: string) {
+  const a = await db().account.findUnique({ where: { id } });
   if (!a || !['bank', 'cash'].includes(a.subtype ?? '')) throw new AppError('VALIDATION_FAILED', 'Choose a bank account');
   return a;
 }
 
-/** Net movement of each journal on one account (debit positive = money in), up to a date. */
-async function bookItems(accountId: Types.ObjectId, to: Date) {
-  return JournalEntry.aggregate<{ _id: Types.ObjectId; number: string; date: Date; memo?: string; source?: { kind?: string; number?: string }; kind: string; reversedBy?: Types.ObjectId; amountMinor: number }>([
-    { $match: { 'lines.accountId': accountId, date: { $lte: to } } },
-    { $project: { number: 1, date: 1, memo: 1, source: 1, kind: 1, reversedBy: 1, lines: { $filter: { input: '$lines', cond: { $eq: ['$$this.accountId', accountId] } } } } },
-    { $project: { number: 1, date: 1, memo: 1, source: 1, kind: 1, reversedBy: 1, amountMinor: { $subtract: [{ $sum: '$lines.debitMinor' }, { $sum: '$lines.creditMinor' }] } } },
-    { $match: { amountMinor: { $ne: 0 } } },
-    { $sort: { date: 1, number: 1 } },
-  ]);
+type BookItem = { id: string; number: string; date: Date; memo?: string; source: { kind: string; number?: string } | null; kind: string; reversedBy?: string; amountMinor: number };
+
+/** Net movement of each journal on one account (debit positive = money in), up to a date (all dates when omitted). */
+async function bookItems(orgId: string, accountId: string, to?: Date): Promise<BookItem[]> {
+  const rows = await rawQuery<{ id: string; number: string; date: Date; memo: string | null; sourceKind: string | null; sourceNumber: string | null; kind: string; reversedBy: string | null; amount: bigint }>(Prisma.sql`
+    SELECT e.id, e.number, e.date, e.memo, e."sourceKind", e."sourceNumber", e.kind::text AS kind, e."reversedBy", SUM(l."debitMinor" - l."creditMinor") AS amount
+    FROM journal_lines l JOIN journal_entries e ON e."organizationId" = l."organizationId" AND e.id = l."entryId"
+    WHERE l."organizationId" = ${orgId}::uuid AND l."accountId" = ${accountId}::uuid ${to ? Prisma.sql`AND e.date <= ${to}` : Prisma.empty}
+    GROUP BY e.id
+    HAVING SUM(l."debitMinor" - l."creditMinor") <> 0
+    ORDER BY e.date, e.number`);
+  return rows.map((r) => ({
+    id: r.id, number: r.number, date: r.date, memo: r.memo ?? undefined, kind: r.kind, reversedBy: r.reversedBy ?? undefined, amountMinor: Number(r.amount),
+    source: r.sourceKind ? { kind: r.sourceKind, number: r.sourceNumber ?? undefined } : null,
+  }));
 }
 
 booksRouter.get('/bank/accounts', requirePermission('accounting.bank.view'), async (_req, res) => {
   await ensureChartOfAccounts();
-  const accounts = await Account.find({ subtype: 'bank', archivedAt: null }).sort({ code: 1 }).lean();
-  const ids = accounts.map((a) => a._id);
+  const accounts = await db().account.findMany({ where: { subtype: 'bank', archivedAt: null }, orderBy: { code: 'asc' } });
+  const ids = accounts.map((a) => a.id);
   const [book, stmt] = await Promise.all([
-    JournalEntry.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { 'lines.accountId': { $in: ids } } }, { $unwind: '$lines' }, { $match: { 'lines.accountId': { $in: ids } } }, { $group: { _id: '$lines.accountId', n: { $sum: { $subtract: ['$lines.debitMinor', '$lines.creditMinor'] } } } }]),
-    BankStatementLine.aggregate<{ _id: { a: Types.ObjectId; s: string }; n: number; last: Date }>([{ $match: { accountId: { $in: ids } } }, { $group: { _id: { a: '$accountId', s: '$status' }, n: { $sum: 1 }, last: { $max: '$date' } } }]),
+    db().journalLine.groupBy({ by: ['accountId'], where: { accountId: { in: ids } }, _sum: { debitMinor: true, creditMinor: true } }),
+    db().bankStatementLine.groupBy({ by: ['accountId', 'status'], where: { accountId: { in: ids } }, _count: { _all: true }, _max: { date: true } }),
   ]);
-  const bookBy = new Map(book.map((b) => [String(b._id), b.n]));
+  const bookBy = new Map(book.map((b) => [b.accountId, Number(b._sum.debitMinor ?? 0) - Number(b._sum.creditMinor ?? 0)]));
   res.json({
     items: accounts.map((a) => {
-      const s = stmt.filter((x) => String(x._id.a) === String(a._id));
-      const count = (k: string) => s.find((x) => x._id.s === k)?.n ?? 0;
-      const last = s.reduce<Date | null>((m, x) => (!m || x.last > m ? x.last : m), null);
-      return { _id: a._id, code: a.code, name: a.name, bookBalanceMinor: bookBy.get(String(a._id)) ?? 0, unmatched: count('unmatched'), matched: count('matched'), ignored: count('ignored'), lastStatementDate: last };
+      const s = stmt.filter((x) => x.accountId === a.id);
+      const count = (k: string) => s.find((x) => x.status === k)?._count._all ?? 0;
+      const last = s.reduce<Date | null>((m, x) => (x._max.date && (!m || x._max.date > m) ? x._max.date : m), null);
+      return { id: a.id, code: a.code, name: a.name, bookBalanceMinor: bookBy.get(a.id) ?? 0, unmatched: count('unmatched'), matched: count('matched'), ignored: count('ignored'), lastStatementDate: last };
     }),
   });
 });
@@ -202,10 +218,10 @@ booksRouter.post('/bank/:accountId/import', requirePermission('accounting.bank.m
   const { lines } = parse(z.object({
     lines: z.array(z.object({ date: dateStr, description: z.string().trim().min(1).max(300), reference: optStr(80), amountMinor: signedMinor.refine((v) => v !== 0, 'Amount cannot be zero') })).min(1, 'No statement lines found').max(2000, 'Import at most 2,000 lines at a time'),
   }), req.body);
-  const batch = new Types.ObjectId().toHexString();
+  const batch = newId();
   const seen = new Map<string, number>();
   const docs = lines.map((l) => {
-    const base = [String(accountId), l.date.slice(0, 10), l.amountMinor, l.description.toLowerCase().replace(/\s+/g, ' '), l.reference ?? ''].join('|');
+    const base = [accountId, l.date.slice(0, 10), l.amountMinor, l.description.toLowerCase().replace(/\s+/g, ' '), l.reference ?? ''].join('|');
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
     return {
@@ -213,16 +229,8 @@ booksRouter.post('/bank/:accountId/import', requirePermission('accounting.bank.m
       importBatch: batch, importedBy: req.auth!.userId, fingerprint: createHash('sha256').update(`${base}|${n}`).digest('hex'),
     };
   });
-  let imported: number;
-  try {
-    const r = await BankStatementLine.insertMany(docs, { ordered: false });
-    imported = r.length;
-  } catch (e) {
-    const err = e as { insertedDocs?: unknown[]; writeErrors?: { code?: number; err?: { code?: number } }[] };
-    const errs = err.writeErrors ?? [];
-    if (!errs.length || errs.some((w) => (w.code ?? w.err?.code) !== 11000)) throw e;
-    imported = err.insertedDocs?.length ?? docs.length - errs.length;
-  }
+  // Lines already imported (same fingerprint) are skipped by the unique (account, fingerprint) index.
+  const { count: imported } = await db().bankStatementLine.createMany({ data: docs, skipDuplicates: true });
   await audit(req, { action: 'bank.statement_imported', entity: 'account', entityId: accountId, summary: `${imported} statement line(s) imported into ${account.name}${docs.length - imported ? `; ${docs.length - imported} already imported were skipped` : ''}` });
   res.status(201).json({ imported, duplicates: docs.length - imported });
 });
@@ -232,14 +240,14 @@ booksRouter.get('/bank/:accountId/workspace', requirePermission('accounting.bank
   const account = await bankAccount(accountId);
   const to = typeof req.query.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to) ? endOfDay(req.query.to) : endOfDay(ymd(new Date()));
   const [items, statement] = await Promise.all([
-    bookItems(accountId, to),
-    BankStatementLine.find({ accountId, date: { $lte: to } }).sort({ date: 1, _id: 1 }).lean(),
+    bookItems(orgOf(req), accountId, to),
+    db().bankStatementLine.findMany({ where: { accountId, date: { lte: to } }, orderBy: [{ date: 'asc' }, { id: 'asc' }] }),
   ]);
-  const matchedJournals = new Set(statement.filter((s) => s.journalId).map((s) => String(s.journalId)));
+  const matchedJournals = new Set(statement.flatMap((s) => (s.journalId ? [s.journalId] : [])));
   // A voided entry and its reversal cancel out; unless either was matched, neither is an uncleared item.
   const reversedPairs = new Set<string>();
-  for (const i of items) if (i.reversedBy && !matchedJournals.has(String(i._id)) && !matchedJournals.has(String(i.reversedBy))) { reversedPairs.add(String(i._id)); reversedPairs.add(String(i.reversedBy)); }
-  const uncleared = items.filter((i) => !matchedJournals.has(String(i._id)) && !reversedPairs.has(String(i._id)));
+  for (const i of items) if (i.reversedBy && !matchedJournals.has(i.id) && !matchedJournals.has(i.reversedBy)) { reversedPairs.add(i.id); reversedPairs.add(i.reversedBy); }
+  const uncleared = items.filter((i) => !matchedJournals.has(i.id) && !reversedPairs.has(i.id));
   const bookBalance = items.reduce((s, i) => s + i.amountMinor, 0);
   const unclearedIn = uncleared.filter((i) => i.amountMinor > 0).reduce((s, i) => s + i.amountMinor, 0);
   const unclearedOut = -uncleared.filter((i) => i.amountMinor < 0).reduce((s, i) => s + i.amountMinor, 0);
@@ -248,13 +256,13 @@ booksRouter.get('/bank/:accountId/workspace', requirePermission('accounting.bank
 
   // Suggestions: same amount, within five days, journal not yet matched.
   const DAY = 86_400_000;
-  const suggestions: Record<string, { _id: string; number: string; date: Date; memo?: string }[]> = {};
+  const suggestions: Record<string, { id: string; number: string; date: Date; memo?: string }[]> = {};
   for (const l of unmatched) {
     const c = uncleared.filter((i) => i.amountMinor === l.amountMinor && Math.abs(+i.date - +l.date) <= 5 * DAY);
-    if (c.length) suggestions[String(l._id)] = c.slice(0, 5).map((i) => ({ _id: String(i._id), number: i.number, date: i.date, memo: i.memo }));
+    if (c.length) suggestions[l.id] = c.slice(0, 5).map((i) => ({ id: i.id, number: i.number, date: i.date, memo: i.memo }));
   }
   res.json({
-    account: { _id: account._id, code: account.code, name: account.name },
+    account: { id: account.id, code: account.code, name: account.name },
     to,
     statement,
     uncleared,
@@ -270,23 +278,25 @@ booksRouter.get('/bank/:accountId/workspace', requirePermission('accounting.bank
   });
 });
 
-async function lineFor(id: Types.ObjectId) {
-  const l = await BankStatementLine.findById(id).lean();
+async function lineFor(id: string) {
+  const l = await db().bankStatementLine.findUnique({ where: { id } });
   if (!l) throw notFound('Statement line');
   return l;
 }
+
+const alreadyMatched = (number: string) => (e: unknown): never => { if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${number} is already matched to another statement line`); throw e; };
 
 booksRouter.post('/bank/lines/:id/match', requirePermission('accounting.bank.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
   const { journalId } = parse(z.object({ journalId: objectId }), req.body);
   const line = await lineFor(id);
   if (line.status !== 'unmatched') throw new AppError('INVALID_STATE', 'This line is already matched or ignored');
-  const [item] = (await bookItems(line.accountId, new Date(8.64e15))).filter((i) => String(i._id) === journalId);
+  const item = (await bookItems(orgOf(req), line.accountId)).find((i) => i.id === journalId);
   if (!item) throw new AppError('VALIDATION_FAILED', 'That journal does not touch this bank account');
   if (item.amountMinor !== line.amountMinor) throw new AppError('VALIDATION_FAILED', `Amounts differ: the statement shows ₹${(line.amountMinor / 100).toFixed(2)} but ${item.number} moved ₹${(item.amountMinor / 100).toFixed(2)}`);
-  const r = await BankStatementLine.updateOne({ _id: id, status: 'unmatched' }, { $set: { status: 'matched', journalId: item._id, journalNumber: item.number, matchedBy: req.auth!.userId, matchedAt: new Date() } })
-    .catch((e) => { if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${item.number} is already matched to another statement line`); throw e; });
-  if (r.modifiedCount !== 1) throw new AppError('INVALID_STATE', 'This line was matched by someone else');
+  const r = await db().bankStatementLine.updateMany({ where: { id, status: 'unmatched' }, data: { status: 'matched', journalId: item.id, journalNumber: item.number, matchedBy: req.auth!.userId, matchedAt: new Date() } })
+    .catch(alreadyMatched(item.number));
+  if (r.count !== 1) throw new AppError('INVALID_STATE', 'This line was matched by someone else');
   await audit(req, { action: 'bank.line_matched', entity: 'bankStatementLine', entityId: id, summary: `Statement line "${line.description}" matched to ${item.number}` });
   res.json({ ok: true });
 });
@@ -295,7 +305,7 @@ booksRouter.post('/bank/lines/:id/unmatch', requirePermission('accounting.bank.m
   const id = idParam(req, 'id', 'Statement line');
   const line = await lineFor(id);
   if (line.status === 'unmatched') throw new AppError('INVALID_STATE', 'This line is not matched');
-  await BankStatementLine.updateOne({ _id: id }, { $set: { status: 'unmatched' }, $unset: { journalId: 1, journalNumber: 1, matchedBy: 1, matchedAt: 1 } });
+  await db().bankStatementLine.update({ where: { id }, data: { status: 'unmatched', journalId: null, journalNumber: null, matchedBy: null, matchedAt: null } });
   await audit(req, { action: 'bank.line_unmatched', entity: 'bankStatementLine', entityId: id, summary: `Statement line "${line.description}" unmatched${line.journalNumber ? ` from ${line.journalNumber}` : ''}` });
   res.json({ ok: true });
 });
@@ -303,8 +313,8 @@ booksRouter.post('/bank/lines/:id/unmatch', requirePermission('accounting.bank.m
 booksRouter.post('/bank/lines/:id/ignore', requirePermission('accounting.bank.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
   const { reason } = parse(z.object({ reason: z.string().trim().min(3).max(200) }), req.body);
-  const r = await BankStatementLine.updateOne({ _id: id, status: 'unmatched' }, { $set: { status: 'ignored', journalNumber: undefined, matchedBy: req.auth!.userId, matchedAt: new Date() } });
-  if (r.modifiedCount !== 1) throw new AppError('INVALID_STATE', 'Only unmatched lines can be ignored');
+  const r = await db().bankStatementLine.updateMany({ where: { id, status: 'unmatched' }, data: { status: 'ignored', journalNumber: null, matchedBy: req.auth!.userId, matchedAt: new Date() } });
+  if (r.count !== 1) throw new AppError('INVALID_STATE', 'Only unmatched lines can be ignored');
   await audit(req, { action: 'bank.line_ignored', entity: 'bankStatementLine', entityId: id, summary: `Statement line ignored: ${reason}` });
   res.json({ ok: true });
 });
@@ -316,19 +326,19 @@ booksRouter.post('/bank/lines/:id/post', requirePermission('accounting.bank.mana
   const line = await lineFor(id);
   if (line.status !== 'unmatched') throw new AppError('INVALID_STATE', 'This line is already matched or ignored');
   const bank = await bankAccount(line.accountId);
-  const contra = await Account.findById(input.accountId).lean();
-  if (!contra || String(contra._id) === String(bank._id)) throw new AppError('VALIDATION_FAILED', 'Choose the other account', { fields: { accountId: 'Required' } });
+  const contra = await db().account.findUnique({ where: { id: input.accountId } });
+  if (!contra || contra.id === bank.id) throw new AppError('VALIDATION_FAILED', 'Choose the other account', { fields: { accountId: 'Required' } });
   if (DOCUMENT_SUBTYPES.includes(contra.subtype ?? '')) throw new AppError('VALIDATION_FAILED', `${contra.name} is maintained by documents. Record a customer receipt or supplier payment instead, then match it.`);
-  const je = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
+  const je = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
     const amt = Math.abs(line.amountMinor);
-    const posted = await postJournal(ctx, {
-      date: line.date, kind: 'manual', memo: input.memo ?? `Bank: ${line.description}`, source: { kind: 'bank_statement', id: line._id, number: line.reference ?? undefined }, postingKey: `bank_line:${line._id}`,
+    const posted = (await postJournal(ctx, {
+      date: line.date, kind: 'manual', memo: input.memo ?? `Bank: ${line.description}`, source: { kind: 'bank_statement', id: line.id, number: line.reference ?? undefined }, postingKey: `bank_line:${line.id}`,
       lines: line.amountMinor > 0 ? [{ account: bank.code, debit: amt }, { account: contra.code, credit: amt }] : [{ account: contra.code, debit: amt }, { account: bank.code, credit: amt }],
-    });
-    const r = await BankStatementLine.updateOne({ _id: id, status: 'unmatched' }, { $set: { status: 'matched', journalId: posted!._id, journalNumber: posted!.number, matchedBy: req.auth!.userId, matchedAt: new Date() } }, { session });
-    if (r.modifiedCount !== 1) throw new AppError('INVALID_STATE', 'This line was matched by someone else');
-    return posted!;
+    }))!;
+    const r = await tx.bankStatementLine.updateMany({ where: { id, status: 'unmatched' }, data: { status: 'matched', journalId: posted.id, journalNumber: posted.number, matchedBy: req.auth!.userId, matchedAt: new Date() } });
+    if (r.count !== 1) throw new AppError('INVALID_STATE', 'This line was matched by someone else');
+    return posted;
   });
   await audit(req, { action: 'bank.line_posted', entity: 'bankStatementLine', entityId: id, summary: `Bank-only item "${line.description}" booked to ${contra.name} as ${je.number}` });
   res.status(201).json(je);
@@ -338,21 +348,22 @@ booksRouter.post('/bank/lines/:id/post', requirePermission('accounting.bank.mana
 booksRouter.post('/bank/:accountId/auto-match', requirePermission('accounting.bank.manage'), async (req, res) => {
   const accountId = idParam(req, 'accountId', 'Account');
   await bankAccount(accountId);
-  const [items, statement] = await Promise.all([bookItems(accountId, new Date(8.64e15)), BankStatementLine.find({ accountId }).lean()]);
-  const used = new Set(statement.filter((s) => s.journalId).map((s) => String(s.journalId)));
-  const free = items.filter((i) => !used.has(String(i._id)));
+  const [items, statement] = await Promise.all([bookItems(orgOf(req), accountId), db().bankStatementLine.findMany({ where: { accountId } })]);
+  const used = new Set(statement.flatMap((s) => (s.journalId ? [s.journalId] : [])));
+  const free = items.filter((i) => !used.has(i.id));
   const unmatched = statement.filter((s) => s.status === 'unmatched');
   const DAY = 86_400_000;
   const near = (a: Date, b: Date) => Math.abs(+a - +b) <= 3 * DAY;
   let matched = 0;
   for (const l of unmatched) {
-    const cands = free.filter((i) => i.amountMinor === l.amountMinor && near(i.date, l.date) && !used.has(String(i._id)));
+    const cands = free.filter((i) => i.amountMinor === l.amountMinor && near(i.date, l.date) && !used.has(i.id));
     if (cands.length !== 1) continue;
     const j = cands[0]!;
     const rivals = unmatched.filter((o) => o !== l && o.status === 'unmatched' && o.amountMinor === j.amountMinor && near(o.date, j.date));
     if (rivals.length) continue;
-    const r = await BankStatementLine.updateOne({ _id: l._id, status: 'unmatched' }, { $set: { status: 'matched', journalId: j._id, journalNumber: j.number, matchedBy: req.auth!.userId, matchedAt: new Date() } }).catch((e) => { if (isDuplicateKey(e)) return { modifiedCount: 0 }; throw e; });
-    if (r.modifiedCount === 1) { matched++; used.add(String(j._id)); (l as { status: string }).status = 'matched'; }
+    const r = await db().bankStatementLine.updateMany({ where: { id: l.id, status: 'unmatched' }, data: { status: 'matched', journalId: j.id, journalNumber: j.number, matchedBy: req.auth!.userId, matchedAt: new Date() } })
+      .catch((e: unknown) => { if (isDuplicateKey(e)) return { count: 0 }; throw e; });
+    if (r.count === 1) { matched++; used.add(j.id); l.status = 'matched'; }
   }
   if (matched) await audit(req, { action: 'bank.auto_matched', entity: 'account', entityId: accountId, summary: `${matched} statement line(s) matched automatically` });
   res.json({ matched });
@@ -398,26 +409,42 @@ function chargeThrough(a: AssetLike & { depreciatedThrough?: string | null }, mo
   return total;
 }
 
-const assetView = <T extends { costMinor: number; accumulatedMinor?: number | null }>(a: T) => ({ ...a, bookValueMinor: a.costMinor - (a.accumulatedMinor ?? 0) });
+type AssetRow = {
+  costMinor: number; accumulatedMinor: number; disposalDate: Date | null; disposalProceedsMinor: number | null; disposalMethod: string | null;
+  disposalGainLossMinor: number | null; disposalJournalId: string | null; disposalNote: string | null;
+};
+
+/** Asset in the API shape: book value added, disposal columns nested as `disposal`. */
+function assetView<T extends AssetRow>(a: T) {
+  const { disposalDate, disposalProceedsMinor, disposalMethod, disposalGainLossMinor, disposalJournalId, disposalNote, ...rest } = a;
+  return {
+    ...(rest as Omit<T, keyof AssetRow> & Pick<AssetRow, 'costMinor' | 'accumulatedMinor'>),
+    bookValueMinor: a.costMinor - a.accumulatedMinor,
+    disposal: disposalDate ? { date: disposalDate, proceedsMinor: disposalProceedsMinor ?? 0, method: disposalMethod ?? undefined, gainLossMinor: disposalGainLossMinor ?? 0, journalId: disposalJournalId ?? undefined, note: disposalNote ?? undefined } : null,
+  };
+}
 
 booksRouter.get('/assets', requirePermission('accounting.asset.view'), async (req, res) => {
-  const filter: Record<string, unknown> = {};
-  if (req.query.status === 'active' || req.query.status === 'disposed') filter.status = req.query.status;
-  const [items, runs] = await Promise.all([FixedAsset.find(filter).sort({ code: 1 }).lean(), DepreciationRun.aggregate([{ $sort: { month: -1 } }, { $limit: 24 }, { $project: { month: 1, totalMinor: 1, journalNumber: 1, assets: { $size: '$lines' } } }])]);
+  const where: Prisma.FixedAssetWhereInput = {};
+  if (req.query.status === 'active' || req.query.status === 'disposed') where.status = req.query.status;
+  const [items, runs] = await Promise.all([
+    db().fixedAsset.findMany({ where, orderBy: { code: 'asc' } }),
+    db().depreciationRun.findMany({ orderBy: { month: 'desc' }, take: 24, select: { id: true, month: true, totalMinor: true, journalNumber: true, _count: { select: { lines: true } } } }),
+  ]);
   const active = items.filter((a) => a.status === 'active');
   res.json({
     items: items.map(assetView),
-    runs,
-    totals: { costMinor: active.reduce((s, a) => s + a.costMinor, 0), accumulatedMinor: active.reduce((s, a) => s + (a.accumulatedMinor ?? 0), 0), bookValueMinor: active.reduce((s, a) => s + a.costMinor - (a.accumulatedMinor ?? 0), 0) },
+    runs: runs.map(({ _count, ...r }) => ({ ...r, assets: _count.lines })),
+    totals: { costMinor: active.reduce((s, a) => s + a.costMinor, 0), accumulatedMinor: active.reduce((s, a) => s + a.accumulatedMinor, 0), bookValueMinor: active.reduce((s, a) => s + a.costMinor - a.accumulatedMinor, 0) },
   });
 });
 
 booksRouter.get('/assets/:id', requirePermission('accounting.asset.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Asset');
-  const a = await FixedAsset.findById(id).lean();
+  const a = await db().fixedAsset.findUnique({ where: { id } });
   if (!a) throw notFound('Asset');
-  const runs = await DepreciationRun.find({ 'lines.assetId': id }, { month: 1, journalNumber: 1, lines: { $elemMatch: { assetId: id } } }).sort({ month: 1 }).lean();
-  res.json({ asset: assetView(a), schedule: runs.map((r) => ({ month: r.month, journalNumber: r.journalNumber, amountMinor: r.lines[0]?.amountMinor ?? 0, bookValueAfterMinor: r.lines[0]?.bookValueAfterMinor ?? 0 })) });
+  const lines = await db().depreciationLine.findMany({ where: { assetId: id }, include: { run: { select: { month: true, journalNumber: true } } }, orderBy: { run: { month: 'asc' } } });
+  res.json({ asset: assetView(a), schedule: lines.map((l) => ({ month: l.run.month, journalNumber: l.run.journalNumber, amountMinor: l.amountMinor, bookValueAfterMinor: l.bookValueAfterMinor })) });
 });
 
 const assetInput = z.object({
@@ -448,98 +475,106 @@ const assetInput = z.object({
 booksRouter.post('/assets', requirePermission('accounting.asset.create'), async (req, res) => {
   const input = parse(assetInput, req.body);
   await ensureChartOfAccounts();
-  const account = input.accountId ? await Account.findById(input.accountId).lean() : await Account.findOne({ code: '1500' }).lean();
+  const account = input.accountId ? await db().account.findUnique({ where: { id: input.accountId } }) : await db().account.findFirst({ where: { code: '1500' } });
   if (!account || account.type !== 'asset' || account.subtype !== 'fixed') throw new AppError('VALIDATION_FAILED', 'Choose a fixed asset account', { fields: { accountId: 'Must be a fixed asset account' } });
-  const asset = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
+  const asset = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
     const purchaseDate = new Date(`${input.purchaseDate}T12:00:00`);
-    const code = await nextNumber(session, 'FA', { date: purchaseDate, plain: true }).then((n) => `FA-${n.padStart(4, '0')}`);
-    const [a] = await FixedAsset.create([{
-      code, name: input.name, category: input.category, accountCode: account.code, branchId: input.branchId, location: input.location, serialNo: input.serialNo,
-      supplierId: input.funding.mode === 'payable' ? input.funding.supplierId : undefined, purchaseDate, inUseFrom: input.inUseFrom ? new Date(`${input.inUseFrom}T12:00:00`) : purchaseDate,
-      costMinor: input.costMinor, salvageMinor: input.salvageMinor, method: input.method, usefulLifeMonths: input.method === 'slm' ? input.usefulLifeMonths : undefined,
-      wdvRateBps: input.method === 'wdv' ? input.wdvRateBps : undefined, createdBy: req.auth!.userId,
-    }], { session });
-    if (input.funding.mode !== 'existing') {
-      const je = await postJournal(ctx, {
-        date: purchaseDate, memo: `Asset ${code} acquired — ${input.name}`, source: { kind: 'fixed_asset', id: a!._id, number: code }, postingKey: `asset_acquired:${a!._id}`,
-        lines: [
-          { account: account.code, debit: input.costMinor },
-          input.funding.mode === 'paid'
-            ? { account: METHOD_ACCOUNT[input.funding.method]!, credit: input.costMinor }
-            : { account: '2000', credit: input.costMinor, party: { type: 'supplier', id: new Types.ObjectId(input.funding.supplierId) } },
-        ],
-      });
-      await FixedAsset.updateOne({ _id: a!._id }, { $set: { acquisitionJournalId: je!._id } }, { session });
-    }
-    return a!.toObject() as { _id: Types.ObjectId; code: string; name: string; costMinor: number; accumulatedMinor?: number };
+    const code = await nextNumber('FA', { date: purchaseDate, plain: true }).then((n) => `FA-${n.padStart(4, '0')}`);
+    const a = await tx.fixedAsset.create({
+      data: {
+        code, name: input.name, category: input.category, accountCode: account.code, branchId: input.branchId, location: input.location, serialNo: input.serialNo,
+        supplierId: input.funding.mode === 'payable' ? input.funding.supplierId : undefined, purchaseDate, inUseFrom: input.inUseFrom ? new Date(`${input.inUseFrom}T12:00:00`) : purchaseDate,
+        costMinor: input.costMinor, salvageMinor: input.salvageMinor, method: input.method, usefulLifeMonths: input.method === 'slm' ? input.usefulLifeMonths : undefined,
+        wdvRateBps: input.method === 'wdv' ? input.wdvRateBps : undefined, createdBy: req.auth!.userId,
+      },
+    });
+    if (input.funding.mode === 'existing') return a;
+    const je = await postJournal(ctx, {
+      date: purchaseDate, memo: `Asset ${code} acquired — ${input.name}`, source: { kind: 'fixed_asset', id: a.id, number: code }, postingKey: `asset_acquired:${a.id}`,
+      lines: [
+        { account: account.code, debit: input.costMinor },
+        input.funding.mode === 'paid'
+          ? { account: METHOD_ACCOUNT[input.funding.method]!, credit: input.costMinor }
+          : { account: '2000', credit: input.costMinor, party: { type: 'supplier', id: input.funding.supplierId } },
+      ],
+    });
+    return tx.fixedAsset.update({ where: { id: a.id }, data: { acquisitionJournalId: je?.id } });
   });
-  await audit(req, { action: 'asset.created', entity: 'fixedAsset', entityId: asset._id, summary: `Asset ${asset.code} ${asset.name} added at ₹${(asset.costMinor / 100).toFixed(2)} (${input.method.toUpperCase()})` });
+  await audit(req, { action: 'asset.created', entity: 'fixedAsset', entityId: asset.id, summary: `Asset ${asset.code} ${asset.name} added at ₹${(asset.costMinor / 100).toFixed(2)} (${input.method.toUpperCase()})` });
   res.status(201).json(assetView(asset));
 });
 
 async function depreciationPlan(month: string) {
   const end = monthEnd(month);
-  const assets = await FixedAsset.find({ status: 'active', inUseFrom: { $lte: end } }).sort({ code: 1 }).lean();
+  const assets = await db().fixedAsset.findMany({ where: { status: 'active', inUseFrom: { lte: end } }, orderBy: { code: 'asc' } });
   return assets
     .filter((a) => !a.depreciatedThrough || a.depreciatedThrough < month)
     .map((a) => {
       const amountMinor = chargeThrough(a, month);
-      return { assetId: a._id, code: a.code, name: a.name, accountCode: a.accountCode ?? '1500', amountMinor, bookValueAfterMinor: a.costMinor - (a.accumulatedMinor ?? 0) - amountMinor, catchUp: Boolean(a.depreciatedThrough ? monthIndex(month) - monthIndex(a.depreciatedThrough) > 1 : monthIndex(month) > monthIndex(ym(a.inUseFrom))) };
+      return { assetId: a.id, code: a.code, name: a.name, accountCode: a.accountCode, amountMinor, bookValueAfterMinor: a.costMinor - a.accumulatedMinor - amountMinor, catchUp: Boolean(a.depreciatedThrough ? monthIndex(month) - monthIndex(a.depreciatedThrough) > 1 : monthIndex(month) > monthIndex(ym(a.inUseFrom))) };
     });
 }
 
 booksRouter.get('/assets/depreciation/preview', requirePermission('accounting.asset.view'), async (req, res) => {
   const month = parse(MONTH, req.query.month);
-  const [plan, existing] = await Promise.all([depreciationPlan(month), DepreciationRun.findOne({ month }).lean()]);
+  const [plan, existing] = await Promise.all([depreciationPlan(month), db().depreciationRun.findFirst({ where: { month } })]);
   res.json({ month, posted: existing ? { journalNumber: existing.journalNumber, totalMinor: existing.totalMinor } : null, lines: plan, totalMinor: plan.reduce((s, l) => s + l.amountMinor, 0) });
 });
 
 booksRouter.post('/assets/depreciation', requirePermission('accounting.asset.manage'), async (req, res) => {
   const { month } = parse(z.object({ month: MONTH }), req.body);
   if (month > ym(new Date())) throw new AppError('VALIDATION_FAILED', 'Depreciation cannot be posted for a future month');
-  const run = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    if (await DepreciationRun.exists({ month: { $gte: month } }).session(session)) throw new AppError('CONFLICT', `Depreciation is already posted for ${month} or a later month`);
+  const run = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    if (await tx.depreciationRun.findFirst({ where: { month: { gte: month } }, select: { id: true } })) throw new AppError('CONFLICT', `Depreciation is already posted for ${month} or a later month`);
     const plan = (await depreciationPlan(month)).filter((l) => l.amountMinor > 0);
     if (!plan.length) throw new AppError('INVALID_STATE', 'Nothing to depreciate for this month');
     const total = plan.reduce((s, l) => s + l.amountMinor, 0);
-    const je = await postJournal(ctx, {
+    const je = (await postJournal(ctx, {
       date: monthEnd(month), memo: `Depreciation for ${month}`, source: { kind: 'depreciation', number: month }, postingKey: `depreciation:${month}`,
       lines: [{ account: '6950', debit: total }, { account: '1590', credit: total }],
+    }))!;
+    for (const l of plan) await tx.fixedAsset.updateMany({ where: { id: l.assetId, status: 'active' }, data: { accumulatedMinor: { increment: l.amountMinor }, depreciatedThrough: month } });
+    await tx.fixedAsset.updateMany({ where: { status: 'active', inUseFrom: { lte: monthEnd(month) }, OR: [{ depreciatedThrough: null }, { depreciatedThrough: { lt: month } }] }, data: { depreciatedThrough: month } });
+    const r = await tx.depreciationRun.create({
+      data: { month, totalMinor: total, journalId: je.id, journalNumber: je.number, postedBy: req.auth!.userId, lines: { create: plan.map(({ assetId, code, name, amountMinor, bookValueAfterMinor }) => ({ assetId, code, name, amountMinor, bookValueAfterMinor })) } },
+      include: { lines: true },
     });
-    for (const l of plan) await FixedAsset.updateOne({ _id: l.assetId, status: 'active' }, { $inc: { accumulatedMinor: l.amountMinor }, $set: { depreciatedThrough: month } }, { session });
-    await FixedAsset.updateMany({ status: 'active', inUseFrom: { $lte: monthEnd(month) }, $or: [{ depreciatedThrough: null }, { depreciatedThrough: { $lt: month } }] }, { $set: { depreciatedThrough: month } }, { session });
-    const [r] = await DepreciationRun.create([{ month, totalMinor: total, lines: plan.map(({ assetId, code, name, amountMinor, bookValueAfterMinor }) => ({ assetId, code, name, amountMinor, bookValueAfterMinor })), journalId: je!._id, journalNumber: je!.number, postedBy: req.auth!.userId }], { session });
-    return r!.toObject() as { _id: Types.ObjectId; totalMinor: number; lines: unknown[]; journalNumber: string };
-  }).catch((e) => { if (isDuplicateKey(e)) throw new AppError('CONFLICT', `Depreciation for ${month} is already posted`); throw e; });
-  await audit(req, { action: 'asset.depreciation_posted', entity: 'depreciationRun', entityId: run._id, summary: `Depreciation for ${month}: ₹${(run.totalMinor / 100).toFixed(2)} across ${run.lines.length} asset(s) (${run.journalNumber})` });
+    return { ...r, lines: r.lines.map(({ assetId, code, name, amountMinor, bookValueAfterMinor }) => ({ assetId, code, name, amountMinor, bookValueAfterMinor })) };
+  }).catch((e: unknown) => { if (isDuplicateKey(e)) throw new AppError('CONFLICT', `Depreciation for ${month} is already posted`); throw e; });
+  await audit(req, { action: 'asset.depreciation_posted', entity: 'depreciationRun', entityId: run.id, summary: `Depreciation for ${month}: ₹${(run.totalMinor / 100).toFixed(2)} across ${run.lines.length} asset(s) (${run.journalNumber})` });
   res.status(201).json(run);
 });
 
 booksRouter.post('/assets/:id/dispose', requirePermission('accounting.asset.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Asset');
   const input = parse(z.object({ date: dateStr, proceedsMinor: minor.default(0), method: z.enum(['cash', 'bank', 'upi', 'card']).default('bank'), note: optStr(300) }), req.body);
-  const result = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const a = await FixedAsset.findOne({ _id: id, status: 'active' }, null, { session }).lean();
+  const result = await inTransaction(async (tx) => {
+    const ctx = await ctxFrom(req);
+    const a = await tx.fixedAsset.findFirst({ where: { id, status: 'active' } });
     if (!a) throw new AppError('INVALID_STATE', 'This asset is not in use (already disposed?)');
     const date = new Date(`${input.date}T12:00:00`);
     if (date < a.purchaseDate) throw new AppError('VALIDATION_FAILED', 'The disposal date is before the purchase date');
-    const acc = a.accumulatedMinor ?? 0;
+    const acc = a.accumulatedMinor;
     const book = a.costMinor - acc;
     const gain = input.proceedsMinor - book;
     const je = await postJournal(ctx, {
-      date, memo: `Asset ${a.code} disposed — ${a.name}`, source: { kind: 'fixed_asset', id: a._id, number: a.code }, postingKey: `asset_disposed:${a._id}`,
+      date, memo: `Asset ${a.code} disposed — ${a.name}`, source: { kind: 'fixed_asset', id: a.id, number: a.code }, postingKey: `asset_disposed:${a.id}`,
       lines: [
         { account: METHOD_ACCOUNT[input.method]!, debit: input.proceedsMinor },
         { account: '1590', debit: acc },
-        { account: a.accountCode ?? '1500', credit: a.costMinor },
+        { account: a.accountCode, credit: a.costMinor },
         gain >= 0 ? { account: '4910', credit: gain } : { account: '6960', debit: -gain },
       ],
     });
-    await FixedAsset.updateOne({ _id: a._id }, { $set: { status: 'disposed', disposal: { date, proceedsMinor: input.proceedsMinor, method: input.method, gainLossMinor: gain, journalId: je?._id, note: input.note } } }, { session });
-    return { ...a, gain, journalNumber: je?.number };
+    // Conditional on the asset being unchanged: a concurrent depreciation or disposal fails this and rolls back.
+    const done = await tx.fixedAsset.updateMany({
+      where: { id, status: 'active', accumulatedMinor: acc },
+      data: { status: 'disposed', disposalDate: date, disposalProceedsMinor: input.proceedsMinor, disposalMethod: input.method, disposalGainLossMinor: gain, disposalJournalId: je?.id, disposalNote: input.note },
+    });
+    if (done.count !== 1) throw new AppError('CONFLICT', 'This asset changed while it was being disposed. Reload and try again.');
+    return { code: a.code, gain, journalNumber: je?.number };
   });
   await audit(req, { action: 'asset.disposed', entity: 'fixedAsset', entityId: id, summary: `Asset ${result.code} disposed for ₹${(input.proceedsMinor / 100).toFixed(2)}; ${result.gain >= 0 ? 'gain' : 'loss'} ₹${(Math.abs(result.gain) / 100).toFixed(2)}` });
   res.json({ ok: true, gainLossMinor: result.gain, journalNumber: result.journalNumber });
