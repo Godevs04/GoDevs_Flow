@@ -81,7 +81,7 @@ async function salonHistory(h: H) {
   // ---- setup: stylists earn commission, the service menu, package and membership plans
   for (const s of STYLISTS) {
     const e = spec.employees.find((x) => x.name === s.name)!;
-    const id = h.employees.get(s.name)!._id;
+    const id = h.employees.get(s.name)!.id;
     // PATCH resends the pay fields the engine created the employee with, so nothing else changes
     await owner.patch(`/employees/${id}`, {
       isCommissionEarner: true, commissionRate: s.rate, monthlyCtcMinor: rs(e.ctc), esiApplicable: e.esi ?? e.ctc <= 21_000, pfApplicable: true, ptApplicable: true,
@@ -91,18 +91,18 @@ async function salonHistory(h: H) {
   const svc = new Map<string, { id: string; minutes: number; price: number }>();
   for (const [name, minutes, price, commission] of SERVICES) {
     const p = await owner.post<Doc>('/salon/services', { name, minutes, priceMinor: rs(price), taxRate: 1800, sac: '999721', ...(commission ? { commissionRate: commission * 100 } : {}) });
-    svc.set(name, { id: p._id, minutes, price });
+    svc.set(name, { id: p.id, minutes, price });
   }
   const plans: { id: string; items: [string, number][]; days: number }[] = [];
   for (const p of PACKAGES) {
     const plan = await owner.post<Doc>('/salon/package-plans', { name: p.name, priceMinor: rs(p.price), validityDays: p.days, items: p.items.map(([n, sessions]) => ({ serviceId: svc.get(n)!.id, sessions })) });
-    plans.push({ id: plan._id, items: p.items, days: p.days });
+    plans.push({ id: plan.id, items: p.items, days: p.days });
   }
   const memPlans: string[] = [];
-  for (const m of MEMBERSHIPS) memPlans.push((await owner.post<Doc>('/salon/membership-plans', { name: m.name, feeMinor: rs(m.fee), discountRate: m.rate, appliesTo: m.appliesTo, validityDays: 365 }))._id);
+  for (const m of MEMBERSHIPS) memPlans.push((await owner.post<Doc>('/salon/membership-plans', { name: m.name, feeMinor: rs(m.fee), discountRate: m.rate, appliesTo: m.appliesTo, validityDays: 365 })).id);
 
   // ---- clients: packages and memberships, tracked here so visits redeem only what is left
-  const clients = [...h.customers.entries()].map(([name, c]) => ({ name, id: c._id }));
+  const clients = [...h.customers.entries()].map(([name, c]) => ({ name, id: c.id }));
   const packs: { client: string; planIdx: number; id?: string; left: Map<string, number>; from: number }[] = [];
   const members = new Set<string>();
   const pay = async (path: string, body: Record<string, unknown>, method: 'cash' | 'upi' | 'card') => {
@@ -112,7 +112,7 @@ async function salonHistory(h: H) {
   const sellPack = (client: (typeof clients)[number], planIdx: number, at: Date) => {
     const p: (typeof packs)[number] = { client: client.id, planIdx, left: new Map(plans[planIdx]!.items.map(([n, k]) => [n, k])), from: +at };
     packs.push(p);
-    h.at(at, 'package sold', async () => { p.id = (await pay('/salon/packages', { branchId, planId: plans[planIdx]!.id, customerId: client.id }, r.pick(['upi', 'card'] as const)))._id; });
+    h.at(at, 'package sold', async () => { p.id = (await pay('/salon/packages', { branchId, planId: plans[planIdx]!.id, customerId: client.id }, r.pick(['upi', 'card'] as const))).id; });
   };
   const packages = [[0, 0], [1, 0], [2, 1], [3, 2], [4, 0], [5, 2], [6, 1], [7, 2], [9, 0], [12, 2]] as const;
   packages.forEach(([ci, planIdx], k) => sellPack(clients[ci]!, planIdx, h.day(-29 + k * 3, 11, 20 + k)));
@@ -124,7 +124,7 @@ async function salonHistory(h: H) {
     });
   });
   for (const [ci, pref] of [[0, { hairType: 'Fine, straight', skinType: 'Combination', preferences: 'Prefers Divya for facials; likes a quiet room.', sensitivities: 'Fragrance in face packs' }], [2, { hairType: 'Thick, wavy', preferences: 'Layered cut, no thinning shears.' }], [3, { preferences: 'Fade on the sides, scissors on top. Beard line kept natural.' }], [6, { hairType: 'Colour-treated', preferences: 'Ammonia-free colour only, shade 5.3.', sensitivities: 'Ammonia hair colour' }], [9, { skinType: 'Oily', preferences: 'Clean-up every 3 weeks.' }]] as const) {
-    h.at(h.day(-20 + ci, 18, 30), 'client preferences', () => desk.put(`/salon/clients/${clients[ci]!.id}/profile`, { ...pref, preferredStaffId: h.employees.get(STYLISTS[ci % 4]!.name)!._id }));
+    h.at(h.day(-20 + ci, 18, 30), 'client preferences', () => desk.put(`/salon/clients/${clients[ci]!.id}/profile`, { ...pref, preferredStaffId: h.employees.get(STYLISTS[ci % 4]!.name)!.id }));
   }
 
   // ---- the month of bookings, visits and checkouts
@@ -134,7 +134,7 @@ async function salonHistory(h: H) {
     const busy = h.day(day, 12).getDay() === 0 || h.day(day, 12).getDay() === 6 ? 1.4 : 1;
     const inChair = new Set<string>();
     for (const st of STYLISTS) {
-      const staffId = h.employees.get(st.name)!._id;
+      const staffId = h.employees.get(st.name)!.id;
       let cursor = h.day(day, 10, r.pick([0, 15, 30]));
       const close = h.day(day, 20, 30);
       const target = Math.round(r.int(4, 7) * busy);
@@ -161,7 +161,7 @@ async function salonHistory(h: H) {
         if (+bookAt >= +start) bookAt = plus(start, -5);
         if (+bookAt > now) continue;
         h.at(bookAt, 'salon booking', async () => {
-          appt.id = (await desk.post<Doc>('/salon/appointments', { branchId, customerId: client.id, serviceIds: names.map((n) => svc.get(n)!.id), staffId, start: start.toISOString() }))._id;
+          appt.id = (await desk.post<Doc>('/salon/appointments', { branchId, customerId: client.id, serviceIds: names.map((n) => svc.get(n)!.id), staffId, start: start.toISOString() })).id;
         });
         const roll = r.next();
         if (roll < 0.05) {
@@ -183,7 +183,7 @@ async function salonHistory(h: H) {
           if (own) own.left.set(n, own.left.get(n)! - 1);
           return { name: n, pack: own };
         });
-        const products = r.chance(0.22) ? [{ productId: r.pick(retail)._id, qtyMilli: 1000, staffId }] : [];
+        const products = r.chance(0.22) ? [{ productId: r.pick(retail).id, qtyMilli: 1000, staffId }] : [];
         const method = r.pick(['upi', 'upi', 'card', 'cash'] as const);
         h.at(outAt, 'salon checkout', () => pay('/salon/checkout', {
           branchId, appointmentId: appt.id,
@@ -194,7 +194,7 @@ async function salonHistory(h: H) {
     }
   }
   // a walk-in retail purchase with no service
-  h.at(h.day(-4, 17, 40), 'retail only', () => pay('/salon/checkout', { branchId, customerId: clients[11]!.id, products: [{ productId: retail[0]!._id, qtyMilli: 2000 }] }, 'upi'));
+  h.at(h.day(-4, 17, 40), 'retail only', () => pay('/salon/checkout', { branchId, customerId: clients[11]!.id, products: [{ productId: retail[0]!.id, qtyMilli: 2000 }] }, 'upi'));
   h.stats.salonVisits = visits;
   void members;
 }

@@ -126,8 +126,8 @@ async function workshopHistory(h: H) {
   const branchId = h.branch.get('MAIN')!;
   const adv = h.user(ADVISOR);
   const acc = h.user(ACCOUNTS);
-  const pid = (n: string) => h.products.get(n)!._id;
-  const emp = (n: string) => h.employees.get(n)!._id;
+  const pid = (n: string) => h.products.get(n)!.id;
+  const emp = (n: string) => h.employees.get(n)!.id;
   const now = realNow().getTime();
   const past = (d: Date) => d.getTime() < now - 15 * 60_000;
 
@@ -165,10 +165,10 @@ async function workshopHistory(h: H) {
       branchId, registrationNo: v.reg, make: v.make, model: v.model, variant: v.variant, fuel: v.fuel, year: v.year, odometerKm: v.odo,
       vin: `MA${v.make.slice(0, 1)}${v.reg.slice(-4)}${v.year}${String(100_000 + i * 7919).slice(-6)}`, engineNo: `${v.fuel === 'diesel' ? 'D' : 'K'}${v.year % 100}${String(400_000 + i * 6007)}`,
       insurer: r.pick(['Kaveri General Insurance', 'Bhavani Motor Insurance', 'Southern Shield Insurance']), insuranceExpiry: h.day(r.int(20, 320), 12).toISOString().slice(0, 10),
-      ...(h.customers.has(v.owner) ? { customerId: h.customers.get(v.owner)!._id } : { customer: { name: v.owner, phone: v.phone } }),
+      ...(h.customers.has(v.owner) ? { customerId: h.customers.get(v.owner)!.id } : { customer: { name: v.owner, phone: v.phone } }),
       ...(due ? { nextServiceDate: due, nextServiceKm: Math.round((v.odo + v.kmDay * 120) / 1000) * 1000 } : {}),
     };
-    vehicleIds.set(v.reg, (await adv.post<Doc>('/workshop/vehicles', body))._id);
+    vehicleIds.set(v.reg, (await adv.post<Doc>('/workshop/vehicles', body)).id);
   }
 
   // reminder calls for vehicles coming due
@@ -208,7 +208,7 @@ async function workshopHistory(h: H) {
         insurance: tpl.insurance ? { insurer: 'Kaveri General Insurance', policyNo: `KGI/MC/${v.year}/${String(48_000 + visit.seq * 13)}`, claimNo: `CLM-${String(260_000 + visit.seq * 71)}`, surveyor: 'R. Mahalingam (surveyor)', status: 'intimated' } : undefined,
         ...advance,
       });
-      job.id = j._id;
+      job.id = j.id;
     }]);
     steps.push([later(45), 'job estimate', async () => {
       const parts = [...tpl.parts];
@@ -268,9 +268,9 @@ async function workshopHistory(h: H) {
   // fleet accounts settle their month's bills by bank transfer
   for (const name of ['Tiruppur Knit Exports Pvt Ltd', 'Sri Annamalaiyar Travels']) {
     h.at(h.day(-6, 15), 'fleet receipt', async () => {
-      const c = await owner.get<{ customer: { balanceMinor?: number } }>(`/customers/${h.customers.get(name)!._id}`);
+      const c = await owner.get<{ customer: { balanceMinor?: number } }>(`/customers/${h.customers.get(name)!.id}`);
       const due = c.customer?.balanceMinor ?? 0;
-      if (due > 0) await owner.post(`/customers/${h.customers.get(name)!._id}/receipts`, { amountMinor: Math.round(due * 0.7), method: 'bank', reference: `NEFT${r.int(100_000, 999_999)}`, note: 'Part payment against workshop bills', branchId });
+      if (due > 0) await owner.post(`/customers/${h.customers.get(name)!.id}/receipts`, { amountMinor: Math.round(due * 0.7), method: 'bank', reference: `NEFT${r.int(100_000, 999_999)}`, note: 'Part payment against workshop bills', branchId });
     });
   }
 }
