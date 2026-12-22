@@ -131,6 +131,7 @@ export function PayrollRunPage() {
   const steps = ['draft', 'approved', 'paid'] as const;
   const at = steps.indexOf(run.status as (typeof steps)[number]);
   const sum = (f: (p: Payslip) => number) => payslips.reduce((a, p) => a + f(p), 0);
+  const hasRmb = payslips.some((p) => (p.reimbursementMinor ?? 0) > 0);
   return (
     <>
       <Link to="/app/payroll" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> Payroll</Link>
@@ -151,12 +152,12 @@ export function PayrollRunPage() {
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <StatTile label="Gross" value={money(run.grossMinor)} tone="accent" />
         <StatTile label="Deductions" value={money(run.deductionsMinor)} tone="danger" />
-        <StatTile label="Net pay" value={money(run.netMinor)} tone="brand" icon={<BadgeIndianRupee className="size-4" />} />
+        <StatTile label="Net pay" value={money(run.netMinor)} tone="brand" icon={<BadgeIndianRupee className="size-4" />} sub={hasRmb ? `includes ${money(sum((p) => p.reimbursementMinor ?? 0))} reimbursed (not taxed)` : undefined} />
         <StatTile label="Employer PF + ESI" value={money(run.employerMinor)} tone="warning" />
       </div>
       <Panel flush>
         <Table>
-          <thead><tr><Th>Employee</Th><Th align="right">Paid days</Th><Th align="right">Gross</Th><Th align="right">PF</Th><Th align="right">ESI</Th><Th align="right">PT</Th><Th align="right">TDS</Th><Th align="right">Advance</Th><Th align="right">Net pay</Th><Th className="w-10" /></tr></thead>
+          <thead><tr><Th>Employee</Th><Th align="right">Paid days</Th><Th align="right">Gross</Th><Th align="right">PF</Th><Th align="right">ESI</Th><Th align="right">PT</Th><Th align="right">TDS</Th><Th align="right">Advance</Th>{hasRmb && <Th align="right">Reimbursed</Th>}<Th align="right">Net pay</Th><Th className="w-10" /></tr></thead>
           <tbody>
             {payslips.map((p, i) => (
               <motion.tr key={p.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: Math.min(i, 20) * 0.015 }} className="transition-colors hover:bg-brand-soft/30">
@@ -164,6 +165,7 @@ export function PayrollRunPage() {
                 <Td align="right">{days(p.paidDaysMilli)}<span className="text-ink-3">/{p.daysInMonth}</span>{p.lopDaysMilli > 0 && <span className="block text-2xs text-danger">{days(p.lopDaysMilli)} LOP</span>}</Td>
                 <Td align="right">{money(p.grossMinor)}</Td>
                 {['PF', 'ESI', 'PT', 'TDS', 'ADV'].map((c) => <Td key={c} align="right" className="text-ink-2">{find(p.deductions, c) ? money(find(p.deductions, c)) : <span className="text-ink-3">—</span>}</Td>)}
+                {hasRmb && <Td align="right" className="text-success">{p.reimbursementMinor ? `+${money(p.reimbursementMinor)}` : <span className="text-ink-3">—</span>}</Td>}
                 <Td align="right" className="font-semibold">{money(p.netMinor)}</Td>
                 <Td>{can('payroll.payslip.view') && <Link to={`/app/payroll/payslips/${p.id}`} aria-label={`Payslip for ${p.employee.name}`} className="inline-flex rounded p-1 text-ink-3 hover:bg-brand-soft hover:text-brand"><FileText className="size-4" /></Link>}</Td>
               </motion.tr>
@@ -172,6 +174,7 @@ export function PayrollRunPage() {
               <td className="h-11 border-t border-ink/20 px-4" colSpan={2}>Total</td>
               <td className="border-t border-ink/20 px-4 text-right tabular">{money(sum((p) => p.grossMinor))}</td>
               {['PF', 'ESI', 'PT', 'TDS', 'ADV'].map((c) => <td key={c} className="border-t border-ink/20 px-4 text-right tabular">{money(sum((p) => find(p.deductions, c)))}</td>)}
+              {hasRmb && <td className="border-t border-ink/20 px-4 text-right tabular">+{money(sum((p) => p.reimbursementMinor ?? 0))}</td>}
               <td className="border-t border-ink/20 px-4 text-right tabular">{money(sum((p) => p.netMinor))}</td>
               <td className="border-t border-ink/20" />
             </tr>

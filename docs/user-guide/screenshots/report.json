@@ -1,9 +1,198 @@
 [
   {
-    "org": "support",
-    "name": "support-access",
-    "path": "/app/support-access",
-    "file": "support-support-access.png",
+    "org": "boutique",
+    "name": "home",
+    "path": "/app",
+    "file": "boutique-home.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "pos",
+    "path": "/app/pos",
+    "file": "boutique-pos.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "sales",
+    "path": "/app/sales",
+    "file": "boutique-sales.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "sale-detail",
+    "path": "/app/sales/01a29dc9-c26c-73f6-9def-26feac467a66",
+    "file": "boutique-sale-detail.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "print-a4",
+    "path": "/app/print/sale/01a29dc9-c26c-73f6-9def-26feac467a66",
+    "file": "boutique-print-a4.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "registers",
+    "path": "/app/registers",
+    "file": "boutique-registers.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "reports",
+    "path": "/app/reports",
+    "file": "boutique-reports.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "customers",
+    "path": "/app/customers",
+    "file": "boutique-customers.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "customer-detail",
+    "path": "/app/customers/01a29dc3-fb06-7532-a2e6-beb7d29d9131",
+    "file": "boutique-customer-detail.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "print-designer",
+    "path": "/app/print-designer",
+    "file": "boutique-print-designer.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "products",
+    "path": "/app/products",
+    "file": "boutique-products.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "product-detail",
+    "path": "/app/products/01a29dc3-fb06-7532-a305-b16443b2bba3",
+    "file": "boutique-product-detail.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "categories",
+    "path": "/app/categories",
+    "file": "boutique-categories.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "alterations",
+    "path": "/app/alterations",
+    "file": "boutique-alterations.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "settings",
+    "path": "/app/settings",
+    "file": "boutique-settings.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "branches",
+    "path": "/app/branches",
+    "file": "boutique-branches.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "users",
+    "path": "/app/users",
+    "file": "boutique-users.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "roles",
+    "path": "/app/roles",
+    "file": "boutique-roles.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "modules",
+    "path": "/app/modules",
+    "file": "boutique-modules.png",
+    "errors": []
+  },
+  {
+    "org": "boutique",
+    "name": "audit",
+    "path": "/app/audit",
+    "file": "boutique-audit.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "boms",
+    "path": "/app/boms",
+    "file": "manufacturing-boms.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "work-orders",
+    "path": "/app/work-orders",
+    "file": "manufacturing-work-orders.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "employees",
+    "path": "/app/employees",
+    "file": "manufacturing-employees.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "employee-detail",
+    "path": "/app/employees/01a29dc4-a46c-70d7-b13a-62342be98013",
+    "file": "manufacturing-employee-detail.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "attendance",
+    "path": "/app/attendance",
+    "file": "manufacturing-attendance.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "leave",
+    "path": "/app/leave",
+    "file": "manufacturing-leave.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "payroll",
+    "path": "/app/payroll",
+    "file": "manufacturing-payroll.png",
+    "errors": []
+  },
+  {
+    "org": "manufacturing",
+    "name": "payroll-run",
+    "path": "/app/payroll/runs/01a29dc4-a46c-70d7-b146-63950a70b3da",
+    "file": "manufacturing-payroll-run.png",
     "errors": []
   }
 ]

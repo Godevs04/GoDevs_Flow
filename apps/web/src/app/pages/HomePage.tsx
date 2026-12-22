@@ -9,6 +9,7 @@ import { date, daysUntil, INDUSTRY_LABEL, money, relative } from '../../lib/form
 import { useCan, useTenant } from '../../lib/session';
 import { Badge, BarChart, CountUp, ErrorState, Panel, ShareBar, Skeleton, StatTile, StatusDot, Tabs } from '../../ui';
 import { HomeDashboard } from '../modules/customize/dashboard';
+import { METHOD_LABEL } from '../modules/sell/shared';
 import type { AuditEvent, Branch, Organization, Paged, UserRow } from '../types';
 
 interface Step {
@@ -211,7 +212,7 @@ function BusinessPulse() {
           <BarChart label="Daily sales, last 14 days" height={170} data={d.days.map((x) => ({ key: x.date, label: new Date(x.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: x.salesMinor, sub: `${x.bills} bills` }))} />
         </Panel>
         <Panel title="How customers paid today">
-          <ShareBar parts={d.paymentMix.sort((a, b) => b.amount - a.amount).map((m) => ({ label: m.id, value: m.amount }))} />
+          <ShareBar parts={d.paymentMix.sort((a, b) => b.amount - a.amount).map((m) => ({ label: METHOD_LABEL[m.id] ?? m.id, value: m.amount }))} />
           {!!d.openShifts.length && (
             <div className="mt-4 border-t border-line pt-3">
               <p className="mb-1.5 text-[12px] font-semibold text-ink-3">Open counters</p>

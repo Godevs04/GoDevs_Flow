@@ -84,7 +84,7 @@ async function resolve(path, token) {
   const body = r.ok ? await r.json() : {};
   const first = (body.items ?? body.runs ?? body.accounts ?? [])[0];
   if (!first) return null;
-  return path.replace(m[0], first._id);
+  return path.replace(m[0], first.id);
 }
 
 const only = process.argv.slice(2);
