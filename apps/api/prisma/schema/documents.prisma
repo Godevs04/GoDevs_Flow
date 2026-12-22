@@ -1,0 +1,87 @@
+// Documents pack: folders and stored documents with version history. File bytes live in the storage adapter
+// (local disk or S3) under random keys; only metadata is in the database.
+
+enum DocEntityType {
+  general
+  invoice
+  supplier
+  employee
+  product
+  customer
+  project
+  online_order
+  reimbursement
+}
+
+model DocFolder {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  color          String    @default("violet")
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  documents StoredDocument[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("doc_folders")
+}
+
+/// A document attached to a record (polymorphic: entityType + entityId, so no foreign key to the record) or
+/// filed in the library. Soft-deleted: deletedAt hides it everywhere; the bytes are kept for retention.
+model StoredDocument {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  title          String
+  folderId       String?       @db.Uuid
+  entityType     DocEntityType @default(general)
+  entityId       String?       @db.Uuid
+  /// Display label of the parent record at upload time (e.g. "INV/TNR/26-27/00012").
+  entityLabel    String?
+  branchId       String?       @db.Uuid
+  note           String?
+  currentVersion Int           @default(1)
+  deletedAt      DateTime?     @db.Timestamptz(3)
+  deletedBy      String?       @db.Uuid
+  createdBy      String?       @db.Uuid
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  folder   DocFolder?              @relation(fields: [organizationId, folderId], references: [organizationId, id])
+  branch   Branch?                 @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  creator  User?                   @relation("DocumentCreator", fields: [organizationId, createdBy], references: [organizationId, id])
+  deleter  User?                   @relation("DocumentDeleter", fields: [organizationId, deletedBy], references: [organizationId, id])
+  versions StoredDocumentVersion[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, entityType, entityId, deletedAt])
+  @@index([organizationId, folderId, deletedAt])
+  @@index([organizationId, updatedAt(sort: Desc)])
+  @@map("stored_documents")
+}
+
+/// Every uploaded version of a document. The storage key never leaves the server.
+model StoredDocumentVersion {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  documentId     String   @db.Uuid
+  version        Int
+  storageKey     String
+  originalName   String?
+  mime           String?
+  sizeBytes      Int?
+  sha256         String?
+  uploadedBy     String?  @db.Uuid
+  uploadedByName String?
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  document StoredDocument @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Cascade)
+  uploader User?          @relation("DocumentUploader", fields: [organizationId, uploadedBy], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([documentId, version])
+  @@index([organizationId, documentId])
+  @@map("stored_document_versions")
+}

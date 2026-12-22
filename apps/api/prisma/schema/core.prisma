@@ -222,6 +222,11 @@ model Branch {
   nightAuditSchedules NightAuditSchedule[]
   nightAuditRuns      NightAuditRun[]
 
+  // customization, documents
+  formSubmissions FormSubmission[]
+  workflowTasks   WorkflowTask[]
+  storedDocuments StoredDocument[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -323,6 +328,16 @@ model User {
   roles        UserRole[]
   branches     UserBranch[]
   jobRuns      JobRun[]
+
+  // customization, documents
+  dashboard            UserDashboard[]
+  formSubmissions      FormSubmission[]        @relation("FormSubmitter")
+  workflowTasksAsked   WorkflowTask[]          @relation("WorkflowTaskRequester")
+  workflowTasksDecided WorkflowTask[]          @relation("WorkflowTaskDecider")
+  notifications        Notification[]
+  documentsCreated     StoredDocument[]        @relation("DocumentCreator")
+  documentsDeleted     StoredDocument[]        @relation("DocumentDeleter")
+  documentVersions     StoredDocumentVersion[] @relation("DocumentUploader")
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
