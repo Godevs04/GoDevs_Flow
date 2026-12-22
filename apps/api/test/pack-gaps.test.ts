@@ -294,6 +294,30 @@ describe('agriculture gaps', () => {
     expect((await api().post('/api/v1/agriculture/equipment').set(auth(fm.token)).send({ code: 'TR-3', name: 'Intruder', branchId: o.branchId })).status).toBe(403);
     expect((await api().get('/api/v1/agriculture/equipment').set(auth(o.token))).body.items).toHaveLength(2);
   });
+
+  it('dilutes the average cost with zero-cost harvests, so selling bought-in plus harvested stock never drives its value negative', async () => {
+    const o = await businessOrg();
+    const banana = await api().post('/api/v1/agriculture/produce').set(auth(o.token)).send({ name: 'Banana G9', unit: 'kg', hsn: '0803', taxRate: 0, salePriceMinor: 3_000 });
+    // 2,000 kg bought in at ₹88/kg
+    await openingStock(o.token, o.warehouseId, [{ productId: banana.body.id, qtyMilli: 2_000_000, unitCostMinor: 8_800 }]);
+    const plot = await api().post('/api/v1/agriculture/plots').set(auth(o.token)).send({ code: 'B1', name: 'Banana grove', branchId: o.branchId, areaMilliAcres: 2_000 });
+    const cy = await api().post('/api/v1/agriculture/cycles').set(auth(o.token)).send({ plotId: plot.body.id, crop: 'Banana', areaMilliAcres: 2_000, sowingDate: localDay(-300), produceProductId: banana.body.id });
+    // 18,000 kg harvested at no book value (the cultivation cost was expensed)
+    const h = await api().post('/api/v1/agriculture/harvests').set(auth(o.token)).send({ cycleId: cy.body.id, date: localDay(-1), lines: [{ productId: banana.body.id, qtyMilli: 18_000_000 }] });
+    expect(h.status).toBe(201);
+    const after = (await api().get(`/api/v1/products/${banana.body.id}`).set(auth(o.token))).body.product;
+    expect(after.avgCostMinor).toBe(880); // (2,000 × ₹88 + 18,000 × ₹0) / 20,000
+    expect(after.purchasePriceMinor).toBe(8_800); // a harvest is not a purchase
+
+    const sale = await api().post('/api/v1/sales').set(auth(o.token)).set('idempotency-key', `bn-${Math.random()}`).send({
+      branchId: o.branchId, warehouseId: o.warehouseId, lines: [{ productId: banana.body.id, qtyMilli: 10_000_000 }], payments: [{ method: 'cash', amountMinor: 30_000_000 }],
+    });
+    expect(sale.status).toBe(201);
+    const value = await runWithTenant({ organizationId: o.orgId }, async () =>
+      Number((await db().stockMovement.aggregate({ where: { productId: banana.body.id }, _sum: { valueMinor: true } }))._sum.valueMinor ?? 0));
+    expect(value).toBe(8_800_000); // 10,000 kg left at ₹8.80 a kg; before the fix: ₹1,76,000 in, ₹8,80,000 out at the stale ₹88 → −₹7,04,000
+    expect(await tb(o.token)).toBe(true);
+  });
 });
 
 async function reSetup(o: Org) {

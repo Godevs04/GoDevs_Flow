@@ -82,8 +82,13 @@ export async function onHand(_ctx: Ctx, productId: string, warehouseId?: string)
   return Number(r._sum.qtyMilli ?? 0);
 }
 
-/** Updates weighted average cost before a receipt of `qtyMilli` at `unitCostMinor` is applied. */
-export async function updateAverageCost(ctx: Ctx, productId: string, qtyMilli: number, unitCostMinor: number) {
+/**
+ * Updates weighted average cost before a receipt of `qtyMilli` at `unitCostMinor` is applied. Call it for every
+ * receipt that carries a cost, including a zero cost (harvested produce): skipping a zero-cost receipt leaves the
+ * average too high, so later sales are costed above what the stock is worth and its value goes negative.
+ * `purchasePrice: false` for receipts that are not purchases (harvests), so they do not overwrite the last price paid.
+ */
+export async function updateAverageCost(ctx: Ctx, productId: string, qtyMilli: number, unitCostMinor: number, o: { purchasePrice?: boolean } = {}) {
   await inTransaction(async (tx) => {
     // Lock the product row so two receipts of the same item average in turn, not over each other.
     const [product] = await rawQuery<{ avgCostMinor: bigint }>(Prisma.sql`
@@ -92,7 +97,7 @@ export async function updateAverageCost(ctx: Ctx, productId: string, qtyMilli: n
     const current = Math.max(0, await onHand(ctx, productId));
     const prev = Number(product.avgCostMinor);
     const avg = current <= 0 ? unitCostMinor : Math.round((current * prev + qtyMilli * unitCostMinor) / (current + qtyMilli));
-    await tx.product.update({ where: { id: productId }, data: { avgCostMinor: avg, purchasePriceMinor: unitCostMinor } });
+    await tx.product.update({ where: { id: productId }, data: { avgCostMinor: avg, ...(o.purchasePrice === false ? {} : { purchasePriceMinor: unitCostMinor }) } });
   });
 }
 

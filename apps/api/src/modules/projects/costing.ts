@@ -83,7 +83,8 @@ export async function receiveProduce(ctx: Ctx, input: { warehouseId: string; lin
     if (!p) throw new AppError('VALIDATION_FAILED', `Produce on line ${i + 1} not found`, { fields: { [`lines.${i}.productId`]: 'Not found' } });
     if (p.kind === 'service' || p.trackInventory === false || p.tracking !== 'none') throw new AppError('VALIDATION_FAILED', `${p.name} cannot receive harvested stock (it must be a plain stocked item)`);
     const unit = l.unitCostMinor ?? 0;
-    if (unit > 0) await updateAverageCost(ctx, p.id, l.qtyMilli, unit);
+    // Always re-average, even at zero book value: harvested units dilute the cost of any bought-in stock.
+    await updateAverageCost(ctx, p.id, l.qtyMilli, unit, { purchasePrice: false });
     await moveStock(ctx, { productId: p.id, warehouseId: wh.id, branchId: wh.branchId, qtyMilli: l.qtyMilli, type: 'production_receipt', unitCostMinor: unit, ref: input.ref, reason: l.grade ? `Harvest — grade ${l.grade}` : 'Harvest', productName: p.name, date: input.date });
     const v = Math.round((unit * l.qtyMilli) / 1000);
     value += v;
