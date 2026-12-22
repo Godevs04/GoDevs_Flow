@@ -234,6 +234,18 @@ model Branch {
   drivers          Driver[]
   shipments        Shipment[]
   trips            Trip[]
+  // hotel
+  hotelRoomTypes        HotelRoomType[]
+  hotelRooms            HotelRoom[]
+  hotelRoomNights       HotelRoomNight[]
+  hotelReservations     HotelReservation[]
+  hotelHousekeepingLogs HotelHousekeepingLog[]
+  hotelRoomInventory    HotelRoomInventoryNight[]
+
+  // hrm and payroll
+  employees       Employee[]
+  reimbursements  Reimbursement[]
+  exitSettlements ExitSettlement[]
 
   // industry packs (restaurant, retail, manufacturing, services)
   floors            Floor[]
@@ -244,10 +256,6 @@ model Branch {
   workOrders        WorkOrder[]
   jobCards          JobCard[]
   appointments      Appointment[]
-  // hrm and payroll
-  employees         Employee[]
-  reimbursements    Reimbursement[]
-  exitSettlements   ExitSettlement[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

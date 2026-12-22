@@ -5,7 +5,6 @@ import './models/industry';
 import './models/finance';
 import './models/quotation';
 import './models/dispatch';
-import './models/hotel';
 import './models/healthcare';
 import './models/salon';
 import './models/education';

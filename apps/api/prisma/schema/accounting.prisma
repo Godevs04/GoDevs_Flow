@@ -68,6 +68,8 @@ model JournalEntry {
   reverses        JournalEntry[]      @relation("JournalReversedBy")
   lines           JournalLine[]
   bankMatches     BankStatementLine[]
+  // hotel
+  hotelRefunds    HotelRefund[]
 
   // industry packs (restaurant, retail, manufacturing, services)
   jobAdvanceRefunds JobAdvanceRefund[] @relation("JobAdvanceRefundJournal")

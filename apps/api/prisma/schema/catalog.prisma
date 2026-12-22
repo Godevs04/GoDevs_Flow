@@ -134,6 +134,8 @@ model Product {
   challanLines       DeliveryChallanLine[]
   purchaseOrderLines PurchaseOrderLine[]
   receiptLines       PurchaseReceiptLine[]
+  hotelRoomTypes     HotelRoomType[]
+  hotelCharges       HotelCharge[]
 
   // industry packs (restaurant, retail, manufacturing, services)
   restaurantOrderItems RestaurantOrderItem[]

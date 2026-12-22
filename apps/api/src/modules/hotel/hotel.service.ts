@@ -1,21 +1,19 @@
 /**
  * Hotel domain rules: business dates, room-night holds (the double-booking guard), deposits as real
  * customer receipts, night audit postings and settling a folio into one GST invoice.
+ *
+ * Services call db(): inside inTransaction it is the open transaction, so no session is passed around.
  */
-import type { ClientSession } from 'mongoose';
-import { type Types } from 'mongoose';
+import { db, inTransaction, isDuplicateKey, rawQuery, Prisma } from '../../db/client';
+import type { PaymentMethod } from '../../generated/prisma/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { isDuplicateKey } from '../../lib/http';
 import { nextNumber } from '../../lib/sequence';
-import { CustomerReceipt, SalesInvoice } from '../../models/business';
-import { HotelReservation, HotelSettings, HousekeepingLog, Room, RoomInventoryNight, RoomNight, RoomType, RoomTypeNight } from '../../models/hotel';
-import { RestaurantOrder } from '../../models/industry';
+import { currentTenant } from '../../lib/tenant-context';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { createSale, quoteSale, type SaleLineInput } from '../sales/sales.service';
 
-export type Stay = NonNullable<Awaited<ReturnType<typeof loadStay>>>;
-const loadStay = (id: Types.ObjectId, session?: ClientSession) => HotelReservation.findById(id, null, { session }).lean();
+const orgId = () => currentTenant()!.organizationId;
 
 // ------------------------------------------------------------------ business dates
 
@@ -37,57 +35,126 @@ export function nightsOf(from: string, to: string) {
 export const fmtNight = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const maskId = (n?: string | null) => (n ? `•••• ${n.slice(-4)}` : undefined);
 
-// ------------------------------------------------------------------ holds
+// ------------------------------------------------------------------ API shapes
 
-/** Sellable rooms of a type: rooms on the books that are not out of order. */
-async function capacityOf(roomTypeId: Types.ObjectId, session?: ClientSession) {
-  return Room.countDocuments({ roomTypeId, archivedAt: null, status: { $ne: 'out_of_order' } }).session(session ?? null);
-}
+/** Child rows of a reservation, in the order the folio shows them. */
+export const stayInclude = {
+  charges: { orderBy: [{ date: 'asc' }, { id: 'asc' }] },
+  deposits: { orderBy: [{ at: 'asc' }, { id: 'asc' }] },
+  refunds: { orderBy: [{ at: 'asc' }, { id: 'asc' }] },
+  history: { orderBy: [{ at: 'asc' }, { id: 'asc' }] },
+} satisfies Prisma.HotelReservationInclude;
 
-/** Holds one room of the type for each night. Refuses when the type is sold out on any night. */
-export async function holdType(session: ClientSession, roomTypeId: Types.ObjectId, typeName: string, nights: string[]) {
-  if (!nights.length) return;
-  const cap = await capacityOf(roomTypeId, session);
-  for (const night of nights) {
-    await RoomTypeNight.updateOne({ roomTypeId, night }, { $setOnInsert: { held: 0 } }, { upsert: true, session });
-    const r = await RoomTypeNight.updateOne({ roomTypeId, night, held: { $lt: cap } }, { $inc: { held: 1 } }, { session });
-    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', `No ${typeName} room is free on the night of ${fmtNight(night)}`, { night });
-  }
-}
+const fetchStay = (where: Prisma.HotelReservationWhereInput) => db().hotelReservation.findFirst({ where, include: stayInclude });
+type StayRow = NonNullable<Awaited<ReturnType<typeof fetchStay>>>;
+type ChargeRow = StayRow['charges'][number];
 
-export async function releaseType(session: ClientSession, roomTypeId: Types.ObjectId, nights: string[]) {
-  for (const night of nights) await RoomTypeNight.updateOne({ roomTypeId, night, held: { $gt: 0 } }, { $inc: { held: -1 } }, { session });
+/** A folio charge as the API returns it: `ref: { kind, id, number }` for charges posted from another record. */
+export function chargeOut(c: ChargeRow) {
+  const { refKind, refId, refNumber, ...rest } = c;
+  return { ...rest, ref: refKind ? { kind: refKind, id: refId, number: refNumber } : null };
 }
 
 /**
- * Holds a specific room for each night. The unique (room, night) index makes this safe under
- * concurrency: two requests can never both own a night, whatever the timing.
+ * A reservation as the API returns it (the Mongo document's shape, `_id` → `id`): `guest` and `idProof` as
+ * objects; charges, deposits, refunds and history (child tables) under their old property names.
  */
-export async function holdRoom(session: ClientSession, stay: { _id: Types.ObjectId; branchId: Types.ObjectId }, room: { _id: Types.ObjectId; number: string }, nights: string[]) {
+export function stayOut(r: StayRow) {
+  const { guestName, guestPhone, idProofType, idProofNumber, charges, deposits, refunds, history, ...rest } = r;
+  return {
+    ...rest,
+    guest: { name: guestName, phone: guestPhone },
+    idProof: idProofType || idProofNumber ? { type: idProofType, number: idProofNumber } : null,
+    charges: charges.map(chargeOut),
+    deposits: deposits.map((d) => ({ key: d.key, receiptId: d.receiptId, number: d.number, amountMinor: d.amountMinor, method: d.method, reference: d.reference, at: d.at, by: d.by })),
+    refunds: refunds.map((d) => ({ key: d.key, journalId: d.journalId, amountMinor: d.amountMinor, method: d.method, at: d.at, by: d.by, note: d.note })),
+    history: history.map((h) => ({ status: h.status, at: h.at, by: h.by, note: h.note })),
+  };
+}
+export type Stay = ReturnType<typeof stayOut>;
+
+export async function loadStay(id: string) {
+  const r = await fetchStay({ id });
+  return r ? stayOut(r) : null;
+}
+
+/** A reservation within a where (tenant, branch scope), in the API shape. */
+export async function findStayWhere(where: Prisma.HotelReservationWhereInput) {
+  const r = await fetchStay(where);
+  return r ? stayOut(r) : null;
+}
+
+/**
+ * Locks the reservation row for the rest of the transaction and returns its status: every change to a
+ * stay's folio or state takes this lock, so the night audit, check-out and charges never interleave.
+ */
+export async function lockStay(id: string) {
+  const rows = await rawQuery<{ status: string }>(Prisma.sql`SELECT status::text AS status FROM hotel_reservations WHERE "organizationId" = ${orgId()}::uuid AND id = ${id}::uuid FOR UPDATE`);
+  return rows[0]?.status ?? null;
+}
+
+/** A room as the API returns it: housekeeping state under `hk`. */
+export function roomOut<T extends { hkAssigneeId?: string | null; hkAssigneeName?: string | null; hkAssignedAt?: Date | null; hkNote?: string | null; hkSince?: Date | null }>(r: T) {
+  const { hkAssigneeId, hkAssigneeName, hkAssignedAt, hkNote, hkSince, ...rest } = r;
+  return { ...rest, hk: { assigneeId: hkAssigneeId ?? null, assigneeName: hkAssigneeName ?? null, assignedAt: hkAssignedAt ?? null, note: hkNote ?? null, since: hkSince ?? null } };
+}
+
+// ------------------------------------------------------------------ holds
+
+/** Sellable rooms of a type: rooms on the books that are not out of order. */
+async function capacityOf(roomTypeId: string) {
+  return db().hotelRoom.count({ where: { roomTypeId, archivedAt: null, status: { not: 'out_of_order' } } });
+}
+
+/**
+ * Holds one room of the type for each night. Refuses when the type is sold out on any night. The
+ * increment is a conditional UPDATE (`held < capacity`): PostgreSQL row-locks the night and re-checks
+ * the condition after a concurrent booking commits, so two requests can never both take the last room.
+ */
+export async function holdType(roomTypeId: string, typeName: string, nights: string[]) {
   if (!nights.length) return;
-  const clash = await RoomNight.findOne({ roomId: room._id, night: { $in: nights }, reservationId: { $ne: stay._id } }, { night: 1 }, { session }).lean();
-  if (clash) throw new AppError('CONFLICT', `Room ${room.number} is already booked for the night of ${fmtNight(clash.night)}`, { night: clash.night });
-  try {
-    await RoomNight.insertMany(nights.map((night) => ({ branchId: stay.branchId, roomId: room._id, night, reservationId: stay._id })), { session, ordered: true });
-  } catch (e) {
-    if (isDuplicateKey(e)) throw new AppError('CONFLICT', `Room ${room.number} was just booked by someone else for one of these nights`);
-    throw e;
+  const cap = await capacityOf(roomTypeId);
+  const sorted = [...nights].sort(); // one lock order for every booking: no deadlocks between them
+  await db().hotelRoomTypeNight.createMany({ data: sorted.map((night) => ({ roomTypeId, night, held: 0 })), skipDuplicates: true });
+  for (const night of sorted) {
+    const r = await db().hotelRoomTypeNight.updateMany({ where: { roomTypeId, night, held: { lt: cap } }, data: { held: { increment: 1 } } });
+    if (r.count !== 1) throw new AppError('CONFLICT', `No ${typeName} room is free on the night of ${fmtNight(night)}`, { night });
   }
 }
 
-export async function releaseRoom(session: ClientSession, reservationId: Types.ObjectId, fromNight?: string) {
-  await RoomNight.deleteMany({ reservationId, ...(fromNight ? { night: { $gte: fromNight } } : {}) }, { session });
+export async function releaseType(roomTypeId: string, nights: string[]) {
+  if (!nights.length) return;
+  await db().hotelRoomTypeNight.updateMany({ where: { roomTypeId, night: { in: nights }, held: { gt: 0 } }, data: { held: { decrement: 1 } } });
+}
+
+/**
+ * Holds a specific room for each night. The unique (room, night) key makes this safe under concurrency:
+ * a concurrent insert of the same night waits for the other transaction and is then skipped, so the
+ * count tells us someone else owns a night, whatever the timing.
+ */
+export async function holdRoom(stay: { id: string; branchId: string }, room: { id: string; number: string }, nights: string[]) {
+  if (!nights.length) return;
+  const clash = await db().hotelRoomNight.findFirst({ where: { roomId: room.id, night: { in: nights }, reservationId: { not: stay.id } }, select: { night: true }, orderBy: { night: 'asc' } });
+  if (clash) throw new AppError('CONFLICT', `Room ${room.number} is already booked for the night of ${fmtNight(clash.night)}`, { night: clash.night });
+  const r = await db().hotelRoomNight.createMany({ data: [...nights].sort().map((night) => ({ branchId: stay.branchId, roomId: room.id, night, reservationId: stay.id })), skipDuplicates: true });
+  if (r.count !== nights.length) throw new AppError('CONFLICT', `Room ${room.number} was just booked by someone else for one of these nights`);
+}
+
+export async function releaseRoom(reservationId: string, fromNight?: string) {
+  await db().hotelRoomNight.deleteMany({ where: { reservationId, ...(fromNight ? { night: { gte: fromNight } } : {}) } });
 }
 
 /** Releases every hold of a stay from `fromNight` on (all of them when omitted). */
-export async function releaseStay(session: ClientSession, stay: Stay, fromNight?: string) {
+export async function releaseStay(stay: Pick<Stay, 'id' | 'checkIn' | 'checkOut' | 'roomTypeId'>, fromNight?: string) {
   const nights = nightsOf(fromNight && fromNight > stay.checkIn ? fromNight : stay.checkIn, stay.checkOut);
-  await releaseType(session, stay.roomTypeId as Types.ObjectId, nights);
-  await releaseRoom(session, stay._id, fromNight);
+  await releaseType(stay.roomTypeId, nights);
+  await releaseRoom(stay.id, fromNight);
 }
 
-export async function logRoom(session: ClientSession | undefined, room: { _id: Types.ObjectId; branchId: Types.ObjectId; number: string }, e: { from?: string | null; to?: string; action: 'status' | 'assign' | 'checkout' | 'checkin'; by?: string; note?: string; assigneeName?: string }) {
-  await HousekeepingLog.create([{ branchId: room.branchId, roomId: room._id, roomNumber: room.number, from: e.from ?? undefined, to: e.to, action: e.action, by: e.by, note: e.note, assigneeName: e.assigneeName }], { session });
+type RoomStatus = 'vacant_clean' | 'vacant_dirty' | 'occupied' | 'out_of_order';
+
+export async function logRoom(room: { id: string; branchId: string; number: string }, e: { from?: RoomStatus | null; to?: RoomStatus; action: 'status' | 'assign' | 'checkout' | 'checkin'; by?: string; note?: string; assigneeName?: string }) {
+  await db().hotelHousekeepingLog.create({ data: { branchId: room.branchId, roomId: room.id, roomNumber: room.number, from: e.from ?? null, to: e.to, action: e.action, by: e.by, note: e.note, assigneeName: e.assigneeName } });
 }
 
 // ------------------------------------------------------------------ GST slabs
@@ -106,10 +173,19 @@ export const DEFAULT_GST_SLABS: GstSlab[] = [
   { upToMinor: null, taxRate: 1800 },
 ];
 
-export async function hotelSettings(session?: ClientSession) {
-  const s = await HotelSettings.findOne({}, null, { session }).lean();
-  const slabs: GstSlab[] = s?.gstSlabs ? s.gstSlabs.map((x) => ({ upToMinor: x.upToMinor ?? null, taxRate: x.taxRate })) : DEFAULT_GST_SLABS;
-  return { gstSlabs: slabs, configured: Boolean(s?.gstSlabs), updatedBy: s?.updatedBy ?? undefined };
+export async function hotelSettings() {
+  const s = await db().hotelSettings.findFirst({ include: { gstSlabs: { orderBy: { lineNo: 'asc' } } } });
+  const slabs: GstSlab[] = s ? s.gstSlabs.map((x) => ({ upToMinor: x.upToMinor ?? null, taxRate: x.taxRate })) : DEFAULT_GST_SLABS;
+  return { gstSlabs: slabs, configured: Boolean(s), updatedBy: s?.updatedBy ?? undefined };
+}
+
+/** Replaces the slab table (creating the settings row on first save). */
+export async function saveGstSlabs(slabs: GstSlab[], updatedBy?: string) {
+  await inTransaction(async () => {
+    const s = await db().hotelSettings.upsert({ where: { organizationId: orgId() }, create: { updatedBy }, update: { updatedBy } });
+    await db().hotelGstSlab.deleteMany({ where: { settingsId: s.id } });
+    if (slabs.length) await db().hotelGstSlab.createMany({ data: slabs.map((x, lineNo) => ({ settingsId: s.id, lineNo, upToMinor: x.upToMinor, taxRate: x.taxRate })) });
+  });
 }
 
 /** GST rate for a night's tariff; undefined when the table is empty (room type rate applies). */
@@ -119,20 +195,41 @@ export function slabRate(slabs: GstSlab[], tariffMinor: number) {
   return (sorted.find((x) => x.upToMinor === null || tariffMinor <= x.upToMinor) ?? sorted.at(-1)!).taxRate;
 }
 
+// ------------------------------------------------------------------ room counts
+
+/** Rooms on the books (and out of order) per room type, for the given filter. */
+export async function roomCountsByType(where: Prisma.HotelRoomWhereInput) {
+  const rows = await db().hotelRoom.groupBy({ by: ['roomTypeId', 'status'], where: { ...where, archivedAt: null }, _count: { _all: true } });
+  const out = new Map<string, { n: number; ooo: number }>();
+  for (const r of rows) {
+    const c = out.get(r.roomTypeId) ?? { n: 0, ooo: 0 };
+    c.n += r._count._all;
+    if (r.status === 'out_of_order') c.ooo += r._count._all;
+    out.set(r.roomTypeId, c);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ room inventory snapshots
 
 /** Records the rooms on the books (and out of order) for each branch on `night`; the night audit calls it. */
-export async function snapshotRooms(branchIds: Types.ObjectId[], night: string) {
+export async function snapshotRooms(branchIds: string[], night: string) {
   for (const branchId of branchIds) {
-    const rows = await Room.aggregate<{ _id: Types.ObjectId; n: number; ooo: number }>([
-      { $match: { branchId, archivedAt: null } },
-      { $group: { _id: '$roomTypeId', n: { $sum: 1 }, ooo: { $sum: { $cond: [{ $eq: ['$status', 'out_of_order'] }, 1, 0] } } } },
-    ]);
-    const rooms = rows.reduce((a, r) => a + r.n, 0);
-    const outOfOrder = rows.reduce((a, r) => a + r.ooo, 0);
-    const snap = { rooms, outOfOrder, byType: rows.map((r) => ({ roomTypeId: r._id, rooms: r.n, outOfOrder: r.ooo })), at: new Date() };
+    const byType = [...(await roomCountsByType({ branchId })).entries()].map(([roomTypeId, c]) => ({ roomTypeId, rooms: c.n, outOfOrder: c.ooo }));
+    const rooms = byType.reduce((a, r) => a + r.rooms, 0);
+    const outOfOrder = byType.reduce((a, r) => a + r.outOfOrder, 0);
+    const where = { organizationId_branchId_night: { organizationId: orgId(), branchId, night } };
     // Tonight's audit records the rooms as they are now; a late audit of a past night keeps what was recorded then.
-    await RoomInventoryNight.updateOne({ branchId, night }, night >= businessDate() ? { $set: snap } : { $setOnInsert: snap }, { upsert: true });
+    if (night < businessDate() && (await db().hotelRoomInventoryNight.findUnique({ where, select: { id: true } }))) continue;
+    try {
+      await inTransaction(async () => {
+        const inv = await db().hotelRoomInventoryNight.upsert({ where, create: { branchId, night, rooms, outOfOrder }, update: { rooms, outOfOrder, at: new Date() } });
+        await db().hotelRoomInventoryType.deleteMany({ where: { inventoryId: inv.id } });
+        if (byType.length) await db().hotelRoomInventoryType.createMany({ data: byType.map((b) => ({ ...b, inventoryId: inv.id })) });
+      });
+    } catch (e) {
+      if (!isDuplicateKey(e)) throw e; // a concurrent audit of the same night recorded it
+    }
   }
 }
 
@@ -142,80 +239,99 @@ export const DEPOSIT_METHODS = ['cash', 'upi', 'card', 'bank'] as const;
 
 /**
  * An advance is a real customer receipt: money in (cash/bank) against the guest's receivable, so the
- * customer's ledger shows a credit until the stay is invoiced. Idempotent on `key`.
+ * customer's ledger shows a credit until the stay is invoiced. Idempotent on `key`. Call inside a transaction.
  */
 export async function collectDeposit(ctx: Ctx, stay: Stay, input: { amountMinor: number; method: string; reference?: string; key: string }) {
-  const { session } = ctx;
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!METHOD_ACCOUNT[input.method] || !(DEPOSIT_METHODS as readonly string[]).includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how the guest paid');
   if (stay.deposits.some((d) => d.key === input.key)) return null;
   if (!['booked', 'checked_in'].includes(stay.status)) throw new AppError('INVALID_STATE', 'Deposits are taken only on open reservations');
-  const number = await nextNumber(session, 'RCT', { fyStartMonth: ctx.settings.fyStartMonth });
-  const [rc] = await CustomerReceipt.create([{
-    number, customerId: stay.customerId, amountMinor: input.amountMinor, method: input.method, reference: input.reference,
-    note: `Advance for reservation ${stay.number}`, allocations: [], branchId: stay.branchId, createdBy: ctx.userId,
-  }], { session });
-  await postJournal(ctx, {
-    memo: `Advance ${number} for ${stay.number} (${stay.guest?.name ?? 'guest'})`, source: { kind: 'customer_receipt', id: rc!._id, number }, postingKey: `receipt:${rc!._id}`, branchId: stay.branchId as Types.ObjectId,
-    lines: [{ account: METHOD_ACCOUNT[input.method]!, debit: input.amountMinor }, { account: '1100', credit: input.amountMinor, party: { type: 'customer', id: stay.customerId as Types.ObjectId } }],
+  const number = await nextNumber('RCT', { fyStartMonth: ctx.settings.fyStartMonth });
+  const rc = await db().customerReceipt.create({
+    data: {
+      number, customerId: stay.customerId, amountMinor: input.amountMinor, method: input.method as PaymentMethod, reference: input.reference,
+      note: `Advance for reservation ${stay.number}`, branchId: stay.branchId, createdBy: ctx.userId,
+    },
   });
-  const r = await HotelReservation.updateOne(
-    { _id: stay._id, status: { $in: ['booked', 'checked_in'] }, 'deposits.key': { $ne: input.key } },
-    { $push: { deposits: { key: input.key, receiptId: rc!._id, number, amountMinor: input.amountMinor, method: input.method, reference: input.reference, at: new Date(), by: ctx.userName } }, $inc: { depositMinor: input.amountMinor } },
-    { session },
-  );
-  if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This reservation changed; reload');
-  return rc!;
+  await postJournal(ctx, {
+    memo: `Advance ${number} for ${stay.number} (${stay.guest.name ?? 'guest'})`, source: { kind: 'customer_receipt', id: rc.id, number }, postingKey: `receipt:${rc.id}`, branchId: stay.branchId,
+    lines: [{ account: METHOD_ACCOUNT[input.method]!, debit: input.amountMinor }, { account: '1100', credit: input.amountMinor, party: { type: 'customer', id: stay.customerId } }],
+  });
+  const r = await db().hotelReservation.updateMany({ where: { id: stay.id, status: { in: ['booked', 'checked_in'] } }, data: { depositMinor: { increment: input.amountMinor } } });
+  if (r.count !== 1) throw new AppError('CONFLICT', 'This reservation changed; reload');
+  try {
+    await db().hotelDeposit.create({ data: { reservationId: stay.id, key: input.key, receiptId: rc.id, number, amountMinor: input.amountMinor, method: input.method, reference: input.reference, by: ctx.userName } });
+  } catch (e) {
+    if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'This advance was just recorded; reload');
+    throw e;
+  }
+  return rc;
 }
 
 export const depositLeft = (s: { depositMinor?: number | null; depositAppliedMinor?: number | null; refundedMinor?: number | null }) => (s.depositMinor ?? 0) - (s.depositAppliedMinor ?? 0) - (s.refundedMinor ?? 0);
 
-/** Pays unapplied advance back to the guest (or nothing, when kept on account). */
+/** Pays unapplied advance back to the guest (or nothing, when kept on account). Call inside a transaction. */
 export async function refundDeposit(ctx: Ctx, stay: Stay, amountMinor: number, method: string, note: string, key: string) {
   if (amountMinor <= 0) return null;
   if (!ctx.can('hotel.folio.refund')) throw new AppError('FORBIDDEN', 'You cannot refund advances', { permission: 'hotel.folio.refund' });
   if (!METHOD_ACCOUNT[method] || !(DEPOSIT_METHODS as readonly string[]).includes(method)) throw new AppError('VALIDATION_FAILED', 'Choose how the advance is refunded');
   const je = await postJournal(ctx, {
-    memo: `Advance refund for ${stay.number} (${stay.guest?.name ?? 'guest'})`, source: { kind: 'hotel_advance_refund', id: stay._id, number: stay.number }, postingKey: `hotel-refund:${stay._id}:${key}`, branchId: stay.branchId as Types.ObjectId,
-    lines: [{ account: '1100', debit: amountMinor, party: { type: 'customer', id: stay.customerId as Types.ObjectId } }, { account: METHOD_ACCOUNT[method]!, credit: amountMinor }],
+    memo: `Advance refund for ${stay.number} (${stay.guest.name ?? 'guest'})`, source: { kind: 'hotel_advance_refund', id: stay.id, number: stay.number }, postingKey: `hotel-refund:${stay.id}:${key}`, branchId: stay.branchId,
+    lines: [{ account: '1100', debit: amountMinor, party: { type: 'customer', id: stay.customerId } }, { account: METHOD_ACCOUNT[method]!, credit: amountMinor }],
   });
-  const r = await HotelReservation.updateOne({ _id: stay._id, refundedMinor: stay.refundedMinor ?? 0 }, { $push: { refunds: { key, journalId: je?._id, amountMinor, method, at: new Date(), by: ctx.userName, note } }, $inc: { refundedMinor: amountMinor } }, { session: ctx.session });
-  if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'This reservation changed; reload');
+  const r = await db().hotelReservation.updateMany({ where: { id: stay.id, refundedMinor: stay.refundedMinor ?? 0 }, data: { refundedMinor: { increment: amountMinor } } });
+  if (r.count !== 1) throw new AppError('CONFLICT', 'This reservation changed; reload');
+  await db().hotelRefund.create({ data: { reservationId: stay.id, key, journalId: je?.id ?? null, amountMinor, method, by: ctx.userName, note } });
   return je;
 }
 
 // ------------------------------------------------------------------ night audit
 
-export interface ChargeDoc { _id?: Types.ObjectId; kind: string; night?: string | null; productId: Types.ObjectId; name: string; qtyMilli: number; unitPriceMinor: number; amountMinor: number; voidedAt?: Date | null; ref?: { kind?: string | null; id?: Types.ObjectId | null; number?: string | null } | null; note?: string | null }
+export interface ChargeDoc {
+  id?: string; kind: 'room' | 'extra_bed' | 'laundry' | 'minibar' | 'fnb' | 'other' | 'cancellation'; night?: string | null; productId: string; name: string; qtyMilli: number; unitPriceMinor: number; amountMinor: number;
+  voidedAt?: Date | null; ref?: { kind?: string | null; id?: string | null; number?: string | null } | null; note?: string | null;
+}
 
 /** Room (and extra-bed) charges for the given nights, built from the stay's agreed tariff. */
-export async function nightCharges(stay: Stay, nights: string[], session?: ClientSession) {
-  const type = await RoomType.findById(stay.roomTypeId, { productId: 1, name: 1 }, { session }).lean();
+export async function nightCharges(stay: Stay, nights: string[]) {
+  const type = await db().hotelRoomType.findUnique({ where: { id: stay.roomTypeId }, select: { productId: true, name: true } });
   if (!type) throw notFound('Room type');
   const posted = new Set(stay.charges.filter((c) => c.kind === 'room').map((c) => c.night));
-  const out: Omit<ChargeDoc, '_id'>[] = [];
+  const out: Omit<ChargeDoc, 'id'>[] = [];
   for (const night of nights) {
     if (posted.has(night)) continue;
-    out.push({ kind: 'room', night, productId: type.productId as Types.ObjectId, name: `Room ${stay.roomNumber ?? ''} · ${type.name} — ${fmtNight(night)}`, qtyMilli: 1000, unitPriceMinor: stay.rateMinor, amountMinor: stay.rateMinor });
+    out.push({ kind: 'room', night, productId: type.productId, name: `Room ${stay.roomNumber ?? ''} · ${type.name} — ${fmtNight(night)}`, qtyMilli: 1000, unitPriceMinor: stay.rateMinor, amountMinor: stay.rateMinor });
     if ((stay.extraBeds ?? 0) > 0 && (stay.extraBedRateMinor ?? 0) > 0) {
-      const q = stay.extraBeds! * 1000;
-      out.push({ kind: 'extra_bed', night, productId: type.productId as Types.ObjectId, name: `Extra bed — ${fmtNight(night)}`, qtyMilli: q, unitPriceMinor: stay.extraBedRateMinor!, amountMinor: Math.round((stay.extraBedRateMinor! * q) / 1000) });
+      const q = stay.extraBeds * 1000;
+      out.push({ kind: 'extra_bed', night, productId: type.productId, name: `Extra bed — ${fmtNight(night)}`, qtyMilli: q, unitPriceMinor: stay.extraBedRateMinor, amountMinor: Math.round((stay.extraBedRateMinor * q) / 1000) });
     }
   }
   return out;
 }
 
+/** Charge rows to insert for a reservation. */
+export const chargeRows = (reservationId: string, charges: Omit<ChargeDoc, 'id'>[], postedBy?: string) =>
+  charges.map((c) => ({
+    reservationId, kind: c.kind, night: c.night ?? null, productId: c.productId, name: c.name, qtyMilli: c.qtyMilli, unitPriceMinor: c.unitPriceMinor, amountMinor: c.amountMinor,
+    note: c.note ?? null, refKind: c.ref?.kind ?? null, refId: c.ref?.id ?? null, refNumber: c.ref?.number ?? null, postedBy, date: new Date(),
+  }));
+
+/** Posts charges to the folio. Call inside a transaction holding lockStay, with charges built from the locked stay. */
+export async function postCharges(reservationId: string, charges: Omit<ChargeDoc, 'id'>[], by?: string) {
+  if (!charges.length) return 0;
+  // The partial unique index on (stay, night) for room charges backs this up: a room night is never posted twice.
+  await db().hotelCharge.createMany({ data: chargeRows(reservationId, charges, by) });
+  return charges.filter((c) => c.kind === 'room').length;
+}
+
 /** Posts the room night `night` to the folio once; returns false if already posted or not in house. */
-export async function postNight(session: ClientSession | undefined, stay: Stay, night: string, by?: string) {
-  if (stay.status !== 'checked_in' || night < stay.checkIn || night >= stay.checkOut) return false;
-  const charges = await nightCharges(stay, [night], session);
-  if (!charges.length) return false;
-  const r = await HotelReservation.updateOne(
-    { _id: stay._id, status: 'checked_in', charges: { $not: { $elemMatch: { kind: 'room', night } } } },
-    { $push: { charges: { $each: charges.map((c) => ({ ...c, postedBy: by ?? 'Night audit', date: new Date() })) } } },
-    { session },
-  );
-  return r.modifiedCount === 1;
+export async function postNight(stayId: string, night: string, by?: string) {
+  return inTransaction(async () => {
+    if ((await lockStay(stayId)) !== 'checked_in') return false;
+    const stay = (await loadStay(stayId))!;
+    if (night < stay.checkIn || night >= stay.checkOut) return false;
+    return (await postCharges(stay.id, await nightCharges(stay, [night]), by ?? 'Night audit')) > 0;
+  });
 }
 
 // ------------------------------------------------------------------ settlement
@@ -240,7 +356,7 @@ export function invoiceLines(stay: { roomNumber?: string | null; roomTypeName?: 
       if (c.night) g.nights.push(c.night);
       grouped.set(k, g);
     } else {
-      lines.push({ productId: String(c.productId), qtyMilli: c.qtyMilli, unitPriceMinor: c.unitPriceMinor, name: c.name, note: c.note ?? undefined });
+      lines.push({ productId: c.productId, qtyMilli: c.qtyMilli, unitPriceMinor: c.unitPriceMinor, name: c.name, note: c.note ?? undefined });
     }
   }
   const rooms = [...grouped.values()].map(({ c, qty, nights, taxRate }) => {
@@ -250,7 +366,7 @@ export function invoiceLines(stay: { roomNumber?: string | null; roomTypeName?: 
     const name = c.kind === 'room'
       ? `Room ${stay.roomNumber ?? ''} · ${stay.roomTypeName ?? 'Room'} — ${n} night${n === 1 ? '' : 's'}${span ? ` (${span})` : ''}`
       : `Extra bed — ${n} night${n === 1 ? '' : 's'}${span ? ` (${span})` : ''}`;
-    return { productId: String(c.productId), qtyMilli: qty, unitPriceMinor: c.unitPriceMinor, name, ...(taxRate !== undefined ? { taxRate } : {}) };
+    return { productId: c.productId, qtyMilli: qty, unitPriceMinor: c.unitPriceMinor, name, ...(taxRate !== undefined ? { taxRate } : {}) };
   });
   return [...rooms, ...lines];
 }
@@ -281,14 +397,23 @@ export function planSettlement(totalMinor: number, available: number, payments: 
   return { apply, due, payments: list.filter((p) => p.amountMinor > 0), change, short: due - paid, excess: available - apply };
 }
 
+/** An invoice as the hotel routes return it: header with lines, tax summary and payments. */
+export function loadInvoice(id: string) {
+  return db().salesInvoice.findUnique({
+    where: { id },
+    include: { lines: { orderBy: { lineNo: 'asc' } }, taxSummary: true, payments: true },
+  });
+}
+export type InvoiceOut = NonNullable<Awaited<ReturnType<typeof loadInvoice>>>;
+
 /**
  * Invoices folio lines through createSale (GST, ledger, stock for minibar items, idempotency), then
  * adjusts the guest's advance against the invoice exactly like a CRM receipt allocation would.
+ * Call inside a transaction.
  */
 export async function settleFolio(ctx: Ctx, stay: Stay, input: SettleInput) {
-  const { session } = ctx;
   if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'There is nothing to bill on this folio');
-  const base = { branchId: String(stay.branchId), customerId: String(stay.customerId), lines: input.lines, billDiscountMinor: input.billDiscountMinor, intraState: true };
+  const base = { branchId: stay.branchId, customerId: stay.customerId, lines: input.lines, billDiscountMinor: input.billDiscountMinor, intraState: true };
   // Folio lines carry the GST slab rate for each night's tariff (server-computed), so the quote honours it.
   const quote = await quoteSale(ctx, base, { trustedRates: true });
   const plan = planSettlement(quote.totalMinor, depositLeft(stay), input.payments);
@@ -297,13 +422,14 @@ export async function settleFolio(ctx: Ctx, stay: Stay, input: SettleInput) {
   const sale = await createSale(saleCtx, {
     ...base, payments: plan.payments, tenderedMinor: input.payments.filter((p) => p.method === 'cash').reduce((a, p) => a + p.amountMinor, 0) || undefined,
     notes: plan.apply ? `${input.notes} · Advance adjusted ₹${(plan.apply / 100).toFixed(2)}` : input.notes,
-    idempotencyKey: input.idempotencyKey, source: { kind: 'hotel_stay', id: stay._id, number: stay.number }, trustedPrices: true,
+    idempotencyKey: input.idempotencyKey, source: { kind: 'hotel_stay', id: stay.id, number: stay.number }, trustedPrices: true,
   });
   if (plan.apply > 0) {
-    const after = (sale.balanceMinor ?? 0) - plan.apply;
+    const balance = sale.balanceMinor ?? 0;
+    const after = balance - plan.apply;
     if (after < 0) throw new AppError('INVALID_STATE', 'The advance is larger than the invoice balance');
-    const r = await SalesInvoice.updateOne({ _id: sale._id, balanceMinor: sale.balanceMinor }, { $inc: { balanceMinor: -plan.apply, paidMinor: plan.apply }, $set: { status: after === 0 ? 'paid' : 'partial' } }, { session });
-    if (r.modifiedCount !== 1) throw new AppError('CONFLICT', 'The invoice changed; reload');
+    const r = await db().salesInvoice.updateMany({ where: { id: sale.id, balanceMinor: balance }, data: { balanceMinor: { decrement: plan.apply }, paidMinor: { increment: plan.apply }, status: after === 0 ? 'paid' : 'partial' } });
+    if (r.count !== 1) throw new AppError('CONFLICT', 'The invoice changed; reload');
     // Allocate the advance receipts (oldest first) to the invoice, as CRM receipts do.
     let left = plan.apply;
     let alreadyUsed = stay.depositAppliedMinor ?? 0;
@@ -314,20 +440,22 @@ export async function settleFolio(ctx: Ctx, stay: Stay, input: SettleInput) {
       const free = amt - usedHere;
       if (free <= 0 || left <= 0) continue;
       const take = Math.min(free, left);
-      await CustomerReceipt.updateOne({ _id: d.receiptId }, { $push: { allocations: { invoiceId: sale._id, number: sale.number, amountMinor: take } } }, { session });
+      await db().customerReceiptAllocation.create({ data: { receiptId: d.receiptId, invoiceId: sale.id, number: sale.number, amountMinor: take } });
       left -= take;
     }
   }
-  const inv = (await SalesInvoice.findById(sale._id, null, { session }).lean())!;
+  const inv = (await loadInvoice(sale.id))!;
   return { invoice: inv, plan };
 }
 
-/** On check-out: restaurant orders posted to the room now point at the invoice that billed them. */
-export async function linkRestaurantOrders(session: ClientSession, stay: Stay, invoice: { _id: Types.ObjectId; number: string }) {
-  const ids = [...new Set(stay.charges.filter((c) => !c.voidedAt && c.ref?.kind === 'restaurant_order' && c.ref.id).map((c) => String(c.ref!.id)))];
+/**
+ * On check-out: restaurant orders posted to the room now point at the invoice that billed them.
+ * Uses the restaurant pack's tables (RestaurantOrder with its RestaurantOrderItem child rows).
+ */
+export async function linkRestaurantOrders(stay: Stay, invoice: { id: string; number: string }) {
+  const ids = [...new Set(stay.charges.filter((c) => !c.voidedAt && c.ref?.kind === 'restaurant_order' && c.ref.id).map((c) => c.ref!.id!))];
   for (const id of ids) {
-    await RestaurantOrder.updateOne({ _id: id }, { $set: { invoiceId: invoice._id, invoiceNumber: invoice.number, 'items.$[i].billedInvoiceId': invoice._id } }, { arrayFilters: [{ 'i.status': { $ne: 'cancelled' } }], session });
+    await db().restaurantOrder.updateMany({ where: { id }, data: { invoiceId: invoice.id, invoiceNumber: invoice.number } });
+    await db().restaurantOrderItem.updateMany({ where: { orderId: id, status: { not: 'cancelled' } }, data: { billedInvoiceId: invoice.id } });
   }
 }
-
-export { loadStay };
