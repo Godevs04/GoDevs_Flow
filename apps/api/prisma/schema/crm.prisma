@@ -36,6 +36,9 @@ model Customer {
   quotations Quotation[]
   challans   DeliveryChallan[]
 
+  // projects, construction, agriculture
+  projects Project[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, phone])
   @@index([organizationId, name])
@@ -65,6 +68,11 @@ model Supplier {
   purchaseReceipts PurchaseReceipt[]
   payments         SupplierPayment[]
   fixedAssets      FixedAsset[]
+
+  // projects, construction, agriculture
+  contracts    Contract[]
+  raBills      RaBill[]
+  labourSheets LabourSheet[]
 
   @@unique([organizationId, id])
   @@index([organizationId, name])

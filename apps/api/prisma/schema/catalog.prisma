@@ -135,6 +135,15 @@ model Product {
   purchaseOrderLines PurchaseOrderLine[]
   receiptLines       PurchaseReceiptLine[]
 
+  // projects, construction, agriculture
+  billingForProjects      Project[]                       @relation("ProjectBillingProduct")
+  produceOfCropCycles     CropCycle[]                     @relation("CropProduce")
+  materialRequestLines    MaterialRequestLine[]
+  materialFulfilmentLines MaterialRequestFulfilmentLine[]
+  siteIssueLines          SiteIssueLine[]
+  inputApplicationLines   InputApplicationLine[]
+  harvestLines            HarvestLine[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])
