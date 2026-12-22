@@ -13,18 +13,18 @@ describe('invoice designer: column order and document types', () => {
     const a4 = list.body.items.find((t: { name: string }) => t.name === 'A4 tax invoice');
     expect(a4.settings.columnOrder[0]).toBe('sno');
     const order = ['sno', 'item', 'qty', 'rate', 'amount', 'hsn', 'mrp', 'discount', 'taxRate', 'taxAmount'];
-    const saved = await api().put(`/api/v1/print/templates/${a4._id}`).set(auth(o.token)).send({ name: a4.name, paper: a4.paper, settings: { ...a4.settings, columnOrder: order } });
+    const saved = await api().put(`/api/v1/print/templates/${a4.id}`).set(auth(o.token)).send({ name: a4.name, paper: a4.paper, settings: { ...a4.settings, columnOrder: order } });
     expect(saved.status).toBe(200);
     expect(saved.body.version).toBe(2);
     expect(saved.body.settings.columnOrder).toEqual(order);
 
     // Unknown keys are dropped and missing ones appended, so a bad order can never hide a column.
-    const repaired = await api().put(`/api/v1/print/templates/${a4._id}`).set(auth(o.token)).send({ name: a4.name, paper: a4.paper, settings: { ...a4.settings, columnOrder: ['amount', 'bogus', 'amount', 'item'] } });
+    const repaired = await api().put(`/api/v1/print/templates/${a4.id}`).set(auth(o.token)).send({ name: a4.name, paper: a4.paper, settings: { ...a4.settings, columnOrder: ['amount', 'bogus', 'amount', 'item'] } });
     expect(repaired.status).toBe(200);
     expect(repaired.body.settings.columnOrder.slice(0, 2)).toEqual(['amount', 'item']);
     expect(repaired.body.settings.columnOrder).toHaveLength(10);
 
-    const detail = await api().get(`/api/v1/print/templates/${a4._id}`).set(auth(o.token));
+    const detail = await api().get(`/api/v1/print/templates/${a4.id}`).set(auth(o.token));
     expect(detail.body.versions.map((v: { version: number }) => v.version)).toEqual([3, 2, 1]);
 
     // A delivery challan template carries no prices by default.
@@ -37,6 +37,6 @@ describe('invoice designer: column order and document types', () => {
 
     // Another organisation cannot read or change it.
     const other = await businessOrg();
-    expect((await api().get(`/api/v1/print/templates/${a4._id}`).set(auth(other.token))).status).toBe(404);
+    expect((await api().get(`/api/v1/print/templates/${a4.id}`).set(auth(other.token))).status).toBe(404);
   });
 });

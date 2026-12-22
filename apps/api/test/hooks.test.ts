@@ -122,7 +122,7 @@ describe('required sales-invoice custom fields', () => {
     const ok = await post(o, `/quotations/${q.body.id}/convert`, { payments: [], custom: { vehicle_no: 'TN 38 CD 5678' } }, randomUUID());
     expect(ok.status).toBe(201);
     expect(ok.body.custom).toEqual({ vehicle_no: 'TN 38 CD 5678' });
-    expect(ok.body.customWarnings).toBeUndefined();
+    expect(ok.body.customWarnings ?? []).toEqual([]);
 
     // an automatic invoice (online order shipped) is raised anyway, with a warning
     const wh = o.warehouseId;
