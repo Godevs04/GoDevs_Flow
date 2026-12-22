@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
-import { HotelReservation } from '../src/models/hotel';
 import { LocalDiskStorage, useStorage } from '../src/modules/documents/storage';
 import { dueNight, localTime, runScheduledNightAudits } from '../src/modules/hotel/night-audit';
 import { registerCoreSchedules } from '../src/modules/jobs/schedules';
@@ -282,8 +281,8 @@ describe('scheduled hotel night audit', () => {
     expect(await runScheduledNightAudits(late)).toBe(1);
     expect(await runScheduledNightAudits(late)).toBe(0);
     const orgId = o.orgId;
-    const stay = await runWithTenant({ organizationId: orgId }, () => HotelReservation.findById(r.body.id).lean());
-    expect(stay!.charges.filter((c) => c.kind === 'room' && c.night === today())).toHaveLength(1);
+    const nights = await runWithTenant({ organizationId: orgId }, () => db().hotelCharge.findMany({ where: { reservationId: r.body.id, kind: 'room', night: today() } }));
+    expect(nights).toHaveLength(1);
     const runs = await runWithTenant({ organizationId: orgId }, () => db().nightAuditRun.findMany());
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ night: today(), status: 'done', trigger: 'schedule', posted: 1, inHouse: 1, runs: 1 });

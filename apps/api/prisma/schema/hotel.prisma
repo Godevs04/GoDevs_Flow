@@ -95,7 +95,7 @@ model HotelRoom {
   floor                String          @default("Ground")
   status               HotelRoomStatus @default(vacant_clean)
   // Housekeeping state (API: `hk: { assigneeId, assigneeName, assignedAt, note, since }`).
-  /// Plain id for now: FK to employees added when hr.prisma lands.
+  /// Housekeeping staff member the room is assigned to.
   hkAssigneeId         String?         @db.Uuid
   hkAssigneeName       String?
   hkAssignedAt         DateTime?       @db.Timestamptz(3)
@@ -108,6 +108,7 @@ model HotelRoom {
 
   branch             Branch                 @relation(fields: [organizationId, branchId], references: [organizationId, id])
   roomType           HotelRoomType          @relation(fields: [organizationId, roomTypeId], references: [organizationId, id])
+  hkAssignee         Employee?              @relation(fields: [organizationId, hkAssigneeId], references: [organizationId, id], onDelete: Restrict)
   currentReservation HotelReservation?      @relation("RoomCurrentStay", fields: [organizationId, currentReservationId], references: [organizationId, id], onDelete: Restrict)
   reservations       HotelReservation[]     @relation("ReservationRoom")
   nights             HotelRoomNight[]
