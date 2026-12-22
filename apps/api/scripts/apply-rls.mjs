@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Applies prisma/rls.sql (row-level security policies and the app role's grants) and prisma/constraints/*.sql
- * (CHECK constraints Prisma cannot express) to a database. Idempotent; run after every `prisma migrate deploy`. Connects as the schema owner:
+ * (CHECK constraints, triggers and grants Prisma cannot express; `:"app_role"` names the app role there too) to a database. Idempotent; run after every `prisma migrate deploy`. Connects as the schema owner:
  *   node scripts/apply-rls.mjs [connection-url]   (default: DATABASE_MIGRATE_URL, then DATABASE_URL)
  * The app role is DB_APP_ROLE (default gdf_app) and must exist (see docs/20-postgresql-data-layer.md).
  */
@@ -22,7 +22,7 @@ const role = process.env.DB_APP_ROLE ?? 'gdf_app';
 if (!/^[a-z_][a-z0-9_]{0,62}$/.test(role)) throw new Error(`Invalid DB_APP_ROLE: ${role}`);
 const sql = readFileSync(new URL('../prisma/rls.sql', import.meta.url), 'utf8').replaceAll(':"app_role"', `"${role}"`);
 const dir = new URL('../prisma/constraints/', import.meta.url);
-const checks = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]);
+const checks = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().map((f) => [f, readFileSync(new URL(f, dir), 'utf8').replaceAll(':"app_role"', `"${role}"`)]);
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
@@ -32,7 +32,7 @@ try {
     try {
       await client.query(body);
     } catch (e) {
-      throw new Error(`prisma/constraints/${f}: ${e.message}`);
+      throw new Error(`prisma/constraints/${f}: ${e.message}`, { cause: e });
     }
   }
   await client.query('COMMIT');
