@@ -19,8 +19,11 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], channel: process.env.CI ? undefined : 'chrome', viewport: { width: 1440, height: 900 } } }],
-  webServer: [
-    { command: 'pnpm dev:api', url: 'http://127.0.0.1:4000/readyz', reuseExistingServer: true, cwd: '../..', timeout: 60_000 },
-    { command: 'pnpm dev:web', url: 'http://127.0.0.1:5173', reuseExistingServer: true, cwd: '../..', timeout: 60_000 },
-  ],
+  // With E2E_BASE_URL (and API_URL) set, the stack is already running elsewhere: start nothing.
+  webServer: process.env.E2E_BASE_URL
+    ? undefined
+    : [
+        { command: 'pnpm dev:api', url: 'http://127.0.0.1:4000/readyz', reuseExistingServer: true, cwd: '../..', timeout: 60_000 },
+        { command: 'pnpm dev:web', url: 'http://127.0.0.1:5173', reuseExistingServer: true, cwd: '../..', timeout: 60_000 },
+      ],
 });
