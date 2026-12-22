@@ -48,7 +48,7 @@ describe('documents', () => {
     // stored under a random name, not the uploaded file name
     const files = filesOnDisk(dir);
     expect(files).toHaveLength(1);
-    expect(files[0]).toMatch(/^[a-f0-9]{24}\/\d{4}\/[a-f0-9]{32}$/);
+    expect(files[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/\d{4}\/[a-f0-9]{32}$/);
 
     const v2 = await api().post(`/api/v1/documents/${id}/versions`).set(auth(o.token)).set('content-type', 'text/plain').set('x-file-name', 'rate-contract-signed.txt').send(Buffer.from('Signed copy, rates valid till March 2027\n'));
     expect(v2.status).toBe(201);
