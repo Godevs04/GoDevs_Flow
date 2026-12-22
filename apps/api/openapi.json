@@ -380,11 +380,11 @@
         "properties": {
          "plotId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "crop": {
           "type": "string",
@@ -426,7 +426,7 @@
          },
          "produceProductId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "note": {
           "type": "string",
@@ -677,7 +677,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "ownership": {
           "default": "owned",
@@ -871,7 +871,7 @@
         "properties": {
          "cycleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -891,11 +891,11 @@
          },
          "accountId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "equipmentId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "payee": {
           "type": "string",
@@ -1084,7 +1084,7 @@
         "properties": {
          "cycleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -1103,7 +1103,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "grade": {
              "type": "string",
@@ -1286,7 +1286,7 @@
         "properties": {
          "cycleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -1294,7 +1294,7 @@
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "note": {
           "type": "string",
@@ -1322,7 +1322,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -1507,7 +1507,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "village": {
           "type": "string",
@@ -1781,15 +1781,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "supplierId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "farmer": {
           "type": "object",
@@ -1821,7 +1821,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -2045,15 +2045,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "newCustomer": {
           "type": "object",
@@ -2078,7 +2078,7 @@
          },
          "cycleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "lines": {
           "minItems": 1,
@@ -2089,7 +2089,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -2242,15 +2242,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "invoiceId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "kind": {
           "default": "alteration",
@@ -2714,11 +2714,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -2739,12 +2739,12 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "staffId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "start": {
           "type": "string",
@@ -2855,7 +2855,6 @@
           }
          },
          "extraProductIds": {
-          "default": [],
           "maxItems": 30,
           "type": "array",
           "items": {
@@ -2863,7 +2862,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -3332,11 +3331,11 @@
          },
          "accountId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "location": {
           "type": "string",
@@ -3415,7 +3414,7 @@
              },
              "supplierId": {
               "type": "string",
-              "pattern": "^[a-f\\d]{24}$"
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
              }
             },
             "required": [
@@ -3773,7 +3772,7 @@
            "properties": {
             "employeeId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "status": {
              "type": "string",
@@ -3877,7 +3876,7 @@
       "required": false,
       "schema": {
        "type": "string",
-       "pattern": "^[a-f0-9]{24}$"
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
      },
      {
@@ -4577,7 +4576,7 @@
         "properties": {
          "journalId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -4645,7 +4644,7 @@
         "properties": {
          "accountId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "memo": {
           "type": "string",
@@ -4942,7 +4941,7 @@
         "properties": {
          "planId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "interval": {
           "type": "string",
@@ -5279,7 +5278,7 @@
         "properties": {
          "planId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "interval": {
           "type": "string",
@@ -5396,7 +5395,7 @@
         "properties": {
          "planId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "interval": {
           "type": "string",
@@ -5496,7 +5495,7 @@
         "properties": {
          "productId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -5517,7 +5516,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -6348,7 +6347,7 @@
          },
          "parentId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "nonReturnable": {
           "type": "boolean"
@@ -6471,7 +6470,7 @@
          },
          "parentId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "nonReturnable": {
           "type": "boolean"
@@ -6529,15 +6528,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "patientId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "doctorId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "start": {
           "type": "string",
@@ -6676,15 +6675,15 @@
         "properties": {
          "employeeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "userId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "specialty": {
           "type": "string",
@@ -6824,11 +6823,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "userId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "specialty": {
           "type": "string",
@@ -7039,11 +7038,11 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -7210,7 +7209,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         }
        }
@@ -7731,7 +7730,6 @@
           }
          },
          "extra": {
-          "default": [],
           "maxItems": 30,
           "type": "array",
           "items": {
@@ -7739,7 +7737,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "default": 1000,
@@ -8085,7 +8083,7 @@
              "anyOf": [
               {
                "type": "string",
-               "pattern": "^[a-f\\d]{24}$"
+               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
               },
               {
                "type": "null"
@@ -8120,7 +8118,6 @@
           }
          },
          "orders": {
-          "default": [],
           "maxItems": 30,
           "type": "array",
           "items": {
@@ -8128,7 +8125,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "default": 1000,
@@ -8340,15 +8337,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "patientId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "doctorId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "purpose": {
           "type": "string",
@@ -8482,11 +8479,11 @@
         "properties": {
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "supplierId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "scope": {
           "type": "string",
@@ -8994,7 +8991,7 @@
          },
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -9152,7 +9149,7 @@
         "properties": {
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -9175,7 +9172,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -9349,7 +9346,7 @@
         "properties": {
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -9367,7 +9364,7 @@
          },
          "supplierId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "note": {
           "type": "string",
@@ -9574,7 +9571,7 @@
         "properties": {
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "requiredBy": {
           "type": "string",
@@ -9593,7 +9590,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -11107,7 +11104,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -11918,7 +11915,7 @@
         "properties": {
          "invoiceId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "lines": {
           "minItems": 1,
@@ -12509,7 +12506,7 @@
       "required": false,
       "schema": {
        "type": "string",
-       "pattern": "^[a-f\\d]{24}$"
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
      },
      {
@@ -12518,7 +12515,7 @@
       "required": false,
       "schema": {
        "type": "string",
-       "pattern": "^[a-f\\d]{24}$"
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
      },
      {
@@ -12735,7 +12732,7 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            {
             "type": "null"
@@ -13155,11 +13152,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "courseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "code": {
           "type": "string",
@@ -13209,12 +13206,11 @@
           "maxLength": 40
          },
          "facultyIds": {
-          "default": [],
           "maxItems": 6,
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "capacity": {
@@ -13390,12 +13386,11 @@
           "maxLength": 40
          },
          "facultyIds": {
-          "default": [],
           "maxItems": 6,
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "capacity": {
@@ -13538,7 +13533,7 @@
            "properties": {
             "studentId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "status": {
              "type": "string",
@@ -14011,7 +14006,7 @@
         "properties": {
          "batchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "plan": {
           "default": {
@@ -14092,7 +14087,7 @@
          },
          "studentId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -14400,7 +14395,7 @@
         "properties": {
          "toBatchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "reason": {
           "type": "string",
@@ -14552,7 +14547,7 @@
         "properties": {
          "enrolmentId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "allocations": {
           "maxItems": 24,
@@ -14562,7 +14557,7 @@
            "properties": {
             "instalmentId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "amountMinor": {
              "type": "integer",
@@ -14929,7 +14924,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -15013,14 +15008,14 @@
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "enrol": {
           "type": "object",
           "properties": {
            "batchId": {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            "plan": {
             "default": {
@@ -15441,7 +15436,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "employmentType": {
           "default": "full_time",
@@ -15569,7 +15564,7 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            {
             "type": "null"
@@ -15752,7 +15747,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "employmentType": {
           "default": "full_time",
@@ -15880,7 +15875,7 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            {
             "type": "null"
@@ -16148,7 +16143,7 @@
         "properties": {
          "employeeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "type": {
           "type": "string",
@@ -16872,7 +16867,7 @@
          },
          "accountId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "payee": {
           "type": "string",
@@ -16909,7 +16904,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -17033,7 +17028,6 @@
           "pattern": "^(report|statement):[a-z-]{2,40}$"
          },
          "params": {
-          "default": {},
           "type": "object",
           "properties": {
            "from": {
@@ -17046,7 +17040,7 @@
            },
            "branchId": {
             "type": "string",
-            "pattern": "^[a-f0-9]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            }
           },
           "additionalProperties": false
@@ -17860,7 +17854,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "night": {
           "type": "string"
@@ -17952,7 +17946,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "enabled": {
           "type": "boolean"
@@ -18090,11 +18084,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -18136,11 +18130,11 @@
          },
          "roomTypeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "roomId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "checkIn": {
           "type": "string"
@@ -18467,7 +18461,7 @@
          },
          "productId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "qtyMilli": {
           "default": 1000,
@@ -18628,7 +18622,7 @@
         "properties": {
          "roomId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "idProof": {
           "type": "object",
@@ -19057,7 +19051,7 @@
         "properties": {
          "orderId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -19125,7 +19119,7 @@
         "properties": {
          "roomId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -19217,7 +19211,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -19462,7 +19456,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "number": {
           "type": "string",
@@ -19471,7 +19465,7 @@
          },
          "roomTypeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "floor": {
           "default": "Ground",
@@ -19594,7 +19588,7 @@
         "properties": {
          "roomTypeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "floor": {
           "type": "string",
@@ -19666,7 +19660,7 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            {
             "type": "null"
@@ -20143,11 +20137,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -20240,7 +20234,6 @@
           "maxLength": 80
          },
          "parts": {
-          "default": [],
           "maxItems": 100,
           "type": "array",
           "items": {
@@ -20248,7 +20241,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -20268,7 +20261,6 @@
           }
          },
          "labour": {
-          "default": [],
           "maxItems": 50,
           "type": "array",
           "items": {
@@ -20276,7 +20268,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "name": {
              "type": "string",
@@ -20441,7 +20433,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -20468,7 +20460,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "name": {
              "type": "string",
@@ -20931,7 +20923,7 @@
            "properties": {
             "accountId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "debitMinor": {
              "default": 0,
@@ -21107,7 +21099,7 @@
         "properties": {
          "employeeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "type": {
           "type": "string",
@@ -21264,7 +21256,7 @@
         "properties": {
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "shipmentIds": {
           "minItems": 1,
@@ -21272,7 +21264,7 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "payments": {
@@ -21460,11 +21452,11 @@
          },
          "employeeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "bataPerDayMinor": {
           "default": 0,
@@ -21559,11 +21551,11 @@
          },
          "employeeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "bataPerDayMinor": {
           "default": 0,
@@ -21808,7 +21800,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -21819,7 +21811,7 @@
           "properties": {
            "customerId": {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            "name": {
             "type": "string",
@@ -21848,7 +21840,7 @@
           "properties": {
            "customerId": {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            "name": {
             "type": "string",
@@ -21929,7 +21921,7 @@
          },
          "billToCustomerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "freightMinor": {
           "type": "integer",
@@ -22470,15 +22462,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "vehicleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "driverId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "origin": {
           "type": "string",
@@ -22494,12 +22486,11 @@
           "type": "string"
          },
          "shipmentIds": {
-          "default": [],
           "maxItems": 200,
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "note": {
@@ -22964,21 +22955,19 @@
         "type": "object",
         "properties": {
          "add": {
-          "default": [],
           "maxItems": 200,
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "remove": {
-          "default": [],
           "maxItems": 200,
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          }
         }
@@ -23114,7 +23103,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "odometerKm": {
           "type": "integer",
@@ -23257,7 +23246,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "odometerKm": {
           "type": "integer",
@@ -23908,7 +23897,6 @@
           "maximum": 100000
          },
          "variants": {
-          "default": [],
           "maxItems": 200,
           "type": "array",
           "items": {
@@ -23916,7 +23904,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "published": {
              "type": "boolean"
@@ -25127,7 +25115,7 @@
         "properties": {
          "employeeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "amountMinor": {
           "type": "integer",
@@ -25949,7 +25937,7 @@
       "required": false,
       "schema": {
        "type": "string",
-       "pattern": "^[a-f0-9]{24}$"
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
      },
      {
@@ -26182,7 +26170,7 @@
       "required": false,
       "schema": {
        "type": "string",
-       "pattern": "^[a-f0-9]{24}$"
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
      },
      {
@@ -26342,7 +26330,7 @@
           "properties": {
            "paymentId": {
             "type": "string",
-            "pattern": "^[a-f0-9]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            }
           },
           "required": [
@@ -26432,7 +26420,7 @@
         "properties": {
          "paymentId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "reason": {
           "type": "string",
@@ -26549,7 +26537,7 @@
       "required": false,
       "schema": {
        "type": "string",
-       "pattern": "^[a-f0-9]{24}$"
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       }
      }
     ],
@@ -27002,7 +26990,7 @@
          },
          "organizationId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "environment": {
           "default": "production",
@@ -27106,7 +27094,7 @@
          },
          "organizationId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "environment": {
           "default": "production",
@@ -28074,7 +28062,7 @@
         "properties": {
          "planId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "interval": {
           "type": "string",
@@ -28151,7 +28139,7 @@
         "properties": {
          "planId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "interval": {
           "type": "string",
@@ -28361,7 +28349,7 @@
         "properties": {
          "planId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "status": {
           "type": "string",
@@ -28687,7 +28675,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "isDefault": {
           "type": "boolean"
@@ -29366,7 +29354,7 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          }
         },
@@ -29905,7 +29893,7 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          }
         },
@@ -30029,7 +30017,7 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            {
             "type": "null"
@@ -30432,7 +30420,7 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            {
             "type": "null"
@@ -30822,7 +30810,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -31082,11 +31070,11 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -31113,7 +31101,7 @@
            },
            "id": {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            }
           },
           "required": [
@@ -31312,7 +31300,7 @@
              },
              "id": {
               "type": "string",
-              "pattern": "^[a-f\\d]{24}$"
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
              }
             },
             "required": [
@@ -31388,7 +31376,7 @@
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         }
        }
@@ -32061,15 +32049,15 @@
         "properties": {
          "supplierId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "expectedDate": {
           "type": "string",
@@ -32088,7 +32076,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -32501,15 +32489,15 @@
         "properties": {
          "supplierId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "supplierInvoiceNo": {
           "type": "string",
@@ -32521,7 +32509,7 @@
          },
          "purchaseOrderId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "lines": {
           "minItems": 1,
@@ -32532,7 +32520,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -32864,11 +32852,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "validUntil": {
           "type": "string",
@@ -32883,7 +32871,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -33049,11 +33037,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "validUntil": {
           "type": "string",
@@ -33068,7 +33056,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -33221,7 +33209,7 @@
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "preview": {
           "type": "boolean"
@@ -33430,11 +33418,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "validUntil": {
           "default": "2099-12-31",
@@ -33450,7 +33438,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -33592,11 +33580,11 @@
         "properties": {
          "unitId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -33631,15 +33619,15 @@
          },
          "leadId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "salesPersonId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "channelPartnerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "discountMinor": {
           "default": 0,
@@ -34110,7 +34098,7 @@
         "properties": {
          "scheduleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "dueDays": {
           "default": 15,
@@ -34392,7 +34380,7 @@
         "properties": {
          "scheduleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "amountMinor": {
           "type": "integer",
@@ -34545,11 +34533,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -34590,11 +34578,11 @@
          },
          "channelPartnerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "assignedTo": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "requirement": {
           "type": "string",
@@ -34679,7 +34667,7 @@
         "properties": {
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -34720,11 +34708,11 @@
          },
          "channelPartnerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "assignedTo": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "requirement": {
           "type": "string",
@@ -35097,7 +35085,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -35159,43 +35147,12 @@
      }
     },
     "requestBody": {
-     "required": true,
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
      "content": {
       "application/json": {
        "schema": {
-        "type": "object",
-        "properties": {
-         "name": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 120
-         },
-         "firm": {
-          "type": "string",
-          "maxLength": 120
-         },
-         "phone": {
-          "type": "string",
-          "maxLength": 20
-         },
-         "registrationNo": {
-          "type": "string",
-          "maxLength": 60
-         },
-         "rate": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000
-         },
-         "status": {
-          "default": "active",
-          "type": "string",
-          "enum": [
-           "active",
-           "inactive"
-          ]
-         }
-        }
+        "type": "object"
        }
       }
      }
@@ -35282,7 +35239,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "code": {
           "type": "string",
@@ -36149,7 +36106,7 @@
          },
          "leadId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -36573,7 +36530,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "register": {
           "default": "Counter 1",
@@ -36677,7 +36634,7 @@
         "properties": {
          "employeeId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "category": {
           "type": "string",
@@ -37496,7 +37453,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -37505,7 +37462,7 @@
          },
          "sort": {
           "type": "integer",
-          "minimum": -9007199254740991,
+          "minimum": 0,
           "maximum": 9007199254740991
          }
         },
@@ -37788,7 +37745,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "type": {
           "type": "string",
@@ -37800,7 +37757,7 @@
          },
          "tableId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "covers": {
           "type": "integer",
@@ -37832,7 +37789,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -37977,12 +37934,12 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "newCustomer": {
           "type": "object",
@@ -38040,7 +37997,7 @@
             },
             "creditNoteId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
            },
            "required": [
@@ -38205,7 +38162,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -38504,7 +38461,7 @@
         "properties": {
          "fromOrderId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -38572,7 +38529,7 @@
         "properties": {
          "tableId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -38664,7 +38621,7 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -38686,7 +38643,7 @@
          },
          "tableId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "note": {
           "type": "string",
@@ -38819,11 +38776,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "floorId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "name": {
           "type": "string",
@@ -39000,7 +38957,7 @@
          },
          "floorId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         }
        }
@@ -39756,11 +39713,11 @@
            "properties": {
             "employeeId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "reviewerUserId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
            },
            "required": [
@@ -40164,15 +40121,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "newCustomer": {
           "type": "object",
@@ -40204,7 +40161,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -40228,7 +40185,7 @@
             },
             "batchId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "serialNos": {
              "maxItems": 500,
@@ -40245,7 +40202,7 @@
             },
             "staffId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "name": {
              "type": "string",
@@ -40292,7 +40249,7 @@
             },
             "creditNoteId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
            },
            "required": [
@@ -40562,11 +40519,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -40587,12 +40544,12 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "staffId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "start": {
           "type": "string",
@@ -40697,15 +40654,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "appointmentId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -40721,7 +40678,6 @@
           }
          },
          "services": {
-          "default": [],
           "maxItems": 20,
           "type": "array",
           "items": {
@@ -40729,15 +40685,15 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "staffId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "packageId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
            },
            "required": [
@@ -40746,7 +40702,6 @@
           }
          },
          "products": {
-          "default": [],
           "maxItems": 30,
           "type": "array",
           "items": {
@@ -40754,7 +40709,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -40763,7 +40718,7 @@
             },
             "staffId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
            },
            "required": [
@@ -40936,7 +40891,7 @@
           "anyOf": [
            {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            },
            {
             "type": "null"
@@ -41227,15 +41182,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "planId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "payments": {
           "maxItems": 10,
@@ -41420,7 +41375,7 @@
            "properties": {
             "serviceId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "sessions": {
              "type": "integer",
@@ -41593,15 +41548,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "planId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "payments": {
           "maxItems": 10,
@@ -41783,7 +41738,7 @@
          },
          "categoryId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -42095,7 +42050,7 @@
              "anyOf": [
               {
                "type": "string",
-               "pattern": "^[a-f\\d]{24}$"
+               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
               },
               {
                "type": "null"
@@ -42307,7 +42262,7 @@
         "properties": {
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "reason": {
           "type": "string",
@@ -42334,7 +42289,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -42343,7 +42298,7 @@
             },
             "batchId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "batchNo": {
              "type": "string",
@@ -42502,11 +42457,11 @@
         "properties": {
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "categoryId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "note": {
           "type": "string",
@@ -42875,11 +42830,11 @@
         "properties": {
          "fromWarehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "toWarehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "note": {
           "type": "string",
@@ -42894,7 +42849,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -42903,7 +42858,7 @@
             },
             "batchId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "serialNos": {
              "maxItems": 500,
@@ -43564,11 +43519,11 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "codEnabled": {
           "type": "boolean"
@@ -44447,11 +44402,11 @@
         "properties": {
          "projectId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "taskId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "date": {
           "type": "string",
@@ -44469,7 +44424,7 @@
            },
            "id": {
             "type": "string",
-            "pattern": "^[a-f\\d]{24}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
            }
           },
           "required": [
@@ -44756,7 +44711,7 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f0-9]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "branchAccess": {
@@ -44766,12 +44721,11 @@
             "type": "boolean"
            },
            "branchIds": {
-            "default": [],
             "maxItems": 500,
             "type": "array",
             "items": {
              "type": "string",
-             "pattern": "^[a-f0-9]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
            }
           },
@@ -44870,7 +44824,7 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f0-9]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "branchAccess": {
@@ -44880,12 +44834,11 @@
             "type": "boolean"
            },
            "branchIds": {
-            "default": [],
             "maxItems": 500,
             "type": "array",
             "items": {
              "type": "string",
-             "pattern": "^[a-f0-9]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
            }
           },
@@ -44996,7 +44949,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f0-9]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "type": {
           "default": "store",
@@ -45259,15 +45212,15 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "warehouseId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "bomId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "plannedQtyMilli": {
           "type": "integer",
@@ -45473,7 +45426,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "qtyMilli": {
              "type": "integer",
@@ -45550,19 +45503,12 @@
      }
     },
     "requestBody": {
-     "required": true,
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
      "content": {
       "application/json": {
        "schema": {
-        "type": "object",
-        "properties": {
-         "done": {
-          "type": "boolean"
-         }
-        },
-        "required": [
-         "done"
-        ]
+        "type": "object"
        }
       }
      }
@@ -45626,13 +45572,13 @@
          "goodQtyMilli": {
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 1000000000
          },
          "rejectedQtyMilli": {
           "default": 0,
           "type": "integer",
           "minimum": 0,
-          "maximum": 9007199254740991
+          "maximum": 1000000000
          },
          "note": {
           "type": "string",
@@ -45794,11 +45740,11 @@
         "properties": {
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "vehicleId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "odometerKm": {
           "type": "integer",
@@ -45857,12 +45803,11 @@
           }
          },
          "technicianIds": {
-          "default": [],
           "maxItems": 6,
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "priority": {
@@ -46113,7 +46058,7 @@
           "type": "array",
           "items": {
            "type": "string",
-           "pattern": "^[a-f\\d]{24}$"
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
           }
          },
          "priority": {
@@ -46186,7 +46131,7 @@
            "properties": {
             "productId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "name": {
              "type": "string",
@@ -46205,7 +46150,7 @@
             },
             "technicianId": {
              "type": "string",
-             "pattern": "^[a-f\\d]{24}$"
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             },
             "warrantyCovered": {
              "default": false,
@@ -46352,7 +46297,7 @@
         "properties": {
          "productId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "qtyMilli": {
           "type": "integer",
@@ -46962,7 +46907,7 @@
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -47000,7 +46945,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         },
         "required": [
@@ -47169,7 +47114,7 @@
          },
          "customerId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          },
          "customer": {
           "type": "object",
@@ -47207,7 +47152,7 @@
          },
          "branchId": {
           "type": "string",
-          "pattern": "^[a-f\\d]{24}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
         }
        }
