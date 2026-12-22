@@ -1,20 +1,22 @@
 import { Router, type Request } from 'express';
-import { Types } from 'mongoose';
 import { z } from 'zod';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, parse } from '../../lib/http';
+import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, oid, page, search } from '../../lib/list';
 import { minor, objectId, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { RegisterShift, SalesInvoice } from '../../models/business';
 import { createReturn, createSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
+import { INVOICE_INCLUDE, invoiceHead, invoiceOut, shiftOut } from './views';
 import { dispatchRouter } from './dispatch.routes';
 import { quotationsRouter } from './quotations.routes';
 import { customFromBody } from '../customization/custom-fields';
 
 export const salesRouter = Router();
+const STATUSES = ['paid', 'partial', 'unpaid', 'void', 'refunded', 'store_credit'];
+const METHODS = ['cash', 'upi', 'card', 'bank', 'credit_note', 'loyalty', 'other'];
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 
 export const saleSchema = z.object({
@@ -38,37 +40,44 @@ salesRouter.post('/sales', requirePermission('pos.sale.create', { branchFrom: bo
   const key = req.get('idempotency-key')?.slice(0, 80);
   const custom = await customFromBody(req, 'sales_invoice');
   // "Sale created" workflows fire from createSale itself (post-commit), once per new invoice.
-  const inv = await inTransaction(async (session) => createSale(await ctxFrom(req, session), { ...input, idempotencyKey: key, custom, customChecked: true }));
-  await audit(req, { action: 'invoice.created', entity: 'salesInvoice', entityId: inv._id, branchId: inv.branchId as Types.ObjectId, summary: `Invoice ${inv.number} for ₹${(inv.totalMinor / 100).toFixed(2)}` });
+  const inv = await inTransaction(async () => createSale(await ctxFrom(req), { ...input, idempotencyKey: key, custom, customChecked: true }));
+  await audit(req, { action: 'invoice.created', entity: 'salesInvoice', entityId: inv.id, branchId: inv.branchId, summary: `Invoice ${inv.number} for ₹${(inv.totalMinor / 100).toFixed(2)}` });
   res.status(201).json(inv);
 });
 
 salesRouter.get('/sales', requirePermission('pos.sale.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
-  const filter: Record<string, unknown> = { ...branchScope(req), ...dateRange(req), ...search(req, ['number', 'customer.name', 'customer.phone']) };
-  if (typeof req.query.kind === 'string' && req.query.kind) filter.kind = req.query.kind;
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
-  if (oid(req.query.customerId)) filter.customerId = oid(req.query.customerId);
-  if (typeof req.query.method === 'string' && /^[a-z_]{2,20}$/.test(req.query.method)) filter['payments.method'] = req.query.method;
-  if (req.query.due === 'true') filter.balanceMinor = { $gt: 0 };
+  const where: Prisma.SalesInvoiceWhereInput = { ...branchScope(req), ...dateRange(req), ...search(req, ['number', 'customerName', 'customerPhone']) };
+  const AND: Prisma.SalesInvoiceWhereInput[] = [];
+  if (typeof req.query.kind === 'string' && req.query.kind) where.kind = ['invoice', 'credit_note'].includes(req.query.kind) ? (req.query.kind as 'invoice') : { in: [] };
+  if (typeof req.query.status === 'string' && req.query.status) where.status = { in: req.query.status.split(',').filter((x) => STATUSES.includes(x)) as 'paid'[] };
+  if (oid(req.query.customerId)) where.customerId = oid(req.query.customerId);
+  if (typeof req.query.method === 'string' && /^[a-z_]{2,20}$/.test(req.query.method)) where.payments = METHODS.includes(req.query.method) ? { some: { method: req.query.method as 'cash' } } : { some: { id: { in: [] } } };
+  if (req.query.due === 'true') where.balanceMinor = { gt: 0 };
+  AND.push({ status: { not: 'void' } });
   const [items, total, sums] = await Promise.all([
-    SalesInvoice.find(filter, { lines: 0, taxSummary: 0 }).sort({ date: -1 }).skip(skip).limit(limit).lean(),
-    SalesInvoice.countDocuments(filter),
-    SalesInvoice.aggregate([{ $match: { ...filter, status: { $ne: 'void' } } }, { $group: { _id: '$kind', total: { $sum: '$totalMinor' }, n: { $sum: 1 }, due: { $sum: '$balanceMinor' } } }]),
+    db().salesInvoice.findMany({ where, include: { payments: { orderBy: { lineNo: 'asc' } } }, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }),
+    db().salesInvoice.count({ where }),
+    db().salesInvoice.groupBy({ by: ['kind'], where: { AND: [where, ...AND] }, _sum: { totalMinor: true, balanceMinor: true }, _count: { _all: true } }),
   ]);
-  res.json({ items, total, page: p, limit, sums });
+  res.json({
+    items: items.map(({ payments, ...i }) => ({ ...invoiceHead(i), payments: payments.map((x) => ({ method: x.method, amountMinor: x.amountMinor, reference: x.reference ?? undefined, creditNoteId: x.creditNoteId ?? undefined })) })),
+    total, page: p, limit,
+    // Group key as `id` (the API's grouping convention).
+    sums: sums.map((g) => ({ id: g.kind, total: Number(g._sum.totalMinor ?? 0), n: g._count._all, due: Number(g._sum.balanceMinor ?? 0) })),
+  });
 });
 
 salesRouter.get('/sales/:id', requirePermission('pos.sale.view'), async (req, res) => {
-  const inv = await SalesInvoice.findOne({ _id: idParam(req, 'id', 'Invoice'), ...branchScope(req) }).lean();
+  const inv = await db().salesInvoice.findFirst({ where: { id: idParam(req, 'id', 'Invoice'), ...branchScope(req) }, include: INVOICE_INCLUDE });
   if (!inv) throw notFound('Invoice');
-  const returns = inv.kind === 'invoice' ? await SalesInvoice.find({ originalInvoiceId: inv._id }, { number: 1, date: 1, totalMinor: 1, status: 1 }).lean() : [];
-  res.json({ invoice: inv, returns });
+  const returns = inv.kind === 'invoice' ? await db().salesInvoice.findMany({ where: { originalInvoiceId: inv.id }, select: { id: true, number: true, date: true, totalMinor: true, status: true }, orderBy: { date: 'asc' } }) : [];
+  res.json({ invoice: invoiceOut(inv), returns });
 });
 
 salesRouter.post('/sales/:id/return', requirePermission('pos.sale.refund'), async (req, res) => {
   const id = idParam(req, 'id', 'Invoice');
-  const inv = await SalesInvoice.findOne({ _id: id, ...branchScope(req) }, { _id: 1 }).lean();
+  const inv = await db().salesInvoice.findFirst({ where: { id, ...branchScope(req) }, select: { id: true } });
   if (!inv) throw notFound('Invoice');
   const input = parse(z.object({
     lines: z.array(z.object({ index: z.number().int().min(0), qtyMilli })).min(1),
@@ -77,7 +86,7 @@ salesRouter.post('/sales/:id/return', requirePermission('pos.sale.refund'), asyn
     restock: z.boolean().default(true),
   }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
-  const cn = await inTransaction(async (session) => createReturn(await ctxFrom(req, session), id, { ...input, idempotencyKey: key }));
+  const cn = await inTransaction(async () => createReturn(await ctxFrom(req), id, { ...input, idempotencyKey: key }));
   await audit(req, { action: 'invoice.refunded', entity: 'salesInvoice', entityId: id, summary: `Credit note ${cn.number} for ₹${(cn.totalMinor / 100).toFixed(2)}: ${input.reason}` });
   res.status(201).json(cn);
 });
@@ -85,11 +94,11 @@ salesRouter.post('/sales/:id/return', requirePermission('pos.sale.refund'), asyn
 salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (req, res) => {
   const id = idParam(req, 'id', 'Invoice');
   const input = parse(z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
-  const existing = await SalesInvoice.findOne({ _id: id, ...branchScope(req) }, { date: 1, source: 1 }).lean();
+  const existing = await db().salesInvoice.findFirst({ where: { id, ...branchScope(req) }, select: { date: true, sourceKind: true } });
   if (!existing) throw notFound('Invoice');
-  const from = VOID_BLOCKED_SOURCES[existing.source?.kind ?? ''];
+  const from = VOID_BLOCKED_SOURCES[existing.sourceKind ?? ''];
   if (from) throw new AppError('INVALID_STATE', `This invoice was raised from ${from}, which has moved on since. Make a return (credit note) instead of voiding it.`);
-  const inv = await inTransaction(async (session) => voidSale(await ctxFrom(req, session), id, input.reason));
+  const inv = await inTransaction(async () => voidSale(await ctxFrom(req), id, input.reason));
   await audit(req, { action: 'invoice.voided', entity: 'salesInvoice', entityId: id, summary: `Invoice ${inv.number} voided: ${input.reason}` });
   res.json(inv);
 });
@@ -97,43 +106,54 @@ salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (r
 // ---- cash registers / shifts
 
 salesRouter.get('/registers', requirePermission('pos.register.view'), async (req, res) => {
-  const items = await RegisterShift.find({ ...branchScope(req) }).sort({ openedAt: -1 }).limit(60).lean();
-  const mine = await RegisterShift.findOne({ status: 'open', openedBy: req.auth!.userId }).lean();
-  res.json({ items, mine });
+  const items = await db().registerShift.findMany({ where: { ...branchScope(req) }, include: SHIFT_INCLUDE, orderBy: { openedAt: 'desc' }, take: 60 });
+  const mine = await db().registerShift.findFirst({ where: { status: 'open', openedBy: req.auth!.userId }, include: SHIFT_INCLUDE });
+  res.json({ items: items.map(shiftOut), mine: mine ? shiftOut(mine) : null });
 });
 
-async function shiftTotals(shiftId: Types.ObjectId) {
-  const rows = await SalesInvoice.aggregate<{ _id: string; amount: number }>([
-    { $match: { shiftId, status: { $ne: 'void' } } },
-    { $unwind: '$payments' },
-    { $group: { _id: '$payments.method', amount: { $sum: { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: ['$payments.amountMinor', -1] }, '$payments.amountMinor'] } } } },
-  ]);
-  const bills = await SalesInvoice.countDocuments({ shiftId, kind: 'invoice', status: { $ne: 'void' } });
-  return { byMethod: Object.fromEntries(rows.map((r) => [r._id, r.amount])), bills };
+const SHIFT_INCLUDE = { cashMovements: { orderBy: { at: 'asc' as const } } };
+
+async function shiftTotals(orgId: string, shiftId: string) {
+  const rows = await rawQuery<{ method: string; amount: bigint }>(Prisma.sql`
+    SELECT p.method::text AS method, SUM(CASE WHEN i.kind = 'credit_note' THEN -p."amountMinor" ELSE p."amountMinor" END) AS amount
+    FROM sales_invoice_payments p JOIN sales_invoices i ON i.id = p."invoiceId" AND i."organizationId" = p."organizationId"
+    WHERE p."organizationId" = ${orgId}::uuid AND i."shiftId" = ${shiftId}::uuid AND i.status <> 'void'
+    GROUP BY 1`);
+  const bills = await db().salesInvoice.count({ where: { shiftId, kind: 'invoice', status: { not: 'void' } } });
+  return { byMethod: Object.fromEntries(rows.map((r) => [r.method, Number(r.amount)])) as Record<string, number>, bills };
 }
 
 salesRouter.get('/registers/:id', requirePermission('pos.register.view'), async (req, res) => {
-  const s = await RegisterShift.findOne({ _id: idParam(req, 'id', 'Shift'), ...branchScope(req) }).lean();
+  const s = await db().registerShift.findFirst({ where: { id: idParam(req, 'id', 'Shift'), ...branchScope(req) }, include: SHIFT_INCLUDE });
   if (!s) throw notFound('Shift');
-  const t = await shiftTotals(s._id);
-  const cashOut = (s.cashMovements ?? []).reduce((a, m) => a + (m.kind === 'in' ? 1 : -1) * (m.amountMinor ?? 0), 0);
-  res.json({ shift: s, totals: t, expectedCashMinor: (s.openingFloatMinor ?? 0) + (t.byMethod.cash ?? 0) + cashOut });
+  const t = await shiftTotals(req.auth!.organizationId, s.id);
+  const cashOut = s.cashMovements.reduce((a, m) => a + (m.kind === 'in' ? 1 : -1) * m.amountMinor, 0);
+  res.json({ shift: shiftOut(s), totals: t, expectedCashMinor: s.openingFloatMinor + (t.byMethod.cash ?? 0) + cashOut });
 });
 
 salesRouter.post('/registers/open', requirePermission('pos.register.view', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({ branchId: objectId, register: z.string().trim().min(1).max(40).default('Counter 1'), openingFloatMinor: minor.default(0) }), req.body);
-  if (await RegisterShift.exists({ status: 'open', openedBy: req.auth!.userId })) throw new AppError('INVALID_STATE', 'You already have an open shift. Close it first.');
-  if (await RegisterShift.exists({ status: 'open', branchId: input.branchId, register: input.register })) throw new AppError('INVALID_STATE', `${input.register} is already open`);
-  const [s] = await RegisterShift.create([{ ...input, openedBy: req.auth!.userId, openedByName: req.auth!.userName }]);
-  await audit(req, { action: 'register.opened', entity: 'registerShift', entityId: s!._id, branchId: new Types.ObjectId(input.branchId), summary: `${input.register} opened with float ₹${(input.openingFloatMinor / 100).toFixed(2)}` });
-  res.status(201).json(s);
+  if (await db().registerShift.findFirst({ where: { status: 'open', openedBy: req.auth!.userId }, select: { id: true } })) throw new AppError('INVALID_STATE', 'You already have an open shift. Close it first.');
+  if (await db().registerShift.findFirst({ where: { status: 'open', branchId: input.branchId, register: input.register }, select: { id: true } })) throw new AppError('INVALID_STATE', `${input.register} is already open`);
+  // Partial unique indexes (one open shift per user, per register) settle a race between two opens.
+  const s = await db().registerShift.create({ data: { ...input, openedBy: req.auth!.userId, openedByName: req.auth!.userName }, include: SHIFT_INCLUDE }).catch((e: unknown) => {
+    if (isDuplicateKey(e)) throw new AppError('INVALID_STATE', `${input.register} or your shift is already open`);
+    throw e;
+  });
+  await audit(req, { action: 'register.opened', entity: 'registerShift', entityId: s.id, branchId: input.branchId, summary: `${input.register} opened with float ₹${(input.openingFloatMinor / 100).toFixed(2)}` });
+  res.status(201).json(shiftOut(s));
 });
 
 salesRouter.post('/registers/:id/cash', requirePermission('pos.register.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Shift');
   const input = parse(z.object({ kind: z.enum(['in', 'out']), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), reason: z.string().trim().min(3).max(120) }), req.body);
-  const s = await RegisterShift.findOneAndUpdate({ _id: id, status: 'open' }, { $push: { cashMovements: { ...input, at: new Date(), by: req.auth!.userName } } }, { returnDocument: 'after' }).lean();
-  if (!s) throw new AppError('INVALID_STATE', 'The shift is not open');
+  const s = await inTransaction(async (tx) => {
+    // Touch the shift row while it is open: a concurrent close waits, then sees this movement.
+    const r = await tx.registerShift.updateMany({ where: { id, status: 'open' }, data: { updatedAt: new Date() } });
+    if (r.count !== 1) throw new AppError('INVALID_STATE', 'The shift is not open');
+    await tx.registerCashMovement.create({ data: { shiftId: id, ...input, at: new Date(), by: req.auth!.userName } });
+    return shiftOut((await tx.registerShift.findUnique({ where: { id }, include: SHIFT_INCLUDE }))!);
+  });
   await audit(req, { action: `register.cash_${input.kind}`, entity: 'registerShift', entityId: id, summary: `Cash ${input.kind} ₹${(input.amountMinor / 100).toFixed(2)}: ${input.reason}` });
   res.json(s);
 });
@@ -141,13 +161,20 @@ salesRouter.post('/registers/:id/cash', requirePermission('pos.register.view'), 
 salesRouter.post('/registers/:id/close', requirePermission('pos.register.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Shift');
   const input = parse(z.object({ countedCashMinor: minor, note: optStr(300) }), req.body);
-  const s = await RegisterShift.findOne({ _id: id, status: 'open' }).lean();
-  if (!s) throw new AppError('INVALID_STATE', 'The shift is already closed');
-  if (String(s.openedBy) !== String(req.auth!.userId) && !(await import('@godevsflow/shared/permissions')).evaluate(req.auth!, 'pos.register.manage').allowed) throw new AppError('FORBIDDEN', 'Only the cashier or a manager can close this shift', { permission: 'pos.register.manage' });
-  const t = await shiftTotals(s._id);
-  const cashIo = (s.cashMovements ?? []).reduce((a, m) => a + (m.kind === 'in' ? 1 : -1) * (m.amountMinor ?? 0), 0);
-  const expected = (s.openingFloatMinor ?? 0) + (t.byMethod.cash ?? 0) + cashIo;
-  const closed = await RegisterShift.findOneAndUpdate({ _id: id, status: 'open' }, { $set: { status: 'closed', closedAt: new Date(), closedBy: req.auth!.userId, closedByName: req.auth!.userName, countedCashMinor: input.countedCashMinor, expectedCashMinor: expected, differenceMinor: input.countedCashMinor - expected, totals: t.byMethod, billCount: t.bills, note: input.note } }, { returnDocument: 'after' }).lean();
+  const head = await db().registerShift.findFirst({ where: { id, status: 'open' }, select: { openedBy: true } });
+  if (!head) throw new AppError('INVALID_STATE', 'The shift is already closed');
+  if (head.openedBy !== req.auth!.userId && !(await import('@godevsflow/shared/permissions')).evaluate(req.auth!, 'pos.register.manage').allowed) throw new AppError('FORBIDDEN', 'Only the cashier or a manager can close this shift', { permission: 'pos.register.manage' });
+  const { s, closed, expected } = await inTransaction(async (tx) => {
+    // Lock the open shift first, so cash movements and the totals read below cannot change under us.
+    const locked = await tx.registerShift.updateMany({ where: { id, status: 'open' }, data: { updatedAt: new Date() } });
+    if (locked.count !== 1) throw new AppError('INVALID_STATE', 'The shift is already closed');
+    const s = (await tx.registerShift.findUnique({ where: { id }, include: SHIFT_INCLUDE }))!;
+    const t = await shiftTotals(req.auth!.organizationId, s.id);
+    const cashIo = s.cashMovements.reduce((a, m) => a + (m.kind === 'in' ? 1 : -1) * m.amountMinor, 0);
+    const expected = s.openingFloatMinor + (t.byMethod.cash ?? 0) + cashIo;
+    await tx.registerShift.update({ where: { id }, data: { status: 'closed', closedAt: new Date(), closedBy: req.auth!.userId, closedByName: req.auth!.userName, countedCashMinor: input.countedCashMinor, expectedCashMinor: expected, differenceMinor: input.countedCashMinor - expected, totals: t.byMethod, billCount: t.bills, note: input.note } });
+    return { s, expected, closed: shiftOut((await tx.registerShift.findUnique({ where: { id }, include: SHIFT_INCLUDE }))!) };
+  });
   await audit(req, { action: 'register.closed', entity: 'registerShift', entityId: id, summary: `${s.register} closed. Expected ₹${(expected / 100).toFixed(2)}, counted ₹${(input.countedCashMinor / 100).toFixed(2)}` });
   res.json(closed);
 });

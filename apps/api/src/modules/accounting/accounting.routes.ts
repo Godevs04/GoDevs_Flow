@@ -24,8 +24,6 @@ async function balances(orgId: string) {
   return new Map(rows.map((r) => [r.accountId, { dr: Number(r.dr), cr: Number(r.cr) }]));
 }
 
-/** The customization hooks still type their actor the MongoDB way; they read only userId/userName. */
-const hookActor = (ctx: { userId?: string; userName?: string }) => ctx as unknown as Parameters<typeof expenseRecordedAfterCommit>[0];
 
 /** End of the given day, or of today: documents dated today (stamped at noon) are always included. */
 const until = (d?: string) => { if (d) return new Date(`${d}T23:59:59.999`); const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 23, 59, 59, 999); };
@@ -161,7 +159,7 @@ accountingRouter.post('/expenses', requirePermission('accounting.expense.create'
       branchId: e.branchId,
       lines: [{ account: account.code, debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
     });
-    expenseRecordedAfterCommit(hookActor(ctx), { ...e, _id: e.id }, account.name);
+    expenseRecordedAfterCommit(ctx, e, account.name);
     return e;
   });
   await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: exp.id, summary: `Expense ${exp.number} of ₹${(input.amountMinor / 100).toFixed(2)} (${account.name})` });
