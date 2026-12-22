@@ -1,10 +1,10 @@
 import type { Server as HttpServer } from 'node:http';
-import { Types } from 'mongoose';
 import { Server } from 'socket.io';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { config } from './config';
 import { isSessionLive, verifyAccessToken, type TenantClaims } from './lib/auth-tokens';
 import { runWithTenant } from './lib/tenant-context';
+import { UUID_RE } from './lib/z';
 import { loadTenantAuth } from './middleware/auth';
 
 let io: Server | null = null;
@@ -20,9 +20,9 @@ export function attachRealtime(server: HttpServer) {
       const token = String(socket.handshake.auth?.token ?? '');
       const claims = verifyAccessToken<TenantClaims>('tenant', token);
       if (!(await isSessionLive(claims.sid))) throw new Error('session ended');
-      const orgId = new Types.ObjectId(claims.org);
-      const auth = await runWithTenant({ organizationId: orgId }, () => loadTenantAuth(new Types.ObjectId(claims.sub), orgId));
-      socket.data.orgId = String(orgId);
+      const orgId = String(claims.org);
+      const auth = await runWithTenant({ organizationId: orgId }, () => loadTenantAuth(String(claims.sub), orgId));
+      socket.data.orgId = orgId;
       socket.data.auth = auth;
       next();
     } catch {
@@ -35,7 +35,7 @@ export function attachRealtime(server: HttpServer) {
     void socket.join(`org:${orgId}:user:${String(socket.data.auth.userId)}`);
     socket.on('join', (payload: { branchId?: string; channel?: 'kitchen' | 'floor' }) => {
       const branchId = String(payload?.branchId ?? '');
-      if (!Types.ObjectId.isValid(branchId)) return;
+      if (!UUID_RE.test(branchId)) return;
       const need = payload.channel === 'kitchen' ? 'restaurant.kitchen.view' : 'restaurant.order.view';
       if (!evaluate(socket.data.auth, need, { branchId }).allowed) return;
       void socket.join(`org:${orgId}:${branchId}:${payload.channel ?? 'floor'}`);
@@ -44,13 +44,13 @@ export function attachRealtime(server: HttpServer) {
   return io;
 }
 
-export function emit(orgId: Types.ObjectId | string, branchId: Types.ObjectId | string, channels: ('kitchen' | 'floor')[], event: string, payload: unknown) {
+export function emit(orgId: string, branchId: string, channels: ('kitchen' | 'floor')[], event: string, payload: unknown) {
   if (!io) return;
   for (const c of channels) io.to(`org:${orgId}:${branchId}:${c}`).emit(event, payload);
 }
 
 /** Pushes an event to one user's sockets (notifications). */
-export function emitToUser(orgId: Types.ObjectId | string, userId: Types.ObjectId | string, event: string, payload: unknown) {
+export function emitToUser(orgId: string, userId: string, event: string, payload: unknown) {
   io?.to(`org:${orgId}:user:${userId}`).emit(event, payload);
 }
 

@@ -82,10 +82,13 @@ function tenantGuard(client: ReturnType<typeof withMoney>) {
           const orgId = currentTenant()?.organizationId;
           const bypass = isBypassed();
           if (!orgId && !bypass) throw new TenantIsolationError(`Tenant-scoped model "${model}" accessed without a tenant context`);
-          const scoped = orgId && TENANT_MODELS.has(model) ? confine(model, operation, args as Args, orgId) : args;
+          // args is typed loosely on purpose: with every model in the schema its exact union is too large for tsc.
+          const raw = args as Args;
+          const scoped = (orgId && TENANT_MODELS.has(model) ? confine(model, operation, raw, orgId) : raw) as typeof args;
           // Inside inTransaction the settings were applied when the transaction opened.
           if (currentTx()) return query(scoped);
-          const [, result] = await client.$transaction([client.$executeRaw(guc(orgId, bypass)), query(scoped)]);
+          const pending = query(scoped) as unknown as Prisma.PrismaPromise<unknown>;
+          const [, result] = await client.$transaction([client.$executeRaw(guc(orgId, bypass)), pending]);
           return result;
         },
       },

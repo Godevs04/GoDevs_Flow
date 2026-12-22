@@ -14,7 +14,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import mongoose from 'mongoose';
 import { z } from 'zod';
 
 type Fn = ((...args: unknown[]) => unknown) & { guardInfo?: { permissions?: string[]; anyOf?: boolean; platformRoles?: string[] } };
@@ -35,8 +34,8 @@ proto.route = function (this: unknown, path: string) {
   return route;
 };
 
-// No database: any query a handler runs before validating fails at once instead of waiting.
-mongoose.set('bufferCommands', false);
+// No database: point the client at a closed local port so any query a handler runs before validating fails at once.
+process.env.DATABASE_URL = 'postgresql://openapi-probe@127.0.0.1:1/none';
 process.env.LOG_LEVEL = 'silent';
 
 const { createApp } = await import('../app');
@@ -78,7 +77,7 @@ const apiOps = ops.filter((o) => o.path.startsWith('/api/v1/'));
 // ---- 3. Probe each handler for the schema it validates with. ----
 const CAPTURED = Symbol('captured');
 const silentLog = new Proxy({}, { get: () => () => undefined });
-const OID = '000000000000000000000001';
+const OID = '00000000-0000-7000-8000-000000000001';
 async function probe(op: Op) {
   const BODY = {}, QUERY = {};
   const found: { body?: z.ZodType; query?: z.ZodType; partial?: boolean } = {};
@@ -86,7 +85,7 @@ async function probe(op: Op) {
     if (input === BODY && !found.body) { found.body = schema; found.partial = partial; throw CAPTURED; }
     if (input === QUERY && !found.query) found.query = schema;
   });
-  const oid = new mongoose.Types.ObjectId(OID);
+  const oid = OID;
   const req = {
     method: op.method.toUpperCase(), path: op.path, url: op.path, originalUrl: op.path, body: BODY, query: QUERY,
     params: Object.fromEntries(op.params.map((p) => [p, OID])), headers: {}, cookies: {}, signedCookies: {},
