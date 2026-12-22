@@ -1,12 +1,12 @@
+import type { StockMovementType } from '../../generated/prisma/enums';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
 import { requireTenant } from '../../lib/tenant-context';
-import type { MOVEMENT_TYPES } from '../../models/business';
 import { assertNotReserved, RESERVATION_GUARDED } from './reservations.service';
 
-type MovementType = (typeof MOVEMENT_TYPES)[number];
+type MovementType = StockMovementType;
 /** The document a stock movement belongs to. Stored as refKind / refId / refNumber. */
 export interface Ref { kind: string; id: string; number?: string }
 

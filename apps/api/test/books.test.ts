@@ -7,7 +7,7 @@ useDatabase();
 const get = (token: string, path: string) => api().get(`/api/v1${path}`).set(auth(token));
 const post = (token: string, path: string, body: unknown = {}) => api().post(`/api/v1${path}`).set(auth(token)).send(body as object);
 const tb = async (token: string) => (await get(token, '/financials/trial-balance')).body.totals.balanced as boolean;
-const acct = async (token: string, code: string) => ((await get(token, '/accounts')).body.items as { _id: string; code: string }[]).find((a) => a.code === code)!._id;
+const acct = async (token: string, code: string) => ((await get(token, '/accounts')).body.items as { id: string; code: string }[]).find((a) => a.code === code)!.id;
 const balanceOf = async (token: string, code: string) => {
   const rows = (await get(token, '/financials/trial-balance')).body.rows as { code: string; debitMinor: number; creditMinor: number }[];
   const r = rows.find((x) => x.code === code);
@@ -77,7 +77,7 @@ describe('year-end close and period lock', () => {
     expect((await api().put('/api/v1/books/lock').set(auth(o.token)).send({ lockedThrough: `${startYear}-01-01` })).status).toBe(409);
     expect((await post(o.token, '/expenses', { date: `${startYear}-11-11`, accountId: rent, amountMinor: 1_000, method: 'cash' })).status).toBe(409);
 
-    const reopen = await post(o.token, `/books/year-close/${close.body._id}/reopen`, { reason: 'Auditor adjustment pending' });
+    const reopen = await post(o.token, `/books/year-close/${close.body.id}/reopen`, { reason: 'Auditor adjustment pending' });
     expect(reopen.status).toBe(200);
     expect(await balanceOf(o.token, '3100')).toBe(0);
     expect(await balanceOf(o.token, '4900')).toBe(-50_000);
@@ -138,8 +138,8 @@ describe('bank reconciliation', () => {
 
     const sms = ws.body.statement.find((l: { description: string }) => l.description === 'SMS CHARGES');
     const matchedJournal = ws.body.statement.find((l: { status: string }) => l.status === 'matched').journalId;
-    expect((await post(o.token, `/bank/lines/${sms._id}/match`, { journalId: matchedJournal })).status).toBe(422);
-    const booked = await post(o.token, `/bank/lines/${sms._id}/post`, { accountId: charges });
+    expect((await post(o.token, `/bank/lines/${sms.id}/match`, { journalId: matchedJournal })).status).toBe(422);
+    const booked = await post(o.token, `/bank/lines/${sms.id}/post`, { accountId: charges });
     expect(booked.status).toBe(201);
     ws = await get(o.token, `/bank/${bank}/workspace`);
     expect(ws.body.summary.bankOnlyMinor).toBe(0);
@@ -148,13 +148,13 @@ describe('bank reconciliation', () => {
 
     // Unmatch and re-match manually.
     const rentLine = ws.body.statement.find((l: { description: string }) => l.description === 'NEFT DR RENT');
-    expect((await post(o.token, `/bank/lines/${rentLine._id}/unmatch`)).status).toBe(200);
-    expect((await post(o.token, `/bank/lines/${rentLine._id}/match`, { journalId: rentLine.journalId })).status).toBe(200);
+    expect((await post(o.token, `/bank/lines/${rentLine.id}/unmatch`)).status).toBe(200);
+    expect((await post(o.token, `/bank/lines/${rentLine.id}/match`, { journalId: rentLine.journalId })).status).toBe(200);
 
     // Another tenant cannot see this account's statement.
     const other = await businessOrg();
     expect((await get(other.token, `/bank/${bank}/workspace`)).status).toBe(422);
-    expect((await post(other.token, `/bank/lines/${rentLine._id}/unmatch`)).status).toBe(404);
+    expect((await post(other.token, `/bank/lines/${rentLine.id}/unmatch`)).status).toBe(404);
     const cashier = await staff(o.token, 'cashier');
     expect((await get(cashier, '/bank/accounts')).status).toBe(403);
   });
@@ -184,24 +184,24 @@ describe('fixed assets', () => {
     expect((await post(o.token, '/assets/depreciation', { month: ymOf(new Date(now.getFullYear(), now.getMonth() - 2, 1)) })).status).toBe(409);
     expect((await post(o.token, '/assets/depreciation', { month: ymOf(new Date(now.getFullYear(), now.getMonth() + 1, 1)) })).status).toBe(422);
 
-    const detail = await get(o.token, `/assets/${a.body._id}`);
+    const detail = await get(o.token, `/assets/${a.body.id}`);
     expect(detail.body.asset.accumulatedMinor).toBe(300_000);
     expect(detail.body.asset.bookValueMinor).toBe(900_000);
     expect(detail.body.schedule.map((s: { amountMinor: number }) => s.amountMinor)).toEqual([100_000, 200_000]);
     expect(await balanceOf(o.token, '1590')).toBe(-300_000);
 
-    const sold = await post(o.token, `/assets/${a.body._id}/dispose`, { date: today(), proceedsMinor: 1_000_000, method: 'bank' });
+    const sold = await post(o.token, `/assets/${a.body.id}/dispose`, { date: today(), proceedsMinor: 1_000_000, method: 'bank' });
     expect(sold.status).toBe(200);
     expect(sold.body.gainLossMinor).toBe(100_000);
     expect(await balanceOf(o.token, '1500')).toBe(0);
     expect(await balanceOf(o.token, '1590')).toBe(0);
     expect(await balanceOf(o.token, '4910')).toBe(-100_000);
-    expect((await post(o.token, `/assets/${a.body._id}/dispose`, { date: today(), proceedsMinor: 0 })).status).toBe(409);
+    expect((await post(o.token, `/assets/${a.body.id}/dispose`, { date: today(), proceedsMinor: 0 })).status).toBe(409);
     expect(await tb(o.token)).toBe(true);
 
     const bad = await post(o.token, '/assets', { name: 'Chair', purchaseDate: purchase, costMinor: 5_000, salvageMinor: 6_000, method: 'slm', funding: { mode: 'existing' } });
     expect(bad.status).toBe(422);
     const other = await businessOrg();
-    expect((await get(other.token, `/assets/${a.body._id}`)).status).toBe(404);
+    expect((await get(other.token, `/assets/${a.body.id}`)).status).toBe(404);
   });
 });

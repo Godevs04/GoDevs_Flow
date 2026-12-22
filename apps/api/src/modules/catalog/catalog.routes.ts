@@ -9,7 +9,7 @@ import { bumpCounter, withoutNulls } from '../../lib/json';
 import { oid, page, search } from '../../lib/list';
 import { optStr, minor, objectId, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { PRODUCT_KINDS } from '../../models/business';
+import { ProductKind } from '../../generated/prisma/enums';
 import { customFromBody } from '../customization/custom-fields';
 import { duplicateProductField, productIn, productOut, RECIPE_INCLUDE, recipeOut } from './product-view';
 
@@ -65,7 +65,7 @@ const productSchema = z.object({
   name: z.string().trim().min(2, 'At least 2 characters').max(160),
   sku: z.string().trim().max(40).optional(),
   barcode: optStr(32),
-  kind: z.enum(PRODUCT_KINDS).default('standard'),
+  kind: z.enum(ProductKind).default('standard'),
   categoryId: objectId.optional().nullable(),
   brand: optStr(80),
   unit: z.string().trim().min(1).max(12).default('pcs'),
@@ -127,7 +127,7 @@ catalogRouter.get('/products', requirePermission('catalog.product.view'), async 
   const { limit, skip, page: p } = page(req, 500);
   const where: Prisma.ProductWhereInput = { status: req.query.status === 'archived' ? 'archived' : 'active', ...search(req, ['name', 'sku', 'barcode', 'brand', 'drugGenericName']) };
   if (oid(req.query.categoryId)) where.categoryId = oid(req.query.categoryId);
-  const kinds = (PRODUCT_KINDS as readonly string[]);
+  const kinds = (Object.values(ProductKind) as string[]);
   if (typeof req.query.kind === 'string' && req.query.kind) where.kind = { in: req.query.kind.split(',').filter((k) => kinds.includes(k)) as ProductInput['kind'][] };
   if (req.query.sellable === 'true') where.kind = { notIn: ['raw_material', 'ingredient'] };
   const [items, total] = await Promise.all([db().product.findMany({ where, orderBy: { name: 'asc' }, skip, take: limit }), db().product.count({ where })]);

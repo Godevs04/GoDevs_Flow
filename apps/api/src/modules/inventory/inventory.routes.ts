@@ -8,7 +8,7 @@ import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, dateRange, oid, page, search, uid } from '../../lib/list';
 import { minor, objectId, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
-import { MOVEMENT_TYPES } from '../../models/business';
+import { StockMovementType } from '../../generated/prisma/enums';
 import { productOut } from '../catalog/product-view';
 import { reservedAt } from './reservations.service';
 import { cancelTransfer, createAdjustment, dispatchTransfer, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
@@ -63,7 +63,7 @@ inventoryRouter.get('/stock/movements', requirePermission('inventory.stock.view'
   const requested = oid(req.query.warehouseId);
   const where: Prisma.StockMovementWhereInput = { warehouseId: requested ? (visible.includes(requested) ? requested : { in: [] }) : { in: visible }, ...dateRange(req) };
   if (oid(req.query.productId)) where.productId = oid(req.query.productId);
-  if (typeof req.query.type === 'string' && req.query.type) where.type = (MOVEMENT_TYPES as readonly string[]).includes(req.query.type) ? (req.query.type as (typeof MOVEMENT_TYPES)[number]) : { in: [] };
+  if (typeof req.query.type === 'string' && req.query.type) where.type = (Object.values(StockMovementType) as string[]).includes(req.query.type) ? (req.query.type as StockMovementType) : { in: [] };
   const [items, total] = await Promise.all([db().stockMovement.findMany({ where, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }), db().stockMovement.count({ where })]);
   const products = new Map((await db().product.findMany({ where: { id: { in: [...new Set(items.map((i) => i.productId))] } }, select: { id: true, name: true, sku: true, unit: true } })).map((x) => [x.id, x]));
   const batchIds = items.map((i) => i.batchId).filter((b): b is string => Boolean(b));
