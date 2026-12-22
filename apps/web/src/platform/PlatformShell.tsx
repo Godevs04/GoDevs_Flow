@@ -41,9 +41,7 @@ export function PlatformShell() {
       <div className="aurora" aria-hidden />
       <aside className="glass-dark flex w-[240px] shrink-0 flex-col text-white/80">
         <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-4">
-          <span className="flex size-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#f59e0b] to-[#ec4899] shadow-[0_8px_20px_-6px_rgb(236_72_153/0.8)]">
-            <svg viewBox="0 0 32 32" className="size-5" aria-hidden><path d="M9 11h14M9 16h9M9 21h14" stroke="#fff" strokeWidth="3" strokeLinecap="round" /></svg>
-          </span>
+          <img src="/brand/icon-64.png" alt="" width={32} height={32} className="size-8" draggable={false} />
           <div>
             <p className="text-[13px] font-semibold text-white">GoDevsFlow</p>
             <p className="text-2xs tracking-[0.06em] text-white/50 uppercase">Platform console</p>
@@ -61,7 +59,7 @@ export function PlatformShell() {
             >
               {({ isActive }) => (
                 <>
-                  {isActive && <motion.span layoutId="pnav" className="absolute inset-0 rounded-[10px] bg-gradient-to-r from-[#f59e0b]/90 to-[#ec4899]/90" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}
+                  {isActive && <motion.span layoutId="pnav" className="absolute inset-0 rounded-[10px] bg-gradient-to-r from-[#f59e0b]/95 to-[#d97706]/95" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}
                   <n.icon className="relative size-4" strokeWidth={1.75} />
                   <span className="relative">{n.label}</span>
                 </>
@@ -106,7 +104,7 @@ export function PlatformLoginPage() {
   });
   return (
     <div className="glass-dark relative flex min-h-screen items-center justify-center overflow-hidden px-4">
-      <div className="pointer-events-none absolute -top-40 left-1/4 size-[520px] rounded-full bg-[#ec4899]/25 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -top-40 left-1/4 size-[520px] rounded-full bg-[#00B86B]/25 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-40 right-1/4 size-[520px] rounded-full bg-[#f59e0b]/20 blur-3xl" aria-hidden />
       <form onSubmit={submit} noValidate className="anim-pop relative w-full max-w-[380px] rounded-[20px] border border-white/60 bg-solid/95 p-7 shadow-[var(--shadow-lift)] backdrop-blur-xl">
         <p className="text-2xs font-medium tracking-[0.08em] text-ink-3 uppercase">TeamGoDevs · internal</p>

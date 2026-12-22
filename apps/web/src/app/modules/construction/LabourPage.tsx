@@ -57,7 +57,7 @@ export function LabourPage() {
             <ul className="space-y-2.5">{list.data.byTrade.map((t) => (
               <li key={t.trade} className="text-[13px]">
                 <div className="flex justify-between capitalize"><span>{trade(t.trade)}</span><span className="tabular">{t.manDays}{t.amountMinor !== undefined && <span className="ml-2 text-ink-3">{money(t.amountMinor)}</span>}</span></div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-gradient-to-r from-[#8b5cf6] to-[#5146e5]" style={{ width: `${(t.manDays / maxTrade) * 100}%` }} /></div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-gradient-to-r from-[#0b7d74] to-[#16C784]" style={{ width: `${(t.manDays / maxTrade) * 100}%` }} /></div>
               </li>
             ))}</ul>
           )}

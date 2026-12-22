@@ -123,7 +123,7 @@ function Ring({ value }: { value: number | null }) {
   const v = value ?? 0;
   return (
     <svg viewBox="0 0 100 100" className="size-24" role="img" aria-label={value == null ? 'No progress reported' : `${v}% complete`}>
-      <defs><linearGradient id="ring" x1="0" x2="1"><stop offset="0" stopColor="#0ea5a0" /><stop offset="1" stopColor="#5146e5" /></linearGradient></defs>
+      <defs><linearGradient id="ring" x1="0" x2="1"><stop offset="0" stopColor="#0ea5a0" /><stop offset="1" stopColor="#007f4c" /></linearGradient></defs>
       <circle cx="50" cy="50" r={r} fill="none" stroke="currentColor" className="text-sunken" strokeWidth="10" />
       <circle cx="50" cy="50" r={r} fill="none" stroke="url(#ring)" strokeWidth="10" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} transform="rotate(-90 50 50)" style={{ transition: 'stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)' }} />
       <text x="50" y="55" textAnchor="middle" className={cn('fill-current text-[20px] font-semibold', value == null && 'text-ink-3')}>{value == null ? '—' : `${v}%`}</text>

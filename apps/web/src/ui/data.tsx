@@ -54,7 +54,7 @@ export function CountUp({ value, format = (n: number) => money(Math.round(n)) }:
 }
 
 const tileTones = {
-  brand: 'from-[#5146e5]/12 to-[#8b5cf6]/6 text-brand',
+  brand: 'from-[#00B86B]/14 to-[#65E6B0]/10 text-brand',
   accent: 'from-[#0ea5a0]/14 to-[#2f6fdc]/6 text-accent',
   warning: 'from-[#f59e0b]/16 to-[#f97316]/6 text-warning',
   danger: 'from-[#d1344f]/14 to-[#ec4899]/6 text-danger',
@@ -85,7 +85,7 @@ export function StatTile({ label, value, sub, icon, tone = 'brand', trend, child
 
 // ---------------------------------------------------------------- charts (SVG, no dependency)
 
-export function BarChart({ data, height = 140, format = money, accent = '#5146e5', label }: { data: { key: string; label: string; value: number; sub?: string }[]; height?: number; format?: (n: number) => string; accent?: string; label: string }) {
+export function BarChart({ data, height = 140, format = money, accent = '#007f4c', label }: { data: { key: string; label: string; value: number; sub?: string }[]; height?: number; format?: (n: number) => string; accent?: string; label: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.value));
   const gid = useId().replace(/:/g, '');
@@ -123,7 +123,7 @@ export function BarChart({ data, height = 140, format = money, accent = '#5146e5
   );
 }
 
-const MIX_COLORS = ['#5146e5', '#0ea5a0', '#f59e0b', '#ec4899', '#2f6fdc', '#8b5cf6', '#64748b'];
+const MIX_COLORS = ['#007f4c', '#2f6fdc', '#f59e0b', '#ec4899', '#0ea5a0', '#8b5cf6', '#64748b'];
 
 /** Horizontal stacked share bar with legend — for payment mix and similar parts-of-whole. */
 export function ShareBar({ parts, format = money }: { parts: { label: string; value: number }[]; format?: (n: number) => string }) {

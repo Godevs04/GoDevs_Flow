@@ -74,10 +74,10 @@ export function KitchenPage() {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#0c0f24] text-white">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(50rem_30rem_at_10%_-10%,rgb(124_77_255/0.25),transparent_60%),radial-gradient(40rem_30rem_at_100%_110%,rgb(14_165_160/0.18),transparent_60%)]" aria-hidden />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(50rem_30rem_at_10%_-10%,rgb(0_184_107/0.25),transparent_60%),radial-gradient(40rem_30rem_at_100%_110%,rgb(14_165_160/0.18),transparent_60%)]" aria-hidden />
       <header className="relative flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3">
         <Link to="/app" aria-label="Leave kitchen display" className="flex size-9 items-center justify-center rounded-[10px] border border-white/10 bg-white/5 hover:bg-white/10"><ArrowLeft className="size-4" /></Link>
-        <ChefHat className="size-5 text-violet-300" />
+        <ChefHat className="size-5 text-brand-mint" />
         <h1 className="text-[18px] font-semibold tracking-tight">Kitchen display</h1>
         <div className="ml-2 flex gap-1 overflow-x-auto rounded-[12px] bg-white/5 p-1">
           {['', ...(k.data?.stations ?? [])].map((s) => (

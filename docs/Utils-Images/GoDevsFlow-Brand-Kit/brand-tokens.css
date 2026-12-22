@@ -1,0 +1,13 @@
+:root {
+  --gdf-teal: #082327;
+  --gdf-emerald: #00B86B;
+  --gdf-green: #16C784;
+  --gdf-mint: #65E6B0;
+  --gdf-white: #FFFFFF;
+  --gdf-bg: #F7FAF9;
+  --gdf-text: #23343A;
+  --gdf-radius-sm: 8px;
+  --gdf-radius-md: 14px;
+  --gdf-radius-lg: 20px;
+  --gdf-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}

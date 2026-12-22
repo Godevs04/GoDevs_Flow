@@ -11,23 +11,28 @@
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
-  --color-canvas: #f4f5fb;
-  --color-panel: rgb(255 255 255 / 0.78);
+  /* Brand kit (docs/Utils-Images/GoDevsFlow-Brand-Kit): deep teal #082327, emerald #00B86B, green #16C784,
+     mint #65E6B0, background #F7FAF9. The kit's emerald and green are too light for white text, so actions use
+     a deeper emerald (#007f4c, 5.1:1 on white); the bright greens carry gradients, highlights and the logo. */
+  --color-canvas: #f4f8f6;
+  --color-panel: rgb(255 255 255 / 0.8);
   --color-solid: #ffffff;
-  --color-sunken: rgb(238 240 250 / 0.85);
-  --color-line: rgb(205 210 235 / 0.55);
-  --color-line-strong: #c6cbe0;
-  --color-ink: #141832;
-  --color-ink-2: #464c6b;
-  --color-ink-3: #7c8199;
+  --color-sunken: rgb(234 242 238 / 0.88);
+  --color-line: rgb(196 214 206 / 0.55);
+  --color-line-strong: #c2d3cb;
+  --color-ink: #12252a;
+  --color-ink-2: #3d5257;
+  --color-ink-3: #62757a;
 
-  --color-brand: #5146e5;
-  --color-brand-strong: #3f35c4;
-  --color-brand-soft: #ebeafe;
-  --color-accent: #0ea5a0;
-  --color-accent-soft: #dcf6f3;
+  --color-brand: #007f4c;
+  --color-brand-strong: #05663f;
+  --color-brand-soft: #e2f6ec;
+  --color-brand-bright: #00b86b;
+  --color-brand-mint: #65e6b0;
+  --color-accent: #0b7d74;
+  --color-accent-soft: #dcf4f1;
   --color-violet: #8b5cf6;
-  --color-night: #10132b;
+  --color-night: #082327;
 
   --color-positive: #0f8f6b;
   --color-positive-soft: #ddf5ec;
@@ -42,15 +47,15 @@
   --radius-control: 9px;
   --radius-panel: 14px;
   --ease-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --shadow-glass: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 10px 30px -12px rgb(30 34 80 / 0.18), 0 2px 6px -2px rgb(30 34 80 / 0.06);
-  --shadow-lift: 0 18px 50px -18px rgb(40 36 120 / 0.35);
+  --shadow-glass: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 10px 30px -12px rgb(8 35 39 / 0.18), 0 2px 6px -2px rgb(8 35 39 / 0.06);
+  --shadow-lift: 0 18px 50px -18px rgb(8 35 39 / 0.38);
 }
 
 @layer base {
   html { font-size: 14px; -webkit-font-smoothing: antialiased; }
   body { @apply text-ink font-sans; background: var(--color-canvas); font-feature-settings: 'cv11', 'ss01'; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
-  ::selection { background: #d9d6ff; }
+  ::selection { background: #c8f1dc; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: rgb(124 129 153 / 0.28); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
   ::-webkit-scrollbar-thumb:hover { background-color: rgb(124 129 153 / 0.5); }
@@ -60,14 +65,14 @@
 .aurora {
   position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
   background:
-    radial-gradient(60rem 40rem at 8% -10%, rgb(129 120 255 / 0.20), transparent 60%),
-    radial-gradient(50rem 36rem at 100% 0%, rgb(14 165 160 / 0.16), transparent 60%),
-    radial-gradient(46rem 40rem at 70% 110%, rgb(236 72 153 / 0.10), transparent 60%),
-    linear-gradient(180deg, #f6f7fd 0%, #eff1fa 100%);
+    radial-gradient(60rem 40rem at 8% -10%, rgb(0 184 107 / 0.16), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgb(101 230 176 / 0.20), transparent 60%),
+    radial-gradient(46rem 40rem at 70% 110%, rgb(14 148 136 / 0.10), transparent 60%),
+    linear-gradient(180deg, #f7faf9 0%, #eef5f2 100%);
 }
 .aurora::after {
   content: ''; position: absolute; inset: 0; opacity: 0.35;
-  background-image: radial-gradient(rgb(20 24 50 / 0.06) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(8 35 39 / 0.06) 1px, transparent 1px);
   background-size: 22px 22px;
   mask-image: linear-gradient(180deg, black, transparent 70%);
 }
@@ -80,14 +85,14 @@
   box-shadow: var(--shadow-glass);
 }
 @utility glass-dark {
-  background: linear-gradient(180deg, rgb(20 22 52 / 0.92), rgb(14 16 40 / 0.95));
+  background: linear-gradient(180deg, rgb(11 44 48 / 0.94), rgb(6 29 32 / 0.97));
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
 }
-@utility brand-gradient { background-image: linear-gradient(135deg, #5146e5 0%, #7c4dff 55%, #9b5cf6 100%); }
-@utility money-gradient { background-image: linear-gradient(135deg, #0ea5a0 0%, #2f6fdc 100%); }
+@utility brand-gradient { background-image: linear-gradient(135deg, #05663f 0%, #007f4c 55%, #00894f 100%); }
+@utility money-gradient { background-image: linear-gradient(135deg, #0b7d74 0%, #2f6fdc 100%); }
 @utility text-gradient {
-  background-image: linear-gradient(120deg, #3f35c4, #8b5cf6 60%, #0ea5a0);
+  background-image: linear-gradient(120deg, #05663f, #00a05d 55%, #0b9e7a);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 @utility tabular { font-variant-numeric: tabular-nums; }
@@ -107,7 +112,7 @@
 .anim-rise { animation: rise 280ms var(--ease-snap) both; }
 .pulse-alert { animation: pulse-ring 1.4s ease-out infinite; }
 .skeleton {
-  background: linear-gradient(90deg, rgb(225 228 245 / 0.8) 0, rgb(245 246 252) 80px, rgb(225 228 245 / 0.8) 160px);
+  background: linear-gradient(90deg, rgb(222 234 229 / 0.8) 0, rgb(244 249 247) 80px, rgb(222 234 229 / 0.8) 160px);
   background-size: 240px 100%;
   animation: shimmer 1.2s linear infinite;
 }

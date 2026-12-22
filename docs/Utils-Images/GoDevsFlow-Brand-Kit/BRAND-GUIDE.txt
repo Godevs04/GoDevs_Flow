@@ -1,0 +1,28 @@
+GoDevsFlow Brand Kit
+====================
+Working identity: GoDevsFlow
+Tagline: Run • Manage • Grow
+Relationship: A TeamGoDevs product
+
+Core palette (approximate digital tokens)
+- Deep teal: #082327
+- Emerald: #00B86B
+- Green: #16C784
+- Mint accent: #65E6B0
+- White: #FFFFFF
+- Neutral background: #F7FAF9
+- Body text: #23343A
+
+Usage
+- Use the horizontal logo on website headers, login screens, documents and email.
+- Use the standalone symbol for favicon, mobile app icon, compact navigation and social avatar.
+- Use the dark app icon on dark surfaces; use the white app icon on light surfaces.
+- Keep clear space around the mark at least the height of the symbol's small square cluster.
+- Do not stretch, rotate, recolour, add outlines, or place on busy backgrounds.
+- Keep the wordmark readable; do not use the full horizontal logo at tiny sizes.
+
+Asset notes
+- PNG assets are raster exports based on the supplied approved concept.
+- favicon.ico includes common browser favicon sizes.
+- Email header images are ready for HTML email templates.
+- For production print, signage and precision scaling, commission or manually redraw a clean vector master (SVG/PDF/AI). This kit does not claim to be a fully editable vector logo.

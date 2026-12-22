@@ -63,7 +63,7 @@ export function CustomersPage() {
                   className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td>
                     <div className="flex items-center gap-2.5">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#5146e5]/15 to-[#0ea5a0]/15 text-[11.5px] font-semibold text-brand">{initials(c.name)}</span>
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#007f4c]/15 to-[#0ea5a0]/15 text-[11.5px] font-semibold text-brand">{initials(c.name)}</span>
                       <span><span className="block font-medium">{c.name}</span><span className="block text-2xs text-ink-3">{[c.phone, c.address?.city].filter(Boolean).join(' · ') || '—'}</span></span>
                     </div>
                   </Td>

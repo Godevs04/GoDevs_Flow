@@ -95,7 +95,7 @@ export function TimesheetsPage() {
             <ul className="space-y-2.5">{list.data.byPerson.map((b) => (
               <li key={b.personId} className="text-[13px]">
                 <div className="flex justify-between"><span className="font-medium">{b.name}</span><span className="tabular">{qty(b.hoursMilli, 'h')}</span></div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-gradient-to-r from-[#5146e5] to-[#0ea5a0]" style={{ width: `${Math.min(100, (b.hoursMilli / 48_000) * 100)}%` }} /></div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-gradient-to-r from-[#007f4c] to-[#0ea5a0]" style={{ width: `${Math.min(100, (b.hoursMilli / 48_000) * 100)}%` }} /></div>
                 {b.costMinor !== undefined && <p className="mt-0.5 text-2xs text-ink-3">{money(b.costMinor)}</p>}
               </li>
             ))}</ul>

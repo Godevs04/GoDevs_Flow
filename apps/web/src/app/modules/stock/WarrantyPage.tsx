@@ -38,7 +38,7 @@ export function WarrantyPage() {
       <PageHeader title="Warranty lookup" description="Scan or type a serial / IMEI to see who bought it, when, and whether it is still covered." />
       <Panel className="mb-4 overflow-hidden">
         <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => (e.preventDefault(), setSerial(text.trim().toUpperCase()))}>
-          <span className="brand-gradient flex size-11 items-center justify-center rounded-[13px] text-white shadow-[0_8px_20px_-8px_rgb(81_70_229/0.8)]"><ScanLine className="size-5" /></span>
+          <span className="brand-gradient flex size-11 items-center justify-center rounded-[13px] text-white shadow-[0_8px_20px_-8px_rgb(0_127_76/0.8)]"><ScanLine className="size-5" /></span>
           <Input ref={inputRef} autoFocus aria-label="Serial or IMEI" value={text} onChange={(e) => setText(e.target.value)} placeholder="Serial number or IMEI" className="h-11 max-w-md flex-1 font-mono text-[15px] tracking-wide uppercase" />
           <Button type="submit" size="lg" variant="primary" disabled={!text.trim()} loading={res.isFetching}>Look up</Button>
         </form>

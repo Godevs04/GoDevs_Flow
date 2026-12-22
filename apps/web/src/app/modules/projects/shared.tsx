@@ -65,7 +65,7 @@ export function ProjectSelect({ value, onChange, kind, id, all, invalid, require
 /** Budget vs actual bar: the track is the budget, the fill is spend (turns amber near and red over budget). */
 export function BudgetBar({ label, budgetMinor, actualMinor, detail, compact }: { label?: ReactNode; budgetMinor: number; actualMinor: number; detail?: string; compact?: boolean }) {
   const ratio = budgetMinor > 0 ? actualMinor / budgetMinor : actualMinor > 0 ? 1.01 : 0;
-  const tone = ratio > 1 ? 'bg-danger' : ratio > 0.85 ? 'bg-warning' : 'bg-gradient-to-r from-[#5146e5] to-[#0ea5a0]';
+  const tone = ratio > 1 ? 'bg-danger' : ratio > 0.85 ? 'bg-warning' : 'bg-gradient-to-r from-[#007f4c] to-[#0ea5a0]';
   return (
     <div className={cn(compact ? 'space-y-1' : 'space-y-1.5')}>
       {label !== undefined && (

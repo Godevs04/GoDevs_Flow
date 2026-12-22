@@ -11,14 +11,14 @@ import { applyServerErrors } from '../lib/forms';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { useTenant, type TenantSession } from '../lib/session';
 import { Button, Field, Input, Select } from '../ui';
-import { Wordmark } from '../ui/brand';
+import { BrandLogo } from '../ui/brand';
 
 export function AuthFrame({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(420px,540px)_1fr]">
       <div className="aurora" aria-hidden />
       <main className="relative flex flex-col px-8 py-8 sm:px-14">
-        <Wordmark />
+        <Link to="/" className="self-start" aria-label="GoDevsFlow home"><BrandLogo className="h-[54px] w-auto" /></Link>
         <div className="flex flex-1 items-center">
           <div className="glass anim-pop w-full max-w-[380px] rounded-[20px] p-7">{children}</div>
         </div>
@@ -32,7 +32,7 @@ export function AuthFrame({ children, aside }: { children: React.ReactNode; asid
 /** Product panel: what the platform does — no stock imagery, no invented metrics. */
 function LedgerAside() {
   const rows: [string, string, string][] = [
-    ['Billing & POS', 'Keyboard-first counters, GST invoices, thermal & A4 printing', 'from-[#5146e5] to-[#8b5cf6]'],
+    ['Billing & POS', 'Keyboard-first counters, GST invoices, thermal & A4 printing', 'from-[#007f4c] to-[#16C784]'],
     ['Inventory', 'Batches, expiry, serials, transfers and audited movements', 'from-[#0ea5a0] to-[#2f6fdc]'],
     ['Accounts', 'Double-entry books, GST summary, P&L and balance sheet', 'from-[#f59e0b] to-[#ef4444]'],
     ['People', 'Attendance, leave and payroll with PF, ESI and PT', 'from-[#ec4899] to-[#8b5cf6]'],
@@ -40,10 +40,10 @@ function LedgerAside() {
   ];
   return (
     <div className="relative flex h-full flex-col justify-center px-16">
-      <div className="pointer-events-none absolute -top-40 -right-20 size-[520px] rounded-full bg-[#7c4dff]/35 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -top-40 -right-20 size-[520px] rounded-full bg-[#00B86B]/35 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-40 -left-20 size-[460px] rounded-full bg-[#0ea5a0]/30 blur-3xl" aria-hidden />
       <p className="relative text-[12px] font-semibold tracking-[0.14em] text-white/50 uppercase">One platform · switched on by module</p>
-      <h2 className="relative mt-3 max-w-lg text-[32px] leading-[1.15] font-semibold tracking-[-0.025em]">Run billing, stock, accounts and people from <span className="bg-gradient-to-r from-[#a5b4fc] via-[#c4b5fd] to-[#5eead4] bg-clip-text text-transparent">the same books.</span></h2>
+      <h2 className="relative mt-3 max-w-lg text-[32px] leading-[1.15] font-semibold tracking-[-0.025em]">Run billing, stock, accounts and people from <span className="bg-gradient-to-r from-[#65E6B0] via-[#16C784] to-[#5eead4] bg-clip-text text-transparent">the same books.</span></h2>
       <ul className="relative mt-10 max-w-lg space-y-2.5">
         {rows.map(([k, v, tone], i) => (
           <li key={k} className="anim-rise flex items-center gap-4 rounded-[14px] border border-white/10 bg-white/[0.05] p-3 backdrop-blur" style={{ animationDelay: `${120 + i * 70}ms` }}>

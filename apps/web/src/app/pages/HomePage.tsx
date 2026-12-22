@@ -160,14 +160,14 @@ interface Dashboard {
 }
 
 const QUICK_ACTIONS: { to: string; label: string; detail: string; permission: string; icon: typeof ScanBarcode; tone: string }[] = [
-  { to: '/app/pos', label: 'New bill', detail: 'Scan and collect', permission: 'pos.sale.create', icon: ScanBarcode, tone: 'from-[#5146e5] to-[#8b5cf6]' },
+  { to: '/app/pos', label: 'New bill', detail: 'Scan and collect', permission: 'pos.sale.create', icon: ScanBarcode, tone: 'from-[#007f4c] to-[#16C784]' },
   { to: '/app/restaurant', label: 'Floor & orders', detail: 'Tables, KOTs, bills', permission: 'restaurant.order.view', icon: LayoutGrid, tone: 'from-[#f59e0b] to-[#ef4444]' },
   { to: '/app/kitchen', label: 'Kitchen display', detail: 'Live tickets', permission: 'restaurant.kitchen.view', icon: ChefHat, tone: 'from-[#ef4444] to-[#ec4899]' },
   { to: '/app/jobs', label: 'Job cards', detail: 'Repairs & service', permission: 'services.job.view', icon: Wrench, tone: 'from-[#0ea5a0] to-[#2f6fdc]' },
   { to: '/app/work-orders', label: 'Work orders', detail: 'Production floor', permission: 'manufacturing.workorder.view', icon: Factory, tone: 'from-[#64748b] to-[#334155]' },
   { to: '/app/purchases/new', label: 'Receive goods', detail: 'Supplier bill + stock', permission: 'purchasing.receipt.create', icon: PackageCheck, tone: 'from-[#0ea5a0] to-[#22c55e]' },
   { to: '/app/expiry', label: 'Expiry watch', detail: 'Batches to clear', permission: 'pharmacy.batch.view', icon: Pill, tone: 'from-[#ec4899] to-[#8b5cf6]' },
-  { to: '/app/attendance', label: 'Attendance', detail: "Mark today's roll", permission: 'hrm.attendance.view', icon: CalendarCheck, tone: 'from-[#2f6fdc] to-[#5146e5]' },
+  { to: '/app/attendance', label: 'Attendance', detail: "Mark today's roll", permission: 'hrm.attendance.view', icon: CalendarCheck, tone: 'from-[#2f6fdc] to-[#0b7d74]' },
 ];
 
 function greeting() {
@@ -292,7 +292,7 @@ export function HomePage() {
   return (
     <div className="space-y-5">
       <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass-dark relative overflow-hidden rounded-[20px] px-6 py-6 text-white">
-        <div className="pointer-events-none absolute -top-32 right-10 size-80 rounded-full bg-[#7c4dff]/45 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute -top-32 right-10 size-80 rounded-full bg-[#00B86B]/45 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -bottom-36 left-1/3 size-80 rounded-full bg-[#0ea5a0]/35 blur-3xl" aria-hidden />
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div>

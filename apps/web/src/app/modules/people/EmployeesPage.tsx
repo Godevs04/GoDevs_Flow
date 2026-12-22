@@ -264,9 +264,9 @@ export function EmployeeDetailPage() {
     <>
       <Link to="/app/employees" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> Employees</Link>
       <div className="glass anim-rise relative mb-4 overflow-hidden rounded-panel p-5">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#5146e5]/10 via-[#8b5cf6]/6 to-[#0ea5a0]/10" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#00B86B]/10 via-[#65E6B0]/8 to-[#0ea5a0]/10" aria-hidden />
         <div className="relative flex flex-wrap items-center gap-4">
-          <span className="brand-gradient flex size-14 items-center justify-center rounded-[16px] text-[18px] font-bold text-white shadow-[0_10px_24px_-10px_rgb(81_70_229/0.8)]">{initials(e.name)}</span>
+          <span className="brand-gradient flex size-14 items-center justify-center rounded-[16px] text-[18px] font-bold text-white shadow-[0_10px_24px_-10px_rgb(0_127_76/0.8)]">{initials(e.name)}</span>
           <div className="min-w-0 flex-1">
             <h1 className="text-[22px] leading-8 font-semibold tracking-[-0.02em]">{e.name}</h1>
             <p className="text-[13px] text-ink-3">{[e.designation, e.department, EMP_TYPE[e.employmentType]].filter(Boolean).join(' · ')} · <span className="font-mono">{e.code}</span></p>

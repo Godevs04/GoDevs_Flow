@@ -75,7 +75,7 @@ function OpenShift() {
   if (!can('pos.register.view')) return null;
   return (
     <div className="glass relative overflow-hidden rounded-panel p-5">
-      <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-gradient-to-br from-[#5146e5]/20 to-[#0ea5a0]/10 blur-2xl" aria-hidden />
+      <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-gradient-to-br from-[#007f4c]/20 to-[#0ea5a0]/10 blur-2xl" aria-hidden />
       <div className="relative flex flex-wrap items-end gap-4">
         <div className="mr-auto">
           <p className="flex items-center gap-2 text-[15px] font-semibold"><PlayCircle className="size-5 text-brand" /> Start your shift</p>

@@ -205,7 +205,7 @@ export function AppShell() {
   const sidebar = (
     <nav aria-label="Main" className="glass-dark flex h-full flex-col text-white/80">
       <div className="flex h-16 items-center gap-3 px-4">
-        <div className="brand-gradient relative flex size-9 items-center justify-center rounded-[11px] text-[13px] font-bold text-white shadow-[0_8px_20px_-6px_rgb(124_77_255/0.8)]">
+        <div className="brand-gradient relative flex size-9 items-center justify-center rounded-[11px] text-[13px] font-bold text-white shadow-[0_8px_20px_-6px_rgb(0_184_107/0.8)]">
           {initials(session.organization.name)}
           <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-[#14163a] bg-emerald-400" aria-hidden />
         </div>
@@ -228,7 +228,7 @@ export function AppShell() {
         ))}
       </div>
       {session.activeModules.includes('pos') && <div className="m-3 rounded-[12px] border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-3">
-        <p className="flex items-center gap-1.5 text-[12px] font-medium text-white/85"><Sparkles className="size-3.5 text-violet-300" /> Tip</p>
+        <p className="flex items-center gap-1.5 text-[12px] font-medium text-white/85"><Sparkles className="size-3.5 text-brand-mint" /> Tip</p>
         <p className="mt-1 text-[11.5px] leading-4 text-white/50">Press <span className="font-mono text-white/75">F2</span> on the billing screen to jump to item search, <span className="font-mono text-white/75">F9</span> to take payment.</p>
       </div>}
     </nav>
@@ -314,7 +314,7 @@ function SideLink({ to, icon, label, end }: { to: string; icon: string; label: s
       {({ isActive }) => (
         <>
           {isActive && (
-            <motion.span layoutId="nav-active" className="absolute inset-0 rounded-[10px] bg-gradient-to-r from-[#5146e5] to-[#7c4dff] shadow-[0_8px_18px_-8px_rgb(124_77_255/0.9)]" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />
+            <motion.span layoutId="nav-active" className="absolute inset-0 rounded-[10px] bg-gradient-to-r from-[#007f4c] to-[#00B86B] shadow-[0_8px_18px_-8px_rgb(0_184_107/0.9)]" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />
           )}
           <NavIcon name={icon} className="relative size-4 shrink-0" />
           <span className="relative truncate">{label}</span>

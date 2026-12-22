@@ -1,15 +1,25 @@
-/** The GoDevsFlow mark and wordmark, shared by the homepage, sign-in screens and the app shell. */
-export function Wordmark({ className, inverted = false }: { className?: string; inverted?: boolean }) {
+/**
+ * GoDevsFlow identity, from the brand kit (docs/Utils-Images/GoDevsFlow-Brand-Kit).
+ *
+ * - `Wordmark`: the symbol plus live text. Used in compact places (headers, sidebar, sign-in) where the full
+ *   horizontal logo's tagline would be too small to read, and on dark surfaces, where the raster logo's dark
+ *   "GoDevs" lettering would disappear.
+ * - `BrandLogo`: the full horizontal logo with "Run • Manage • Grow", for light surfaces at a readable size.
+ */
+export function Wordmark({ className, inverted = false, tagline = false }: { className?: string; inverted?: boolean; tagline?: boolean }) {
   return (
     <span className={`flex items-center gap-2 ${className ?? ''}`}>
-      <svg viewBox="0 0 32 32" className="size-8 drop-shadow-[0_6px_14px_rgb(81_70_229/0.45)]" aria-hidden>
-        <defs>
-          <linearGradient id="gdf-mark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5146e5" /><stop offset="0.6" stopColor="#7c4dff" /><stop offset="1" stopColor="#0ea5a0" /></linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="9" fill="url(#gdf-mark)" />
-        <path d="M9 11h14M9 16h9M9 21h14" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-      <span className={`text-[16px] font-semibold tracking-[-0.01em] ${inverted ? 'text-white' : ''}`}>GoDevs<span className="text-gradient">Flow</span></span>
+      <img src="/brand/icon-128.png" alt="" width={36} height={36} className="size-9 shrink-0" draggable={false} />
+      <span className="flex flex-col leading-none">
+        <span className={`text-[17px] font-extrabold tracking-[-0.02em] ${inverted ? 'text-white' : 'text-night'}`}>
+          GoDevs<span className={inverted ? 'text-brand-mint' : 'text-brand-bright'}>Flow</span>
+        </span>
+        {tagline && <span className={`mt-1 text-[9.5px] font-medium tracking-[0.16em] uppercase ${inverted ? 'text-white/50' : 'text-ink-3'}`}>Run · Manage · Grow</span>}
+      </span>
     </span>
   );
+}
+
+export function BrandLogo({ className }: { className?: string }) {
+  return <img src="/brand/logo-horizontal-480.png" srcSet="/brand/logo-horizontal-480.png 480w, /brand/logo-horizontal-960.png 960w" sizes="240px" width={240} height={65} alt="GoDevsFlow — Run, Manage, Grow" className={className} draggable={false} />;
 }

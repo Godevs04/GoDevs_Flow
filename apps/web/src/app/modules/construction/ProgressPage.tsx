@@ -94,7 +94,7 @@ function DprEditor({ dpr, initialProject, onClose }: { dpr: Dpr | null; initialP
       <ul className="space-y-2">{acts.map((a, i) => (
         <li key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_56px_28px] items-center gap-2">
           <Input aria-label="Activity" list="dpr-acts" value={a.name} onChange={(e) => setActs(acts.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} placeholder="Brickwork – first floor" />
-          <input type="range" min={0} max={100} step={5} aria-label={`${a.name || 'Activity'} percent complete`} value={a.percent} onChange={(e) => setActs(acts.map((x, k) => (k === i ? { ...x, percent: Number(e.target.value) } : x)))} className="accent-[#5146e5]" />
+          <input type="range" min={0} max={100} step={5} aria-label={`${a.name || 'Activity'} percent complete`} value={a.percent} onChange={(e) => setActs(acts.map((x, k) => (k === i ? { ...x, percent: Number(e.target.value) } : x)))} className="accent-[#007f4c]" />
           <span className="text-right text-[13px] font-medium tabular">{a.percent}%</span>
           <button aria-label="Remove activity" className="text-ink-3 hover:text-danger" onClick={() => setActs(acts.filter((_, k) => k !== i))}><Trash2 className="size-4" /></button>
         </li>

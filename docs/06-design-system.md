@@ -2,6 +2,8 @@
 
 **Revision 2 (Dec 2026).** At the product owner's request, the original restrained "Ledger" system was replaced with a richer visual language: colour, frosted glass and motion. The discipline stays the same: colour carries meaning, density follows the task, numbers are precise, and every control works. There are still no emoji icons, no fake statistics and no decorative widgets without a job.
 
+**Revision 3 (Dec 2026): brand kit.** Colours, logo, favicon and app icons now come from the GoDevsFlow brand kit (`docs/Utils-Images/GoDevsFlow-Brand-Kit`, tagline *Run · Manage · Grow*). Assets are served from `apps/web/public/brand/`, plus `favicon.ico` and `site.webmanifest`. `ui/brand.tsx` has two pieces. `Wordmark` is the symbol plus live text, for headers, sign-in and dark surfaces. `BrandLogo` is the full horizontal logo, for light surfaces at a readable size, such as the homepage footer and the PDF covers. The kit's emerald `#00B86B` and green `#16C784` give white text only 2.6:1 and 2.2:1, so buttons and links use a deeper emerald `#007F4C` (5.1:1). The bright greens are kept for gradients, highlights and the logo.
+
 Implementation: `apps/web/src/styles.css` (tokens and utilities), `apps/web/src/ui/*` (primitives), and `apps/web/src/app/AppShell.tsx` (shell).
 
 ## Foundations
@@ -9,10 +11,10 @@ Implementation: `apps/web/src/styles.css` (tokens and utilities), `apps/web/src/
 | Token | Value | Use |
 |---|---|---|
 | Type | `Inter Variable` (UI), `JetBrains Mono Variable` (codes, SKUs, invoice numbers) | Base 14 px; scale 11 / 12 / 13 / 14 / 16 / 22 / 26 / 40 (POS total). Numeric cells use `tabular-nums`. |
-| Brand | Indigo `#5146E5` → violet `#7C4DFF` → `#9B5CF6` (`brand-gradient`) | Primary actions, active navigation, focus rings |
-| Money | Teal `#0EA5A0` → blue `#2F6FDC` (`money-gradient`) | Money-in moments: take payment, completed sale, avatars |
-| Night | `#10132B` to `#141634` (`glass-dark`) | Sidebar, POS totals rail, kitchen display, hero header |
-| Canvas | `#F4F5FB` with a fixed **aurora** (three soft radial washes plus a faint dot grid) | App background, behind glass |
+| Brand | Emerald `#05663F` → `#007F4C` → `#00894F` (`brand-gradient`); `brand-bright` `#00B86B`, `brand-mint` `#65E6B0` for highlights | Primary actions, active navigation, focus rings, the "Flow" of the wordmark |
+| Money | Teal `#0B7D74` → blue `#2F6FDC` (`money-gradient`) | Money-in moments: take payment, completed sale, avatars |
+| Night | Deep teal `#082327` (`glass-dark`: `rgb(11 44 48)` → `rgb(6 29 32)`) | Sidebar, POS totals rail, kitchen display, hero header |
+| Canvas | `#F4F8F6` with a fixed **aurora** (emerald, mint and teal radial washes plus a faint dot grid); ink `#12252A` / `#3D5257` / `#62757A` | App background, behind glass |
 | Panel | `rgb(255 255 255 / .78)`, 18 px backdrop blur, 160 % saturate, white hairline and inner highlight (`glass`) | Every panel, stat tile, sign-in card |
 | Semantic | positive `#0F8F6B`, warning `#B26A00`, danger `#D1344F`, info `#2F6FDC`, plus soft tints | State only (stock levels, due amounts, statuses) |
 | Radius | controls 9 px, panels 14 px, dialogs 18 px, badges full | |
@@ -54,7 +56,7 @@ Implementation: `apps/web/src/styles.css` (tokens and utilities), `apps/web/src/
 - Page transitions: 160 ms fade and 6 px rise, keyed by route.
 - Navigation: a spring-animated active pill (`layoutId`).
 - Lists: staggered row entry, capped at 15 rows × 15 ms.
-- POS: new cart lines flash indigo, removed lines slide out, the total re-animates on change, and a spring check confirms a completed sale.
+- POS: new cart lines flash emerald, removed lines slide out, the total re-animates on change, and a spring check confirms a completed sale.
 - Charts: bars grow with a spring; share bars sweep in.
 - Overlays: drawers slide 24 px, dialogs pop from 0.98.
 

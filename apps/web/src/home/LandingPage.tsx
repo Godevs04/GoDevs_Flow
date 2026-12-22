@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { INDUSTRY_LABEL } from '../lib/format';
-import { Wordmark } from '../ui/brand';
+import { BrandLogo, Wordmark } from '../ui/brand';
 
 // ---- data ----------------------------------------------------------------------------------------------------
 
@@ -42,12 +42,12 @@ const rupees = (minor: number) =>
   `₹${(minor / 100).toLocaleString('en-IN', { minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 const CATEGORY: Record<string, { label: string; blurb: string; icon: LucideIcon; tone: string }> = {
-  foundation: { label: 'Foundation', blurb: 'Products, customers and the records everything else builds on.', icon: Layers, tone: 'from-[#5146e5] to-[#8b5cf6]' },
+  foundation: { label: 'Foundation', blurb: 'Products, customers and the records everything else builds on.', icon: Layers, tone: 'from-[#007f4c] to-[#16C784]' },
   operations: { label: 'Operations', blurb: 'The counter, the godown and the purchase desk.', icon: Boxes, tone: 'from-[#0ea5a0] to-[#2f6fdc]' },
   finance: { label: 'Finance', blurb: 'Books that keep themselves as you bill and buy.', icon: Landmark, tone: 'from-[#f59e0b] to-[#ef4444]' },
   people: { label: 'People', blurb: 'Attendance, leave and payroll for the whole team.', icon: Users, tone: 'from-[#ec4899] to-[#8b5cf6]' },
   industry: { label: 'Industry packs', blurb: 'The workflows that make your trade different.', icon: LayoutGrid, tone: 'from-[#22c55e] to-[#0ea5a0]' },
-  platform: { label: 'Platform', blurb: 'Documents, customisation and the tools around your data.', icon: Sparkles, tone: 'from-[#2f6fdc] to-[#7c4dff]' },
+  platform: { label: 'Platform', blurb: 'Documents, customisation and the tools around your data.', icon: Sparkles, tone: 'from-[#2f6fdc] to-[#00B86B]' },
 };
 const CATEGORY_ORDER = ['operations', 'finance', 'people', 'industry', 'foundation', 'platform'];
 
@@ -64,7 +64,7 @@ const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ b
 export function LandingPage() {
   const catalog = useCatalog();
   useEffect(() => {
-    document.title = 'GoDevsFlow — billing, stock, accounts and people in one set of books';
+    document.title = 'GoDevsFlow — Run · Manage · Grow';
   }, []);
   return (
     <div className="relative min-h-screen overflow-x-clip">
@@ -111,7 +111,7 @@ function Header() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <Link to="/login" className="rounded-full px-3 py-2 text-[13.5px] font-medium whitespace-nowrap text-ink-2 transition hover:bg-white/70 hover:text-ink sm:px-4">Sign in</Link>
-          <Link to="/register" className="brand-gradient inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-white shadow-[0_8px_20px_-8px_rgb(81_70_229/0.7)] transition hover:brightness-110 sm:px-4">
+          <Link to="/register" className="brand-gradient inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-white shadow-[0_8px_20px_-8px_rgb(0_127_76/0.7)] transition hover:brightness-110 sm:px-4">
             <span className="sm:hidden">Free trial</span><span className="hidden sm:inline">Start free trial</span> <ArrowRight className="size-3.5" />
           </Link>
         </div>
@@ -127,7 +127,7 @@ function Hero({ trialDays }: { trialDays?: number }) {
     <section className="mx-auto grid max-w-[1200px] items-center gap-14 px-6 pt-14 pb-24 lg:grid-cols-[1.05fr_1fr] lg:pt-20">
       <div>
         <motion.p initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/60 px-3 py-1 text-[12.5px] font-medium text-ink-2 backdrop-blur">
-          <span className="size-1.5 rounded-full bg-accent" /> Business software made in India, for Indian GST
+          <span className="size-1.5 rounded-full bg-brand-bright" /> <span className="font-semibold text-night">Run · Manage · Grow</span> <span className="text-ink-3">—</span> business software made in India
         </motion.p>
         <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mt-5 text-[44px] leading-[1.05] font-semibold tracking-[-0.035em] text-ink sm:text-[56px]">
           Your counter, godown and books — <span className="text-gradient">kept in one place.</span>
@@ -137,7 +137,7 @@ function Hero({ trialDays }: { trialDays?: number }) {
           billing, switch on stock, purchases, payroll or your industry&rsquo;s pack when you need them — no spreadsheets in between.
         </motion.p>
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mt-8 flex flex-wrap items-center gap-3">
-          <Link to="/register" className="brand-gradient inline-flex items-center gap-2 rounded-full px-6 py-3 text-[15px] font-semibold text-white shadow-[0_14px_30px_-12px_rgb(81_70_229/0.8)] transition hover:brightness-110">
+          <Link to="/register" className="brand-gradient inline-flex items-center gap-2 rounded-full px-6 py-3 text-[15px] font-semibold text-white shadow-[0_14px_30px_-12px_rgb(0_127_76/0.8)] transition hover:brightness-110">
             Start your free trial <ArrowRight className="size-4" />
           </Link>
           <button type="button" onClick={() => scrollTo('pricing')} className="inline-flex items-center gap-2 rounded-full border border-line-strong bg-white/70 px-6 py-3 text-[15px] font-medium text-ink backdrop-blur transition hover:bg-white">
@@ -170,7 +170,7 @@ function FlowIllustration() {
   const posted = beat >= 3;
   return (
     <div className="relative mx-auto w-full max-w-[520px]" aria-label="Illustration: a sale updates stock and accounts together">
-      <div className="pointer-events-none absolute -top-10 -right-10 size-72 rounded-full bg-[#7c4dff]/25 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -top-10 -right-10 size-72 rounded-full bg-[#00B86B]/25 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-16 -left-10 size-72 rounded-full bg-[#0ea5a0]/25 blur-3xl" aria-hidden />
 
       {/* The bill */}
@@ -220,7 +220,7 @@ function FlowIllustration() {
         </motion.div>
 
         {/* Books */}
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }} className={clsx('glass rounded-[18px] p-4 transition-shadow duration-500', posted && 'shadow-[0_0_0_2px_rgb(81_70_229/0.4),var(--shadow-glass)]')}>
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }} className={clsx('glass rounded-[18px] p-4 transition-shadow duration-500', posted && 'shadow-[0_0_0_2px_rgb(0_127_76/0.4),var(--shadow-glass)]')}>
           <p className="flex items-center gap-2 text-[12px] font-semibold text-ink-2"><Landmark className="size-4 text-brand" /> Books · journal</p>
           <div className="mt-2 space-y-1 font-mono text-[11.5px]">
             {[['Dr', 'UPI settlements', '462.00'], ['Cr', 'Sales', '440.00'], ['Cr', 'Output CGST', '11.00'], ['Cr', 'Output SGST', '11.00']].map(([side, acc, amt], i) => (
@@ -362,10 +362,10 @@ function Industries({ catalog }: { catalog?: Catalog }) {
   return (
     <section className="relative py-20">
       <div className="glass-dark absolute inset-x-0 inset-y-0 -z-10" aria-hidden />
-      <div className="pointer-events-none absolute top-10 left-1/4 -z-10 size-96 rounded-full bg-[#7c4dff]/25 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute top-10 left-1/4 -z-10 size-96 rounded-full bg-[#00B86B]/25 blur-3xl" aria-hidden />
       <div className="mx-auto max-w-[1200px] px-6 text-white">
         <div id="industries" className="scroll-mt-24">
-          <p className="text-[12px] font-semibold tracking-[0.14em] text-[#a5b4fc] uppercase">Industries</p>
+          <p className="text-[12px] font-semibold tracking-[0.14em] text-brand-mint uppercase">Industries</p>
           <h2 className="mt-2 max-w-[720px] text-[34px] leading-[1.12] font-semibold tracking-[-0.03em]">Built around how your trade actually works.</h2>
           <p className="mt-3 max-w-[640px] text-[16px] leading-relaxed text-white/60">Choose your business. GoDevsFlow sets up the screens and steps that trade needs on top of the same billing, stock and books.</p>
         </div>
@@ -383,7 +383,7 @@ function Industries({ catalog }: { catalog?: Catalog }) {
         <AnimatePresence mode="wait">
           <motion.div key={ind} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }} className="mt-8 grid gap-6 rounded-[24px] border border-white/10 bg-white/[0.05] p-7 backdrop-blur lg:grid-cols-[1.2fr_1fr] lg:p-9">
             <div>
-              <span className="flex size-12 items-center justify-center rounded-[14px] bg-gradient-to-br from-[#5146e5] to-[#0ea5a0] shadow-lg"><Icon className="size-5" /></span>
+              <span className="flex size-12 items-center justify-center rounded-[14px] bg-gradient-to-br from-[#007f4c] to-[#0ea5a0] shadow-lg"><Icon className="size-5" /></span>
               <h3 className="mt-5 text-[26px] font-semibold tracking-[-0.02em]">GoDevsFlow for {(INDUSTRY_LABEL[ind] ?? ind).toLowerCase()}</h3>
               {packs.length > 0 ? (
                 <ul className="mt-4 space-y-4">
@@ -455,7 +455,7 @@ function Pricing({ catalog, loading, failed }: { catalog?: Catalog; loading: boo
   return (
     <section className="mx-auto max-w-[1200px] px-6 py-20">
       <div className="flex flex-wrap items-end justify-between gap-6">
-        <SectionHead id="pricing" eyebrow="Pricing" title="Simple plans. You see the price before you pay." body="All prices are in rupees and exclude GST. Every plan starts with a free trial." />
+        <SectionHead id="pricing" eyebrow="Pricing" title="Simple plans. Clear prices." body="All prices are in rupees and exclude GST. Every plan starts with a free trial." />
         <div className="glass inline-flex rounded-full p-1" role="group" aria-label="Billing period">
           {[false, true].map((a) => (
             <button key={String(a)} type="button" onClick={() => setAnnual(a)} aria-pressed={annual === a}
@@ -479,7 +479,7 @@ function Pricing({ catalog, loading, failed }: { catalog?: Catalog; loading: boo
             return (
               <motion.div key={p.code} initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.06 }}
                 className={clsx('relative flex flex-col rounded-[22px] p-7', featured ? 'glass-dark text-white shadow-[var(--shadow-lift)]' : 'glass')}>
-                {featured && <span className="absolute -top-3 left-7 rounded-full bg-gradient-to-r from-[#5146e5] to-[#0ea5a0] px-3 py-1 text-[11.5px] font-semibold text-white shadow">Recommended</span>}
+                {featured && <span className="absolute -top-3 left-7 rounded-full bg-gradient-to-r from-[#007f4c] to-[#0ea5a0] px-3 py-1 text-[11.5px] font-semibold text-white shadow">Recommended</span>}
                 <h3 className="text-[20px] font-semibold">{p.name}</h3>
                 {p.description && <p className={clsx('mt-1 text-[14px]', featured ? 'text-white/60' : 'text-ink-2')}>{p.description}</p>}
                 <p className="mt-6 flex items-baseline gap-1.5">
@@ -586,7 +586,7 @@ function Closing() {
   return (
     <section className="mx-auto max-w-[1200px] px-6 pb-24">
       <div className="glass-dark relative overflow-hidden rounded-[28px] px-8 py-14 text-center text-white sm:px-16">
-        <div className="pointer-events-none absolute -top-24 -left-10 size-80 rounded-full bg-[#7c4dff]/40 blur-3xl" aria-hidden />
+        <div className="pointer-events-none absolute -top-24 -left-10 size-80 rounded-full bg-[#00B86B]/40 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -right-10 -bottom-24 size-80 rounded-full bg-[#0ea5a0]/35 blur-3xl" aria-hidden />
         <h2 className="relative mx-auto max-w-[640px] text-[34px] leading-[1.12] font-semibold tracking-[-0.03em]">Close the spreadsheet. Open the counter.</h2>
         <p className="relative mx-auto mt-3 max-w-[520px] text-[16px] text-white/60">Set up your business today and ring up your first bill before the shutters come down.</p>
@@ -603,7 +603,7 @@ function Footer() {
   return (
     <footer className="border-t border-line/70">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-[13px] text-ink-3">
-        <Wordmark />
+        <BrandLogo className="h-[58px] w-auto" />
         <p>GoDevsFlow is a product of TeamGoDevs · © {new Date().getFullYear()}</p>
       </div>
     </footer>

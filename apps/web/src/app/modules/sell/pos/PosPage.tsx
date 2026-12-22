@@ -204,7 +204,7 @@ export function PosPage() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {!bill.lines.length ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 p-10 text-center">
-                <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="brand-gradient flex size-16 items-center justify-center rounded-[20px] text-white shadow-[0_16px_40px_-12px_rgb(81_70_229/0.7)]">
+                <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="brand-gradient flex size-16 items-center justify-center rounded-[20px] text-white shadow-[0_16px_40px_-12px_rgb(0_127_76/0.7)]">
                   <ScanBarcode className="size-7" />
                 </motion.div>
                 <p className="text-[16px] font-semibold">Scan a barcode or type an item name</p>
@@ -271,7 +271,7 @@ export function PosPage() {
             <CustomerBox customer={bill.customer} onChange={(c) => setBill((b) => ({ ...b, customer: c }))} />
           </section>
           <section className="glass-dark relative flex flex-1 flex-col overflow-hidden rounded-[18px] p-5 text-white">
-            <div className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[#7c4dff]/40 blur-3xl" aria-hidden />
+            <div className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-[#00B86B]/40 blur-3xl" aria-hidden />
             <div className="pointer-events-none absolute -bottom-24 -left-10 size-56 rounded-full bg-[#0ea5a0]/30 blur-3xl" aria-hidden />
             <div className="relative flex items-center justify-between text-[12px] text-white/55">
               <span>{bill.lines.length} line{bill.lines.length === 1 ? '' : 's'} · {itemCount.toLocaleString('en-IN')} qty</span>
@@ -401,7 +401,7 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
             if (e.key === 'Enter') { e.preventDefault(); void submit(); }
             if (e.key === 'Escape') setQ('');
           }}
-          className="h-12 w-full rounded-[14px] border border-brand/25 bg-solid/95 pr-24 pl-12 text-[15px] shadow-[0_6px_20px_-12px_rgb(81_70_229/0.6)] placeholder:text-ink-3 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />
+          className="h-12 w-full rounded-[14px] border border-brand/25 bg-solid/95 pr-24 pl-12 text-[15px] shadow-[0_6px_20px_-12px_rgb(0_127_76/0.6)] placeholder:text-ink-3 focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />
         <span className="absolute top-1/2 right-3 -translate-y-1/2">{busy ? <span className="text-[12px] text-ink-3">Looking up…</span> : <Kbd>F2</Kbd>}</span>
       </div>
       <AnimatePresence>

@@ -15,6 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Marked } from 'marked';
 import { chromium } from '@playwright/test';
 
+const LOGO = `data:image/png;base64,${readFileSync(new URL('../apps/web/public/brand/logo-horizontal-960.png', import.meta.url)).toString('base64')}`;
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const docs = join(root, 'docs');
 const outDir = join(docs, 'pdf');
@@ -78,40 +80,40 @@ function renderBook(book) {
 <style>
   @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
   * { box-sizing: border-box; }
-  body { font: 10.5pt/1.55 -apple-system, 'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif; color: #141832; margin: 0; }
+  body { font: 10.5pt/1.55 -apple-system, 'Segoe UI', Inter, 'Helvetica Neue', Arial, sans-serif; color: #12252a; margin: 0; }
   .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; padding: 30mm 8mm 10mm; page-break-after: always;
     background: radial-gradient(120mm 90mm at 0% 0%, rgba(129,120,255,.25), transparent 70%), radial-gradient(110mm 90mm at 100% 10%, rgba(14,165,160,.2), transparent 70%); border-radius: 6mm; }
-  .cover .mark { width: 18mm; height: 18mm; border-radius: 5mm; background: linear-gradient(135deg,#5146e5,#9b5cf6); }
+  .cover .logo { width: 78mm; height: auto; display: block; margin-left: -2mm; }
   .cover h1 { font-size: 40pt; letter-spacing: -0.02em; margin: 12mm 0 2mm; border: 0; }
-  .cover h2 { font-size: 18pt; font-weight: 500; color: #464c6b; margin: 0; border: 0; }
-  .cover .meta { color: #7c8199; font-size: 10pt; }
+  .cover h2 { font-size: 18pt; font-weight: 500; color: #3d5257; margin: 0; border: 0; }
+  .cover .meta { color: #62757a; font-size: 10pt; }
   nav.toc { page-break-after: always; }
   nav.toc h1 { border: 0; }
   nav.toc ol { list-style: none; padding: 0; margin: 0; }
   nav.toc li.d1 { margin-top: 5pt; font-weight: 600; }
-  nav.toc li.d2 { padding-left: 14pt; color: #464c6b; font-size: 9.5pt; }
+  nav.toc li.d2 { padding-left: 14pt; color: #3d5257; font-size: 9.5pt; }
   nav.toc a { color: inherit; text-decoration: none; }
   section.doc { page-break-before: always; }
-  h1 { font-size: 20pt; letter-spacing: -0.01em; color: #3f35c4; border-bottom: 2px solid #ebeafe; padding-bottom: 4pt; margin: 0 0 10pt; }
-  h2 { font-size: 14pt; margin: 18pt 0 6pt; color: #141832; page-break-after: avoid; }
+  h1 { font-size: 20pt; letter-spacing: -0.01em; color: #05663f; border-bottom: 2px solid #e2f6ec; padding-bottom: 4pt; margin: 0 0 10pt; }
+  h2 { font-size: 14pt; margin: 18pt 0 6pt; color: #12252a; page-break-after: avoid; }
   h3 { font-size: 11.5pt; margin: 14pt 0 4pt; page-break-after: avoid; }
   p, li { orphans: 3; widows: 3; }
-  a { color: #3f35c4; }
+  a { color: #007f4c; }
   code { font: 9pt 'JetBrains Mono', ui-monospace, Menlo, monospace; background: #f1f2fa; padding: 0 3px; border-radius: 3px; }
-  pre.code { background: #10132b; color: #e6e8ff; padding: 8pt 10pt; border-radius: 6px; overflow: hidden; white-space: pre-wrap; font-size: 8.5pt; page-break-inside: avoid; }
+  pre.code { background: #082327; color: #e3f7ef; padding: 8pt 10pt; border-radius: 6px; overflow: hidden; white-space: pre-wrap; font-size: 8.5pt; page-break-inside: avoid; }
   pre.code code { background: none; color: inherit; padding: 0; }
   table { border-collapse: collapse; width: 100%; margin: 8pt 0; font-size: 9pt; page-break-inside: auto; }
   tr { page-break-inside: avoid; }
   th { background: #f1f2fa; text-align: left; font-weight: 600; }
   th, td { border: 1px solid #dde0f0; padding: 4pt 6pt; vertical-align: top; }
-  blockquote { margin: 8pt 0; padding: 4pt 10pt; border-left: 3px solid #8b5cf6; background: #f7f5ff; color: #464c6b; }
+  blockquote { margin: 8pt 0; padding: 4pt 10pt; border-left: 3px solid #00b86b; background: #f1faf5; color: #3d5257; }
   .diagram { margin: 10pt 0; text-align: center; page-break-inside: avoid; }
   .diagram svg { max-width: 100% !important; height: auto; max-height: 225mm; }
   figure { margin: 10pt 0; text-align: center; page-break-inside: avoid; }
   figure img { max-width: 100%; max-height: 200mm; border: 1px solid #dde0f0; border-radius: 6px; box-shadow: 0 2px 8px rgba(20,24,50,.08); }
-  figcaption { font-size: 8.5pt; color: #7c8199; margin-top: 3pt; }
+  figcaption { font-size: 8.5pt; color: #62757a; margin-top: 3pt; }
 </style></head><body>
-<div class="cover"><div><div class="mark"></div><h1>${esc(book.title)}</h1><h2>${esc(book.subtitle)}</h2></div>
+<div class="cover"><div><img class="logo" src="${LOGO}" alt="GoDevsFlow — Run, Manage, Grow"/><h1>${esc(book.title)}</h1><h2>${esc(book.subtitle)}</h2></div>
 <div class="meta">TeamGoDevs · teamgodevs.in<br/>Generated ${esc(date)} from the repository's docs/ folder</div></div>
 <nav class="toc"><h1>Contents</h1><ol>${toc.map((t) => `<li class="d${t.depth}"><a href="#${t.id}">${t.text}</a></li>`).join('')}</ol></nav>
 ${sections.join('\n')}
@@ -163,8 +165,8 @@ async function build(name) {
     await page.pdf({
       path: out, format: 'A4', printBackground: true, displayHeaderFooter: true,
       margin: { top: '18mm', bottom: '18mm', left: '16mm', right: '16mm' },
-      headerTemplate: `<div style="font-size:7pt;color:#9aa0b8;width:100%;padding:0 16mm;display:flex;justify-content:space-between"><span>${esc(book.title)} — ${esc(book.subtitle)}</span><span>TeamGoDevs</span></div>`,
-      footerTemplate: '<div style="font-size:7.5pt;color:#9aa0b8;width:100%;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+      headerTemplate: `<div style="font-size:7pt;color:#8a9a9e;width:100%;padding:0 16mm;display:flex;justify-content:space-between"><span>${esc(book.title)} — ${esc(book.subtitle)}</span><span>TeamGoDevs</span></div>`,
+      footerTemplate: '<div style="font-size:7.5pt;color:#8a9a9e;width:100%;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
     });
     const size = statSync(out).size;
     console.log(`[docs-pdf] ${name}: ${out} (${(size / 1024).toFixed(0)} KiB, ${diagrams} diagrams)`);
