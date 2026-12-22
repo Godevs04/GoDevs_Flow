@@ -3,18 +3,17 @@
  * screen moves it: estimate approval before work, parts issued before "ready", per-line warranty
  * (claims billed at zero, warranty given recorded on the invoice) and the vehicle's service record on delivery.
  */
-import type { ClientSession, Types } from 'mongoose';
+import { db } from '../../db/client';
 import { AppError } from '../../lib/errors';
-import { Vehicle, WorkshopSettings } from '../../models/automobile';
 
 type Line = { qtyMilli?: number | null; hoursMilli?: number | null; unitPriceMinor?: number | null; warrantyCovered?: boolean | null };
 type PartLine = { productId?: unknown; name?: string | null; qtyMilli?: number | null; unitPriceMinor?: number | null; warrantyCovered?: boolean | null; warrantyMonths?: number | null; warrantyKm?: number | null; issuedAt?: Date | null };
 type LabourLine = { productId?: unknown; name?: string | null; hoursMilli?: number | null; unitPriceMinor?: number | null; warrantyCovered?: boolean | null; warrantyMonths?: number | null; warrantyKm?: number | null };
 export interface WorkshopJobLike {
-  _id: Types.ObjectId;
+  id: string;
   number: string;
   status: string;
-  vehicleId?: Types.ObjectId | null;
+  vehicleId?: string | null;
   odometerKm?: number | null;
   warranty?: boolean | null;
   parts: PartLine[];
@@ -64,8 +63,8 @@ export function warrantyNote(j: WorkshopJobLike) {
   return given.length ? `Warranty: ${given.join('; ')}` : '';
 }
 
-export async function workshopSettings(session?: ClientSession) {
-  const s = await WorkshopSettings.findOne({}, null, { session }).lean();
+export async function workshopSettings() {
+  const s = await db().workshopSettings.findFirst();
   return {
     serviceIntervalMonths: s?.serviceIntervalMonths ?? 6,
     serviceIntervalKm: s?.serviceIntervalKm ?? 10_000,
@@ -81,14 +80,23 @@ export const DEFAULT_INSPECTION = [
   'Wipers & washer', 'Head & tail lamps', 'Horn', 'AC cooling', 'Suspension & steering play', 'Underbody leaks', 'Body dents & scratches',
 ];
 
-/** Records the service on the vehicle: odometer, last service, and when the next one is due. */
-export async function afterWorkshopDelivery(session: ClientSession, j: WorkshopJobLike, at = new Date()) {
+/**
+ * Records the service on the vehicle: odometer, last service, and when the next one is due. Call it in
+ * the delivery transaction (db() joins it).
+ */
+export async function afterWorkshopDelivery(j: WorkshopJobLike, at = new Date()) {
   if (!j.vehicleId) return;
-  const v = await Vehicle.findById(j.vehicleId, null, { session }).lean();
+  const v = await db().vehicle.findFirst({ where: { id: j.vehicleId }, select: { id: true, odometerKm: true } });
   if (!v) return;
-  const s = await workshopSettings(session);
+  const s = await workshopSettings();
   const odo = Math.max(v.odometerKm ?? 0, j.odometerKm ?? 0);
   const due = j.nextService?.dueDate ?? new Date(at.getFullYear(), at.getMonth() + s.serviceIntervalMonths, at.getDate(), 10);
-  const dueKm = j.nextService?.dueKm ?? (odo ? odo + s.serviceIntervalKm : undefined);
-  await Vehicle.updateOne({ _id: v._id }, { $set: { odometerKm: odo, odometerAt: at, lastServiceAt: at, lastJobId: j._id, nextServiceDate: due, nextServiceKm: dueKm }, $unset: { lastReminder: 1 } }, { session });
+  const dueKm = j.nextService?.dueKm ?? (odo ? odo + s.serviceIntervalKm : null);
+  await db().vehicle.update({
+    where: { id: v.id },
+    data: {
+      odometerKm: odo, odometerAt: at, lastServiceAt: at, lastJobId: j.id, nextServiceDate: due, nextServiceKm: dueKm,
+      lastReminderAt: null, lastReminderBy: null, lastReminderOutcome: null, lastReminderNote: null,
+    },
+  });
 }

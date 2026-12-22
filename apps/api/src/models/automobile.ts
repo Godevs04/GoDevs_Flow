@@ -1,4 +1,7 @@
 /**
+ * DEPRECATED (MongoDB era): the automobile module uses prisma/schema/automobile.prisma. Kept only while
+ * modules/services/services.routes.ts still imports Vehicle; delete when that import is gone.
+ *
  * Automobile workshop: the vehicle register and service-reminder log. Workshop jobs themselves are
  * service job cards (`JobCard` in industry.ts) carrying the workshop extension fields.
  */

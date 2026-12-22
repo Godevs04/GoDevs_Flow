@@ -7,26 +7,26 @@
  * Booked shipments can be cancelled while not invoiced. Trip flow: planned → dispatched → completed; planned → cancelled.
  */
 import { Router, type Request, type Response } from 'express';
-import type { ClientSession } from 'mongoose';
-import { Types } from 'mongoose';
 import { z } from 'zod';
+import { evaluate } from '@godevsflow/shared/permissions';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
+import type { LogisticsShipmentStatus, LogisticsTripExpenseType, PaymentMethod } from '../../generated/prisma/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
-import { branchOrOrgWide, branchScope, dateRange, page, search } from '../../lib/list';
+import { idParam, isDuplicateKey, parse } from '../../lib/http';
+import { branchOrOrgWide, branchScope, dateRange, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { minor, objectId, optStr, PAY_METHOD, rate } from '../../lib/z';
-import { evaluate } from '@godevsflow/shared/permissions';
 import { requirePermission } from '../../middleware/auth';
-import { Branch } from '../../models';
-import { Account, Customer, Expense, Product, SalesInvoice } from '../../models/business';
-import { Employee } from '../../models/industry';
-import { Driver, FleetVehicle, FREIGHT_TERMS, LogisticsSettings, Shipment, TRIP_EXPENSE_TYPES, Trip } from '../../models/logistics';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
-import { createSale, quoteSale } from '../sales/sales.service';
-import { sellerOf } from '../printing/seller';
 import { expenseRecordedAfterCommit } from '../customization/hooks';
+import { sellerOf } from '../printing/seller';
+import { createSale, quoteSale } from '../sales/sales.service';
+import { SHIPMENT_INCLUDE, shipmentView, TRIP_INCLUDE, tripExpenseView, tripView } from './views';
+
+export const FREIGHT_TERMS = ['paid', 'to_pay', 'billed'] as const;
+export const TRIP_EXPENSE_TYPES = ['fuel', 'toll', 'bata', 'loading', 'repair', 'other'] as const;
 
 export const logisticsRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -39,14 +39,23 @@ function sent<T extends object>(input: T, body: unknown): Partial<T> {
   const keys = body && typeof body === 'object' ? Object.keys(body) : [];
   return Object.fromEntries(Object.entries(input).filter(([k]) => keys.includes(k))) as Partial<T>;
 }
+const list = (v: unknown) => (typeof v === 'string' && v ? v.split(',') : undefined);
 
 const payments = z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]);
 const rupees = (m: number) => `₹${(m / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
 
+/** Branch scope as a SQL fragment for raw aggregates (same rule as branchScope). */
+function branchSql(req: Request) {
+  const s = branchScope(req) as { branchId?: string | { in: string[] } };
+  if (s.branchId === undefined) return Prisma.empty;
+  if (typeof s.branchId === 'string') return Prisma.sql`AND "branchId" = ${s.branchId}::uuid`;
+  return s.branchId.in.length ? Prisma.sql`AND "branchId" = ANY(${s.branchId.in}::uuid[])` : Prisma.sql`AND false`;
+}
+
 // ---------------------------------------------------------------- settings & freight product
 
-async function settings(session?: ClientSession) {
-  const s = await LogisticsSettings.findOne({}, null, { session }).lean();
+async function settings() {
+  const s = await db().logisticsSettings.findFirst();
   return { freightTaxRate: s?.freightTaxRate ?? 500, reverseCharge: s?.reverseCharge ?? false, invoiceNote: s?.invoiceNote ?? '', sac: s?.sac ?? '996511' };
 }
 
@@ -55,17 +64,17 @@ async function settings(session?: ClientSession) {
  * logistics settings; with reverse charge on, freight is invoiced on a zero-rated line and the
  * business's own note is printed. Nothing here decides the legal position for the business.
  */
-async function freightProductId(session: ClientSession | undefined) {
-  const s = await settings(session);
+async function freightProductId() {
+  const s = await settings();
   const sku = s.reverseCharge ? 'SRV-FREIGHT-RC' : 'SRV-FREIGHT';
   const taxRate = s.reverseCharge ? 0 : s.freightTaxRate;
-  const found = await Product.findOne({ sku }, { _id: 1, taxRate: 1, hsn: 1 }, { session }).lean();
+  const found = await db().product.findFirst({ where: { sku }, select: { id: true, taxRate: true, hsn: true } });
   if (found) {
-    if (found.taxRate !== taxRate || found.hsn !== s.sac) await Product.updateOne({ _id: found._id }, { $set: { taxRate, hsn: s.sac } }, { session });
-    return { id: found._id, note: s.reverseCharge ? s.invoiceNote : '' };
+    if (found.taxRate !== taxRate || found.hsn !== s.sac) await db().product.update({ where: { id: found.id }, data: { taxRate, hsn: s.sac } });
+    return { id: found.id, note: s.reverseCharge ? s.invoiceNote : '' };
   }
-  const [p] = await Product.create([{ name: s.reverseCharge ? 'Freight charges (reverse charge)' : 'Freight charges', sku, kind: 'service', unit: 'trip', taxRate, priceIncludesTax: false, trackInventory: false, tracking: 'none', hsn: s.sac }], { session });
-  return { id: p!._id, note: s.reverseCharge ? s.invoiceNote : '' };
+  const p = await db().product.create({ data: { name: s.reverseCharge ? 'Freight charges (reverse charge)' : 'Freight charges', sku, kind: 'service', unit: 'trip', taxRate, priceIncludesTax: false, trackInventory: false, tracking: 'none', hsn: s.sac } });
+  return { id: p.id, note: s.reverseCharge ? s.invoiceNote : '' };
 }
 
 logisticsRouter.get('/logistics/settings', requirePermission('logistics.shipment.view'), async (_req, res) => {
@@ -75,7 +84,8 @@ logisticsRouter.get('/logistics/settings', requirePermission('logistics.shipment
 logisticsRouter.put('/logistics/settings', requirePermission('logistics.freight.configure'), async (req, res) => {
   const input = parse(z.object({ freightTaxRate: rate, reverseCharge: z.boolean(), invoiceNote: optStr(300), sac: z.string().trim().regex(/^\d{4,8}$/, 'Enter a 4–8 digit SAC') }), req.body);
   if (input.reverseCharge && !input.invoiceNote) throw new AppError('VALIDATION_FAILED', 'Write the note to print on reverse-charge invoices', { fields: { invoiceNote: 'Required with reverse charge' } });
-  await LogisticsSettings.updateOne({}, { $set: input }, { upsert: true });
+  const data = { ...input, invoiceNote: input.invoiceNote ?? null };
+  await db().logisticsSettings.upsert({ where: { organizationId: req.auth!.organizationId }, update: data, create: data });
   await audit(req, { action: 'logistics.settings', entity: 'logisticsSettings', summary: `Freight GST ${input.freightTaxRate / 100}%${input.reverseCharge ? ', reverse charge' : ''}, SAC ${input.sac}` });
   res.json(await settings());
 });
@@ -101,22 +111,24 @@ function fleetBranch(req: Request, chosen?: string) {
   if (chosen && !a.all && !a.branchIds.includes(chosen)) throw new AppError('FORBIDDEN', 'You do not have access to this branch', { branchId: chosen });
   return chosen ?? (a.all ? undefined : a.branchIds[0]);
 }
-const usableAt = (doc: { branchId?: unknown }, branchId: string) => !doc.branchId || String(doc.branchId) === branchId;
+const usableAt = (doc: { branchId?: string | null }, branchId: string) => !doc.branchId || doc.branchId === branchId;
 
 logisticsRouter.get('/logistics/vehicles', requirePermission('logistics.fleet.view'), async (req, res) => {
-  const filter: Record<string, unknown> = { ...fleetScope(req), ...search(req, ['registrationNo', 'make', 'model', 'ownerName']) };
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
-  const items = await FleetVehicle.find(filter).sort({ registrationNo: 1 }).limit(500).lean();
-  const onTrip = await Trip.find({ vehicleId: { $in: items.map((v) => v._id) }, status: { $in: ['planned', 'dispatched'] } }, { vehicleId: 1, number: 1, status: 1, destination: 1 }).lean();
-  const by = new Map(onTrip.map((t) => [String(t.vehicleId), t]));
-  res.json({ items: items.map((v) => ({ ...v, currentTrip: by.get(String(v._id)) ?? null })) });
+  const statuses = list(req.query.status);
+  const items = await db().fleetVehicle.findMany({
+    where: { AND: [fleetScope(req), search(req, ['registrationNo', 'make', 'model', 'ownerName'])], ...(statuses ? { status: { in: statuses as never[] } } : {}) },
+    orderBy: { registrationNo: 'asc' }, take: 500,
+  });
+  const onTrip = await db().trip.findMany({ where: { vehicleId: { in: items.map((v) => v.id) }, status: { in: ['planned', 'dispatched'] } }, select: { id: true, vehicleId: true, number: true, status: true, destination: true } });
+  const by = new Map(onTrip.map((t) => [t.vehicleId, t]));
+  res.json({ items: items.map((v) => ({ ...v, currentTrip: by.get(v.id) ?? null })) });
 });
 
 logisticsRouter.post('/logistics/vehicles', requirePermission('logistics.fleet.manage'), async (req, res) => {
   const input = parse(vehicleSchema, req.body);
   try {
-    const [v] = await FleetVehicle.create([{ ...input, branchId: fleetBranch(req, input.branchId), ...vehicleDates(input), registrationNo: normReg(input.registrationNo) }]);
-    await audit(req, { action: 'fleet.vehicle_created', entity: 'fleetVehicle', entityId: v!._id, summary: `Vehicle ${v!.registrationNo} added to the fleet` });
+    const v = await db().fleetVehicle.create({ data: { ...input, branchId: fleetBranch(req, input.branchId), ...vehicleDates(input), registrationNo: normReg(input.registrationNo) } });
+    await audit(req, { action: 'fleet.vehicle_created', entity: 'fleetVehicle', entityId: v.id, summary: `Vehicle ${v.registrationNo} added to the fleet` });
     res.status(201).json(v);
   } catch (e) {
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${normReg(input.registrationNo)} is already in the fleet`, { fields: { registrationNo: 'Already in the fleet' } });
@@ -127,14 +139,14 @@ logisticsRouter.post('/logistics/vehicles', requirePermission('logistics.fleet.m
 logisticsRouter.patch('/logistics/vehicles/:id', requirePermission('logistics.fleet.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Vehicle');
   const input = sent(parse(vehicleSchema.partial(), req.body), req.body);
-  const v = await FleetVehicle.findOne({ _id: id, ...fleetScope(req) }).lean();
+  const v = await db().fleetVehicle.findFirst({ where: { id, ...fleetScope(req) } });
   if (!v) throw notFound('Vehicle');
   if (input.branchId) fleetBranch(req, input.branchId);
   if (input.status && v.status === 'on_trip') throw new AppError('INVALID_STATE', 'This vehicle is on a trip; complete the trip first');
-  const set: Record<string, unknown> = { ...input, ...vehicleDates(input) };
-  if (input.registrationNo) set.registrationNo = normReg(input.registrationNo);
+  const data: Record<string, unknown> = { ...input, ...vehicleDates(input) };
+  if (input.registrationNo) data.registrationNo = normReg(input.registrationNo);
   try {
-    res.json(await FleetVehicle.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' }).lean());
+    res.json(await db().fleetVehicle.update({ where: { id }, data }));
   } catch (e) {
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'Another vehicle has this registration number', { fields: { registrationNo: 'Already in the fleet' } });
     throw e;
@@ -147,9 +159,16 @@ const driverSchema = z.object({
 });
 
 logisticsRouter.get('/logistics/drivers', requirePermission('logistics.fleet.view'), async (req, res) => {
-  const items = await Driver.find({ ...fleetScope(req), ...search(req, ['name', 'phone', 'licenseNo']) }).sort({ name: 1 }).limit(500).lean();
+  const items = await db().driver.findMany({ where: { AND: [fleetScope(req), search(req, ['name', 'phone', 'licenseNo'])] }, orderBy: { name: 'asc' }, take: 500 });
   res.json({ items });
 });
+
+/**
+ * HR employees (hr.prisma, HR pack). Until that schema is in this tree the delegate is typed here by the
+ * fields this module reads; replace with db().employee once Employee lands.
+ */
+type EmployeeRef = { id: string; name: string; phone: string | null };
+const employees = () => (db() as unknown as { employee: { findFirst(args: { where: { id: string }; select: { id: true; name: true; phone: true } }): Promise<EmployeeRef | null> } }).employee;
 
 /** Drivers can be linked to an HR employee (attendance, payroll); name and phone then come from HR. */
 logisticsRouter.post('/logistics/drivers', requirePermission('logistics.fleet.manage'), async (req, res) => {
@@ -157,47 +176,64 @@ logisticsRouter.post('/logistics/drivers', requirePermission('logistics.fleet.ma
   let name = input.name;
   let phone = input.phone;
   if (input.employeeId) {
-    const e = await Employee.findById(input.employeeId, { name: 1, phone: 1 }).lean();
+    const e = await employees().findFirst({ where: { id: input.employeeId }, select: { id: true, name: true, phone: true } });
     if (!e) throw notFound('Employee');
-    if (await Driver.exists({ employeeId: e._id })) throw new AppError('CONFLICT', `${e.name} is already a driver`);
+    if (await db().driver.findFirst({ where: { employeeId: e.id }, select: { id: true } })) throw new AppError('CONFLICT', `${e.name} is already a driver`);
     name = e.name;
     phone = phone ?? e.phone ?? undefined;
   }
   if (!name || name.length < 2) throw new AppError('VALIDATION_FAILED', 'Enter the driver name or choose an employee', { fields: { name: 'Required' } });
-  const [d] = await Driver.create([{ ...input, branchId: fleetBranch(req, input.branchId), name, phone, licenseNo: input.licenseNo?.toUpperCase(), licenseExpiry: input.licenseExpiry ? atNoon(input.licenseExpiry) : undefined }]);
-  await audit(req, { action: 'fleet.driver_created', entity: 'driver', entityId: d!._id, summary: `Driver ${name} added` });
-  res.status(201).json(d);
+  try {
+    const d = await db().driver.create({ data: { ...input, branchId: fleetBranch(req, input.branchId), name, phone, licenseNo: input.licenseNo?.toUpperCase(), licenseExpiry: input.licenseExpiry ? atNoon(input.licenseExpiry) : undefined } });
+    await audit(req, { action: 'fleet.driver_created', entity: 'driver', entityId: d.id, summary: `Driver ${name} added` });
+    res.status(201).json(d);
+  } catch (e) {
+    if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${name} is already a driver`);
+    throw e;
+  }
 });
 
 logisticsRouter.patch('/logistics/drivers/:id', requirePermission('logistics.fleet.manage'), async (req, res) => {
   const id = idParam(req, 'id', 'Driver');
   const input = sent(parse(driverSchema.partial(), req.body), req.body);
-  const d = await Driver.findOne({ _id: id, ...fleetScope(req) }).lean();
+  const d = await db().driver.findFirst({ where: { id, ...fleetScope(req) } });
   if (!d) throw notFound('Driver');
   if (input.branchId) fleetBranch(req, input.branchId);
   if (input.status && d.status === 'on_trip') throw new AppError('INVALID_STATE', 'This driver is on a trip');
-  const set: Record<string, unknown> = { ...input };
-  if (input.licenseExpiry) set.licenseExpiry = atNoon(input.licenseExpiry);
-  if (input.licenseNo) set.licenseNo = input.licenseNo.toUpperCase();
-  res.json(await Driver.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' }).lean());
+  const data: Record<string, unknown> = { ...input };
+  if (input.licenseExpiry) data.licenseExpiry = atNoon(input.licenseExpiry);
+  if (input.licenseNo) data.licenseNo = input.licenseNo.toUpperCase();
+  try {
+    res.json(await db().driver.update({ where: { id }, data }));
+  } catch (e) {
+    if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'This employee is already a driver');
+    throw e;
+  }
 });
 
 // ---------------------------------------------------------------- shipments
 
 const partyInput = z.object({ customerId: objectId.optional(), name: optStr(120), phone: optStr(20), gstin: optStr(15), address: optStr(200), city: optStr(60) });
+type Party = { customerId: string; name: string; phone?: string; gstin?: string; address?: string; city?: string };
+type Address = { line1?: string; city?: string } | null;
 
 /** Consignor/consignee: an existing customer, or a new one saved for next time (a phone makes them findable). */
-async function resolveParty(p: z.infer<typeof partyInput>, label: string, session: ClientSession) {
+async function resolveParty(p: z.infer<typeof partyInput>, label: string): Promise<Party> {
   if (p.customerId) {
-    const c = await Customer.findById(p.customerId, null, { session }).lean();
+    const c = await db().customer.findFirst({ where: { id: p.customerId } });
     if (!c) throw notFound(label);
-    return { customerId: c._id, name: c.name, phone: c.phone ?? undefined, gstin: c.gstin ?? undefined, address: p.address ?? c.address?.line1 ?? undefined, city: p.city ?? c.address?.city ?? undefined };
+    const a = c.address as Address;
+    return { customerId: c.id, name: c.name, phone: c.phone ?? undefined, gstin: c.gstin ?? undefined, address: p.address ?? a?.line1 ?? undefined, city: p.city ?? a?.city ?? undefined };
   }
   if (!p.name) throw new AppError('VALIDATION_FAILED', `Choose or enter the ${label.toLowerCase()}`, { fields: { [label.toLowerCase()]: 'Required' } });
-  const existing = p.phone ? await Customer.findOne({ phone: p.phone }, null, { session }).lean() : null;
-  const c = existing ?? (await Customer.create([{ name: p.name, phone: p.phone, gstin: p.gstin?.toUpperCase(), address: { line1: p.address, city: p.city } }], { session }))[0]!.toObject();
-  return { customerId: c._id, name: c.name, phone: c.phone ?? undefined, gstin: c.gstin ?? undefined, address: p.address, city: p.city };
+  const existing = p.phone ? await db().customer.findFirst({ where: { phone: p.phone } }) : null;
+  const c = existing ?? (await db().customer.create({ data: { name: p.name, phone: p.phone, gstin: p.gstin?.toUpperCase(), address: { line1: p.address, city: p.city } } }));
+  return { customerId: c.id, name: c.name, phone: c.phone ?? undefined, gstin: c.gstin ?? undefined, address: p.address, city: p.city };
 }
+
+const partyColumns = (prefix: 'consignor' | 'consignee', p: Party) => ({
+  [`${prefix}CustomerId`]: p.customerId, [`${prefix}Name`]: p.name, [`${prefix}Phone`]: p.phone, [`${prefix}Gstin`]: p.gstin, [`${prefix}Address`]: p.address, [`${prefix}City`]: p.city,
+});
 
 const shipmentSchema = z.object({
   branchId: objectId, date: dateOnly.optional(), consignor: partyInput, consignee: partyInput,
@@ -210,53 +246,63 @@ const shipmentSchema = z.object({
 
 logisticsRouter.get('/logistics/shipments', requirePermission('logistics.shipment.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req, 500);
-  const filter: Record<string, unknown> = { ...branchScope(req), ...dateRange(req), ...search(req, ['number', 'consignor.name', 'consignee.name', 'origin', 'destination', 'invoiceRef', 'ewayBillNo', 'tripNumber']) };
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
-  if (req.query.unassigned === '1') filter.tripId = null;
-  if (req.query.unbilled === '1') filter.invoiceId = null;
-  if (typeof req.query.billTo === 'string' && Types.ObjectId.isValid(req.query.billTo)) filter.billToCustomerId = new Types.ObjectId(req.query.billTo);
-  if (typeof req.query.terms === 'string' && req.query.terms) filter.freightTerms = { $in: req.query.terms.split(',') };
+  const statuses = list(req.query.status);
+  const terms = list(req.query.terms);
+  const billTo = uid(req.query.billTo);
+  const where = {
+    AND: [branchScope(req), dateRange(req), search(req, ['number', 'consignorName', 'consigneeName', 'origin', 'destination', 'invoiceRef', 'ewayBillNo', 'tripNumber'])],
+    ...(statuses ? { status: { in: statuses as LogisticsShipmentStatus[] } } : {}),
+    ...(req.query.unassigned === '1' ? { tripId: null } : {}),
+    ...(req.query.unbilled === '1' ? { invoiceId: null } : {}),
+    ...(billTo ? { billToCustomerId: billTo } : {}),
+    ...(terms ? { freightTerms: { in: terms as (typeof FREIGHT_TERMS)[number][] } } : {}),
+  };
   const [items, total, counts] = await Promise.all([
-    Shipment.find(filter).sort({ date: -1, number: -1 }).skip(skip).limit(limit).lean(),
-    Shipment.countDocuments(filter),
-    Shipment.aggregate([{ $match: branchScope(req) }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+    db().shipment.findMany({ where, include: SHIPMENT_INCLUDE, orderBy: [{ date: 'desc' }, { number: 'desc' }], skip, take: limit }),
+    db().shipment.count({ where }),
+    db().shipment.groupBy({ by: ['status'], where: branchScope(req), _count: { _all: true } }),
   ]);
-  res.json({ items, total, page: p, limit, counts: Object.fromEntries(counts.map((c) => [c._id, c.n])) });
+  res.json({ items: items.map(shipmentView), total, page: p, limit, counts: Object.fromEntries(counts.map((c) => [c.status, c._count._all])) });
 });
 
 logisticsRouter.post('/logistics/shipments', requirePermission('logistics.shipment.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(shipmentSchema, req.body);
-  const branch = await Branch.findById(input.branchId, { code: 1 }).lean();
+  const branch = await db().branch.findFirst({ where: { id: input.branchId }, select: { code: true } });
   if (!branch) throw notFound('Branch');
-  const s = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const consignor = await resolveParty(input.consignor, 'Consignor', session);
-    const consignee = await resolveParty(input.consignee, 'Consignee', session);
-    let billTo = input.freightTerms === 'paid' ? consignor : input.freightTerms === 'to_pay' ? consignee : null;
-    if (input.freightTerms === 'billed') {
-      if (input.billToCustomerId) {
-        const c = await Customer.findById(input.billToCustomerId, null, { session }).lean();
-        if (!c) throw notFound('Billing account');
-        billTo = { customerId: c._id, name: c.name } as typeof consignor;
-      } else billTo = consignor;
+  const s = await inTransaction(async () => {
+    const ctx = await ctxFrom(req);
+    const consignor = await resolveParty(input.consignor, 'Consignor');
+    const consignee = await resolveParty(input.consignee, 'Consignee');
+    let billTo: { customerId: string; name: string } = input.freightTerms === 'to_pay' ? consignee : consignor;
+    if (input.freightTerms === 'billed' && input.billToCustomerId) {
+      const c = await db().customer.findFirst({ where: { id: input.billToCustomerId }, select: { id: true, name: true } });
+      if (!c) throw notFound('Billing account');
+      billTo = { customerId: c.id, name: c.name };
     }
     const date = input.date ? atNoon(input.date) : new Date();
-    const number = await nextNumber(session, 'LR', { scope: branch.code, date, fyStartMonth: ctx.settings.fyStartMonth });
-    const [x] = await Shipment.create([{
-      ...input, number, date, consignor, consignee, billToCustomerId: billTo!.customerId, billToName: billTo!.name, chargedWeightGrams: input.chargedWeightGrams ?? input.weightGrams,
-      expectedBy: input.expectedBy ? atNoon(input.expectedBy) : undefined, history: [{ status: 'booked', at: new Date(), by: req.auth!.userName }], createdBy: req.auth!.userId,
-    }], { session });
-    return x!;
+    const number = await nextNumber('LR', { scope: branch.code, date, fyStartMonth: ctx.settings.fyStartMonth });
+    const { consignor: _c, consignee: _e, billToCustomerId: _b, chargedWeightGrams, expectedBy, date: _d, ...rest } = input;
+    return db().shipment.create({
+      data: {
+        ...rest, ...partyColumns('consignor', consignor), ...partyColumns('consignee', consignee), number, date,
+        billToCustomerId: billTo.customerId, billToName: billTo.name, chargedWeightGrams: chargedWeightGrams ?? input.weightGrams,
+        expectedBy: expectedBy ? atNoon(expectedBy) : undefined, createdBy: req.auth!.userId,
+        history: { create: [{ status: 'booked', at: new Date(), by: req.auth!.userName }] },
+      } as Prisma.ShipmentUncheckedCreateInput,
+      include: SHIPMENT_INCLUDE,
+    });
   });
-  await audit(req, { action: 'shipment.booked', entity: 'shipment', entityId: s._id, summary: `${s.number}: ${s.origin} → ${s.destination}, ${s.packages} pkg, freight ${rupees(input.freightMinor)} (${input.freightTerms.replace('_', '-')})` });
-  res.status(201).json(s);
+  await audit(req, { action: 'shipment.booked', entity: 'shipment', entityId: s.id, summary: `${s.number}: ${s.origin} → ${s.destination}, ${s.packages} pkg, freight ${rupees(input.freightMinor)} (${input.freightTerms.replace('_', '-')})` });
+  res.status(201).json(shipmentView(s));
 });
 
+const TRIP_BRIEF = { id: true, number: true, vehicleNo: true, driverName: true, status: true, startedAt: true } as const;
+
 logisticsRouter.get('/logistics/shipments/:id', requirePermission('logistics.shipment.view'), async (req, res) => {
-  const s = await Shipment.findOne({ _id: idParam(req, 'id', 'Shipment'), ...branchScope(req) }).lean();
+  const s = await db().shipment.findFirst({ where: { id: idParam(req, 'id', 'Shipment'), ...branchScope(req) }, include: SHIPMENT_INCLUDE });
   if (!s) throw notFound('Shipment');
-  const trip = s.tripId ? await Trip.findById(s.tripId, { number: 1, vehicleNo: 1, driverName: 1, status: 1, startedAt: 1 }).lean() : null;
-  res.json({ shipment: s, trip });
+  const trip = s.tripId ? await db().trip.findFirst({ where: { id: s.tripId }, select: TRIP_BRIEF }) : null;
+  res.json({ shipment: shipmentView(s), trip });
 });
 
 /**
@@ -264,32 +310,32 @@ logisticsRouter.get('/logistics/shipments/:id', requirePermission('logistics.shi
  * and amount, the trip (vehicle, driver) once loaded, and the GTA tax settings printed on it.
  */
 logisticsRouter.get('/logistics/shipments/:id/print', requirePermission('logistics.shipment.view'), async (req, res) => {
-  const s = await Shipment.findOne({ _id: idParam(req, 'id', 'Shipment'), ...branchScope(req) }).lean();
+  const s = await db().shipment.findFirst({ where: { id: idParam(req, 'id', 'Shipment'), ...branchScope(req) }, include: SHIPMENT_INCLUDE });
   if (!s) throw notFound('Shipment');
   const [{ seller, terms }, trip, settings] = await Promise.all([
     sellerOf(req, s.branchId),
-    s.tripId ? Trip.findById(s.tripId, { number: 1, vehicleNo: 1, driverName: 1, status: 1, plannedStart: 1, startedAt: 1 }).lean() : null,
-    LogisticsSettings.findOne({}).lean(),
+    s.tripId ? db().trip.findFirst({ where: { id: s.tripId }, select: { ...TRIP_BRIEF, plannedStart: true } }) : null,
+    db().logisticsSettings.findFirst(),
   ]);
   res.json({
-    seller, terms, shipment: s, trip,
-    tax: { sac: settings?.sac ?? '996511', freightTaxRate: settings?.freightTaxRate ?? 500, reverseCharge: settings?.reverseCharge ?? false, note: settings?.invoiceNote },
+    seller, terms, shipment: shipmentView(s), trip,
+    tax: { sac: settings?.sac ?? '996511', freightTaxRate: settings?.freightTaxRate ?? 500, reverseCharge: settings?.reverseCharge ?? false, note: settings?.invoiceNote ?? undefined },
   });
 });
 
 logisticsRouter.patch('/logistics/shipments/:id', requirePermission('logistics.shipment.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Shipment');
   const input = sent(parse(shipmentSchema.pick({ packages: true, packaging: true, description: true, weightGrams: true, chargedWeightGrams: true, declaredValueMinor: true, invoiceRef: true, ewayBillNo: true, freightMinor: true, otherChargesMinor: true, expectedBy: true, destination: true }).partial(), req.body), req.body);
-  const s = await Shipment.findOne({ _id: id, ...branchScope(req) }).lean();
+  const s = await db().shipment.findFirst({ where: { id, ...branchScope(req) } });
   if (!s) throw notFound('Shipment');
   if (s.invoiceId) throw new AppError('INVALID_STATE', 'This shipment is invoiced; raise a credit note to change the freight');
   if (!['booked', 'picked_up'].includes(s.status)) throw new AppError('INVALID_STATE', 'Only shipments not yet in transit can be edited');
-  const set: Record<string, unknown> = { ...input };
-  if (input.expectedBy) set.expectedBy = atNoon(input.expectedBy);
-  const out = await Shipment.findOneAndUpdate({ _id: id, status: s.status, invoiceId: null }, { $set: set }, { returnDocument: 'after' }).lean();
-  if (!out) throw new AppError('CONFLICT', 'The shipment changed; reload');
+  const data: Record<string, unknown> = { ...input };
+  if (input.expectedBy) data.expectedBy = atNoon(input.expectedBy);
+  const r = await db().shipment.updateMany({ where: { id, status: s.status, invoiceId: null }, data });
+  if (!r.count) throw new AppError('CONFLICT', 'The shipment changed; reload');
   await audit(req, { action: 'shipment.updated', entity: 'shipment', entityId: id, summary: `${s.number} updated` });
-  res.json(out);
+  res.json(shipmentView((await db().shipment.findFirst({ where: { id }, include: SHIPMENT_INCLUDE }))!));
 });
 
 const SHIP_FLOW: Record<string, string[]> = {
@@ -303,44 +349,43 @@ logisticsRouter.post('/logistics/shipments/:id/status', requirePermission('logis
     pod: z.object({ receiverName: z.string().trim().min(2, 'Enter who received it').max(120), receiverPhone: optStr(20), at: z.string().optional(), remarks: optStr(300), packagesReceived: z.number().int().min(0).max(100_000).optional() }).optional(),
   }), req.body);
   if (input.status === 'cancelled' && !evaluateCan(req, 'logistics.shipment.void')) throw new AppError('FORBIDDEN', 'You cannot cancel shipments', { permission: 'logistics.shipment.void' });
-  const s = await Shipment.findOne({ _id: id, ...branchScope(req) }).lean();
+  const s = await db().shipment.findFirst({ where: { id, ...branchScope(req) } });
   if (!s) throw notFound('Shipment');
   if (!SHIP_FLOW[s.status]?.includes(input.status)) throw new AppError('INVALID_STATE', `A ${s.status.replace('_', ' ')} shipment cannot move to ${input.status.replace('_', ' ')}`);
-  const trip = s.tripId ? await Trip.findById(s.tripId).lean() : null;
-  const set: Record<string, unknown> = { status: input.status };
-  const unset: Record<string, 1> = {};
+  const trip = s.tripId ? await db().trip.findFirst({ where: { id: s.tripId }, select: { id: true, status: true } }) : null;
+  const data: Prisma.ShipmentUncheckedUpdateManyInput = { status: input.status };
   if (input.status === 'picked_up' && !trip) throw new AppError('INVALID_STATE', 'Assign the shipment to a trip before pick-up');
   if (input.status === 'in_transit' && trip?.status !== 'dispatched') throw new AppError('INVALID_STATE', 'Dispatch the trip to put its shipments in transit');
   if (input.status === 'delivered') {
     if (!input.pod) throw new AppError('VALIDATION_FAILED', 'Record the proof of delivery', { fields: { 'pod.receiverName': 'Required' } });
     const at = input.pod.at ? new Date(input.pod.at) : new Date();
     if (isNaN(+at) || +at > Date.now() + 5 * 60_000) throw new AppError('VALIDATION_FAILED', 'Delivery time cannot be in the future', { fields: { 'pod.at': 'Invalid time' } });
-    set.pod = { ...input.pod, at, recordedBy: req.auth!.userName };
+    Object.assign(data, { podReceiverName: input.pod.receiverName, podReceiverPhone: input.pod.receiverPhone ?? null, podAt: at, podRemarks: input.pod.remarks ?? null, podPackagesReceived: input.pod.packagesReceived ?? null, podRecordedBy: req.auth!.userName });
   }
   if (input.status === 'failed') {
     if (!input.note) throw new AppError('VALIDATION_FAILED', 'Note why delivery failed', { fields: { note: 'Required' } });
-    set.failReason = input.note;
+    data.failReason = input.note;
   }
   if (input.status === 'cancelled' && s.invoiceId) throw new AppError('INVALID_STATE', 'This shipment is invoiced; raise a credit note first');
   // Back to booked (pick-up undone, or a failed delivery to re-attempt on another trip): it leaves its trip.
-  if (input.status === 'booked' || input.status === 'cancelled') Object.assign(unset, { tripId: 1, tripNumber: 1 });
-  const out = await inTransaction(async (session) => {
-    const r = await Shipment.findOneAndUpdate({ _id: id, status: s.status }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), $push: { history: { status: input.status, at: new Date(), by: req.auth!.userName, note: input.note ?? (input.pod ? `Received by ${input.pod.receiverName}` : undefined) } } }, { returnDocument: 'after', session }).lean();
-    if (!r) throw new AppError('CONFLICT', 'The shipment changed; reload');
-    if (unset.tripId && trip && trip.status === 'planned') await Trip.updateOne({ _id: trip._id }, { $pull: { shipmentIds: id } }, { session });
-    return r;
+  if (input.status === 'booked' || input.status === 'cancelled') Object.assign(data, { tripId: null, tripNumber: null });
+  const out = await inTransaction(async () => {
+    const r = await db().shipment.updateMany({ where: { id, status: s.status }, data });
+    if (!r.count) throw new AppError('CONFLICT', 'The shipment changed; reload');
+    await db().shipmentEvent.create({ data: { shipmentId: id, status: input.status, at: new Date(), by: req.auth!.userName, note: input.note ?? (input.pod ? `Received by ${input.pod.receiverName}` : undefined) } });
+    return (await db().shipment.findFirst({ where: { id }, include: SHIPMENT_INCLUDE }))!;
   });
   await audit(req, { action: 'shipment.status', entity: 'shipment', entityId: id, summary: `${s.number} → ${input.status.replace('_', ' ')}${input.pod ? ` (POD: ${input.pod.receiverName})` : ''}` });
-  res.json(out);
+  res.json(shipmentView(out));
 });
 
 const evaluateCan = (req: Request, permission: string) => Boolean(req.auth && evaluate(req.auth, permission).allowed);
 
 // ---------------------------------------------------------------- freight billing
 
-type ShipmentDoc = NonNullable<Awaited<ReturnType<typeof loadShipments>>>[number];
-async function loadShipments(req: Request, ids: Types.ObjectId[], session?: ClientSession) {
-  return Shipment.find({ _id: { $in: ids }, ...branchScope(req) }, null, { session }).lean();
+type ShipmentDoc = Awaited<ReturnType<typeof loadShipments>>[number];
+async function loadShipments(req: Request, ids: string[]) {
+  return db().shipment.findMany({ where: { id: { in: ids }, ...branchScope(req) } });
 }
 
 const shipmentLine = (s: ShipmentDoc, productId: string) => ({
@@ -348,42 +393,45 @@ const shipmentLine = (s: ShipmentDoc, productId: string) => ({
   name: `LR ${s.number}: ${s.origin} → ${s.destination}, ${s.packages} pkg, ${(s.chargedWeightGrams / 1000).toLocaleString('en-IN')} kg`.slice(0, 120),
 });
 
-function checkBillable(list: ShipmentDoc[], customerId: string) {
-  for (const s of list) {
+function checkBillable(rows: ShipmentDoc[], customerId: string) {
+  for (const s of rows) {
     if (s.invoiceId) throw new AppError('INVALID_STATE', `${s.number} is already invoiced (${s.invoiceNumber})`);
     if (s.status === 'cancelled') throw new AppError('INVALID_STATE', `${s.number} is cancelled`);
-    if (String(s.billToCustomerId) !== customerId) throw new AppError('VALIDATION_FAILED', `${s.number} is billed to ${s.billToName}, not this customer`);
+    if (s.billToCustomerId !== customerId) throw new AppError('VALIDATION_FAILED', `${s.number} is billed to ${s.billToName}, not this customer`);
   }
 }
 
-async function billShipments(req: Request, list: ShipmentDoc[], customerId: string, body: { payments: z.infer<typeof payments>; preview?: boolean; billDiscountMinor?: number }, res: Response) {
-  const branchId = String(list[0]!.branchId);
-  if (list.some((s) => String(s.branchId) !== branchId)) throw new AppError('VALIDATION_FAILED', 'Bill shipments of one branch at a time');
+/** The invoice a retried request (same idempotency key) already created. */
+const invoiceByKey = (key: string) => db().salesInvoice.findFirst({ where: { idempotencyKey: key }, include: { lines: { orderBy: { lineNo: 'asc' } } } });
+
+async function billShipments(req: Request, rows: ShipmentDoc[], customerId: string, body: { payments: z.infer<typeof payments>; preview?: boolean; billDiscountMinor?: number }, res: Response) {
+  const branchId = rows[0]!.branchId;
+  if (rows.some((s) => s.branchId !== branchId)) throw new AppError('VALIDATION_FAILED', 'Bill shipments of one branch at a time');
   if (body.preview) {
-    const fp = await freightProductId(undefined);
-    res.json(await quoteSale(await ctxFrom(req), { branchId, customerId, lines: list.map((s) => shipmentLine(s, String(fp.id))), billDiscountMinor: body.billDiscountMinor }));
+    const fp = await freightProductId();
+    res.json(await quoteSale(await ctxFrom(req), { branchId, customerId, lines: rows.map((s) => shipmentLine(s, fp.id)), billDiscountMinor: body.billDiscountMinor }));
     return;
   }
   const key = req.get('idempotency-key')?.slice(0, 80);
-  const inv = await inTransaction(async (session) => {
-    const ctx: Ctx = await ctxFrom(req, session);
+  const inv = await inTransaction(async () => {
+    const ctx: Ctx = await ctxFrom(req);
     if (key) {
-      const existing = await SalesInvoice.findOne({ idempotencyKey: key }, null, { session }).lean();
+      const existing = await invoiceByKey(key);
       if (existing) return existing;
     }
-    const fresh = await loadShipments(req, list.map((s) => s._id), session);
+    const fresh = (await loadShipments(req, rows.map((s) => s.id))).sort((a, b) => +a.date - +b.date);
     checkBillable(fresh, customerId);
-    const fp = await freightProductId(session);
+    const fp = await freightProductId();
     const sale = await createSale(ctx, {
-      branchId, customerId, lines: fresh.map((s) => shipmentLine(s, String(fp.id))), payments: body.payments, billDiscountMinor: body.billDiscountMinor,
+      branchId, customerId, lines: fresh.map((s) => shipmentLine(s, fp.id)), payments: body.payments, billDiscountMinor: body.billDiscountMinor,
       notes: [fresh.length > 1 ? `Freight for ${fresh.length} consignments` : `Freight for LR ${fresh[0]!.number} (${fresh[0]!.freightTerms.replace('_', '-')})`, fp.note].filter(Boolean).join('\n'),
-      idempotencyKey: key, source: { kind: fresh.length > 1 ? 'freight_bill' : 'shipment', id: fresh.length > 1 ? undefined : fresh[0]!._id, number: fresh.length > 1 ? undefined : fresh[0]!.number }, trustedPrices: true,
+      idempotencyKey: key, source: { kind: fresh.length > 1 ? 'freight_bill' : 'shipment', id: fresh.length > 1 ? undefined : fresh[0]!.id, number: fresh.length > 1 ? undefined : fresh[0]!.number }, trustedPrices: true,
     });
-    const r = await Shipment.updateMany({ _id: { $in: fresh.map((s) => s._id) }, invoiceId: null }, { $set: { invoiceId: sale._id, invoiceNumber: sale.number } }, { session });
-    if (r.modifiedCount !== fresh.length) throw new AppError('CONFLICT', 'A shipment was billed by someone else; reload');
+    const r = await db().shipment.updateMany({ where: { id: { in: fresh.map((s) => s.id) }, invoiceId: null }, data: { invoiceId: sale.id, invoiceNumber: sale.number } });
+    if (r.count !== fresh.length) throw new AppError('CONFLICT', 'A shipment was billed by someone else; reload');
     return sale;
   });
-  await audit(req, { action: 'freight.invoiced', entity: 'salesInvoice', entityId: inv._id, summary: `Freight invoice ${inv.number} for ${list.length} shipment(s): ${list.map((s) => s.number).join(', ')}` });
+  await audit(req, { action: 'freight.invoiced', entity: 'salesInvoice', entityId: inv.id, summary: `Freight invoice ${inv.number} for ${rows.length} shipment(s): ${rows.map((s) => s.number).join(', ')}` });
   res.status(201).json(inv);
 }
 
@@ -391,7 +439,7 @@ async function billShipments(req: Request, list: ShipmentDoc[], customerId: stri
 async function replayed(req: Request, res: Response) {
   const key = req.get('idempotency-key')?.slice(0, 80);
   if (!key || req.body?.preview) return false;
-  const prior = await SalesInvoice.findOne({ idempotencyKey: key }).lean();
+  const prior = await invoiceByKey(key);
   if (prior) res.status(201).json(prior);
   return Boolean(prior);
 }
@@ -399,67 +447,79 @@ async function replayed(req: Request, res: Response) {
 /** Invoices one shipment to its paying party (consignor for paid, consignee for to-pay, the account for billed). */
 logisticsRouter.post('/logistics/shipments/:id/invoice', requirePermission('logistics.freight.create'), async (req, res) => {
   const input = parse(z.object({ payments, preview: z.boolean().optional(), billDiscountMinor: minor.optional() }), req.body);
-  const list = await loadShipments(req, [idParam(req, 'id', 'Shipment')]);
-  if (!list.length) throw notFound('Shipment');
-  const s = list[0]!;
+  const rows = await loadShipments(req, [idParam(req, 'id', 'Shipment')]);
+  if (!rows.length) throw notFound('Shipment');
+  const s = rows[0]!;
   if (!s.billToCustomerId) throw new AppError('VALIDATION_FAILED', 'This shipment has no paying party');
   if (await replayed(req, res)) return;
-  if (!input.preview) checkBillable(list, String(s.billToCustomerId));
-  await billShipments(req, list, String(s.billToCustomerId), input, res);
+  if (!input.preview) checkBillable(rows, s.billToCustomerId);
+  await billShipments(req, rows, s.billToCustomerId, input, res);
 });
 
 /** One invoice for many shipments of one account (typically "billed" consignments for the month). */
 logisticsRouter.post('/logistics/billing/consolidated', requirePermission('logistics.freight.create'), async (req, res) => {
   const input = parse(z.object({ customerId: objectId, shipmentIds: z.array(objectId).min(1, 'Choose shipments').max(200), payments, preview: z.boolean().optional(), billDiscountMinor: minor.optional() }), req.body);
   if (await replayed(req, res)) return;
-  const ids = [...new Set(input.shipmentIds)].map((x) => new Types.ObjectId(x));
-  const list = await loadShipments(req, ids);
-  if (list.length !== ids.length) throw notFound('Shipment');
-  checkBillable(list, input.customerId);
-  await billShipments(req, list.sort((a, b) => +a.date - +b.date), input.customerId, input, res);
+  const ids = [...new Set(input.shipmentIds)];
+  const rows = await loadShipments(req, ids);
+  if (rows.length !== ids.length) throw notFound('Shipment');
+  checkBillable(rows, input.customerId);
+  await billShipments(req, rows.sort((a, b) => +a.date - +b.date), input.customerId, input, res);
 });
 
 /** Unbilled, non-cancelled shipments grouped by paying party. */
 logisticsRouter.get('/logistics/billing/unbilled', requirePermission('logistics.freight.create'), async (req, res) => {
-  const rows = await Shipment.aggregate<{ _id: Types.ObjectId; name: string; n: number; delivered: number; freight: number; terms: string[]; oldest: Date }>([
-    { $match: { ...branchScope(req), invoiceId: null, status: { $ne: 'cancelled' } } },
-    { $group: { _id: '$billToCustomerId', name: { $first: '$billToName' }, n: { $sum: 1 }, delivered: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } }, freight: { $sum: { $add: ['$freightMinor', { $ifNull: ['$otherChargesMinor', 0] }] } }, terms: { $addToSet: '$freightTerms' }, oldest: { $min: '$date' } } },
-    { $sort: { freight: -1 } },
-  ]);
-  const customers = new Map((await Customer.find({ _id: { $in: rows.map((r) => r._id) } }, { balanceMinor: 1, creditLimitMinor: 1, gstin: 1, phone: 1 }).lean()).map((c) => [String(c._id), c]));
-  res.json({ items: rows.map((r) => ({ customerId: r._id, name: r.name, shipments: r.n, delivered: r.delivered, freightMinor: r.freight, terms: r.terms, oldest: r.oldest, customer: customers.get(String(r._id)) ?? null })) });
+  const rows = await rawQuery<{ id: string | null; name: string | null; n: number; delivered: number; freight: bigint; terms: string[]; oldest: Date }>(Prisma.sql`
+    SELECT "billToCustomerId" AS id, min("billToName") AS name, count(*)::int AS n,
+           (count(*) FILTER (WHERE status = 'delivered'))::int AS delivered,
+           sum("freightMinor" + "otherChargesMinor") AS freight,
+           array_agg(DISTINCT "freightTerms"::text) AS terms, min(date) AS oldest
+      FROM shipments
+     WHERE "organizationId" = ${req.auth!.organizationId}::uuid AND "invoiceId" IS NULL AND status <> 'cancelled' ${branchSql(req)}
+     GROUP BY "billToCustomerId"
+     ORDER BY freight DESC`);
+  const ids = rows.map((r) => r.id).filter((x): x is string => Boolean(x));
+  const customers = new Map((await db().customer.findMany({ where: { id: { in: ids } }, select: { id: true, balanceMinor: true, creditLimitMinor: true, gstin: true, phone: true } })).map((c) => [c.id, c]));
+  res.json({ items: rows.map((r) => ({ customerId: r.id, name: r.name, shipments: r.n, delivered: r.delivered, freightMinor: Number(r.freight), terms: r.terms, oldest: r.oldest, customer: (r.id && customers.get(r.id)) ?? null })) });
 });
 
 // ---------------------------------------------------------------- trips
 
 logisticsRouter.get('/logistics/trips', requirePermission('logistics.trip.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
-  const filter: Record<string, unknown> = { ...branchScope(req), ...search(req, ['number', 'vehicleNo', 'driverName', 'origin', 'destination']) };
-  if (typeof req.query.status === 'string' && req.query.status) filter.status = { $in: req.query.status.split(',') };
-  const [items, total] = await Promise.all([Trip.find(filter).sort({ plannedStart: -1, createdAt: -1 }).skip(skip).limit(limit).lean(), Trip.countDocuments(filter)]);
-  const ships = await Shipment.find({ tripId: { $in: items.map((t) => t._id) } }, { tripId: 1, status: 1, packages: 1, chargedWeightGrams: 1, freightMinor: 1, otherChargesMinor: 1 }).lean();
+  const statuses = list(req.query.status);
+  const where = { AND: [branchScope(req), search(req, ['number', 'vehicleNo', 'driverName', 'origin', 'destination'])], ...(statuses ? { status: { in: statuses as never[] } } : {}) };
+  const [items, total] = await Promise.all([
+    db().trip.findMany({ where, include: TRIP_INCLUDE, orderBy: [{ plannedStart: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }], skip, take: limit }),
+    db().trip.count({ where }),
+  ]);
+  const ships = await db().shipment.findMany({ where: { tripId: { in: items.map((t) => t.id) } }, select: { tripId: true, status: true, chargedWeightGrams: true, freightMinor: true, otherChargesMinor: true } });
   const agg = new Map<string, { n: number; delivered: number; weight: number; freight: number }>();
   for (const s of ships) {
-    const a = agg.get(String(s.tripId)) ?? { n: 0, delivered: 0, weight: 0, freight: 0 };
+    const a = agg.get(s.tripId!) ?? { n: 0, delivered: 0, weight: 0, freight: 0 };
     a.n++; a.delivered += s.status === 'delivered' ? 1 : 0; a.weight += s.chargedWeightGrams ?? 0; a.freight += s.freightMinor + (s.otherChargesMinor ?? 0);
-    agg.set(String(s.tripId), a);
+    agg.set(s.tripId!, a);
   }
-  res.json({ items: items.map((t) => ({ ...t, load: agg.get(String(t._id)) ?? { n: 0, delivered: 0, weight: 0, freight: 0 }, expenseMinor: t.expenses.reduce((a, e) => a + (e.amountMinor ?? 0), 0) })), total, page: p, limit });
+  res.json({ items: items.map((t) => ({ ...tripView(t), load: agg.get(t.id) ?? { n: 0, delivered: 0, weight: 0, freight: 0 }, expenseMinor: t.expenses.reduce((a, e) => a + e.amountMinor, 0) })), total, page: p, limit });
 });
 
-async function assignable(req: Request, ids: string[], session: ClientSession) {
-  const list = await Shipment.find({ _id: { $in: ids }, ...branchScope(req) }, null, { session }).lean();
-  if (list.length !== new Set(ids).size) throw notFound('Shipment');
-  for (const s of list) {
+async function assignable(req: Request, ids: string[]) {
+  const rows = await db().shipment.findMany({ where: { id: { in: ids }, ...branchScope(req) } });
+  if (rows.length !== new Set(ids).size) throw notFound('Shipment');
+  for (const s of rows) {
     if (s.status !== 'booked') throw new AppError('INVALID_STATE', `${s.number} is ${s.status.replace('_', ' ')}, not waiting for dispatch`);
     if (s.tripId) throw new AppError('INVALID_STATE', `${s.number} is already on trip ${s.tripNumber}`);
   }
-  return list;
+  return rows;
 }
 
 logisticsRouter.post('/logistics/trips', requirePermission('logistics.trip.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({ branchId: objectId, vehicleId: objectId, driverId: objectId, origin: z.string().trim().min(2).max(60), destination: z.string().trim().min(2).max(60), plannedStart: z.string().optional(), shipmentIds: z.array(objectId).max(200).default([]), note: optStr(300) }), req.body);
-  const [v, d, branch] = await Promise.all([FleetVehicle.findOne({ _id: input.vehicleId, ...fleetScope(req) }).lean(), Driver.findOne({ _id: input.driverId, ...fleetScope(req) }).lean(), Branch.findById(input.branchId, { code: 1 }).lean()]);
+  const [v, d, branch] = await Promise.all([
+    db().fleetVehicle.findFirst({ where: { id: input.vehicleId, ...fleetScope(req) } }),
+    db().driver.findFirst({ where: { id: input.driverId, ...fleetScope(req) } }),
+    db().branch.findFirst({ where: { id: input.branchId }, select: { code: true } }),
+  ]);
   if (!v) throw notFound('Vehicle');
   if (!d) throw notFound('Driver');
   if (!branch) throw notFound('Branch');
@@ -467,66 +527,80 @@ logisticsRouter.post('/logistics/trips', requirePermission('logistics.trip.creat
   if (!usableAt(d, input.branchId)) throw new AppError('VALIDATION_FAILED', `${d.name} works at another branch`, { fields: { driverId: 'Another branch' } });
   if (['maintenance', 'inactive'].includes(v.status)) throw new AppError('INVALID_STATE', `${v.registrationNo} is ${v.status}`);
   if (d.status === 'inactive') throw new AppError('INVALID_STATE', `${d.name} is inactive`);
-  const t = await inTransaction(async (session) => {
-    const ctx = await ctxFrom(req, session);
-    const ships = await assignable(req, input.shipmentIds, session);
-    const number = await nextNumber(session, 'TRP', { scope: branch.code, fyStartMonth: ctx.settings.fyStartMonth });
+  const t = await inTransaction(async () => {
+    const ctx = await ctxFrom(req);
+    const ships = await assignable(req, input.shipmentIds);
+    const number = await nextNumber('TRP', { scope: branch.code, fyStartMonth: ctx.settings.fyStartMonth });
     const plannedStart = input.plannedStart ? new Date(input.plannedStart) : new Date();
-    const [x] = await Trip.create([{ number, branchId: input.branchId, vehicleId: v._id, vehicleNo: v.registrationNo, driverId: d._id, driverName: d.name, origin: input.origin, destination: input.destination, plannedStart: isNaN(+plannedStart) ? new Date() : plannedStart, shipmentIds: ships.map((s) => s._id), note: input.note, history: [{ status: 'planned', at: new Date(), by: req.auth!.userName }], createdBy: req.auth!.userId }], { session });
-    if (ships.length) await Shipment.updateMany({ _id: { $in: ships.map((s) => s._id) } }, { $set: { tripId: x!._id, tripNumber: number } }, { session });
-    return x!;
+    const x = await db().trip.create({
+      data: {
+        number, branchId: input.branchId, vehicleId: v.id, vehicleNo: v.registrationNo, driverId: d.id, driverName: d.name, origin: input.origin, destination: input.destination,
+        plannedStart: isNaN(+plannedStart) ? new Date() : plannedStart, note: input.note, createdBy: req.auth!.userId,
+        history: { create: [{ status: 'planned', at: new Date(), by: req.auth!.userName }] },
+      },
+    });
+    if (ships.length) {
+      const r = await db().shipment.updateMany({ where: { id: { in: ships.map((s) => s.id) }, tripId: null, status: 'booked' }, data: { tripId: x.id, tripNumber: number } });
+      if (r.count !== ships.length) throw new AppError('CONFLICT', 'A shipment was assigned by someone else; reload');
+    }
+    return (await db().trip.findFirst({ where: { id: x.id }, include: TRIP_INCLUDE }))!;
   });
-  await audit(req, { action: 'trip.planned', entity: 'trip', entityId: t._id, summary: `Trip ${t.number}: ${v.registrationNo} with ${d.name}, ${input.shipmentIds.length} shipment(s) to ${input.destination}` });
-  res.status(201).json(t);
+  await audit(req, { action: 'trip.planned', entity: 'trip', entityId: t.id, summary: `Trip ${t.number}: ${v.registrationNo} with ${d.name}, ${input.shipmentIds.length} shipment(s) to ${input.destination}` });
+  res.status(201).json(tripView(t));
 });
 
-async function tripView(id: Types.ObjectId) {
-  const t = await Trip.findById(id).lean();
+const VEHICLE_BRIEF = { id: true, registrationNo: true, type: true, capacityKg: true, odometerKm: true, status: true, fitnessExpiry: true, insuranceExpiry: true, permitExpiry: true } as const;
+const DRIVER_BRIEF = { id: true, name: true, phone: true, licenseNo: true, licenseExpiry: true, status: true, bataPerDayMinor: true } as const;
+
+async function tripDetail(id: string) {
+  const t = await db().trip.findFirst({ where: { id }, include: TRIP_INCLUDE });
   if (!t) return null;
   const [ships, expenses, vehicle, driver] = await Promise.all([
-    Shipment.find({ tripId: t._id }).sort({ number: 1 }).lean(),
-    Expense.find({ _id: { $in: t.expenses.map((e) => e.expenseId) } }, { status: 1, number: 1 }).lean(),
-    FleetVehicle.findById(t.vehicleId, { registrationNo: 1, type: 1, capacityKg: 1, odometerKm: 1, status: 1, fitnessExpiry: 1, insuranceExpiry: 1, permitExpiry: 1 }).lean(),
-    Driver.findById(t.driverId, { name: 1, phone: 1, licenseNo: 1, licenseExpiry: 1, status: 1, bataPerDayMinor: 1 }).lean(),
+    db().shipment.findMany({ where: { tripId: t.id }, include: SHIPMENT_INCLUDE, orderBy: { number: 'asc' } }),
+    db().expense.findMany({ where: { id: { in: t.expenses.map((e) => e.expenseId) } }, select: { id: true, status: true, number: true } }),
+    db().fleetVehicle.findFirst({ where: { id: t.vehicleId }, select: VEHICLE_BRIEF }),
+    db().driver.findFirst({ where: { id: t.driverId }, select: DRIVER_BRIEF }),
   ]);
-  const status = new Map(expenses.map((e) => [String(e._id), e.status]));
-  const exp = t.expenses.map((e) => ({ ...e, status: status.get(String(e.expenseId)) ?? 'posted' }));
+  const status = new Map(expenses.map((e) => [e.id, e.status]));
+  const exp = t.expenses.map((e) => ({ ...tripExpenseView(e), status: status.get(e.expenseId) ?? 'posted' }));
   const freight = ships.filter((s) => s.status !== 'cancelled').reduce((a, s) => a + s.freightMinor + (s.otherChargesMinor ?? 0), 0);
-  const cost = exp.filter((e) => e.status === 'posted').reduce((a, e) => a + (e.amountMinor ?? 0), 0);
+  const cost = exp.filter((e) => e.status === 'posted').reduce((a, e) => a + e.amountMinor, 0);
   const weight = ships.reduce((a, s) => a + (s.chargedWeightGrams ?? 0), 0);
   const checks = t.status === 'planned' ? dispatchIssues(t, vehicle, driver, ships) : [];
-  return { trip: { ...t, expenses: exp }, shipments: ships, vehicle, driver, checks, totals: { freightMinor: freight, expenseMinor: cost, profitMinor: freight - cost, weightGrams: weight, km: t.endOdometerKm && t.startOdometerKm ? t.endOdometerKm - t.startOdometerKm : null, loadPct: vehicle?.capacityKg ? Math.round((weight / 1000 / vehicle.capacityKg) * 100) : null } };
+  return {
+    trip: { ...tripView(t), expenses: exp }, shipments: ships.map(shipmentView), vehicle, driver, checks,
+    totals: { freightMinor: freight, expenseMinor: cost, profitMinor: freight - cost, weightGrams: weight, km: t.endOdometerKm && t.startOdometerKm ? t.endOdometerKm - t.startOdometerKm : null, loadPct: vehicle?.capacityKg ? Math.round((weight / 1000 / vehicle.capacityKg) * 100) : null },
+  };
 }
 
 async function loadTrip(req: Request) {
-  const t = await Trip.findOne({ _id: idParam(req, 'id', 'Trip'), ...branchScope(req) }).lean();
+  const t = await db().trip.findFirst({ where: { id: idParam(req, 'id', 'Trip'), ...branchScope(req) }, include: { expenses: true, shipments: { select: { id: true } } } });
   if (!t) throw notFound('Trip');
   return t;
 }
 
 logisticsRouter.get('/logistics/trips/:id', requirePermission('logistics.trip.view'), async (req, res) => {
   const t = await loadTrip(req);
-  res.json(await tripView(t._id));
+  res.json(await tripDetail(t.id));
 });
 
 logisticsRouter.post('/logistics/trips/:id/shipments', requirePermission('logistics.trip.edit'), async (req, res) => {
   const input = parse(z.object({ add: z.array(objectId).max(200).default([]), remove: z.array(objectId).max(200).default([]) }), req.body);
   const t = await loadTrip(req);
   if (t.status !== 'planned') throw new AppError('INVALID_STATE', 'Shipments can be changed only before the trip is dispatched');
-  await inTransaction(async (session) => {
-    const add = await assignable(req, input.add, session);
+  await inTransaction(async () => {
+    const add = await assignable(req, input.add);
     if (add.length) {
-      await Shipment.updateMany({ _id: { $in: add.map((s) => s._id) }, tripId: null }, { $set: { tripId: t._id, tripNumber: t.number } }, { session });
-      await Trip.updateOne({ _id: t._id }, { $addToSet: { shipmentIds: { $each: add.map((s) => s._id) } } }, { session });
+      const r = await db().shipment.updateMany({ where: { id: { in: add.map((s) => s.id) }, tripId: null, status: 'booked' }, data: { tripId: t.id, tripNumber: t.number } });
+      if (r.count !== add.length) throw new AppError('CONFLICT', 'A shipment was assigned by someone else; reload');
     }
     if (input.remove.length) {
-      const ids = input.remove.map((x) => new Types.ObjectId(x));
-      const r = await Shipment.updateMany({ _id: { $in: ids }, tripId: t._id, status: { $in: ['booked', 'picked_up'] } }, { $set: { status: 'booked' }, $unset: { tripId: 1, tripNumber: 1 } }, { session });
-      if (r.modifiedCount !== ids.length) throw new AppError('INVALID_STATE', 'Only shipments of this trip that are not in transit can be removed');
-      await Trip.updateOne({ _id: t._id }, { $pull: { shipmentIds: { $in: ids } } }, { session });
+      const ids = [...new Set(input.remove)];
+      const r = await db().shipment.updateMany({ where: { id: { in: ids }, tripId: t.id, status: { in: ['booked', 'picked_up'] } }, data: { status: 'booked', tripId: null, tripNumber: null } });
+      if (r.count !== ids.length) throw new AppError('INVALID_STATE', 'Only shipments of this trip that are not in transit can be removed');
     }
   });
-  res.json(await tripView(t._id));
+  res.json(await tripDetail(t.id));
 });
 
 const IST = 'Asia/Kolkata';
@@ -571,37 +645,44 @@ logisticsRouter.post('/logistics/trips/:id/dispatch', requirePermission('logisti
   const input = parse(z.object({ startOdometerKm: kmInt.optional(), override: z.object({ reason: z.string().trim().min(5, 'Explain why the trip may leave anyway').max(300) }).optional() }), req.body);
   const t = await loadTrip(req);
   if (t.status !== 'planned') throw new AppError('INVALID_STATE', `A ${t.status} trip cannot be dispatched`);
-  if (!t.shipmentIds.length) throw new AppError('VALIDATION_FAILED', 'Load at least one shipment before dispatch');
+  if (!t.shipments.length) throw new AppError('VALIDATION_FAILED', 'Load at least one shipment before dispatch');
   const [vehicleDocs, driverDoc, loaded] = await Promise.all([
-    FleetVehicle.findById(t.vehicleId, { registrationNo: 1, capacityKg: 1, fitnessExpiry: 1, insuranceExpiry: 1, permitExpiry: 1 }).lean(),
-    Driver.findById(t.driverId, { name: 1, licenseExpiry: 1 }).lean(),
-    Shipment.find({ tripId: t._id }, { status: 1, weightGrams: 1 }).lean(),
+    db().fleetVehicle.findFirst({ where: { id: t.vehicleId }, select: { registrationNo: true, capacityKg: true, fitnessExpiry: true, insuranceExpiry: true, permitExpiry: true } }),
+    db().driver.findFirst({ where: { id: t.driverId }, select: { name: true, licenseExpiry: true } }),
+    db().shipment.findMany({ where: { tripId: t.id }, select: { status: true, weightGrams: true } }),
   ]);
   const issues = dispatchIssues(t, vehicleDocs, driverDoc, loaded);
   if (issues.length && !input.override) throw new AppError('INVALID_STATE', `This trip cannot leave: ${issues.join('; ')}`, { issues, canOverride: evaluateCan(req, 'logistics.override.approve') });
   if (issues.length && !evaluateCan(req, 'logistics.override.approve')) throw new AppError('FORBIDDEN', 'Only a manager allowed to override can dispatch this trip', { permission: 'logistics.override.approve', issues });
-  const busy = await Trip.findOne({ _id: { $ne: t._id }, status: 'dispatched', $or: [{ vehicleId: t.vehicleId }, { driverId: t.driverId }] }, { number: 1, vehicleId: 1 }).lean();
-  if (busy) throw new AppError('CONFLICT', `${String(busy.vehicleId) === String(t.vehicleId) ? t.vehicleNo : t.driverName} is still on trip ${busy.number}`);
-  const v = await FleetVehicle.findById(t.vehicleId, { odometerKm: 1, status: 1 }).lean();
+  const busy = await db().trip.findFirst({ where: { id: { not: t.id }, status: 'dispatched', OR: [{ vehicleId: t.vehicleId }, { driverId: t.driverId }] }, select: { number: true, vehicleId: true } });
+  if (busy) throw new AppError('CONFLICT', `${busy.vehicleId === t.vehicleId ? t.vehicleNo : t.driverName} is still on trip ${busy.number}`);
+  const v = await db().fleetVehicle.findFirst({ where: { id: t.vehicleId }, select: { odometerKm: true, status: true } });
   if (v && ['maintenance', 'inactive'].includes(v.status)) throw new AppError('INVALID_STATE', `${t.vehicleNo} is ${v.status}`);
   const start = input.startOdometerKm ?? v?.odometerKm ?? 0;
   if (v && start < (v.odometerKm ?? 0)) throw new AppError('VALIDATION_FAILED', `Odometer cannot be below ${v.odometerKm} km`, { fields: { startOdometerKm: 'Lower than last reading' } });
   const now = new Date();
-  await inTransaction(async (session) => {
-    const override = issues.length && input.override ? { by: req.auth!.userName, at: now, reason: input.override.reason, issues } : undefined;
-    const r = await Trip.updateOne({ _id: t._id, status: 'planned' }, { $set: { status: 'dispatched', startedAt: now, startOdometerKm: start, ...(override ? { dispatchOverride: override } : {}) }, $push: { history: { status: 'dispatched', at: now, by: req.auth!.userName, ...(override ? { note: `Override: ${override.reason}` } : {}) } } }, { session });
-    if (!r.modifiedCount) throw new AppError('CONFLICT', 'The trip changed; reload');
-    const ships = await Shipment.find({ tripId: t._id, status: { $in: ['booked', 'picked_up'] } }, { status: 1 }, { session }).lean();
+  const by = req.auth!.userName;
+  await inTransaction(async () => {
+    const override = issues.length && input.override ? { overrideBy: by, overrideAt: now, overrideReason: input.override.reason, overrideIssues: issues } : {};
+    const r = await db().trip.updateMany({ where: { id: t.id, status: 'planned' }, data: { status: 'dispatched', startedAt: now, startOdometerKm: start, ...override } });
+    if (!r.count) throw new AppError('CONFLICT', 'The trip changed; reload');
+    await db().tripEvent.create({ data: { tripId: t.id, status: 'dispatched', at: now, by, ...(input.override && issues.length ? { note: `Override: ${input.override.reason}` } : {}) } });
+    const ships = await db().shipment.findMany({ where: { tripId: t.id, status: { in: ['booked', 'picked_up'] } }, select: { id: true, status: true } });
+    const events: Prisma.ShipmentEventCreateManyInput[] = [];
     for (const s of ships) {
-      const hist = s.status === 'booked' ? [{ status: 'picked_up', at: now, by: req.auth!.userName, note: `Loaded on ${t.vehicleNo}` }, { status: 'in_transit', at: now, by: req.auth!.userName, note: `Trip ${t.number}` }] : [{ status: 'in_transit', at: now, by: req.auth!.userName, note: `Trip ${t.number}` }];
-      await Shipment.updateOne({ _id: s._id }, { $set: { status: 'in_transit' }, $push: { history: { $each: hist } } }, { session });
+      if (s.status === 'booked') events.push({ shipmentId: s.id, status: 'picked_up', at: now, by, note: `Loaded on ${t.vehicleNo}` });
+      events.push({ shipmentId: s.id, status: 'in_transit', at: new Date(+now + 1), by, note: `Trip ${t.number}` });
     }
-    await FleetVehicle.updateOne({ _id: t.vehicleId }, { $set: { status: 'on_trip', odometerKm: start } }, { session });
-    await Driver.updateOne({ _id: t.driverId }, { $set: { status: 'on_trip' } }, { session });
+    if (ships.length) {
+      await db().shipment.updateMany({ where: { id: { in: ships.map((s) => s.id) } }, data: { status: 'in_transit' } });
+      await db().shipmentEvent.createMany({ data: events });
+    }
+    await db().fleetVehicle.update({ where: { id: t.vehicleId }, data: { status: 'on_trip', odometerKm: start } });
+    await db().driver.update({ where: { id: t.driverId }, data: { status: 'on_trip' } });
   });
-  await audit(req, { action: 'trip.dispatched', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} dispatched (${t.vehicleNo}, ${t.driverName})` });
-  if (issues.length) await audit(req, { action: 'trip.dispatch_override', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} dispatched despite: ${issues.join('; ')}. Reason: ${input.override!.reason}` });
-  res.json(await tripView(t._id));
+  await audit(req, { action: 'trip.dispatched', entity: 'trip', entityId: t.id, summary: `Trip ${t.number} dispatched (${t.vehicleNo}, ${t.driverName})` });
+  if (issues.length) await audit(req, { action: 'trip.dispatch_override', entity: 'trip', entityId: t.id, summary: `Trip ${t.number} dispatched despite: ${issues.join('; ')}. Reason: ${input.override!.reason}` });
+  res.json(await tripDetail(t.id));
 });
 
 /**
@@ -613,30 +694,31 @@ logisticsRouter.post('/logistics/trips/:id/complete', requirePermission('logisti
   const t = await loadTrip(req);
   if (t.status !== 'dispatched') throw new AppError('INVALID_STATE', 'Only a dispatched trip can be completed');
   if (input.endOdometerKm < (t.startOdometerKm ?? 0)) throw new AppError('VALIDATION_FAILED', `Closing odometer is below the opening reading (${t.startOdometerKm} km)`, { fields: { endOdometerKm: 'Below opening reading' } });
-  const pending = await Shipment.find({ tripId: t._id, status: { $in: ['picked_up', 'in_transit'] } }, { number: 1 }).lean();
+  const pending = await db().shipment.findMany({ where: { tripId: t.id, status: { in: ['picked_up', 'in_transit'] } }, select: { number: true } });
   if (pending.length) throw new AppError('INVALID_STATE', `Record delivery or failure for ${pending.map((s) => s.number).join(', ')} first`);
   const now = new Date();
-  const driver = await Driver.findById(t.driverId, { bataPerDayMinor: 1, name: 1 }).lean();
+  const driver = await db().driver.findFirst({ where: { id: t.driverId }, select: { bataPerDayMinor: true, name: true } });
   const rate = driver?.bataPerDayMinor ?? 0;
   const days = Math.max(1, Math.ceil((+now - +(t.startedAt ?? now)) / 86_400_000));
-  const recorded = t.expenses.filter((e) => e.type === 'bata').reduce((a, e) => a + (e.amountMinor ?? 0), 0);
+  const recorded = t.expenses.filter((e) => e.type === 'bata').reduce((a, e) => a + e.amountMinor, 0);
   const bataDue = Math.max(0, rate * days - recorded);
   let bataExpense: { number: string } | null = null;
-  await inTransaction(async (session) => {
-    const r = await Trip.updateOne({ _id: t._id, status: 'dispatched' }, { $set: { status: 'completed', completedAt: now, endOdometerKm: input.endOdometerKm }, $push: { history: { status: 'completed', at: now, by: req.auth!.userName, note: `${input.endOdometerKm - (t.startOdometerKm ?? 0)} km` } } }, { session });
-    if (!r.modifiedCount) throw new AppError('CONFLICT', 'The trip changed; reload');
+  await inTransaction(async () => {
+    const r = await db().trip.updateMany({ where: { id: t.id, status: 'dispatched' }, data: { status: 'completed', completedAt: now, endOdometerKm: input.endOdometerKm } });
+    if (!r.count) throw new AppError('CONFLICT', 'The trip changed; reload');
+    await db().tripEvent.create({ data: { tripId: t.id, status: 'completed', at: now, by: req.auth!.userName, note: `${input.endOdometerKm - (t.startOdometerKm ?? 0)} km` } });
     if (bataDue > 0) {
-      const ctx = await ctxFrom(req, session);
-      const e = await recordTripExpense(req, ctx, t, { type: 'bata', amountMinor: bataDue, taxMinor: 0, method: input.bataMethod, note: `${days} day(s) × ${rupees(rate)}${recorded ? ` less ${rupees(recorded)} already paid` : ''}`, payee: t.driverName ?? undefined }, `bata:${t._id}`);
-      await Trip.updateOne({ _id: t._id }, { $set: { bata: { days, ratePerDayMinor: rate, amountMinor: bataDue, expenseId: e._id } } }, { session });
-      bataExpense = { number: String(e.number) };
+      const ctx = await ctxFrom(req);
+      const e = await recordTripExpense(req, ctx, t, { type: 'bata', amountMinor: bataDue, taxMinor: 0, method: input.bataMethod, note: `${days} day(s) × ${rupees(rate)}${recorded ? ` less ${rupees(recorded)} already paid` : ''}`, payee: t.driverName ?? undefined }, `bata:${t.id}`);
+      await db().trip.update({ where: { id: t.id }, data: { bataDays: days, bataRatePerDayMinor: rate, bataAmountMinor: bataDue, bataExpenseId: e.id } });
+      bataExpense = { number: e.number };
     }
-    await FleetVehicle.updateOne({ _id: t.vehicleId, status: 'on_trip' }, { $set: { status: 'available', odometerKm: input.endOdometerKm } }, { session });
-    await FleetVehicle.updateOne({ _id: t.vehicleId, odometerKm: { $lt: input.endOdometerKm } }, { $set: { odometerKm: input.endOdometerKm } }, { session });
-    await Driver.updateOne({ _id: t.driverId, status: 'on_trip' }, { $set: { status: 'available' } }, { session });
+    await db().fleetVehicle.updateMany({ where: { id: t.vehicleId, status: 'on_trip' }, data: { status: 'available', odometerKm: input.endOdometerKm } });
+    await db().fleetVehicle.updateMany({ where: { id: t.vehicleId, odometerKm: { lt: input.endOdometerKm } }, data: { odometerKm: input.endOdometerKm } });
+    await db().driver.updateMany({ where: { id: t.driverId, status: 'on_trip' }, data: { status: 'available' } });
   });
-  await audit(req, { action: 'trip.completed', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} completed${bataExpense ? `; driver bata ${rupees(bataDue)} for ${days} day(s) posted (${(bataExpense as { number: string }).number})` : ''}` });
-  res.json(await tripView(t._id));
+  await audit(req, { action: 'trip.completed', entity: 'trip', entityId: t.id, summary: `Trip ${t.number} completed${bataExpense ? `; driver bata ${rupees(bataDue)} for ${days} day(s) posted (${(bataExpense as { number: string }).number})` : ''}` });
+  res.json(await tripDetail(t.id));
 });
 
 logisticsRouter.post('/logistics/trips/:id/cancel', requirePermission('logistics.trip.edit'), async (req, res) => {
@@ -644,12 +726,14 @@ logisticsRouter.post('/logistics/trips/:id/cancel', requirePermission('logistics
   const t = await loadTrip(req);
   if (t.status !== 'planned') throw new AppError('INVALID_STATE', 'Only a planned trip can be cancelled');
   if (t.expenses.length) throw new AppError('INVALID_STATE', 'This trip has expenses; void them in Expenses first or complete the trip');
-  await inTransaction(async (session) => {
-    await Trip.updateOne({ _id: t._id, status: 'planned' }, { $set: { status: 'cancelled', shipmentIds: [] }, $push: { history: { status: 'cancelled', at: new Date(), by: req.auth!.userName, note: input.reason } } }, { session });
-    await Shipment.updateMany({ tripId: t._id }, { $set: { status: 'booked' }, $unset: { tripId: 1, tripNumber: 1 } }, { session });
+  await inTransaction(async () => {
+    const r = await db().trip.updateMany({ where: { id: t.id, status: 'planned' }, data: { status: 'cancelled' } });
+    if (!r.count) throw new AppError('CONFLICT', 'The trip changed; reload');
+    await db().tripEvent.create({ data: { tripId: t.id, status: 'cancelled', at: new Date(), by: req.auth!.userName, note: input.reason } });
+    await db().shipment.updateMany({ where: { tripId: t.id }, data: { status: 'booked', tripId: null, tripNumber: null } });
   });
-  await audit(req, { action: 'trip.cancelled', entity: 'trip', entityId: t._id, summary: `Trip ${t.number} cancelled: ${input.reason}` });
-  res.json(await tripView(t._id));
+  await audit(req, { action: 'trip.cancelled', entity: 'trip', entityId: t.id, summary: `Trip ${t.number} cancelled: ${input.reason}` });
+  res.json(await tripDetail(t.id));
 });
 
 // ---------------------------------------------------------------- trip expenses (posted to the ledger as expenses)
@@ -659,36 +743,38 @@ const EXPENSE_ACCOUNT: Record<(typeof TRIP_EXPENSE_TYPES)[number], { code: strin
   loading: { code: '6340', name: 'Loading & unloading' }, repair: { code: '6700', name: 'Repairs & maintenance' }, other: { code: '6300', name: 'Transport & freight' },
 };
 
-async function expenseAccount(type: (typeof TRIP_EXPENSE_TYPES)[number], session: ClientSession) {
+async function expenseAccount(type: (typeof TRIP_EXPENSE_TYPES)[number]) {
   const def = EXPENSE_ACCOUNT[type];
-  const a = await Account.findOne({ code: def.code }, null, { session }).lean();
+  const a = await db().account.findFirst({ where: { code: def.code } });
   if (a) return a;
-  const [x] = await Account.create([{ code: def.code, name: def.name, type: 'expense', subtype: 'transport' }], { session });
-  return x!.toObject();
+  return db().account.create({ data: { code: def.code, name: def.name, type: 'expense', subtype: 'transport' } });
 }
 
-type TripDoc = NonNullable<Awaited<ReturnType<typeof loadTrip>>>;
+type TripDoc = Awaited<ReturnType<typeof loadTrip>>;
 
 /** Records one trip expense as a posted expense (idempotent on `key`) and lists it on the trip. Runs inside the caller's transaction. */
-async function recordTripExpense(req: Request, ctx: Ctx, t: TripDoc, input: { type: (typeof TRIP_EXPENSE_TYPES)[number]; amountMinor: number; taxMinor: number; method: 'cash' | 'bank' | 'upi' | 'card' | 'other'; date?: string; payee?: string; reference?: string; note?: string }, key?: string) {
-  const session = ctx.session!;
+async function recordTripExpense(req: Request, ctx: Ctx, t: TripDoc, input: { type: LogisticsTripExpenseType; amountMinor: number; taxMinor: number; method: 'cash' | 'bank' | 'upi' | 'card' | 'other'; date?: string; payee?: string; reference?: string; note?: string }, key?: string) {
   if (key) {
-    const trip = await Trip.findById(t._id, { expenses: 1 }, { session }).lean();
-    const prior = trip?.expenses.find((e) => e.key === key);
-    if (prior) return (await Expense.findById(prior.expenseId, null, { session }).lean())!;
+    const prior = await db().tripExpense.findFirst({ where: { tripId: t.id, key }, select: { expenseId: true } });
+    if (prior) return (await db().expense.findFirst({ where: { id: prior.expenseId } }))!;
   }
-  const account = await expenseAccount(input.type, session);
+  const account = await expenseAccount(input.type);
   const date = input.date ? atNoon(input.date) : new Date();
-  const number = await nextNumber(session, 'EXP', { date, fyStartMonth: ctx.settings.fyStartMonth });
+  const number = await nextNumber('EXP', { date, fyStartMonth: ctx.settings.fyStartMonth });
   const label = `${input.type === 'bata' ? 'Driver bata' : input.type[0]!.toUpperCase() + input.type.slice(1)} — trip ${t.number} (${t.vehicleNo})`;
-  const [e] = await Expense.create([{ number, date, branchId: t.branchId, accountId: account._id, payee: input.payee ?? (input.type === 'bata' ? t.driverName : undefined), amountMinor: input.amountMinor, taxMinor: input.taxMinor, method: input.method, reference: input.reference, note: [label, input.note].filter(Boolean).join(': '), createdBy: req.auth!.userId }], { session });
+  const e = await db().expense.create({
+    data: {
+      number, date, branchId: t.branchId, accountId: account.id, payee: input.payee ?? (input.type === 'bata' ? t.driverName : undefined), amountMinor: input.amountMinor, taxMinor: input.taxMinor,
+      method: input.method as PaymentMethod, reference: input.reference, note: [label, input.note].filter(Boolean).join(': '), createdBy: req.auth!.userId,
+    },
+  });
   await postJournal(ctx, {
-    date, memo: `Expense ${number} — ${label}`, source: { kind: 'expense', id: e!._id, number }, postingKey: `expense:${e!._id}`, branchId: t.branchId,
+    date, memo: `Expense ${number} — ${label}`, source: { kind: 'expense', id: e.id, number }, postingKey: `expense:${e.id}`, branchId: t.branchId,
     lines: [{ account: String(account.code), debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
-  await Trip.updateOne({ _id: t._id }, { $push: { expenses: { expenseId: e!._id, number, type: input.type, amountMinor: input.amountMinor, method: input.method, date, note: input.note, key } } }, { session });
-  expenseRecordedAfterCommit(ctx, e!, String(account.name ?? ''));
-  return e!.toObject();
+  await db().tripExpense.create({ data: { tripId: t.id, expenseId: e.id, number, type: input.type, amountMinor: input.amountMinor, method: input.method as PaymentMethod, date, note: input.note, key } });
+  expenseRecordedAfterCommit(ctx, e, String(account.name ?? ''));
+  return e;
 }
 
 logisticsRouter.post('/logistics/trips/:id/expenses', requirePermission('logistics.expense.create'), async (req, res) => {
@@ -700,8 +786,8 @@ logisticsRouter.post('/logistics/trips/:id/expenses', requirePermission('logisti
   const t = await loadTrip(req);
   if (t.status === 'cancelled') throw new AppError('INVALID_STATE', 'This trip is cancelled');
   const key = req.get('idempotency-key')?.slice(0, 80);
-  const out = await inTransaction(async (session) => recordTripExpense(req, await ctxFrom(req, session), t, input, key));
-  await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: out._id, summary: `Trip ${t.number}: ${input.type} ${rupees(input.amountMinor)} (${out.number})` });
+  const out = await inTransaction(async () => recordTripExpense(req, await ctxFrom(req), t, input, key));
+  await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: out.id, summary: `Trip ${t.number}: ${input.type} ${rupees(input.amountMinor)} (${out.number})` });
   res.status(201).json(out);
 });
 
@@ -714,37 +800,34 @@ logisticsRouter.get('/logistics/reports', requirePermission('logistics.report.vi
   const scope = branchScope(req);
   const days = Math.max(1, Math.round((+to - +from) / 86_400_000));
   const [byStatus, trips, vehicles] = await Promise.all([
-    Shipment.aggregate<{ _id: string; n: number; weight: number; freight: number; packages: number }>([
-      { $match: { ...scope, date: { $gte: from, $lte: to } } },
-      { $group: { _id: '$status', n: { $sum: 1 }, weight: { $sum: '$chargedWeightGrams' }, freight: { $sum: { $add: ['$freightMinor', { $ifNull: ['$otherChargesMinor', 0] }] } }, packages: { $sum: '$packages' } } },
-    ]),
-    Trip.find({ ...scope, status: { $in: ['dispatched', 'completed'] }, startedAt: { $gte: from, $lte: to } }).sort({ startedAt: -1 }).lean(),
-    FleetVehicle.find({ ...fleetScope(req) }, { registrationNo: 1, type: 1, capacityKg: 1, status: 1, ownership: 1 }).sort({ registrationNo: 1 }).lean(),
+    db().shipment.groupBy({ by: ['status'], where: { ...scope, date: { gte: from, lte: to } }, _count: { _all: true }, _sum: { chargedWeightGrams: true, freightMinor: true, otherChargesMinor: true, packages: true } }),
+    db().trip.findMany({ where: { ...scope, status: { in: ['dispatched', 'completed'] }, startedAt: { gte: from, lte: to } }, include: { expenses: true }, orderBy: { startedAt: 'desc' } }),
+    db().fleetVehicle.findMany({ where: fleetScope(req), select: { id: true, registrationNo: true, type: true, capacityKg: true, status: true, ownership: true }, orderBy: { registrationNo: 'asc' } }),
   ]);
-  const ships = await Shipment.find({ tripId: { $in: trips.map((t) => t._id) }, status: { $ne: 'cancelled' } }, { tripId: 1, freightMinor: 1, otherChargesMinor: 1, chargedWeightGrams: 1 }).lean();
-  const voided = new Set((await Expense.find({ _id: { $in: trips.flatMap((t) => t.expenses.map((e) => e.expenseId)) }, status: 'void' }, { _id: 1 }).lean()).map((e) => String(e._id)));
+  const ships = await db().shipment.findMany({ where: { tripId: { in: trips.map((t) => t.id) }, status: { not: 'cancelled' } }, select: { tripId: true, freightMinor: true, otherChargesMinor: true, chargedWeightGrams: true } });
+  const voided = new Set((await db().expense.findMany({ where: { id: { in: trips.flatMap((t) => t.expenses.map((e) => e.expenseId)) }, status: 'void' }, select: { id: true } })).map((e) => e.id));
   const tripRows = trips.map((t) => {
-    const mine = ships.filter((s) => String(s.tripId) === String(t._id));
+    const mine = ships.filter((s) => s.tripId === t.id);
     const freight = mine.reduce((a, s) => a + s.freightMinor + (s.otherChargesMinor ?? 0), 0);
     const byType: Record<string, number> = {};
-    for (const e of t.expenses) if (!voided.has(String(e.expenseId))) byType[e.type!] = (byType[e.type!] ?? 0) + (e.amountMinor ?? 0);
+    for (const e of t.expenses) if (!voided.has(e.expenseId)) byType[e.type] = (byType[e.type] ?? 0) + e.amountMinor;
     const cost = Object.values(byType).reduce((a, b) => a + b, 0);
     const km = t.endOdometerKm && t.startOdometerKm != null ? t.endOdometerKm - t.startOdometerKm : null;
-    return { _id: t._id, number: t.number, vehicleId: t.vehicleId, vehicleNo: t.vehicleNo, driverName: t.driverName, route: `${t.origin} → ${t.destination}`, status: t.status, startedAt: t.startedAt, completedAt: t.completedAt, shipments: mine.length, weightGrams: mine.reduce((a, s) => a + (s.chargedWeightGrams ?? 0), 0), freightMinor: freight, expenseMinor: cost, expenseByType: byType, profitMinor: freight - cost, km };
+    return { id: t.id, number: t.number, vehicleId: t.vehicleId, vehicleNo: t.vehicleNo, driverName: t.driverName, route: `${t.origin} → ${t.destination}`, status: t.status, startedAt: t.startedAt, completedAt: t.completedAt, shipments: mine.length, weightGrams: mine.reduce((a, s) => a + (s.chargedWeightGrams ?? 0), 0), freightMinor: freight, expenseMinor: cost, expenseByType: byType, profitMinor: freight - cost, km };
   });
   const util = vehicles.map((v) => {
-    const mine = tripRows.filter((t) => String(t.vehicleId) === String(v._id));
-    const busyMs = trips.filter((t) => String(t.vehicleId) === String(v._id)).reduce((a, t) => a + Math.max(0, Math.min(+(t.completedAt ?? now), +to) - Math.max(+t.startedAt!, +from)), 0);
+    const mine = tripRows.filter((t) => t.vehicleId === v.id);
+    const busyMs = trips.filter((t) => t.vehicleId === v.id).reduce((a, t) => a + Math.max(0, Math.min(+(t.completedAt ?? now), +to) - Math.max(+t.startedAt!, +from)), 0);
     return {
-      _id: v._id, registrationNo: v.registrationNo, type: v.type, capacityKg: v.capacityKg, status: v.status, trips: mine.length, km: mine.reduce((a, t) => a + (t.km ?? 0), 0),
+      id: v.id, registrationNo: v.registrationNo, type: v.type, capacityKg: v.capacityKg, status: v.status, trips: mine.length, km: mine.reduce((a, t) => a + (t.km ?? 0), 0),
       daysOnTrip: Math.round((busyMs / 86_400_000) * 10) / 10, utilisationPct: Math.min(100, Math.round((busyMs / (days * 86_400_000)) * 100)),
       freightMinor: mine.reduce((a, t) => a + t.freightMinor, 0), expenseMinor: mine.reduce((a, t) => a + t.expenseMinor, 0),
-      avgLoadPct: v.capacityKg && mine.length ? Math.round((mine.reduce((a, t) => a + t.weightGrams / 1000 / v.capacityKg!, 0) / mine.length) * 100) : null,
+      avgLoadPct: v.capacityKg && mine.length ? Math.round((mine.reduce((a, t) => a + t.weightGrams / 1000 / v.capacityKg, 0) / mine.length) * 100) : null,
     };
   });
   res.json({
     from, to, days,
-    byStatus: byStatus.map((s) => ({ status: s._id, shipments: s.n, weightGrams: s.weight, freightMinor: s.freight, packages: s.packages })),
+    byStatus: byStatus.map((s) => ({ status: s.status, shipments: s._count._all, weightGrams: Number(s._sum.chargedWeightGrams ?? 0), freightMinor: Number(s._sum.freightMinor ?? 0) + Number(s._sum.otherChargesMinor ?? 0), packages: Number(s._sum.packages ?? 0) })),
     trips: tripRows,
     totals: { freightMinor: tripRows.reduce((a, t) => a + t.freightMinor, 0), expenseMinor: tripRows.reduce((a, t) => a + t.expenseMinor, 0), profitMinor: tripRows.reduce((a, t) => a + t.profitMinor, 0), km: tripRows.reduce((a, t) => a + (t.km ?? 0), 0) },
     vehicles: util,
