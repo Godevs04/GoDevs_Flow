@@ -10,23 +10,23 @@ India-first (GST, ₹, Indian number grouping), international-ready.
 ## Repository
 
 ```
-apps/api          Express 5 + Mongoose 9 API (modular monolith)
+apps/api          Express 5 + Prisma 7 / PostgreSQL 17 API (modular monolith)
 apps/web          React 19 + Vite SPA: customer app (/app) and platform console (/platform-admin)
 packages/shared   Permission catalogue & evaluator, module catalogue, money (bigint), Zod schemas
 tests/e2e         Playwright browser tests against the running stack
 infrastructure/   Nginx config;  Dockerfiles live beside each app
 docs/             Architecture, schema, API, RBAC matrix, testing, deployment, QA reports
-scripts/          Dev MongoDB launcher, doc generators, probes
+scripts/          Dev database setup, backup/restore, doc generators, probes
 ```
 
 ## Developer setup
 
-Requirements: Node 22, pnpm 10 (`corepack enable`), MongoDB 7+ **as a replica set** (transactions), Chrome for E2E.
+Requirements: Node 22, pnpm 10 (`corepack enable`), PostgreSQL 17 (`brew install postgresql@17 && brew services start postgresql@17`), Chrome for E2E.
 
 ```bash
 pnpm install
 cp .env.example .env          # dev falls back to clearly-labelled dev-only JWT secrets
-pnpm dev:db                   # single-node replica set on :27027 (uses a local mongod binary)
+pnpm dev:db                   # creates the app role and database, runs migrations + row-level security
 pnpm db:seed:reset            # synthetic demo organisations (refuses non-local / production targets)
 pnpm dev:api                  # http://127.0.0.1:4000  (/healthz, /readyz)
 pnpm dev:web                  # http://127.0.0.1:5173  (/app, /platform-admin)

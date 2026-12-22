@@ -12,5 +12,9 @@ try {
 export default defineConfig({
   schema: 'prisma/schema',
   migrations: { path: 'prisma/migrations' },
-  datasource: { url: process.env.DATABASE_MIGRATE_URL ?? process.env.DATABASE_URL ?? '' },
+  datasource: {
+    url: process.env.DATABASE_MIGRATE_URL ?? process.env.DATABASE_URL ?? '',
+    // Only needed by `migrate dev` and `migrate diff --from-migrations` (CI drift check).
+    ...(process.env.SHADOW_DATABASE_URL ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL } : {}),
+  },
 });

@@ -31,10 +31,13 @@ export async function setup({ provide }: { provide: (k: string, v: string) => vo
   const admin = process.env.TEST_PG_ADMIN_URL ?? `postgresql://${userInfo().username}@localhost:5432/postgres`;
   const role = process.env.TEST_PG_APP_ROLE ?? 'gdf_app';
   if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error(`Invalid TEST_PG_APP_ROLE ${role}`);
+  // Local trust auth needs no password; a CI container with password auth sets TEST_PG_APP_PASSWORD.
+  const password = process.env.TEST_PG_APP_PASSWORD ?? '';
+  const pwSql = password ? ` PASSWORD '${password.replace(/'/g, "''")}'` : '';
   const c = new pg.Client({ connectionString: admin });
   await c.connect();
   try {
-    await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$`);
+    await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS${pwSql}; END IF; END $$`);
     // Leftovers of interrupted runs (template creation time is recorded in its comment).
     const { rows } = await c.query<{ datname: string }>(
       `SELECT d.datname FROM pg_database d LEFT JOIN pg_shdescription s ON s.objoid = d.oid
@@ -63,7 +66,7 @@ export async function setup({ provide }: { provide: (k: string, v: string) => vo
   execFileSync(process.execPath, [join(root, 'scripts/apply-rls.mjs'), templateUrl], { cwd: root, env, stdio: 'pipe' });
   const appUrl = new URL(admin);
   appUrl.username = role;
-  appUrl.password = '';
+  appUrl.password = password;
   provide('pgAdminUrl', admin);
   provide('pgAppUrl', appUrl.toString());
   provide('pgTemplate', TEMPLATE);

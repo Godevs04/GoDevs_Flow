@@ -7,7 +7,7 @@
 ## Topologies
 | Mode | Description | `DEPLOYMENT_MODE` |
 |---|---|---|
-| Shared SaaS | One API fleet and one MongoDB replica set; tenants isolated by `organizationId` enforced in the data layer | `shared` |
+| Shared SaaS | One API fleet and one PostgreSQL 17 database; tenants isolated by `organizationId`, enforced in the data layer and again by PostgreSQL row-level security | `shared` |
 | Dedicated | Same images and version, separate API + database for one customer | `dedicated` |
 
 Both run the same versioned images. Nothing in business logic depends on a cloud provider.
@@ -24,7 +24,10 @@ refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_P
 | Variable | Required in prod | Notes |
 |---|---|---|
 | `NODE_ENV` | yes | `production` disables dev secret fallbacks and the seed script |
-| `MONGODB_URI` | yes | Must be a **replica set** (transactions). Use a managed cluster or 3-node set |
+| `DATABASE_URL` | yes | The restricted app role (`NOSUPERUSER NOBYPASSRLS`, not the table owner), so row-level security applies |
+| `DATABASE_MIGRATE_URL` | release job only | Schema owner, used by `prisma migrate deploy` and `apply-rls.mjs`; never given to the running API |
+| `DB_APP_ROLE` | no | Role that `apply-rls.mjs` grants to, default `gdf_app` |
+| `DATABASE_POOL_MAX` | no | Connections per API process, default 20. Keep instances × pool under the server's `max_connections` (or use PgBouncer in transaction mode) |
 | `JWT_SECRET`, `PLATFORM_JWT_SECRET` | yes | ≥ 32 chars each, different values (`openssl rand -base64 48`). The API refuses to start without them in production |
 | `CORS_ORIGINS` | yes | Comma-separated exact origins |
 | `TRUST_PROXY` | yes behind a proxy | Number of hops; drives client IP for rate limits and audit |
@@ -49,8 +52,8 @@ office or VPN addresses: it publishes the full route map, although every route s
 | `REDIS_URL` | yes for more than one instance | BullMQ queues and repeatable schedules, and shared rate-limit counters. Unset = jobs and schedules run in-process, which is only correct for a single instance |
 | `JOBS_WORKER` | no | `1` (default) processes jobs and schedules; set `0` on request-only replicas that should enqueue but not process |
 
-Health endpoints: `/healthz` is liveness (process up, no dependency checks); `/readyz` checks MongoDB;
-`/health` reports MongoDB and Redis (`mongo`, `redis`, `jobs` mode) and returns 503 if either is down — point load
+Health endpoints: `/healthz` is liveness (process up, no dependency checks); `/readyz` checks PostgreSQL;
+`/health` reports PostgreSQL and Redis (`database`, `redis`, `jobs` mode) and returns 503 if either is down — point load
 balancers and monitoring at `/health`.
 
 Repeatable schedules registered on the job scheduler:
@@ -104,19 +107,28 @@ from the API.
 1. CI green on the release commit (typecheck, unit + integration tests, build, audit, E2E).
 2. Build and tag images with the version.
 3. Take a database snapshot (see below).
-4. Deploy API; on start it syncs indexes and the module catalogue (idempotent). Readiness is `/readyz`.
-5. Deploy web. Hashed assets are immutable; `index.html` is `no-cache`.
-6. Graceful shutdown: SIGTERM stops accepting connections, drains, then closes MongoDB.
+4. Run the migration job with the owner URL: `prisma migrate deploy && node scripts/apply-rls.mjs` (in the API image; the
+   compose `migrate` service does this). Migrations are reviewed in the pull request; a migration that drops or rewrites
+   data needs a fresh backup and explicit sign-off before it runs.
+5. Deploy API; on start it syncs the module catalogue (idempotent). Readiness is `/readyz`.
+6. Deploy web. Hashed assets are immutable; `index.html` is `no-cache`.
+7. Graceful shutdown: SIGTERM stops accepting connections, drains, then closes the database pool.
 
 ## Backups and restore
-- Managed MongoDB: enable continuous backup with point-in-time restore.
-- Self-hosted: `mongodump --uri "$MONGODB_URI" --oplog --gzip --archive=godevsflow-$(date +%F).gz` daily, kept 30 days off-host.
-- Restore drill (must be run before go-live and quarterly): restore into a scratch cluster with
-  `mongorestore --uri "$SCRATCH_URI" --oplogReplay --gzip --archive=<file>`, start an API against it, sign in, compare tenant counts.
+- Managed PostgreSQL: enable continuous backup with point-in-time recovery (WAL archiving).
+- Self-hosted: `node scripts/db-backup.mjs backup "$OWNER_URL" /backups` daily (a `pg_dump` custom-format snapshot plus a
+  manifest of per-table row counts and content checksums), kept 30 days off-host. Add WAL archiving (e.g. pgBackRest) for
+  point-in-time recovery.
+- Restore drill (before go-live and quarterly): `createdb scratch`, then
+  `node scripts/db-backup.mjs restore <dir> postgresql://owner@host/scratch` and
+  `node scripts/db-backup.mjs verify <dir> postgresql://owner@host/scratch` (every table's count and checksum must match);
+  start an API against it, sign in, compare tenant counts. Restore refuses non-local targets unless
+  `GDF_ALLOW_REMOTE_RESTORE=yes`, and a non-empty database unless `--drop`.
+- Dedicated deployments get their own database (and own backups) with the same migrations.
 - Seed and reset scripts refuse any non-local host and any production environment.
 
 ## Local container stack
 ```bash
 docker compose up --build                       # web on http://localhost:8080
-docker compose exec api node dist/seed.js --reset
+docker compose run --rm api node dist/seed.js --reset   # after the migrate service has finished
 ```
