@@ -3,9 +3,9 @@
  * direct-method cash flow and the GST summary. Used by the statement endpoints and by background
  * CSV exports, so the numbers in a download are exactly the numbers on screen.
  */
-import type { Types } from 'mongoose';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { milliQty, rupees, toCsv, type CsvCell } from '../../lib/csv';
-import { Account, JournalEntry, PurchaseReceipt, SalesInvoice } from '../../models/business';
+import { requireTenant } from '../../lib/tenant-context';
 import { ensureChartOfAccounts } from './ledger.service';
 
 export const STATEMENT_KINDS = ['trial-balance', 'profit-loss', 'balance-sheet', 'cash-flow', 'gst'] as const;
@@ -18,29 +18,35 @@ export const POINT_IN_TIME: readonly StatementKind[] = ['trial-balance', 'balanc
 
 export interface StatementQuery { from?: string; to?: string }
 
-type Bal = { _id: Types.ObjectId; dr: number; cr: number };
-async function balances(match: Record<string, unknown>) {
-  return JournalEntry.aggregate<Bal>([
-    { $match: match },
-    { $unwind: '$lines' },
-    { $group: { _id: '$lines.accountId', dr: { $sum: '$lines.debitMinor' }, cr: { $sum: '$lines.creditMinor' } } },
-  ]);
+const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
+
+/** Debit and credit totals per account over journal entries in [from, to], optionally excluding one source kind. */
+async function balances(o: { from?: Date; to: Date; excludeSourceKind?: string }) {
+  const org = requireTenant().organizationId;
+  const rows = await rawQuery<{ accountId: string; dr: bigint; cr: bigint }>(Prisma.sql`
+    SELECT l."accountId", SUM(l."debitMinor") AS dr, SUM(l."creditMinor") AS cr
+    FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
+    WHERE l."organizationId" = ${org}::uuid AND e.date <= ${o.to}
+      ${o.from ? Prisma.sql`AND e.date >= ${o.from}` : Prisma.empty}
+      ${o.excludeSourceKind ? Prisma.sql`AND e."sourceKind" IS DISTINCT FROM ${o.excludeSourceKind}` : Prisma.empty}
+    GROUP BY l."accountId"`);
+  return new Map(rows.map((r) => [r.accountId, { dr: n(r.dr), cr: n(r.cr) }]));
 }
 
 /** End of the given day, or of today: documents dated today (stamped at noon) are always included. */
-const until = (d?: string) => { if (d) return new Date(`${d}T23:59:59.999`); const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 23, 59, 59, 999); };
+const until = (d?: string) => { if (d) return new Date(`${d}T23:59:59.999`); const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999); };
 const fromDate = (d?: string) => (d ? new Date(`${d}T00:00:00`) : undefined);
 const monthStart = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
 async function trialBalance(q: StatementQuery) {
   const t = until(q.to);
   await ensureChartOfAccounts();
-  const accounts = await Account.find({}).sort({ code: 1 }).lean();
-  const bal = new Map((await balances({ date: { $lte: t } })).map((b) => [String(b._id), b]));
+  const accounts = await db().account.findMany({ orderBy: { code: 'asc' } });
+  const bal = await balances({ to: t });
   const rows = accounts.map((a) => {
-    const b = bal.get(String(a._id));
+    const b = bal.get(a.id);
     const net = (b?.dr ?? 0) - (b?.cr ?? 0);
-    return { code: a.code, name: a.name, type: a.type, accountId: a._id, debitMinor: net > 0 ? net : 0, creditMinor: net < 0 ? -net : 0 };
+    return { code: a.code, name: a.name, type: a.type, accountId: a.id, debitMinor: net > 0 ? net : 0, creditMinor: net < 0 ? -net : 0 };
   }).filter((r) => r.debitMinor || r.creditMinor);
   const dr = rows.reduce((a, r) => a + r.debitMinor, 0);
   const cr = rows.reduce((a, r) => a + r.creditMinor, 0);
@@ -50,9 +56,9 @@ async function trialBalance(q: StatementQuery) {
 async function profitLoss(q: StatementQuery) {
   const f = fromDate(q.from) ?? monthStart();
   const t = until(q.to);
-  const accounts = await Account.find({ type: { $in: ['income', 'expense'] } }).sort({ code: 1 }).lean();
-  const bal = new Map((await balances({ date: { $gte: f, $lte: t }, 'source.kind': { $ne: 'year_close' } })).map((b) => [String(b._id), b]));
-  const line = (a: (typeof accounts)[number]) => { const b = bal.get(String(a._id)); const net = (b?.cr ?? 0) - (b?.dr ?? 0); return { code: a.code, name: a.name, subtype: a.subtype, accountId: a._id, amountMinor: a.type === 'income' ? net : -net }; };
+  const accounts = await db().account.findMany({ where: { type: { in: ['income', 'expense'] } }, orderBy: { code: 'asc' } });
+  const bal = await balances({ from: f, to: t, excludeSourceKind: 'year_close' });
+  const line = (a: (typeof accounts)[number]) => { const b = bal.get(a.id); const net = (b?.cr ?? 0) - (b?.dr ?? 0); return { code: a.code, name: a.name, subtype: a.subtype, accountId: a.id, amountMinor: a.type === 'income' ? net : -net }; };
   const income = accounts.filter((a) => a.type === 'income').map(line).filter((l) => l.amountMinor);
   const cogs = accounts.filter((a) => a.type === 'expense' && a.subtype === 'cogs').map(line).filter((l) => l.amountMinor);
   const expenses = accounts.filter((a) => a.type === 'expense' && a.subtype !== 'cogs').map(line).filter((l) => l.amountMinor);
@@ -64,10 +70,10 @@ async function profitLoss(q: StatementQuery) {
 
 async function balanceSheet(q: StatementQuery) {
   const t = until(q.to);
-  const accounts = await Account.find({}).sort({ code: 1 }).lean();
-  const bal = new Map((await balances({ date: { $lte: t } })).map((b) => [String(b._id), b]));
-  const amount = (a: (typeof accounts)[number]) => { const b = bal.get(String(a._id)); const net = (b?.dr ?? 0) - (b?.cr ?? 0); return a.type === 'asset' || a.type === 'expense' ? net : -net; };
-  const pick = (type: string) => accounts.filter((a) => a.type === type).map((a) => ({ code: a.code, name: a.name, accountId: a._id, amountMinor: amount(a) })).filter((x) => x.amountMinor);
+  const accounts = await db().account.findMany({ orderBy: { code: 'asc' } });
+  const bal = await balances({ to: t });
+  const amount = (a: (typeof accounts)[number]) => { const b = bal.get(a.id); const net = (b?.dr ?? 0) - (b?.cr ?? 0); return a.type === 'asset' || a.type === 'expense' ? net : -net; };
+  const pick = (type: string) => accounts.filter((a) => a.type === type).map((a) => ({ code: a.code, name: a.name, accountId: a.id, amountMinor: amount(a) })).filter((x) => x.amountMinor);
   const assets = pick('asset');
   const liabilities = pick('liability');
   const equity = pick('equity');
@@ -84,41 +90,58 @@ const CASH_LABEL: Record<string, string> = { sales_invoice: 'Collections from sa
 async function cashFlow(q: StatementQuery) {
   const f = fromDate(q.from) ?? monthStart();
   const t = until(q.to);
-  const cashAccounts = await Account.find({ subtype: { $in: ['cash', 'bank'] } }, { _id: 1 }).lean();
-  const ids = cashAccounts.map((a) => a._id);
-  const [opening] = await JournalEntry.aggregate<{ n: number }>([{ $match: { date: { $lt: f } } }, { $unwind: '$lines' }, { $match: { 'lines.accountId': { $in: ids } } }, { $group: { _id: null, n: { $sum: { $subtract: ['$lines.debitMinor', '$lines.creditMinor'] } } } }]);
-  const rows = await JournalEntry.aggregate<{ _id: string; inflow: number; outflow: number }>([
-    { $match: { date: { $gte: f, $lte: t } } }, { $unwind: '$lines' }, { $match: { 'lines.accountId': { $in: ids } } },
-    { $group: { _id: { $ifNull: ['$source.kind', 'manual'] }, inflow: { $sum: '$lines.debitMinor' }, outflow: { $sum: '$lines.creditMinor' } } },
-  ]);
-  const items = rows.map((r) => ({ kind: r._id, label: CASH_LABEL[r._id] ?? r._id, inflowMinor: r.inflow, outflowMinor: r.outflow, netMinor: r.inflow - r.outflow })).sort((a, b) => b.netMinor - a.netMinor);
+  const org = requireTenant().organizationId;
+  const cash = Prisma.sql`l."accountId" IN (SELECT id FROM accounts WHERE "organizationId" = ${org}::uuid AND subtype IN ('cash', 'bank'))`;
+  const [opening] = await rawQuery<{ n: bigint | null }>(Prisma.sql`
+    SELECT SUM(l."debitMinor" - l."creditMinor") AS n
+    FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
+    WHERE l."organizationId" = ${org}::uuid AND e.date < ${f} AND ${cash}`);
+  const rows = await rawQuery<{ kind: string; inflow: bigint; outflow: bigint }>(Prisma.sql`
+    SELECT COALESCE(e."sourceKind", 'manual') AS kind, SUM(l."debitMinor") AS inflow, SUM(l."creditMinor") AS outflow
+    FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
+    WHERE l."organizationId" = ${org}::uuid AND e.date >= ${f} AND e.date <= ${t} AND ${cash}
+    GROUP BY 1`);
+  const items = rows.map((r) => ({ kind: r.kind, label: CASH_LABEL[r.kind] ?? r.kind, inflowMinor: n(r.inflow), outflowMinor: n(r.outflow), netMinor: n(r.inflow) - n(r.outflow) })).sort((a, b) => b.netMinor - a.netMinor);
   const net = items.reduce((a, r) => a + r.netMinor, 0);
-  return { from: f, to: t, openingMinor: opening?.n ?? 0, items, netMinor: net, closingMinor: (opening?.n ?? 0) + net };
+  const open = n(opening?.n);
+  return { from: f, to: t, openingMinor: open, items, netMinor: net, closingMinor: open + net };
 }
 
-type GstRow = { _id: { rate: number; kind: string; b2b?: string }; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
-type HsnRow = { _id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number };
+/** Group keys are exposed as `id` (the API's grouping convention). */
+type GstRow = { id: { rate: number; kind: string; b2b?: string }; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
+type HsnRow = { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number };
+type RawGst = { rate: number; kind: string; b2b?: string | null; taxable: bigint; cgst: bigint; sgst: bigint; igst: bigint; cess: bigint };
+const gstRow = (r: RawGst): GstRow => ({
+  id: { rate: r.rate, kind: r.kind, ...(r.b2b ? { b2b: r.b2b } : {}) },
+  taxable: n(r.taxable), cgst: n(r.cgst), sgst: n(r.sgst), igst: n(r.igst), cess: n(r.cess),
+});
 
 /** GST summary for returns: outward supplies by rate (GSTR-1 style), inward tax credit, net payable. */
 async function gst(q: StatementQuery) {
   const f = fromDate(q.from) ?? monthStart();
   const t = until(q.to);
-  const outward = await SalesInvoice.aggregate<GstRow>([
-    { $match: { date: { $gte: f, $lte: t }, status: { $ne: 'void' } } }, { $unwind: '$taxSummary' },
-    { $group: { _id: { rate: '$taxSummary.taxRate', kind: '$kind', b2b: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$customer.gstin', ''] } }, 0] }, 'B2B', 'B2C'] } }, taxable: { $sum: '$taxSummary.taxableMinor' }, cgst: { $sum: '$taxSummary.cgstMinor' }, sgst: { $sum: '$taxSummary.sgstMinor' }, igst: { $sum: '$taxSummary.igstMinor' }, cess: { $sum: '$taxSummary.cessMinor' } } },
-    { $sort: { '_id.rate': 1 } },
-  ]);
-  const inward = await PurchaseReceipt.aggregate<GstRow>([
-    { $match: { date: { $gte: f, $lte: t }, status: 'posted' } }, { $unwind: '$taxSummary' },
-    { $group: { _id: { rate: '$taxSummary.taxRate', kind: '$kind' }, taxable: { $sum: '$taxSummary.taxableMinor' }, cgst: { $sum: '$taxSummary.cgstMinor' }, sgst: { $sum: '$taxSummary.sgstMinor' }, igst: { $sum: '$taxSummary.igstMinor' }, cess: { $sum: '$taxSummary.cessMinor' } } },
-    { $sort: { '_id.rate': 1 } },
-  ]);
-  const hsn = await SalesInvoice.aggregate<HsnRow>([
-    { $match: { date: { $gte: f, $lte: t }, status: { $ne: 'void' } } }, { $unwind: '$lines' },
-    { $group: { _id: { hsn: { $ifNull: ['$lines.hsn', ''] }, rate: '$lines.taxRate' }, qtyMilli: { $sum: { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: ['$lines.qtyMilli', -1] }, '$lines.qtyMilli'] } }, taxable: { $sum: { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: ['$lines.taxableMinor', -1] }, '$lines.taxableMinor'] } }, tax: { $sum: { $cond: [{ $eq: ['$kind', 'credit_note'] }, { $multiply: [{ $add: ['$lines.cgstMinor', '$lines.sgstMinor', '$lines.igstMinor', '$lines.cessMinor'] }, -1] }, { $add: ['$lines.cgstMinor', '$lines.sgstMinor', '$lines.igstMinor', '$lines.cessMinor'] }] } } } },
-    { $sort: { '_id.hsn': 1 } },
-  ]);
-  const signed = (rows: GstRow[], neg: string) => rows.reduce((a, r) => a + (r._id.kind === neg ? -1 : 1) * (r.cgst + r.sgst + r.igst + r.cess), 0);
+  const org = requireTenant().organizationId;
+  const outward = (await rawQuery<RawGst>(Prisma.sql`
+    SELECT x."taxRate" AS rate, i.kind::text AS kind, CASE WHEN length(COALESCE(i."customerGstin", '')) > 0 THEN 'B2B' ELSE 'B2C' END AS b2b,
+      SUM(x."taxableMinor") AS taxable, SUM(x."cgstMinor") AS cgst, SUM(x."sgstMinor") AS sgst, SUM(x."igstMinor") AS igst, SUM(x."cessMinor") AS cess
+    FROM sales_invoice_taxes x JOIN sales_invoices i ON i.id = x."invoiceId" AND i."organizationId" = x."organizationId"
+    WHERE x."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void'
+    GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)).map(gstRow);
+  const inward = (await rawQuery<RawGst>(Prisma.sql`
+    SELECT x."taxRate" AS rate, r.kind::text AS kind,
+      SUM(x."taxableMinor") AS taxable, SUM(x."cgstMinor") AS cgst, SUM(x."sgstMinor") AS sgst, SUM(x."igstMinor") AS igst, SUM(x."cessMinor") AS cess
+    FROM purchase_receipt_taxes x JOIN purchase_receipts r ON r.id = x."receiptId" AND r."organizationId" = x."organizationId"
+    WHERE x."organizationId" = ${org}::uuid AND r.date >= ${f} AND r.date <= ${t} AND r.status = 'posted'
+    GROUP BY 1, 2 ORDER BY 1, 2`)).map(gstRow);
+  const hsn: HsnRow[] = (await rawQuery<{ hsn: string; rate: number; qty: bigint; taxable: bigint; tax: bigint }>(Prisma.sql`
+    SELECT COALESCE(l.hsn, '') AS hsn, l."taxRate" AS rate,
+      SUM(CASE WHEN i.kind = 'credit_note' THEN -l."qtyMilli" ELSE l."qtyMilli" END)::bigint AS qty,
+      SUM(CASE WHEN i.kind = 'credit_note' THEN -l."taxableMinor" ELSE l."taxableMinor" END) AS taxable,
+      SUM((CASE WHEN i.kind = 'credit_note' THEN -1 ELSE 1 END) * (l."cgstMinor" + l."sgstMinor" + l."igstMinor" + l."cessMinor")) AS tax
+    FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l."invoiceId" AND i."organizationId" = l."organizationId"
+    WHERE l."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void'
+    GROUP BY 1, 2 ORDER BY 1, 2`)).map((r) => ({ id: { hsn: r.hsn, rate: r.rate }, qtyMilli: n(r.qty), taxable: n(r.taxable), tax: n(r.tax) }));
+  const signed = (rows: GstRow[], neg: string) => rows.reduce((a, r) => a + (r.id.kind === neg ? -1 : 1) * (r.cgst + r.sgst + r.igst + r.cess), 0);
   const outputTax = signed(outward, 'credit_note');
   const inputTax = signed(inward, 'return');
   return { from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, netPayableMinor: outputTax - inputTax };
@@ -176,10 +199,10 @@ export function statementCsvRows(kind: StatementKind, data: StatementData<Statem
       const d = data as StatementData<'gst'>;
       return [
         ['Section', 'Rate %', 'Type', 'Taxable', 'CGST', 'SGST', 'IGST', 'Cess'],
-        ...d.outward.map((r) => ['Outward', pctOf(r._id.rate), `${KIND_LABEL[r._id.kind] ?? r._id.kind}${r._id.b2b ? ` ${r._id.b2b}` : ''}`, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
-        ...d.inward.map((r) => ['Inward', pctOf(r._id.rate), KIND_LABEL[r._id.kind] ?? r._id.kind, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
+        ...d.outward.map((r) => ['Outward', pctOf(r.id.rate), `${KIND_LABEL[r.id.kind] ?? r.id.kind}${r.id.b2b ? ` ${r.id.b2b}` : ''}`, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
+        ...d.inward.map((r) => ['Inward', pctOf(r.id.rate), KIND_LABEL[r.id.kind] ?? r.id.kind, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
         [], ['HSN', 'Rate %', 'Qty', 'Taxable', 'Tax'],
-        ...d.hsn.map((h) => [h._id.hsn || '(none)', pctOf(h._id.rate), milliQty(h.qtyMilli), rupees(h.taxable), rupees(h.tax)]),
+        ...d.hsn.map((h) => [h.id.hsn || '(none)', pctOf(h.id.rate), milliQty(h.qtyMilli), rupees(h.taxable), rupees(h.tax)]),
         [], ['Output tax', rupees(d.outputTaxMinor)], ['Input tax credit', rupees(d.inputTaxMinor)], ['Net payable', rupees(d.netPayableMinor)],
       ];
     }

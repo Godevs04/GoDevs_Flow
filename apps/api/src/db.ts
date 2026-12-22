@@ -8,7 +8,6 @@ import './models/dispatch';
 import './models/hotel';
 import './models/healthcare';
 import './models/salon';
-import './models/customization';
 import './models/education';
 import './models/realestate';
 // --- jobs package ---

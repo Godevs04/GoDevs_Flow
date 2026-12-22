@@ -115,7 +115,7 @@ export interface OrgSpec {
 }
 
 export interface Doc {
-  _id: string;
+  id: string;
   [k: string]: unknown;
 }
 

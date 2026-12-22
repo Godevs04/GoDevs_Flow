@@ -1,11 +1,12 @@
-import { Types } from 'mongoose';
 import type { NotificationsConfig, Recipient } from '@godevsflow/shared/customization';
 import { pino } from 'pino';
 import { config } from '../../config';
+import { db, inTransaction } from '../../db/client';
+import type { NotificationChannel, NotificationDeliveryStatus } from '../../generated/prisma/client';
+import { afterCommit } from '../../lib/after-commit';
 import { defineJob, enqueue } from '../../lib/jobs/queue';
-import { currentTenant, runWithTenant } from '../../lib/tenant-context';
-import { Role, User } from '../../models';
-import { Notification } from '../../models/customization';
+import { isUuid } from '../../lib/list';
+import { currentTenant, currentTx, runWithTenant } from '../../lib/tenant-context';
 import { emitToUser } from '../../realtime';
 import { getConfig } from './config.service';
 import { absoluteLink, deliveryAdapter, PermanentDeliveryError } from './delivery.adapters';
@@ -21,59 +22,84 @@ export interface Message {
 
 export type ChannelName = 'in_app' | 'email' | 'whatsapp';
 type External = 'email' | 'whatsapp';
+type RecipientRef = { kind: 'role' | 'user'; id: string };
 
 /** Whether each outside channel has a provider configured (shown in the notification rules editor). */
 export function channelStatus() {
   return { in_app: true, email: deliveryAdapter('email').configured, whatsapp: deliveryAdapter('whatsapp').configured };
 }
 
+const idsOf = (recipients: readonly RecipientRef[], kind: 'role' | 'user') => [...new Set(recipients.filter((r) => r.kind === kind).map((r) => String(r.id).toLowerCase()).filter(isUuid))];
+
 /** Resolves role/user recipients to active users of the current organisation. */
-export async function resolveRecipients(recipients: readonly { kind: 'role' | 'user'; id: string | Types.ObjectId }[]) {
-  const userIds = recipients.filter((r) => r.kind === 'user').map((r) => new Types.ObjectId(String(r.id)));
-  const roleIds = recipients.filter((r) => r.kind === 'role').map((r) => new Types.ObjectId(String(r.id)));
+export async function resolveRecipients(recipients: readonly RecipientRef[]) {
+  const userIds = idsOf(recipients, 'user');
+  const roleIds = idsOf(recipients, 'role');
   if (!userIds.length && !roleIds.length) return [];
-  return User.find({ status: 'active', $or: [{ _id: { $in: userIds } }, { roleIds: { $in: roleIds } }] }, { name: 1, email: 1, phone: 1 }).lean();
+  return db().user.findMany({
+    where: { status: 'active', OR: [{ id: { in: userIds } }, { roles: { some: { roleId: { in: roleIds } } } }] },
+    select: { id: true, name: true, email: true, phone: true },
+  });
 }
 
 export async function recipientNames(recipients: readonly Recipient[]) {
-  const roles = await Role.find({ _id: { $in: recipients.filter((r) => r.kind === 'role').map((r) => r.id) } }, { name: 1 }).lean();
-  const users = await User.find({ _id: { $in: recipients.filter((r) => r.kind === 'user').map((r) => r.id) } }, { name: 1 }).lean();
-  const m = new Map([...roles, ...users].map((x) => [String(x._id), x.name]));
-  return (r: { id: string | Types.ObjectId }) => m.get(String(r.id));
+  const [roles, users] = await Promise.all([
+    db().role.findMany({ where: { id: { in: idsOf(recipients, 'role') } }, select: { id: true, name: true } }),
+    db().user.findMany({ where: { id: { in: idsOf(recipients, 'user') } }, select: { id: true, name: true } }),
+  ]);
+  const m = new Map([...roles, ...users].map((x) => [x.id, x.name]));
+  return (r: { id: string }) => m.get(String(r.id).toLowerCase());
 }
 
-type DeliveryEntry = { channel: string; status: string; to?: string; detail?: string; attempts?: number; updatedAt?: Date; log?: { at: Date; status: string; detail?: string }[] };
+type DeliveryPlan = { channel: NotificationChannel; status: NotificationDeliveryStatus; to?: string; detail?: string; log: { status: NotificationDeliveryStatus; detail?: string }[] };
 
 /** The initial delivery entry for an outside channel: queued when it can be sent, otherwise an honest skip. */
-function plan(channel: External, to: string | null | undefined): DeliveryEntry {
-  const now = new Date();
-  const skip = (detail: string) => ({ channel, status: 'skipped', to: to ?? undefined, detail, attempts: 0, updatedAt: now, log: [{ at: now, status: 'skipped', detail }] });
+function plan(channel: External, to: string | null | undefined): DeliveryPlan {
+  const skip = (detail: string): DeliveryPlan => ({ channel, status: 'skipped', to: to ?? undefined, detail, log: [{ status: 'skipped', detail }] });
   if (!to) return skip(channel === 'email' ? 'no email address' : 'no mobile number on the user');
   if (!deliveryAdapter(channel).configured) return skip('not configured');
-  return { channel, status: 'queued', to, attempts: 0, updatedAt: now, log: [{ at: now, status: 'queued' }] };
+  return { channel, status: 'queued', to, log: [{ status: 'queued' }] };
 }
+
+/** Notifications as the API returns them: deliveries with their attempt log, oldest first. */
+export const notificationInclude = {
+  deliveries: {
+    orderBy: { channel: 'asc' },
+    select: { channel: true, status: true, to: true, detail: true, attempts: true, providerId: true, updatedAt: true, log: { orderBy: { at: 'asc' }, select: { at: true, status: true, detail: true } } },
+  },
+} as const;
 
 /**
  * Delivers a message to users on the given channels. In-app is immediate; email and WhatsApp are
- * queued jobs with retry/backoff whose every attempt is logged on the notification.
+ * queued jobs with retry/backoff whose every attempt is logged on the notification. The live push and
+ * the queued sends happen once the surrounding transaction (if any) has committed.
  * Never throws: notifications must not break business actions.
  */
-export async function deliver(recipients: readonly { kind: 'role' | 'user'; id: string | Types.ObjectId }[], msg: Message, channels: readonly ChannelName[] = ['in_app'], opts: { exceptUserId?: Types.ObjectId | string } = {}) {
+export async function deliver(recipients: readonly RecipientRef[], msg: Message, channels: readonly ChannelName[] = ['in_app'], opts: { exceptUserId?: string } = {}) {
   try {
-    const users = (await resolveRecipients(recipients)).filter((u) => String(u._id) !== String(opts.exceptUserId ?? ''));
+    const users = (await resolveRecipients(recipients)).filter((u) => u.id !== String(opts.exceptUserId ?? '').toLowerCase());
     const orgId = currentTenant()?.organizationId;
     for (const u of users) {
-      const deliveries: DeliveryEntry[] = [];
-      if (channels.includes('in_app')) deliveries.push({ channel: 'in_app', status: 'delivered' });
-      if (channels.includes('email')) deliveries.push(plan('email', u.email));
-      if (channels.includes('whatsapp')) deliveries.push(plan('whatsapp', u.phone));
-      const [n] = await Notification.create([{ userId: u._id, event: msg.event, title: msg.title.slice(0, 160), body: msg.body?.slice(0, 600), link: msg.link, deliveries, ...(channels.includes('in_app') ? {} : { readAt: new Date() }) }]);
-      if (orgId && channels.includes('in_app')) emitToUser(orgId, u._id, 'notification', { _id: n!._id, title: n!.title, body: n!.body, link: n!.link, event: n!.event, createdAt: (n as unknown as { createdAt?: Date }).createdAt });
-      if (orgId) {
-        for (const d of deliveries.filter((x) => x.status === 'queued')) {
-          await enqueue('notify.deliver', { organizationId: String(orgId), notificationId: String(n!._id), channel: d.channel });
-        }
-      }
+      const plans: DeliveryPlan[] = [];
+      if (channels.includes('in_app')) plans.push({ channel: 'in_app', status: 'delivered', log: [] });
+      if (channels.includes('email')) plans.push(plan('email', u.email));
+      if (channels.includes('whatsapp')) plans.push(plan('whatsapp', u.phone));
+      const n = await db().notification.create({
+        data: {
+          userId: u.id, event: msg.event, title: msg.title.slice(0, 160), body: msg.body?.slice(0, 600), link: msg.link,
+          ...(channels.includes('in_app') ? {} : { readAt: new Date() }),
+          deliveries: { create: plans.map((p) => ({ channel: p.channel, status: p.status, to: p.to, detail: p.detail, log: { create: p.log } })) },
+        },
+      });
+      if (!orgId) continue;
+      const queued = plans.filter((p) => p.status === 'queued').map((p) => p.channel);
+      const publish = async () => {
+        if (channels.includes('in_app')) emitToUser(orgId, u.id, 'notification', { id: n.id, title: n.title, body: n.body, link: n.link, event: n.event, createdAt: n.createdAt });
+        for (const channel of queued) await enqueue('notify.deliver', { organizationId: orgId, notificationId: n.id, channel });
+      };
+      // Inside a transaction, push and send only once the notification is committed; otherwise now.
+      if (currentTx()) afterCommit(publish);
+      else await publish();
     }
     return users.length;
   } catch (err) {
@@ -86,21 +112,22 @@ interface DeliverJob { organizationId: string; notificationId: string; channel: 
 
 /** Sends one queued email/WhatsApp delivery. Transient failures are retried with exponential backoff (5 attempts). */
 defineJob<DeliverJob>('notify.deliver', async (data, ctx) => {
-  await runWithTenant({ organizationId: new Types.ObjectId(data.organizationId) }, async () => {
-    const _id = new Types.ObjectId(data.notificationId);
-    const n = await Notification.findById(_id, { title: 1, body: 1, link: 1, deliveries: 1 }).lean();
-    const d = n?.deliveries.find((x) => x.channel === data.channel);
-    if (!n || !d || !d.to || !['queued', 'retrying'].includes(d.status ?? '')) return; // already settled
-    const record = (status: string, detail?: string, providerId?: string) => Notification.updateOne(
-      { _id },
-      { $set: { 'deliveries.$[d].status': status, 'deliveries.$[d].detail': detail, 'deliveries.$[d].updatedAt': new Date(), ...(providerId ? { 'deliveries.$[d].providerId': providerId } : {}) }, $inc: { 'deliveries.$[d].attempts': 1 }, $push: { 'deliveries.$[d].log': { at: new Date(), status, detail: detail ?? providerId } } },
-      { arrayFilters: [{ 'd.channel': data.channel }] },
-    );
+  await runWithTenant({ organizationId: data.organizationId }, async () => {
+    const d = await db().notificationDelivery.findUnique({
+      where: { notificationId_channel: { notificationId: data.notificationId, channel: data.channel } },
+      include: { notification: { select: { title: true, body: true, link: true } } },
+    });
+    if (!d || !d.to || !['queued', 'retrying'].includes(d.status)) return; // already settled
+    const record = (status: NotificationDeliveryStatus, detail?: string, providerId?: string) => inTransaction(async (tx) => {
+      await tx.notificationDelivery.update({ where: { id: d.id }, data: { status, detail: detail ?? null, attempts: { increment: 1 }, ...(providerId ? { providerId } : {}) } });
+      await tx.notificationDeliveryLog.create({ data: { deliveryId: d.id, status, detail: detail ?? providerId } });
+    });
     const adapter = deliveryAdapter(data.channel);
     if (!adapter.configured) {
       await record('skipped', 'not configured');
       return;
     }
+    const n = d.notification;
     try {
       const r = await adapter.send(d.to, { title: n.title, body: n.body ?? undefined, link: absoluteLink(n.link ?? undefined) });
       await record('sent', undefined, r.id ?? 'accepted');
@@ -117,7 +144,7 @@ defineJob<DeliverJob>('notify.deliver', async (data, ctx) => {
 }, { attempts: 5, backoffMs: 30_000 });
 
 /** Applies the org's notification rules (event → channels → recipients) to an event. */
-export async function notifyByRules(msg: Message, opts: { exceptUserId?: Types.ObjectId | string } = {}) {
+export async function notifyByRules(msg: Message, opts: { exceptUserId?: string } = {}) {
   const cfg = await getConfig<NotificationsConfig>('notifications', 'default').catch(() => null);
   if (!cfg || cfg.status !== 'active') return 0;
   let n = 0;

@@ -86,7 +86,7 @@ async function pharmacyHistory(h: H) {
   // non-expired batch first (FEFO), so part of each lot sells; what is left of the two lots that have since
   // expired stays on the shelf for return to the distributor, and the other two show as expiring soon.
   const wh = h.wh.get('MAIN-ST')!;
-  const id = (n: string) => h.products.get(n)!._id;
+  const id = (n: string) => h.products.get(n)!.id;
   h.at(h.day(-8, 10, 30), 'short-dated batches', () => h.owner.post('/stock/adjustments', {
     warehouseId: wh, reason: 'opening', note: 'Clearance lot from distributor — short expiry',
     lines: [

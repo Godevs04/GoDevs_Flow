@@ -79,22 +79,22 @@ async function electronicsHistory(h: H) {
   const branchId = h.branch.get('MAIN')!;
   const cashier = h.user('cashier@sakthielectronics.demo');
   const svc = h.user('service@sakthielectronics.demo');
-  const id = (n: string) => h.products.get(n)!._id;
-  const units = [...h.products.values()].filter((p) => h.spec4.get(p._id)!.tracking === 'serial');
+  const id = (n: string) => h.products.get(n)!.id;
+  const units = [...h.products.values()].filter((p) => h.spec4.get(p.id)!.tracking === 'serial');
   const sold: { serial: string; product: string; customer: string; phone: string }[] = [];
 
   // a demo unit moves, by serial number, from the showroom store to the service centre's display bench:
   // dispatched one evening (in transit), received the next morning
   h.at(h.day(-30, 17, 30), 'serial transfer', async () => {
     const bench = await owner.post<Doc>('/warehouses', { branchId, name: 'Service centre demo bench', code: 'MAIN-SVC', type: 'store' });
-    h.wh.set('MAIN-SVC', bench._id);
+    h.wh.set('MAIN-SVC', bench.id);
     const tv = id('Aurix 43" 4K smart TV');
     const detail = await owner.get<{ serials: { serialNo: string; warehouseId?: string }[] }>(`/products/${tv}`);
     const sn = detail.serials.find((x) => String(x.warehouseId) === h.wh.get('MAIN-ST'))?.serialNo;
     if (!sn) return;
-    const t = await owner.post<Doc>('/stock/transfers', { fromWarehouseId: h.wh.get('MAIN-ST'), toWarehouseId: bench._id, note: 'Demo unit for the service centre display — customers compare picture modes', lines: [{ productId: tv, qtyMilli: 1000, serialNos: [sn] }] });
+    const t = await owner.post<Doc>('/stock/transfers', { fromWarehouseId: h.wh.get('MAIN-ST'), toWarehouseId: bench.id, note: 'Demo unit for the service centre display — customers compare picture modes', lines: [{ productId: tv, qtyMilli: 1000, serialNos: [sn] }] });
     setClock(h.day(-29, 10, 15));
-    await svc.post(`/stock/transfers/${t._id}/receive`);
+    await svc.post(`/stock/transfers/${t.id}/receive`);
   });
 
   // durable sales with serial numbers (after the first consignment on day -36)
@@ -104,12 +104,12 @@ async function electronicsHistory(h: H) {
       const p = r.pick(units);
       const [name, phone] = r.pick(PEOPLE);
       h.at(d === 0 ? h.today(0.3 + k * 0.2) : h.day(d, 11 + k * 3, 20), 'serial sale', async () => {
-        const detail = await cashier.get<{ serials: { serialNo: string; warehouseId?: string }[] }>(`/products/${p._id}`);
+        const detail = await cashier.get<{ serials: { serialNo: string; warehouseId?: string }[] }>(`/products/${p.id}`);
         // only units on the showroom floor can be billed (demo units sit in the service centre)
         const sn = detail.serials.find((x) => String(x.warehouseId) === h.wh.get('MAIN-ST'))?.serialNo;
         if (!sn) return;
         const extra = (p.name as string).startsWith('Zenvo') ? [{ productId: id('Tempered glass screen guard'), qtyMilli: 1000 }] : (p.name as string).includes('TV') ? [{ productId: id('TV wall mount 32–55"'), qtyMilli: 1000 }] : [];
-        await sell(h, cashier, { branchId, newCustomer: { name, phone }, lines: [{ productId: p._id, qtyMilli: 1000, serialNos: [sn] }, ...extra] }, r.chance(0.5) ? 'card' : 'upi', d);
+        await sell(h, cashier, { branchId, newCustomer: { name, phone }, lines: [{ productId: p.id, qtyMilli: 1000, serialNos: [sn] }, ...extra] }, r.chance(0.5) ? 'card' : 'upi', d);
         sold.push({ serial: sn, product: p.name as string, customer: name!, phone: phone! });
       });
     }
@@ -140,7 +140,7 @@ async function electronicsHistory(h: H) {
         complaint: j.complaint, technician: j.tech, priority: j.priority ?? 'normal', slaHours: j.kind === 'Mobile phone' ? 24 : 48, advanceMinor: 0,
         parts: j.parts.map(([n, q]) => ({ productId: id(n), qtyMilli: q * 1000 })), labour: j.labour.map(([name2, price]) => ({ name: name2, hoursMilli: 1000, unitPriceMinor: price * 100 })),
       });
-      jobId = job._id;
+      jobId = job.id;
     });
     j.flow.forEach((status, k) => {
       const at = j.day + k + 1 > 0 ? h.today(0.5 + k * 0.05) : h.day(j.day + Math.min(k, 3), 15 + k, 10);
@@ -171,11 +171,11 @@ async function electronicsHistory(h: H) {
   for (const [d, hour, tech, status, services] of visits) {
     const [name, phone] = r.pick(PEOPLE);
     h.at(d > 0 || d === 0 ? h.today(0.1) : h.day(d - 1, 18), 'appointment', async () => {
-      const a = await svc.post<Doc>('/appointments', { branchId, customer: { name, phone }, serviceIds: services.map(id), staffId: h.employees.get(tech)!._id, start: h.day(d, hour).toISOString(), note: `${r.pick(['Gandhipuram', 'Vadavalli', 'Peelamedu', 'Singanallur'])} — call before arriving` });
+      const a = await svc.post<Doc>('/appointments', { branchId, customer: { name, phone }, serviceIds: services.map(id), staffId: h.employees.get(tech)!.id, start: h.day(d, hour).toISOString(), note: `${r.pick(['Gandhipuram', 'Vadavalli', 'Peelamedu', 'Singanallur'])} — call before arriving` });
       if (status === 'booked') return;
       const steps = status === 'completed' ? ['confirmed', 'arrived', 'completed'] : status === 'arrived' ? ['confirmed', 'arrived'] : [status];
-      for (const s of steps) await svc.post(`/appointments/${a._id}/status`, { status: s });
-      if (status === 'completed') await cashier.post(`/appointments/${a._id}/bill`, { payments: [{ method: 'cash', amountMinor: 200_000 }] });
+      for (const s of steps) await svc.post(`/appointments/${a.id}/status`, { status: s });
+      if (status === 'completed') await cashier.post(`/appointments/${a.id}/bill`, { payments: [{ method: 'cash', amountMinor: 200_000 }] });
     });
   }
   void techs;
