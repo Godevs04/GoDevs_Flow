@@ -235,6 +235,21 @@ model Branch {
   hotelHousekeepingLogs HotelHousekeepingLog[]
   hotelRoomInventory    HotelRoomInventoryNight[]
 
+  // hrm and payroll
+  employees       Employee[]
+  reimbursements  Reimbursement[]
+  exitSettlements ExitSettlement[]
+
+  // industry packs (restaurant, retail, manufacturing, services)
+  floors            Floor[]
+  diningTables      DiningTable[]
+  restaurantOrders  RestaurantOrder[]
+  tableReservations TableReservation[]
+  alterations       Alteration[]
+  workOrders        WorkOrder[]
+  jobCards          JobCard[]
+  appointments      Appointment[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -275,6 +290,9 @@ model Warehouse {
   salesInvoices     SalesInvoice[]
   purchaseOrders    PurchaseOrder[]
   purchaseReceipts  PurchaseReceipt[]
+
+  // industry packs (restaurant, retail, manufacturing, services)
+  workOrders WorkOrder[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -346,6 +364,10 @@ model User {
   documentsCreated     StoredDocument[]        @relation("DocumentCreator")
   documentsDeleted     StoredDocument[]        @relation("DocumentDeleter")
   documentVersions     StoredDocumentVersion[] @relation("DocumentUploader")
+
+  // hrm
+  employees          Employee[]
+  performanceReviews PerformanceReview[] @relation("PerformanceReviewer")
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])
