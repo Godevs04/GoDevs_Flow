@@ -30,19 +30,9 @@ export const TASK_STATUS = ['todo', 'in_progress', 'review', 'done'] as const;
 
 // ---------------------------------------------------------------- people (users and HR employees)
 
-interface EmployeeRow { id: string; name: string; designation: string | null; monthlyCtcMinor: number | null; userId: string | null; status: string }
-interface EmployeeTable {
-  findFirst(args: { where: Record<string, unknown>; select?: Record<string, true> }): Promise<Partial<EmployeeRow> | null>;
-  findMany(args: { where: Record<string, unknown>; select?: Record<string, true>; orderBy?: Record<string, 'asc' | 'desc'>; take?: number }): Promise<Partial<EmployeeRow>[]>;
-}
-/**
- * Employees belong to the HR module (hr.prisma). Typed here by the few columns this pack reads, so the
- * pack does not depend on the rest of the HR schema.
- */
-const NO_EMPLOYEES: EmployeeTable = { findFirst: async () => null, findMany: async () => [] };
-// Until the HR schema is in this build there are no employees: users can still be assigned and book time.
-const employees = () => (db() as unknown as { employee?: EmployeeTable }).employee ?? NO_EMPLOYEES;
-const CURRENT = { status: { not: 'exited' } };
+/** Employees (HR module) who can still be assigned work: not exited. */
+const employees = () => db().employee;
+const CURRENT = { status: { not: 'exited' as const } };
 
 /** A project the caller may see (branch access), or 404. */
 export async function loadProject(req: Request, id: string) {
@@ -67,7 +57,7 @@ export async function resolvePerson(p?: z.infer<typeof personInput> | null) {
   }
   const e = await employees().findFirst({ where: { id: p.id, ...CURRENT }, select: { id: true, name: true } });
   if (!e) throw new AppError('VALIDATION_FAILED', 'Choose a current employee', { fields: { assignee: 'Employee not found' } });
-  return { kind: 'employee' as const, id: e.id!, name: e.name! };
+  return { kind: 'employee' as const, id: e.id, name: e.name };
 }
 
 export interface Actuals { hoursMilli: number; labourMinor: number; siteLabourMinor: number; materialMinor: number; subcontractMinor: number; expenseMinor: number; costMinor: number; billedMinor: number; unbilledMinor: number }
