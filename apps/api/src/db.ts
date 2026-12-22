@@ -5,8 +5,6 @@ import './models/industry';
 import './models/finance';
 import './models/quotation';
 import './models/dispatch';
-import './models/education';
-import './models/realestate';
 // --- jobs package ---
 import './models/jobs';
 // ---- SaaS billing & platform operations (platform work package) ----

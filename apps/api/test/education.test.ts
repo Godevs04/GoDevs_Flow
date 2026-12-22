@@ -23,7 +23,7 @@ async function setup() {
     plan: [{ label: 'Admission', dueAfterDays: 0, amountMinor: 1_000_000 }, { label: 'Term 2', dueAfterDays: 30, amountMinor: 1_000_000 }, { label: 'Term 3', dueAfterDays: 60, amountMinor: 1_000_000 }],
   });
   expect(course.status).toBe(201);
-  const batch = await api().post('/api/v1/education/batches').set(auth(o.token)).send({ branchId: o.branchId, courseId: course.body._id, code: 'NEET-M1', name: 'NEET morning', capacity: 2, startTime: '07:00', endTime: '09:00', days: [1, 2, 3, 4, 5, 6] });
+  const batch = await api().post('/api/v1/education/batches').set(auth(o.token)).send({ branchId: o.branchId, courseId: course.body.id, code: 'NEET-M1', name: 'NEET morning', capacity: 2, startTime: '07:00', endTime: '09:00', days: [1, 2, 3, 4, 5, 6] });
   expect(batch.status).toBe(201);
   return { o, course: course.body, batch: batch.body };
 }
@@ -32,7 +32,7 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
   it('admits within capacity, bills fees as GST invoices, is idempotent, and keeps the books balanced', async () => {
     const { o, course, batch } = await setup();
     const admit = (name: string, guardianPhone: string) => api().post('/api/v1/education/students').set(auth(o.token)).send({
-      branchId: o.branchId, name, gender: 'female', guardian: { name: `Parent of ${name}`, relation: 'Father', phone: guardianPhone }, enrol: { batchId: batch._id, plan: { kind: 'course' } },
+      branchId: o.branchId, name, gender: 'female', guardian: { name: `Parent of ${name}`, relation: 'Father', phone: guardianPhone }, enrol: { batchId: batch.id, plan: { kind: 'course' } },
     });
     const a = await admit('Kavya R', '9840011111');
     expect(a.status).toBe(201);
@@ -45,9 +45,9 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
     // capacity is enforced on the server
     const full = await admit('Third Student', '9840022222');
     expect(full.status).toBe(409);
-    expect((await api().get(`/api/v1/education/batches/${batch._id}`).set(auth(o.token))).body.batch.enrolledCount).toBe(2);
+    expect((await api().get(`/api/v1/education/batches/${batch.id}`).set(auth(o.token))).body.batch.enrolledCount).toBe(2);
 
-    const enrolmentId = a.body.enrolment._id as string;
+    const enrolmentId = a.body.enrolment.id as string;
     // preview quotes the exact GST-inclusive amount
     const q = await api().post('/api/v1/education/fees/collect').set(auth(o.token)).send({ enrolmentId, amountMinor: 1_000_000, preview: true });
     expect(q.status).toBe(200);
@@ -71,7 +71,7 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
     const again = await pay();
     expect(again.status).toBe(200);
     expect(again.body.number).toBe(inv.body.number);
-    const prof = await api().get(`/api/v1/education/students/${a.body.student._id}`).set(auth(o.token));
+    const prof = await api().get(`/api/v1/education/students/${a.body.student.id}`).set(auth(o.token));
     expect(prof.body.enrolments[0].paidMinor).toBe(1_200_000);
     expect(prof.body.enrolments[0].instalments.map((i: { paidMinor: number }) => i.paidMinor)).toEqual([1_000_000, 200_000, 0]);
     expect(prof.body.invoices).toHaveLength(1);
@@ -89,8 +89,8 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
     expect(rep.body.byCourse[0].name).toBe(course.name);
 
     // voiding the fee invoice restores the dues it had paid
-    expect((await api().post(`/api/v1/sales/${inv.body._id}/void`).set(auth(o.token)).send({ reason: 'Collected from the wrong student' })).status).toBe(200);
-    const after = await api().get(`/api/v1/education/students/${a.body.student._id}`).set(auth(o.token));
+    expect((await api().post(`/api/v1/sales/${inv.body.id}/void`).set(auth(o.token)).send({ reason: 'Collected from the wrong student' })).status).toBe(200);
+    const after = await api().get(`/api/v1/education/students/${a.body.student.id}`).set(auth(o.token));
     expect(after.body.enrolments[0].paidMinor).toBe(0);
     expect(after.body.enrolments[0].instalments.map((i: { paidMinor: number }) => i.paidMinor)).toEqual([0, 0, 0]);
     expect(await tb(o.token)).toBe(true);
@@ -100,11 +100,11 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
     const { o, batch } = await setup();
     const exempt = await api().post('/api/v1/education/courses').set(auth(o.token)).send({ code: 'SCH-12', name: 'Class 12 tuition', feeMinor: 1_200_000, gst: { mode: 'exempt' } });
     expect(exempt.status).toBe(201);
-    const s = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Meena K', phone: '9790033333', enrol: { batchId: batch._id, plan: { kind: 'custom', instalments: [{ label: 'First', dueDate: '2026-01-05', amountMinor: 1_500_000 }, { label: 'Second', dueDate: '2099-01-05', amountMinor: 1_500_000 }] } } });
+    const s = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Meena K', phone: '9790033333', enrol: { batchId: batch.id, plan: { kind: 'custom', instalments: [{ label: 'First', dueDate: '2026-01-05', amountMinor: 1_500_000 }, { label: 'Second', dueDate: '2099-01-05', amountMinor: 1_500_000 }] } } });
     expect(s.status).toBe(201);
-    const badPlan = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Bad Plan', phone: '9790044444', enrol: { batchId: batch._id, plan: { kind: 'custom', instalments: [{ label: 'Only', dueDate: '2026-01-05', amountMinor: 100 }] } } });
+    const badPlan = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Bad Plan', phone: '9790044444', enrol: { batchId: batch.id, plan: { kind: 'custom', instalments: [{ label: 'Only', dueDate: '2026-01-05', amountMinor: 100 }] } } });
     expect(badPlan.status).toBe(422);
-    const enrolmentId = s.body.enrolment._id as string;
+    const enrolmentId = s.body.enrolment.id as string;
 
     const cashier = await userWith(o.token, 'cashier');
     const denied = await api().post(`/api/v1/education/enrolments/${enrolmentId}/concession`).set(auth(cashier)).send({ kind: 'scholarship', amountMinor: 300_000, reason: 'Merit scholarship' });
@@ -126,18 +126,18 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
     expect(row.buckets.d90p).toBe(1_000_000);
 
     // attendance: bulk mark, no future dates, only enrolled students
-    const studentId = s.body.student._id as string;
-    const mark = await api().put(`/api/v1/education/batches/${batch._id}/attendance`).set(auth(o.token)).send({ date: today(), topic: 'Kinematics', marks: [{ studentId, status: 'present' }] });
+    const studentId = s.body.student.id as string;
+    const mark = await api().put(`/api/v1/education/batches/${batch.id}/attendance`).set(auth(o.token)).send({ date: today(), topic: 'Kinematics', marks: [{ studentId, status: 'present' }] });
     expect(mark.status).toBe(200);
-    const remark = await api().put(`/api/v1/education/batches/${batch._id}/attendance`).set(auth(o.token)).send({ date: today(), marks: [{ studentId, status: 'late' }] });
+    const remark = await api().put(`/api/v1/education/batches/${batch.id}/attendance`).set(auth(o.token)).send({ date: today(), marks: [{ studentId, status: 'late' }] });
     expect(remark.status).toBe(200);
-    const future = await api().put(`/api/v1/education/batches/${batch._id}/attendance`).set(auth(o.token)).send({ date: '2099-01-01', marks: [{ studentId, status: 'present' }] });
+    const future = await api().put(`/api/v1/education/batches/${batch.id}/attendance`).set(auth(o.token)).send({ date: '2099-01-01', marks: [{ studentId, status: 'present' }] });
     expect(future.status).toBe(422);
-    const stranger = await api().put(`/api/v1/education/batches/${batch._id}/attendance`).set(auth(o.token)).send({ date: today(), marks: [{ studentId: o.branchId, status: 'present' }] });
+    const stranger = await api().put(`/api/v1/education/batches/${batch.id}/attendance`).set(auth(o.token)).send({ date: today(), marks: [{ studentId: o.branchId, status: 'present' }] });
     expect(stranger.status).toBe(422);
-    const sheet = await api().get(`/api/v1/education/batches/${batch._id}/attendance?date=${today()}`).set(auth(o.token));
+    const sheet = await api().get(`/api/v1/education/batches/${batch.id}/attendance?date=${today()}`).set(auth(o.token));
     expect(sheet.body.students[0].status).toBe('late');
-    const reg = await api().get(`/api/v1/education/batches/${batch._id}/register`).set(auth(o.token));
+    const reg = await api().get(`/api/v1/education/batches/${batch.id}/register`).set(auth(o.token));
     expect(reg.body.rows[0].rate).toBe(10_000);
     const strength = await api().get('/api/v1/education/reports/batches').set(auth(o.token));
     expect(strength.body.items[0]).toMatchObject({ enrolled: 1, capacity: 2, attendanceRate: 10_000 });
@@ -147,18 +147,18 @@ describe('education: admissions, fees, concessions, dues and attendance', () => 
     expect(drop.status).toBe(200);
     expect((await api().post(`/api/v1/education/enrolments/${enrolmentId}/drop`).set(auth(o.token)).send({ reason: 'Again' })).status).toBe(409);
     expect((await api().post('/api/v1/education/fees/collect').set(auth(o.token)).send({ enrolmentId, amountMinor: 100, payments: [{ method: 'cash', amountMinor: 100 }] })).status).toBe(409);
-    expect((await api().get(`/api/v1/education/batches/${batch._id}`).set(auth(o.token))).body.batch.enrolledCount).toBe(0);
+    expect((await api().get(`/api/v1/education/batches/${batch.id}`).set(auth(o.token))).body.batch.enrolledCount).toBe(0);
     expect(await tb(o.token)).toBe(true);
   });
 
   it('keeps student records inside their organisation and needs the module permission', async () => {
     const { o, batch } = await setup();
-    const s = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Isolated One', phone: '9000000001', enrol: { batchId: batch._id } });
+    const s = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Isolated One', phone: '9000000001', enrol: { batchId: batch.id } });
     expect(s.status).toBe(201);
     const other = await businessOrg();
-    expect((await api().get(`/api/v1/education/students/${s.body.student._id}`).set(auth(other.token))).status).toBe(404);
+    expect((await api().get(`/api/v1/education/students/${s.body.student.id}`).set(auth(other.token))).status).toBe(404);
     expect((await api().get('/api/v1/education/students').set(auth(other.token))).body.total).toBe(0);
-    expect((await api().post('/api/v1/education/fees/collect').set(auth(other.token)).send({ enrolmentId: s.body.enrolment._id, amountMinor: 100 })).status).toBe(404);
+    expect((await api().post('/api/v1/education/fees/collect').set(auth(other.token)).send({ enrolmentId: s.body.enrolment.id, amountMinor: 100 })).status).toBe(404);
     const store = await userWith(o.token, 'purchase_manager');
     expect((await api().get('/api/v1/education/students').set(auth(store))).status).toBe(403);
   });

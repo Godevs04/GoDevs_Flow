@@ -4,10 +4,9 @@
  * timesheet edits, crop P&L with returns and unsold stock, commission payouts, late-payment interest,
  * attendance locking, refunds and batch transfers, and the role fixes.
  */
-import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { runWithTenant } from '../src/lib/tenant-context';
-import { Booking } from '../src/models/realestate';
+import { db } from '../src/db/client';
 import { tdsOn } from '../src/modules/projects/pack-settings';
 import { api, auth, businessOrg, login, openingStock, PASSWORD, product, roleId, useDatabase } from './helpers';
 
@@ -30,7 +29,7 @@ async function addUser(o: Org, roleKey: string, branchIds?: string[]) {
   const email = `${roleKey}-${Math.random().toString(36).slice(2, 8)}@example.test`;
   const res = await api().post('/api/v1/users').set(auth(o.token)).send({ name: `User ${roleKey}`, email, password: PASSWORD, roleIds: [await roleId(o.token, roleKey)], branchAccess: branchIds ? { all: false, branchIds } : { all: true, branchIds: [] } });
   if (res.status !== 201) throw new Error(JSON.stringify(res.body));
-  return { id: res.body._id as string, token: await login(email) };
+  return { id: res.body.id as string, token: await login(email) };
 }
 
 describe('TDS helper', () => {
@@ -303,8 +302,8 @@ async function reSetup(o: Org) {
     milestones: [{ key: 'agreement', label: 'On agreement', shareRate: 5000 }, { key: 'possession', label: 'Possession', shareRate: 5000 }],
   });
   expect(p.status).toBe(201);
-  await api().post(`/api/v1/re/projects/${p.body._id}/units`).set(auth(o.token)).send({ block: 'A', fromFloor: 1, toFloor: 1, perFloor: 2, type: '2BHK', carpetSqft: 900, superSqft: 1000, ratePerSqftMinor: 500_000, floorRiseMinor: 0 });
-  return (await api().get(`/api/v1/re/units?projectId=${p.body._id}`).set(auth(o.token))).body.items as { _id: string; number: string; basePriceMinor: number }[];
+  await api().post(`/api/v1/re/projects/${p.body.id}/units`).set(auth(o.token)).send({ block: 'A', fromFloor: 1, toFloor: 1, perFloor: 2, type: '2BHK', carpetSqft: 900, superSqft: 1000, ratePerSqftMinor: 500_000, floorRiseMinor: 0 });
+  return (await api().get(`/api/v1/re/units?projectId=${p.body.id}`).set(auth(o.token))).body.items as { id: string; number: string; basePriceMinor: number }[];
 }
 
 describe('real-estate gaps', () => {
@@ -316,43 +315,43 @@ describe('real-estate gaps', () => {
     const cp = await api().post('/api/v1/re/partners').set(auth(o.token)).send({ name: 'Lakshmi Properties', rate: 200, branchId: o.branchId });
     expect(cp.status).toBe(201);
     const north = await api().post('/api/v1/branches').set(auth(o.token)).send({ name: 'North office', code: 'NOFF' });
-    const farPartner = await api().post('/api/v1/re/partners').set(auth(o.token)).send({ name: 'Far Away Realty', rate: 100, branchId: north.body._id });
-    expect((await api().post('/api/v1/re/bookings').set(auth(o.token)).send({ unitId: unit._id, customer: { name: 'Wrong Partner', phone: '9000300001' }, channelPartnerId: farPartner.body._id, bookingAmountMinor: 50_000_000 })).status).toBe(422);
-    const bm = await addUser(o, 'branch_manager', [north.body._id]);
+    const farPartner = await api().post('/api/v1/re/partners').set(auth(o.token)).send({ name: 'Far Away Realty', rate: 100, branchId: north.body.id });
+    expect((await api().post('/api/v1/re/bookings').set(auth(o.token)).send({ unitId: unit.id, customer: { name: 'Wrong Partner', phone: '9000300001' }, channelPartnerId: farPartner.body.id, bookingAmountMinor: 50_000_000 })).status).toBe(422);
+    const bm = await addUser(o, 'branch_manager', [north.body.id]);
     expect((await api().get('/api/v1/re/partners').set(auth(bm.token))).body.items.map((x: { name: string }) => x.name)).toEqual(['Far Away Realty']);
     await api().patch('/api/v1/re/settings').set(auth(o.token)).send({ tds194h: { annualThresholdMinor: 5_000_000 } });
 
     const value = unit.basePriceMinor;
-    const b = await api().post('/api/v1/re/bookings').set(auth(o.token)).send({ unitId: unit._id, customer: { name: 'Anitha Raj', phone: '9000300002' }, channelPartnerId: cp.body._id, bookingAmountMinor: 50_000_000, payments: [] });
+    const b = await api().post('/api/v1/re/bookings').set(auth(o.token)).send({ unitId: unit.id, customer: { name: 'Anitha Raj', phone: '9000300002' }, channelPartnerId: cp.body.id, bookingAmountMinor: 50_000_000, payments: [] });
     expect(b.status).toBe(201);
-    const commissionId = b.body.commissions[0]._id as string;
+    const commissionId = b.body.commissions[0].id as string;
     const full = Math.round((value * 200) / 10_000); // ₹1,00,000
     // nothing collected: nothing to approve
-    expect((await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/approve`).set(auth(o.token))).status).toBe(409);
-    const detail = (await api().get(`/api/v1/re/bookings/${b.body._id}`).set(auth(o.token))).body;
-    await api().post(`/api/v1/re/bookings/${b.body._id}/receipts`).set(auth(o.token)).send({ scheduleId: detail.schedule[0]._id, amountMinor: detail.schedule[0].demand.totalMinor, method: 'bank' });
+    expect((await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/approve`).set(auth(o.token))).status).toBe(409);
+    const detail = (await api().get(`/api/v1/re/bookings/${b.body.id}`).set(auth(o.token))).body;
+    await api().post(`/api/v1/re/bookings/${b.body.id}/receipts`).set(auth(o.token)).send({ scheduleId: detail.schedule[0].id, amountMinor: detail.schedule[0].demand.totalMinor, method: 'bank' });
     let com = (await api().get('/api/v1/re/commissions').set(auth(o.token))).body.items[0];
     const accrued = Math.round((full * 50_000_000) / value); // 10% collected → ₹10,000
     expect(com).toMatchObject({ accruedMinor: accrued, approvedMinor: 0, paidMinor: 0, stage: 'accrued' });
 
     const accountant = await addUser(o, 'accountant');
     const sales = await addUser(o, 'sales_executive');
-    expect((await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/approve`).set(auth(sales.token))).status).toBe(403);
-    const ap = await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/approve`).set(auth(accountant.token));
+    expect((await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/approve`).set(auth(sales.token))).status).toBe(403);
+    const ap = await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/approve`).set(auth(accountant.token));
     expect(ap.status).toBe(200);
     expect(ap.body).toMatchObject({ approvedMinor: accrued, payableMinor: accrued, stage: 'payable' });
     const key = `cpay-${Date.now()}`;
-    const pay = await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).set('idempotency-key', key).send({ method: 'bank', reference: 'NEFT-CP-1' });
+    const pay = await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).set('idempotency-key', key).send({ method: 'bank', reference: 'NEFT-CP-1' });
     expect(pay.status).toBe(201);
     expect(pay.body).toMatchObject({ grossMinor: accrued, tdsMinor: 0, netMinor: accrued }); // below the yearly limit
-    expect((await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).set('idempotency-key', key).send({ method: 'bank' })).status).toBe(200);
-    expect((await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).send({ method: 'bank' })).status).toBe(409);
+    expect((await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).set('idempotency-key', key).send({ method: 'bank' })).status).toBe(200);
+    expect((await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).send({ method: 'bank' })).status).toBe(409);
 
     // the agreement demand is collected: commission reaches 60%, the year crosses ₹50,000 and TDS catches up
-    const dn = await api().post(`/api/v1/re/bookings/${b.body._id}/demands`).set(auth(o.token)).send({ scheduleId: detail.schedule[1]._id });
-    await api().post(`/api/v1/re/bookings/${b.body._id}/receipts`).set(auth(o.token)).send({ scheduleId: detail.schedule[1]._id, amountMinor: dn.body.totalMinor, method: 'bank' });
-    await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/approve`).set(auth(accountant.token));
-    const pay2 = await api().post(`/api/v1/re/bookings/${b.body._id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).send({ method: 'bank' });
+    const dn = await api().post(`/api/v1/re/bookings/${b.body.id}/demands`).set(auth(o.token)).send({ scheduleId: detail.schedule[1].id });
+    await api().post(`/api/v1/re/bookings/${b.body.id}/receipts`).set(auth(o.token)).send({ scheduleId: detail.schedule[1].id, amountMinor: dn.body.totalMinor, method: 'bank' });
+    await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/approve`).set(auth(accountant.token));
+    const pay2 = await api().post(`/api/v1/re/bookings/${b.body.id}/commissions/${commissionId}/pay`).set(auth(accountant.token)).send({ method: 'bank' });
     const accrued2 = Math.round((full * (50_000_000 + (value - 50_000_000) / 2)) / value);
     expect(pay2.body.grossMinor).toBe(accrued2 - accrued);
     expect(pay2.body.tdsMinor).toBe(Math.round((accrued2 * 200) / 10_000));
@@ -366,33 +365,33 @@ describe('real-estate gaps', () => {
   it('raises late-payment interest as a separate demand at the configured rate, and lets branch managers cancel bookings', async () => {
     const o = await businessOrg();
     const units = await reSetup(o);
-    const b = await api().post('/api/v1/re/bookings').set(auth(o.token)).send({ unitId: units[0]!._id, customer: { name: 'Prakash M', phone: '9000400001' }, bookingAmountMinor: 10_000_000, payments: [] });
+    const b = await api().post('/api/v1/re/bookings').set(auth(o.token)).send({ unitId: units[0]!.id, customer: { name: 'Prakash M', phone: '9000400001' }, bookingAmountMinor: 10_000_000, payments: [] });
     expect(b.status).toBe(201);
     // the booking demand fell due 40 days ago and is still unpaid
-    await runWithTenant({ organizationId: new mongoose.Types.ObjectId(o.orgId) }, async () => {
-      await Booking.updateOne({ _id: b.body._id }, { $set: { 'schedule.0.dueDate': new Date(Date.now() - 40 * 86_400_000) } });
+    await runWithTenant({ organizationId: o.orgId }, async () => {
+      await db().reScheduleRow.updateMany({ where: { bookingId: b.body.id, lineNo: 0 }, data: { dueDate: new Date(Date.now() - 40 * 86_400_000) } });
     });
-    const noRate = await api().post(`/api/v1/re/bookings/${b.body._id}/interest`).set(auth(o.token)).send({});
+    const noRate = await api().post(`/api/v1/re/bookings/${b.body.id}/interest`).set(auth(o.token)).send({});
     expect(noRate.status).toBe(409);
     await api().patch('/api/v1/re/settings').set(auth(o.token)).send({ lateInterest: { annualRate: 1800, graceDays: 10 } });
-    const q = await api().get(`/api/v1/re/bookings/${b.body._id}/interest`).set(auth(o.token));
+    const q = await api().get(`/api/v1/re/bookings/${b.body.id}/interest`).set(auth(o.token));
     expect(q.body.lines).toHaveLength(1);
     expect(q.body.lines[0].days).toBe(30);
     const due = 10_500_000; // booking amount + 5% GST
     expect(q.body.totalMinor).toBe(Math.round((due * 30 * 1800) / 10_000 / 365));
-    const inv = await api().post(`/api/v1/re/bookings/${b.body._id}/interest`).set(auth(o.token)).send({ dueDays: 7 });
+    const inv = await api().post(`/api/v1/re/bookings/${b.body.id}/interest`).set(auth(o.token)).send({ dueDays: 7 });
     expect(inv.status).toBe(201);
     expect(inv.body.taxableMinor).toBe(q.body.totalMinor);
-    const d = (await api().get(`/api/v1/re/bookings/${b.body._id}`).set(auth(o.token))).body;
+    const d = (await api().get(`/api/v1/re/bookings/${b.body.id}`).set(auth(o.token))).body;
     const row = d.schedule.find((s: { kind: string }) => s.kind === 'interest');
     expect(row.demand.number).toBe(inv.body.number);
     expect(row.interestFor[0].days).toBe(30);
     expect(d.booking.agreementValueMinor).toBe(units[0]!.basePriceMinor); // interest is not part of the price
     // charged up to today: nothing more is due today
-    expect((await api().post(`/api/v1/re/bookings/${b.body._id}/interest`).set(auth(o.token)).send({})).status).toBe(409);
+    expect((await api().post(`/api/v1/re/bookings/${b.body.id}/interest`).set(auth(o.token)).send({})).status).toBe(409);
 
     const bm = await addUser(o, 'branch_manager');
-    const c = await api().post(`/api/v1/re/bookings/${b.body._id}/cancel`).set(auth(bm.token)).send({ reason: 'Buyer withdrew' });
+    const c = await api().post(`/api/v1/re/bookings/${b.body.id}/cancel`).set(auth(bm.token)).send({ reason: 'Buyer withdrew' });
     expect(c.status).toBe(200);
     expect(await tb(o.token)).toBe(true);
   });
@@ -403,24 +402,24 @@ async function eduSetup(o: Org) {
   const big = await mk('BIG', 2_000_000);
   const small = await mk('SMALL', 800_000);
   const batch = async (code: string, courseId: string) => (await api().post('/api/v1/education/batches').set(auth(o.token)).send({ branchId: o.branchId, courseId, code, name: `Batch ${code}`, capacity: 5 })).body;
-  return { big, small, b1: await batch('B1', big._id), b2: await batch('B2', big._id), b3: await batch('B3', small._id) };
+  return { big, small, b1: await batch('B1', big.id), b2: await batch('B2', big.id), b3: await batch('B3', small.id) };
 }
 
 describe('education gaps', () => {
   it('locks old attendance unless the user can manage it, with a configurable window', async () => {
     const o = await businessOrg();
     const { b1 } = await eduSetup(o);
-    const s = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Deepa K', phone: '9000500001', enrol: { batchId: b1._id } });
+    const s = await api().post('/api/v1/education/students').set(auth(o.token)).send({ branchId: o.branchId, name: 'Deepa K', phone: '9000500001', enrol: { batchId: b1.id } });
     expect(s.status).toBe(201);
     // backdate the enrolment so the roster includes older days
     const faculty = await addUser(o, 'faculty');
-    const mark = (token: string, date: string) => api().put(`/api/v1/education/batches/${b1._id}/attendance`).set(auth(token)).send({ date, marks: [{ studentId: s.body.student._id, status: 'present' }] });
+    const mark = (token: string, date: string) => api().put(`/api/v1/education/batches/${b1.id}/attendance`).set(auth(token)).send({ date, marks: [{ studentId: s.body.student.id, status: 'present' }] });
     expect((await mark(faculty.token, localDay(-2))).status).toBe(200);
     expect((await mark(faculty.token, localDay(-2))).status).toBe(200); // re-marked within the window
     const locked = await mark(faculty.token, localDay(-5));
     expect(locked.status).toBe(403);
     expect(locked.body.error.details.permission).toBe('education.attendance.manage');
-    const sheet = await api().get(`/api/v1/education/batches/${b1._id}/attendance?date=${localDay(-5)}`).set(auth(faculty.token));
+    const sheet = await api().get(`/api/v1/education/batches/${b1.id}/attendance?date=${localDay(-5)}`).set(auth(faculty.token));
     expect(sheet.body).toMatchObject({ locked: true, editWindowDays: 3 });
     const bm = await addUser(o, 'branch_manager');
     expect((await mark(bm.token, localDay(-5))).status).toBe(200);
@@ -434,14 +433,14 @@ describe('education gaps', () => {
     const { b1, b2, b3 } = await eduSetup(o);
     const cashier = await addUser(o, 'cashier');
     // the front-office cashier admits and collects
-    const admit = (name: string, phone: string) => api().post('/api/v1/education/students').set(auth(cashier.token)).send({ branchId: o.branchId, name, phone, enrol: { batchId: b1._id } });
+    const admit = (name: string, phone: string) => api().post('/api/v1/education/students').set(auth(cashier.token)).send({ branchId: o.branchId, name, phone, enrol: { batchId: b1.id } });
     const a = await admit('Hari V', '9000600001');
     expect(a.status).toBe(201);
     const collect = (enrolmentId: string, amount: number) => api().post('/api/v1/education/fees/collect').set(auth(cashier.token)).send({ enrolmentId, amountMinor: amount, payments: [{ method: 'cash', amountMinor: amount }] });
-    expect((await collect(a.body.enrolment._id, 1_500_000)).status).toBe(201);
+    expect((await collect(a.body.enrolment.id, 1_500_000)).status).toBe(201);
 
     // refund: only after leaving; never more than paid; cashier cannot, accountant can
-    const eid = a.body.enrolment._id as string;
+    const eid = a.body.enrolment.id as string;
     expect((await api().post(`/api/v1/education/enrolments/${eid}/refund`).set(auth(o.token)).send({ amountMinor: 100_000, method: 'cash', reason: 'Leaving' })).status).toBe(409);
     await api().post(`/api/v1/education/enrolments/${eid}/drop`).set(auth(o.token)).send({ reason: 'Moving to Chennai' });
     expect((await api().post(`/api/v1/education/enrolments/${eid}/refund`).set(auth(cashier.token)).send({ amountMinor: 500_000, method: 'cash', reason: 'Leaving' })).status).toBe(403);
@@ -457,24 +456,24 @@ describe('education gaps', () => {
 
     // transfer to another batch of the same course: fees carried, nothing refunded
     const t = await admit('Sowmya P', '9000600002');
-    await collect(t.body.enrolment._id, 1_000_000);
-    const tr = await api().post(`/api/v1/education/enrolments/${t.body.enrolment._id}/transfer`).set(auth(o.token)).send({ toBatchId: b2._id, reason: 'Prefers evening' });
+    await collect(t.body.enrolment.id, 1_000_000);
+    const tr = await api().post(`/api/v1/education/enrolments/${t.body.enrolment.id}/transfer`).set(auth(o.token)).send({ toBatchId: b2.id, reason: 'Prefers evening' });
     expect(tr.status).toBe(201);
     expect(tr.body).toMatchObject({ paidMinor: 1_000_000, newNetFeeMinor: 2_000_000, refundedMinor: 0, dueAfterMinor: 1_000_000 });
-    expect(tr.body.enrolment).toMatchObject({ batchId: b2._id, paidMinor: 1_000_000, status: 'active' });
+    expect(tr.body.enrolment).toMatchObject({ batchId: b2.id, paidMinor: 1_000_000, status: 'active' });
     expect(tr.body.enrolment.instalments.map((i: { paidMinor: number }) => i.paidMinor)).toEqual([1_000_000, 0]);
-    const old = (await api().get(`/api/v1/education/students/${t.body.student._id}`).set(auth(o.token))).body.enrolments.find((e: { _id: string }) => e._id === t.body.enrolment._id);
+    const old = (await api().get(`/api/v1/education/students/${t.body.student.id}`).set(auth(o.token))).body.enrolments.find((e: { id: string }) => e.id === t.body.enrolment.id);
     expect(old).toMatchObject({ status: 'transferred', netFeeMinor: 1_000_000, paidMinor: 1_000_000 });
-    expect((await collect(t.body.enrolment._id, 100_000)).status).toBe(409);
-    expect((await api().get(`/api/v1/education/batches/${b1._id}`).set(auth(o.token))).body.batch.enrolledCount).toBe(0);
+    expect((await collect(t.body.enrolment.id, 100_000)).status).toBe(409);
+    expect((await api().get(`/api/v1/education/batches/${b1.id}`).set(auth(o.token))).body.batch.enrolledCount).toBe(0);
 
     // then to a cheaper course: the excess over ₹8,000 must be refunded
-    const second = tr.body.enrolment._id as string;
+    const second = tr.body.enrolment.id as string;
     await collect(second, 500_000);
-    const pre = await api().post(`/api/v1/education/enrolments/${second}/transfer`).set(auth(o.token)).send({ toBatchId: b3._id, reason: 'Switching course', preview: true });
+    const pre = await api().post(`/api/v1/education/enrolments/${second}/transfer`).set(auth(o.token)).send({ toBatchId: b3.id, reason: 'Switching course', preview: true });
     expect(pre.body).toMatchObject({ paidMinor: 1_500_000, newNetFeeMinor: 800_000, excessMinor: 700_000 });
-    expect((await api().post(`/api/v1/education/enrolments/${second}/transfer`).set(auth(o.token)).send({ toBatchId: b3._id, reason: 'Switching course' })).status).toBe(422);
-    const tr2 = await api().post(`/api/v1/education/enrolments/${second}/transfer`).set(auth(o.token)).send({ toBatchId: b3._id, reason: 'Switching course', refundMethod: 'upi' });
+    expect((await api().post(`/api/v1/education/enrolments/${second}/transfer`).set(auth(o.token)).send({ toBatchId: b3.id, reason: 'Switching course' })).status).toBe(422);
+    const tr2 = await api().post(`/api/v1/education/enrolments/${second}/transfer`).set(auth(o.token)).send({ toBatchId: b3.id, reason: 'Switching course', refundMethod: 'upi' });
     expect(tr2.status).toBe(201);
     expect(tr2.body.refundedMinor).toBe(700_000);
     expect(tr2.body.enrolment).toMatchObject({ paidMinor: 800_000, netFeeMinor: 800_000 });

@@ -163,6 +163,19 @@ model Product {
   onlineListingVariants OnlineListingVariant[] @relation("OnlineListingVariantProduct")
   onlineOrderLines      OnlineOrderLine[]      @relation("OnlineOrderLineProduct")
 
+  // education and real-estate packs
+  eduCourses EduCourse[]
+  reProjects ReProject[]
+
+  // projects, construction, agriculture
+  billingForProjects      Project[]                       @relation("ProjectBillingProduct")
+  produceOfCropCycles     CropCycle[]                     @relation("CropProduce")
+  materialRequestLines    MaterialRequestLine[]
+  materialFulfilmentLines MaterialRequestFulfilmentLine[]
+  siteIssueLines          SiteIssueLine[]
+  inputApplicationLines   InputApplicationLine[]
+  harvestLines            HarvestLine[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])

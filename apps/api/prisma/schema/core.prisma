@@ -252,6 +252,18 @@ model Branch {
   consultationRecords ConsultationRecord[]
   salonPackages       SalonPackage[]
   salonMemberships    SalonMembership[]
+  // education pack
+  eduBatches       EduBatch[]
+  eduStudents      EduStudent[]
+  eduEnrolments    EduEnrolment[]
+  eduClassSessions EduClassSession[]
+
+  // real-estate pack
+  reProjects        ReProject[]
+  reUnits           ReUnit[]
+  reChannelPartners ReChannelPartner[]
+  reLeads           ReLead[]
+  reBookings        ReBooking[]
 
   // hrm and payroll
   employees       Employee[]
@@ -269,6 +281,17 @@ model Branch {
   appointments      Appointment[]
 
   // jobs.prisma
+  // projects, construction, agriculture
+  projects          Project[]
+  materialRequests  MaterialRequest[]
+  siteIssues        SiteIssue[]
+  contracts         Contract[]
+  labourSheets      LabourSheet[]
+  plots             Plot[]
+  cropCycles        CropCycle[]
+  inputApplications InputApplication[]
+  harvests          Harvest[]
+  equipment         Equipment[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -316,6 +339,13 @@ model Warehouse {
   // ecommerce
   storefronts  Storefront[]
   onlineOrders OnlineOrder[]
+  // projects, construction, agriculture
+  siteOfProject     Project?
+  materialRequests  MaterialRequest[]
+  siteIssues        SiteIssue[]
+  cropCycles        CropCycle[]
+  inputApplications InputApplication[]
+  harvests          Harvest[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

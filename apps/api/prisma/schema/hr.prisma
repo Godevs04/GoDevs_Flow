@@ -101,6 +101,10 @@ model Employee {
   salonRedemptions SalonPackageRedemption[]
   salonPreferredBy SalonClientProfile[]
 
+  // real-estate pack
+  reLeadsAssigned ReLead[]    @relation("ReLeadAssignee")
+  reBookingsSold  ReBooking[] @relation("ReBookingSalesPerson")
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, status, name])

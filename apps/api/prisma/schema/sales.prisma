@@ -135,6 +135,15 @@ model SalesInvoice {
   onlineOrders      OnlineOrder[]           @relation("OnlineOrderInvoice")
   onlineCreditNotes OnlineOrderCreditNote[] @relation("OnlineOrderCreditNote")
 
+  // education and real-estate packs
+  eduFeeReceipts EduFeeReceipt[] @relation("EduFeeReceiptInvoice")
+  eduRefunds     EduRefund[]     @relation("EduRefundCreditNote")
+  reDemandRows   ReScheduleRow[] @relation("ReDemandInvoice")
+
+  // projects, construction, agriculture
+  milestones Milestone[]
+  cropSales  CropSale[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])
@@ -279,6 +288,9 @@ model CustomerReceipt {
 
   // ecommerce
   onlineOrders OnlineOrder[]
+
+  // real-estate pack
+  reReceiptKeys ReReceiptKey[] @relation("ReReceiptKeyReceipt")
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])

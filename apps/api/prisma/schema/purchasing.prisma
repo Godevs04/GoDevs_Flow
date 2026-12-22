@@ -49,6 +49,9 @@ model PurchaseOrder {
   lines          PurchaseOrderLine[]
   receipts       PurchaseReceipt[]
 
+  // projects, construction, agriculture
+  materialFulfilments MaterialRequestFulfilment[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@index([organizationId, supplierId, date(sort: Desc)])
@@ -238,6 +241,9 @@ model SupplierPayment {
 
   supplier    Supplier                    @relation(fields: [organizationId, supplierId], references: [organizationId, id])
   allocations SupplierPaymentAllocation[]
+
+  // projects, construction, agriculture
+  contractPayments ContractPayment[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
