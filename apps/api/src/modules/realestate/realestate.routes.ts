@@ -697,7 +697,7 @@ realEstateRouter.post('/re/bookings/:id/cancel', requirePermission('real-estate.
         await voidSale(ctx, d.id, `Booking ${b.number} cancelled: ${input.reason}`);
         done.push({ demand: d.number, action: d.paidMinor > 0 ? 'voided_refunded' : 'voided' });
       } else {
-        const cn = await createReturn(ctx, d.id, { lines: d.lines.map((l) => ({ index: l.lineNo, qtyMilli: l.qtyMilli - l.returnedQtyMilli })).filter((l) => l.qtyMilli > 0), refundMethod: input.refundMethod, reason: `Booking ${b.number} cancelled: ${input.reason}`, restock: false });
+        const cn = await createReturn(ctx, d.id, { lines: d.lines.map((l) => ({ index: l.lineNo - 1, qtyMilli: l.qtyMilli - l.returnedQtyMilli })).filter((l) => l.qtyMilli > 0), refundMethod: input.refundMethod, reason: `Booking ${b.number} cancelled: ${input.reason}`, restock: false });
         done.push({ demand: d.number, action: 'credit_note', number: cn.number });
       }
     }

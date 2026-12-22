@@ -540,7 +540,7 @@ async function refundFees(ctx: Ctx, e: EnrolmentRow, input: { amountMinor: numbe
       const want = left - planned;
       const qty = lineValue <= want ? qtyLeft : Math.floor((qtyLeft * want) / Math.max(1, lineValue));
       if (qty <= 0) continue;
-      lines.push({ index: l.lineNo, qtyMilli: qty });
+      lines.push({ index: l.lineNo - 1, qtyMilli: qty }); // lineNo is 1-based, index 0-based
       planned += Math.round((l.totalMinor * qty) / l.qtyMilli);
     }
     if (!lines.length) continue;
