@@ -218,9 +218,6 @@ model Branch {
   expenses         Expense[]
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
-  // jobs.prisma
-  nightAuditSchedules NightAuditSchedule[]
-  nightAuditRuns      NightAuditRun[]
 
   // customization, documents
   formSubmissions FormSubmission[]
@@ -249,6 +246,10 @@ model Branch {
   workOrders        WorkOrder[]
   jobCards          JobCard[]
   appointments      Appointment[]
+
+  // jobs.prisma
+  nightAuditSchedules NightAuditSchedule[]
+  nightAuditRuns      NightAuditRun[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -359,7 +360,7 @@ model User {
   employees          Employee[]
   performanceReviews PerformanceReview[] @relation("PerformanceReviewer")
 
-  jobRuns      JobRun[]
+  jobRuns JobRun[]
 
   // customization, documents
   dashboard            UserDashboard[]
