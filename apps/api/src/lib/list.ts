@@ -65,4 +65,4 @@ export function dateRange(req: Request, field = 'date') {
 }
 
 /** Zod-friendly integer guards for money and quantities. */
-export const MAX_MINOR = 1_000_000_000_000; // ₹10,000 crore
+export { MAX_MINOR } from './z';
