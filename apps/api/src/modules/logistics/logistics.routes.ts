@@ -163,20 +163,13 @@ logisticsRouter.get('/logistics/drivers', requirePermission('logistics.fleet.vie
   res.json({ items });
 });
 
-/**
- * HR employees (hr.prisma, HR pack). Until that schema is in this tree the delegate is typed here by the
- * fields this module reads; replace with db().employee once Employee lands.
- */
-type EmployeeRef = { id: string; name: string; phone: string | null };
-const employees = () => (db() as unknown as { employee: { findFirst(args: { where: { id: string }; select: { id: true; name: true; phone: true } }): Promise<EmployeeRef | null> } }).employee;
-
 /** Drivers can be linked to an HR employee (attendance, payroll); name and phone then come from HR. */
 logisticsRouter.post('/logistics/drivers', requirePermission('logistics.fleet.manage'), async (req, res) => {
   const input = parse(driverSchema, req.body);
   let name = input.name;
   let phone = input.phone;
   if (input.employeeId) {
-    const e = await employees().findFirst({ where: { id: input.employeeId }, select: { id: true, name: true, phone: true } });
+    const e = await db().employee.findFirst({ where: { id: input.employeeId }, select: { id: true, name: true, phone: true } });
     if (!e) throw notFound('Employee');
     if (await db().driver.findFirst({ where: { employeeId: e.id }, select: { id: true } })) throw new AppError('CONFLICT', `${e.name} is already a driver`);
     name = e.name;

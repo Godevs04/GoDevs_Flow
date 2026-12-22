@@ -21,7 +21,7 @@ import { requirePermission } from '../../middleware/auth';
 import { endHolds, freeStock, reserve } from '../inventory/reservations.service';
 import { ADVANCE_METHODS, postAdvanceReceipt } from '../sales/advances.service';
 import { branchContext, quoteSale } from '../sales/sales.service';
-import { type EmployeeDelegate, type WorkshopJob, type WorkshopLabour, type WorkshopPart, workshopJobs } from './job-store';
+import { type LabourInput, type PartInput, type WorkshopJob, workshopJobs } from './job-store';
 import { vehicleView } from './views';
 import { chargeableEstimate, workshopInvoiceLines, workshopSettings } from './workshop.service';
 
@@ -33,7 +33,6 @@ const normReg = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const kmInt = z.number().int('Use whole kilometres').min(0).max(5_000_000);
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const atNoon = (d: string) => new Date(`${d}T12:00:00`);
-const employees = () => (db() as unknown as { employee: EmployeeDelegate }).employee;
 
 // ---------------------------------------------------------------- settings & people
 
@@ -60,7 +59,7 @@ const staffScope = (req: Request) => branchOrOrgWide(req);
 
 /** Names only, so service advisors can assign technicians without seeing HR records. */
 automobileRouter.get('/workshop/technicians', requirePermission('automobile.job.view'), async (req, res) => {
-  const items = await employees().findMany({
+  const items = await db().employee.findMany({
     where: { status: { in: ['active', 'on_notice'] }, ...staffScope(req), ...(typeof req.query.department === 'string' ? { department: req.query.department } : {}) },
     select: { id: true, name: true, designation: true, department: true, branchId: true }, orderBy: { name: 'asc' },
   });
@@ -182,7 +181,7 @@ function activeWarranties(jobs: Pick<WorkshopJob, 'id' | 'number' | 'invoiceNumb
     const delivered = j.history.find((h) => h.status === 'delivered')?.at;
     if (!delivered) continue;
     for (const [kind, lines] of [['part', j.parts], ['labour', j.labour]] as const) {
-      for (const l of lines as (WorkshopPart | WorkshopLabour)[]) {
+      for (const l of lines as (PartInput | LabourInput)[]) {
         if (l.warrantyCovered || (!l.warrantyMonths && !l.warrantyKm)) continue;
         const until = l.warrantyMonths ? new Date(new Date(delivered).setMonth(new Date(delivered).getMonth() + l.warrantyMonths)) : undefined;
         const untilKm = l.warrantyKm && j.odometerKm ? j.odometerKm + l.warrantyKm : undefined;
@@ -263,7 +262,7 @@ const insuranceSchema = z.object({ insurer: optStr(80), policyNo: optStr(40), cl
 /** Technicians must work at the job's branch (or not be tied to a branch). */
 async function technicianRefs(ids: string[], branchId: string) {
   if (!ids.length) return [];
-  const emps = await employees().findMany({ where: { id: { in: ids }, OR: [{ branchId }, { branchId: null }] }, select: { id: true, name: true } });
+  const emps = await db().employee.findMany({ where: { id: { in: ids }, OR: [{ branchId }, { branchId: null }] }, select: { id: true, name: true } });
   if (emps.length !== new Set(ids).size) throw new AppError('VALIDATION_FAILED', 'Choose technicians who work at this branch', { fields: { technicianIds: 'Not at this branch' } });
   return emps.map((e) => ({ employeeId: e.id, name: e.name }));
 }
@@ -317,7 +316,7 @@ automobileRouter.get('/workshop/board', requirePermission('automobile.job.view')
   res.json({
     items: items.map((j) => ({
       id: j.id, number: j.number, status: j.status, customer: j.customer, asset: j.asset, vehicleId: j.vehicleId, odometerKm: j.odometerKm, complaints: j.complaints, technicians: j.technicians, priority: j.priority,
-      promisedAt: j.promisedAt, estimateMinor: j.estimateMinor, estimate: { status: j.estimate.status, approvedMinor: j.estimate.approvedMinor }, createdAt: j.createdAt, insurance: Boolean(j.insurance?.claimNo),
+      promisedAt: j.promisedAt, estimateMinor: j.estimateMinor, estimate: { status: j.estimate?.status, approvedMinor: j.estimate?.approvedMinor }, createdAt: j.createdAt, insurance: Boolean(j.insurance?.claimNo),
       partsPending: j.parts.filter((p) => !p.issuedAt).length, partsIssued: j.parts.filter((p) => p.issuedAt).length, labourHoursMilli: j.labour.reduce((a, l) => a + (l.hoursMilli ?? 0), 0),
       overdue: Boolean(j.promisedAt && +j.promisedAt < now && j.status !== 'ready'),
     })),
@@ -381,11 +380,11 @@ const labourInput = z.object({
 
 /** Applies an estimate change: a sent estimate goes back to draft; an approved one does if the amount rises. */
 function estimateAfterChange(j: WorkshopJob, newMinor: number, by: string) {
-  const st = j.estimate.status ?? 'draft';
-  const reopen = st === 'sent' || st === 'rejected' || (st === 'approved' && newMinor > (j.estimate.approvedMinor ?? 0));
+  const st = j.estimate?.status ?? 'draft';
+  const reopen = st === 'sent' || st === 'rejected' || (st === 'approved' && newMinor > (j.estimate?.approvedMinor ?? 0));
   if (!reopen) return {};
   return {
-    estimate: { status: 'draft' as const, revision: (j.estimate.revision ?? 1) + 1 },
+    estimate: { status: 'draft' as const, revision: (j.estimate?.revision ?? 1) + 1 },
     estimateLog: { action: st === 'approved' ? 'additional_work' : 'revised', at: new Date(), by, amountMinor: newMinor },
   };
 }
@@ -415,7 +414,7 @@ automobileRouter.patch('/workshop/jobs/:id', requirePermission('automobile.job.e
     const techIds = [...new Set(input.labour.map((l) => l.technicianId).filter(Boolean) as string[])];
     const techs = new Map((await technicianRefs(techIds, j.branchId)).map((t) => [t.employeeId, t.name]));
     const fallback = input.labour.some((l) => !l.productId) ? await labourProductId() : undefined;
-    const labour: WorkshopLabour[] = input.labour.map((l) => ({
+    const labour: LabourInput[] = input.labour.map((l) => ({
       productId: l.productId ?? fallback ?? null, name: l.name, hoursMilli: l.hoursMilli, unitPriceMinor: l.unitPriceMinor, warrantyCovered: l.warrantyCovered,
       warrantyMonths: l.warrantyMonths ?? null, warrantyKm: l.warrantyKm ?? null, technicianId: l.technicianId ?? null, technician: l.technicianId ? techs.get(l.technicianId) ?? null : null,
     }));
@@ -441,7 +440,7 @@ automobileRouter.post('/workshop/jobs/:id/parts', requirePermission('automobile.
   if (input.unitPriceMinor !== undefined && input.unitPriceMinor !== (p.salePriceMinor ?? 0) && !(await ctxFrom(req)).can('catalog.price.edit')) {
     throw new AppError('FORBIDDEN', 'You cannot change the price of a part', { permission: 'catalog.price.edit' });
   }
-  const line: WorkshopPart = {
+  const line: PartInput = {
     productId: p.id, name: p.name, qtyMilli: input.qtyMilli, unitPriceMinor: input.unitPriceMinor ?? p.salePriceMinor ?? 0, warrantyCovered: input.warrantyCovered,
     warrantyMonths: input.warrantyMonths ?? p.warrantyMonths ?? null, warrantyKm: input.warrantyKm ?? null, issuedAt: null, issuedBy: null,
   };
@@ -477,9 +476,9 @@ automobileRouter.delete('/workshop/jobs/:id/parts/:index', requirePermission('au
 automobileRouter.post('/workshop/jobs/:id/parts/:index/issue', requirePermission('automobile.job.edit'), async (req, res) => {
   const j = await loadJob(req);
   const { i, part } = partAt(j, req.params.index);
-  if (!['in_progress', 'awaiting_parts'].includes(j.status)) throw new AppError('INVALID_STATE', j.estimate.status !== 'approved' ? 'Parts are issued after the customer approves the estimate' : 'Start the repair before issuing parts');
+  if (!['in_progress', 'awaiting_parts'].includes(j.status)) throw new AppError('INVALID_STATE', j.estimate?.status !== 'approved' ? 'Parts are issued after the customer approves the estimate' : 'Start the repair before issuing parts');
   if (part.issuedAt) throw new AppError('INVALID_STATE', 'This part is already issued');
-  if (j.estimate.status !== 'approved') throw new AppError('INVALID_STATE', 'The revised estimate is waiting for the customer\'s approval');
+  if (j.estimate?.status !== 'approved') throw new AppError('INVALID_STATE', 'The revised estimate is waiting for the customer\'s approval');
   const out = await inTransaction(async () => {
     const ctx = await ctxFrom(req);
     const { warehouse } = await branchContext(ctx, j.branchId);
@@ -517,7 +516,7 @@ automobileRouter.post('/workshop/jobs/:id/estimate', (req, res, next) => require
   const input = parse(z.object({ action: z.enum(['send', 'approve', 'reject', 'revise']), decidedBy: optStr(120), via: z.enum(['in_person', 'phone', 'whatsapp', 'sms', 'email']).optional(), note: optStr(300) }), req.body);
   const j = await loadJob(req);
   if (['delivered', 'cancelled'].includes(j.status)) throw new AppError('INVALID_STATE', 'This job is closed');
-  const from = j.estimate.status ?? 'draft';
+  const from = j.estimate?.status ?? 'draft';
   const to = ESTIMATE_FLOW[input.action]![from];
   if (!to) throw new AppError('INVALID_STATE', `Cannot ${input.action} an estimate that is ${from}`, { estimateStatus: from });
   if (input.action === 'send' && !j.parts.length && !j.labour.length) throw new AppError('VALIDATION_FAILED', 'Add parts or labour to the estimate before sending it');
@@ -529,10 +528,10 @@ automobileRouter.post('/workshop/jobs/:id/estimate', (req, res, next) => require
   if (input.action === 'send') Object.assign(estimate, { sentAt: now, sentMinor: j.estimateMinor });
   if (input.action === 'approve' || input.action === 'reject') Object.assign(estimate, { decidedAt: now, decidedBy: input.decidedBy ?? null, via: input.via ?? null, note: input.note ?? null, recordedBy: by });
   if (input.action === 'approve') estimate.approvedMinor = j.estimateMinor;
-  if (input.action === 'revise') estimate.revision = (j.estimate.revision ?? 1) + 1;
+  if (input.action === 'revise') estimate.revision = (j.estimate?.revision ?? 1) + 1;
   // Sending the estimate means the vehicle is diagnosed.
   const diagnosed = input.action === 'send' && j.status === 'open';
-  const out = await workshopJobs.update(j.id, { estimateStatus: j.estimate.status ?? null, status: j.status }, {
+  const out = await workshopJobs.update(j.id, { estimateStatus: j.estimate?.status ?? null, status: j.status }, {
     estimate,
     estimateLog: { action: input.action, at: now, by: input.decidedBy ? `${input.decidedBy} (recorded by ${by})` : by, amountMinor: j.estimateMinor, note: input.note },
     ...(diagnosed ? { set: { status: 'diagnosed' as const }, history: { status: 'diagnosed', at: now, by, note: 'Estimate sent to customer' } } : {}),
