@@ -1,0 +1,72 @@
+// Parties: customers (receivables) and suppliers (payables). Balances are maintained atomically with each
+// journal posting (modules/accounting/ledger.service.ts); the ledger is the audit trail.
+
+enum PriceTier {
+  retail
+  wholesale
+}
+
+model Customer {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name             String
+  phone            String?
+  email            String?
+  gstin            String?
+  /// { line1, line2, city, state, postalCode, country }: a value object, read and written whole.
+  address          Json?
+  stateCode        String?
+  group            String?
+  priceTier        PriceTier @default(retail)
+  creditLimitMinor BigInt    @default(0)
+  creditDays       Int       @default(0)
+  loyaltyPoints    Int       @default(0)
+  /// Boutique/tailoring measurements, e.g. { chest: "38in" }.
+  measurements     Json?
+  /// Receivable balance (negative = advance held).
+  balanceMinor     BigInt    @default(0)
+  notes            String?
+  custom           Json?
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  invoices   SalesInvoice[]
+  receipts   CustomerReceipt[]
+  quotations Quotation[]
+  challans   DeliveryChallan[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, phone])
+  @@index([organizationId, name])
+  @@index([organizationId, balanceMinor])
+  @@map("customers")
+}
+
+model Supplier {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name             String
+  phone            String?
+  email            String?
+  gstin            String?
+  address          Json?
+  stateCode        String?
+  paymentTermsDays Int       @default(0)
+  /// Payable balance.
+  balanceMinor     BigInt    @default(0)
+  notes            String?
+  custom           Json?
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  purchaseOrders   PurchaseOrder[]
+  purchaseReceipts PurchaseReceipt[]
+  payments         SupplierPayment[]
+  fixedAssets      FixedAsset[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, name])
+  @@map("suppliers")
+}

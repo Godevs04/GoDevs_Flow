@@ -1,0 +1,183 @@
+// Catalogue: categories, items (products and services) and restaurant recipes.
+// Money is BigInt paise; rates in basis points (1800 = 18%); quantities in milli-units.
+
+enum ProductKind {
+  standard
+  service
+  raw_material
+  semi_finished
+  finished_good
+  menu_item
+  ingredient
+  medicine
+}
+
+enum ProductTracking {
+  none
+  batch
+  serial
+}
+
+enum ProductStatus {
+  active
+  archived
+}
+
+enum DrugSchedule {
+  OTC
+  H
+  H1
+  X
+  G
+}
+
+enum FoodType {
+  veg
+  non_veg
+  egg
+}
+
+model Category {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  parentId       String?   @db.Uuid
+  /// Items in this category cannot be returned (e.g. innerwear, cut fabric); printed on invoice terms.
+  nonReturnable  Boolean   @default(false)
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  parent   Category?  @relation("CategoryTree", fields: [organizationId, parentId], references: [organizationId, id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("categories")
+}
+
+/// An item: goods, a service, a menu item, a medicine. Industry attributes (drug, menu) are columns
+/// because packs filter on them; the API returns them nested as `drug`, `menu` and `offer` (modules/catalog/product-view.ts).
+model Product {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name                String
+  sku                 String
+  barcode             String?
+  kind                ProductKind     @default(standard)
+  categoryId          String?         @db.Uuid
+  brand               String?
+  unit                String          @default("pcs")
+  hsn                 String?
+  taxRate             Int             @default(0)
+  cessRate            Int             @default(0)
+  priceIncludesTax    Boolean         @default(true)
+  salePriceMinor      BigInt          @default(0)
+  mrpMinor            BigInt?
+  wholesalePriceMinor BigInt?
+  purchasePriceMinor  BigInt          @default(0)
+  /// Weighted average cost per unit, maintained by stock receipts.
+  avgCostMinor        BigInt          @default(0)
+  trackInventory      Boolean         @default(true)
+  tracking            ProductTracking @default(none)
+  reorderLevelMilli   BigInt          @default(0)
+  reorderQtyMilli     BigInt          @default(0)
+  isWeighed           Boolean         @default(false)
+  /// 6-digit item code used in variable-weight barcodes.
+  pluCode             String?
+  variantGroupId      String?         @db.Uuid
+  /// { size: "M", colour: "Blue" }: variant attributes, read and written whole.
+  attributes          Json?
+  /// Time-boxed offer price (API: `offer: { priceMinor, from, to }`).
+  offerPriceMinor     BigInt?
+  offerFrom           DateTime?       @db.Timestamptz(3)
+  offerTo             DateTime?       @db.Timestamptz(3)
+  warrantyMonths      Int?
+  // pharmacy (API: `drug`)
+  drugGenericName     String?
+  drugManufacturer    String?
+  drugSchedule        DrugSchedule?
+  drugComposition     String?
+  drugPackSize        String?
+  // restaurant (API: `menu`)
+  menuStation         String?
+  menuFoodType        FoodType?
+  /// [{ name, priceMinor }]: add-on choices shown when ordering, read and written whole.
+  menuModifiers       Json?
+  description         String?
+  /// Not accepted back on returns (its category can also be non-returnable); printed on invoice terms.
+  nonReturnable       Boolean         @default(false)
+  /// Org-defined custom field values (validated against the customisation config).
+  custom              Json?
+  status              ProductStatus   @default(active)
+  createdAt           DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
+
+  category     Category? @relation(fields: [organizationId, categoryId], references: [organizationId, id])
+  variantGroup Product?  @relation("ProductVariants", fields: [organizationId, variantGroupId], references: [organizationId, id])
+  variants     Product[] @relation("ProductVariants")
+
+  recipe             Recipe?
+  usedInRecipes      RecipeIngredient[]
+  batches            Batch[]
+  serials            Serial[]
+  stockBalances      StockBalance[]
+  stockMovements     StockMovement[]
+  adjustmentLines    StockAdjustmentLine[]
+  transferLines      StockTransferLine[]
+  countLines         StockCountLine[]
+  reservations       StockReservation[]
+  reservedStock      ReservedStock[]
+  invoiceLines       SalesInvoiceLine[]
+  quotationLines     QuotationLine[]
+  challanLines       DeliveryChallanLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+  receiptLines       PurchaseReceiptLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, sku])
+  @@unique([organizationId, barcode])
+  @@unique([organizationId, pluCode])
+  @@index([organizationId, status, name])
+  @@index([organizationId, categoryId])
+  @@index([organizationId, variantGroupId])
+  @@map("products")
+}
+
+/// Ingredients consumed per 1 unit of a menu item. Billing a menu item deducts these instead of the item.
+model Recipe {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  productId      String   @db.Uuid
+  note           String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  product     Product            @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+  ingredients RecipeIngredient[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, productId])
+  @@map("recipes")
+}
+
+/// qtyMilli is the net quantity in one portion; wastageRate (basis points, 2000 = 20%) is the expected
+/// preparation loss, so stock is consumed at grossWithWastage(qtyMilli, wastageRate).
+model RecipeIngredient {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  recipeId       String @db.Uuid
+  lineNo         Int
+  productId      String @db.Uuid
+  qtyMilli       Int
+  wastageRate    Int    @default(0)
+
+  recipe  Recipe  @relation(fields: [organizationId, recipeId], references: [organizationId, id], onDelete: Cascade)
+  product Product @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([recipeId, lineNo])
+  @@index([organizationId, recipeId])
+  @@index([organizationId, productId])
+  @@map("recipe_ingredients")
+}

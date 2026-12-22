@@ -1,0 +1,548 @@
+// Sales: invoices and credit notes, customer receipts, cash register shifts, quotations and delivery
+// challans. The customer is snapshotted on each document (customerName…); the API returns the snapshot as
+// `customer: { name, phone, gstin, address, stateCode }` and child tables under their old array names
+// (lines, payments, taxSummary, allocations, cashMovements) — see modules/sales/views.ts.
+
+enum InvoiceKind {
+  invoice
+  credit_note
+}
+
+enum InvoiceStatus {
+  paid
+  partial
+  unpaid
+  void
+  refunded
+  store_credit
+}
+
+enum PaymentMethod {
+  cash
+  upi
+  card
+  bank
+  credit_note
+  loyalty
+  other
+}
+
+enum DispatchState {
+  pending
+  partial
+  complete
+  collected
+}
+
+model SalesInvoice {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  organizationId    String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number            String
+  kind              InvoiceKind    @default(invoice)
+  date              DateTime       @default(now()) @db.Timestamptz(3)
+  branchId          String         @db.Uuid
+  warehouseId       String         @db.Uuid
+  shiftId           String?        @db.Uuid
+  customerId        String?        @db.Uuid
+  customerName      String?
+  customerPhone     String?
+  customerGstin     String?
+  customerAddress   String?
+  customerStateCode String?
+  placeOfSupply     String?
+  interState        Boolean        @default(false)
+  billDiscountMinor BigInt         @default(0)
+  subtotalMinor     BigInt         @default(0)
+  discountMinor     BigInt         @default(0)
+  taxableMinor      BigInt         @default(0)
+  cgstMinor         BigInt         @default(0)
+  sgstMinor         BigInt         @default(0)
+  igstMinor         BigInt         @default(0)
+  cessMinor         BigInt         @default(0)
+  taxMinor          BigInt         @default(0)
+  roundOffMinor     BigInt         @default(0)
+  totalMinor        BigInt         @default(0)
+  paidMinor         BigInt         @default(0)
+  /// Outstanding (credit sale) amount. For credit notes: store credit still available.
+  balanceMinor      BigInt         @default(0)
+  tenderedMinor     BigInt?
+  changeMinor       BigInt?
+  status            InvoiceStatus  @default(paid)
+  originalInvoiceId String?        @db.Uuid
+  originalNumber    String?
+  /// Pack record the invoice was raised from (polymorphic): API `source: { kind, id, number }`.
+  sourceKind        String?
+  sourceId          String?        @db.Uuid
+  sourceNumber      String?
+  /// Pharmacy prescription: API `prescription: { doctorName, rxNo, patientName }`.
+  rxDoctorName      String?
+  rxNo              String?
+  rxPatientName     String?
+  loyaltyEarned     Int            @default(0)
+  loyaltyRedeemed   Int            @default(0)
+  notes             String?
+  idempotencyKey    String?
+  /// Template version the invoice was issued with: API `template: { id, version }`.
+  templateId        String?        @db.Uuid
+  templateVersion   Int?
+  costMinor         BigInt         @default(0)
+  custom            Json?
+  /// Required custom fields missing on an invoice raised automatically by another module.
+  customWarnings    String[]       @default([])
+  createdBy         String?        @db.Uuid
+  createdByName     String?
+  voidedAt          DateTime?      @db.Timestamptz(3)
+  voidReason        String?
+  /// Wholesale dispatch progress (NULL = not yet looked at): API `dispatch: { state, seq }`.
+  dispatchState     DispatchState?
+  dispatchSeq       Int            @default(0)
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+
+  branch          Branch                      @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  warehouse       Warehouse                   @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  shift           RegisterShift?              @relation(fields: [organizationId, shiftId], references: [organizationId, id])
+  customerRecord  Customer?                   @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  originalInvoice SalesInvoice?               @relation("CreditNotes", fields: [organizationId, originalInvoiceId], references: [organizationId, id])
+  creditNotes     SalesInvoice[]              @relation("CreditNotes")
+  templateRef     DocumentTemplate?           @relation(fields: [organizationId, templateId], references: [organizationId, id])
+  lines           SalesInvoiceLine[]
+  taxSummary      SalesInvoiceTax[]
+  payments        SalesInvoicePayment[]
+  redeemedIn      SalesInvoicePayment[]       @relation("CreditNoteRedemptions")
+  allocations     CustomerReceiptAllocation[]
+  quotations      Quotation[]
+  challans        DeliveryChallan[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, date(sort: Desc)])
+  @@index([organizationId, branchId, date(sort: Desc)])
+  @@index([organizationId, customerId, date(sort: Desc)])
+  @@index([organizationId, sourceId])
+  @@index([organizationId, shiftId])
+  @@index([organizationId, originalInvoiceId])
+  @@map("sales_invoices")
+}
+
+model SalesInvoiceLine {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  invoiceId        String   @db.Uuid
+  /// Position on the invoice (0-based): returns and challans address lines by it.
+  lineNo           Int
+  productId        String?  @db.Uuid
+  name             String
+  sku              String?
+  hsn              String?
+  unit             String?
+  qtyMilli         Int
+  unitPriceMinor   BigInt   @default(0)
+  mrpMinor         BigInt?
+  discountRate     Int?
+  taxRate          Int      @default(0)
+  cessRate         Int      @default(0)
+  priceIncludesTax Boolean  @default(true)
+  grossMinor       BigInt   @default(0)
+  discountMinor    BigInt   @default(0)
+  taxableMinor     BigInt   @default(0)
+  cgstMinor        BigInt   @default(0)
+  sgstMinor        BigInt   @default(0)
+  igstMinor        BigInt   @default(0)
+  cessMinor        BigInt   @default(0)
+  totalMinor       BigInt   @default(0)
+  costMinor        BigInt   @default(0)
+  serialNos        String[] @default([])
+  returnedQtyMilli Int      @default(0)
+  note             String?
+  staffId          String?  @db.Uuid
+  lineRef          String?
+  /// Snapshot at sale time: the item (or its category) was non-returnable. Returns refuse the line.
+  nonReturnable    Boolean  @default(false)
+
+  invoice SalesInvoice            @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  product Product?                @relation(fields: [organizationId, productId], references: [organizationId, id])
+  batches SalesInvoiceLineBatch[]
+
+  @@unique([organizationId, id])
+  @@unique([invoiceId, lineNo])
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, productId])
+  @@index([serialNos], type: Gin)
+  @@map("sales_invoice_lines")
+}
+
+/// Batches a line was sold from (first-expiry-first-out), so a return puts stock back where it came from.
+model SalesInvoiceLineBatch {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  lineId         String    @db.Uuid
+  seq            Int
+  batchId        String    @db.Uuid
+  batchNo        String
+  expiryDate     DateTime? @db.Timestamptz(3)
+  qtyMilli       Int
+
+  line SalesInvoiceLine @relation(fields: [organizationId, lineId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([lineId, seq])
+  @@index([organizationId, lineId])
+  @@index([organizationId, batchId])
+  @@map("sales_invoice_line_batches")
+}
+
+/// GST by rate for the document (returns read it).
+model SalesInvoiceTax {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  invoiceId      String @db.Uuid
+  seq            Int
+  taxRate        Int
+  taxableMinor   BigInt @default(0)
+  cgstMinor      BigInt @default(0)
+  sgstMinor      BigInt @default(0)
+  igstMinor      BigInt @default(0)
+  cessMinor      BigInt @default(0)
+
+  invoice SalesInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([invoiceId, seq])
+  @@index([organizationId, invoiceId])
+  @@map("sales_invoice_taxes")
+}
+
+model SalesInvoicePayment {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  invoiceId      String        @db.Uuid
+  lineNo         Int
+  method         PaymentMethod
+  amountMinor    BigInt
+  reference      String?
+  /// Store credit redeemed: the credit note it was drawn from.
+  creditNoteId   String?       @db.Uuid
+
+  invoice    SalesInvoice  @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  creditNote SalesInvoice? @relation("CreditNoteRedemptions", fields: [organizationId, creditNoteId], references: [organizationId, id])
+
+  @@unique([invoiceId, lineNo])
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, method])
+  @@map("sales_invoice_payments")
+}
+
+model CustomerReceipt {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  date           DateTime       @default(now()) @db.Timestamptz(3)
+  branchId       String?        @db.Uuid
+  customerId     String         @db.Uuid
+  amountMinor    BigInt
+  method         PaymentMethod?
+  reference      String?
+  note           String?
+  createdBy      String?        @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  branch      Branch?                     @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer    Customer                    @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  allocations CustomerReceiptAllocation[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, customerId, date(sort: Desc)])
+  @@map("customer_receipts")
+}
+
+/// How a receipt settled invoices (oldest first, or as directed).
+model CustomerReceiptAllocation {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  receiptId      String   @db.Uuid
+  invoiceId      String   @db.Uuid
+  number         String
+  amountMinor    BigInt
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  receipt CustomerReceipt @relation(fields: [organizationId, receiptId], references: [organizationId, id], onDelete: Cascade)
+  invoice SalesInvoice    @relation(fields: [organizationId, invoiceId], references: [organizationId, id])
+
+  @@index([organizationId, receiptId])
+  @@index([organizationId, invoiceId])
+  @@map("customer_receipt_allocations")
+}
+
+enum ShiftStatus {
+  open
+  closed
+}
+
+/// A cashier's drawer session. One open shift per user and per branch register (partial unique indexes in
+/// prisma/constraints/sales.sql).
+model RegisterShift {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  organizationId    String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  branchId          String      @db.Uuid
+  register          String      @default("Counter 1")
+  status            ShiftStatus @default(open)
+  openedBy          String?     @db.Uuid
+  openedByName      String?
+  openedAt          DateTime    @default(now()) @db.Timestamptz(3)
+  openingFloatMinor BigInt      @default(0)
+  closedBy          String?     @db.Uuid
+  closedByName      String?
+  closedAt          DateTime?   @db.Timestamptz(3)
+  countedCashMinor  BigInt?
+  expectedCashMinor BigInt?
+  differenceMinor   BigInt?
+  /// { [paymentMethod]: amountMinor } frozen at close (a summary, read whole).
+  totals            Json?
+  billCount         Int?
+  note              String?
+  createdAt         DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @db.Timestamptz(3)
+
+  branch        Branch                 @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  cashMovements RegisterCashMovement[]
+  invoices      SalesInvoice[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, branchId, register, status])
+  @@index([organizationId, openedAt(sort: Desc)])
+  @@map("register_shifts")
+}
+
+enum CashMovementKind {
+  in
+  out
+}
+
+model RegisterCashMovement {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  shiftId        String           @db.Uuid
+  kind           CashMovementKind
+  amountMinor    BigInt
+  reason         String
+  at             DateTime         @default(now()) @db.Timestamptz(3)
+  by             String?
+
+  shift RegisterShift @relation(fields: [organizationId, shiftId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, shiftId])
+  @@map("register_cash_movements")
+}
+
+// ------------------------------------------------------------------ quotations
+
+enum QuotationStatus {
+  draft
+  sent
+  accepted
+  declined
+  converted
+  cancelled
+}
+
+/// A priced offer: no stock or ledger effect until converted into an invoice.
+model Quotation {
+  id                     String          @id @default(uuid(7)) @db.Uuid
+  organizationId         String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number                 String
+  revision               Int             @default(1)
+  date                   DateTime        @db.Timestamptz(3)
+  validUntil             DateTime        @db.Timestamptz(3)
+  branchId               String          @db.Uuid
+  customerId             String          @db.Uuid
+  customerName           String?
+  customerPhone          String?
+  customerGstin          String?
+  customerAddress        String?
+  customerStateCode      String?
+  placeOfSupply          String?
+  interState             Boolean         @default(false)
+  billDiscountMinor      BigInt          @default(0)
+  subtotalMinor          BigInt          @default(0)
+  discountMinor          BigInt          @default(0)
+  taxableMinor           BigInt          @default(0)
+  cgstMinor              BigInt          @default(0)
+  sgstMinor              BigInt          @default(0)
+  igstMinor              BigInt          @default(0)
+  cessMinor              BigInt          @default(0)
+  taxMinor               BigInt          @default(0)
+  roundOffMinor          BigInt          @default(0)
+  totalMinor             BigInt          @default(0)
+  notes                  String?
+  terms                  String?
+  status                 QuotationStatus @default(draft)
+  sentAt                 DateTime?       @db.Timestamptz(3)
+  decidedAt              DateTime?       @db.Timestamptz(3)
+  declineReason          String?
+  convertedInvoiceId     String?         @db.Uuid
+  convertedInvoiceNumber String?
+  convertedAt            DateTime?       @db.Timestamptz(3)
+  /// Set on a quotation made with "Copy to new quotation": API `copiedFrom: { id, number }`.
+  copiedFromId           String?         @db.Uuid
+  copiedFromNumber       String?
+  cancelledAt            DateTime?       @db.Timestamptz(3)
+  createdBy              String?         @db.Uuid
+  createdByName          String?
+  createdAt              DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime        @updatedAt @db.Timestamptz(3)
+
+  branch              Branch          @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customerRecord      Customer        @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  convertedInvoice    SalesInvoice?   @relation(fields: [organizationId, convertedInvoiceId], references: [organizationId, id])
+  copiedFromQuotation Quotation?      @relation("QuotationCopies", fields: [organizationId, copiedFromId], references: [organizationId, id])
+  copies              Quotation[]     @relation("QuotationCopies")
+  lines               QuotationLine[]
+  taxSummary          QuotationTax[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, status, date(sort: Desc)])
+  @@index([organizationId, customerId, date(sort: Desc)])
+  @@index([organizationId, branchId, date(sort: Desc)])
+  @@map("quotations")
+}
+
+model QuotationLine {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  organizationId   String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  quotationId      String  @db.Uuid
+  lineNo           Int
+  productId        String  @db.Uuid
+  name             String
+  sku              String?
+  hsn              String?
+  unit             String?
+  qtyMilli         Int
+  unitPriceMinor   BigInt  @default(0)
+  listPriceMinor   BigInt?
+  mrpMinor         BigInt?
+  discountRate     Int?
+  taxRate          Int     @default(0)
+  cessRate         Int     @default(0)
+  priceIncludesTax Boolean @default(true)
+  note             String?
+  grossMinor       BigInt  @default(0)
+  discountMinor    BigInt  @default(0)
+  taxableMinor     BigInt  @default(0)
+  cgstMinor        BigInt  @default(0)
+  sgstMinor        BigInt  @default(0)
+  igstMinor        BigInt  @default(0)
+  cessMinor        BigInt  @default(0)
+  totalMinor       BigInt  @default(0)
+
+  quotation Quotation @relation(fields: [organizationId, quotationId], references: [organizationId, id], onDelete: Cascade)
+  product   Product   @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([quotationId, lineNo])
+  @@index([organizationId, quotationId])
+  @@map("quotation_lines")
+}
+
+model QuotationTax {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  quotationId    String @db.Uuid
+  seq            Int
+  taxRate        Int
+  taxableMinor   BigInt @default(0)
+  cgstMinor      BigInt @default(0)
+  sgstMinor      BigInt @default(0)
+  igstMinor      BigInt @default(0)
+  cessMinor      BigInt @default(0)
+
+  quotation Quotation @relation(fields: [organizationId, quotationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([quotationId, seq])
+  @@index([organizationId, quotationId])
+  @@map("quotation_taxes")
+}
+
+// ------------------------------------------------------------------ dispatch
+
+enum ChallanStatus {
+  prepared
+  dispatched
+  delivered
+  cancelled
+}
+
+/// The dispatch record for goods already invoiced: moves no stock and posts nothing.
+model DeliveryChallan {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organizationId   String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number           String
+  date             DateTime      @db.Timestamptz(3)
+  branchId         String        @db.Uuid
+  invoiceId        String        @db.Uuid
+  invoiceNumber    String?
+  customerId       String?       @db.Uuid
+  customerName     String?
+  customerPhone    String?
+  customerGstin    String?
+  shipTo           String?
+  valueMinor       BigInt        @default(0)
+  packages         Int?
+  weightKg         Float?
+  transporter      String?
+  vehicleNo        String?
+  driverName       String?
+  driverPhone      String?
+  lrNumber         String?
+  ewayBillNo       String?
+  ewayExemptReason String?
+  note             String?
+  status           ChallanStatus @default(prepared)
+  dispatchedAt     DateTime?     @db.Timestamptz(3)
+  dispatchedByName String?
+  deliveredAt      DateTime?     @db.Timestamptz(3)
+  receivedBy       String?
+  deliveryNote     String?
+  cancelledAt      DateTime?     @db.Timestamptz(3)
+  cancelReason     String?
+  createdBy        String?       @db.Uuid
+  createdByName    String?
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+
+  branch         Branch                @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  invoice        SalesInvoice          @relation(fields: [organizationId, invoiceId], references: [organizationId, id])
+  customerRecord Customer?             @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  lines          DeliveryChallanLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, status, date(sort: Desc)])
+  @@index([organizationId, branchId, date(sort: Desc)])
+  @@map("delivery_challans")
+}
+
+model DeliveryChallanLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  challanId      String  @db.Uuid
+  /// The invoice line (SalesInvoiceLine.lineNo) this load carries.
+  lineIndex      Int
+  productId      String? @db.Uuid
+  name           String
+  sku            String?
+  hsn            String?
+  unit           String?
+  qtyMilli       Int
+  /// Share of the invoice line value carried on this load (for the e-way bill).
+  valueMinor     BigInt  @default(0)
+
+  challan DeliveryChallan @relation(fields: [organizationId, challanId], references: [organizationId, id], onDelete: Cascade)
+  product Product?        @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([challanId, lineIndex])
+  @@index([organizationId, challanId])
+  @@map("delivery_challan_lines")
+}

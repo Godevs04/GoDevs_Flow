@@ -192,6 +192,25 @@ model Branch {
   warehouses   Warehouse[]
   userAccess   UserBranch[]
 
+  // business core (catalog, inventory, sales, purchasing, accounting, printing)
+  stockBalances    StockBalance[]
+  stockMovements   StockMovement[]
+  stockAdjustments StockAdjustment[]
+  transfersOut     StockTransfer[]   @relation("TransferFromBranch")
+  transfersIn      StockTransfer[]   @relation("TransferToBranch")
+  stockCounts      StockCount[]
+  salesInvoices    SalesInvoice[]
+  customerReceipts CustomerReceipt[]
+  registerShifts   RegisterShift[]
+  quotations       Quotation[]
+  deliveryChallans DeliveryChallan[]
+  purchaseOrders   PurchaseOrder[]
+  purchaseReceipts PurchaseReceipt[]
+  journalEntries   JournalEntry[]
+  expenses         Expense[]
+  fixedAssets      FixedAsset[]
+  printerProfiles  PrinterProfile[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -218,6 +237,20 @@ model Warehouse {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id])
+
+  // business core (inventory, sales, purchasing)
+  serials           Serial[]
+  stockBalances     StockBalance[]
+  stockMovements    StockMovement[]
+  stockAdjustments  StockAdjustment[]
+  transfersOut      StockTransfer[]    @relation("TransferFrom")
+  transfersIn       StockTransfer[]    @relation("TransferTo")
+  stockCounts       StockCount[]
+  stockReservations StockReservation[]
+  reservedStock     ReservedStock[]
+  salesInvoices     SalesInvoice[]
+  purchaseOrders    PurchaseOrder[]
+  purchaseReceipts  PurchaseReceipt[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

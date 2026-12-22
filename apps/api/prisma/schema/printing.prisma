@@ -1,0 +1,96 @@
+// Printing: document templates (paper and layout settings are configuration JSON, validated by
+// @godevsflow/shared/printing), their saved versions, and printer profiles.
+
+enum DocType {
+  sales_invoice
+  credit_note
+  receipt
+  kot
+  purchase_order
+  quotation
+  payslip
+  job_card
+  delivery_challan
+}
+
+enum TemplateStatus {
+  active
+  archived
+}
+
+model DocumentTemplate {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  docType        DocType
+  /// { preset, widthMm, heightMm, orientation, marginMm }
+  paper          Json
+  settings       Json           @default("{}")
+  version        Int            @default(1)
+  isDefault      Boolean        @default(false)
+  branchIds      String[]       @default([]) @db.Uuid
+  status         TemplateStatus @default(active)
+  updatedBy      String?        @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  versions DocumentTemplateVersion[]
+  invoices SalesInvoice[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, docType, name])
+  @@index([organizationId, docType, status])
+  @@map("document_templates")
+}
+
+/// Every saved version, so historic documents re-render with the template they were issued with.
+model DocumentTemplateVersion {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  templateId     String   @db.Uuid
+  version        Int
+  docType        DocType
+  paper          Json?
+  settings       Json?
+  savedBy        String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  template DocumentTemplate @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, templateId, version])
+  @@map("document_template_versions")
+}
+
+enum PrinterKind {
+  thermal_58
+  thermal_80
+  laser_a4
+  laser_a5
+  custom
+}
+
+enum PrinterConnection {
+  browser
+  escpos_connector
+}
+
+model PrinterProfile {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  kind           PrinterKind
+  widthMm        Float?
+  charsPerLine   Int?
+  connection     PrinterConnection @default(browser)
+  connectorUrl   String?
+  branchId       String?           @db.Uuid
+  isDefault      Boolean           @default(false)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("printer_profiles")
+}

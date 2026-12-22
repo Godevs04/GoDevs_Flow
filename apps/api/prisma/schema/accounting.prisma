@@ -1,0 +1,325 @@
+// Accounting: chart of accounts, the double-entry journal (append-only; corrections are reversals),
+// expenses, period locks and year-end close, bank reconciliation and the fixed asset register.
+// Balance is enforced twice: postJournal refuses an unbalanced entry, and a deferred constraint trigger
+// (prisma/constraints/accounting.sql) checks every entry's lines at commit.
+
+enum AccountType {
+  asset
+  liability
+  equity
+  income
+  expense
+}
+
+model Account {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code           String
+  name           String
+  type           AccountType
+  /// cash, bank, receivable, payable, inventory, tax, cogs, fixed, …: posting rules key on it.
+  subtype        String?
+  system         Boolean     @default(false)
+  archivedAt     DateTime?   @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+
+  journalLines   JournalLine[]
+  expenses       Expense[]
+  bankStatements BankStatementLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@map("accounts")
+}
+
+enum JournalKind {
+  auto
+  manual
+  reversal
+}
+
+/// Journal entries are immutable except for the link to their reversal (`reversedBy`). `postingKey`
+/// makes automatic postings idempotent (one posting per source event). The API returns
+/// `source: { kind, id, number }` and the lines under `lines`.
+model JournalEntry {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  date           DateTime    @db.Timestamptz(3)
+  kind           JournalKind @default(auto)
+  /// Source document (polymorphic): kind + id + number.
+  sourceKind     String?
+  sourceId       String?     @db.Uuid
+  sourceNumber   String?
+  postingKey     String?
+  memo           String?
+  branchId       String?     @db.Uuid
+  totalMinor     BigInt      @default(0)
+  reversalOf     String?     @db.Uuid
+  reversedBy     String?     @db.Uuid
+  createdBy      String?     @db.Uuid
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+
+  branch          Branch?             @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  reversalOfEntry JournalEntry?       @relation("JournalReversalOf", fields: [organizationId, reversalOf], references: [organizationId, id])
+  reversals       JournalEntry[]      @relation("JournalReversalOf")
+  reversedByEntry JournalEntry?       @relation("JournalReversedBy", fields: [organizationId, reversedBy], references: [organizationId, id])
+  reverses        JournalEntry[]      @relation("JournalReversedBy")
+  lines           JournalLine[]
+  bankMatches     BankStatementLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, postingKey])
+  @@unique([organizationId, reversedBy])
+  @@index([organizationId, date(sort: Desc)])
+  @@index([organizationId, sourceId])
+  @@index([organizationId, sourceKind, date])
+  @@map("journal_entries")
+}
+
+enum PartyType {
+  customer
+  supplier
+  employee
+}
+
+/// One debit or credit line. Exactly one of debitMinor / creditMinor is positive (CHECK in constraints).
+model JournalLine {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  organizationId String     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  entryId        String     @db.Uuid
+  lineNo         Int
+  accountId      String     @db.Uuid
+  accountCode    String
+  accountName    String
+  debitMinor     BigInt     @default(0)
+  creditMinor    BigInt     @default(0)
+  partyType      PartyType?
+  /// Customer, supplier or employee (polymorphic, see partyType).
+  partyId        String?    @db.Uuid
+  note           String?
+
+  entry   JournalEntry @relation(fields: [organizationId, entryId], references: [organizationId, id])
+  account Account      @relation(fields: [organizationId, accountId], references: [organizationId, id])
+
+  @@unique([entryId, lineNo])
+  @@index([organizationId, entryId])
+  @@index([organizationId, accountId])
+  @@index([organizationId, partyId])
+  @@map("journal_lines")
+}
+
+enum ExpenseStatus {
+  posted
+  void
+}
+
+model Expense {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  number         String
+  date           DateTime       @default(now()) @db.Timestamptz(3)
+  branchId       String?        @db.Uuid
+  accountId      String         @db.Uuid
+  payee          String?
+  amountMinor    BigInt
+  taxMinor       BigInt         @default(0)
+  method         PaymentMethod?
+  reference      String?
+  note           String?
+  status         ExpenseStatus  @default(posted)
+  createdBy      String?        @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  branch  Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  account Account @relation(fields: [organizationId, accountId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@index([organizationId, date(sort: Desc)])
+  @@map("expenses")
+}
+
+// ------------------------------------------------------------------ books control
+
+/// One per tenant: nothing may be posted on or before `lockedThrough`.
+model BooksLock {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  lockedThrough  DateTime? @db.Timestamptz(3)
+  note           String?
+  updatedBy      String?   @db.Uuid
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@map("books_locks")
+}
+
+enum YearCloseStatus {
+  closed
+  reopened
+}
+
+/// A financial year that has been closed: its P&L moved to retained earnings and its dates locked.
+/// One closed row per start date (partial unique index in prisma/constraints/accounting.sql).
+model YearClose {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  organizationId    String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  label             String
+  start             DateTime        @db.Timestamptz(3)
+  end               DateTime        @db.Timestamptz(3)
+  status            YearCloseStatus @default(closed)
+  netProfitMinor    BigInt          @default(0)
+  journalId         String?         @db.Uuid
+  journalNumber     String?
+  reversalJournalId String?         @db.Uuid
+  closedBy          String?         @db.Uuid
+  closedAt          DateTime?       @db.Timestamptz(3)
+  reopenedBy        String?         @db.Uuid
+  reopenedAt        DateTime?       @db.Timestamptz(3)
+  reopenReason      String?
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, start])
+  @@index([organizationId, end(sort: Desc)])
+  @@map("year_closes")
+}
+
+enum BankLineStatus {
+  unmatched
+  matched
+  ignored
+}
+
+/// A line imported from a bank statement. Positive = money in (deposit), negative = money out.
+model BankStatementLine {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  accountId      String         @db.Uuid
+  date           DateTime       @db.Timestamptz(3)
+  description    String
+  reference      String?
+  amountMinor    BigInt
+  importBatch    String?
+  /// Hash of account+date+amount+description+reference+occurrence, so a re-import is not duplicated.
+  fingerprint    String
+  status         BankLineStatus @default(unmatched)
+  journalId      String?        @db.Uuid
+  journalNumber  String?
+  matchedBy      String?        @db.Uuid
+  matchedAt      DateTime?      @db.Timestamptz(3)
+  importedBy     String?        @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  account Account       @relation(fields: [organizationId, accountId], references: [organizationId, id])
+  journal JournalEntry? @relation(fields: [organizationId, journalId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, accountId, fingerprint])
+  /// A journal clears at most one statement line per account.
+  @@unique([organizationId, accountId, journalId])
+  @@index([organizationId, accountId, date])
+  @@map("bank_statement_lines")
+}
+
+enum DepreciationMethod {
+  slm
+  wdv
+}
+
+enum FixedAssetStatus {
+  active
+  disposed
+}
+
+/// The API returns the disposal columns as `disposal: { date, proceedsMinor, method, gainLossMinor, journalId, note }`.
+model FixedAsset {
+  id                    String             @id @default(uuid(7)) @db.Uuid
+  organizationId        String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  code                  String
+  name                  String
+  category              String             @default("Furniture & equipment")
+  /// Fixed asset account the cost sits in (default 1500).
+  accountCode           String             @default("1500")
+  branchId              String?            @db.Uuid
+  location              String?
+  serialNo              String?
+  supplierId            String?            @db.Uuid
+  purchaseDate          DateTime           @db.Timestamptz(3)
+  /// Put to use on; depreciation runs from this month (full-month convention).
+  inUseFrom             DateTime           @db.Timestamptz(3)
+  costMinor             BigInt
+  salvageMinor          BigInt             @default(0)
+  method                DepreciationMethod @default(slm)
+  /// SLM: useful life in months.
+  usefulLifeMonths      Int?
+  /// WDV: annual rate in basis points (1500 = 15%).
+  wdvRateBps            Int?
+  accumulatedMinor      BigInt             @default(0)
+  /// Last month depreciated, YYYY-MM.
+  depreciatedThrough    String?
+  status                FixedAssetStatus   @default(active)
+  acquisitionJournalId  String?            @db.Uuid
+  disposalDate          DateTime?          @db.Timestamptz(3)
+  disposalProceedsMinor BigInt?
+  disposalMethod        String?
+  disposalGainLossMinor BigInt?
+  disposalJournalId     String?            @db.Uuid
+  disposalNote          String?
+  createdBy             String?            @db.Uuid
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
+
+  branch            Branch?            @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  supplier          Supplier?          @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  depreciationLines DepreciationLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+  @@map("fixed_assets")
+}
+
+/// One posted depreciation run per month; its lines record each asset's charge.
+model DepreciationRun {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  month          String
+  totalMinor     BigInt   @default(0)
+  journalId      String?  @db.Uuid
+  journalNumber  String?
+  postedBy       String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  lines DepreciationLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, month])
+  @@map("depreciation_runs")
+}
+
+model DepreciationLine {
+  id                  String @id @default(uuid(7)) @db.Uuid
+  organizationId      String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  runId               String @db.Uuid
+  assetId             String @db.Uuid
+  code                String
+  name                String
+  amountMinor         BigInt
+  bookValueAfterMinor BigInt
+
+  run   DepreciationRun @relation(fields: [organizationId, runId], references: [organizationId, id], onDelete: Cascade)
+  asset FixedAsset      @relation(fields: [organizationId, assetId], references: [organizationId, id])
+
+  @@unique([runId, assetId])
+  @@index([organizationId, assetId])
+  @@map("depreciation_lines")
+}
