@@ -409,7 +409,7 @@ export function evaluateCondition(c: Condition | undefined | null, payload: Reco
   }
 }
 
-export const recipientSchema = z.object({ kind: z.enum(['role', 'user']), id: z.string().regex(/^[a-f\d]{24}$/i, 'Choose a role or user') });
+export const recipientSchema = z.object({ kind: z.enum(['role', 'user']), id: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Choose a role or user') });
 export type Recipient = z.infer<typeof recipientSchema>;
 
 export const workflowActionSchema = z.discriminatedUnion('type', [
@@ -487,7 +487,7 @@ export const widgetSchema = z.object({
   title: z.string().trim().max(60).optional(),
   size: z.enum(['sm', 'md', 'lg']).optional(),
   filters: z.object({
-    branch: z.union([z.literal('current'), z.literal('all'), z.string().regex(/^[a-f\d]{24}$/i)]).default('current'),
+    branch: z.union([z.literal('current'), z.literal('all'), z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)]).default('current'),
     period: z.enum(Object.keys(PERIODS) as [Period, ...Period[]]).default('today'),
   }).default({ branch: 'current', period: 'today' }),
 });
@@ -575,6 +575,6 @@ export const CONFIG_SCHEMAS = {
 export function configKeyProblem(kind: ConfigKind, key: string): string | null {
   if (kind === 'fields') return (CUSTOM_ENTITY_KEYS as string[]).includes(key) ? null : 'Unknown record type';
   if (kind === 'navigation' || kind === 'notifications') return key === 'default' ? null : 'Use the default key';
-  if (kind === 'dashboard') return /^role-[a-f\d]{24}$/i.test(key) || key === 'default' ? null : 'Dashboard defaults are per role';
+  if (kind === 'dashboard') return /^role-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key) || key === 'default' ? null : 'Dashboard defaults are per role';
   return /^[a-z][a-z0-9-]{1,39}$/.test(key) ? null : 'Use 2–40 lowercase letters, digits or - and start with a letter';
 }

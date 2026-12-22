@@ -1,5 +1,4 @@
 import { Router, type Request, type Response } from 'express';
-import { type Types } from 'mongoose';
 import { can, loginSchema, MODULE_CATALOG, registerSchema } from '@godevsflow/shared';
 import {
   clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeByRawToken, rotateSession,
@@ -11,7 +10,7 @@ import { isDuplicateKey, parse } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/auth';
 import { requireClientHeader } from '../../middleware/security';
-import { Branch, Organization, Subscription, User } from '../../models';
+import { db } from '../../db/client';
 import { registerOrganization } from './onboarding.service';
 import { applyNavigation, type NavigationConfig } from '@godevsflow/shared/customization';
 import { getConfig } from '../customization/config.service';
@@ -19,10 +18,10 @@ import { getConfig } from '../customization/config.service';
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60_000;
 
-async function issueTokens(req: Request, res: Response, userId: Types.ObjectId, orgId: Types.ObjectId) {
+async function issueTokens(req: Request, res: Response, userId: string, orgId: string) {
   const { raw, session } = await createSession({ subjectType: 'user', subjectId: userId, organizationId: orgId, req });
   setRefreshCookie(res, 'tenant', raw);
-  return signAccessToken('tenant', { sub: String(userId), org: String(orgId), sid: String(session._id) });
+  return signAccessToken('tenant', { sub: userId, org: orgId, sid: session.id });
 }
 
 export function navigationFor(auth: TenantAuth) {
@@ -33,20 +32,22 @@ export function navigationFor(auth: TenantAuth) {
 
 export async function sessionPayload(auth: TenantAuth) {
   const [org, sub, branches] = await Promise.all([
-    Organization.findById(auth.organizationId).lean(),
-    Subscription.findOne({}).lean(),
-    Branch.find(auth.branchAccess.all ? { archivedAt: null } : { _id: { $in: auth.branchAccess.branchIds }, archivedAt: null }, { name: 1, code: 1, isDefault: 1 })
-      .sort({ isDefault: -1, name: 1 })
-      .lean(),
+    db().organization.findUnique({ where: { id: auth.organizationId } }),
+    db().subscription.findFirst(),
+    db().branch.findMany({
+      where: { archivedAt: null, ...(auth.branchAccess.all ? {} : { id: { in: [...auth.branchAccess.branchIds] } }) },
+      select: { id: true, name: true, code: true, isDefault: true },
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+    }),
   ]);
   return {
     user: { id: auth.userId, name: auth.userName, email: auth.email },
-    organization: { id: org!._id, name: org!.name, slug: org!.slug, industry: org!.industry, currency: org!.currency, status: org!.status },
+    organization: { id: org!.id, name: org!.name, slug: org!.slug, industry: org!.industry, currency: org!.currency, status: org!.status },
     subscription: sub ? { planCode: sub.planCode, status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd, standing: auth.standing } : null,
     grants: auth.grants,
     activeModules: auth.activeModules,
     branchAccess: auth.branchAccess,
-    branches: branches.map((b) => ({ id: b._id, name: b.name, code: b.code, isDefault: b.isDefault })),
+    branches,
     // Org navigation customisation only hides/reorders what the user may already open.
     navigation: applyNavigation(navigationFor(auth), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
   };
@@ -65,10 +66,10 @@ authRouter.post('/register', async (req, res) => {
     throw e;
   }
   const { organization, owner } = result;
-  await runWithTenant({ organizationId: organization._id }, async () => {
-    req.auth = await loadTenantAuth(owner._id, organization._id);
-    await audit(req, { action: 'organization.registered', entity: 'organization', entityId: organization._id, summary: `${organization.name} registered` });
-    const accessToken = await issueTokens(req, res, owner._id, organization._id);
+  await runWithTenant({ organizationId: organization.id }, async () => {
+    req.auth = await loadTenantAuth(owner.id, organization.id);
+    await audit(req, { action: 'organization.registered', entity: 'organization', entityId: organization.id, summary: `${organization.name} registered` });
+    const accessToken = await issueTokens(req, res, owner.id, organization.id);
     res.status(201).json({ accessToken, session: await sessionPayload(req.auth) });
   });
 });
@@ -76,10 +77,10 @@ authRouter.post('/register', async (req, res) => {
 authRouter.post('/login', async (req, res) => {
   const input = parse(loginSchema, req.body);
   const candidates = await withoutTenant('login: resolve account by email across organisations', async () => {
-    const users = await User.find({ email: input.email }).select('+passwordHash').lean();
+    const users = await db().user.findMany({ where: { email: input.email } });
     if (!input.organizationSlug) return users;
-    const org = await Organization.findOne({ slug: input.organizationSlug }, { _id: 1 }).lean();
-    return users.filter((u) => org && u.organizationId.equals(org._id));
+    const org = await db().organization.findUnique({ where: { slug: input.organizationSlug }, select: { id: true } });
+    return users.filter((u) => org && u.organizationId === org.id);
   });
 
   const invalid = new AppError('UNAUTHENTICATED', 'Email or password is incorrect');
@@ -88,18 +89,18 @@ authRouter.post('/login', async (req, res) => {
     throw invalid;
   }
 
-  const matches = [];
+  const matches: typeof candidates = [];
   for (const u of candidates) {
     if (u.lockedUntil && u.lockedUntil > new Date()) continue;
     if (await verifyPassword(u.passwordHash, input.password)) matches.push(u);
     else {
       await runWithTenant({ organizationId: u.organizationId }, async () => {
         const failed = (u.failedLoginCount ?? 0) + 1;
-        await User.updateOne(
-          { _id: u._id },
-          { $set: { failedLoginCount: failed >= MAX_FAILED ? 0 : failed, ...(failed >= MAX_FAILED ? { lockedUntil: new Date(Date.now() + LOCK_MS) } : {}) } },
-        );
-        await audit(req, { action: 'auth.login_failed', entity: 'user', entityId: u._id, summary: failed >= MAX_FAILED ? 'Account locked for 15 minutes' : 'Wrong password' });
+        await db().user.update({
+          where: { id: u.id },
+          data: { failedLoginCount: failed >= MAX_FAILED ? 0 : failed, ...(failed >= MAX_FAILED ? { lockedUntil: new Date(Date.now() + LOCK_MS) } : {}) },
+        });
+        await audit(req, { action: 'auth.login_failed', entity: 'user', entityId: u.id, summary: failed >= MAX_FAILED ? 'Account locked for 15 minutes' : 'Wrong password' });
       });
     }
   }
@@ -111,16 +112,18 @@ authRouter.post('/login', async (req, res) => {
   }
   if (matches.length > 1) {
     // Password already verified, so listing the user's own organisations is safe.
-    const orgs = await Organization.find({ _id: { $in: matches.map((m) => m.organizationId) } }, { name: 1, slug: 1 }).lean();
+    const orgs = await withoutTenant('login: list the organisations the verified user belongs to', () =>
+      db().organization.findMany({ where: { id: { in: matches.map((m) => m.organizationId) } }, select: { name: true, slug: true } }),
+    );
     throw new AppError('CONFLICT', 'Choose an organisation', { organizations: orgs.map((o) => ({ name: o.name, slug: o.slug })) });
   }
 
   const user = matches[0]!;
   await runWithTenant({ organizationId: user.organizationId }, async () => {
-    req.auth = await loadTenantAuth(user._id, user.organizationId);
-    await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date(), failedLoginCount: 0 }, $unset: { lockedUntil: 1 } });
-    await audit(req, { action: 'auth.login', entity: 'user', entityId: user._id, summary: "signed in" });
-    const accessToken = await issueTokens(req, res, user._id, user.organizationId);
+    req.auth = await loadTenantAuth(user.id, user.organizationId);
+    await db().user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null } });
+    await audit(req, { action: 'auth.login', entity: 'user', entityId: user.id, summary: 'signed in' });
+    const accessToken = await issueTokens(req, res, user.id, user.organizationId);
     res.json({ accessToken, session: await sessionPayload(req.auth) });
   });
 });
@@ -139,7 +142,7 @@ authRouter.post('/refresh', requireClientHeader, async (req, res) => {
   await runWithTenant({ organizationId: orgId }, async () => {
     const auth = await loadTenantAuth(rotated.previous.subjectId, orgId);
     setRefreshCookie(res, 'tenant', rotated.raw);
-    const accessToken = signAccessToken('tenant', { sub: String(auth.userId), org: String(orgId), sid: String(rotated.session._id) });
+    const accessToken = signAccessToken('tenant', { sub: auth.userId, org: orgId, sid: rotated.session.id });
     res.json({ accessToken, session: await sessionPayload(auth) });
   });
 });

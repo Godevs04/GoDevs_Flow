@@ -1,8 +1,7 @@
-import mongoose from 'mongoose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getModule } from '@godevsflow/shared/modules';
 import { runWithTenant } from '../src/lib/tenant-context';
-import { ModuleDefinition, Subscription } from '../src/models';
+import { db } from '../src/db/client';
 import { api, auth, createPlatformUser, registerOrg, useDatabase } from './helpers';
 
 useDatabase();
@@ -14,7 +13,7 @@ useDatabase();
  */
 beforeAll(async () => {
   for (const id of ['catalog', 'inventory', 'crm', 'pos']) getModule(id)!.implemented = true;
-  await ModuleDefinition.updateMany({ moduleId: { $in: ['catalog', 'inventory', 'crm', 'pos'] } }, { $set: { implemented: true, lifecycle: 'published' } });
+  await db().moduleDefinition.updateMany({ where: { moduleId: { in: ['catalog', 'inventory', 'crm', 'pos'] } }, data: { implemented: true, lifecycle: 'published' } });
 });
 
 const activate = (token: string, id: string) => api().post(`/api/v1/modules/${id}/activate`).set(auth(token));
@@ -63,19 +62,17 @@ describe('module activation', () => {
     expect((await activate(token, 'nonexistent')).status).toBe(404);
     // Publish hrm but it is not in the Growth plan.
     getModule('hrm')!.implemented = true;
-    await ModuleDefinition.updateOne({ moduleId: 'hrm' }, { $set: { implemented: true, lifecycle: 'published' } });
+    await db().moduleDefinition.update({ where: { moduleId: 'hrm' }, data: { implemented: true, lifecycle: 'published' } });
     const res = await activate(token, 'hrm');
     expect(res.status).toBe(403);
     getModule('hrm')!.implemented = false;
-    await ModuleDefinition.updateOne({ moduleId: 'hrm' }, { $set: { implemented: false, lifecycle: 'draft' } });
+    await db().moduleDefinition.update({ where: { moduleId: 'hrm' }, data: { implemented: false, lifecycle: 'draft' } });
   });
 
   it('a lapsed trial disables paid modules but keeps data and core access', async () => {
     const { token, orgId } = await registerOrg();
     await activate(token, 'catalog');
-    await runWithTenant({ organizationId: new mongoose.Types.ObjectId(orgId) }, () =>
-      Subscription.updateOne({}, { $set: { trialEndsAt: new Date(Date.now() - 1000) } }),
-    );
+    await runWithTenant({ organizationId: orgId }, () => db().subscription.updateMany({ data: { trialEndsAt: new Date(Date.now() - 1000) } }));
     const me = await api().get('/api/v1/auth/me').set(auth(token));
     expect(me.body.subscription.standing).toBe('lapsed');
     expect(me.body.activeModules).toEqual(['core']);

@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import mongoose from 'mongoose';
+import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, inject } from 'vitest';
 import { createApp } from '../src/app';
+import { connectDb, db, disconnectDb } from '../src/db/client';
 import { hashPassword } from '../src/lib/auth-tokens';
-import { syncIndexes } from '../src/db';
-import { PlatformUser, SubscriptionPlan } from '../src/models';
 import { syncModuleCatalog } from '../src/modules/platform/catalog-sync';
 
 declare module 'vitest' {
   export interface ProvidedContext {
-    mongoUri: string;
+    pgAdminUrl: string;
+    pgAppUrl: string;
   }
 }
 
@@ -18,22 +18,50 @@ export const app = createApp();
 export const api = () => request(app);
 export const PASSWORD = 'Correct-horse-42';
 
-/** Each test file gets its own database on the shared replica set. */
+const withDb = (url: string, name: string) => {
+  const u = new URL(url);
+  u.pathname = `/${name}`;
+  return u.toString();
+};
+
+async function admin<T>(fn: (c: pg.Client) => Promise<T>) {
+  const c = new pg.Client({ connectionString: inject('pgAdminUrl') });
+  await c.connect();
+  try {
+    return await fn(c);
+  } finally {
+    await c.end();
+  }
+}
+
+/** Each test file gets its own database, copied from the template built in global-setup. */
 export function useDatabase() {
+  const dbName = `t_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
   beforeAll(async () => {
-    const uri = inject('mongoUri');
-    const dbName = `t_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-    await mongoose.connect(uri, { dbName });
-    await syncIndexes();
+    await admin(async (c) => {
+      // Copies from one template can collide ("source database is being accessed"): retry briefly.
+      for (let i = 0; ; i++) {
+        try {
+          await c.query(`CREATE DATABASE ${dbName} TEMPLATE gdf_test_template`);
+          return;
+        } catch (e) {
+          if (i >= 40 || (e as { code?: string }).code !== '55006') throw e;
+          await new Promise((r) => setTimeout(r, 50 + Math.random() * 100));
+        }
+      }
+    });
+    await connectDb(withDb(inject('pgAppUrl'), dbName));
     await syncModuleCatalog();
-    await SubscriptionPlan.create({
-      code: 'growth', name: 'Growth', priceMonthlyMinor: 249_900, priceAnnualMinor: 2_499_000, trialDays: 14,
-      includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing'], limits: { users: 5, branches: 3, warehouses: 6 },
+    await db().subscriptionPlan.create({
+      data: {
+        code: 'growth', name: 'Growth', priceMonthlyMinor: 249_900, priceAnnualMinor: 2_499_000, trialDays: 14,
+        includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing'], usersLimit: 5, branchesLimit: 3, warehousesLimit: 6,
+      },
     });
   });
   afterAll(async () => {
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
+    await disconnectDb();
+    await admin((c) => c.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`));
   });
 }
 
@@ -67,7 +95,7 @@ export async function login(email: string, password = PASSWORD) {
 
 export async function createPlatformUser(role: 'super_admin' | 'operator' | 'support' = 'super_admin') {
   const email = `${role}-${randomUUID().slice(0, 6)}@teamgodevs.test`;
-  await PlatformUser.create({ email, name: `Platform ${role}`, role, passwordHash: await hashPassword(PASSWORD) });
+  await db().platformUser.create({ data: { email, name: `Platform ${role}`, role, passwordHash: await hashPassword(PASSWORD) } });
   const res = await api().post('/api/v1/platform/auth/login').send({ email, password: PASSWORD });
   if (res.status !== 200) throw new Error(`platform login failed: ${JSON.stringify(res.body)}`);
   return res.body.accessToken as string;
@@ -75,30 +103,35 @@ export async function createPlatformUser(role: 'super_admin' | 'operator' | 'sup
 
 export async function roleId(token: string, key: string) {
   const res = await api().get('/api/v1/roles').set(auth(token));
-  return res.body.items.find((r: { key: string }) => r.key === key)._id as string;
+  return res.body.items.find((r: { key: string }) => r.key === key).id as string;
 }
 
 /** Registers an organisation with every implemented business module active (as a paid plan would). */
 export async function businessOrg(state = 'Tamil Nadu') {
   const { MODULE_CATALOG } = await import('@godevsflow/shared/modules');
-  const { ModuleEntitlement } = await import('../src/models');
   const { runWithTenant } = await import('../src/lib/tenant-context');
   const o = await registerOrg();
   const ids = MODULE_CATALOG.filter((m) => m.implemented && m.id !== 'core').map((m) => m.id);
-  await runWithTenant({ organizationId: new mongoose.Types.ObjectId(o.orgId) }, async () => {
-    for (const moduleId of ids) await ModuleEntitlement.updateOne({ moduleId }, { $set: { status: 'activated', source: 'manual', activatedAt: new Date() } }, { upsert: true });
+  await runWithTenant({ organizationId: o.orgId }, async () => {
+    for (const moduleId of ids) {
+      await db().moduleEntitlement.upsert({
+        where: { organizationId_moduleId: { organizationId: o.orgId, moduleId } },
+        update: { status: 'activated', source: 'manual', activatedAt: new Date() },
+        create: { moduleId, status: 'activated', source: 'manual', activatedAt: new Date() },
+      });
+    }
   });
   const b = await api().get('/api/v1/branches').set(auth(o.token));
   const branch = b.body.items[0];
   const w = await api().get('/api/v1/warehouses').set(auth(o.token));
   void state;
-  return { ...o, branchId: branch._id as string, warehouseId: w.body.items[0]._id as string };
+  return { ...o, branchId: branch.id as string, warehouseId: w.body.items[0].id as string };
 }
 
 export async function product(token: string, body: Record<string, unknown>) {
   const res = await api().post('/api/v1/products').set(auth(token)).send(body);
   if (res.status !== 201) throw new Error(`product failed: ${JSON.stringify(res.body)}`);
-  return res.body as { _id: string; sku: string; barcode?: string };
+  return res.body as { id: string; sku: string; barcode?: string };
 }
 
 export async function openingStock(token: string, warehouseId: string, lines: { productId: string; qtyMilli: number; unitCostMinor: number; batchNo?: string; expiryDate?: string }[]) {

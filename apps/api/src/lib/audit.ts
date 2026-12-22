@@ -1,6 +1,6 @@
 import type { Request } from 'express';
-import type { ClientSession, Types } from 'mongoose';
-import { AuditLog, PlatformAuditLog } from '../models';
+import { db } from '../db/client';
+import type { Prisma } from '../generated/prisma/client';
 
 /** Client IP as recorded in audit logs; IPv4-mapped IPv6 (`::ffff:1.2.3.4`) is stored as plain IPv4. */
 export const clientIp = (req: { ip?: string }) => req.ip?.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '');
@@ -8,53 +8,49 @@ export const clientIp = (req: { ip?: string }) => req.ip?.replace(/^::ffff:(?=\d
 export interface AuditEntry {
   action: string;
   entity?: string;
-  entityId?: string | Types.ObjectId;
+  entityId?: string;
   summary?: string;
   changes?: unknown;
-  branchId?: Types.ObjectId;
+  branchId?: string | null;
 }
 
-/** Writes a tenant audit event; must be called inside the tenant context. */
-export async function audit(req: Request, entry: AuditEntry, session?: ClientSession) {
+const json = (v: unknown) => (v === undefined ? undefined : (JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue));
+
+/** Writes a tenant audit event (in the open transaction, if any); must be called inside the tenant context. */
+export async function audit(req: Request, entry: AuditEntry) {
   const actor = req.auth;
-  await AuditLog.create(
-    [
-      {
-        actorType: actor ? 'user' : 'system',
-        actorId: actor?.userId,
-        actorName: actor?.userName,
-        action: entry.action,
-        entity: entry.entity,
-        entityId: entry.entityId?.toString(),
-        branchId: entry.branchId,
-        summary: entry.summary,
-        changes: entry.changes,
-        ip: clientIp(req),
-        requestId: req.id as string | undefined,
-      },
-    ],
-    { session },
-  );
+  await db().auditLog.create({
+    data: {
+      actorType: actor ? 'user' : 'system',
+      actorId: actor?.userId,
+      actorName: actor?.userName,
+      action: entry.action,
+      entity: entry.entity,
+      entityId: entry.entityId,
+      branchId: entry.branchId ?? undefined,
+      summary: entry.summary,
+      changes: json(entry.changes),
+      ip: clientIp(req),
+      requestId: req.id as string | undefined,
+    },
+  });
 }
 
-export async function platformAudit(req: Request, entry: AuditEntry & { organizationId?: Types.ObjectId }, session?: ClientSession) {
-  await PlatformAuditLog.create(
-    [
-      {
-        actorId: req.platform?.userId,
-        actorName: req.platform?.name,
-        action: entry.action,
-        entity: entry.entity,
-        entityId: entry.entityId?.toString(),
-        organizationId: entry.organizationId,
-        summary: entry.summary,
-        changes: entry.changes,
-        ip: clientIp(req),
-        requestId: req.id as string | undefined,
-      },
-    ],
-    { session },
-  );
+export async function platformAudit(req: Request, entry: AuditEntry & { organizationId?: string }) {
+  await db().platformAuditLog.create({
+    data: {
+      actorId: req.platform?.userId,
+      actorName: req.platform?.name,
+      action: entry.action,
+      entity: entry.entity,
+      entityId: entry.entityId,
+      organizationId: entry.organizationId,
+      summary: entry.summary,
+      changes: json(entry.changes),
+      ip: clientIp(req),
+      requestId: req.id as string | undefined,
+    },
+  });
 }
 
 /** Shallow diff of the fields that changed, for audit `changes`. Never include secrets. */

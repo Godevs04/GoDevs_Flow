@@ -1,25 +1,25 @@
 import type { NextFunction, Request, Response } from 'express';
-import { Types } from 'mongoose';
 import { evaluate, type PermissionSubject } from '@godevsflow/shared/permissions';
 import { isSessionLive, verifyAccessToken, type PlatformClaims, type TenantClaims } from '../lib/auth-tokens';
 import { AppError } from '../lib/errors';
 import { runWithTenant } from '../lib/tenant-context';
 import { subscriptionStanding, type Standing } from '../lib/subscription';
-import { ModuleEntitlement, Organization, PlatformUser, Role, Subscription, User } from '../models';
+import { db } from '../db/client';
+import { isUuid } from '../lib/list';
 
 export interface TenantAuth extends PermissionSubject {
-  userId: Types.ObjectId;
+  userId: string;
   userName: string;
   email: string;
-  organizationId: Types.ObjectId;
+  organizationId: string;
   organizationName: string;
-  roleIds: Types.ObjectId[];
+  roleIds: string[];
   standing: Standing;
   entitledModules: string[];
 }
 
 export interface PlatformAuth {
-  userId: Types.ObjectId;
+  userId: string;
   name: string;
   email: string;
   role: 'super_admin' | 'operator' | 'support';
@@ -42,45 +42,46 @@ function bearer(req: Request): string {
 }
 
 /** Loads everything needed to authorise a tenant user. Must run inside the tenant context. */
-export async function loadTenantAuth(userId: Types.ObjectId, organizationId: Types.ObjectId): Promise<TenantAuth> {
+export async function loadTenantAuth(userId: string, organizationId: string): Promise<TenantAuth> {
   const [org, user, sub, entitlements] = await Promise.all([
-    Organization.findById(organizationId).lean(),
-    User.findById(userId).lean(),
-    Subscription.findOne({}).lean(),
-    ModuleEntitlement.find({ status: 'activated' }, { moduleId: 1 }).lean(),
+    db().organization.findUnique({ where: { id: organizationId } }),
+    db().user.findUnique({
+      where: { id: userId },
+      include: { roles: { where: { role: { archivedAt: null } }, include: { role: { include: { permissions: true } } } }, branches: true },
+    }),
+    db().subscription.findFirst(),
+    db().moduleEntitlement.findMany({ where: { status: 'activated' }, select: { moduleId: true } }),
   ]);
   if (!org || !user || user.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Your account is not active');
   if (org.status === 'suspended') {
     throw new AppError('TENANT_SUSPENDED', 'This organisation is suspended. Contact TeamGoDevs support.', { reason: org.suspendedReason });
   }
-  const roles = await Role.find({ _id: { $in: user.roleIds }, archivedAt: null }, { permissions: 1 }).lean();
-  const grants = [...new Set(roles.flatMap((r) => r.permissions))];
+  const grants = [...new Set(user.roles.flatMap((ur) => ur.role.permissions.map((p) => p.permission)))];
   const standing = subscriptionStanding(sub);
   const entitledModules = entitlements.map((e) => e.moduleId);
   return {
-    userId: user._id,
+    userId: user.id,
     userName: user.name,
     email: user.email,
-    organizationId: org._id,
+    organizationId: org.id,
     organizationName: org.name,
-    roleIds: user.roleIds,
+    roleIds: user.roles.map((r) => r.roleId),
     grants,
     standing,
     entitledModules,
     // A lapsed subscription disables every paid module; core stays usable so the owner can fix billing.
     activeModules: standing === 'lapsed' ? ['core'] : ['core', ...entitledModules],
-    branchAccess: { all: user.branchAccess?.all ?? false, branchIds: (user.branchAccess?.branchIds ?? []).map(String) },
+    branchAccess: { all: user.allBranches, branchIds: user.branches.map((b) => b.branchId) },
   };
 }
 
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   const claims = verifyAccessToken<TenantClaims>('tenant', bearer(req));
-  if (!Types.ObjectId.isValid(claims.org) || !Types.ObjectId.isValid(claims.sub)) throw new AppError('UNAUTHENTICATED', 'Invalid session');
+  if (!isUuid(claims.org) || !isUuid(claims.sub)) throw new AppError('UNAUTHENTICATED', 'Invalid session');
   if (!(await isSessionLive(claims.sid))) throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
-  const organizationId = new Types.ObjectId(claims.org);
   // Tenant comes only from the verified token, never from request input.
-  await runWithTenant({ organizationId }, async () => {
-    req.auth = await loadTenantAuth(new Types.ObjectId(claims.sub), organizationId);
+  await runWithTenant({ organizationId: claims.org }, async () => {
+    req.auth = await loadTenantAuth(claims.sub, claims.org);
     next();
   });
 }
@@ -124,9 +125,9 @@ export function requireAnyPermission(permissions: string[]) {
 export async function authenticatePlatform(req: Request, _res: Response, next: NextFunction) {
   const claims = verifyAccessToken<PlatformClaims>('platform', bearer(req));
   if (!(await isSessionLive(claims.sid))) throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
-  const u = await PlatformUser.findById(claims.sub).lean();
+  const u = isUuid(claims.sub) ? await db().platformUser.findUnique({ where: { id: claims.sub } }) : null;
   if (!u || u.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Your account is not active');
-  req.platform = { userId: u._id, name: u.name, email: u.email, role: u.role };
+  req.platform = { userId: u.id, name: u.name, email: u.email, role: u.role };
   next();
 }
 

@@ -1,0 +1,461 @@
+// Platform scope (TeamGoDevs) and the tenant core: organisations, branches, warehouses, roles, users,
+// module entitlements, subscriptions, audit and document numbering.
+
+// ------------------------------------------------------------------ platform scope (no RLS)
+
+enum PlatformRole {
+  super_admin
+  operator
+  support
+}
+
+enum AccountStatus {
+  active
+  disabled
+}
+
+model PlatformUser {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  email        String        @unique
+  passwordHash String
+  name         String
+  role         PlatformRole
+  status       AccountStatus @default(active)
+  lastLoginAt  DateTime?     @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@map("platform_users")
+}
+
+enum ModuleLifecycle {
+  draft
+  published
+  retired
+}
+
+model ModuleDefinition {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  moduleId          String          @unique
+  name              String
+  description       String?
+  category          String?
+  version           String?
+  dependencies      String[]        @default([])
+  industries        String[]        @default([])
+  implemented       Boolean         @default(false)
+  lifecycle         ModuleLifecycle @default(draft)
+  priceMonthlyMinor BigInt          @default(0)
+  priceAnnualMinor  BigInt          @default(0)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  entitlements ModuleEntitlement[]
+
+  @@map("module_definitions")
+}
+
+enum PlanStatus {
+  active
+  archived
+}
+
+model SubscriptionPlan {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  code              String     @unique
+  name              String
+  description       String?
+  priceMonthlyMinor BigInt
+  priceAnnualMinor  BigInt
+  setupFeeMinor     BigInt     @default(0)
+  trialDays         Int        @default(14)
+  includedModules   String[]   @default([])
+  usersLimit        Int?
+  branchesLimit     Int?
+  warehousesLimit   Int?
+  status            PlanStatus @default(active)
+  createdAt         DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
+
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+enum SessionSubject {
+  user
+  platform
+}
+
+/// Looked up by refresh-token hash before the tenant is known, so not row-level secured.
+model Session {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  subjectType    SessionSubject
+  subjectId      String         @db.Uuid
+  organizationId String?        @db.Uuid
+  familyId       String
+  refreshHash    String         @unique
+  rotatedAt      DateTime?      @db.Timestamptz(3)
+  revokedAt      DateTime?      @db.Timestamptz(3)
+  revokedReason  String?
+  expiresAt      DateTime       @db.Timestamptz(3)
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([subjectId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Platform operator actions. Append-only (prisma/rls.sql revokes UPDATE and DELETE).
+model PlatformAuditLog {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  actorId        String?  @db.Uuid
+  actorName      String?
+  action         String
+  entity         String?
+  entityId       String?
+  organizationId String?  @db.Uuid
+  summary        String?
+  changes        Json?
+  ip             String?
+  requestId      String?
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([action])
+  @@index([organizationId])
+  @@index([at(sort: Desc)])
+  @@map("platform_audit_logs")
+}
+
+// ------------------------------------------------------------------ tenant core
+
+enum OrganizationStatus {
+  active
+  suspended
+}
+
+model Organization {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  name            String
+  slug            String             @unique
+  legalName       String?
+  gstin           String?
+  pan             String?
+  phone           String?
+  email           String?
+  industry        String
+  country         String             @default("IN")
+  currency        String             @default("INR")
+  timezone        String             @default("Asia/Kolkata")
+  /// { line1, line2, city, state, postalCode, country }: a value object, always read and written whole.
+  address         Json?
+  status          OrganizationStatus @default(active)
+  suspendedReason String?
+  /// Small logo as a data URL (PNG/JPEG/SVG, max ~150 KB), printed on invoices.
+  logoUrl         String?
+  ownerUserId     String?            @db.Uuid
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+
+  branches     Branch[]
+  warehouses   Warehouse[]
+  roles        Role[]
+  users        User[]
+  entitlements ModuleEntitlement[]
+  subscription Subscription?
+  auditLogs    AuditLog[]
+  sequences    Sequence[]
+  settings     BusinessSettings?
+
+  @@index([status])
+  @@map("organizations")
+}
+
+model Branch {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  code           String
+  gstin          String?
+  phone          String?
+  address        Json?
+  isDefault      Boolean   @default(false)
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouses   Warehouse[]
+  userAccess   UserBranch[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@map("branches")
+}
+
+enum WarehouseType {
+  store
+  warehouse
+  kitchen
+  transit
+  production
+}
+
+model Warehouse {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  code           String
+  branchId       String        @db.Uuid
+  type           WarehouseType @default(store)
+  archivedAt     DateTime?     @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, branchId])
+  @@map("warehouses")
+}
+
+model Role {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  name           String
+  key            String
+  description    String?
+  system         Boolean   @default(false)
+  locked         Boolean   @default(false)
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  permissions  RolePermission[]
+  users        UserRole[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@map("roles")
+}
+
+/// One row per permission key a role grants (`module.resource.action`, `module.*` or `*`).
+model RolePermission {
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  roleId         String @db.Uuid
+  permission     String
+
+  role Role @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([roleId, permission])
+  @@index([organizationId, roleId])
+  @@map("role_permissions")
+}
+
+model User {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organizationId   String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  email            String
+  passwordHash     String
+  name             String
+  phone            String?
+  /// Access to every branch; otherwise only those in user_branches.
+  allBranches      Boolean       @default(false)
+  status           AccountStatus @default(active)
+  failedLoginCount Int           @default(0)
+  lockedUntil      DateTime?     @db.Timestamptz(3)
+  lastLoginAt      DateTime?     @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  roles        UserRole[]
+  branches     UserBranch[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, email])
+  @@index([email])
+  @@map("users")
+}
+
+model UserRole {
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  userId         String @db.Uuid
+  roleId         String @db.Uuid
+
+  user User @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+  role Role @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([organizationId, roleId])
+  @@map("user_roles")
+}
+
+model UserBranch {
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  userId         String @db.Uuid
+  branchId       String @db.Uuid
+
+  user   User   @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([organizationId, branchId])
+  @@map("user_branches")
+}
+
+enum EntitlementStatus {
+  available
+  activated
+  suspended
+  deactivated
+}
+
+enum EntitlementSource {
+  plan
+  addon
+  trial
+  manual
+}
+
+model ModuleEntitlement {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  moduleId       String
+  status         EntitlementStatus
+  source         EntitlementSource
+  activatedAt    DateTime?         @db.Timestamptz(3)
+  activatedBy    String?           @db.Uuid
+  deactivatedAt  DateTime?         @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  module       ModuleDefinition @relation(fields: [moduleId], references: [moduleId])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, moduleId])
+  @@map("module_entitlements")
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  past_due
+  suspended
+  cancelled
+}
+
+enum BillingInterval {
+  monthly
+  annual
+}
+
+/// One current subscription per organisation.
+model Subscription {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  organizationId     String             @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  planId             String             @db.Uuid
+  planCode           String
+  status             SubscriptionStatus
+  interval           BillingInterval    @default(monthly)
+  currentPeriodStart DateTime           @db.Timestamptz(3)
+  currentPeriodEnd   DateTime           @db.Timestamptz(3)
+  trialEndsAt        DateTime?          @db.Timestamptz(3)
+  graceEndsAt        DateTime?          @db.Timestamptz(3)
+  usersLimit         Int?
+  branchesLimit      Int?
+  warehousesLimit    Int?
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan @relation(fields: [planId], references: [id])
+
+  @@unique([organizationId, id])
+  @@map("subscriptions")
+}
+
+enum ActorType {
+  user
+  platform
+  system
+}
+
+/// Tenant audit trail. Append-only (prisma/rls.sql revokes UPDATE and DELETE from the app role).
+model AuditLog {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  actorType      ActorType
+  actorId        String?   @db.Uuid
+  actorName      String?
+  action         String
+  entity         String?
+  entityId       String?
+  branchId       String?   @db.Uuid
+  summary        String?
+  changes        Json?
+  ip             String?
+  requestId      String?
+  at             DateTime  @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, at(sort: Desc)])
+  @@index([organizationId, action, at(sort: Desc)])
+  @@map("audit_logs")
+}
+
+/// Gap-free per-tenant document numbering (see src/lib/sequence.ts).
+model Sequence {
+  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  key            String
+  value          Int    @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, key])
+  @@map("sequences")
+}
+
+enum NegativeStockPolicy {
+  block
+  allow
+}
+
+/// One row per organisation: business rules the services read on every transaction (src/lib/context.ts).
+model BusinessSettings {
+  id                       String              @id @default(uuid(7)) @db.Uuid
+  organizationId           String              @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  negativeStock            NegativeStockPolicy @default(block)
+  roundToRupee             Boolean             @default(true)
+  /// Discount a user without pos.discount.approve may give, in RATE_SCALE (1000 = 10%).
+  cashierDiscountLimitRate Int                 @default(1000)
+  /// Loyalty points earned per ₹100 billed (0 disables).
+  loyaltyPointsPer100      Int                 @default(1)
+  /// Value of one loyalty point in paise when redeemed.
+  loyaltyPointValueMinor   BigInt              @default(100)
+  fyStartMonth             Int                 @default(4)
+  /// Consignment value above which a dispatch needs an e-way bill number (or a recorded exemption).
+  ewayBillThresholdMinor   BigInt              @default(5000000)
+  upiId                    String?
+  invoiceTerms             String?
+  /// { [documentType]: printTemplateId }: per-tenant configuration.
+  defaultTemplates         Json                @default("{}")
+  /// [{ series: 'INV' | 'CN', branchId?, pattern, pad }]: per-tenant numbering rules (modules/sales/numbering.ts).
+  numberRules              Json                @default("[]")
+  createdAt                DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime            @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@map("business_settings")
+}

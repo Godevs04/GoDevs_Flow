@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { config } from './config';
-import { connectDb, disconnectDb, syncIndexes } from './db';
+import { connectDb, disconnectDb } from './db/client';
 import { createApp, logger } from './app';
 import { syncModuleCatalog } from './modules/platform/catalog-sync';
 import { attachRealtime, closeRealtime } from './realtime';
@@ -9,8 +9,7 @@ import { closeRedis } from './lib/redis';
 import { registerCoreSchedules } from './modules/jobs/schedules';
 
 async function main() {
-  await connectDb(config.MONGODB_URI, config.MONGO_DB_NAME);
-  await syncIndexes();
+  await connectDb(config.DATABASE_URL);
   await syncModuleCatalog();
   const server = createServer(createApp());
   server.requestTimeout = 30_000;

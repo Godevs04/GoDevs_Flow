@@ -3,13 +3,12 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
-import mongoose from 'mongoose';
 import { pino } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { apiDocsRouter } from './lib/api-docs';
 import { config } from './config';
 import { AppError } from './lib/errors';
-import { TenantIsolationError } from './lib/tenant-plugin';
+import { pingDb, TenantIsolationError } from './db/client';
 import { authenticate } from './middleware/auth';
 import { apiLimiter, authLimiter } from './middleware/security';
 import { adminRouter } from './modules/core/admin.routes';
@@ -80,16 +79,16 @@ export function createApp() {
 
   app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
   app.get('/readyz', async (_req, res) => {
-    const ok = mongoose.connection.readyState === 1 && (await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false));
+    const ok = await pingDb();
     res.status(ok ? 200 : 503).json({ status: ok ? 'ready' : 'unavailable' });
   });
 
   // --- jobs package: dependency health for load balancers and monitoring ---
   app.get('/health', async (_req, res) => {
-    const mongo = mongoose.connection.readyState === 1 && (await mongoose.connection.db?.admin().ping().then(() => true).catch(() => false)) ? 'up' : 'down';
+    const database = (await pingDb()) ? 'up' : 'down';
     const redis = await redisStatus();
-    const ok = mongo === 'up' && redis !== 'down';
-    res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'degraded', mongo, redis, jobs: jobsMode() });
+    const ok = database === 'up' && redis !== 'down';
+    res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'degraded', database, redis, jobs: jobsMode() });
   });
 
   // Swagger UI for the API (on outside production unless API_DOCS=false; see lib/api-docs.ts).

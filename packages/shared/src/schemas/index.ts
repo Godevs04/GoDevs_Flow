@@ -26,7 +26,11 @@ export const codeSchema = z
   .trim()
   .toUpperCase()
   .regex(/^[A-Z0-9][A-Z0-9-]{0,15}$/, 'Use 1–16 letters, digits or dashes');
-export const objectIdSchema = z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid id');
+/** Record ids are UUIDs (v7). */
+export const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const idSchema = z.string().regex(ID_PATTERN, 'Invalid id').transform((v) => v.toLowerCase());
+/** @deprecated MongoDB-era name; same as idSchema. */
+export const objectIdSchema = idSchema;
 
 export const addressSchema = z.object({
   line1: optionalText(200),

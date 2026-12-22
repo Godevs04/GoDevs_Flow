@@ -1,0 +1,63 @@
+// No-code customisation: configuration is Zod-validated JSON (`@godevsflow/shared/customization`) — the
+// genuinely flexible case JSONB is for. Every save creates an immutable version. Nothing here is executed.
+// The rest of the customisation tables (forms, workflow tasks, notifications) are added with that module.
+
+enum ConfigKind {
+  fields
+  forms
+  workflows
+  dashboard
+  navigation
+  notifications
+}
+
+enum ConfigStatus {
+  active
+  archived
+}
+
+/// Current configuration per (kind, key): e.g. fields/customer, workflows/po-approval, dashboard/role-….
+model CustomConfig {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  kind           ConfigKind
+  key            String
+  version        Int
+  data           Json
+  status         ConfigStatus @default(active)
+  updatedBy      String?      @db.Uuid
+  updatedByName  String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, kind, key])
+  @@index([organizationId, kind, status])
+  @@map("custom_configs")
+}
+
+enum ConfigAction {
+  save
+  rollback
+  archive
+  restore
+}
+
+/// Append-only history of every configuration version.
+model CustomConfigVersion {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  kind           ConfigKind
+  key            String
+  version        Int
+  data           Json?
+  action         ConfigAction @default(save)
+  fromVersion    Int?
+  note           String?
+  createdBy      String?      @db.Uuid
+  createdByName  String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@unique([organizationId, kind, key, version])
+  @@map("custom_config_versions")
+}

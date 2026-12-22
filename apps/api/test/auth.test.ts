@@ -118,14 +118,14 @@ describe('sessions', () => {
 
   it('disabling a user ends their sessions', async () => {
     const owner = await registerOrg();
-    const cashierRole = (await api().get('/api/v1/roles').set(auth(owner.token))).body.items.find((r: { key: string }) => r.key === 'cashier')._id;
+    const cashierRole = (await api().get('/api/v1/roles').set(auth(owner.token))).body.items.find((r: { key: string }) => r.key === 'cashier').id;
     const created = await api().post('/api/v1/users').set(auth(owner.token)).send({
       name: 'Ravi', email: `ravi-${Date.now()}@example.test`, password: PASSWORD, roleIds: [cashierRole], branchAccess: { all: true, branchIds: [] },
     });
     expect(created.status).toBe(201);
     const cashierToken = await login(created.body.email);
     expect((await api().get('/api/v1/auth/me').set(auth(cashierToken))).status).toBe(200);
-    await api().patch(`/api/v1/users/${created.body._id}`).set(auth(owner.token)).send({ status: 'disabled' });
+    await api().patch(`/api/v1/users/${created.body.id}`).set(auth(owner.token)).send({ status: 'disabled' });
     expect((await api().get('/api/v1/auth/me').set(auth(cashierToken))).status).toBe(401);
   });
 });

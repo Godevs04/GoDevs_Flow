@@ -1,21 +1,70 @@
-import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { MongoMemoryReplSet } from 'mongodb-memory-server';
+/**
+ * Builds the test template database once per run: the current Prisma schema plus row-level
+ * security (prisma/rls.sql). Each test file then copies it (CREATE DATABASE … TEMPLATE, a file-level copy
+ * that takes milliseconds) and connects as the restricted app role, so RLS is exercised for real.
+ *
+ *   TEST_PG_ADMIN_URL  owner/superuser connection to the cluster (default: current OS user on localhost)
+ *   TEST_PG_APP_ROLE   role the app connects as (default gdf_app; created if missing, NOSUPERUSER NOBYPASSRLS)
+ */
+import { execFileSync } from 'node:child_process';
+import { userInfo } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 
-let rs: MongoMemoryReplSet;
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const TEMPLATE = 'gdf_test_template';
+
+function withDb(url: string, name: string) {
+  const u = new URL(url);
+  u.pathname = `/${name}`;
+  return u.toString();
+}
 
 export async function setup({ provide }: { provide: (k: string, v: string) => void }) {
-  // Prefer an explicitly configured or cached binary so tests do not need network access.
-  const cached = join(homedir(), '.cache/mongodb-binaries/mongod-arm64-darwin-8.3.16');
-  const systemBinary = process.env.MONGOMS_SYSTEM_BINARY ?? (existsSync(cached) ? cached : undefined);
-  rs = await MongoMemoryReplSet.create({
-    replSet: { count: 1, storageEngine: 'wiredTiger' },
-    binary: systemBinary ? { systemBinary } : { version: '8.0.4' },
-  });
-  provide('mongoUri', rs.getUri());
+  const admin = process.env.TEST_PG_ADMIN_URL ?? `postgresql://${userInfo().username}@localhost:5432/postgres`;
+  const role = process.env.TEST_PG_APP_ROLE ?? 'gdf_app';
+  if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error(`Invalid TEST_PG_APP_ROLE ${role}`);
+  const c = new pg.Client({ connectionString: admin });
+  await c.connect();
+  try {
+    await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$`);
+    // Leftovers from an interrupted run.
+    const { rows } = await c.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname LIKE 't\\_%' ESCAPE '\\' OR datname = $1", [TEMPLATE]);
+    for (const r of rows) await c.query(`DROP DATABASE IF EXISTS "${r.datname}" WITH (FORCE)`);
+    await c.query(`CREATE DATABASE ${TEMPLATE}`);
+  } finally {
+    await c.end();
+  }
+  const templateUrl = withDb(admin, TEMPLATE);
+  const env = { ...process.env, DATABASE_MIGRATE_URL: templateUrl, DB_APP_ROLE: role };
+  // The schema as SQL from an empty start (read-only: touches no database), run on the fresh template.
+  const ddl = execFileSync(join(root, 'node_modules/.bin/prisma'), ['migrate', 'diff', '--from-empty', '--to-schema', 'prisma/schema', '--script'], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const t = new pg.Client({ connectionString: templateUrl });
+  await t.connect();
+  try {
+    await t.query(ddl);
+    // apply-rls revokes the app role from _prisma_migrations; give the template one so the SQL is identical to production.
+    await t.query('CREATE TABLE IF NOT EXISTS _prisma_migrations (id varchar(36) PRIMARY KEY)');
+  } finally {
+    await t.end();
+  }
+  execFileSync(process.execPath, [join(root, 'scripts/apply-rls.mjs'), templateUrl], { cwd: root, env, stdio: 'pipe' });
+  const appUrl = new URL(admin);
+  appUrl.username = role;
+  appUrl.password = '';
+  provide('pgAdminUrl', admin);
+  provide('pgAppUrl', appUrl.toString());
 }
 
 export async function teardown() {
-  await rs?.stop();
+  const admin = process.env.TEST_PG_ADMIN_URL ?? `postgresql://${userInfo().username}@localhost:5432/postgres`;
+  const c = new pg.Client({ connectionString: admin });
+  await c.connect();
+  try {
+    const { rows } = await c.query<{ datname: string }>("SELECT datname FROM pg_database WHERE datname LIKE 't\\_%' ESCAPE '\\'");
+    for (const r of rows) await c.query(`DROP DATABASE IF EXISTS "${r.datname}" WITH (FORCE)`);
+  } finally {
+    await c.end();
+  }
 }

@@ -28,13 +28,13 @@ describe('condition evaluation', () => {
     expect(evaluateCondition({ op: 'eq', field: '__proto__', value: 'x' } as Condition, po)).toBe(false);
   });
   it('validates workflow conditions against the trigger fields and depth limits', () => {
-    const base = { name: 'x', trigger: 'purchase_order.submitted', actions: [{ type: 'notify', to: [{ kind: 'user', id: 'a'.repeat(24) }], message: 'hi' }] };
+    const base = { name: 'x', trigger: 'purchase_order.submitted', actions: [{ type: 'notify', to: [{ kind: 'user', id: '0190f3a2-7c4e-7a10-8b2c-3d4e5f607182' }], message: 'hi' }] };
     expect(workflowConfigSchema.safeParse({ ...base, condition: { op: 'gt', field: 'totalMinor', value: 1 } }).success).toBe(true);
     expect(workflowConfigSchema.safeParse({ ...base, condition: { op: 'gt', field: 'salary', value: 1 } }).success).toBe(false);
     let deep: Condition = { op: 'gt', field: 'totalMinor', value: 1 };
     for (let i = 0; i < 5; i++) deep = { op: 'and', conditions: [deep] };
     expect(workflowConfigSchema.safeParse({ ...base, condition: deep }).success).toBe(false);
-    expect(workflowConfigSchema.safeParse({ ...base, actions: [{ type: 'escalate', afterHours: 2, to: { kind: 'user', id: 'a'.repeat(24) } }] }).success).toBe(false);
+    expect(workflowConfigSchema.safeParse({ ...base, actions: [{ type: 'escalate', afterHours: 2, to: { kind: 'user', id: '0190f3a2-7c4e-7a10-8b2c-3d4e5f607182' } }] }).success).toBe(false);
   });
   it('renders message placeholders as plain text', () => {
     expect(renderMessage('PO {{ totalMinor }} from {{supplierName}}{{nope}}', po, 'purchase_order.submitted')).toBe('PO ₹62,000.00 from Thanjavur Rice Mills');

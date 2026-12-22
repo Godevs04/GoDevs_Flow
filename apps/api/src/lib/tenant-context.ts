@@ -1,29 +1,33 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Types } from 'mongoose';
 
 export interface TenantContext {
-  organizationId: Types.ObjectId;
+  /** UUID of the organisation every query in this context is confined to. */
+  organizationId: string;
+}
+
+/** The open interactive transaction (a Prisma transaction client) and its post-commit work. */
+export interface TxState {
+  client: unknown;
+  afterCommit: (() => unknown)[];
 }
 
 interface Store {
   tenant?: TenantContext;
-  /** Explicit, reviewed opt-out for platform jobs, seeds and migrations. */
+  /** Explicit, reviewed opt-out for platform jobs, sign-in lookups, seeds and migrations. */
   bypass?: string;
+  tx?: TxState;
 }
 
 const als = new AsyncLocalStorage<Store>();
 
-/**
- * Runs `fn` inside the tenant context. The result is awaited *inside* the context because
- * Mongoose queries are lazy thenables: returning one unawaited would execute it outside.
- */
+/** Runs `fn` inside the tenant context (and outside any transaction of the caller). */
 export function runWithTenant<T>(tenant: TenantContext, fn: () => T | PromiseLike<T>): Promise<Awaited<T>> {
   return als.run({ tenant }, async () => await fn()) as Promise<Awaited<T>>;
 }
 
 /**
- * Runs `fn` with tenant enforcement disabled. `reason` is required so every bypass
- * is searchable in code review (grep `withoutTenant(`).
+ * Runs `fn` with tenant enforcement disabled (row-level security included). `reason` is required so
+ * every bypass is searchable in code review (grep `withoutTenant(`).
  */
 export function withoutTenant<T>(reason: string, fn: () => T | PromiseLike<T>): Promise<Awaited<T>> {
   return als.run({ bypass: reason }, async () => await fn()) as Promise<Awaited<T>>;
@@ -35,6 +39,15 @@ export function currentTenant(): TenantContext | undefined {
 
 export function isBypassed(): boolean {
   return Boolean(als.getStore()?.bypass);
+}
+
+export function currentTx(): TxState | undefined {
+  return als.getStore()?.tx;
+}
+
+/** Used by inTransaction: runs `fn` with the transaction bound, keeping the tenant or bypass. */
+export function runInTx<T>(tx: TxState, fn: () => Promise<T>): Promise<T> {
+  return als.run({ ...als.getStore(), tx }, fn);
 }
 
 /**

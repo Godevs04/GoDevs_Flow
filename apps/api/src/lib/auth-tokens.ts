@@ -3,9 +3,9 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { hash, verify } from '@node-rs/argon2';
 import type { Request, Response } from 'express';
-import { Types } from 'mongoose';
 import { config } from '../config';
-import { Session } from '../models';
+import { db } from '../db/client';
+import { isUuid } from './list';
 import { AppError } from './errors';
 
 export type Audience = 'tenant' | 'platform';
@@ -79,21 +79,23 @@ export function clearRefreshCookie(res: Response, aud: Audience) {
 /** Creates a new session (new token family) and returns the raw refresh token. */
 export async function createSession(params: {
   subjectType: 'user' | 'platform';
-  subjectId: Types.ObjectId;
-  organizationId?: Types.ObjectId;
+  subjectId: string;
+  organizationId?: string | null;
   req: Request;
   familyId?: string;
 }) {
   const raw = randomBytes(32).toString('base64url');
-  const session = await Session.create({
-    subjectType: params.subjectType,
-    subjectId: params.subjectId,
-    organizationId: params.organizationId,
-    familyId: params.familyId ?? randomUUID(),
-    refreshHash: sha256(raw),
-    expiresAt: new Date(Date.now() + config.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
-    ip: clientIp(params.req),
-    userAgent: params.req.get('user-agent')?.slice(0, 300),
+  const session = await db().session.create({
+    data: {
+      subjectType: params.subjectType,
+      subjectId: params.subjectId,
+      organizationId: params.organizationId ?? null,
+      familyId: params.familyId ?? randomUUID(),
+      refreshHash: sha256(raw),
+      expiresAt: new Date(Date.now() + config.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
+      ip: clientIp(params.req),
+      userAgent: params.req.get('user-agent')?.slice(0, 300),
+    },
   });
   return { raw, session };
 }
@@ -105,41 +107,35 @@ export async function createSession(params: {
 export async function rotateSession(raw: string, subjectType: 'user' | 'platform', req: Request) {
   const now = new Date();
   // Atomically claim the token so two concurrent refreshes cannot both succeed.
-  const claimed = await Session.findOneAndUpdate(
-    { refreshHash: sha256(raw), subjectType, rotatedAt: null, revokedAt: null, expiresAt: { $gt: now } },
-    { $set: { rotatedAt: now } },
-    { returnDocument: 'after' },
-  );
+  const claim = await db().session.updateManyAndReturn({
+    where: { refreshHash: sha256(raw), subjectType, rotatedAt: null, revokedAt: null, expiresAt: { gt: now } },
+    data: { rotatedAt: now },
+  });
+  const claimed = claim[0];
   if (!claimed) {
-    const existing = await Session.findOne({ refreshHash: sha256(raw), subjectType });
-    if (existing?.rotatedAt && !existing.revokedAt) {
-      await Session.updateMany({ familyId: existing.familyId, revokedAt: null }, { $set: { revokedAt: now, revokedReason: 'reuse_detected' } });
+    const existing = await db().session.findUnique({ where: { refreshHash: sha256(raw) } });
+    if (existing && existing.subjectType === subjectType && existing.rotatedAt && !existing.revokedAt) {
+      await db().session.updateMany({ where: { familyId: existing.familyId, revokedAt: null }, data: { revokedAt: now, revokedReason: 'reuse_detected' } });
     }
     throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
   }
-  const next = await createSession({
-    subjectType,
-    subjectId: claimed.subjectId,
-    organizationId: claimed.organizationId ?? undefined,
-    familyId: claimed.familyId,
-    req,
-  });
+  const next = await createSession({ subjectType, subjectId: claimed.subjectId, organizationId: claimed.organizationId, familyId: claimed.familyId, req });
   return { previous: claimed, ...next };
 }
 
 export async function revokeByRawToken(raw: string | undefined) {
   if (!raw) return;
-  const s = await Session.findOne({ refreshHash: sha256(raw) });
-  if (s) await Session.updateMany({ familyId: s.familyId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: 'logout' } });
+  const s = await db().session.findUnique({ where: { refreshHash: sha256(raw) } });
+  if (s) await db().session.updateMany({ where: { familyId: s.familyId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'logout' } });
 }
 
-export async function revokeAllForSubject(subjectId: Types.ObjectId, reason: string) {
-  await Session.updateMany({ subjectId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: reason } });
+export async function revokeAllForSubject(subjectId: string, reason: string) {
+  await db().session.updateMany({ where: { subjectId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: reason } });
 }
 
 export async function isSessionLive(sessionId: string) {
-  if (!Types.ObjectId.isValid(sessionId)) return false;
+  if (!isUuid(sessionId)) return false;
   // A rotated session's family lives on through its successor; only revocation ends access.
-  const s = await Session.findById(sessionId, { revokedAt: 1 }).lean();
+  const s = await db().session.findUnique({ where: { id: sessionId }, select: { revokedAt: true } });
   return Boolean(s && !s.revokedAt);
 }
