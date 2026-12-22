@@ -218,6 +218,7 @@ model Branch {
   expenses         Expense[]
   fixedAssets      FixedAsset[]
   printerProfiles  PrinterProfile[]
+
   // jobs.prisma
   nightAuditSchedules NightAuditSchedule[]
   nightAuditRuns      NightAuditRun[]
@@ -238,6 +239,16 @@ model Branch {
   employees       Employee[]
   reimbursements  Reimbursement[]
   exitSettlements ExitSettlement[]
+
+  // industry packs (restaurant, retail, manufacturing, services)
+  floors            Floor[]
+  diningTables      DiningTable[]
+  restaurantOrders  RestaurantOrder[]
+  tableReservations TableReservation[]
+  alterations       Alteration[]
+  workOrders        WorkOrder[]
+  jobCards          JobCard[]
+  appointments      Appointment[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -279,6 +290,9 @@ model Warehouse {
   salesInvoices     SalesInvoice[]
   purchaseOrders    PurchaseOrder[]
   purchaseReceipts  PurchaseReceipt[]
+
+  // industry packs (restaurant, retail, manufacturing, services)
+  workOrders WorkOrder[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

@@ -113,46 +113,46 @@ describe('restaurant', () => {
   it('takes a table order, sends KOTs, moves items through the kitchen, splits and bills', async () => {
     const o = await businessOrg();
     const rice = await product(o.token, { name: 'Basmati rice', kind: 'ingredient', unit: 'kg', salePriceMinor: 0, purchasePriceMinor: 12_000 });
-    await openingStock(o.token, o.warehouseId, [{ productId: rice._id, qtyMilli: 10_000, unitCostMinor: 12_000 }]);
+    await openingStock(o.token, o.warehouseId, [{ productId: rice.id, qtyMilli: 10_000, unitCostMinor: 12_000 }]);
     const biryani = await product(o.token, { name: 'Veg biryani', kind: 'menu_item', salePriceMinor: 22_000, taxRate: 500, trackInventory: false, menu: { station: 'Main kitchen', foodType: 'veg', modifiers: [{ name: 'Extra raita', priceMinor: 3_000 }] } });
     const tea = await product(o.token, { name: 'Masala tea', kind: 'menu_item', salePriceMinor: 3_000, taxRate: 500, trackInventory: false, menu: { station: 'Beverages', foodType: 'veg' } });
-    expect((await api().put(`/api/v1/products/${biryani._id}/recipe`).set(auth(o.token)).send({ ingredients: [{ productId: rice._id, qtyMilli: 250 }] })).status).toBe(200);
+    expect((await api().put(`/api/v1/products/${biryani.id}/recipe`).set(auth(o.token)).send({ ingredients: [{ productId: rice.id, qtyMilli: 250 }] })).status).toBe(200);
 
     const floor = await api().post('/api/v1/restaurant/floors').set(auth(o.token)).send({ branchId: o.branchId, name: 'Ground' });
-    const t1 = await api().post('/api/v1/restaurant/tables').set(auth(o.token)).send({ branchId: o.branchId, floorId: floor.body._id, name: 'T1', seats: 4 });
-    const order = await api().post('/api/v1/restaurant/orders').set(auth(o.token)).send({ branchId: o.branchId, type: 'dine_in', tableId: t1.body._id, covers: 2, items: [{ productId: biryani._id, qtyMilli: 2000, modifiers: ['Extra raita'] }, { productId: tea._id, qtyMilli: 2000 }] });
+    const t1 = await api().post('/api/v1/restaurant/tables').set(auth(o.token)).send({ branchId: o.branchId, floorId: floor.body.id, name: 'T1', seats: 4 });
+    const order = await api().post('/api/v1/restaurant/orders').set(auth(o.token)).send({ branchId: o.branchId, type: 'dine_in', tableId: t1.body.id, covers: 2, items: [{ productId: biryani.id, qtyMilli: 2000, modifiers: ['Extra raita'] }, { productId: tea.id, qtyMilli: 2000 }] });
     expect(order.status).toBe(201);
-    const dup = await api().post('/api/v1/restaurant/orders').set(auth(o.token)).send({ branchId: o.branchId, type: 'dine_in', tableId: t1.body._id });
+    const dup = await api().post('/api/v1/restaurant/orders').set(auth(o.token)).send({ branchId: o.branchId, type: 'dine_in', tableId: t1.body.id });
     expect(dup.status).toBe(409);
 
-    const early = await api().post(`/api/v1/restaurant/orders/${order.body._id}/bill`).set(auth(o.token)).send({ payments: [] });
+    const early = await api().post(`/api/v1/restaurant/orders/${order.body.id}/bill`).set(auth(o.token)).send({ payments: [] });
     expect(early.status).toBe(409);
-    const kot = await api().post(`/api/v1/restaurant/orders/${order.body._id}/kot`).set(auth(o.token));
+    const kot = await api().post(`/api/v1/restaurant/orders/${order.body.id}/kot`).set(auth(o.token));
     expect(kot.status).toBe(200);
     expect(kot.body.kots.map((k: { station: string }) => k.station).sort()).toEqual(['Beverages', 'Main kitchen']);
 
     const kds = await api().get(`/api/v1/restaurant/kitchen?branchId=${o.branchId}&station=Main kitchen`).set(auth(o.token));
     expect(kds.body.tickets).toHaveLength(1);
     const item = kds.body.tickets[0].items[0];
-    expect((await api().post(`/api/v1/restaurant/kitchen/${order.body._id}/items/${item._id}`).set(auth(o.token)).send({ status: 'ready' })).status).toBe(200);
-    expect((await api().post(`/api/v1/restaurant/kitchen/${order.body._id}/items/${item._id}`).set(auth(o.token)).send({ status: 'preparing' })).status).toBe(409);
+    expect((await api().post(`/api/v1/restaurant/kitchen/${order.body.id}/items/${item.id}`).set(auth(o.token)).send({ status: 'ready' })).status).toBe(200);
+    expect((await api().post(`/api/v1/restaurant/kitchen/${order.body.id}/items/${item.id}`).set(auth(o.token)).send({ status: 'preparing' })).status).toBe(409);
 
     // split: bill the tea separately first
-    const detail = await api().get(`/api/v1/restaurant/orders/${order.body._id}`).set(auth(o.token));
+    const detail = await api().get(`/api/v1/restaurant/orders/${order.body.id}`).set(auth(o.token));
     expect(detail.body.amountMinor).toBe(2 * 25_000 + 2 * 3_000);
-    const teaId = detail.body.items.find((i: { name: string }) => i.name === 'Masala tea')._id;
-    const b1 = await api().post(`/api/v1/restaurant/orders/${order.body._id}/bill`).set(auth(o.token)).send({ itemIds: [teaId], payments: [{ method: 'upi', amountMinor: 6_000 }] });
+    const teaId = detail.body.items.find((i: { name: string }) => i.name === 'Masala tea').id;
+    const b1 = await api().post(`/api/v1/restaurant/orders/${order.body.id}/bill`).set(auth(o.token)).send({ itemIds: [teaId], payments: [{ method: 'upi', amountMinor: 6_000 }] });
     expect(b1.status).toBe(201);
     expect(b1.body.totalMinor).toBe(6_000);
     let floorView = await api().get(`/api/v1/restaurant/floor?branchId=${o.branchId}`).set(auth(o.token));
     expect(floorView.body.tables[0].status).toBe('occupied');
-    const b2 = await api().post(`/api/v1/restaurant/orders/${order.body._id}/bill`).set(auth(o.token)).send({ payments: [{ method: 'cash', amountMinor: 50_000 }] });
+    const b2 = await api().post(`/api/v1/restaurant/orders/${order.body.id}/bill`).set(auth(o.token)).send({ payments: [{ method: 'cash', amountMinor: 50_000 }] });
     expect(b2.status).toBe(201);
     expect(b2.body.lines[0].name).toBe('Veg biryani + Extra raita');
     floorView = await api().get(`/api/v1/restaurant/floor?branchId=${o.branchId}`).set(auth(o.token));
     expect(floorView.body.tables[0].status).toBe('free');
     // recipe consumption: 2 biryani × 250 g
-    expect((await stock(o.token, rice._id)).stock[0].qtyMilli).toBe(9_500);
+    expect((await stock(o.token, rice.id)).stock[0].qtyMilli).toBe(9_500);
     const fc = await api().get('/api/v1/restaurant/food-cost').set(auth(o.token));
     expect(fc.body.items.find((i: { name: string }) => i.name === 'Veg biryani').costMinor).toBe(3_000);
     expect(await tb(o.token)).toBe(true);
@@ -165,22 +165,22 @@ describe('manufacturing', () => {
     const steel = await product(o.token, { name: 'MS sheet 2mm', kind: 'raw_material', unit: 'kg', purchasePriceMinor: 8_000 });
     const bolt = await product(o.token, { name: 'Bolt M8', kind: 'raw_material', purchasePriceMinor: 500 });
     const bracket = await product(o.token, { name: 'Mounting bracket', kind: 'finished_good', salePriceMinor: 30_000, taxRate: 1800 });
-    await openingStock(o.token, o.warehouseId, [{ productId: steel._id, qtyMilli: 100_000, unitCostMinor: 8_000 }, { productId: bolt._id, qtyMilli: 500_000, unitCostMinor: 500 }]);
-    const bom = await api().post('/api/v1/boms').set(auth(o.token)).send({ productId: bracket._id, components: [{ productId: steel._id, qtyMilli: 1_500 }, { productId: bolt._id, qtyMilli: 4_000 }], operations: [{ name: 'Cutting', minutes: 5, costMinor: 1_000 }, { name: 'Welding', minutes: 10, costMinor: 2_000 }] });
+    await openingStock(o.token, o.warehouseId, [{ productId: steel.id, qtyMilli: 100_000, unitCostMinor: 8_000 }, { productId: bolt.id, qtyMilli: 500_000, unitCostMinor: 500 }]);
+    const bom = await api().post('/api/v1/boms').set(auth(o.token)).send({ productId: bracket.id, components: [{ productId: steel.id, qtyMilli: 1_500 }, { productId: bolt.id, qtyMilli: 4_000 }], operations: [{ name: 'Cutting', minutes: 5, costMinor: 1_000 }, { name: 'Welding', minutes: 10, costMinor: 2_000 }] });
     expect(bom.status).toBe(201);
-    const wo = await api().post('/api/v1/work-orders').set(auth(o.token)).send({ branchId: o.branchId, bomId: bom.body._id, plannedQtyMilli: 20_000 });
+    const wo = await api().post('/api/v1/work-orders').set(auth(o.token)).send({ branchId: o.branchId, bomId: bom.body.id, plannedQtyMilli: 20_000 });
     expect(wo.status).toBe(201);
     expect(wo.body.materials.map((m: { requiredQtyMilli: number }) => m.requiredQtyMilli)).toEqual([30_000, 80_000]);
-    expect((await api().post(`/api/v1/work-orders/${wo.body._id}/issue`).set(auth(o.token)).send({})).status).toBe(409);
-    expect((await api().post(`/api/v1/work-orders/${wo.body._id}/release`).set(auth(o.token))).status).toBe(200);
-    const issued = await api().post(`/api/v1/work-orders/${wo.body._id}/issue`).set(auth(o.token)).send({});
+    expect((await api().post(`/api/v1/work-orders/${wo.body.id}/issue`).set(auth(o.token)).send({})).status).toBe(409);
+    expect((await api().post(`/api/v1/work-orders/${wo.body.id}/release`).set(auth(o.token))).status).toBe(200);
+    const issued = await api().post(`/api/v1/work-orders/${wo.body.id}/issue`).set(auth(o.token)).send({});
     expect(issued.status).toBe(200);
     expect(issued.body.materialCostMinor).toBe(30 * 8_000 + 80 * 500);
-    const out = await api().post(`/api/v1/work-orders/${wo.body._id}/produce`).set(auth(o.token)).send({ goodQtyMilli: 18_000, rejectedQtyMilli: 2_000, complete: true });
+    const out = await api().post(`/api/v1/work-orders/${wo.body.id}/produce`).set(auth(o.token)).send({ goodQtyMilli: 18_000, rejectedQtyMilli: 2_000, complete: true });
     expect(out.status).toBe(200);
     expect(out.body.status).toBe('completed');
     expect(out.body.absorbedCostMinor).toBe(out.body.materialCostMinor);
-    expect((await stock(o.token, bracket._id)).stock[0].qtyMilli).toBe(18_000);
+    expect((await stock(o.token, bracket.id)).stock[0].qtyMilli).toBe(18_000);
     const accounts = await api().get('/api/v1/accounts').set(auth(o.token));
     expect(accounts.body.items.find((a: { code: string }) => a.code === '1210').balanceMinor).toBe(0);
     expect(accounts.body.items.find((a: { code: string }) => a.code === '5300').balanceMinor).toBe(28_000);
@@ -192,24 +192,24 @@ describe('service jobs', () => {
   it('takes a job card through repair and delivers it with an invoice for parts and labour', async () => {
     const o = await businessOrg();
     const part = await product(o.token, { name: 'Compressor relay', salePriceMinor: 45_000, taxRate: 1800, priceIncludesTax: false });
-    await openingStock(o.token, o.warehouseId, [{ productId: part._id, qtyMilli: 5_000, unitCostMinor: 25_000 }]);
-    const job = await api().post('/api/v1/jobs').set(auth(o.token)).send({ branchId: o.branchId, customer: { name: 'Ravi Kumar', phone: '9443300011' }, asset: { kind: 'Refrigerator', brand: 'LG', model: 'GL-T292', serialNo: 'lgf-778812' }, complaint: 'Not cooling', slaHours: 48, parts: [{ productId: part._id, qtyMilli: 1000 }], labour: [{ name: 'Gas refill and relay replacement', hoursMilli: 1000, unitPriceMinor: 60_000 }] });
+    await openingStock(o.token, o.warehouseId, [{ productId: part.id, qtyMilli: 5_000, unitCostMinor: 25_000 }]);
+    const job = await api().post('/api/v1/jobs').set(auth(o.token)).send({ branchId: o.branchId, customer: { name: 'Ravi Kumar', phone: '9443300011' }, asset: { kind: 'Refrigerator', brand: 'LG', model: 'GL-T292', serialNo: 'lgf-778812' }, complaint: 'Not cooling', slaHours: 48, parts: [{ productId: part.id, qtyMilli: 1000 }], labour: [{ name: 'Gas refill and relay replacement', hoursMilli: 1000, unitPriceMinor: 60_000 }] });
     if (job.status !== 201) console.log('DBG', JSON.stringify(job.body));
     expect(job.status).toBe(201);
     expect(job.body.estimateMinor).toBe(105_000);
-    expect((await api().post(`/api/v1/jobs/${job.body._id}/deliver`).set(auth(o.token)).send({ payments: [] })).status).toBe(409);
-    expect((await api().post(`/api/v1/jobs/${job.body._id}/status`).set(auth(o.token)).send({ status: 'delivered' })).status).toBe(422);
-    for (const s of ['diagnosed', 'in_progress', 'ready']) expect((await api().post(`/api/v1/jobs/${job.body._id}/status`).set(auth(o.token)).send({ status: s })).status).toBe(200);
+    expect((await api().post(`/api/v1/jobs/${job.body.id}/deliver`).set(auth(o.token)).send({ payments: [] })).status).toBe(409);
+    expect((await api().post(`/api/v1/jobs/${job.body.id}/status`).set(auth(o.token)).send({ status: 'delivered' })).status).toBe(422);
+    for (const s of ['diagnosed', 'in_progress', 'ready']) expect((await api().post(`/api/v1/jobs/${job.body.id}/status`).set(auth(o.token)).send({ status: s })).status).toBe(200);
     // the billing screen's preview must quote exactly what the invoice will charge (GST on tax-exclusive labour included) without creating an invoice
-    const quote = await api().post(`/api/v1/jobs/${job.body._id}/deliver`).set(auth(o.token)).send({ preview: true });
+    const quote = await api().post(`/api/v1/jobs/${job.body.id}/deliver`).set(auth(o.token)).send({ preview: true });
     expect(quote.status).toBe(200);
     expect(quote.body.totalMinor).toBe(123_900);
-    expect((await api().get(`/api/v1/jobs/${job.body._id}`).set(auth(o.token))).body.job.status).toBe('ready');
-    const inv = await api().post(`/api/v1/jobs/${job.body._id}/deliver`).set(auth(o.token)).send({ payments: [{ method: 'upi', amountMinor: 123_900 }] });
+    expect((await api().get(`/api/v1/jobs/${job.body.id}`).set(auth(o.token))).body.job.status).toBe('ready');
+    const inv = await api().post(`/api/v1/jobs/${job.body.id}/deliver`).set(auth(o.token)).send({ payments: [{ method: 'upi', amountMinor: 123_900 }] });
     expect(inv.status).toBe(201);
     expect(inv.body.totalMinor).toBe(123_900);
-    expect((await stock(o.token, part._id)).stock[0].qtyMilli).toBe(4_000);
-    const j = await api().get(`/api/v1/jobs/${job.body._id}`).set(auth(o.token));
+    expect((await stock(o.token, part.id)).stock[0].qtyMilli).toBe(4_000);
+    const j = await api().get(`/api/v1/jobs/${job.body.id}`).set(auth(o.token));
     expect(j.body.job.status).toBe('delivered');
     expect(j.body.job.invoiceNumber).toBe(inv.body.number);
   });
@@ -219,11 +219,11 @@ describe('service jobs', () => {
     const cust = await api().post('/api/v1/customers').set(auth(o.token)).send({ name: 'Meera Srinivasan', phone: '9790023456' });
     expect(cust.status).toBe(201);
     const alt = await api().post('/api/v1/alterations').set(auth(o.token)).send({
-      branchId: o.branchId, customerId: cust.body._id, kind: 'stitching', dueDate: '2030-01-10', advanceMinor: 30_000,
+      branchId: o.branchId, customerId: cust.body.id, kind: 'stitching', dueDate: '2030-01-10', advanceMinor: 30_000,
       items: [{ garment: 'Soft silk blouse', work: 'Boat neck, three-quarter sleeves', chargeMinor: 75_000 }, { garment: 'Saree', work: 'Fall & pico', chargeMinor: 15_000 }],
     });
     expect(alt.status).toBe(201);
-    const id = alt.body._id;
+    const id = alt.body.id;
     // 'delivered' cannot be set by a plain status change; it must go through billing
     expect((await api().post(`/api/v1/alterations/${id}/status`).set(auth(o.token)).send({ status: 'delivered' })).status).toBe(422);
     expect((await api().post(`/api/v1/alterations/${id}/deliver`).set(auth(o.token)).send({ payments: [] })).status).toBe(409);

@@ -10,12 +10,12 @@ describe('recipe wastage and food-cost variance', () => {
     const o = await businessOrg();
     const onion = await product(o.token, { name: 'Onion', kind: 'ingredient', unit: 'kg', purchasePriceMinor: 4_000 });
     const paneer = await product(o.token, { name: 'Paneer', kind: 'ingredient', unit: 'kg', purchasePriceMinor: 40_000 });
-    await openingStock(o.token, o.warehouseId, [{ productId: onion._id, qtyMilli: 10_000, unitCostMinor: 4_000 }, { productId: paneer._id, qtyMilli: 5_000, unitCostMinor: 40_000 }]);
+    await openingStock(o.token, o.warehouseId, [{ productId: onion.id, qtyMilli: 10_000, unitCostMinor: 4_000 }, { productId: paneer.id, qtyMilli: 5_000, unitCostMinor: 40_000 }]);
     const dish = await product(o.token, { name: 'Paneer butter masala', kind: 'menu_item', salePriceMinor: 26_250, taxRate: 500, priceIncludesTax: true, trackInventory: false, menu: { station: 'Main kitchen', foodType: 'veg' } });
 
-    const put = (ingredients: unknown[]) => api().put(`/api/v1/products/${dish._id}/recipe`).set(auth(o.token)).send({ ingredients });
-    expect((await put([{ productId: onion._id, qtyMilli: 120, wastageRate: 9500 }])).status).toBe(422);
-    const saved = await put([{ productId: onion._id, qtyMilli: 120, wastageRate: 2000 }, { productId: paneer._id, qtyMilli: 150 }]);
+    const put = (ingredients: unknown[]) => api().put(`/api/v1/products/${dish.id}/recipe`).set(auth(o.token)).send({ ingredients });
+    expect((await put([{ productId: onion.id, qtyMilli: 120, wastageRate: 9500 }])).status).toBe(422);
+    const saved = await put([{ productId: onion.id, qtyMilli: 120, wastageRate: 2000 }, { productId: paneer.id, qtyMilli: 150 }]);
     expect(saved.status).toBe(200);
     expect(saved.body.ingredients[0].wastageRate).toBe(2000);
     expect(saved.body.ingredients[1].wastageRate).toBe(0);
@@ -27,22 +27,22 @@ describe('recipe wastage and food-cost variance', () => {
     expect(row.costMinor).toBe(600 + 6_000);
 
     // Selling 4 portions takes 600 g onion (not 480 g) and 600 g paneer.
-    const sale = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: dish._id, qtyMilli: 4000 }], payments: [{ method: 'cash', amountMinor: 110_000 }], tenderedMinor: 110_000 });
+    const sale = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: dish.id, qtyMilli: 4000 }], payments: [{ method: 'cash', amountMinor: 110_000 }], tenderedMinor: 110_000 });
     expect(sale.status).toBe(201);
-    expect(await onHand(o.token, onion._id)).toBe(9_400);
-    expect(await onHand(o.token, paneer._id)).toBe(4_400);
+    expect(await onHand(o.token, onion.id)).toBe(9_400);
+    expect(await onHand(o.token, paneer.id)).toBe(4_400);
     // A second bill, then voided: it must not count as theoretical usage.
-    const s2 = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: dish._id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 30_000 }], tenderedMinor: 30_000 });
+    const s2 = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: dish.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 30_000 }], tenderedMinor: 30_000 });
     expect(s2.status, JSON.stringify(s2.body)).toBe(201);
-    expect((await api().post(`/api/v1/sales/${s2.body._id}/void`).set(auth(o.token)).send({ reason: 'Wrong table' })).status).toBe(200);
+    expect((await api().post(`/api/v1/sales/${s2.body.id}/void`).set(auth(o.token)).send({ reason: 'Wrong table' })).status).toBe(200);
 
     // Kitchen records 200 g onion spoiled; a count finds 100 g paneer short.
-    expect((await api().post('/api/v1/stock/adjustments').set(auth(o.token)).send({ warehouseId: o.warehouseId, reason: 'wastage', note: 'Spoiled', lines: [{ productId: onion._id, qtyMilli: -200 }] })).status).toBe(201);
+    expect((await api().post('/api/v1/stock/adjustments').set(auth(o.token)).send({ warehouseId: o.warehouseId, reason: 'wastage', note: 'Spoiled', lines: [{ productId: onion.id, qtyMilli: -200 }] })).status).toBe(201);
     const count = await api().post('/api/v1/stock/counts').set(auth(o.token)).send({ warehouseId: o.warehouseId });
     expect(count.status).toBe(201);
-    const idx = count.body.lines.findIndex((l: { productId: string }) => l.productId === paneer._id);
-    expect((await api().patch(`/api/v1/stock/counts/${count.body._id}`).set(auth(o.token)).send({ lines: [{ index: idx, countedQtyMilli: 4_300 }] })).status).toBe(200);
-    expect((await api().post(`/api/v1/stock/counts/${count.body._id}/post`).set(auth(o.token))).status).toBe(200);
+    const idx = count.body.lines.findIndex((l: { productId: string }) => l.productId === paneer.id);
+    expect((await api().patch(`/api/v1/stock/counts/${count.body.id}`).set(auth(o.token)).send({ lines: [{ index: idx, countedQtyMilli: 4_300 }] })).status).toBe(200);
+    expect((await api().post(`/api/v1/stock/counts/${count.body.id}/post`).set(auth(o.token))).status).toBe(200);
 
     const v = await api().get('/api/v1/restaurant/food-cost/variance').set(auth(o.token));
     expect(v.status).toBe(200);
