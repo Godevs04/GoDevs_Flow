@@ -12,7 +12,7 @@ enum JobStatus {
 /// One run of a user-started job. Visible only to the user who started it (and only in their organisation).
 model JobRun {
   id              String    @id @default(uuid(7)) @db.Uuid
-  organizationId  String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   type            String
   label           String
   status          JobStatus @default(queued)
@@ -49,7 +49,7 @@ model JobRun {
 /// Automatic night audit for a hotel branch, run at a local (IST) time each day.
 model NightAuditSchedule {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String   @db.Uuid
   enabled        Boolean  @default(false)
   /// HH:MM in Asia/Kolkata. Before 12:00 audits the previous night; from 12:00 audits that day's night.
@@ -81,7 +81,7 @@ enum NightAuditStatus {
 /// happen once per date even with several API instances; manual runs add to the same record.
 model NightAuditRun {
   id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String             @db.Uuid
   /// Business date audited, YYYY-MM-DD (IST), kept as text like the rest of the hotel module's nights.
   night          String

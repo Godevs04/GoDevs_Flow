@@ -47,7 +47,7 @@ enum AppointmentStatus {
 
 model JobCard {
   id                     String                   @id @default(uuid(7)) @db.Uuid
-  organizationId         String                   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId         String                   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number                 String
   branchId               String                   @db.Uuid
   customerId             String?                  @db.Uuid
@@ -138,7 +138,7 @@ model JobCard {
 
 model JobCardPart {
   id              String    @id @default(uuid(7)) @db.Uuid
-  organizationId  String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   jobCardId       String    @db.Uuid
   /// Position on the job (0-based): the workshop issues parts by it.
   lineNo          Int
@@ -164,7 +164,7 @@ model JobCardPart {
 
 model JobCardLabour {
   id              String   @id @default(uuid(7)) @db.Uuid
-  organizationId  String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   jobCardId       String   @db.Uuid
   lineNo          Int
   /// The service product it is billed as (a labour service); blank = the default labour service.
@@ -191,7 +191,7 @@ model JobCardLabour {
 /// Workshop technicians assigned to a job (API `technicians: [{ employeeId, name }]`).
 model JobCardTechnician {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   jobCardId      String  @db.Uuid
   lineNo         Int
   employeeId     String? @db.Uuid
@@ -208,7 +208,7 @@ model JobCardTechnician {
 /// Estimate approval trail (API `estimate.log`). Append-only.
 model JobCardEstimateLog {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   jobCardId      String   @db.Uuid
   action         String
   at             DateTime @default(now()) @db.Timestamptz(3)
@@ -225,7 +225,7 @@ model JobCardEstimateLog {
 /// Status history of a job card or an alteration (API `history`). Exactly one holder is set.
 model JobStatusEvent {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   jobCardId      String?  @db.Uuid
   alterationId   String?  @db.Uuid
   status         String
@@ -245,7 +245,7 @@ model JobStatusEvent {
 /// (sales/advances.service.ts). `key` makes taking it idempotent per holder. Exactly one holder is set.
 model JobAdvance {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   jobCardId      String?        @db.Uuid
   alterationId   String?        @db.Uuid
   key            String
@@ -271,7 +271,7 @@ model JobAdvance {
 /// Unused advance paid back to the customer (a reversing journal). Exactly one holder is set.
 model JobAdvanceRefund {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   jobCardId      String?        @db.Uuid
   alterationId   String?        @db.Uuid
   key            String
@@ -295,7 +295,7 @@ model JobAdvanceRefund {
 
 model Appointment {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String            @db.Uuid
   customerId     String?           @db.Uuid
   customerName   String?
@@ -332,7 +332,7 @@ model Appointment {
 /// The services booked, priced when booked (API `services`; `serviceIds` is derived from them).
 model AppointmentService {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointmentId  String  @db.Uuid
   lineNo         Int
   productId      String  @db.Uuid

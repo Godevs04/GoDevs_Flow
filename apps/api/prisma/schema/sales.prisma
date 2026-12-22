@@ -36,7 +36,7 @@ enum DispatchState {
 
 model SalesInvoice {
   id                String         @id @default(uuid(7)) @db.Uuid
-  organizationId    String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number            String
   kind              InvoiceKind    @default(invoice)
   date              DateTime       @default(now()) @db.Timestamptz(3)
@@ -158,7 +158,7 @@ model SalesInvoice {
 
 model SalesInvoiceLine {
   id               String   @id @default(uuid(7)) @db.Uuid
-  organizationId   String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   invoiceId        String   @db.Uuid
   /// Position on the invoice, 1-based. The API addresses lines 0-based (return `index`, challan `lineIndex`) = lineNo - 1.
   lineNo           Int
@@ -206,7 +206,7 @@ model SalesInvoiceLine {
 /// Batches a line was sold from (first-expiry-first-out), so a return puts stock back where it came from.
 model SalesInvoiceLineBatch {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   lineId         String    @db.Uuid
   seq            Int
   batchId        String    @db.Uuid
@@ -225,7 +225,7 @@ model SalesInvoiceLineBatch {
 /// GST by rate for the document (returns read it).
 model SalesInvoiceTax {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   invoiceId      String @db.Uuid
   seq            Int
   taxRate        Int
@@ -244,7 +244,7 @@ model SalesInvoiceTax {
 
 model SalesInvoicePayment {
   id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   invoiceId      String        @db.Uuid
   lineNo         Int
   method         PaymentMethod
@@ -264,7 +264,7 @@ model SalesInvoicePayment {
 
 model CustomerReceipt {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   date           DateTime       @default(now()) @db.Timestamptz(3)
   branchId       String?        @db.Uuid
@@ -301,7 +301,7 @@ model CustomerReceipt {
 /// How a receipt settled invoices (oldest first, or as directed).
 model CustomerReceiptAllocation {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   receiptId      String   @db.Uuid
   invoiceId      String   @db.Uuid
   number         String
@@ -325,7 +325,7 @@ enum ShiftStatus {
 /// prisma/constraints/sales.sql).
 model RegisterShift {
   id                String      @id @default(uuid(7)) @db.Uuid
-  organizationId    String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String      @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId          String      @db.Uuid
   register          String      @default("Counter 1")
   status            ShiftStatus @default(open)
@@ -363,7 +363,7 @@ enum CashMovementKind {
 
 model RegisterCashMovement {
   id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   shiftId        String           @db.Uuid
   kind           CashMovementKind
   amountMinor    BigInt
@@ -391,7 +391,7 @@ enum QuotationStatus {
 /// A priced offer: no stock or ledger effect until converted into an invoice.
 model Quotation {
   id                     String          @id @default(uuid(7)) @db.Uuid
-  organizationId         String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId         String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number                 String
   revision               Int             @default(1)
   date                   DateTime        @db.Timestamptz(3)
@@ -452,7 +452,7 @@ model Quotation {
 
 model QuotationLine {
   id               String  @id @default(uuid(7)) @db.Uuid
-  organizationId   String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   quotationId      String  @db.Uuid
   lineNo           Int
   productId        String  @db.Uuid
@@ -488,7 +488,7 @@ model QuotationLine {
 
 model QuotationTax {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   quotationId    String @db.Uuid
   seq            Int
   taxRate        Int
@@ -517,7 +517,7 @@ enum ChallanStatus {
 /// The dispatch record for goods already invoiced: moves no stock and posts nothing.
 model DeliveryChallan {
   id               String        @id @default(uuid(7)) @db.Uuid
-  organizationId   String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number           String
   date             DateTime      @db.Timestamptz(3)
   branchId         String        @db.Uuid
@@ -567,7 +567,7 @@ model DeliveryChallan {
 
 model DeliveryChallanLine {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   challanId      String  @db.Uuid
   /// The invoice line this load carries: its 0-based position (SalesInvoiceLine.lineNo - 1).
   lineIndex      Int

@@ -13,7 +13,7 @@ enum AccountType {
 
 model Account {
   id             String      @id @default(uuid(7)) @db.Uuid
-  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String      @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code           String
   name           String
   type           AccountType
@@ -44,7 +44,7 @@ enum JournalKind {
 /// `source: { kind, id, number }` and the lines under `lines`.
 model JournalEntry {
   id             String      @id @default(uuid(7)) @db.Uuid
-  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String      @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   date           DateTime    @db.Timestamptz(3)
   kind           JournalKind @default(auto)
@@ -99,7 +99,7 @@ enum PartyType {
 /// One debit or credit line. Exactly one of debitMinor / creditMinor is positive (CHECK in constraints).
 model JournalLine {
   id             String     @id @default(uuid(7)) @db.Uuid
-  organizationId String     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String     @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   entryId        String     @db.Uuid
   lineNo         Int
   accountId      String     @db.Uuid
@@ -129,7 +129,7 @@ enum ExpenseStatus {
 
 model Expense {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   date           DateTime       @default(now()) @db.Timestamptz(3)
   branchId       String?        @db.Uuid
@@ -165,7 +165,7 @@ model Expense {
 /// One per tenant: nothing may be posted on or before `lockedThrough`.
 model BooksLock {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @unique @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   lockedThrough  DateTime? @db.Timestamptz(3)
   note           String?
   updatedBy      String?   @db.Uuid
@@ -185,7 +185,7 @@ enum YearCloseStatus {
 /// One closed row per start date (partial unique index in prisma/constraints/accounting.sql).
 model YearClose {
   id                String          @id @default(uuid(7)) @db.Uuid
-  organizationId    String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   label             String
   start             DateTime        @db.Timestamptz(3)
   end               DateTime        @db.Timestamptz(3)
@@ -217,7 +217,7 @@ enum BankLineStatus {
 /// A line imported from a bank statement. Positive = money in (deposit), negative = money out.
 model BankStatementLine {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   accountId      String         @db.Uuid
   date           DateTime       @db.Timestamptz(3)
   description    String
@@ -259,7 +259,7 @@ enum FixedAssetStatus {
 /// The API returns the disposal columns as `disposal: { date, proceedsMinor, method, gainLossMinor, journalId, note }`.
 model FixedAsset {
   id                    String             @id @default(uuid(7)) @db.Uuid
-  organizationId        String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId        String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code                  String
   name                  String
   category              String             @default("Furniture & equipment")
@@ -307,7 +307,7 @@ model FixedAsset {
 /// One posted depreciation run per month; its lines record each asset's charge.
 model DepreciationRun {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   month          String
   totalMinor     BigInt   @default(0)
   journalId      String?  @db.Uuid
@@ -325,7 +325,7 @@ model DepreciationRun {
 
 model DepreciationLine {
   id                  String @id @default(uuid(7)) @db.Uuid
-  organizationId      String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   runId               String @db.Uuid
   assetId             String @db.Uuid
   code                String

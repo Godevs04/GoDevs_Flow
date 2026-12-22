@@ -27,7 +27,7 @@ enum ProjectPersonKind {
 
 model Project {
   id                     String             @id @default(uuid(7)) @db.Uuid
-  organizationId         String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId         String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code                   String
   name                   String
   kind                   ProjectKind        @default(general)
@@ -95,7 +95,7 @@ enum MilestoneStatus {
 
 model Milestone {
   id             String          @id @default(uuid(7)) @db.Uuid
-  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   projectId      String          @db.Uuid
   name           String
   dueDate        DateTime?       @db.Timestamptz(3)
@@ -136,7 +136,7 @@ enum ProjectTaskPriority {
 
 model ProjectTask {
   id                 String              @id @default(uuid(7)) @db.Uuid
-  organizationId     String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId     String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   projectId          String              @db.Uuid
   number             String
   title              String
@@ -170,7 +170,7 @@ model ProjectTask {
 
 model Timesheet {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   projectId      String            @db.Uuid
   taskId         String?           @db.Uuid
   taskTitle      String?
@@ -216,7 +216,7 @@ enum ProjectCostStatus {
 /// cropCycleId is set (prisma/constraints/projects.sql).
 model ProjectCost {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   projectId      String?           @db.Uuid
   cropCycleId    String?           @db.Uuid
   kind           ProjectCostKind
@@ -258,7 +258,7 @@ model ProjectCost {
 /// PACK_SETTING_DEFAULTS. Statutory rates are the organisation's own settings, not hard-coded law.
 model PackSettings {
   id                          String   @id @default(uuid(7)) @db.Uuid
-  organizationId              String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId              String   @unique @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   /// TDS u/s 194C on contractor bills.
   tds194cEnabled              Boolean?
   tds194cIndividualRate       Int?

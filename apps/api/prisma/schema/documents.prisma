@@ -15,7 +15,7 @@ enum DocEntityType {
 
 model DocFolder {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   color          String    @default("violet")
   archivedAt     DateTime? @db.Timestamptz(3)
@@ -33,7 +33,7 @@ model DocFolder {
 /// filed in the library. Soft-deleted: deletedAt hides it everywhere; the bytes are kept for retention.
 model StoredDocument {
   id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   title          String
   folderId       String?       @db.Uuid
   entityType     DocEntityType @default(general)
@@ -65,7 +65,7 @@ model StoredDocument {
 /// Every uploaded version of a document. The storage key never leaves the server.
 model StoredDocumentVersion {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   documentId     String   @db.Uuid
   version        Int
   storageKey     String

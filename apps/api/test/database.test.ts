@@ -2,7 +2,7 @@
  * The database itself: the guarantees that hold even if application code is wrong.
  * Foreign keys (including the tenant-composite ones), row-level security, rollback, concurrent invoices and
  * stock, the balanced-journal trigger, stock reconciliation, query plans, and a backup → restore → verify drill.
- * Migration correctness is checked in CI (`prisma migrate diff --from-migrations … --exit-code`) and below.
+ * Migration correctness: the committed migrations, replayed on an empty database, reproduce the schema exactly.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -229,6 +229,22 @@ describe('query performance', () => {
       return r.rows.map((x) => x['QUERY PLAN']).join('\n');
     });
     expect(plan).toMatch(/Index/);
+  });
+});
+
+describe('migrations', () => {
+  it('replay on an empty database to exactly the current schema (no drift), so deploys match what the code expects', async () => {
+    const shadow = `${testDb.name}_shadow`;
+    const shadowUrl = (() => { const u = new URL(testDb.adminUrl()); u.pathname = `/${shadow}`; return u.toString(); })();
+    await admin((c) => c.query(`CREATE DATABASE ${shadow}`));
+    try {
+      const r = spawnSync(join(root, 'node_modules/.bin/prisma'), ['migrate', 'diff', '--from-migrations', 'prisma/migrations', '--to-schema', 'prisma/schema', '--exit-code'], {
+        cwd: root, env: { ...process.env, SHADOW_DATABASE_URL: shadowUrl, DATABASE_MIGRATE_URL: testDb.adminUrl() }, encoding: 'utf8',
+      });
+      expect(r.status, r.stdout + r.stderr).toBe(0);
+    } finally {
+      await admin((c) => c.query(`DROP DATABASE IF EXISTS ${shadow} WITH (FORCE)`));
+    }
   });
 });
 

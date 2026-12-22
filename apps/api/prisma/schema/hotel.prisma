@@ -57,7 +57,7 @@ enum HotelHousekeepingAction {
 
 model HotelRoomType {
   id                String    @id @default(uuid(7)) @db.Uuid
-  organizationId    String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId          String    @db.Uuid
   name              String
   code              String
@@ -88,7 +88,7 @@ model HotelRoomType {
 
 model HotelRoom {
   id                   String          @id @default(uuid(7)) @db.Uuid
-  organizationId       String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId       String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId             String          @db.Uuid
   number               String
   roomTypeId           String          @db.Uuid
@@ -124,7 +124,7 @@ model HotelRoom {
 /// One row per room per night held by a reservation. The unique (room, night) key is the double-booking guard.
 model HotelRoomNight {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String   @db.Uuid
   roomId         String   @db.Uuid
   night          String
@@ -144,7 +144,7 @@ model HotelRoomNight {
 /// Reservations held per room type per night (allocated or not); never exceeds the type's sellable rooms.
 model HotelRoomTypeNight {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   roomTypeId     String   @db.Uuid
   night          String
   held           Int      @default(0)
@@ -159,7 +159,7 @@ model HotelRoomTypeNight {
 
 model HotelReservation {
   id                  String             @id @default(uuid(7)) @db.Uuid
-  organizationId      String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number              String
   branchId            String             @db.Uuid
   customerId          String             @db.Uuid
@@ -226,7 +226,7 @@ model HotelReservation {
 /// per stay (partial unique index in prisma/constraints/hotel.sql). Corrections void a charge, never delete it.
 model HotelCharge {
   id             String          @id @default(uuid(7)) @db.Uuid
-  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   reservationId  String          @db.Uuid
   kind           HotelChargeKind
   night          String?
@@ -261,7 +261,7 @@ model HotelCharge {
 /// An advance taken against a reservation: a real customer receipt. `key` makes collection idempotent.
 model HotelDeposit {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   reservationId  String   @db.Uuid
   key            String
   receiptId      String   @db.Uuid
@@ -283,7 +283,7 @@ model HotelDeposit {
 /// Unused advance paid back to the guest (a journal: receivable debit, cash/bank credit).
 model HotelRefund {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   reservationId  String   @db.Uuid
   key            String
   journalId      String?  @db.Uuid
@@ -304,7 +304,7 @@ model HotelRefund {
 /// Status history of a reservation (API: `history: [{ status, at, by, note }]`).
 model HotelReservationEvent {
   id             String          @id @default(uuid(7)) @db.Uuid
-  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   reservationId  String          @db.Uuid
   status         HotelStayStatus
   at             DateTime        @default(now()) @db.Timestamptz(3)
@@ -320,7 +320,7 @@ model HotelReservationEvent {
 
 model HotelHousekeepingLog {
   id             String                  @id @default(uuid(7)) @db.Uuid
-  organizationId String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String                  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String                  @db.Uuid
   roomId         String                  @db.Uuid
   roomNumber     String?
@@ -347,7 +347,7 @@ model HotelHousekeepingLog {
 /// defaults in hotel.service.ts; a row with no slabs means "use the GST rate set on the room type".
 model HotelSettings {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @unique @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   updatedBy      String?
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
@@ -360,7 +360,7 @@ model HotelSettings {
 
 model HotelGstSlab {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   settingsId     String  @db.Uuid
   lineNo         Int
   /// Upper tariff limit per night (paise); NULL on the last slab (no limit).
@@ -379,7 +379,7 @@ model HotelGstSlab {
 /// nights is measured against the rooms that existed (and were in service) then, not today's count.
 model HotelRoomInventoryNight {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String   @db.Uuid
   night          String
   rooms          Int
@@ -397,7 +397,7 @@ model HotelRoomInventoryNight {
 
 model HotelRoomInventoryType {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   inventoryId    String @db.Uuid
   roomTypeId     String @db.Uuid
   rooms          Int

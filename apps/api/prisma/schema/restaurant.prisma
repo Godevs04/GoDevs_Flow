@@ -46,7 +46,7 @@ enum TableReservationStatus {
 
 model Floor {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String   @db.Uuid
   name           String
   sort           Int      @default(0)
@@ -63,7 +63,7 @@ model Floor {
 
 model DiningTable {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String            @db.Uuid
   floorId        String            @db.Uuid
   name           String
@@ -93,7 +93,7 @@ model DiningTable {
 
 model RestaurantOrder {
   id              String                @id @default(uuid(7)) @db.Uuid
-  organizationId  String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String                @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number          String
   /// Daily token for takeaway and delivery orders.
   token           Int?
@@ -136,7 +136,7 @@ model RestaurantOrder {
 
 model RestaurantOrderItem {
   id              String               @id @default(uuid(7)) @db.Uuid
-  organizationId  String               @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String               @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   orderId         String               @db.Uuid
   /// Position on the order (items of a merged order are appended after the target's).
   lineNo          Int
@@ -172,7 +172,7 @@ model RestaurantOrderItem {
 /// A kitchen order ticket: one per station each time unsent items are sent.
 model RestaurantKot {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   orderId        String   @db.Uuid
   no             String
   at             DateTime @default(now()) @db.Timestamptz(3)
@@ -188,7 +188,7 @@ model RestaurantKot {
 
 model TableReservation {
   id             String                 @id @default(uuid(7)) @db.Uuid
-  organizationId String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String                 @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId       String                 @db.Uuid
   name           String
   phone          String?

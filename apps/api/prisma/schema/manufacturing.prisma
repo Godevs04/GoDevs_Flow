@@ -17,7 +17,7 @@ enum WorkOrderStatus {
 
 model Bom {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   /// The finished product this BOM makes.
   productId      String    @db.Uuid
   name           String?
@@ -42,7 +42,7 @@ model Bom {
 
 model BomComponent {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   bomId          String @db.Uuid
   lineNo         Int
   productId      String @db.Uuid
@@ -61,7 +61,7 @@ model BomComponent {
 
 model BomOperation {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   bomId          String  @db.Uuid
   lineNo         Int
   name           String
@@ -78,7 +78,7 @@ model BomOperation {
 
 model WorkOrder {
   id                  String          @id @default(uuid(7)) @db.Uuid
-  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number              String
   branchId            String          @db.Uuid
   warehouseId         String          @db.Uuid
@@ -119,7 +119,7 @@ model WorkOrder {
 
 model WorkOrderMaterial {
   id               String  @id @default(uuid(7)) @db.Uuid
-  organizationId   String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   workOrderId      String  @db.Uuid
   lineNo           Int
   productId        String  @db.Uuid
@@ -139,7 +139,7 @@ model WorkOrderMaterial {
 
 model WorkOrderOperation {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   workOrderId    String  @db.Uuid
   lineNo         Int
   name           String?
@@ -156,7 +156,7 @@ model WorkOrderOperation {
 /// One output entry: good and rejected quantities recorded after the quality check.
 model WorkOrderQc {
   id               String   @id @default(uuid(7)) @db.Uuid
-  organizationId   String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   workOrderId      String   @db.Uuid
   at               DateTime @default(now()) @db.Timestamptz(3)
   by               String?

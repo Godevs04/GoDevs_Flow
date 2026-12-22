@@ -39,7 +39,7 @@ enum FoodType {
 
 model Category {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   parentId       String?   @db.Uuid
   /// Items in this category cannot be returned (e.g. innerwear, cut fabric); printed on invoice terms.
@@ -61,7 +61,7 @@ model Category {
 /// because packs filter on them; the API returns them nested as `drug`, `menu` and `offer` (modules/catalog/product-view.ts).
 model Product {
   id                  String          @id @default(uuid(7)) @db.Uuid
-  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name                String
   sku                 String
   barcode             String?
@@ -189,7 +189,7 @@ model Product {
 /// Ingredients consumed per 1 unit of a menu item. Billing a menu item deducts these instead of the item.
 model Recipe {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String   @db.Uuid
   note           String?
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
@@ -207,7 +207,7 @@ model Recipe {
 /// preparation loss, so stock is consumed at grossWithWastage(qtyMilli, wastageRate).
 model RecipeIngredient {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   recipeId       String @db.Uuid
   lineNo         Int
   productId      String @db.Uuid

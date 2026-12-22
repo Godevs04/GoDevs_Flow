@@ -18,7 +18,7 @@ enum PlotTenure {
 
 model Plot {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code           String
   name           String
   branchId       String         @db.Uuid
@@ -61,7 +61,7 @@ enum CropCycleStatus {
 
 model CropCycle {
   id                  String          @id @default(uuid(7)) @db.Uuid
-  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number              String
   plotId              String          @db.Uuid
   branchId            String          @db.Uuid
@@ -110,7 +110,7 @@ enum InputMethod {
 /// Inputs applied to a crop: a stock issue from the farm store, costed to the cycle.
 model InputApplication {
   id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   cycleId        String           @db.Uuid
   plotId         String?          @db.Uuid
@@ -143,7 +143,7 @@ model InputApplication {
 
 model InputApplicationLine {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   applicationId  String  @db.Uuid
   lineNo         Int
   productId      String  @db.Uuid
@@ -165,7 +165,7 @@ model InputApplicationLine {
 /// Produce harvested into the farm store.
 model Harvest {
   id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   cycleId        String           @db.Uuid
   plotId         String?          @db.Uuid
@@ -201,7 +201,7 @@ model Harvest {
 
 model HarvestLine {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   harvestId      String  @db.Uuid
   lineNo         Int
   productId      String  @db.Uuid
@@ -224,7 +224,7 @@ model HarvestLine {
 /// A produce sale invoice attributed to a crop cycle (or to no cycle) for the crop P&L.
 model CropSale {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   cycleId        String?  @db.Uuid
   invoiceId      String   @db.Uuid
   invoiceNumber  String?
@@ -271,7 +271,7 @@ enum EquipmentStatus {
 /// Farm machines; each belongs to a farm (branch).
 model Equipment {
   id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code           String
   name           String
   kind           EquipmentKind      @default(other)

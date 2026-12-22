@@ -185,7 +185,7 @@ model Organization {
 
 model Branch {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   code           String
   gstin          String?
@@ -309,7 +309,7 @@ enum WarehouseType {
 
 model Warehouse {
   id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   code           String
   branchId       String        @db.Uuid
@@ -356,7 +356,7 @@ model Warehouse {
 
 model Role {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   key            String
   description    String?
@@ -377,7 +377,7 @@ model Role {
 
 /// One row per permission key a role grants (`module.resource.action`, `module.*` or `*`).
 model RolePermission {
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   roleId         String @db.Uuid
   permission     String
 
@@ -390,7 +390,7 @@ model RolePermission {
 
 model User {
   id               String        @id @default(uuid(7)) @db.Uuid
-  organizationId   String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   email            String
   passwordHash     String
   name             String
@@ -432,7 +432,7 @@ model User {
 }
 
 model UserRole {
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   userId         String @db.Uuid
   roleId         String @db.Uuid
 
@@ -445,7 +445,7 @@ model UserRole {
 }
 
 model UserBranch {
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   userId         String @db.Uuid
   branchId       String @db.Uuid
 
@@ -473,7 +473,7 @@ enum EntitlementSource {
 
 model ModuleEntitlement {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   moduleId       String
   status         EntitlementStatus
   source         EntitlementSource
@@ -507,7 +507,7 @@ enum BillingInterval {
 /// One current subscription per organisation.
 model Subscription {
   id                 String             @id @default(uuid(7)) @db.Uuid
-  organizationId     String             @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId     String             @unique @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   planId             String             @db.Uuid
   planCode           String
   status             SubscriptionStatus
@@ -538,7 +538,7 @@ enum ActorType {
 /// Tenant audit trail. Append-only (prisma/rls.sql revokes UPDATE and DELETE from the app role).
 model AuditLog {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   actorType      ActorType
   actorId        String?   @db.Uuid
   actorName      String?
@@ -561,7 +561,7 @@ model AuditLog {
 
 /// Gap-free per-tenant document numbering (see src/lib/sequence.ts).
 model Sequence {
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   key            String
   value          Int    @default(0)
 
@@ -579,7 +579,7 @@ enum NegativeStockPolicy {
 /// One row per organisation: business rules the services read on every transaction (src/lib/context.ts).
 model BusinessSettings {
   id                       String              @id @default(uuid(7)) @db.Uuid
-  organizationId           String              @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId           String              @unique @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   negativeStock            NegativeStockPolicy @default(block)
   roundToRupee             Boolean             @default(true)
   /// Discount a user without pos.discount.approve may give, in RATE_SCALE (1000 = 10%).

@@ -8,7 +8,7 @@ enum PriceTier {
 
 model Customer {
   id               String    @id @default(uuid(7)) @db.Uuid
-  organizationId   String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name             String
   phone            String?
   email            String?
@@ -77,7 +77,7 @@ model Customer {
 
 model Supplier {
   id               String    @id @default(uuid(7)) @db.Uuid
-  organizationId   String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name             String
   phone            String?
   email            String?

@@ -25,7 +25,7 @@ enum MaterialRequestStatus {
 
 model MaterialRequest {
   id              String                @id @default(uuid(7)) @db.Uuid
-  organizationId  String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String                @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number          String
   projectId       String                @db.Uuid
   branchId        String                @db.Uuid
@@ -58,7 +58,7 @@ model MaterialRequest {
 
 model MaterialRequestLine {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   requestId      String  @db.Uuid
   lineNo         Int
   productId      String  @db.Uuid
@@ -87,7 +87,7 @@ enum MaterialFulfilmentKind {
 /// `{ kind, id, number, at, lines: [{ productId, qtyMilli }] }`.
 model MaterialRequestFulfilment {
   id              String                 @id @default(uuid(7)) @db.Uuid
-  organizationId  String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String                 @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   requestId       String                 @db.Uuid
   seq             Int
   kind            MaterialFulfilmentKind
@@ -111,7 +111,7 @@ model MaterialRequestFulfilment {
 
 model MaterialRequestFulfilmentLine {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   fulfilmentId   String @db.Uuid
   lineNo         Int
   productId      String @db.Uuid
@@ -128,7 +128,7 @@ model MaterialRequestFulfilmentLine {
 /// Material consumed at site: a stock issue from the site store, charged to the project at average cost.
 model SiteIssue {
   id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   projectId      String           @db.Uuid
   branchId       String           @db.Uuid
@@ -161,7 +161,7 @@ model SiteIssue {
 
 model SiteIssueLine {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   issueId        String  @db.Uuid
   lineNo         Int
   productId      String  @db.Uuid
@@ -195,7 +195,7 @@ enum ContractStatus {
 /// bill, retention release and payment, in the same transaction.
 model Contract {
   id                     String         @id @default(uuid(7)) @db.Uuid
-  organizationId         String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId         String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number                 String
   projectId              String         @db.Uuid
   branchId               String         @db.Uuid
@@ -245,7 +245,7 @@ model Contract {
 /// Amendments to a work order's value or scope, oldest first.
 model ContractRevision {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   contractId     String   @db.Uuid
   at             DateTime @default(now()) @db.Timestamptz(3)
   byId           String?  @db.Uuid
@@ -270,7 +270,7 @@ enum ContractPaymentKind {
 /// Payments to the contractor and retention releases on a work order. An idempotency key is unique per work order.
 model ContractPayment {
   id             String              @id @default(uuid(7)) @db.Uuid
-  organizationId String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   contractId     String              @db.Uuid
   kind           ContractPaymentKind @default(payment)
   paymentId      String?             @db.Uuid
@@ -303,7 +303,7 @@ enum RaBillStatus {
 /// Running-account bill against a work order.
 model RaBill {
   id              String       @id @default(uuid(7)) @db.Uuid
-  organizationId  String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String       @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number          String
   raNo            Int
   contractId      String       @db.Uuid
@@ -385,7 +385,7 @@ enum LabourPayMethod {
 /// A day's labour at site by trade, paid on the day or booked payable to a labour contractor (supplier).
 model LabourSheet {
   id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   projectId      String           @db.Uuid
   branchId       String           @db.Uuid
@@ -419,7 +419,7 @@ model LabourSheet {
 
 model LabourSheetLine {
   id             String      @id @default(uuid(7)) @db.Uuid
-  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String      @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   sheetId        String      @db.Uuid
   lineNo         Int
   trade          LabourTrade
@@ -446,7 +446,7 @@ enum SiteWeather {
 /// Daily progress report: one per project and day.
 model DailyProgress {
   id             String      @id @default(uuid(7)) @db.Uuid
-  organizationId String      @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String      @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   projectId      String      @db.Uuid
   date           DateTime    @db.Timestamptz(3)
   weather        SiteWeather @default(sunny)
@@ -468,7 +468,7 @@ model DailyProgress {
 
 model DailyProgressActivity {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   reportId       String  @db.Uuid
   lineNo         Int
   name           String

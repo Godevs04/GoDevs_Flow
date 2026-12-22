@@ -101,7 +101,7 @@ enum ReCommissionStatus {
 
 model ReProject {
   id                        String          @id @default(uuid(7)) @db.Uuid
-  organizationId            String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId            String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code                      String
   name                      String
   branchId                  String          @db.Uuid
@@ -137,7 +137,7 @@ model ReProject {
 /// Default payment plan: shares (basis points, summing to 10000) of the agreement value after the booking amount.
 model ReProjectMilestone {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   projectId      String @db.Uuid
   lineNo         Int
   key            String
@@ -156,7 +156,7 @@ model ReProjectMilestone {
 /// never book the same unit; a partial unique index on live bookings backs that up.
 model ReUnit {
   id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String       @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   projectId      String       @db.Uuid
   branchId       String       @db.Uuid
   block          String
@@ -197,7 +197,7 @@ model ReUnit {
 
 model ReChannelPartner {
   id             String          @id @default(uuid(7)) @db.Uuid
-  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   /// The branch (sales office) the partner works with (NULL: created before partners were branch-scoped).
   branchId       String?         @db.Uuid
@@ -222,7 +222,7 @@ model ReChannelPartner {
 
 model ReLead {
   id               String       @id @default(uuid(7)) @db.Uuid
-  organizationId   String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String       @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   branchId         String       @db.Uuid
   projectId        String?      @db.Uuid
   name             String
@@ -264,7 +264,7 @@ model ReLead {
 
 model ReSiteVisit {
   id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   leadId         String        @db.Uuid
   scheduledAt    DateTime      @db.Timestamptz(3)
   status         ReVisitStatus @default(scheduled)
@@ -282,7 +282,7 @@ model ReSiteVisit {
 
 model ReLeadHistory {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   leadId         String   @db.Uuid
   at             DateTime @default(now()) @db.Timestamptz(3)
   by             String?
@@ -298,7 +298,7 @@ model ReLeadHistory {
 /// At most one live booking per unit (partial unique index in prisma/constraints/realestate.sql).
 model ReBooking {
   id                  String          @id @default(uuid(7)) @db.Uuid
-  organizationId      String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number              String
   branchId            String          @db.Uuid
   projectId           String          @db.Uuid
@@ -362,7 +362,7 @@ model ReBooking {
 /// the agreement value). Paid and outstanding are read from the demand invoice.
 model ReScheduleRow {
   id                  String         @id @default(uuid(7)) @db.Uuid
-  organizationId      String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   bookingId           String         @db.Uuid
   lineNo              Int
   kind                ReScheduleKind @default(milestone)
@@ -394,7 +394,7 @@ model ReScheduleRow {
 /// What an interest row was worked out on.
 model ReInterestDetail {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   scheduleRowId  String   @db.Uuid
   seq            Int
   demandNumber   String
@@ -412,7 +412,7 @@ model ReInterestDetail {
 
 model ReBookingDocument {
   id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   bookingId      String           @db.Uuid
   lineNo         Int
   key            String
@@ -433,7 +433,7 @@ model ReBookingDocument {
 /// `partyId` is an employee (salesperson) or a channel partner, so it carries no foreign key.
 model ReCommission {
   id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   bookingId      String             @db.Uuid
   lineNo         Int
   party          ReCommissionParty
@@ -457,7 +457,7 @@ model ReCommission {
 
 model ReCommissionPayout {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   commissionId   String   @db.Uuid
   at             DateTime @default(now()) @db.Timestamptz(3)
   grossMinor     BigInt
@@ -481,7 +481,7 @@ model ReCommissionPayout {
 /// Idempotency keys of receipts recorded against a booking's demands.
 model ReReceiptKey {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   bookingId      String @db.Uuid
   key            String
   receiptId      String @db.Uuid

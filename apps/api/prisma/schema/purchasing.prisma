@@ -13,7 +13,7 @@ enum PurchaseOrderStatus {
 
 model PurchaseOrder {
   id                String              @id @default(uuid(7)) @db.Uuid
-  organizationId    String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number            String
   date              DateTime            @default(now()) @db.Timestamptz(3)
   expectedDate      DateTime?           @db.Timestamptz(3)
@@ -62,7 +62,7 @@ model PurchaseOrder {
 
 model PurchaseOrderLine {
   id               String  @id @default(uuid(7)) @db.Uuid
-  organizationId   String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   orderId          String  @db.Uuid
   lineNo           Int
   productId        String  @db.Uuid
@@ -108,7 +108,7 @@ enum PurchaseReceiptStatus {
 
 model PurchaseReceipt {
   id                  String                @id @default(uuid(7)) @db.Uuid
-  organizationId      String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String                @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number              String
   kind                PurchaseReceiptKind   @default(receipt)
   date                DateTime              @default(now()) @db.Timestamptz(3)
@@ -166,7 +166,7 @@ model PurchaseReceipt {
 
 model PurchaseReceiptLine {
   id               String    @id @default(uuid(7)) @db.Uuid
-  organizationId   String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   receiptId        String    @db.Uuid
   lineNo           Int
   productId        String    @db.Uuid
@@ -208,7 +208,7 @@ model PurchaseReceiptLine {
 
 model PurchaseReceiptTax {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   receiptId      String @db.Uuid
   seq            Int
   taxRate        Int
@@ -227,7 +227,7 @@ model PurchaseReceiptTax {
 
 model SupplierPayment {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   date           DateTime       @default(now()) @db.Timestamptz(3)
   supplierId     String         @db.Uuid
@@ -253,7 +253,7 @@ model SupplierPayment {
 
 model SupplierPaymentAllocation {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   paymentId      String @db.Uuid
   receiptId      String @db.Uuid
   number         String

@@ -9,7 +9,7 @@
 /// One per organisation: how consultations and clinic services are billed. Rates are set by the clinic.
 model ClinicSettings {
   id                    String   @id @default(uuid(7)) @db.Uuid
-  organizationId        String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId        String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   consultationProductId String?  @db.Uuid
   /// GST rate for the consultation fee in basis points (0 when the clinic treats it as exempt).
   consultationTaxRate   Int      @default(0)
@@ -28,7 +28,7 @@ model ClinicSettings {
 
 model Doctor {
   id                   String   @id @default(uuid(7)) @db.Uuid
-  organizationId       String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId       String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   employeeId           String   @db.Uuid
   name                 String
   userId               String?  @db.Uuid
@@ -62,7 +62,7 @@ model Doctor {
 /// A weekly consulting session; a day may have several (morning and evening). Times are HH:mm, clinic-local.
 model DoctorSession {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   doctorId       String @db.Uuid
   lineNo         Int
   /// 0 = Sunday … 6 = Saturday.
@@ -85,7 +85,7 @@ enum PatientGender {
 
 model Patient {
   id               String         @id @default(uuid(7)) @db.Uuid
-  organizationId   String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   mrn              String
   customerId       String         @db.Uuid
   name             String
@@ -135,7 +135,7 @@ enum ClinicVisitStatus {
 /// An appointment or walk-in, from booking to bill. No clinical content.
 model ClinicVisit {
   id               String            @id @default(uuid(7)) @db.Uuid
-  organizationId   String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number           String
   branchId         String            @db.Uuid
   patientId        String            @db.Uuid
@@ -187,7 +187,7 @@ model ClinicVisit {
 
 model ClinicVisitOrder {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   visitId        String @db.Uuid
   lineNo         Int
   productId      String @db.Uuid
@@ -206,7 +206,7 @@ model ClinicVisitOrder {
 /// Status trail of a visit. Append-only.
 model ClinicVisitEvent {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   visitId        String            @db.Uuid
   status         ClinicVisitStatus
   at             DateTime          @default(now()) @db.Timestamptz(3)
@@ -225,7 +225,7 @@ enum ConsultationStatus {
 
 model ConsultationRecord {
   id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   visitId        String             @db.Uuid
   patientId      String             @db.Uuid
   doctorId       String             @db.Uuid
@@ -272,7 +272,7 @@ model ConsultationRecord {
 
 model ConsultationPrescription {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   recordId       String  @db.Uuid
   lineNo         Int
   productId      String? @db.Uuid
@@ -292,7 +292,7 @@ model ConsultationPrescription {
 
 model ConsultationAddendum {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   recordId       String   @db.Uuid
   at             DateTime @default(now()) @db.Timestamptz(3)
   by             String?

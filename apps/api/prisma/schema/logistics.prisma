@@ -70,7 +70,7 @@ enum LogisticsTripExpenseType {
 
 model FleetVehicle {
   id              String             @id @default(uuid(7)) @db.Uuid
-  organizationId  String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   registrationNo  String
   type            FleetVehicleType   @default(truck)
   make            String?
@@ -101,7 +101,7 @@ model FleetVehicle {
 
 model Driver {
   id              String            @id @default(uuid(7)) @db.Uuid
-  organizationId  String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name            String
   phone           String?
   licenseNo       String?
@@ -128,7 +128,7 @@ model Driver {
 
 model Shipment {
   id                  String                  @id @default(uuid(7)) @db.Uuid
-  organizationId      String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String                  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number              String
   branchId            String                  @db.Uuid
   date                DateTime                @default(now()) @db.Timestamptz(3)
@@ -202,7 +202,7 @@ model Shipment {
 /// Status history of a shipment (append-only).
 model ShipmentEvent {
   id             String                  @id @default(uuid(7)) @db.Uuid
-  organizationId String                  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String                  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   shipmentId     String                  @db.Uuid
   status         LogisticsShipmentStatus
   at             DateTime                @default(now()) @db.Timestamptz(3)
@@ -218,7 +218,7 @@ model ShipmentEvent {
 
 model Trip {
   id                  String              @id @default(uuid(7)) @db.Uuid
-  organizationId      String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId      String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number              String
   branchId            String              @db.Uuid
   vehicleId           String              @db.Uuid
@@ -268,7 +268,7 @@ model Trip {
 /// Status history of a trip (append-only).
 model TripEvent {
   id             String              @id @default(uuid(7)) @db.Uuid
-  organizationId String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   tripId         String              @db.Uuid
   status         LogisticsTripStatus
   at             DateTime            @default(now()) @db.Timestamptz(3)
@@ -285,7 +285,7 @@ model TripEvent {
 /// An expense recorded against a trip (the posted Expense is the accounting record).
 model TripExpense {
   id             String                   @id @default(uuid(7)) @db.Uuid
-  organizationId String                   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String                   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   tripId         String                   @db.Uuid
   expenseId      String                   @db.Uuid
   number         String
@@ -311,7 +311,7 @@ model TripExpense {
 /// Freight GST settings (one per organisation). The rate and reverse-charge choice are the business's own.
 model LogisticsSettings {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   freightTaxRate Int      @default(500)
   reverseCharge  Boolean  @default(false)
   /// Printed on freight invoices when reverse charge is on; written by the business.

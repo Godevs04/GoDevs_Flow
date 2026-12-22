@@ -51,7 +51,7 @@ enum EduMarkStatus {
 
 model EduCourse {
   id             String          @id @default(uuid(7)) @db.Uuid
-  organizationId String          @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code           String
   name           String
   description    String?
@@ -82,7 +82,7 @@ model EduCourse {
 /// Default instalment plan offered at admission (amounts sum to the course fee).
 model EduCoursePlan {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   courseId       String @db.Uuid
   lineNo         Int
   label          String
@@ -98,7 +98,7 @@ model EduCoursePlan {
 
 model EduBatch {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code           String
   name           String
   branchId       String         @db.Uuid
@@ -135,7 +135,7 @@ model EduBatch {
 
 model EduStudent {
   id               String           @id @default(uuid(7)) @db.Uuid
-  organizationId   String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   admissionNo      String
   branchId         String           @db.Uuid
   name             String
@@ -175,7 +175,7 @@ model EduStudent {
 /// prisma/constraints/education.sql).
 model EduEnrolment {
   id                             String             @id @default(uuid(7)) @db.Uuid
-  organizationId                 String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId                 String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   studentId                      String             @db.Uuid
   studentName                    String?
   admissionNo                    String?
@@ -233,7 +233,7 @@ model EduEnrolment {
 
 model EduInstalment {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   enrolmentId    String    @db.Uuid
   lineNo         Int
   label          String
@@ -254,7 +254,7 @@ model EduInstalment {
 
 model EduConcession {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   enrolmentId    String            @db.Uuid
   kind           EduConcessionKind
   reason         String
@@ -271,7 +271,7 @@ model EduConcession {
 /// A fee collection: one fully paid GST invoice to the payer, split across the instalments it settled.
 model EduFeeReceipt {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   enrolmentId    String   @db.Uuid
   invoiceId      String   @db.Uuid
   number         String
@@ -290,7 +290,7 @@ model EduFeeReceipt {
 
 model EduFeeReceiptAllocation {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   receiptId      String @db.Uuid
   instalmentId   String @db.Uuid
   label          String
@@ -307,7 +307,7 @@ model EduFeeReceiptAllocation {
 /// Fee refunded to a student who left (or the excess after moving to a cheaper course): a credit note.
 model EduRefund {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   enrolmentId    String   @db.Uuid
   creditNoteId   String   @db.Uuid
   number         String
@@ -329,7 +329,7 @@ model EduRefund {
 /// One class session of a batch on a calendar day, with every student's mark.
 model EduClassSession {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   batchId        String    @db.Uuid
   branchId       String    @db.Uuid
   /// Local calendar day (API: "YYYY-MM-DD").
@@ -353,7 +353,7 @@ model EduClassSession {
 
 model EduAttendanceMark {
   id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   sessionId      String        @db.Uuid
   studentId      String        @db.Uuid
   enrolmentId    String        @db.Uuid

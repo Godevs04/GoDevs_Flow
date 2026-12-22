@@ -4,7 +4,7 @@
 
 model Batch {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String    @db.Uuid
   batchNo        String
   expiryDate     DateTime? @db.Timestamptz(3)
@@ -36,7 +36,7 @@ enum SerialStatus {
 
 model Serial {
   id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String       @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String       @db.Uuid
   serialNo       String
   status         SerialStatus @default(in_stock)
@@ -66,7 +66,7 @@ model Serial {
 /// is enforced by stock_balances_key_uq (NULLS NOT DISTINCT) in prisma/constraints/inventory.sql.
 model StockBalance {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String   @db.Uuid
   warehouseId    String   @db.Uuid
   branchId       String   @db.Uuid
@@ -107,7 +107,7 @@ enum StockMovementType {
 /// The app role may not UPDATE or DELETE it (prisma/rls.sql). The API returns ref as { kind, id, number }.
 model StockMovement {
   id                String            @id @default(uuid(7)) @db.Uuid
-  organizationId    String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   date              DateTime          @default(now()) @db.Timestamptz(3)
   productId         String            @db.Uuid
   warehouseId       String            @db.Uuid
@@ -153,7 +153,7 @@ enum StockAdjustmentReason {
 
 model StockAdjustment {
   id             String                @id @default(uuid(7)) @db.Uuid
-  organizationId String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String                @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   date           DateTime              @default(now()) @db.Timestamptz(3)
   branchId       String                @db.Uuid
@@ -180,7 +180,7 @@ model StockAdjustment {
 
 model StockAdjustmentLine {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   adjustmentId   String   @db.Uuid
   lineNo         Int
   productId      String   @db.Uuid
@@ -210,7 +210,7 @@ enum StockTransferStatus {
 
 model StockTransfer {
   id              String              @id @default(uuid(7)) @db.Uuid
-  organizationId  String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number          String
   date            DateTime            @default(now()) @db.Timestamptz(3)
   fromWarehouseId String              @db.Uuid
@@ -243,7 +243,7 @@ model StockTransfer {
 
 model StockTransferLine {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   transferId     String   @db.Uuid
   lineNo         Int
   productId      String   @db.Uuid
@@ -270,7 +270,7 @@ enum StockCountStatus {
 
 model StockCount {
   id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   date           DateTime         @default(now()) @db.Timestamptz(3)
   branchId       String           @db.Uuid
@@ -297,7 +297,7 @@ model StockCount {
 /// System quantity frozen when the count starts; countedQtyMilli NULL until counted.
 model StockCountLine {
   id              String  @id @default(uuid(7)) @db.Uuid
-  organizationId  String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId  String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   countId         String  @db.Uuid
   lineNo          Int
   productId       String  @db.Uuid
@@ -331,7 +331,7 @@ enum StockReservationStatus {
 /// One row per hold (confirmed online order, part on an open workshop job), consumed or released exactly once.
 model StockReservation {
   id             String                 @id @default(uuid(7)) @db.Uuid
-  organizationId String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String                 @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String                 @db.Uuid
   warehouseId    String                 @db.Uuid
   /// The holder's id (online order or job card; polymorphic, see kind).
@@ -358,7 +358,7 @@ model StockReservation {
 /// Running reserved total per item and location (the sum of active StockReservation rows).
 model ReservedStock {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String    @db.Uuid
   warehouseId    String    @db.Uuid
   qtyMilli       BigInt    @default(0)

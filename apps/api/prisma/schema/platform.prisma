@@ -51,7 +51,7 @@ model PlatformSequence {
 
 model SaasBillingAccount {
   id                       String    @id @default(uuid(7)) @db.Uuid
-  organizationId           String    @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId           String    @unique @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   /// Unused value from downgrades (paise), applied as a discount on the next invoices.
   creditMinor              BigInt    @default(0)
   cancelAtPeriodEnd        Boolean   @default(false)
@@ -71,7 +71,7 @@ model SaasBillingAccount {
 
 /// A module bought from the marketplace, billed every period on top of the plan.
 model SaasAddon {
-  organizationId    String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   accountId         String   @db.Uuid
   moduleId          String
   /// Purchase order within the account (dependencies first).
@@ -105,7 +105,7 @@ enum SaasInvoiceStatus {
 
 model SaasInvoice {
   id                 String            @id @default(uuid(7)) @db.Uuid
-  organizationId     String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId     String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number             String            @unique
   reason             SaasInvoiceReason
   /// Subscription invoices drive grace/suspension; marketplace invoices only gate their order.
@@ -166,7 +166,7 @@ enum SaasLineKind {
 /// Invoice lines. Written once with the invoice; the app role may not update or delete them.
 model SaasInvoiceLine {
   id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String       @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   invoiceId      String       @db.Uuid
   lineNo         Int
   kind           SaasLineKind
@@ -209,7 +209,7 @@ enum SaasPaymentStatus {
 /// A payment reported against an invoice (by the tenant or TeamGoDevs) and its confirmation.
 model SaasPayment {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   invoiceId      String            @db.Uuid
   method         SaasPaymentMethod
   reference      String
@@ -250,7 +250,7 @@ enum PaymentProvider {
 
 model MarketplaceOrder {
   id                String                 @id @default(uuid(7)) @db.Uuid
-  organizationId    String                 @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String                 @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number            String                 @unique
   /// The module asked for plus the dependencies the tenant was not yet entitled to, in activation order.
   moduleIds         String[]
@@ -282,7 +282,7 @@ model MarketplaceOrder {
 /// Time-limited, read-only access a tenant owner grants TeamGoDevs support. Visible to the tenant.
 model SupportGrant {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   reason         String
   hours          Int
   /// Actor stamp { id, name } of the owner who granted it.

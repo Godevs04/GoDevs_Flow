@@ -20,7 +20,7 @@ enum TemplateStatus {
 
 model DocumentTemplate {
   id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   docType        DocType
   /// { preset, widthMm, heightMm, orientation, marginMm }
@@ -46,7 +46,7 @@ model DocumentTemplate {
 /// Every saved version, so historic documents re-render with the template they were issued with.
 model DocumentTemplateVersion {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   templateId     String   @db.Uuid
   version        Int
   docType        DocType
@@ -76,7 +76,7 @@ enum PrinterConnection {
 
 model PrinterProfile {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   kind           PrinterKind
   widthMm        Float?

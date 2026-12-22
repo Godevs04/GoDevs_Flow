@@ -17,7 +17,7 @@ enum AlterationStatus {
 
 model Alteration {
   id                   String           @id @default(uuid(7)) @db.Uuid
-  organizationId       String           @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId       String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number               String
   branchId             String           @db.Uuid
   customerId           String?          @db.Uuid
@@ -62,7 +62,7 @@ model Alteration {
 
 model AlterationItem {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   alterationId   String @db.Uuid
   lineNo         Int
   garment        String

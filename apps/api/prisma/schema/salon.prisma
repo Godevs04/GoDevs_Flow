@@ -6,7 +6,7 @@
 /// Per-service commission rate (basis points). Services without one fall back to the stylist's own rate.
 model SalonServiceConfig {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String   @db.Uuid
   commissionRate Int      @default(0)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
@@ -22,7 +22,7 @@ model SalonServiceConfig {
 /// A package the salon sells, e.g. "Facial pack — 5 sessions". Billed through its own service product.
 model SalonPackagePlan {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   productId      String   @db.Uuid
   validityDays   Int      @default(180)
@@ -41,7 +41,7 @@ model SalonPackagePlan {
 
 model SalonPackagePlanItem {
   id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   planId         String @db.Uuid
   lineNo         Int
   serviceId      String @db.Uuid
@@ -65,7 +65,7 @@ enum SalonPackageStatus {
 /// A package sold to a client: prepaid sessions with what is left.
 model SalonPackage {
   id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   planId         String             @db.Uuid
   name           String
@@ -102,7 +102,7 @@ model SalonPackage {
 
 model SalonPackageItem {
   id                String @id @default(uuid(7)) @db.Uuid
-  organizationId    String @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   packageId         String @db.Uuid
   lineNo            Int
   serviceId         String @db.Uuid
@@ -124,7 +124,7 @@ model SalonPackageItem {
 /// A session drawn from a package on a bill. Append-only.
 model SalonPackageRedemption {
   id                String   @id @default(uuid(7)) @db.Uuid
-  organizationId    String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId    String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   packageId         String   @db.Uuid
   at                DateTime @default(now()) @db.Timestamptz(3)
   serviceId         String   @db.Uuid
@@ -154,7 +154,7 @@ enum SalonDiscountScope {
 
 model SalonMembershipPlan {
   id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   name           String
   productId      String             @db.Uuid
   /// Discount in basis points (1000 = 10%) applied at billing.
@@ -180,7 +180,7 @@ enum SalonMembershipStatus {
 
 model SalonMembership {
   id             String                @id @default(uuid(7)) @db.Uuid
-  organizationId String                @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String                @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number         String
   planId         String                @db.Uuid
   name           String
@@ -214,7 +214,7 @@ model SalonMembership {
 
 model SalonClientProfile {
   id                 String   @id @default(uuid(7)) @db.Uuid
-  organizationId     String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId     String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   customerId         String   @db.Uuid
   preferredStaffId   String?  @db.Uuid
   preferredStaffName String?

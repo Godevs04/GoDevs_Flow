@@ -6,7 +6,7 @@
 /// public API resolves the tenant from the slug alone.
 model Storefront {
   id                     String   @id @default(uuid(7)) @db.Uuid
-  organizationId         String   @unique @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId         String   @unique @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   slug                   String   @unique
   enabled                Boolean  @default(false)
   displayName            String
@@ -39,7 +39,7 @@ model Storefront {
 /// sellable items are its `variants`, each with its own publish flag and random public key.
 model OnlineListing {
   id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   productId      String    @db.Uuid
   /// Random public identifier the storefront uses instead of internal ids.
   publicId       String
@@ -66,7 +66,7 @@ model OnlineListing {
 /// A sellable item of a listing (embedded `variants` array in the API).
 model OnlineListingVariant {
   id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   listingId      String  @db.Uuid
   lineNo         Int
   productId      String  @db.Uuid
@@ -92,7 +92,7 @@ enum CouponKind {
 
 model Coupon {
   id               String     @id @default(uuid(7)) @db.Uuid
-  organizationId   String     @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId   String     @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   code             String
   description      String?
   kind             CouponKind
@@ -125,7 +125,7 @@ model Coupon {
 /// INSERT … ON CONFLICT inside the order transaction, so simultaneous checkouts cannot both pass a limit.
 model CouponUse {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   couponId       String   @db.Uuid
   phone          String
   count          Int      @default(0)
@@ -176,7 +176,7 @@ enum OnlineCreditNoteKind {
 /// and returns the child tables as `lines`, `creditNotes` and `history`.
 model OnlineOrder {
   id                 String              @id @default(uuid(7)) @db.Uuid
-  organizationId     String              @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId     String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   number             String
   /// Unguessable token the shopper uses to look the order up; never an internal id.
   publicToken        String
@@ -258,7 +258,7 @@ model OnlineOrder {
 
 model OnlineOrderLine {
   id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   orderId        String   @db.Uuid
   lineNo         Int
   productId      String   @db.Uuid
@@ -288,7 +288,7 @@ model OnlineOrderLine {
 /// Credit notes raised against the order's invoice (RTO or customer return).
 model OnlineOrderCreditNote {
   id             String               @id @default(uuid(7)) @db.Uuid
-  organizationId String               @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String               @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   orderId        String               @db.Uuid
   creditNoteId   String               @db.Uuid
   number         String
@@ -307,7 +307,7 @@ model OnlineOrderCreditNote {
 /// Status timeline and notes of an order (`history` in the API). Append-only.
 model OnlineOrderEvent {
   id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(nullif(current_setting('app.org_id', true), ''))::uuid")) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
   orderId        String            @db.Uuid
   status         OnlineOrderStatus
   at             DateTime          @default(now()) @db.Timestamptz(3)
