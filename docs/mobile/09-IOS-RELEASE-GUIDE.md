@@ -1,5 +1,7 @@
 # 09 · iOS release guide
 
+Store requirements, checklists and blockers are in [docs/release](../release/README.md).
+
 **Status:** the app is built and tested on iOS simulators only (see [07](07-TEST-EXECUTION-REPORT.md)). No signed build exists, and it has never run on a real iPhone.
 
 ## Before the first build
@@ -30,10 +32,10 @@ eas build --platform ios --profile production    # TestFlight and App Store
 
 ## Release
 
-1. In `apps/mobile/app.config.ts`, raise `version` and `ios.buildNumber`. EAS does not raise them for you. Add an entry to [14](14-CHANGELOG.md).
+1. In `apps/mobile/app.config.ts`, raise `version`. EAS keeps the build number and raises it for each production build. Add an entry to [14](14-CHANGELOG.md).
 2. Send the build to TestFlight, internal testers first.
-3. App Review needs a working sign-in. Give it a demo business on a public server, never a customer's account.
-4. Privacy answers: name, email and business records, linked to the user, not used for tracking.
+3. App Review needs a working sign-in. See [release/11](../release/11-REVIEWER-ACCOUNT-HANDOVER.md).
+4. Privacy answers are in [release/12](../release/12-PRIVACY-DATA-INVENTORY.md).
 5. Use phased release.
 
 Submitting to the store needs TeamGoDevs' approval. Nothing here does it automatically.

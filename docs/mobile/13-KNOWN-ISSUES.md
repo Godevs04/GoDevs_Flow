@@ -2,6 +2,8 @@
 
 ## Blocks a release
 
+The full list is in [docs/release](../release/README.md).
+
 | Item | Needs |
 |---|---|
 | No Android build or test | Android SDK, whose licence TeamGoDevs must accept, then a test phone |

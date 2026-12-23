@@ -29,6 +29,7 @@ What each mobile screen calls. All paths are under `/api/v1`. The server checks 
 | Leave | `GET/POST /leave`, `POST /leave/:id/approve\|reject\|cancel` | `hrm.leave.*` | |
 | Claims | `GET /reimbursements`, `POST …/approve\|reject` | `hrm.reimbursement.*` | |
 | Holidays | `GET /holidays` | `hrm.holiday.view` | |
+| Delete account | `GET/POST /account/deletion`, `POST /account/business-closure`, `POST …/cancel` | own account; closing is for the owner | Needs the password |
 | Documents | `GET /documents`, `POST /documents/:id/link` | `documents.document.view` | The link works for 5 minutes |
 
 ## Added to the API for mobile

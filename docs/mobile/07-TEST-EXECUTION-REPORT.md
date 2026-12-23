@@ -1,5 +1,7 @@
 # 07 · Test execution report
 
+Later results, including account deletion and a new simulator build, are in [release/06](../release/06-RELEASE-TEST-REPORT.md).
+
 23 December 2026, app version 0.1.0.
 
 **Result:** the iOS app passes its checks on simulators. **It is not ready for release:** no Android build exists, and nothing has run on a real phone. Case by case results are in [06](06-TEST-CASES.md).

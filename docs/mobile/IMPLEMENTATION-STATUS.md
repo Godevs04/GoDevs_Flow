@@ -12,7 +12,7 @@ Updated 23 December 2026.
 | 5 Money and people | Done for managers | Employee self-service and expense approval need the API |
 | 6 Documents, sharing, reports | Partly done | Industry screens not built; opening a file from Documents not tested in the app |
 | 7 Quality | Partly done | Android, real phones, screen readers |
-| 8 Release preparation | Partly done | Guides and build profiles are ready; accounts and signed builds are not |
+| 8 Release preparation | Partly done | Account deletion, legal pages, store text and checklists are ready. Accounts, domain, server and signed builds are not: see [docs/release](../release/README.md) |
 
 ## Next steps
 

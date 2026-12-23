@@ -1,5 +1,7 @@
 # 08 · Android release guide
 
+Store requirements, checklists and blockers are in [docs/release](../release/README.md).
+
 **Status:** no Android build has been made or tested. The JavaScript bundle for Android builds; the native app has never been compiled.
 
 ## Before the first build
@@ -32,9 +34,9 @@ Run the cases marked "Not run" for Android in [06](06-TEST-CASES.md) on a small 
 
 ## Release
 
-1. In `apps/mobile/app.config.ts`, raise `version` and `android.versionCode`. EAS does not raise them for you. Add an entry to [14](14-CHANGELOG.md).
-2. Upload the AAB to the **internal testing** track first.
-3. Fill in the Data safety form: name, email, business records; camera used only for barcodes; data encrypted in transit.
+1. In `apps/mobile/app.config.ts`, raise `version`. EAS keeps the version code and raises it for each production build. Add an entry to [14](14-CHANGELOG.md).
+2. `eas submit --platform android --profile production` sends the AAB to the **internal testing** track as a draft.
+3. Fill in the Data safety form from [release/12](../release/12-PRIVACY-DATA-INVENTORY.md).
 4. Promote to production in stages, for example 10%, 50%, 100%.
 
 Submitting to the store needs TeamGoDevs' approval. Nothing here does it automatically.

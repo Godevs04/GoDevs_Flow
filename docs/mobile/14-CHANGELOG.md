@@ -12,5 +12,7 @@ First version of the iOS and Android app.
 - Purchase orders with approval, goods received, suppliers
 - Customers and payments, expenses, financial summary, eight reports
 - Employees, attendance, leave, holidays, expense claims, documents
+- Delete your account or close the business from Profile, with links to the privacy policy, terms and support
+- If the phone's secure storage fails, the app opens at sign-in instead of staying on the splash screen
 
 **API:** sign-in for mobile returns the refresh token in the body, and `POST /sales/preview` prices a cart without saving. Expenses, customer payments, stock adjustments, stock transfers and leave requests accept an `Idempotency-Key`, which adds a database migration. Replies to creating, editing and exiting an employee leave out pay details without payroll access.

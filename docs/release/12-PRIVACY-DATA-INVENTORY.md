@@ -1,0 +1,39 @@
+# 12 · Privacy data inventory
+
+Based on the code on 23 December 2026. The owner is responsible for the final answers. Have a lawyer read the privacy policy and terms before they go online.
+
+## What the app handles
+
+| Data | Apple type | Google type | Why | Optional |
+|---|---|---|---|---|
+| Name, email, phone, address of users, customers and staff | Contact info | Personal info | Accounts, bills, staff records | Partly |
+| User ID | Identifiers | Personal info: user IDs | Sign-in | No |
+| Patient, doctor and prescription on a pharmacy bill | Health | Health info | Legal record of the sale | Only pharmacies |
+| Bills, purchases, expenses, balances | Purchase history, other financial info | Financial info | The business's books | No |
+| Staff bank details and pay | Payment info | Financial info | Payroll. Entered on the web; sent to the app only for people with payroll access, and never shown there | Yes |
+| Documents opened in the app | Other user content | Files and docs | Business records | Yes |
+| IP address, app type, sign-in time | Other data | Other | Security | No |
+
+**For every row:** linked to the person, used only to run the app, not used for tracking, encrypted in transit.
+
+**Shared with others:** none by the app. Companies that host the service act for TeamGoDevs. List them here when chosen.
+
+**Not collected:** location, contacts, microphone, photos, advertising ID, analytics, crash reports. The camera reads barcodes on the phone. Face ID and fingerprints never leave it.
+
+## Deleting data
+
+| Request | Who | What happens |
+|---|---|---|
+| Delete my account | Any staff member, in the app or on the web | Name, email, phone, password, roles, alerts and sessions are erased at once. The business keeps its records, change log and staff file, which may show the name |
+| Close the business | Owner only, in the app or on the web | Everything works for 30 days and the owner can cancel. Then an operator erases all records, files and logins |
+| Remove an employee | Business administrator | Access ends. The business keeps the record |
+| Cancel the subscription | Owner, on the web | Nothing is deleted |
+
+After closure TeamGoDevs keeps its own invoices, payments and platform log for that business, and the request itself. The privacy policy says so.
+
+## Work this needs from TeamGoDevs
+
+- **Each week:** run `pnpm --filter @godevsflow/api accounts:purge` to list closures, then again with `--confirm <reference>` for each one marked READY. It is not automatic. If nobody runs it, the promise in the privacy policy is broken.
+- **Backups:** the policy says old backups are overwritten. Set a retention period when hosting is chosen.
+- **Email:** none is configured, so confirmations appear on screen only. Someone must read `hi@godevsflow.in`.
+- **Law:** confirm the terms, the business's legal name and address, and the grievance contact required in India.
