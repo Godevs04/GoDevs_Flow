@@ -1,17 +1,19 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { db, type Prisma } from '../../db/client';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, dateRange, uid } from '../../lib/list';
+import { once } from '../../lib/once';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, uuid, optStr, PAY_METHOD, qtyMilli } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { productOut } from '../catalog/product-view';
-import { createReceipt } from '../purchasing/purchase.service';
+import { createReceipt, findReceiptByKey } from '../purchasing/purchase.service';
+import { auditSeparate, separateFrom } from '../purchasing/purchasing.routes';
 import { createSale, quoteSale } from '../sales/sales.service';
 import { reverseSource } from '../accounting/ledger.service';
 import { actor, issueStock, PACK_ACCOUNTS, receiveProduce, recordExpense, returnIssuedStock, takeBackReceivedStock, voidedExpenseIds, voidProjectExpense } from '../projects/costing';
@@ -545,18 +547,23 @@ agricultureRouter.post('/agriculture/procurements', requirePermission('agricultu
   const input = parse(z.object({
     branchId: uuid, warehouseId: uuid, supplierId: uuid.optional(), farmer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20), village: optStr(60) }).optional(),
     lines: z.array(z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor, grade: optStr(20) })).min(1, 'Add the produce bought').max(30),
-    paid: z.object({ method: z.enum(['cash', 'bank', 'upi']), amountMinor: minor }).optional(), note: optStr(300),
+    paid: z.object({ method: z.enum(['cash', 'bank', 'upi']), amountMinor: minor }).optional(), note: optStr(300), separateFrom,
   }), req.body);
   if (!input.supplierId && !input.farmer) throw new AppError('VALIDATION_FAILED', 'Choose or enter the farmer', { fields: { supplierId: 'Required' } });
   if (!(await db().warehouse.findFirst({ where: { id: input.warehouseId, branchId: input.branchId, archivedAt: null }, select: { id: true } }))) throw notFound('Store');
-  const key = idemKey(req);
   const ctx = await ctxFrom(req);
-  const rc = await inTransaction(async () => {
+  const { row: rc, replayed } = await once(req, findReceiptByKey, async (idempotencyKey) => {
     let supplierId = input.supplierId;
+    let alikeSupplierIds: string[] = [];
     if (!supplierId) {
+      // One new farmer at a time: two people typing the same farmer meet here, and the second finds what the first saved.
+      await rawQuery(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`farmers:${req.auth!.organizationId}`}, 0))::text`);
       const existing = input.farmer!.phone ? await db().supplier.findFirst({ where: { phone: input.farmer!.phone }, select: { id: true } }) : null;
       if (existing) supplierId = existing.id;
       else {
+        // Without a phone number a namesake cannot be told from the same farmer, so what they brought is compared.
+        const namesakes = await db().supplier.findMany({ where: { name: { equals: input.farmer!.name, mode: 'insensitive' }, archivedAt: null }, select: { id: true, phone: true } });
+        alikeSupplierIds = namesakes.filter((s) => !s.phone || !input.farmer!.phone).map((s) => s.id);
         const branch = await db().branch.findUnique({ where: { id: input.branchId }, select: { address: true } });
         const state = (branch?.address as { state?: string } | null)?.state;
         const s = await db().supplier.create({ data: { name: input.farmer!.name, phone: input.farmer!.phone, address: { city: input.farmer!.village, state }, notes: 'Farmer (produce supplier)' } });
@@ -568,11 +575,14 @@ agricultureRouter.post('/agriculture/procurements', requirePermission('agricultu
     return createReceipt(ctx, {
       supplierId, branchId: input.branchId, warehouseId: input.warehouseId, supplierInvoiceNo: number, supplierInvoiceDate: new Date().toISOString().slice(0, 10),
       lines: input.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor })),
-      paid: input.paid && input.paid.amountMinor > 0 ? input.paid : undefined, note: ['Farmer procurement', grades ? `grade ${grades}` : '', input.note].filter(Boolean).join(' · '), idempotencyKey: key,
+      paid: input.paid && input.paid.amountMinor > 0 ? input.paid : undefined, note: ['Farmer procurement', grades ? `grade ${grades}` : '', input.note].filter(Boolean).join(' · '), idempotencyKey, separateFrom: input.separateFrom, farmGate: true, alikeSupplierIds,
     });
   });
   const stored = await db().purchaseReceipt.findUnique({ where: { id: rc.id }, select: { id: true, number: true, supplierInvoiceNo: true, supplierName: true } });
-  await audit(req, { action: 'farm.procured', entity: 'purchaseReceipt', entityId: rc.id, summary: `Farmer procurement ${stored?.supplierInvoiceNo ?? ''} (${stored?.number ?? ''}) from ${stored?.supplierName ?? ''}` });
+  if (!replayed) {
+    await audit(req, { action: 'farm.procured', entity: 'purchaseReceipt', entityId: rc.id, summary: `Farmer procurement ${stored?.supplierInvoiceNo ?? ''} (${stored?.number ?? ''}) from ${stored?.supplierName ?? ''}` });
+    await auditSeparate(req, rc, input.separateFrom);
+  }
   res.status(201).json(rc);
 });
 

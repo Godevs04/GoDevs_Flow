@@ -66,6 +66,8 @@ download it.
 
 Credit bills raise the customer's receivable; **Receive payment** on a bill (or on the customer page) settles it.
 Supplier bills raise payables; pay them from the supplier page. Both pages show the running statement.
+If you work in some branches only, a customer's page shows the bills and payments of those branches. What the customer owes in all
+stays visible, so the last balance of the statement can differ from it.
 
 ## Bank reconciliation
 

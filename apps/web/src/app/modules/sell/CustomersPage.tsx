@@ -161,8 +161,10 @@ interface CustomerDetail {
   receipts: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations?: { number: string }[]; voidedAt?: string | null; voidReason?: string | null }[];
   stats: { spent: number; visits: number; last?: string };
   creditNotes: { id: string; number: string; balanceMinor: number; date: string }[];
+  /** `limited`: bills, payments and totals are those of this person's branches. What is owed in all is on the customer. */
+  branches: { limited: boolean; dueMinor: number };
 }
-interface Statement { lines: { id: string; date: string; number: string; memo?: string; source?: { kind?: string; number?: string }; debit?: number; credit?: number; balance: number }[] }
+interface Statement { limited: boolean; lines: { id: string; date: string; number: string; memo?: string; source?: { kind?: string; number?: string }; debit?: number; credit?: number; balance: number }[] }
 
 export function CustomerDetailPage() {
   const { id } = useParams();
@@ -184,7 +186,7 @@ export function CustomerDetailPage() {
   });
   if (detail.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-panel" />)}</div></div>;
   if (detail.isError) return <><PageHeader title="Customer" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
-  const { customer: c, invoices, receipts, stats, creditNotes } = detail.data!;
+  const { customer: c, invoices, receipts, stats, creditNotes, branches } = detail.data!;
   const measurements = Object.entries(c.measurements ?? {});
   const used = c.creditLimitMinor ? Math.min(100, Math.round((Math.max(0, c.balanceMinor) / c.creditLimitMinor) * 100)) : null;
   return (
@@ -197,9 +199,9 @@ export function CustomerDetailPage() {
           {can('crm.customer.delete') && <Button variant="danger" icon={<Archive className="size-4" />} onClick={() => setArchiving(true)}>Archive</Button>}
         </>} />
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile tone="brand" icon={<ShoppingBag className="size-4" />} label="Lifetime purchases" value={money(stats.spent)} sub={`${stats.visits.toLocaleString('en-IN')} bills`} />
+        <StatTile tone="brand" icon={<ShoppingBag className="size-4" />} label={branches.limited ? 'Purchases at your branches' : 'Lifetime purchases'} value={money(stats.spent)} sub={`${stats.visits.toLocaleString('en-IN')} bills`} />
         <StatTile tone="accent" label="Last visit" value={stats.last ? relative(stats.last) : 'Never'} sub={stats.last ? date(stats.last) : undefined} />
-        <StatTile tone={c.balanceMinor > 0 ? 'warning' : 'neutral'} icon={<Wallet className="size-4" />} label="Owes you" value={money(Math.max(0, c.balanceMinor))} sub={c.creditLimitMinor ? `of ${money(c.creditLimitMinor)} limit` : 'No credit limit — cash only'}>
+        <StatTile tone={c.balanceMinor > 0 ? 'warning' : 'neutral'} icon={<Wallet className="size-4" />} label="Owes you" value={money(Math.max(0, c.balanceMinor))} sub={[branches.limited && `${money(branches.dueMinor)} at your branches`, c.creditLimitMinor ? `of ${money(c.creditLimitMinor)} limit` : 'No credit limit — cash only'].filter(Boolean).join(' · ')}>
           {used !== null && <div className="h-1.5 overflow-hidden rounded-full bg-solid"><motion.div initial={{ width: 0 }} animate={{ width: `${used}%` }} className={used >= 90 ? 'h-full bg-danger' : 'h-full bg-warning'} /></div>}
         </StatTile>
         <StatTile tone="neutral" label="Loyalty & store credit" value={`${c.loyaltyPoints.toLocaleString('en-IN')} pts`} sub={creditNotes.length ? `${money(creditNotes.reduce((a, n) => a + n.balanceMinor, 0))} store credit` : 'No store credit'} />
@@ -217,6 +219,7 @@ export function CustomerDetailPage() {
             ...(measurements.length ? [{ value: 'measurements' as const, label: 'Measurements' }] : []),
           ]} />
         </div>
+        {branches.limited && tab !== 'measurements' && <p className="border-b border-line px-4 py-2 text-[12.5px] text-ink-3">{tab === 'statement' ? 'Entries of your branches only, so the last balance can differ from what they owe in all.' : 'Your branches only.'}</p>}
         {tab === 'bills' && (!invoices.length ? <EmptyState title="No bills yet" body="Bills for this customer will be listed here." /> : (
           <Table>
             <thead><tr><Th>Bill</Th><Th>Date</Th><Th>Items</Th><Th>Status</Th><Th align="right">Total</Th><Th align="right">Due</Th></tr></thead>

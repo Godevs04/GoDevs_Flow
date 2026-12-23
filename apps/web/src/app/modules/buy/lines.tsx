@@ -2,11 +2,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router';
-import { GST_SLABS, calculateDocument } from '@godevsflow/shared/billing';
+import { GST_SLABS, calculateDocument, rateIn } from '@godevsflow/shared/billing';
 import { tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
 import { Button, Input, MoneyInput, ProductPicker, QtyInput, RateInput, Select, pct, qty, type Pack, type ProductLite } from '../../../ui';
-import { PackSelect, type PackedLine } from '../packs';
+import { PackSelect } from '../packs';
 
 export interface PLine {
   key: number;
@@ -32,12 +32,6 @@ export const newPLine = (): PLine => ({ key: Math.random(), product: null, pack:
 export const serialsOf = (l: PLine) => l.serialText.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
 /** Units of the item on a line, whatever pack it is bought in. */
 export const unitsOf = (l: PLine) => (((l.qtyMilli ?? 0) + (l.freeQtyMilli ?? 0)) * (l.pack?.sizeMilli ?? 1000)) / 1000;
-/** Quantity and rate of a saved line: in its pack, if that pack is still used and the quantity makes whole packs. */
-export function inPacks(p: ProductLite | null, l: PackedLine & { unitPriceMinor: number }, unitsMilli: number): Pick<PLine, 'pack' | 'qtyMilli' | 'unitPriceMinor'> {
-  const pack = l.packUnitId && l.packPriceMinor != null ? p?.packs?.find((x) => x.id === l.packUnitId && x.forPurchase) : undefined;
-  if (!pack || unitsMilli % pack.sizeMilli !== 0) return { pack: null, qtyMilli: unitsMilli, unitPriceMinor: l.unitPriceMinor };
-  return { pack, qtyMilli: (unitsMilli / pack.sizeMilli) * 1000, unitPriceMinor: l.packPriceMinor! };
-}
 /** What a line sends to the server. */
 export const lineBody = (l: PLine) => ({ productId: l.product!.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate });
 export const isReady = (l: PLine) => Boolean(l.product && l.qtyMilli && l.unitPriceMinor != null);
@@ -91,15 +85,13 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                 <motion.div key={l.key} layout="position" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 16 }} className="border-b border-line/70 py-2">
                   <div className={`grid ${cols} items-start gap-2 px-1`}>
                     <div>
-                      <ProductPicker value={l.product} invalid={Boolean(err('productId'))} kinds="standard,finished_good,ingredient,raw_material,semi_finished,bundle"
+                      <ProductPicker value={l.product} invalid={Boolean(err('productId'))} kinds="standard,finished_good,ingredient,raw_material,semi_finished,medicine"
                         onChange={(p) => {
                           upd(l.key, { product: p, pack: null, unitPriceMinor: p ? (p.purchasePriceMinor ?? l.unitPriceMinor) : null, taxRate: p?.taxRate ?? 0, mrpMinor: p?.mrpMinor ?? null, salePriceMinor: p?.salePriceMinor ?? null });
                           if (p) requestAnimationFrame(() => qtyRefs.current[l.key]?.focus());
                         }} />
                       <PackSelect product={l.product} value={l.pack} use="forPurchase" className="mt-1" onChange={(pack) => {
-                        // The rate follows the pack, so a case is not taken at the price of one packet.
-                        const each = l.unitPriceMinor == null ? null : (l.unitPriceMinor * 1000) / (l.pack?.sizeMilli ?? 1000);
-                        upd(l.key, { pack, unitPriceMinor: each == null ? null : Math.round((each * (pack?.sizeMilli ?? 1000)) / 1000) });
+                        upd(l.key, { pack, unitPriceMinor: l.unitPriceMinor == null ? null : rateIn(l.unitPriceMinor, l.pack, pack) });
                       }} />
                       {l.pack && !!l.qtyMilli && <p className="mt-0.5 text-2xs text-ink-3">{qty(unitsOf(l), l.product?.unit)} into stock</p>}
                       {l.pendingMilli !== undefined && <p className="mt-0.5 text-2xs text-ink-3">Pending on order: {qty(l.pendingMilli, l.product?.unit)}</p>}

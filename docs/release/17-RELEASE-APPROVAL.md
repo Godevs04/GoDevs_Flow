@@ -8,7 +8,7 @@
 | Apple account type, and the new app record | | |
 | Google account type | Personal, if Google allows it | 23 December 2026 |
 | Apple payment route | Option A, subject to legal advice | 23 December 2026 |
-| Domain and hosting | `godevsflow.in` on Vercel, `api.godevsflow.in` on a virtual machine | 23 December 2026 |
+| Domain and hosting | `godevsflow.com` on Vercel, `api.godevsflow.com` on a virtual machine. Replaces `godevsflow.in` | 24 December 2026 |
 | Privacy policy and terms, after legal review | | |
 | Store text and screenshots | | |
 | Privacy and data safety answers | | |

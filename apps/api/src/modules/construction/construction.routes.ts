@@ -132,7 +132,7 @@ constructionRouter.post('/construction/projects/:id/site', requirePermission('co
   const taken = () => new AppError('CONFLICT', `Location code ${code} is already used`, { fields: { code: 'Already used' } });
   if (await db().warehouse.findFirst({ where: { code }, select: { id: true } })) throw taken();
   const out = await inTransaction(async () => {
-    await assertRoomFor('warehouses');
+    await assertRoomFor('warehouses', req.auth!.userId);
     const w = await db().warehouse.create({ data: { name, code, branchId: p.branchId, type: 'warehouse' } });
     const r = await db().project.updateMany({ where: { id: p.id, siteWarehouseId: null }, data: { kind: 'construction', siteWarehouseId: w.id, siteName: name, siteAddress: input.address ?? null, siteCity: input.city ?? null } });
     if (r.count !== 1) throw new AppError('CONFLICT', 'The project changed; reload');

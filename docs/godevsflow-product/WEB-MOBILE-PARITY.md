@@ -37,17 +37,17 @@ Store review means mobile can reach users later than web. The web may release fi
 | Packs and offers | Yes | Sell and show | Making them stays on the web |
 | Change of industry | Yes | No | Proposed web only: rare, and read best on a large screen |
 | Customers, suppliers | Yes | View, add customer, take customer payments | Add or edit supplier, pay supplier, edit customer, custom fields |
-| Products | Full | View | Create, edit, variants |
+| Products | Full | Add, edit, variants, packs, photo | Import, labels |
 | Stock | Full | View, adjust, transfer | Counts; batch and serial items in adjustments and transfers |
 | Purchase orders | Full | View, approve | Create, edit |
-| Goods received | Full | View | Receive, return |
+| Goods received | Full | Receive with or without an order, photo of the bill | Return to supplier |
 | Expenses | Full | Record, view | Void |
 | Accounting | Full | Summary | Journals, ledgers, bank, assets |
 | Reports | All, export | Main reports | Export |
 | Employees, attendance, leave | Full | Most | Edit employee |
 | Claims | Full | View, decide | Submit |
 | Payroll, reviews, exits | Yes | No | All |
-| Documents | Full | View, share | Upload with camera |
+| Documents | Full | View, share; add photos to a receipt | Upload elsewhere |
 | Approvals, notifications | Yes | Yes | Push notifications |
 | Projects | Yes | No | All |
 | Industry packs | All | Retail, supermarket, electronics | The others |
@@ -57,14 +57,14 @@ Store review means mobile can reach users later than web. The web may release fi
 | Support access | Yes | No | All |
 | Account deletion | Yes | Yes | |
 
-Where mobile is ahead: it keeps an unsent sale and its key on the phone, so a lost reply cannot create a second bill. The web will adopt the same behaviour.
+Where mobile is ahead: it keeps an unsent goods receipt and its key on the phone, so a lost reply cannot create a second one.
 
 ## Catch-up plan
 
 | ID | Work | Phase |
 |---|---|---|
 | MOB-1 | Shared generated API types, parity test, update prompt | P1 |
-| MOB-2 | Cash shifts, held bills, product create and edit, goods receipt, purchase orders, supplier payments, claims, camera upload | P1 |
+| MOB-2 | Held bills, purchase orders, supplier payments, claims, upload in Documents. Done: cash shifts, product create and edit, goods receipt | P1 |
 | MOB-3 | Administration: users and invitations, roles, branches, settings, security, support | P1 |
 | MOB-4 | Retail, supermarket and electronics screens | P1 |
 | MOB-5 | Push notifications | P1 |

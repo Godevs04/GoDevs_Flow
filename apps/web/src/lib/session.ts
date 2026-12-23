@@ -18,6 +18,7 @@ export interface TenantSession {
   activeModules: string[];
   branchAccess: { all: boolean; branchIds: string[] };
   heldBack?: string[];
+  requirePurchaseOrder?: boolean;
   branches: { id: string; name: string; code: string; isDefault: boolean }[];
   navigation: NavEntry[];
 }

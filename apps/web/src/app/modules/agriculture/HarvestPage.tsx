@@ -7,6 +7,7 @@ import { date, money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, PartyPicker, ProductPicker, QtyInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast, type PartyLite, type ProductLite } from '../../../ui';
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
+import { useSameDelivery, type SeparateFrom } from '../buy/SameDelivery';
 import { ReasonDialog, isoDay } from '../projects/shared';
 import { CycleSelect, useFarm, type Cycle } from './shared';
 
@@ -227,18 +228,21 @@ function BuyDrawer({ onClose }: { onClose: () => void }) {
   const [paid, setPaid] = useState<{ method: string; amount: number | null }>({ method: 'cash', amount: null });
   const total = rows.reduce((a, r) => a + Math.round(((r.price ?? 0) * (r.qtyMilli ?? 0)) / 1000), 0);
   const [key] = useState(newKey);
+  const same = useSameDelivery();
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ supplierInvoiceNo: string }>('/agriculture/procurements', {
+    mutationFn: (separateFrom: SeparateFrom | undefined) => tenantApi.post<{ supplierInvoiceNo: string }>('/agriculture/procurements', {
+      separateFrom,
       branchId: store?.branchId, warehouseId, supplierId: supplier?.id, farmer: supplier ? undefined : { name: farmer.name, phone: farmer.phone || undefined, village: farmer.village || undefined },
       lines: rows.filter((r) => r.product && r.qtyMilli).map((r) => ({ productId: r.product!.id, qtyMilli: r.qtyMilli, unitPriceMinor: r.price ?? 0, grade: r.grade || undefined })),
       paid: paid.amount ? { method: paid.method, amountMinor: paid.amount } : undefined,
     }, { 'idempotency-key': key }),
     onSuccess: (r) => (toast.success(`Slip ${r.supplierInvoiceNo} — received into stock`), qc.invalidateQueries({ queryKey: ['farm'] }), onClose()),
-    onError: (e) => toast.error(e instanceof ApiError ? e : (e as Error)),
+    onError: (e, before) => { if (!same.ask(e, (s) => save.mutate(s), before)) toast.error(e instanceof ApiError ? e : (e as Error)); },
   });
   return (
     <Drawer open onClose={onClose} width={640} title="Buy produce from a farmer" subtitle="Received into stock through purchasing; the farmer is kept as a supplier."
-      footer={<><span className="mr-auto text-[14px]">Total <b className="tabular">{money(total)}</b></span><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!total || (!supplier && farmer.name.trim().length < 2)} onClick={() => save.mutate()}>Receive & record</Button></>}>
+      footer={<><span className="mr-auto text-[14px]">Total <b className="tabular">{money(total)}</b></span><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} disabled={!total || (!supplier && farmer.name.trim().length < 2)} onClick={() => save.mutate(undefined)}>Receive & record</Button></>}>
+      {same.dialog}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Into store" className="col-span-2">{(p) => <Select {...p} value={warehouseId} onChange={(e) => setWh(e.target.value)}>{farm.data?.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>}</Field>
         <Field label="Farmer (existing supplier)" className="col-span-2" optional>{(p) => <PartyPicker kind="suppliers" id={p.id} value={supplier} onChange={setSupplier} placeholder="Search farmers" />}</Field>

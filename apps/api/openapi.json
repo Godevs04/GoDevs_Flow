@@ -2082,6 +2082,29 @@
          "note": {
           "type": "string",
           "maxLength": 300
+         },
+         "separateFrom": {
+          "type": "object",
+          "properties": {
+           "receiptIds": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "string",
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+           },
+           "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300
+           }
+          },
+          "required": [
+           "receiptIds",
+           "reason"
+          ]
          }
         },
         "required": [
@@ -13065,7 +13088,8 @@
         "customer",
         "project",
         "online_order",
-        "reimbursement"
+        "reimbursement",
+        "purchase_receipt"
        ]
       }
      },
@@ -20486,6 +20510,42 @@
         ]
        }
       }
+     }
+    }
+   }
+  },
+  "/images/{token}": {
+   "get": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "getImagesByToken",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "parameters": [
+     {
+      "name": "token",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
      }
     }
    }
@@ -32038,6 +32098,113 @@
     }
    }
   },
+  "/products/{id}/photo": {
+   "delete": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "deleteProductsByIdPhoto",
+    "description": "Requires permission `catalog.product.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "putProductsByIdPhoto",
+    "description": "Requires permission `catalog.product.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/products/{id}/recipe": {
    "put": {
     "tags": [
@@ -32223,6 +32390,102 @@
         ]
        }
       }
+     }
+    }
+   }
+  },
+  "/products/barcode-check": {
+   "get": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "getProductsBarcodeCheck",
+    "description": "Requires permission `catalog.product.create` or `catalog.product.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "code",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 32
+      }
+     },
+     {
+      "name": "productId",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/products/brands": {
+   "get": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "getProductsBrands",
+    "description": "Requires permission `catalog.product.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
      }
     }
    }
@@ -34444,8 +34707,7 @@
           "maxLength": 40
          },
          "supplierInvoiceDate": {
-          "type": "string",
-          "maxLength": 10
+          "type": "string"
          },
          "purchaseOrderId": {
           "type": "string",
@@ -34496,12 +34758,10 @@
              "maxLength": 40
             },
             "expiryDate": {
-             "type": "string",
-             "maxLength": 10
+             "type": "string"
             },
             "mfgDate": {
-             "type": "string",
-             "maxLength": 10
+             "type": "string"
             },
             "mrpMinor": {
              "type": "integer",
@@ -34571,6 +34831,29 @@
          "note": {
           "type": "string",
           "maxLength": 500
+         },
+         "separateFrom": {
+          "type": "object",
+          "properties": {
+           "receiptIds": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+             "type": "string",
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+           },
+           "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300
+           }
+          },
+          "required": [
+           "receiptIds",
+           "reason"
+          ]
          }
         },
         "required": [
@@ -34629,6 +34912,238 @@
      },
      "422": {
       "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/purchases/{id}/files": {
+   "get": {
+    "tags": [
+     "purchasing"
+    ],
+    "operationId": "getPurchasesByIdFiles",
+    "description": "Requires permission `purchasing.receipt.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "purchasing"
+    ],
+    "operationId": "postPurchasesByIdFiles",
+    "description": "Requires permission `purchasing.receipt.create`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/purchases/{id}/files/{fileId}": {
+   "delete": {
+    "tags": [
+     "purchasing"
+    ],
+    "operationId": "deletePurchasesByIdFilesByFileId",
+    "description": "Requires permission `purchasing.receipt.create`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "fileId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/purchases/{id}/files/{fileId}/link": {
+   "post": {
+    "tags": [
+     "purchasing"
+    ],
+    "operationId": "postPurchasesByIdFilesByFileIdLink",
+    "description": "Requires permission `purchasing.receipt.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "fileId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
      }
     }
    }
@@ -44949,6 +45464,9 @@
           "type": "string",
           "maxLength": 1200
          },
+         "requirePurchaseOrder": {
+          "type": "boolean"
+         },
          "numberRules": {
           "maxItems": 60,
           "type": "array",
@@ -45553,8 +46071,7 @@
              "maxLength": 40
             },
             "expiryDate": {
-             "type": "string",
-             "maxLength": 10
+             "type": "string"
             },
             "unitCostMinor": {
              "type": "integer",

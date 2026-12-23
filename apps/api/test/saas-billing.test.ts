@@ -1,3 +1,4 @@
+import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db, Prisma, rawQuery } from '../src/db/client';
@@ -18,9 +19,9 @@ beforeAll(async () => {
   for (const [moduleId, [m, a]] of Object.entries(prices)) await db().moduleDefinition.update({ where: { moduleId }, data: { lifecycle: 'published', priceMonthlyMinor: m, priceAnnualMinor: a } });
   const growth = await db().subscriptionPlan.update({ where: { code: 'growth' }, data: { setupFeeMinor: 99_900 } });
   growthId = growth.id;
-  const pro = await db().subscriptionPlan.create({ data: { code: 'pro', name: 'Pro', priceMonthlyMinor: 499_900, priceAnnualMinor: 4_999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing', 'accounting'], usersLimit: 20, branchesLimit: 5, warehousesLimit: 10 } });
+  const pro = await db().subscriptionPlan.create({ data: { code: 'pro', name: 'Pro', features: APPROVED_FEATURES.growth, publishedAt: new Date(), priceMonthlyMinor: 499_900, priceAnnualMinor: 4_999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing', 'accounting'], usersLimit: 20, branchesLimit: 5, warehousesLimit: 10 } });
   proId = pro.id;
-  const mini = await db().subscriptionPlan.create({ data: { code: 'mini', name: 'Mini', priceMonthlyMinor: 49_900, priceAnnualMinor: 499_000, trialDays: 14, includedModules: ['catalog'], usersLimit: 2, branchesLimit: 1, warehousesLimit: 1 } });
+  const mini = await db().subscriptionPlan.create({ data: { code: 'mini', name: 'Mini', features: APPROVED_FEATURES.growth, publishedAt: new Date(), priceMonthlyMinor: 49_900, priceAnnualMinor: 499_000, trialDays: 14, includedModules: ['catalog'], usersLimit: 2, branchesLimit: 1, warehousesLimit: 1 } });
   miniId = mini.id;
 });
 

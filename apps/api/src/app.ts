@@ -26,12 +26,15 @@ import { manufacturingRouter } from './modules/manufacturing/manufacturing.route
 import { payrollRouter } from './modules/payroll/payroll.routes';
 import { printingRouter } from './modules/printing/printing.routes';
 import { purchasingRouter } from './modules/purchasing/purchasing.routes';
+import { receiptFilesRouter } from './modules/purchasing/receipt-files.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
 import { restaurantRouter } from './modules/restaurant/restaurant.routes';
 import { retailRouter } from './modules/retail/retail.routes';
 import { electronicsRouter } from './modules/electronics/electronics.routes';
 import { salesRouter } from './modules/sales/sales.routes';
 import { packsRouter } from './modules/catalog/packs.routes';
+import { hideCosts } from './modules/catalog/costs';
+import { photoFilesRouter, photoRouter } from './modules/catalog/photo';
 import { promotionsRouter } from './modules/sales/promotions.routes';
 import { servicesRouter } from './modules/services/services.routes';
 import { hotelRouter } from './modules/hotel/hotel.routes';
@@ -55,6 +58,8 @@ import { redisStatus } from './lib/redis';
 // ---- SaaS billing, marketplace & support access (platform work package) ----
 import { tenantBillingRouter } from './modules/platform/tenant-billing.routes';
 import { publicRouter } from './modules/platform/public.routes';
+import { integrationsRouter } from './modules/integrations/integrations.routes';
+import { publicApiRouter } from './modules/integrations/public-api.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -106,16 +111,18 @@ export function createApp() {
   v1.use('/auth/register', authLimiter);
   v1.use('/auth', authRouter);
   // Session-less routes with their own tenant resolution: public storefront (by slug) and signed document links.
-  v1.use(storefrontRouter, documentFilesRouter);
+  v1.use(storefrontRouter, documentFilesRouter, photoFilesRouter);
   // Public homepage: plans and modules on sale (read-only, no session).
   v1.use(publicRouter);
   // --- jobs package: signed export downloads (session-less, before `authenticate`) ---
   v1.use(jobFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
+  v1.use(authenticate);
+  v1.use(['/products', '/stock', '/serials', '/sales'], hideCosts);
   v1.use(
-    authenticate, accountRouter, orgRouter, usersRouter, adminRouter,
+    accountRouter, orgRouter, usersRouter, adminRouter,
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
-    packsRouter, promotionsRouter, restaurantRouter, retailRouter, electronicsRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
+    receiptFilesRouter, packsRouter, photoRouter, promotionsRouter, restaurantRouter, retailRouter, electronicsRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
     hotelRouter,
     healthcareRouter, salonRouter,
     projectsRouter, constructionRouter, agricultureRouter,
@@ -128,7 +135,10 @@ export function createApp() {
   v1.use(jobsRouter);
   // ---- SaaS billing, marketplace & support access (platform work package): tenant side, after authenticate ----
   v1.use(tenantBillingRouter);
+  // API keys and webhooks of the business; the API they are for is mounted separately below.
+  v1.use(integrationsRouter);
   app.use('/api/v1', v1);
+  app.use('/api/public/v1', publicApiRouter);
 
   app.use((_req, _res, next) => next(new AppError('NOT_FOUND', 'Route not found')));
 

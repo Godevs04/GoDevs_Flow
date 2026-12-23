@@ -11,7 +11,7 @@ import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { once } from '../../lib/once';
 import { requirePermission } from '../../middleware/auth';
-import { createExchange, createReturn, createSale, previewExchange, quoteSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
+import { createExchange, exchangeNoteKey, createReturn, createSale, previewExchange, quoteSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
 import { assertNotPaidTwice, closeShift, correctShift, SHIFT_INCLUDE, shiftDetail, shiftOut } from './cash-drawer';
 import { INVOICE_INCLUDE, invoiceHead, invoiceOut } from './views';
 import { dispatchRouter } from './dispatch.routes';
@@ -146,7 +146,7 @@ salesRouter.post('/sales/:id/exchange', ...mayExchange, async (req, res) => {
   const { row, replayed } = await once(req, async (key) => {
     const sale = await db().salesInvoice.findFirst({ where: { idempotencyKey: key, kind: 'invoice' }, include: INVOICE_INCLUDE });
     const cnId = sale?.payments.find((p) => p.creditNoteId)?.creditNoteId;
-    const cn = cnId ? await db().salesInvoice.findFirst({ where: { id: cnId }, include: INVOICE_INCLUDE }) : null;
+    const cn = sale ? await db().salesInvoice.findFirst({ where: cnId ? { id: cnId } : { idempotencyKey: exchangeNoteKey(key), kind: 'credit_note' }, include: INVOICE_INCLUDE }) : null;
     return sale && cn ? { creditNote: invoiceOut(cn), sale: invoiceOut(sale), givenBackMinor: cn.payments.filter((p) => p.method !== 'loyalty').reduce((a, p) => a + p.amountMinor, 0), storeCreditMinor: cn.balanceMinor } : null;
   }, async (idempotencyKey) => createExchange(await ctxFrom(req), id, { ...input, idempotencyKey }));
   if (!replayed) await audit(req, { action: 'invoice.exchanged', entity: 'salesInvoice', entityId: id, branchId: row.sale.branchId, summary: `Exchange: credit note ${row.creditNote.number}, new bill ${row.sale.number} for ₹${(row.sale.totalMinor / 100).toFixed(2)}: ${input.reason}` });

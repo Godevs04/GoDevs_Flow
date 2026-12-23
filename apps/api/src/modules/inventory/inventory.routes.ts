@@ -1,17 +1,17 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { db, type Prisma } from '../../db/client';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
-import { branchScope, dateRange, uid, page, search } from '../../lib/list';
+import { branchScope, dateRange, uid, page, wordsSql } from '../../lib/list';
 import { once } from '../../lib/once';
-import { minor, uuid, optStr } from '../../lib/z';
+import { minor, uuid, optDay, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { StockMovementType } from '../../generated/prisma/enums';
 import { productOut } from '../catalog/product-view';
-import { costOf } from './costing';
+import { costOf, stockTotals } from './costing';
 import { reservedAt } from './reservations.service';
 import { cancelTransfer, createAdjustment, dispatchTransfer, findAdjustmentByKey, findTransferByKey, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
 import { movementOut } from './stock.service';
@@ -31,32 +31,42 @@ inventoryRouter.get('/stock', requirePermission('inventory.stock.view'), async (
   const whs = await visibleWarehouses(req);
   const wh = uid(req.query.warehouseId);
   const whIds = wh ? whs.filter((w) => w.id === wh).map((w) => w.id) : whs.map((w) => w.id);
-  const where: Prisma.ProductWhereInput = { status: 'active', trackInventory: true, kind: { notIn: ['service', 'menu_item'] }, ...search(req, ['name', 'sku', 'barcode']) };
-  if (uid(req.query.categoryId)) where.categoryId = uid(req.query.categoryId);
-  const products = await db().product.findMany({ where, select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, avgCostMilli: true, reorderLevelMilli: true, reorderQtyMilli: true, tracking: true, categoryId: true, salePriceMinor: true }, orderBy: { name: 'asc' } });
-  const bal = await db().stockBalance.groupBy({ by: ['productId', 'warehouseId'], where: { warehouseId: { in: whIds }, productId: { in: products.map((x) => x.id) } }, _sum: { qtyMilli: true } });
-  const byP = new Map<string, { total: number; byWarehouse: Record<string, number> }>();
-  for (const b of bal) {
-    const q = Number(b._sum.qtyMilli ?? 0);
-    const e = byP.get(b.productId) ?? { total: 0, byWarehouse: {} };
-    e.total += q;
-    e.byWarehouse[b.warehouseId] = (e.byWarehouse[b.warehouseId] ?? 0) + q;
-    byP.set(b.productId, e);
-  }
-  // Held for open workshop jobs and confirmed online orders: on hand, but not free to sell.
-  const held = new Map<string, number>();
-  for (const r of await reservedAt({}, whIds, products.map((x) => x.id))) held.set(r.productId, (held.get(r.productId) ?? 0) + r.qtyMilli);
-  let rows = products.map((x) => {
-    const s = byP.get(x.id) ?? { total: 0, byWarehouse: {} };
-    const reservedMilli = held.get(x.id) ?? 0;
-    const { avgCostMilli: _fine, ...row } = x;
-    return { ...row, qtyMilli: s.total, reservedMilli, availableMilli: s.total - reservedMilli, byWarehouse: s.byWarehouse, valueMinor: costOf(x, s.total), low: x.reorderLevelMilli > 0 && s.total <= x.reorderLevelMilli };
+  // Totals need every item, so only what they are made of is read for all; the rest is loaded for the page asked for.
+  const org = req.auth!.organizationId;
+  const category = uid(req.query.categoryId);
+  const onHand = await stockTotals({ warehouseIds: whIds });
+  let rows = (await rawQuery<{ id: string; cost: bigint; fine: bigint | null; level: bigint }>(Prisma.sql`
+    SELECT p.id, p."avgCostMinor" AS cost, p."avgCostMilli" AS fine, p."reorderLevelMilli" AS level
+    FROM products p
+    WHERE p."organizationId" = ${org}::uuid AND p.status = 'active' AND p."trackInventory" AND p.kind NOT IN ('service', 'menu_item')
+      ${category ? Prisma.sql`AND p."categoryId" = ${category}::uuid` : Prisma.empty} ${wordsSql(req, [Prisma.sql`p.name`, Prisma.sql`p.sku`, Prisma.sql`p.barcode`, Prisma.sql`p.brand`])}
+    ORDER BY p.name, p.id`)).map((r) => {
+    const qtyMilli = onHand.get(r.id) ?? 0;
+    return { id: r.id, qtyMilli, valueMinor: costOf({ avgCostMinor: r.cost, avgCostMilli: r.fine }, qtyMilli), low: Number(r.level) > 0 && qtyMilli <= Number(r.level) };
   });
   if (req.query.filter === 'low') rows = rows.filter((r) => r.low);
   if (req.query.filter === 'out') rows = rows.filter((r) => r.qtyMilli <= 0);
   if (req.query.filter === 'negative') rows = rows.filter((r) => r.qtyMilli < 0);
   const summary = { items: rows.length, valueMinor: rows.reduce((a, r) => a + r.valueMinor, 0), low: rows.filter((r) => r.low).length, out: rows.filter((r) => r.qtyMilli <= 0).length };
-  res.json({ items: rows.slice(skip, skip + limit), total: rows.length, page: p, limit, summary, warehouses: whs });
+  const shown = rows.slice(skip, skip + limit);
+  const ids = shown.map((x) => x.id);
+  const [products, bal, reserved] = await Promise.all([
+    db().product.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, reorderLevelMilli: true, reorderQtyMilli: true, tracking: true, categoryId: true, salePriceMinor: true } }),
+    db().stockBalance.groupBy({ by: ['productId', 'warehouseId'], where: { warehouseId: { in: whIds }, productId: { in: ids } }, _sum: { qtyMilli: true } }),
+    reservedAt({}, whIds, ids),
+  ]);
+  const byId = new Map(products.map((x) => [x.id, x]));
+  const places = new Map<string, Record<string, number>>();
+  for (const b of bal) places.set(b.productId, { ...places.get(b.productId), [b.warehouseId]: Number(b._sum.qtyMilli ?? 0) });
+  // Held for open workshop jobs and confirmed online orders: on hand, but not free to sell.
+  const held = new Map<string, number>();
+  for (const r of reserved) held.set(r.productId, (held.get(r.productId) ?? 0) + r.qtyMilli);
+  const items = shown.flatMap(({ id, ...x }) => {
+    const item = byId.get(id);
+    const reservedMilli = held.get(id) ?? 0;
+    return item ? [{ ...item, ...x, reservedMilli, availableMilli: x.qtyMilli - reservedMilli, byWarehouse: places.get(id) ?? {} }] : [];
+  });
+  res.json({ items, total: rows.length, page: p, limit, summary, warehouses: whs });
 });
 
 inventoryRouter.get('/stock/movements', requirePermission('inventory.stock.view'), async (req, res) => {
@@ -130,7 +140,7 @@ inventoryRouter.get('/serials/:serialNo', requirePermission('inventory.stock.vie
 // ---- adjustments
 
 const serialNosSchema = z.array(z.string().trim().min(1).max(60)).max(500).optional();
-const adjLine = z.object({ productId: uuid, qtyMilli: z.number().int().refine((v) => v !== 0, 'Cannot be zero'), batchId: uuid.optional(), batchNo: optStr(40), expiryDate: optStr(10), unitCostMinor: minor.optional(), serialNos: serialNosSchema });
+const adjLine = z.object({ productId: uuid, qtyMilli: z.number().int().refine((v) => v !== 0, 'Cannot be zero'), batchId: uuid.optional(), batchNo: optStr(40), expiryDate: optDay, unitCostMinor: minor.optional(), serialNos: serialNosSchema });
 
 inventoryRouter.get('/stock/adjustments', requirePermission('inventory.adjustment.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);

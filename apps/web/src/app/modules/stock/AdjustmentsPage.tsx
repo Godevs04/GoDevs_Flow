@@ -166,7 +166,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
                       {dir > 0 ? <Plus className="size-4" /> : <Minus className="size-4" />}
                     </button>
                   )}
-                  <ProductPicker className="flex-1" value={l.product} kinds="standard,finished_good,ingredient,raw_material,semi_finished,bundle" onChange={(p) => upd(l.key, { product: p, batchId: '', serialNos: [], qtyMilli: p?.tracking === 'serial' ? null : l.qtyMilli, unitCostMinor: p?.purchasePriceMinor ?? null })} invalid={Boolean(errors[`lines.${i}.productId`])} />
+                  <ProductPicker className="flex-1" value={l.product} kinds="standard,finished_good,ingredient,raw_material,semi_finished,medicine" onChange={(p) => upd(l.key, { product: p, batchId: '', serialNos: [], qtyMilli: p?.tracking === 'serial' ? null : l.qtyMilli, unitCostMinor: p?.purchasePriceMinor ?? null })} invalid={Boolean(errors[`lines.${i}.productId`])} />
                   <QtyInput className="w-32" aria-label={serial ? 'Quantity (from serial numbers)' : 'Quantity'} unit={l.product?.unit} value={l.qtyMilli} onChange={(v) => { if (!serial) upd(l.key, { qtyMilli: v }); }}
                     onKeyDown={(e) => { if (e.key === 'Enter' && i === lines.length - 1 && l.product && l.qtyMilli) { e.preventDefault(); setLines([...lines, newLine(l.dir)]); } }} />
                   {dir > 0 && <MoneyInput className="w-32" aria-label="Unit cost" placeholder="Unit cost" value={l.unitCostMinor} onChange={(v) => upd(l.key, { unitCostMinor: v })} />}

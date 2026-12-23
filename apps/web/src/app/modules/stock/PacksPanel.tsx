@@ -51,7 +51,7 @@ function PackDialog({ product, pack, onClose }: { product: Product; pack: Pack |
   const save = useMutation({
     mutationFn: () => {
       const { sizeMilli, barcode, ...x } = d;
-      const body = { ...x, barcode: barcode.trim() || (pack ? null : undefined) };
+      const body = { ...x, barcode: barcode.trim() };
       return pack ? tenantApi.patch(`/products/${product.id}/packs/${pack.id}`, body) : tenantApi.post(`/products/${product.id}/packs`, { ...body, sizeMilli });
     },
     onSuccess: () => done(pack ? `${d.name} updated` : `${d.name} added`),

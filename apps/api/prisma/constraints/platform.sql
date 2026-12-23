@@ -74,7 +74,7 @@ REVOKE UPDATE, DELETE ON TABLE public.saas_invoice_lines FROM :"app_role";
 
 ALTER TABLE marketplace_orders DROP CONSTRAINT IF EXISTS marketplace_orders_state_chk;
 ALTER TABLE marketplace_orders ADD CONSTRAINT marketplace_orders_state_chk CHECK (
-  cardinality("moduleIds") >= 1
+  ("addonId" IS NULL) = (cardinality("moduleIds") >= 1 AND "requestedModuleId" IS NOT NULL) AND "addonQuantity" BETWEEN 1 AND 1000
   AND (status <> 'paid' OR "activatedAt" IS NOT NULL)
   AND (status <> 'cancelled' OR "cancelledAt" IS NOT NULL)
 );

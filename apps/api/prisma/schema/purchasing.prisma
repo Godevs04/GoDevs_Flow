@@ -125,6 +125,11 @@ model PurchaseReceipt {
   supplierStateCode   String?
   supplierInvoiceNo   String?
   supplierInvoiceDate DateTime?             @db.Timestamptz(3)
+  /// The bill number without case, punctuation or leading zeros, and the financial year of the bill: one posted
+  /// receipt each (constraints/purchasing.sql). A further delivery on the same bill is part 2, 3 and so on.
+  billKey             String?
+  billYear            Int?
+  billPart            Int                   @default(1)
   purchaseOrderId     String?               @db.Uuid
   /// A return (debit note) points at the receipt it returns against.
   originalReceiptId   String?               @db.Uuid
@@ -169,6 +174,7 @@ model PurchaseReceipt {
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, supplierId, date(sort: Desc)])
+  @@index([organizationId, supplierId, billKey])
   @@index([organizationId, date(sort: Desc)])
   @@index([organizationId, originalReceiptId])
   @@map("purchase_receipts")

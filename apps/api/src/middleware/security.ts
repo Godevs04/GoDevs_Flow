@@ -22,7 +22,7 @@ export function requireClientHeader(req: Request, _res: Response, next: NextFunc
  */
 export const isMobileClient = (req: Request) => req.get('x-gdf-client') === 'mobile';
 
-const limiterHandler = () => {
+export const limiterHandler = () => {
   throw new AppError('RATE_LIMITED', 'Too many requests. Slow down and try again shortly.');
 };
 
@@ -31,7 +31,7 @@ const limiterHandler = () => {
  * in-memory otherwise (single instance). If Redis is unreachable the request is allowed rather
  * than failing the whole API (`passOnStoreError`).
  */
-function store(prefix: string): Store | undefined {
+export function limiterStore(prefix: string): Store | undefined {
   const r = redis();
   if (!r) return undefined;
   return new RedisStore({ prefix: `gdf:rl:${prefix}:`, sendCommand: (command: string, ...args: string[]) => r.call(command, ...args) as Promise<RedisReply> });
@@ -39,7 +39,7 @@ function store(prefix: string): Store | undefined {
 
 /** Strict limiter for credential endpoints. */
 export const authLimiter = rateLimit({
-  store: store('auth'),
+  store: limiterStore('auth'),
   passOnStoreError: true,
   windowMs: 15 * 60_000,
   limit: config.isTest ? 10_000 : config.AUTH_RATE_LIMIT,
@@ -49,7 +49,7 @@ export const authLimiter = rateLimit({
 });
 
 export const apiLimiter = rateLimit({
-  store: store('api'),
+  store: limiterStore('api'),
   passOnStoreError: true,
   windowMs: 60_000,
   limit: config.isTest ? 100_000 : config.API_RATE_LIMIT,

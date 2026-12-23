@@ -35,6 +35,7 @@ refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_P
 | `ACCESS_TOKEN_TTL_SECONDS` / `REFRESH_TOKEN_TTL_DAYS` | no | 900 / 14 |
 | `AUTH_RATE_LIMIT` | no | Credential attempts per IP per 15 min, default 30 |
 | `API_RATE_LIMIT` | no | Requests per minute per client IP across the API, default 600 (min 60) |
+| `PUBLIC_API_RATE_LIMIT` | no | Requests per minute for each key of the public API, default 120 |
 | `LOG_LEVEL` | no | pino level; auth headers, cookies and passwords are redacted |
 | `DEPLOYMENT_MODE` | no | `shared` or `dedicated` |
 | `SEED_PASSWORD`, `SEED_ALLOW_HOSTS` | dev only | Ignored / refused when `NODE_ENV=production` |
@@ -112,7 +113,7 @@ instance (screens still refresh on their polling fallback).
 | `WHATSAPP_TEMPLATE` | Approved template name, default `gdf_notification`. It must have two body parameters: `{{1}}` the title, `{{2}}` the details/link |
 | `WHATSAPP_TEMPLATE_LANG` | Template language code, default `en` |
 | `WHATSAPP_API_BASE` | Default `https://graph.facebook.com/v21.0` |
-| `APP_PUBLIC_URL` | Public web address used for links inside email and WhatsApp messages |
+| `APP_PUBLIC_URL` | Public web address used for links inside email and WhatsApp messages. Production: `https://godevsflow.com` |
 
 ### Document storage
 | Variable | Notes |
@@ -121,6 +122,7 @@ instance (screens still refresh on their polling fallback).
 | `S3_BUCKET`, `S3_REGION` (default `ap-south-1`) | Required for `s3` |
 | `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE=1` | For S3-compatible stores (MinIO, Cloudflare R2, DigitalOcean Spaces) |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Leave both empty to use the instance / task role |
+| `RECEIPT_PHOTOS_PER_RECEIPT` (6), `RECEIPT_PHOTO_MAX_MB` (5), `RECEIPT_PHOTOS_TOTAL_MB` (2048) | Limits for pictures of supplier bills. The total is for each organisation without the Documents module |
 
 Keep the bucket private (no public access) with default encryption on; files are served through signed links
 from the API.
@@ -142,6 +144,7 @@ from the API.
    **First release only:** set up the empty database before anyone signs up. Copy `setup/catalogue.example.json`, fill in
    every price (in paise) and limit, check it with `node dist/setup.js --check catalogue.json`, then run
    `node dist/setup.js --catalogue catalogue.json` in the API image (`pnpm platform:setup --catalogue …` from the repository).
+   The plans stay hidden and nobody can sign up until they are published in the platform console; `--publish` does it at once.
    It asks for the first administrator's email, name and password; for an unattended run set `SETUP_ADMIN_EMAIL`,
    `SETUP_ADMIN_NAME` and `SETUP_ADMIN_PASSWORD` for that one command and remove them afterwards. There is no default
    password or price. Running it again changes nothing that exists.

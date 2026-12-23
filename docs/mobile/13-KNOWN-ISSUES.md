@@ -17,13 +17,14 @@ The full list is in [docs/release](../release/README.md).
 ## Not built, though the API supports it
 
 - Restaurant tables, orders and kitchen screens, and other industry screens
-- Adding items, making packs and offers, printing labels and warranty cards, importing
-- Creating purchase orders, receiving goods, paying suppliers, submitting expense claims
+- Making offers, printing labels and warranty cards, importing items
+- Creating purchase orders, returning goods, adding and paying suppliers, submitting expense claims
 - Transfers and adjustments of items tracked by batch or serial number
 - Crash reporting (needs a Sentry account) and over-the-air updates
 
 ## Not possible until the API has it
 
+- Product details from a barcode. No provider is chosen, so details are typed in
 - Forgot password and one-time codes
 - Push notifications. Alerts work only while the app is open
 - A list of signed-in devices, and signing out another device
@@ -34,7 +35,10 @@ The full list is in [docs/release](../release/README.md).
 
 ## Smaller limits
 
-- If the reply is lost and the person closes the form, entering an expense, payment, adjustment or transfer again records a second one. The app asks them to check the list. Sales are protected even then.
+- Only photos can be added to a goods receipt on the phone. PDFs are added on the web
+- One photo per item. If sending it fails, the item is still saved and the photo can be added again
+- Two people can enter the same delivery on two phones. The app warns when the supplier's bill number was used before, but does not block
+- If the reply is lost and the person closes the form, entering an expense, payment, adjustment or transfer again records a second one. The app asks them to check the list. Sales and goods receipts are protected even then.
 - The web app does not send a repeat key for these entries yet.
 - Where a branch has several stores, the serial number list shows each unit's location, because the app cannot tell which store the server will use. People who may not view stock see no location. The server refuses a wrong unit.
 - Reports are not split into pages by the server, so a long period can be slow.

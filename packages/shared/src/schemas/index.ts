@@ -1,3 +1,4 @@
+import { featureDef, featureProblems, isFeature } from '../entitlements';
 import { z } from 'zod';
 import { INDUSTRIES } from '../modules/catalog';
 import { isValidGrant } from '../permissions/catalog';
@@ -145,6 +146,20 @@ export const platformLoginSchema = z.object({ email: emailSchema, password: z.st
 
 const minorAmount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
+export const featureValuesSchema = z.record(z.string(), z.union([z.boolean(), z.number(), z.null()])).superRefine((v, ctx) => {
+  for (const [id, message] of Object.entries(featureProblems(v))) ctx.addIssue({ code: 'custom', path: [id], message });
+});
+
+/** What one unit of an add-on brings: features switched on, or amounts added. */
+export const addonGrantsSchema = z.record(z.string(), z.union([z.literal(true), z.number().int().min(1).max(1_000_000_000)])).superRefine((v, ctx) => {
+  if (!Object.keys(v).length) ctx.addIssue({ code: 'custom', message: 'Choose what the add-on brings' });
+  for (const [id, x] of Object.entries(v)) {
+    const f = isFeature(id) ? featureDef(id) : null;
+    const problem = !f ? 'There is no such feature' : f.state === 'planned' ? `${f.name} is not built yet and cannot be sold` : (f.kind === 'switch') !== (x === true) ? (f.kind === 'switch' ? 'This is on or off' : 'Enter an amount') : null;
+    if (problem) ctx.addIssue({ code: 'custom', path: [id], message: problem });
+  }
+});
+
 export const planSchema = z.object({
   code: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,31}$/),
   name: trimmed(2, 60),
@@ -159,7 +174,11 @@ export const planSchema = z.object({
     branches: z.number().int().min(1).max(10_000),
     warehouses: z.number().int().min(1).max(10_000),
   }),
-  status: z.enum(['active', 'archived']).default('active'),
+  /** Values by feature; see entitlements. Checked against the catalogue: nothing unknown and nothing that is not built. */
+  features: featureValuesSchema.default({}),
+  /** False: arranged with the team, never bought alone. */
+  selfService: z.boolean().default(true),
+  status: z.enum(['draft', 'active', 'archived']).default('draft'),
 });
 export type PlanInput = z.infer<typeof planSchema>;
 

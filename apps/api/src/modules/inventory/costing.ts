@@ -1,4 +1,6 @@
 import { divRound } from '@godevsflow/shared/money';
+import { Prisma, rawQuery } from '../../db/client';
+import { requireTenant } from '../../lib/tenant-context';
 
 export interface Costed { avgCostMinor: number | bigint; avgCostMilli?: number | bigint | null }
 
@@ -22,4 +24,16 @@ export function averageAfter(p: Costed, heldMilli: number, qtyMilli: number, val
   if (total <= 0n) return null;
   const milli = divRound(held * exactCost(p) + BigInt(valueMinor) * 1_000_000n, total);
   return { avgCostMilli: Number(milli), avgCostMinor: Number(divRound(milli, 1000n)) };
+}
+
+/**
+ * Stock of every item, at the given places or branches. Read by itself and put together with the items in code: joined in
+ * SQL, PostgreSQL misjudges the row counts behind row-level security and may go through all stock once for each item.
+ */
+export async function stockTotals(at: { warehouseIds?: string[]; branchIds?: string[] }): Promise<Map<string, number>> {
+  const rows = await rawQuery<{ id: string; qty: bigint }>(Prisma.sql`
+    SELECT "productId" AS id, SUM("qtyMilli") AS qty FROM stock_balances WHERE "organizationId" = ${requireTenant().organizationId}::uuid
+      ${at.warehouseIds ? Prisma.sql`AND "warehouseId" = ANY(${at.warehouseIds}::uuid[])` : Prisma.empty}
+      ${at.branchIds ? Prisma.sql`AND "branchId" = ANY(${at.branchIds}::uuid[])` : Prisma.empty} GROUP BY 1`);
+  return new Map(rows.map((r) => [r.id, Number(r.qty)]));
 }

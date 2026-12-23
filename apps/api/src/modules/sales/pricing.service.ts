@@ -49,10 +49,13 @@ export interface PricedLine {
 
 const overMrp = (message: string, i: number) => new AppError('VALIDATION_FAILED', `${message} Lower the price, or correct the item.`, { fields: { [`lines.${i}.unitPriceMinor`]: 'Above MRP' }, mrp: true });
 
-/** Checks a line against the MRP of the batches it is taken from (or the item's, where a batch has none). */
-export function assertBatchMrp(p: ProductRow, calc: CalcLineInput, batches: { mrpMinor?: number | null; batchNo: string }[], i: number) {
+/** Checks a line against the MRP of the batches it is taken from (or the item's, where a batch has none). A pack may cost what its units may cost together. */
+export function assertBatchMrp(p: ProductRow, calc: CalcLineInput, batches: { mrpMinor?: number | null; batchNo: string }[], i: number, packSizeMilli?: number) {
   for (const b of batches) {
-    const e = mrpError({ ...p, taxRate: calc.taxRate, name: `${p.name} (batch ${b.batchNo})` }, calc.unitPriceMinor, b.mrpMinor || p.mrpMinor);
+    // The pack's own MRP, or the item's, was checked with the pack.
+    if (packSizeMilli && !b.mrpMinor) continue;
+    const unit = b.mrpMinor || p.mrpMinor;
+    const e = mrpError({ ...p, taxRate: calc.taxRate, name: `${p.name} (batch ${b.batchNo})` }, calc.unitPriceMinor, unit && packSizeMilli ? perPack(unit, packSizeMilli) : unit);
     if (e) throw overMrp(e, i);
   }
 }
@@ -98,16 +101,18 @@ export async function priceLines(ctx: Ctx, input: {
     const qtyMilli = pack && p ? unitsIn(p, { name: pack.packName, sizeMilli: pack.packSizeMilli }, l.qtyMilli, i) : l.qtyMilli;
 
     if (p && mrpApplies(p)) {
+      const byBatch = p.tracking === 'batch' && p.trackInventory ? o.batches : undefined;
       if (pack) {
         const now = unit ?? packs.get(pack.packUnitId ?? '');
         const e = mrpError({ ...p, taxRate, name: `${p.name} (${pack.packName})` }, price, (now?.sizeMilli === pack.packSizeMilli && now.mrpMinor) || (p.mrpMinor ? perPack(p.mrpMinor, pack.packSizeMilli) : null));
         if (e) throw overMrp(e, i);
-      } else if (p.tracking !== 'batch' || !p.trackInventory || !o.batches) {
+      } else if (!byBatch) {
         const e = mrpError({ ...p, taxRate }, price);
         if (e) throw overMrp(e, i);
-      } else if (o.batches !== 'later') {
-        const from = await allocateBatches(ctx, p.id, o.batches.warehouseId, qtyMilli, { batchId: l.batchId }).catch((e: unknown) => { if (e instanceof AppError) return null; throw e; });
-        assertBatchMrp(p, calc, from ?? [{ batchNo: 'any', mrpMinor: p.mrpMinor }], i);
+      }
+      if (byBatch && byBatch !== 'later') {
+        const from = await allocateBatches(ctx, p.id, byBatch.warehouseId, qtyMilli, { batchId: l.batchId }).catch((e: unknown) => { if (e instanceof AppError) return null; throw e; });
+        assertBatchMrp(p, calc, from ?? [{ batchNo: 'any', mrpMinor: pack ? null : p.mrpMinor }], i, pack?.packSizeMilli);
       }
     }
     const itemOffer = p ? offerOf(p) : null;

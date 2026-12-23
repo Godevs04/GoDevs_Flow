@@ -8,7 +8,7 @@ Updated 23 December 2026.
 | 1 Foundation | Done on iOS | Android never compiled |
 | 2 Sign-in and business | Done | Password reset, OTP and device list need the API |
 | 3 Home and notifications | Partly done | Push needs a backend service |
-| 4 Sales, stock, purchasing, approvals | Done for the main flows | Scanner needs a real camera test; cash shifts and exchanges built; restaurant screens not built |
+| 4 Sales, stock, purchasing, approvals | Done for the main flows, with cash shifts, exchanges, item management and goods receiving | Scanner needs a real camera test; restaurant screens not built |
 | 5 Money and people | Done for managers | Employee self-service and expense approval need the API |
 | 6 Documents, sharing, reports | Partly done | Retail, supermarket and electronics built, other industry screens not; opening a file from Documents not tested in the app |
 | 7 Quality | Partly done | Android, real phones, screen readers |

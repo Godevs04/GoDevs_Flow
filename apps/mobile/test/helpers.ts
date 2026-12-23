@@ -19,7 +19,7 @@ type Reply = { status: number; body?: unknown } | 'network' | Promise<{ status: 
 export function server(handler: (c: Call) => Reply) {
   calls.length = 0;
   globalThis.fetch = jest.fn(async (url: string, init: RequestInit) => {
-    const c: Call = { path: String(url).split('/api/v1')[1]!, method: init.method!, body: init.body ? JSON.parse(String(init.body)) : undefined, headers: init.headers as Record<string, string> };
+    const c: Call = { path: String(url).split('/api/v1')[1]!, method: init.method!, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body ?? undefined, headers: init.headers as Record<string, string> };
     calls.push(c);
     const reply = handler(c);
     const aborted = new Promise<never>((_, no) => init.signal?.addEventListener('abort', () => no(new Error('aborted'))));

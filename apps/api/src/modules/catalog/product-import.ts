@@ -1,3 +1,4 @@
+import { barcodeForms } from '@godevsflow/shared/billing';
 /** Items from a spreadsheet. Rows with a problem are named and left out; the good ones are added. Existing items are never changed. */
 import type { z } from 'zod';
 import { db, inTransaction, type Prisma } from '../../db/client';
@@ -60,7 +61,7 @@ export async function readProductSheet(csv: string, o: { stock: boolean; categor
       if (barcode && /^\d(\.\d+)?e\+\d+$/i.test(barcode)) throw new Error('The spreadsheet shortened this barcode. Format the column as text and save again');
       const plu = get('plu') || undefined;
       if (sku && used.sku.has(sku)) throw new Error(`Code ${sku} is already in your list`);
-      if (barcode && used.barcode.has(barcode)) throw new Error(`Barcode ${barcode} is already in your list`);
+      if (barcode && barcodeForms(barcode).some((c) => used.barcode.has(c))) throw new Error(`Barcode ${barcode} is already in your list`);
       if (plu && used.plu.has(plu)) throw new Error(`PLU ${plu} is already in your list`);
       if (!sku && !barcode && used.name.has(name.toLowerCase())) throw new Error('An item with this name is already in your list');
       const track = norm(get('tracking'));

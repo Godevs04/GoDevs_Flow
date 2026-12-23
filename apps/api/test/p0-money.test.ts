@@ -310,9 +310,9 @@ describe('F8, F9 goods receipts', () => {
     const o = await businessOrg();
     const { s, p, po } = await order(o);
     expect((await receive(o, s.id, p.id, 500, { purchaseOrderId: po.id })).status).toBe(422);
-    const rs = await Promise.all([1, 2, 3].map(() => receive(o, s.id, p.id, 6, { purchaseOrderId: po.id })));
+    const rs = await Promise.all([1, 2, 3].map((n) => receive(o, s.id, p.id, 6, { purchaseOrderId: po.id, supplierInvoiceNo: `van ${n}` })));
     expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
-    await made(receive(o, s.id, p.id, 4, { purchaseOrderId: po.id }));
+    await made(receive(o, s.id, p.id, 4, { purchaseOrderId: po.id, supplierInvoiceNo: 'second van' }));
     expect(await onHand(o, p.id)).toBe(10_000);
   });
 
@@ -320,7 +320,7 @@ describe('F8, F9 goods receipts', () => {
     const o = await businessOrg();
     const { s, p } = await order(o);
     const keeper = await staff(o, 'warehouse_manager');
-    const line = (extra: object) => ({ supplierId: s.id, branchId: o.branchId, lines: [{ productId: p.id, qtyMilli: 1000, unitPriceMinor: 5000, ...extra }] });
+    const line = (extra: object) => ({ supplierId: s.id, branchId: o.branchId, supplierInvoiceNo: randomUUID().slice(0, 8), lines: [{ productId: p.id, qtyMilli: 1000, unitPriceMinor: 5000, ...extra }] });
     expect((await post(keeper, '/purchases', line({ salePriceMinor: 777 }))).status).toBe(403);
     expect((await post(keeper, '/purchases', line({ mrpMinor: 777 }))).status).toBe(403);
     await made(post(keeper, '/purchases', line({ salePriceMinor: 100_000 })));

@@ -1,9 +1,13 @@
-import { calculateDocument, divRound, financialYear, getModule, heldBackBy, includedModulesFor, missingDependencies, requiredChain, stateCodeOf } from '@godevsflow/shared';
+import { calculateDocument, divRound, financialYear, getModule, includedModulesFor, missingDependencies, requiredChain, stateCodeOf } from '@godevsflow/shared';
 import { db, inTransaction, isDuplicateKey, Prisma, rawExecute, rawQuery } from '../../db/client';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { subscriptionStanding } from '../../lib/subscription';
 import { currentTenant, currentTx, runWithTenant, withoutTenant } from '../../lib/tenant-context';
+import { loadEntitlements } from '../../lib/entitlements';
+import { featureDef, type AddonGrants, type FeatureId, type FeatureValues } from '@godevsflow/shared/entitlements';
+import { needsApproval } from '../customization/config.service';
+import { copyOfPlan } from './plans';
 
 /**
  * TeamGoDevs' SaaS billing: subscription invoices, lifecycle (trial → paid, renewal, plan changes
@@ -158,7 +162,7 @@ export async function platformEvent(actor: Actor, entry: { action: string; entit
 // ---------------------------------------------------------------- invoices
 
 export interface Charge {
-  kind: 'plan' | 'module' | 'setup_fee' | 'proration';
+  kind: 'plan' | 'module' | 'addon' | 'setup_fee' | 'proration';
   code?: string;
   description: string;
   amountMinor: number;
@@ -272,27 +276,43 @@ export async function planModulesOf(plan: { includedModules: string[] }) {
   return planModulesFor(plan, org.industry);
 }
 
-/** Refuses a plan whose limits are below current usage, or that would drop modules still in use. Runs as the tenant. */
-async function assertPlanFits(plan: PlanRow, addonIds: string[]) {
-  const usage = await usageOf();
-  const limits = withLimits(plan).limits;
+/** What the business may use on another plan, with the add-ons and exceptions it has now. Runs as the tenant. */
+export const entitlementsOn = (plan: PlanRow) => loadEntitlements(plan);
+
+export interface PlanConflict { code: 'limit' | 'orders' | 'approvals' | 'modules'; message: string; details: Record<string, unknown> }
+
+/** Everything that stands in the way of moving to `plan`. Nothing is ever deleted to make a plan fit. Runs as the tenant. */
+export async function planConflicts(plan: PlanRow, addonIds: string[]): Promise<PlanConflict[]> {
+  const out: PlanConflict[] = [];
+  const [usage, after] = await Promise.all([usageOf(), entitlementsOn(plan)]);
   for (const k of ['users', 'branches', 'warehouses'] as const) {
-    const limit = limits[k];
+    const limit = after.limits[k];
     if (limit != null && usage[k] > limit) {
-      throw new AppError('LIMIT_REACHED', `The ${plan.name} plan allows ${limit} ${k}; you have ${usage[k]}. Reduce them first.`, { kind: k, limit, used: usage[k] });
+      out.push({ code: 'limit', message: `The ${plan.name} plan allows ${limit} ${k}; you have ${usage[k]}. Reduce them first.`, details: { kind: k, limit, used: usage[k] } });
     }
   }
-  // What the plan holds back must not be in use: its screens would disappear with work still open.
-  if (heldBackBy(plan.code).includes('purchasing.order.')) {
+  // What the plan leaves out must not be in use: its screens would disappear with work still open.
+  if (!after.switches.includes('purchasing.orders')) {
     const open = await db().purchaseOrder.count({ where: { status: { in: ['draft', 'pending_approval', 'approved', 'partially_received'] } } });
-    if (open) throw conflict(`The ${plan.name} plan does not include purchase orders. Receive or cancel ${open === 1 ? 'the open one' : `the ${open} open ones`} first.`);
+    if (open) out.push({ code: 'orders', message: `The ${plan.name} plan does not include purchase orders. Receive or cancel ${open === 1 ? 'the open one' : `the ${open} open ones`} first.`, details: { open } });
+  }
+  if (!after.switches.includes('automation.approvals')) {
+    // Switched off by a person, never silently: an approval rule is a control.
+    const names = (await db().customConfig.findMany({ where: { kind: 'workflows', status: 'active' }, select: { key: true, data: true } })).filter((c) => needsApproval(c.data)).map((c) => String((c.data as { name?: string }).name ?? c.key));
+    if (names.length) out.push({ code: 'approvals', message: `The ${plan.name} plan does not include approval workflows. Switch off ${names.join(', ')} first.`, details: { workflows: names } });
   }
   const included = new Set(await planModulesOf(plan));
   const ents = await db().moduleEntitlement.findMany({ where: { source: 'plan' } });
-  const lostActive = ents.filter((e) => !included.has(e.moduleId) && !addonIds.includes(e.moduleId) && e.status === 'activated').map((e) => e.moduleId);
-  if (lostActive.length) {
-    throw conflict(`The ${plan.name} plan does not include ${lostActive.map((m) => getModule(m)?.name ?? m).join(', ')}. Deactivate ${lostActive.length > 1 ? 'them' : 'it'} or buy ${lostActive.length > 1 ? 'them' : 'it'} as add-ons first.`, { modules: lostActive });
+  const lost = ents.filter((e) => !included.has(e.moduleId) && !addonIds.includes(e.moduleId) && e.status === 'activated').map((e) => e.moduleId);
+  if (lost.length) {
+    out.push({ code: 'modules', message: `The ${plan.name} plan does not include ${lost.map((m) => getModule(m)?.name ?? m).join(', ')}. Deactivate ${lost.length > 1 ? 'them' : 'it'} or buy ${lost.length > 1 ? 'them' : 'it'} as add-ons first.`, details: { modules: lost } });
   }
+  return out;
+}
+
+async function assertPlanFits(plan: PlanRow, addonIds: string[]) {
+  const [first] = await planConflicts(plan, addonIds);
+  if (first) throw new AppError(first.code === 'limit' ? 'LIMIT_REACHED' : 'CONFLICT', first.message, first.details);
 }
 
 /** Aligns plan entitlements with `plan`: grants newly included modules, drops unused ones it no longer includes. Runs as the tenant. */
@@ -310,17 +330,30 @@ export async function applyPlanEntitlements(organizationId: string, plan: PlanRo
   if (account.addons.some((a) => included.includes(a.moduleId))) {
     await db().saasAddon.deleteMany({ where: { accountId: account.id, moduleId: { in: included } } });
   }
+  // The same for the add-ons of the catalogue: nobody pays for what the plan now brings.
+  const now = new Date();
+  for (const a of await db().addonSubscription.findMany({ where: { source: 'purchase', ...runningAddon(now) } })) {
+    if (coveredBy(plan.features as FeatureValues, a.grants as AddonGrants)) await db().addonSubscription.update({ where: { id: a.id }, data: { endsAt: now } });
+  }
 }
 
-async function addonCharges(organizationId: string, interval: Interval, start: Date, end: Date): Promise<Charge[]> {
+const runningAddon = (now: Date) => ({ OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
+/** An add-on that only switches on what the plan has brings nothing. One that adds an amount always does. */
+const coveredBy = (plan: FeatureValues, grants: AddonGrants) => (Object.entries(grants) as [FeatureId, true | number][]).every(([id, v]) => (v === true ? plan[id] === true : plan[id] === null));
+
+export async function addonCharges(organizationId: string, interval: Interval, start: Date, end: Date): Promise<Charge[]> {
   const account = await getAccount(organizationId);
   const ids = account.addons.map((a) => a.moduleId);
-  if (!ids.length) return [];
   const defs = new Map((await db().moduleDefinition.findMany({ where: { moduleId: { in: ids } } })).map((d) => [d.moduleId, d]));
+  const extras = await db().addonSubscription.findMany({ where: { source: 'purchase', removeAtPeriodEnd: false, addon: { billing: 'recurring' }, ...runningAddon(start) }, include: { addon: true }, orderBy: { id: 'asc' } });
   return ids
     .map((id) => defs.get(id))
     .filter((d): d is NonNullable<typeof d> => Boolean(d) && priceFor(d!, interval) > 0)
-    .map((d) => ({ kind: 'module' as const, code: d.moduleId, description: `${d.name} add-on (${interval}) · ${fmtDate(start)} – ${fmtDate(end)}`, amountMinor: priceFor(d, interval), periodStart: start, periodEnd: end }));
+    .map((d): Charge => ({ kind: 'module', code: d.moduleId, description: `${d.name} add-on (${interval}) · ${fmtDate(start)} – ${fmtDate(end)}`, amountMinor: priceFor(d, interval), periodStart: start, periodEnd: end }))
+    .concat(extras.filter((x) => priceFor(x.addon, interval) > 0).map((x) => ({
+      kind: 'addon' as const, code: x.addon.code, description: `${x.quantity > 1 ? `${x.quantity} × ` : ''}${x.addon.name} (${interval}) · ${fmtDate(start)} – ${fmtDate(end)}`,
+      amountMinor: priceFor(x.addon, interval) * x.quantity, periodStart: start, periodEnd: end,
+    })));
 }
 
 async function hasChargedSetupFee() {
@@ -341,6 +374,11 @@ export interface PlanChangeQuote {
   periodStart: Date;
   periodEnd: Date;
   totals: { taxableMinor: number; taxMinor: number; totalMinor: number; creditAppliedMinor: number };
+  /** What stands in the way. The change is refused until this is empty. */
+  conflicts: PlanConflict[];
+  /** Features, by name, that the business gets and those it no longer has. Its data stays either way. */
+  gains: string[];
+  losses: string[];
 }
 
 /**
@@ -405,7 +443,10 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
     }
     const creditAvailable = account.creditMinor + creditToAdd;
     const priced = await priceCharges(organizationId, charges, creditAvailable);
+    const [conflicts, have, will] = await Promise.all([planConflicts(plan, account.addons.map((a) => a.moduleId)), loadEntitlements(sub), entitlementsOn(plan)]);
+    const only = (a: FeatureId[], b: FeatureId[]) => a.filter((id) => !b.includes(id)).map((id) => featureDef(id).name);
     const quote: PlanChangeQuote = {
+      conflicts, gains: only(will.switches, have.switches), losses: only(have.switches, will.switches),
       mode, charges, creditToAddMinor: creditToAdd, periodStart, periodEnd,
       totals: { taxableMinor: priced.calc?.taxableMinor ?? 0, taxMinor: priced.calc?.taxMinor ?? 0, totalMinor: priced.calc?.totalMinor ?? 0, creditAppliedMinor: priced.creditApplied },
     };
@@ -432,7 +473,7 @@ export async function changePlan(organizationId: string, input: PlanChangeInput,
     const sub = await db().subscription.update({
       where: { id: before.id },
       data: {
-        planId: plan.id, planCode: plan.code, interval: input.interval, usersLimit: plan.usersLimit, branchesLimit: plan.branchesLimit, warehousesLimit: plan.warehousesLimit, graceEndsAt: null,
+        planId: plan.id, planCode: plan.code, interval: input.interval, ...copyOfPlan(plan), graceEndsAt: null,
         ...(quote.mode === 'subscribe' ? { status: 'active' as const, currentPeriodStart: quote.periodStart, currentPeriodEnd: quote.periodEnd } : {}),
         ...(quote.mode === 'change' ? { currentPeriodStart: quote.periodStart, currentPeriodEnd: quote.periodEnd } : {}),
       },
@@ -602,6 +643,84 @@ export async function createMarketplaceOrder(organizationId: string, moduleId: s
   });
 }
 
+// ---------------------------------------------------------------- add-ons of the catalogue (capacity, features, usage)
+
+const PENDING = ['awaiting_payment', 'payment_submitted'] as const;
+
+/** What an add-on costs today. A recurring one is charged for the rest of the period, then with every renewal. Runs as the tenant. */
+export async function addonQuote(organizationId: string, addonId: string, quantity: number, now = new Date()) {
+  return inOrg(organizationId, async () => {
+    const [def, sub] = await Promise.all([db().addonDefinition.findUnique({ where: { id: addonId } }), db().subscription.findFirst()]);
+    if (!def || def.status !== 'active' || !def.publishedAt || def.billing === 'contract') throw notFound('Add-on');
+    if (!sub) throw notFound('Subscription');
+    // Without a paid period there is nothing to bill it with; the trial already has what its plan brings.
+    if (sub.status === 'trialing') throw new AppError('INVALID_STATE', 'Add-ons can be bought once your subscription has started. Subscribe first.');
+    if (subscriptionStanding(sub, now) === 'lapsed') throw new AppError('SUBSCRIPTION_INACTIVE', 'Renew your subscription before buying add-ons');
+    const have = await loadEntitlements(sub, now);
+    const brings = Object.entries(def.grants as AddonGrants) as [FeatureId, true | number][];
+    if (brings.every(([id, v]) => (v === true ? have.switches.includes(id) : have.limits[id] === null))) throw conflict(`You already have ${def.name}. There is nothing to buy.`);
+    const running = await db().addonSubscription.aggregate({ where: { addonId, ...runningAddon(now) }, _sum: { quantity: true } });
+    if ((running._sum.quantity ?? 0) + quantity > def.maxQuantity) throw new AppError('VALIDATION_FAILED', def.maxQuantity === 1 ? 'You already have this add-on' : `You can have at most ${def.maxQuantity} of this add-on`, { fields: { quantity: 'Too many' } });
+    const times = quantity > 1 ? `${quantity} × ` : '';
+    const price = def.billing === 'one_time' ? def.priceOnceMinor : sub.interval === 'annual' ? def.priceAnnualMinor : def.priceMonthlyMinor;
+    if (price === null) throw new AppError('INVALID_STATE', `${def.name} has no price yet. Write to us and we will help.`);
+    const charge: Charge = def.billing === 'one_time'
+      ? { kind: 'addon', code: def.code, description: `${times}${def.name}${def.validDays ? ` · ${def.validDays} days` : ''}`, amountMinor: price * quantity }
+      : {
+        kind: 'addon', code: def.code, amountMinor: prorate(price * quantity, Math.max(DAY_MS, sub.currentPeriodEnd.getTime() - now.getTime()), sub.currentPeriodEnd.getTime() - sub.currentPeriodStart.getTime()),
+        description: `${times}${def.name} · ${fmtDate(now)} – ${fmtDate(sub.currentPeriodEnd)} (part of the ${sub.interval} price)`, periodStart: now, periodEnd: sub.currentPeriodEnd,
+      };
+    return { def, sub, charge };
+  });
+}
+
+/** Starts a paid add-on. One for each order, however often the payment is confirmed. Runs as the tenant, in its transaction. */
+async function startAddon(order: { id: string; organizationId: string; addonId: string | null; addonQuantity: number }) {
+  const def = await db().addonDefinition.findUniqueOrThrow({ where: { id: order.addonId! } });
+  const now = new Date();
+  await db().addonSubscription.createMany({
+    data: [{ organizationId: order.organizationId, addonId: def.id, quantity: order.addonQuantity, source: 'purchase', grants: def.grants as Prisma.InputJsonValue, startsAt: now, endsAt: def.validDays ? new Date(now.getTime() + def.validDays * DAY_MS) : null, orderId: order.id }],
+    skipDuplicates: true,
+  });
+}
+
+/** Orders an add-on. It starts when TeamGoDevs has confirmed the payment, or at once when there is nothing to pay. */
+export async function createAddonOrder(organizationId: string, input: { addonId: string; quantity: number }, actor: Actor, idempotencyKey?: string) {
+  return inOrgTx(organizationId, async () => {
+    await lockSubscription(organizationId);
+    const prior = idempotencyKey ? await replayOrder(idempotencyKey) : null;
+    if (prior) return prior;
+    const open = await db().marketplaceOrder.findFirst({ where: { addonId: input.addonId, status: { in: [...PENDING] } } });
+    if (open) throw conflict(`Order ${open.number} for this add-on is already waiting for payment`);
+    const { def, sub, charge } = await addonQuote(organizationId, input.addonId, input.quantity);
+    const settings = await getBillingSettings();
+    const number = await nextPlatformNumber(`${settings.invoicePrefix || 'TGD'}-ORD`, new Date());
+    const created = await db().marketplaceOrder.create({
+      data: { organizationId, number, moduleIds: [], addonId: def.id, addonQuantity: input.quantity, status: 'awaiting_payment', requestedBy: jsonValue({ id: actor.id, name: actor.name }), idempotencyKey: idempotencyKey ?? null },
+    });
+    const invoice = await issueInvoice(organizationId, { reason: 'module_purchase', charges: [charge], orderId: created.id, affectsStanding: false, interval: sub.interval });
+    const settled = !invoice || invoice.status === 'paid';
+    if (settled) await startAddon(created);
+    const order = await db().marketplaceOrder.update({ where: { id: created.id }, data: { invoiceId: invoice?.id ?? null, ...(settled ? { status: 'paid' as const, activatedAt: new Date() } : {}) } });
+    const summary = `${order.number}: ${input.quantity > 1 ? `${input.quantity} × ` : ''}${def.name}${invoice ? `; invoice ${invoice.number}` : ''}`;
+    await tenantAudit(organizationId, actor, { action: 'marketplace.order_created', entity: 'marketplaceOrder', entityId: order.id, summary: `Ordered ${summary}` });
+    await platformEvent(actor, { action: 'marketplace.order_created', entity: 'marketplaceOrder', entityId: order.id, organizationId, summary });
+    return { order, invoice, activated: [] as string[], replayed: false };
+  });
+}
+
+/** Lets a recurring add-on end with the period, or keeps it after all. What it held stays readable. */
+export async function setExtraRemoval(organizationId: string, id: string, remove: boolean, actor: Actor) {
+  return inOrgTx(organizationId, async () => {
+    await lockSubscription(organizationId);
+    const a = await db().addonSubscription.findFirst({ where: { id, source: 'purchase', ...runningAddon(new Date()) }, include: { addon: true } });
+    if (!a) throw notFound('Add-on');
+    if (a.addon.billing !== 'recurring') throw new AppError('INVALID_STATE', a.endsAt ? `It ends by itself on ${fmtDate(a.endsAt)}` : 'It was paid once and is not renewed');
+    await db().addonSubscription.update({ where: { id }, data: { removeAtPeriodEnd: remove } });
+    await tenantAudit(organizationId, actor, { action: remove ? 'addon.removal_scheduled' : 'addon.removal_withdrawn', entity: 'addon', entityId: id, summary: remove ? `${a.addon.name} will end with the current period` : `${a.addon.name} kept` });
+  });
+}
+
 export async function cancelMarketplaceOrder(orderId: string, actor: Actor, reason: string, organizationId?: string) {
   const orgId = organizationId ?? (await withoutTenant('platform billing: resolve the tenant of a marketplace order', () => db().marketplaceOrder.findUnique({ where: { id: orderId }, select: { organizationId: true } })))?.organizationId;
   if (!orgId) throw notFound('Order');
@@ -701,10 +820,11 @@ export async function confirmPayment(invoiceId: string, input: { paymentId?: str
     if (inv.orderId) {
       const order = await db().marketplaceOrder.findFirst({ where: { id: inv.orderId } });
       if (order && order.status !== 'cancelled' && order.status !== 'paid') {
-        activated = await activatePurchasedModules(organizationId, order.moduleIds, order.requestedModuleId, undefined);
+        if (order.addonId) await startAddon(order);
+        else activated = await activatePurchasedModules(organizationId, order.moduleIds, order.requestedModuleId!, undefined);
         await db().marketplaceOrder.update({ where: { id: order.id }, data: { status: 'paid', activatedAt: now } });
-        const names = order.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ');
-        await tenantAudit(organizationId, actor, { action: 'marketplace.order_paid', entity: 'marketplaceOrder', entityId: order.id, summary: `${order.number} paid; ${names} ${activated.length ? `activated (${activated.map((m) => getModule(m)?.name ?? m).join(', ')})` : 'available to activate'}` });
+        const names = order.addonId ? (await db().addonDefinition.findUniqueOrThrow({ where: { id: order.addonId } })).name : order.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ');
+        await tenantAudit(organizationId, actor, { action: 'marketplace.order_paid', entity: 'marketplaceOrder', entityId: order.id, summary: `${order.number} paid; ${names} ${order.addonId ? 'added' : activated.length ? `activated (${activated.map((m) => getModule(m)?.name ?? m).join(', ')})` : 'available to activate'}` });
       }
     }
     await tenantAudit(organizationId, actor, { action: 'billing.payment_confirmed', entity: 'saasInvoice', entityId: inv.id, summary: `Payment for ${inv.number} confirmed by TeamGoDevs` });
@@ -762,10 +882,15 @@ export interface RenewalSummary {
 const JOB: Actor = { kind: 'system', name: 'Subscription renewal job' };
 
 /** Ends add-ons the tenant asked to drop, unless another active module still depends on them. Runs as the tenant. */
-async function dropScheduledAddons(organizationId: string) {
+async function dropScheduledAddons(organizationId: string, at: Date) {
   const account = await getAccount(organizationId);
   const leaving = account.addons.filter((a) => a.removeAtPeriodEnd).map((a) => a.moduleId);
   let removed = 0;
+  for (const a of await db().addonSubscription.findMany({ where: { removeAtPeriodEnd: true, endsAt: null }, include: { addon: { select: { name: true } } } })) {
+    await db().addonSubscription.update({ where: { id: a.id }, data: { endsAt: at } });
+    removed++;
+    await tenantAudit(organizationId, JOB, { action: 'addon.removed', entity: 'addon', entityId: a.id, summary: `${a.addon.name} ended with the billing period (data kept)` });
+  }
   for (const moduleId of leaving) {
     const active = (await db().moduleEntitlement.findMany({ where: { status: 'activated' }, select: { moduleId: true } })).map((e) => e.moduleId);
     if (active.some((id) => id !== moduleId && getModule(id) && requiredChain(id).includes(moduleId))) continue;
@@ -795,7 +920,7 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
         await platformEvent(JOB, { action: 'billing.cancelled', organizationId, summary: 'Cancelled at period end' });
         return;
       }
-      out.addonsRemoved += await dropScheduledAddons(organizationId);
+      out.addonsRemoved += await dropScheduledAddons(organizationId, now);
       const interval = sub.interval;
       let start = sub.currentPeriodEnd;
       // After a long gap (e.g. reactivated after suspension) start a fresh period today instead of back-billing.

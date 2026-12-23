@@ -9,13 +9,13 @@ import { TextInput } from './inputs';
 import { EmptyState } from './states';
 import { color, radius, space } from './theme';
 
-type Props = { onCode: (code: string) => Promise<string | null>; onClose: () => void; keepOpen?: boolean };
+type Props = { title?: string; action?: string; onCode: (code: string) => Promise<string | null>; onClose: () => void; keepOpen?: boolean };
 /** Full-screen barcode scanner. `onCode` returns a message to show, or null to close. */
 export function Scanner({ open, ...p }: Props & { open: boolean }) {
   return <Modal visible={open} animationType="slide" onRequestClose={p.onClose}><SafeAreaProvider>{open ? <Body {...p} /> : null}</SafeAreaProvider></Modal>;
 }
 
-function Body({ onCode, onClose, keepOpen }: Props) {
+function Body({ onCode, onClose, keepOpen, title = 'Scan barcode', action = 'Find item' }: Props) {
   const [permission, ask] = useCameraPermissions();
   const [message, setMessage] = useState('Point the camera at a barcode');
   const [torch, setTorch] = useState(false);
@@ -41,7 +41,7 @@ function Body({ onCode, onClose, keepOpen }: Props) {
     <SafeAreaView style={s.page}>
       <View style={s.head}>
         <IconButton icon={X} label="Close scanner" tint="#ffffff" onPress={onClose} />
-        <Txt v="heading" c="#ffffff" style={s.flex}>Scan barcode</Txt>
+        <Txt v="heading" c="#ffffff" style={s.flex}>{title}</Txt>
         {permission?.granted ? <IconButton icon={torch ? FlashlightOff : Flashlight} label={torch ? 'Turn torch off' : 'Turn torch on'} tint="#ffffff" onPress={() => setTorch(!torch)} /> : null}
       </View>
       <View style={s.camera}>
@@ -59,7 +59,7 @@ function Body({ onCode, onClose, keepOpen }: Props) {
       <View style={s.foot}>
         <Txt accessibilityLiveRegion="polite" style={s.center}>{message}</Txt>
         <TextInput label="Or type the code" value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => void handle(typed).then(() => setTyped(''))} />
-        <Button kind="secondary" label={keepOpen ? 'Done' : 'Find item'} onPress={() => (keepOpen && !typed ? onClose() : void handle(typed).then(() => setTyped('')))} />
+        <Button kind="secondary" label={keepOpen ? 'Done' : action} onPress={() => (keepOpen && !typed ? onClose() : void handle(typed).then(() => setTyped('')))} />
       </View>
     </SafeAreaView>
   );

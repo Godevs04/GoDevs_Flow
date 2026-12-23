@@ -7,38 +7,17 @@ import { AppError, notFound } from '../../lib/errors';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
-import { branchOrOrgWide, page, search } from '../../lib/list';
+import { branchIdsFor, branchOrOrgWide, branchScope, page, search } from '../../lib/list';
 import { once } from '../../lib/once';
 import { minor, uuid, optStr } from '../../lib/z';
 import { requireOwner, requirePermission } from '../../middleware/auth';
 import { findReceiptByKey, receivePayment, voidReceipt } from '../sales/sales.service';
 import { receiptOut } from '../sales/views';
+import { createCustomer, customerSchema, dupPhone, stateOf } from './customers';
 import { customFromBody } from '../customization/custom-fields';
 
 export const crmRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
-
-const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
-const customerSchema = z.object({
-  name: z.string().trim().min(2, 'At least 2 characters').max(120),
-  phone: z.string().trim().regex(/^[+\d][\d\s-]{6,15}$/, 'Enter a valid phone number').optional().or(z.literal('').transform(() => undefined)),
-  email: z.string().trim().email('Enter a valid email').optional().or(z.literal('').transform(() => undefined)),
-  gstin: z.string().trim().toUpperCase().regex(GSTIN, 'GSTIN format is invalid').optional().or(z.literal('').transform(() => undefined)),
-  address: z.object({ line1: optStr(160), line2: optStr(160), city: optStr(80), state: optStr(80), postalCode: optStr(12) }).optional(),
-  group: optStr(60),
-  priceTier: z.enum(['retail', 'wholesale']).default('retail'),
-  creditLimitMinor: minor.default(0),
-  creditDays: z.number().int().min(0).max(365).default(0),
-  measurements: z.record(z.string().trim().max(40), z.string().trim().max(40)).optional(),
-  notes: optStr(1000),
-});
-
-const stateOf = (c: { gstin?: string | null; address?: unknown }) => stateCodeOf(c.gstin ?? undefined) ?? stateCodeOf((c.address as { state?: string } | null | undefined)?.state) ?? null;
-
-function dupPhone(e: unknown): never {
-  if (isDuplicateKey(e)) throw new AppError('VALIDATION_FAILED', 'Another customer has this phone number', { fields: { phone: 'Already registered' } });
-  throw e;
-}
 
 crmRouter.get('/customers', requirePermission('crm.customer.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
@@ -49,41 +28,56 @@ crmRouter.get('/customers', requirePermission('crm.customer.view'), async (req, 
   res.json({ items, total, page: p, limit });
 });
 
+/** A payment settles the oldest bills wherever they are. Bills of branches this person cannot open are left out of it. */
+async function receiptsFor<T extends Parameters<typeof receiptOut>[0] & { voidedAllocations: Prisma.JsonValue }>(req: Request, receipts: T[]) {
+  // What a cancelled payment had settled is kept on it.
+  const undone = (r: T) => (Array.isArray(r.voidedAllocations) ? (r.voidedAllocations as { invoiceId: string }[]) : []);
+  const ids = [...new Set(receipts.flatMap((r) => [...r.allocations, ...undone(r)].map((a) => a.invoiceId)))];
+  const seen = req.auth!.branchAccess.all || !ids.length ? null : new Set((await db().salesInvoice.findMany({ where: { id: { in: ids }, ...branchScope({ auth: req.auth, query: {} }) }, select: { id: true } })).map((i) => i.id));
+  return receipts.map((r) => receiptOut(seen ? { ...r, allocations: r.allocations.filter((a) => seen.has(a.invoiceId)), voidedAllocations: r.voidedAllocations && undone(r).filter((a) => seen.has(a.invoiceId)) } : r));
+}
+
+/** Bills, payments and totals are those of the person's branches. What the customer owes in all stays: it decides whether to give more credit. */
 crmRouter.get('/customers/:id', requirePermission('crm.customer.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
   const customer = await db().customer.findUnique({ where: { id } });
   if (!customer) throw notFound('Customer');
-  const [invoices, receipts, stats, creditNotes] = await Promise.all([
+  const mine = branchScope(req);
+  const [invoices, receipts, stats, creditNotes, due] = await Promise.all([
     db().salesInvoice.findMany({
-      where: { customerId: id },
+      where: { customerId: id, ...mine },
       select: { id: true, number: true, kind: true, date: true, totalMinor: true, balanceMinor: true, status: true, lines: { select: { name: true }, orderBy: { lineNo: 'asc' } } },
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
       take: 50,
     }),
-    db().customerReceipt.findMany({ where: { customerId: id }, include: { allocations: true }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 20 }),
-    db().salesInvoice.aggregate({ where: { customerId: id, kind: 'invoice', status: { not: 'void' } }, _sum: { totalMinor: true }, _count: { _all: true }, _max: { date: true } }),
-    db().salesInvoice.findMany({ where: { customerId: id, kind: 'credit_note', balanceMinor: { gt: 0 } }, select: { id: true, number: true, balanceMinor: true, date: true } }),
+    db().customerReceipt.findMany({ where: { customerId: id, ...branchOrOrgWide(req) }, include: { allocations: true }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 20 }),
+    db().salesInvoice.aggregate({ where: { customerId: id, kind: 'invoice', status: { not: 'void' }, ...mine }, _sum: { totalMinor: true }, _count: { _all: true }, _max: { date: true } }),
+    db().salesInvoice.findMany({ where: { customerId: id, kind: 'credit_note', balanceMinor: { gt: 0 }, ...mine }, select: { id: true, number: true, balanceMinor: true, date: true } }),
+    db().salesInvoice.aggregate({ where: { customerId: id, kind: 'invoice', status: { not: 'void' }, ...mine }, _sum: { balanceMinor: true } }),
   ]);
   res.json({
-    customer, invoices, receipts: receipts.map(receiptOut), creditNotes,
+    customer, invoices, receipts: await receiptsFor(req, receipts), creditNotes,
+    branches: { limited: branchIdsFor(req) !== undefined, dueMinor: Number(due._sum.balanceMinor ?? 0) },
     stats: stats._count._all ? { spent: Number(stats._sum.totalMinor ?? 0), visits: stats._count._all, last: stats._max.date } : { spent: 0, visits: 0 },
   });
 });
 
-/** Statement: receivable ledger lines for the customer with a running balance. */
+/** Statement: receivable ledger lines for the customer with a running balance, both of the person's branches (and of no branch). */
 crmRouter.get('/customers/:id/statement', requirePermission('crm.customer.view'), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
   const customer = await db().customer.findUnique({ where: { id }, select: { id: true, name: true, balanceMinor: true, phone: true } });
   if (!customer) throw notFound('Customer');
   const orgId = req.auth!.organizationId;
+  const only = branchIdsFor(req);
   const rows = await rawQuery<{ id: string; date: Date; number: string; memo: string | null; sourceKind: string | null; sourceId: string | null; sourceNumber: string | null; debit: bigint; credit: bigint }>(Prisma.sql`
     SELECT e.id, e.date, e.number, e.memo, e."sourceKind", e."sourceId", e."sourceNumber", l."debitMinor" AS debit, l."creditMinor" AS credit
     FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
     WHERE l."organizationId" = ${orgId}::uuid AND l."partyId" = ${id}::uuid AND l."accountCode" = '1100'
+      ${only ? Prisma.sql`AND (e."branchId" = ANY(${only}::uuid[]) OR e."branchId" IS NULL)` : Prisma.empty}
     ORDER BY e.date, e.id, l."lineNo"`);
   let running = 0;
   res.json({
-    customer,
+    customer, limited: only !== undefined,
     lines: rows.map(({ sourceKind, sourceId, sourceNumber, debit, credit, ...r }) => {
       const d = Number(debit), c = Number(credit);
       return { ...r, source: sourceKind ? { kind: sourceKind, id: sourceId ?? undefined, number: sourceNumber ?? undefined } : undefined, debit: d, credit: c, balance: (running += d - c) };
@@ -92,14 +86,7 @@ crmRouter.get('/customers/:id/statement', requirePermission('crm.customer.view')
 });
 
 crmRouter.post('/customers', requirePermission('crm.customer.create'), async (req, res) => {
-  const input = parse(customerSchema, req.body);
-  const custom = await customFromBody(req, 'customer');
-  const { address, measurements, ...rest } = input;
-  const c = await db().customer
-    .create({ data: { ...rest, address: jsonValue(address), measurements: jsonValue(measurements), stateCode: stateOf(input), ...(custom && { custom: custom as Prisma.InputJsonValue }) } })
-    .catch(dupPhone);
-  await audit(req, { action: 'customer.created', entity: 'customer', entityId: c.id, summary: `Customer ${c.name} added` });
-  res.status(201).json(c);
+  res.status(201).json(await createCustomer(req, parse(customerSchema, req.body)));
 });
 
 crmRouter.patch('/customers/:id', requirePermission('crm.customer.edit'), async (req, res) => {
@@ -136,7 +123,7 @@ crmRouter.post('/customers/:id/receipts', requirePermission('crm.receipt.create'
   const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300), branchId: uuid.optional() }), req.body);
   const { row: rc, replayed } = await once(req, findReceiptByKey, async (idempotencyKey) => receivePayment(await ctxFrom(req), { ...input, customerId: id, idempotencyKey }));
   if (!replayed) await audit(req, { action: 'customer.receipt', entity: 'customer', entityId: id, summary: `Receipt ${rc.number} of ₹${(input.amountMinor / 100).toFixed(2)}` });
-  res.status(201).json(rc);
+  res.status(201).json((await receiptsFor(req, [rc]))[0]);
 });
 
 crmRouter.post('/customers/:id/receipts/:receiptId/void', requireOwner('crm.receipt.view'), async (req, res) => {

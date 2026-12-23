@@ -17,10 +17,12 @@ import { db, inTransaction, type Prisma } from '../../db/client';
 import type { WorkflowTask } from '../../generated/prisma/client';
 import { afterCommit } from '../../lib/after-commit';
 import { audit } from '../../lib/audit';
+import { recordUsage } from '../../lib/entitlements';
 import { AppError, notFound } from '../../lib/errors';
 import { isUuid } from '../../lib/list';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { activeConfigs } from './config.service';
+import { tellWebhooks } from '../integrations/webhooks.service';
 import { deliver, logger, notifyByRules, recipientNames } from './notify.service';
 
 export interface Actor {
@@ -101,7 +103,8 @@ async function execute(ev: DomainEvent, wf: Wf, actor: Actor) {
       done.push(`task:${task.id}`);
     }
   }
-  await db().workflowRun.create({ data: { workflowKey: wf.key, workflowVersion: wf.version, trigger: ev.type, entity: ev.entity, entityId: ev.entityId, entityLabel: ev.label, matched: true, actions: done } });
+  const ran = await db().workflowRun.create({ data: { workflowKey: wf.key, workflowVersion: wf.version, trigger: ev.type, entity: ev.entity, entityId: ev.entityId, entityLabel: ev.label, matched: true, actions: done } });
+  await recordUsage('automation.runs', ran.id);
   return done;
 }
 
@@ -126,6 +129,7 @@ export async function emitEvent(req: Request, ev: DomainEvent) {
 
 /** `emitEvent` for callers that have the acting user but no request (post-commit callbacks of domain services). */
 export async function emitEventAs(actor: Actor, ev: DomainEvent) {
+  await tellWebhooks(ev);
   try {
     const fired = await run(ev, actor);
     await notifyByRules({ event: ev.type, title: `${TRIGGERS[ev.type].label}: ${ev.label}`, link: ev.link }, { exceptUserId: actor.userId });

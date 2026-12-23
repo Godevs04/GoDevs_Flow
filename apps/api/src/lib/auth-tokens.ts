@@ -83,6 +83,8 @@ export async function createSession(params: {
   organizationId?: string | null;
   req: Request;
   familyId?: string;
+  /** Which app the session belongs to. Fixed at sign-in, so a phone session cannot turn into another kind. */
+  client?: string | null;
 }) {
   const raw = randomBytes(32).toString('base64url');
   const session = await db().session.create({
@@ -95,6 +97,7 @@ export async function createSession(params: {
       expiresAt: new Date(Date.now() + config.REFRESH_TOKEN_TTL_DAYS * 86_400_000),
       ip: clientIp(params.req),
       userAgent: params.req.get('user-agent')?.slice(0, 300),
+      client: params.client ?? (params.req.get('x-gdf-client') === 'mobile' ? 'mobile' : 'web'),
     },
   });
   return { raw, session };
@@ -119,7 +122,7 @@ export async function rotateSession(raw: string, subjectType: 'user' | 'platform
     }
     throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
   }
-  const next = await createSession({ subjectType, subjectId: claimed.subjectId, organizationId: claimed.organizationId, familyId: claimed.familyId, req });
+  const next = await createSession({ subjectType, subjectId: claimed.subjectId, organizationId: claimed.organizationId, familyId: claimed.familyId, req, client: claimed.client });
   return { previous: claimed, ...next };
 }
 
@@ -133,9 +136,11 @@ export async function revokeAllForSubject(subjectId: string, reason: string) {
   await db().session.updateMany({ where: { subjectId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: reason } });
 }
 
-export async function isSessionLive(sessionId: string) {
-  if (!isUuid(sessionId)) return false;
+/** The session if it has not been ended, else null. */
+export async function liveSession(sessionId: string) {
+  if (!isUuid(sessionId)) return null;
   // A rotated session's family lives on through its successor; only revocation ends access.
-  const s = await db().session.findUnique({ where: { id: sessionId }, select: { revokedAt: true } });
-  return Boolean(s && !s.revokedAt);
+  const s = await db().session.findUnique({ where: { id: sessionId }, select: { revokedAt: true, client: true } });
+  return s && !s.revokedAt ? s : null;
 }
+export const isSessionLive = async (sessionId: string) => Boolean(await liveSession(sessionId));

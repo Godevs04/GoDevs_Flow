@@ -12,6 +12,8 @@ import { LAUNCH_INDUSTRIES } from '@godevsflow/shared/billing';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { API_ORIGIN } from '../lib/api';
 import { BrandLogo, Wordmark } from '../ui/brand';
+import { SUPPORT_EMAIL } from '@godevsflow/shared/site';
+import { Canonical } from './Canonical';
 import { LegalLinks } from './legal';
 
 // ---- data ----------------------------------------------------------------------------------------------------
@@ -64,6 +66,7 @@ export function LandingPage() {
   }, []);
   return (
     <div className="relative min-h-screen overflow-x-clip">
+      <Canonical />
       <div className="aurora" aria-hidden />
       <Header />
       <main>
@@ -126,7 +129,7 @@ function Hero({ trialDays }: { trialDays?: number }) {
           <span className="size-1.5 rounded-full bg-brand-bright" /> <span className="font-semibold text-night">Run · Manage · Grow</span> <span className="hidden sm:inline"><span className="text-ink-3">—</span> business software made in India</span>
         </motion.p>
         <motion.h1 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="mt-5 text-[40px] leading-[1.05] font-semibold tracking-[-0.025em] text-ink sm:text-[60px]">
-          Your counter, godown and books — <span className="text-gradient">kept in one place.</span>
+          Your counter, godown and books - <span className="text-gradient">kept in one place.</span>
         </motion.h1>
         <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mt-5 max-w-[540px] text-[17px] leading-relaxed text-ink-2">
           Every bill you ring up takes the item out of stock and posts to your accounts the moment it is saved. Start with
@@ -350,8 +353,7 @@ const LAUNCH_ICON: LucideIcon[] = [Shirt, ShoppingBasket, Smartphone];
 function Industries() {
   const today = ['GST billing at the counter, with returns and quotations', 'Stock by location, with batches, expiry dates and serial numbers', 'Customers, credit and dues', 'Staff logins with a role and branches for each person'];
   return (
-    <section className="relative py-20">
-      <div className="glass-dark absolute inset-x-0 inset-y-0 -z-10" aria-hidden />
+    <section className="glass-dark py-20">
       <div className="mx-auto max-w-[1200px] px-6 text-white">
         <div id="industries" className="scroll-mt-24">
           <p className="text-[15px] font-semibold text-brand-mint">Industries</p>
@@ -486,7 +488,7 @@ function Pricing({ catalog, loading, failed }: { catalog?: Catalog; loading: boo
           <h3 className="text-[20px] font-semibold">Enterprise</h3>
           <p className="mt-1 max-w-[620px] text-[14px] text-ink-2">Many branches, your own limits or a server of your own? Tell us what you need and we will work it out with you.</p>
         </div>
-        <a href="mailto:hi@godevsflow.in?subject=Enterprise%20enquiry" className="inline-flex items-center gap-2 rounded-control border border-line-strong bg-white px-5 py-2.5 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken">Contact us <ArrowRight className="size-4" /></a>
+        <a href={`mailto:${SUPPORT_EMAIL}?subject=Enterprise%20enquiry`} className="inline-flex items-center gap-2 rounded-control border border-line-strong bg-white px-5 py-2.5 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken">Contact us <ArrowRight className="size-4" /></a>
       </div>
 
       {addons.length > 0 && (
@@ -544,7 +546,7 @@ function Faq({ trialDays }: { trialDays?: number }) {
     ['Can I add or remove modules later?', 'Yes. The Modules screen shows each module’s price and exactly what adding it costs today before you order. Switching a module off hides it but never deletes its records.'],
     ['Can I cancel?', 'Yes, from Subscription & billing. The cancellation takes effect at the end of the period you have paid for, and you can change your mind until then.'],
     ['Do you support more than one branch?', 'Yes. Each branch has its own stock, invoice series and staff access, and the books come together for the whole business. Plans differ in how many branches they include.'],
-    ['Can we run it on our own server?', 'It can be arranged for larger businesses. Write to hi@godevsflow.in and tell us what you need.'],
+    ['Can we run it on our own server?', `It can be arranged for larger businesses. Write to ${SUPPORT_EMAIL} and tell us what you need.`],
   ];
   return (
     <section className="mx-auto max-w-[880px] px-6 py-20">

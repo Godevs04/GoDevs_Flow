@@ -8,7 +8,7 @@
  * the file route re-checks the document inside that organisation only.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import express, { Router, type NextFunction, type Request, type Response } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { config } from '../../config';
@@ -21,14 +21,15 @@ import { page, searchText, uid } from '../../lib/list';
 import { runWithTenant } from '../../lib/tenant-context';
 import { uuid, optStr, UUID_RE } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { sniff, MAX_UPLOAD_BYTES } from './sniff';
+import { assertRoomForFile } from './room';
 import { newStorageKey, sha256, storage } from './storage';
+import { fileFromRequest, rawUpload } from './upload';
 
 export const documentsRouter = Router();
 /** Public (session-less) router for signed download links; mounted before `authenticate`. */
 export const documentFilesRouter = Router();
 
-export const DOC_ENTITY_TYPES = ['general', 'invoice', 'supplier', 'employee', 'product', 'customer', 'project', 'online_order', 'reimbursement'] as const satisfies readonly DocEntityType[];
+export const DOC_ENTITY_TYPES = ['general', 'invoice', 'supplier', 'employee', 'product', 'customer', 'project', 'online_order', 'reimbursement', 'purchase_receipt'] as const satisfies readonly DocEntityType[];
 type EntityType = (typeof DOC_ENTITY_TYPES)[number];
 type RecordType = Exclude<EntityType, 'general'>;
 
@@ -52,6 +53,7 @@ const PERMISSION: Record<RecordType, string> = {
   // Expense claim bills: the claimant sees their own; reviewers, approvers and HR see their branches' claims (the loader decides).
   reimbursement: 'hrm.reimbursement.create',
   project: 'projects.project.view',
+  purchase_receipt: 'purchasing.receipt.view',
 };
 
 /**
@@ -63,10 +65,11 @@ const LOADERS = new Map<RecordType, ParentLoader>([
   ['invoice', async (id) => { const x = await db().salesInvoice.findUnique({ where: { id }, select: { number: true, branchId: true } }); return x && { label: x.number, branchId: x.branchId }; }],
   ['supplier', async (id) => { const x = await db().supplier.findUnique({ where: { id }, select: { name: true } }); return x && { label: x.name }; }],
   ['product', async (id) => { const x = await db().product.findUnique({ where: { id }, select: { name: true } }); return x && { label: x.name }; }],
+  ['purchase_receipt', async (id) => { const x = await db().purchaseReceipt.findUnique({ where: { id }, select: { number: true, branchId: true } }); return x && { label: x.number, branchId: x.branchId }; }],
   ['customer', async (id) => { const x = await db().customer.findUnique({ where: { id }, select: { name: true } }); return x && { label: x.name }; }],
 ]);
 
-export function registerDocumentParent(type: Exclude<RecordType, 'invoice' | 'supplier' | 'product' | 'customer'>, load: ParentLoader) {
+export function registerDocumentParent(type: Exclude<RecordType, 'invoice' | 'supplier' | 'product' | 'customer' | 'purchase_receipt'>, load: ParentLoader) {
   LOADERS.set(type, load);
 }
 
@@ -194,37 +197,20 @@ documentsRouter.get('/documents/:id', requirePermission('documents.document.view
 
 // ------------------------------------------------------------------ upload
 
-/** Raw-body upload (the file is the request body); the declared type is the Content-Type header. */
-function rawUpload(req: Request, res: Response, next: NextFunction) {
-  express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES })(req, res, (err?: unknown) => {
-    if (err) {
-      const e = err as { type?: string };
-      return next(new AppError('VALIDATION_FAILED', e.type === 'entity.too.large' ? `Files can be at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MB` : 'Could not read the upload'));
-    }
-    next();
-  });
-}
-
-function fileFromRequest(req: Request) {
-  if (!Buffer.isBuffer(req.body) || !req.body.length) throw new AppError('VALIDATION_FAILED', 'Choose a file to upload');
-  let raw: string;
-  try {
-    raw = decodeURIComponent(req.get('x-file-name') ?? '');
-  } catch {
-    raw = '';
-  }
-  // Drop control characters and path separators from the client-supplied name.
-  const name = [...raw].filter((ch) => ch.charCodeAt(0) > 0x1f && ch !== '\\' && ch !== '/').join('').trim().slice(0, 160);
-  if (!name) throw new AppError('VALIDATION_FAILED', 'The file needs a name');
-  const declared = (req.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-  const kind = sniff(req.body as Buffer, declared, name);
-  return { data: req.body as Buffer, name, mime: kind.mime };
-}
-
 async function storeVersion(req: Request, file: { data: Buffer; name: string; mime: string }, version: number) {
   const key = newStorageKey(req.auth!.organizationId);
   await storage().put(key, file.data);
   return { version, storageKey: key, originalName: file.name, mime: file.mime, sizeBytes: file.data.length, sha256: sha256(file.data), uploadedBy: req.auth!.userId, uploadedByName: req.auth!.userName, at: new Date() };
+}
+
+/** A file whose record was refused is taken out of storage again. */
+async function keepOnlyIfSaved<T>(key: string, save: () => Promise<T>): Promise<T> {
+  try {
+    return await save();
+  } catch (e) {
+    await storage().remove(key).catch(() => undefined);
+    throw e;
+  }
 }
 
 const uploadMeta = z.object({
@@ -242,13 +228,16 @@ documentsRouter.post('/documents', requirePermission('documents.document.create'
   if (meta.folderId && !(await liveFolder(meta.folderId))) throw new AppError('VALIDATION_FAILED', 'Choose a folder', { fields: { folderId: 'Not found' } });
   const file = fileFromRequest(req);
   const v = await storeVersion(req, file, 1);
-  const d = await db().storedDocument.create({
+  const d = await keepOnlyIfSaved(v.storageKey, () => inTransaction(async (tx) => {
+    await assertRoomForFile(file.data.length, req.auth!.userId);
+    return tx.storedDocument.create({
     data: {
       title: meta.title ?? file.name.replace(/\.[^.]+$/, ''), folderId: meta.folderId, entityType: meta.entityType, entityId, entityLabel: parent.label, branchId: parent.branchId ?? undefined,
       note: meta.note, currentVersion: 1, createdBy: req.auth!.userId, versions: { create: [v] },
     },
     include: withVersions,
-  });
+    });
+  }));
   await audit(req, { action: 'document.uploaded', entity: 'document', entityId: d.id, summary: `${file.name} (${Math.ceil(file.data.length / 1024)} KB) uploaded${parent.label ? ` to ${parent.label}` : ''}` });
   res.status(201).json(publicDoc(d));
 });
@@ -258,12 +247,13 @@ documentsRouter.post('/documents/:id/versions', requirePermission('documents.doc
   const file = fileFromRequest(req);
   const next = d.currentVersion + 1;
   const v = await storeVersion(req, file, next);
-  await inTransaction(async (tx) => {
+  await keepOnlyIfSaved(v.storageKey, () => inTransaction(async (tx) => {
+    await assertRoomForFile(file.data.length, req.auth!.userId);
     const r = await tx.storedDocument.updateMany({ where: { id: d.id, currentVersion: d.currentVersion, deletedAt: null }, data: { currentVersion: next } });
     if (r.count !== 1) throw new AppError('CONFLICT', 'Someone else uploaded a version just now; reload');
     await tx.storedDocumentVersion.create({ data: { documentId: d.id, ...v } });
     await audit(req, { action: 'document.version_uploaded', entity: 'document', entityId: d.id, summary: `${d.title}: version ${next} (${file.name})` });
-  });
+  }));
   res.status(201).json(publicDoc((await db().storedDocument.findUnique({ where: { id: d.id }, include: withVersions }))!));
 });
 
@@ -313,14 +303,18 @@ export function verifyLink(token: string): LinkClaims | null {
   }
 }
 
+/** A five-minute link for the signed-in user. The caller has checked that they may open the document. */
+export function documentLink(req: Request, documentId: string, version: number) {
+  const e = Date.now() + LINK_TTL_MS;
+  return { url: `/api/v1/files/${signLink({ o: req.auth!.organizationId, d: documentId, v: version, u: req.auth!.userId, e })}`, expiresAt: new Date(e) };
+}
+
 documentsRouter.post('/documents/:id/link', requirePermission('documents.document.view'), async (req, res) => {
   const { version } = parse(z.object({ version: z.number().int().min(1).optional() }).strict(), req.body ?? {});
   const d = await loadDoc(req);
   const v = version ?? d.currentVersion;
   if (!d.versions.some((x) => x.version === v)) throw notFound('Version');
-  const e = Date.now() + LINK_TTL_MS;
-  const token = signLink({ o: req.auth!.organizationId, d: d.id, v, u: req.auth!.userId, e });
-  res.json({ url: `/api/v1/files/${token}`, expiresAt: new Date(e) });
+  res.json(documentLink(req, d.id, v));
 });
 
 documentFilesRouter.get('/files/:token', async (req, res) => {

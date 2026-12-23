@@ -5,6 +5,7 @@ import { hashPassword } from '../../lib/auth-tokens';
 import { AppError, conflict } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { runWithTenant } from '../../lib/tenant-context';
+import { copyOfPlan, FOR_SALE } from '../platform/plans';
 import { applyExperience } from './experience.service';
 
 export const DEFAULT_PLAN_CODE = 'growth';
@@ -22,7 +23,7 @@ function slugify(name: string) {
  */
 export async function registerOrganization(input: RegisterInput, opts: { planCode?: string } = {}) {
   const passwordHash = await hashPassword(input.owner.password);
-  const plan = await db().subscriptionPlan.findFirst({ where: { code: opts.planCode ?? DEFAULT_PLAN_CODE, status: 'active' } });
+  const plan = await db().subscriptionPlan.findFirst({ where: { code: opts.planCode ?? DEFAULT_PLAN_CODE, ...FOR_SALE } });
   if (!plan && opts.planCode) throw new AppError('VALIDATION_FAILED', 'That plan is not available. Choose another plan.', { fields: { planCode: 'This plan is not available' } });
   if (!plan) throw conflict('Registration is temporarily unavailable: no active trial plan is configured');
   const published = await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } });
@@ -64,7 +65,7 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
       await tx.subscription.create({
         data: {
           planId: plan.id, planCode: plan.code, status: 'trialing', interval: 'monthly', currentPeriodStart: now, currentPeriodEnd: trialEnds, trialEndsAt: trialEnds,
-          usersLimit: plan.usersLimit, branchesLimit: plan.branchesLimit, warehousesLimit: plan.warehousesLimit,
+          ...copyOfPlan(plan),
         },
       });
       const available = includedModulesFor(plan.includedModules, input.organization.industry).filter((m) => publishedIds.has(m));

@@ -52,6 +52,40 @@ input GST and payable to the ledger. Quantities you leave out stay pending on th
 
 ![Goods receipt](screenshots/supermarket-purchase-detail.png)
 
+Keep photos of the supplier's bill on the receipt under **Supplier's bill**. With the Documents module that place is called
+**Files** and takes PDFs too.
+
+### Is this the same delivery?
+
+If the goods look already received, nothing is saved and you are asked first. That happens when this supplier's bill number was
+used before in the same financial year or in the last 60 days, when the same items and counts arrived within two days and one of the receipts has no bill
+number, or when the same order was received a short while ago. Open the receipt shown and compare.
+
+- **Yes, don't save it** if a colleague already entered these goods.
+- **No, another delivery** if they are other goods, such as a second load for the same bill. Write how you know; it is
+  kept in the audit log.
+
+Always enter the bill number: it is the surest way to tell two deliveries apart.
+
+### Receiving only against orders
+
+In **Settings → Billing & invoices**, turn on **Goods come in only against a purchase order**. Goods without an approved order, and
+items that are not on it, are then refused for everyone, on the web and on phones. Buying produce from farmers is not affected.
+The plan must include purchase orders.
+
+### Receive goods on the phone
+
+**Work → Receive goods** in the mobile app lists the approved orders of your branch.
+
+1. Tap the order. The quantities still to come are filled in. For a delivery without an order, tap **Receive without an order** and
+   choose the supplier.
+2. Scan the goods or tap an item. Enter what really came, with batch, expiry or serial numbers where the item needs them.
+3. Press **Check and save**. **Still to come** lists what is missing; the order stays open for it.
+4. Enter the bill number and press **Save receipt**.
+
+An unfinished receipt stays on your phone until you save or discard it. If the connection drops while saving, do not enter the
+delivery again: press **Check and finish this receipt**. Stock is added once, however often you check.
+
 **Return to supplier** on a receipt sends damaged or short-dated goods back; it reduces stock and what you owe.
 
 **Cancel receipt** is for a delivery entered by mistake. Its stock, bill and accounting entries are reversed, and it

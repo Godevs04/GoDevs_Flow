@@ -107,6 +107,8 @@ test('supermarket receives a batch from a supplier and the stock ledger shows it
   await page.getByPlaceholder('Search item, SKU or barcode').first().fill('Sambar powder');
   await page.getByRole('listbox').getByRole('option').first().click();
   await page.getByLabel('Quantity').first().fill('24');
+  // Its own bill: without a number, the same goods entered by an earlier run would be asked about.
+  await page.getByLabel(/^Supplier invoice no/).fill(`OPS/${Date.now()}`);
   await shot(page, 'ops-05-grn-entry');
   await page.getByLabel('Batch number').first().fill('SP-E2E-01');
   await page.getByLabel('Expiry date').first().fill('2027-09-30');

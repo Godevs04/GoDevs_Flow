@@ -2,7 +2,7 @@
 
 Status: **draft for product owner approval**, 23 December 2026. No application code has been changed for this specification.
 
-**GoDevsFlow. Run. Manage. Grow.** A TeamGoDevs product. Website `godevsflow.in`, support `hi@godevsflow.in`.
+**GoDevsFlow. Run. Manage. Grow.** A TeamGoDevs product. Website `godevsflow.com`, support `hi@godevsflow.com`.
 
 ## What it must become
 

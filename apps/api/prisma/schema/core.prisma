@@ -66,6 +66,9 @@ model ModuleDefinition {
 }
 
 enum PlanStatus {
+  /// Being prepared. No customer can have it.
+  draft
+  /// TeamGoDevs can give it to a customer. Customers see it only once it is published.
   active
   archived
 }
@@ -83,7 +86,13 @@ model SubscriptionPlan {
   usersLimit        Int?
   branchesLimit     Int?
   warehousesLimit   Int?
+  /// Values by feature (packages/shared/src/entitlements): true or false, a number, or null for unlimited.
+  features          Json       @default("{}")
   status            PlanStatus @default(active)
+  /// Set only by the separate publish action: shown on the website and open to customers.
+  publishedAt       DateTime?  @db.Timestamptz(3)
+  /// False: arranged with the team, never bought alone.
+  selfService       Boolean    @default(true)
   createdAt         DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
 
@@ -111,6 +120,8 @@ model Session {
   expiresAt      DateTime       @db.Timestamptz(3)
   ip             String?
   userAgent      String?
+  /// 'web' or 'mobile', set at sign-in and kept when the session is renewed. Empty for older sessions.
+  client         String?
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
 
@@ -193,6 +204,16 @@ model Organization {
   marketplaceOrders    MarketplaceOrder[]
   supportGrants        SupportGrant[]
   dedicatedDeployments DedicatedDeployment[]
+  addonSubscriptions   AddonSubscription[]
+  entitlementOverrides EntitlementOverride[]
+  usageCounters        UsageCounter[]
+  usageEvents          UsageEvent[]
+  upgradeSignals       UpgradeSignal[]
+  upgradeDismissals    UpgradeDismissal[]
+  apiKeys              ApiKey[]
+  apiRequests          ApiRequest[]
+  webhookEndpoints     WebhookEndpoint[]
+  webhookDeliveries    WebhookDelivery[]
 
   @@index([status])
   @@map("organizations")
@@ -535,6 +556,8 @@ model Subscription {
   usersLimit         Int?
   branchesLimit      Int?
   warehousesLimit    Int?
+  /// Copied from the plan, like the limits: a later change of the plan does not take anything away.
+  features           Json               @default("{}")
   createdAt          DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
 
@@ -607,6 +630,8 @@ model BusinessSettings {
   fyStartMonth             Int                 @default(4)
   /// Consignment value above which a dispatch needs an e-way bill number (or a recorded exemption).
   ewayBillThresholdMinor   BigInt              @default(5000000)
+  /// Goods can be received only against an approved purchase order.
+  requirePurchaseOrder     Boolean             @default(false)
   upiId                    String?
   invoiceTerms             String?
   /// { [documentType]: printTemplateId }: per-tenant configuration.

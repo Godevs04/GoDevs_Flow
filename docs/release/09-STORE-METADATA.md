@@ -11,9 +11,9 @@ Draft for the owner's approval. It describes only what the app does today.
 | Apple promotional text | Bill at the counter, check stock and approve requests from your phone. | 170 |
 | Category | Business | |
 | Language | English (India) | |
-| Support address | https://godevsflow.in/contact | |
-| Privacy policy | https://godevsflow.in/privacy | |
-| Account deletion | https://godevsflow.in/delete-account | |
+| Support address | https://godevsflow.com/contact | |
+| Privacy policy | https://godevsflow.com/privacy | |
+| Account deletion | https://godevsflow.com/delete-account | |
 
 On Apple, use the standard licence agreement or link the terms page.
 

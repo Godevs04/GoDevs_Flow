@@ -53,6 +53,24 @@ online orders, job cards and imports, for every role. A batch with its own MRP i
 - Tick **Not sold under an MRP** on goods the rule does not cover, such as loose or made-to-order goods. If unsure, ask your adviser.
 - Items already priced above their MRP are listed at the top of the item list. They cannot be sold until you correct them.
 
+### Photos
+
+Open an item and press **Add photo**. The website and the mobile app show it in the item list. One photo per item; adding another
+replaces it. The place and time stored in the picture are removed.
+
+### Add and change items on the phone
+
+**Work → Items** in the mobile app lists your items, with filters for category, brand and low stock. Press **+** to add one:
+
+1. Scan or type the barcode. If one of your items already has it, the app names that item. Left empty, a barcode is made for you.
+2. Enter the name, price and GST rate. Everything else is optional.
+3. Press **Save**, or **Save and add another**.
+
+Open an item to change it, add packs or a photo, or archive it. **Add sizes, colours or other variants** makes one item for every
+combination, each with its own barcode and stock.
+
+You see only what your role allows. Purchase prices are shown only to people who may see costs.
+
 ## Bring in your items from a spreadsheet
 
 **Stock → Products → Import** adds a whole list at once. **Empty sheet with headings** gives you a file to fill in; a list

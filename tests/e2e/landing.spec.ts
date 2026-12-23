@@ -17,7 +17,7 @@ test('the homepage shows live plans, keeps every link inside GoDevsFlow and star
   await shot(page, '30-landing-pricing');
 
   const hrefs = await page.$$eval('a[href]', (as) => as.map((a) => a.getAttribute('href') ?? ''));
-  expect(hrefs.filter((h) => !h.startsWith('/') && !h.startsWith('mailto:hi@godevsflow.in'))).toEqual([]);
+  expect(hrefs.filter((h) => !h.startsWith('/') && !h.startsWith('mailto:hi@godevsflow.com'))).toEqual([]);
 
   // Only what can be bought is offered: no Enterprise or Professional price, and no industry pack as ready.
   // (The platform test adds plans of its own, so the page is compared with what the API offers.)

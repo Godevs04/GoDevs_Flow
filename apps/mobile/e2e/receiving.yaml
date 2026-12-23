@@ -1,0 +1,41 @@
+# GRN-018: a delivery without an order. Starts signed out. EMAIL=owner@nilgirifresh.demo
+appId: in.godevsflow.app.dev
+---
+- runFlow: sign-in.yaml
+- tapOn: "Work.*"
+- scrollUntilVisible: { element: "Receive goods.*", direction: DOWN }
+- tapOn: "Receive goods.*"
+- waitForAnimationToEnd
+- runFlow:
+    when: { visible: "Choose a branch" }
+    commands: [{ tapOn: "Indiranagar.*" }]
+- extendedWaitUntil: { visible: "Receive without an order", timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: receive-orders
+- tapOn: "Receive without an order"
+- extendedWaitUntil: { visible: "Southern FMCG.*", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: { text: "Southern FMCG.*", index: -1 }
+- extendedWaitUntil: { visible: "Find item", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: "Find item"
+- extendedWaitUntil: { visible: "Brown bread.*", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: "Brown bread.*"
+- waitForAnimationToEnd
+- tapOn: { text: "How many pcs came", index: -1 }
+- eraseText: 6
+- inputText: "5"
+- pressKey: Enter
+- waitForAnimationToEnd
+- takeScreenshot: receive-line
+- tapOn: { text: "Done", index: -1 }
+- waitForAnimationToEnd
+- tapOn: "Check and save.*"
+- extendedWaitUntil: { visible: "Save receipt.*", timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: receive-review
+- tapOn: "Save receipt.*"
+- extendedWaitUntil: { visible: "GRN.*", timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: receive-saved

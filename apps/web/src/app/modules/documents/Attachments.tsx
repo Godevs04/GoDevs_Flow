@@ -5,7 +5,8 @@ import { tenantApi } from '../../../lib/api';
 import { dateTime } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, ErrorState, Panel, Skeleton, toast } from '../../../ui';
-import { ACCEPT, MAX_MB, downloadDoc, fileSize, uploadFile, type StoredDoc } from './api';
+import { ACCEPT, MAX_MB, downloadDoc, fileSize, uploadFile, sendFile, type StoredDoc } from './api';
+import { BILL_PHOTO, shrink } from './shrink';
 
 export function FileIcon({ mime, className = 'size-4' }: { mime?: string; className?: string }) {
   if (mime?.startsWith('image/')) return <FileImage className={className} aria-hidden />;
@@ -17,8 +18,10 @@ export function FileIcon({ mime, className = 'size-4' }: { mime?: string; classN
  * Attachments of one record. Renders nothing when the Documents module is off; the API enforces
  * that the user can see both documents and the parent record.
  */
-export function Attachments({ entityType, entityId, title = 'Attachments' }: { entityType: string; entityId: string; title?: string }) {
+/** `photosTo`: where someone who may not add documents can still add a photo to this record. */
+export function Attachments({ entityType, entityId, title = 'Attachments', photosTo }: { entityType: string; entityId: string; title?: string; photosTo?: string }) {
   const can = useCan();
+  const photoOnly = !can('documents.document.create') && !!photosTo;
   const active = useTenant((s) => s.session?.activeModules ?? []);
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -31,8 +34,8 @@ export function Attachments({ entityType, entityId, title = 'Attachments' }: { e
   const list = useQuery({ queryKey: key, enabled, queryFn: () => tenantApi.get<{ items: StoredDoc[] }>('/documents', { entityType, entityId, limit: 100 }) });
   const done = () => qc.invalidateQueries({ queryKey: ['documents'] });
   const upload = useMutation({
-    mutationFn: (f: File) => uploadFile('/documents', f, { entityType, entityId }),
-    onSuccess: (d) => (toast.success(`${d.title} attached`), done()),
+    mutationFn: async (f: File) => (photoOnly ? void (await sendFile('POST', photosTo!, await shrink(f, BILL_PHOTO))) : void (await uploadFile('/documents', f, { entityType, entityId }))),
+    onSuccess: (_, f) => (toast.success(`${f.name} attached`), done()),
     onError: toast.error,
   });
   const newVersion = useMutation({
@@ -52,16 +55,16 @@ export function Attachments({ entityType, entityId, title = 'Attachments' }: { e
   const items = list.data?.items ?? [];
   return (
     <Panel title={<span className="flex items-center gap-1.5"><Paperclip className="size-4 text-ink-3" />{title}{!!items.length && <Badge>{items.length}</Badge>}</span>}
-      actions={can('documents.document.create') && (
+      actions={(can('documents.document.create') || photoOnly) && (
         <>
-          <input ref={input} type="file" accept={ACCEPT} className="sr-only" aria-label="Choose a file to attach" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
-          <Button size="sm" icon={<Upload className="size-3.5" />} loading={upload.isPending} onClick={() => input.current?.click()}>Attach file</Button>
+          <input ref={input} type="file" accept={photoOnly ? 'image/jpeg,image/png,image/webp' : ACCEPT} className="sr-only" aria-label={photoOnly ? 'Choose a photo of the bill' : 'Choose a file to attach'} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
+          <Button size="sm" icon={<Upload className="size-3.5" />} loading={upload.isPending} onClick={() => input.current?.click()}>{photoOnly ? 'Add photo' : 'Attach file'}</Button>
         </>
       )}>
       <input ref={versionInput} type="file" accept={ACCEPT} className="sr-only" aria-label="Choose the new version" onChange={(e) => { const f = e.target.files?.[0]; if (f && versionFor) newVersion.mutate({ doc: versionFor, f }); e.target.value = ''; }} />
       {list.isLoading ? <div className="space-y-2"><Skeleton className="h-9" /><Skeleton className="h-9" /></div>
         : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
-        : !items.length ? <p className="text-[13px] text-ink-3">No files yet. Attach PDFs, scans, photos or spreadsheets up to {MAX_MB} MB.</p>
+        : !items.length ? <p className="text-[13px] text-ink-3">{photoOnly ? 'No files yet. Add photos of the bill or delivery note.' : `No files yet. Attach PDFs, scans, photos or spreadsheets up to ${MAX_MB} MB.`}</p>
         : (
           <ul className="-mx-1 divide-y divide-line">
             {items.map((d) => {

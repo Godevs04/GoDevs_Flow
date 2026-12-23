@@ -1,0 +1,31 @@
+# Email
+
+Address: `hi@godevsflow.com`. Sender name: **GoDevsFlow**. **Neither the mailbox nor sending is set up.** Until then the product records messages as "not set up" and sends nothing.
+
+## What the product sends
+
+| Message | State |
+|---|---|
+| Notifications chosen in the product (approvals, reminders, alerts) | Built. Sent by email when SMTP is set up |
+| Welcome, email verification, password reset, invitation | **Not built** |
+| Subscription notices, payment receipts, support replies | On screen only, no email |
+
+There are no email templates with a footer or an address to change. The sender comes from `SMTP_FROM`; links use `APP_PUBLIC_URL`. There is no separate reply-to address, so replies go to the sender.
+
+## Setup, in this order
+
+1. Register `godevsflow.com`.
+2. Create the mailbox `hi@godevsflow.com` and add the provider's MX records. Send and receive a test message. Decide who reads it.
+3. Choose a sending service. It may be the mailbox provider while volumes are small.
+4. **SPF:** one TXT record that names every sender, ending in `~all`, later `-all`. Two SPF records make both invalid.
+5. **DKIM:** add the key from each provider and switch signing on.
+6. **DMARC:** start with `v=DMARC1; p=none; rua=mailto:<mailbox for reports>`. After a few weeks of clean reports use `p=quarantine`, then `p=reject`.
+7. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` on the server only.
+8. Send tests to Gmail, Outlook and Yahoo. Read the headers: SPF, DKIM and DMARC must all pass.
+9. Watch bounces and complaints in the sending service. The product does not process them.
+
+## Reputation
+
+- Send little at first. A new domain that sends a lot looks like spam.
+- If marketing mail is ever sent, use a subdomain such as `news.godevsflow.com`, so it cannot harm sign-in and billing mail.
+- A stopped address must not be mailed again. **This needs development** before email is used at scale.

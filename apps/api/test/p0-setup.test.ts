@@ -34,7 +34,7 @@ beforeEach(async () => {
 
 describe('production setup', () => {
   it('makes an empty database usable: the administrator signs in and a business can register and bill', async () => {
-    expect(await runSetup({ admin, catalogue: filled() })).toEqual({ adminCreated: true, catalogueCreated: true });
+    expect(await runSetup({ admin, catalogue: filled(), publish: true })).toEqual({ adminCreated: true, catalogueCreated: true });
     const token = await platformSignIn('owner@example.test', admin.password);
     expect((await api().get('/api/v1/platform/overview').set(auth(token))).status).toBe(200);
     const o = await registerOrg({ industry: 'supermarket' });
@@ -44,6 +44,14 @@ describe('production setup', () => {
     }
     expect((await api().get('/api/v1/registers').set(auth(o.token))).status).toBe(200);
     expect((await db().moduleDefinition.findUnique({ where: { moduleId: 'hotel' } }))!.lifecycle).toBe('draft');
+  });
+
+  it('keeps the new plans hidden until someone publishes them', async () => {
+    await runSetup({ admin, catalogue: filled() });
+    expect((await api().get('/api/v1/public/catalog')).body.plans).toEqual([]);
+    await expect(registerOrg()).rejects.toThrow(/register failed/);
+    const starter = (await db().subscriptionPlan.findUnique({ where: { code: 'starter' } }))!;
+    expect(starter.features).not.toHaveProperty(['mobile.access']);
   });
 
   it('changes nothing when run again, even with other values', async () => {

@@ -51,8 +51,8 @@ export async function printInvoice(id: string) {
 }
 
 /** Asks for a five-minute link only when someone opens the file, downloads it, and hands it to the phone. */
-export async function shareDocument(id: string, name: string, mime: string, origin: string) {
-  const { url } = await api.post<{ url: string }>(`/documents/${id}/link`);
+export async function shareDocument(linkPath: string, name: string, mime: string, origin: string) {
+  const { url } = await api.post<{ url: string }>(linkPath);
   const target = new File(Paths.cache, safeName(name));
   if (target.exists) target.delete();
   const file = await File.downloadFileAsync(url.startsWith('/') ? `${origin}${url}` : url, target);

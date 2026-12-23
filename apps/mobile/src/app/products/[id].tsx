@@ -1,12 +1,21 @@
-import { effectivePrice, packPrice } from '@godevsflow/shared/billing';
-import { router, useLocalSearchParams } from 'expo-router';
+import { effectivePrice } from '@godevsflow/shared/billing';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Pencil } from 'lucide-react-native';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useApi } from '@/api/hooks';
-import type { ProductDetail, StockPage } from '@/api/types';
+import { api } from '@/api/client';
+import { useApi, useWrite, writeError } from '@/api/hooks';
+import type { Product, ProductDetail, StockPage } from '@/api/types';
+import { useCategories } from '@/features/items/CategoryField';
+import { KINDS } from '@/features/items/form';
+import { ItemPhoto } from '@/features/items/ItemPhoto';
+import { PacksPanel } from '@/features/items/PackSheet';
+import { Thumb } from '@/features/items/Thumb';
 import { date, humanize, money, percent, qty } from '@/lib/format';
 import { useCan } from '@/session/store';
-import { Button, Field, ListItem, MetricSummary, Notice, Panel, Txt } from '@/ui/base';
+import { Button, Field, IconButton, ListItem, MetricSummary, Notice, Panel, TextLink, Txt } from '@/ui/base';
 import { QueryScreen } from '@/ui/screen';
+import { ConfirmationDialog, toast } from '@/ui/sheet';
 import { color, space } from '@/ui/theme';
 
 function stockNote(held: number, kept: number, level: number) {
@@ -20,7 +29,14 @@ export default function ProductScreen() {
   const can = useCan();
   const q = useApi<ProductDetail>(`/products/${id}`);
   const places = useApi<StockPage>('/stock', { limit: 1 }, { enabled: can('inventory.stock.view') });
+  // The server makes variants only from the main item.
+  const mayAdd = (p: Product) => can('catalog.product.create') && p.kind !== 'service' && p.status !== 'archived' && (!p.variantGroupId || p.variantGroupId === p.id);
+  const add = (main: string) => router.push({ pathname: '/products/variants/[id]', params: { id: main } });
+  const cats = useCategories().data?.items;
+  const edit = can('catalog.product.edit') && q.data?.product.status !== 'archived';
   return (
+    <>
+    <Stack.Screen options={{ headerRight: edit ? () => <IconButton icon={Pencil} label="Edit item" tint={color.brand} onPress={() => router.push({ pathname: '/products/edit/[id]', params: { id } })} /> : undefined }} />
     <QueryScreen query={q}>
       {({ product: p, stock, reserved, batches, serials, variants }) => {
         const held = stock.reduce((n, x) => n + x.qtyMilli, 0);
@@ -33,22 +49,43 @@ export default function ProductScreen() {
           <>
             <View style={s.head}><Txt v="title">{p.name}</Txt><Txt v="small" c={color.ink3}>{p.sku}{p.brand ? ` · ${p.brand}` : ''}</Txt></View>
             <MetricSummary items={[{ label: effectivePrice(p) !== p.salePriceMinor ? `Offer price, usually ${money(p.salePriceMinor)}` : 'Selling price', value: money(effectivePrice(p)), note: p.priceIncludesTax ? 'Including GST' : 'Plus GST' }, ...(p.trackInventory ? [{ label: 'In stock', value: qty(held, p.unit), ...stockNote(held, kept, p.reorderLevelMilli) }] : [])]} />
+            {p.status === 'archived' ? <Notice tone="warning">This item is archived. It cannot be billed or received.</Notice> : null}
+            <ItemPhoto product={p} />
             {p.drug?.schedule ? <Notice tone="warning">Schedule {p.drug.schedule} medicine. A prescription record is needed to sell it.</Notice> : null}
-            {p.mrpMinor && !p.mrpExempt && effectivePrice(p) > p.mrpMinor ? <Notice tone="danger">{`The price is above the MRP of ${money(p.mrpMinor)}, so this cannot be sold. Correct the price or the MRP on the website.`}</Notice> : null}
-            {p.packs?.length ? <Panel title="Packs">{p.packs.map((x, i) => <ListItem key={x.id} first={!i} title={x.name} sub={`${qty(x.sizeMilli, p.unit)}${x.forSale ? '' : ', for buying only'}`} value={x.forSale ? money(packPrice(p, x)) : undefined} />)}</Panel> : null}
+            {p.mrpMinor && !p.mrpExempt && effectivePrice(p) > p.mrpMinor ? <Notice tone="danger">{`The price is above the MRP of ${money(p.mrpMinor)}, so this cannot be sold. Correct the price or the MRP.`}</Notice> : null}
+            <PacksPanel product={p} />
             {byPlace.length ? <Panel title="By location">{byPlace.map(([w, n], i) => <ListItem key={w} first={!i} title={place(w)} value={qty(n, p.unit)} />)}</Panel> : null}
             <Panel title="Details"><View style={s.pad}>
-              <Field label="Type" value={humanize(p.kind)} /><Field label="GST" value={percent(p.taxRate)} />{p.hsn ? <Field label="HSN" value={p.hsn} /> : null}{p.mrpMinor ? <Field label="MRP" value={money(p.mrpMinor)} /> : null}{p.barcode ? <Field label="Barcode" value={p.barcode} /> : null}
-              {p.trackInventory ? <Field label="Reorder at" value={qty(p.reorderLevelMilli, p.unit)} /> : null}{Object.entries(p.attributes ?? {}).map(([k, v]) => <Field key={k} label={humanize(k)} value={String(v)} />)}
+              <Field label="Type" value={KINDS.find((k) => k.value === p.kind)?.label ?? humanize(p.kind)} /><Field label="GST" value={percent(p.taxRate)} />{p.hsn ? <Field label="HSN" value={p.hsn} /> : null}{p.mrpMinor ? <Field label="MRP" value={money(p.mrpMinor)} /> : null}{p.barcode ? <Field label="Barcode" value={p.barcode} /> : null}
+              {p.trackInventory ? <Field label="Reorder at" value={qty(p.reorderLevelMilli, p.unit)} /> : null}{p.categoryId ? <Field label="Category" value={cats?.find((c) => c.id === p.categoryId)?.name ?? '—'} /> : null}{p.wholesalePriceMinor ? <Field label="Wholesale" value={money(p.wholesalePriceMinor)} /> : null}{p.avgCostMinor || p.purchasePriceMinor ? <Field label={p.avgCostMinor ? 'Average cost' : 'Purchase price'} value={money(p.avgCostMinor || p.purchasePriceMinor)} /> : null}{p.warrantyMonths ? <Field label="Warranty" value={`${p.warrantyMonths} months`} /> : null}{p.nonReturnable ? <Field label="Returns" value="Not accepted" /> : null}{p.description ? <Field label="Description" value={p.description} /> : null}
+              {Object.entries(p.attributes ?? {}).map(([k, v]) => <Field key={k} label={humanize(k)} value={String(v)} />)}
             </View></Panel>
             {live.length ? <Panel title="Batches">{live.map((b, i) => <ListItem key={b.id} first={!i} title={b.batchNo} sub={b.expiryDate ? `Expires ${date(b.expiryDate)}` : 'No expiry date'} value={qty(qtyOf(b.id), p.unit)} />)}</Panel> : null}
             {serials.length ? <Panel title={`Serial numbers in stock (${serials.length})`}>{serials.slice(0, 50).map((x, i) => <ListItem key={x.id} first={!i} title={x.serialNo} sub={place(x.warehouseId)} />)}</Panel> : null}
-            {variants.length ? <Panel title="Variants">{variants.map((x, i) => <ListItem key={x.id} first={!i} title={x.name} sub={x.sku} value={money(x.salePriceMinor)} chevron onPress={() => router.push({ pathname: '/products/[id]', params: { id: x.id } })} />)}</Panel> : null}
+            {variants.length ? <Panel title="Variants" action={mayAdd(p) ? <TextLink label="Add more" onPress={() => add(p.id)} /> : undefined}>{variants.map((x, i) => <ListItem key={x.id} first={!i} lead={<Thumb url={x.imageUrl} />} title={x.attributes ? Object.values(x.attributes).join(' / ') : x.name} sub={x.sku} meta={x.trackInventory === false ? null : `${qty(x.stockMilli ?? 0, x.unit)} in stock`} value={money(x.salePriceMinor)} chevron onPress={() => router.push({ pathname: '/products/[id]', params: { id: x.id } })} />)}</Panel>
+              : mayAdd(p) ? <Button kind="secondary" label="Add sizes, colours or other variants" onPress={() => add(p.id)} /> : null}
             {p.trackInventory && can('inventory.stock.view') ? <Button kind="secondary" label="Stock movements" onPress={() => router.push({ pathname: '/stock/movements', params: { productId: p.id, name: p.name } })} /> : null}
+            {can('catalog.product.delete') ? <Archive product={p} /> : null}
           </>
         );
       }}
     </QueryScreen>
+    </>
+  );
+}
+
+/** Taking an item out of use, or back into it. Nothing already saved changes. */
+function Archive({ product: p }: { product: Product }) {
+  const [ask, setAsk] = useState(false);
+  const back = p.status === 'archived';
+  const go = useWrite(() => api.post(`/products/${p.id}/archive`, { restore: back }), () => { setAsk(false); toast(`${p.name} ${back ? 'is in use again' : 'archived'}`); });
+  return (
+    <>
+      <Button kind={back ? 'secondary' : 'quiet'} label={back ? 'Use this item again' : 'Archive this item'} onPress={() => setAsk(true)} />
+      <ConfirmationDialog open={ask} danger={!back} title={back ? `Use ${p.name} again?` : `Archive ${p.name}?`} body={back ? 'It comes back to billing and search.' : 'It disappears from billing and search. Past bills, stock history and reports keep it.'} confirm={back ? 'Use again' : 'Archive'} loading={go.isPending} onClose={() => { setAsk(false); go.reset(); }} onConfirm={() => go.mutate(undefined)}>
+        {go.isError ? <Notice tone="danger">{writeError(go.error)}</Notice> : null}
+      </ConfirmationDialog>
+    </>
   );
 }
 const s = StyleSheet.create({ head: { gap: 4 }, pad: { paddingVertical: space.sm } });

@@ -1,8 +1,7 @@
 import { effectivePrice, packPrice } from '@godevsflow/shared/billing';
-import { File, Paths } from 'expo-file-system';
 import { create } from 'zustand';
 import type { Pack, Product } from '@/api/types';
-import { onTenantChange, useSession } from '@/session/store';
+import { keepOnPhone } from '@/lib/kept';
 
 export interface CartLine {
   /** `salePriceMinor` (of one pack, when sold in packs) is a guide shown in the cart. The amount charged always comes from the server. */
@@ -20,42 +19,8 @@ const empty: Cart = { lines: [], customer: null, billDiscountMinor: 0, prescript
 export const useCart = create<Cart>(() => empty);
 export const clearCart = () => useCart.setState(empty, true);
 
-/**
- * The unfinished bill is kept on the phone, one per organisation and person, so closing the app or a crash
- * does not lose it. `owner` is the file of the person whose bill is on screen; while nobody's is, nothing is stored.
- */
-let owner: File | null = null;
-export function loadCart() {
-  const s = useSession.getState().session;
-  const file = s ? new File(Paths.document, `cart-${s.organization.id}-${s.user.id}.json`) : null;
-  let saved: Cart | null = null;
-  try {
-    if (file?.exists) saved = JSON.parse(file.textSync()) as Cart;
-  } catch {
-    /* unreadable file: start with an empty bill */
-  }
-  owner = null;
-  useCart.setState(Array.isArray(saved?.lines) ? { ...empty, ...saved } : empty, true);
-  owner = file;
-}
-useCart.subscribe((c) => {
-  if (!owner) return;
-  try {
-    if (!c.lines.length && !c.customer) {
-      if (owner.exists) owner.delete();
-      return;
-    }
-    owner.create({ overwrite: true });
-    owner.writeSync(JSON.stringify(c));
-  } catch {
-    /* no space left: billing goes on, only the stored copy is missing */
-  }
-});
-// Signing out takes the bill off the screen; the file stays for the same person's next sign-in.
-onTenantChange(() => {
-  owner = null;
-  clearCart();
-});
+/** The unfinished bill survives closing the app; see lib/kept. */
+export const loadCart = keepOnPhone('cart', useCart, empty, (c) => !c.lines.length && !c.customer);
 
 /** One item can be on a bill both loose and by the case, as two lines. */
 export const lineKey = (l: Pick<CartLine, 'product' | 'pack'>) => (l.pack ? `${l.product.id}:${l.pack.id}` : l.product.id);

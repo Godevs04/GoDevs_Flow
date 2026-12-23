@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add and edit items, with barcode, photo, variants, packs and your own fields. Filters for category, brand and low stock
+- Receive goods with or without a purchase order: part deliveries, batches, expiry, serial numbers, free goods, and payment at delivery
+- Photos of the supplier's bill on a goods receipt, on every plan with receiving
+- A delivery that looks already received is not saved again without asking. If it is another delivery, a reason is needed
+- When a business receives only against purchase orders, the phone offers nothing else
+- A person limited to some branches sees a customer's bills and payments of those branches only
+- Corrected: goods kept in batches can be sold by the pack; an exchange on an unpaid bill is never made twice
+- Item search finds words in any order, and works with very large catalogues
+- An unfinished goods receipt stays on the phone. After a lost reply the same receipt is finished, never made twice
+- Purchase costs are no longer sent to people who may not see them
 - An unfinished bill stays on the phone when the app closes. It belongs to one person and business; the next person to sign in does not see it
 - Cancel a customer receipt, a supplier payment or a goods receipt, with a reason. Only the owner can
 - Money: what came in, what went out, dues and GST in plain words, on every plan with billing. Full accounts stay with the Accounting module
@@ -16,7 +26,7 @@
 - When the same cash could leave the drawer twice, the app asks first
 - Apply setup shows what it adds before you confirm. Existing roles are changed only on the website
 - A warning on an item priced above its MRP
-- Not on the phone: making offers and packs, changing industry, adding items, importing, receiving goods, labels, warranty card print
+- Not on the phone: making offers and packs, changing industry, importing, labels, warranty card print
 - A return says when part of it first reduces what the customer still owes on that bill
 
 ## 0.1.0, 23 December 2026 (not released)

@@ -9,6 +9,7 @@ export interface Session {
   activeModules: string[];
   branchAccess: { all: boolean; branchIds: string[] };
   heldBack?: string[];
+  requirePurchaseOrder?: boolean;
   branches: Branch[];
   navigation: NavEntry[];
 }
@@ -47,20 +48,24 @@ export interface InvoicePrint {
   upiId?: string | null; terms?: string;
 }
 
-export interface Pack { id: string; name: string; sizeMilli: number; barcode?: string | null; salePriceMinor?: number | null; forSale: boolean; forPurchase: boolean }
+export interface Pack { id: string; name: string; sizeMilli: number; barcode?: string | null; salePriceMinor?: number | null; mrpMinor?: number | null; forSale: boolean; forPurchase: boolean }
 export interface Product {
   id: string; name: string; sku: string; barcode: string | null; kind: string; unit: string; taxRate: number; priceIncludesTax: boolean;
   salePriceMinor: number; wholesalePriceMinor?: number | null; offer?: { priceMinor?: number | null; from?: string | null; to?: string | null } | null; mrpMinor: number | null; mrpExempt?: boolean; packs?: Pack[]; tracking: 'none' | 'batch' | 'serial'; trackInventory: boolean; isWeighed: boolean;
   reorderLevelMilli: number; brand: string | null; hsn: string | null; description: string | null; attributes: Record<string, string> | null;
-  drug: { schedule?: string } | null; stockMilli?: number;
+  drug: { genericName?: string; schedule?: string; manufacturer?: string; composition?: string; packSize?: string } | null; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] } | null; stockMilli?: number;
+  status?: 'active' | 'archived'; categoryId?: string | null; imageUrl?: string | null; variantGroupId?: string | null; reorderQtyMilli?: number; pluCode?: string | null; warrantyMonths?: number | null; nonReturnable?: boolean; custom?: Record<string, unknown> | null;
+  /** Left out by the server for people who may not see what goods cost. */
+  purchasePriceMinor?: number; avgCostMinor?: number;
 }
+export interface Category { id: string; name: string; parentId?: string | null; productCount?: number }
 export interface ProductDetail {
   product: Product;
   stock: { warehouseId: string; batchId: string | null; qtyMilli: number }[];
   reserved: { id: string; warehouseId: string; qtyMilli: number }[];
   batches: { id: string; batchNo: string; expiryDate: string | null; mrpMinor: number | null }[];
   serials: { id: string; serialNo: string; warehouseId: string }[];
-  variants: { id: string; name: string; sku: string; salePriceMinor: number }[];
+  variants: { id: string; name: string; sku: string; salePriceMinor: number; unit?: string; attributes?: Record<string, string> | null; trackInventory?: boolean; stockMilli?: number; imageUrl?: string | null }[];
 }
 export interface Warehouse { id: string; name: string; code: string; branchId: string; type: string }
 export interface StockRow { id: string; name: string; sku: string; unit: string; tracking: string; qtyMilli: number; reservedMilli: number; availableMilli: number; reorderLevelMilli: number; low: boolean; byWarehouse: Record<string, number> }
@@ -71,10 +76,10 @@ export interface Transfer { id: string; number: string; date: string; status: 'i
 
 export interface Party { id: string; name: string; phone: string | null; email: string | null; gstin: string | null; balanceMinor: number; address: { line1?: string; city?: string; state?: string } | null }
 export interface Customer extends Party { creditLimitMinor: number; loyaltyPoints: number; group: string | null; priceTier: string }
-export interface CustomerDetail { customer: Customer; invoices: { id: string; number: string; kind: string; date: string; totalMinor: number; balanceMinor: number; status: string }[]; receipts: { id: string; number: string; date: string; amountMinor: number; method: string; voidedAt?: string | null }[]; stats: { spent: number; visits: number; last?: string } }
+export interface CustomerDetail { /** Bills and payments are those of this person's branches; what is owed in all is on the customer. */ branches?: { limited: boolean; dueMinor: number }; customer: Customer; invoices: { id: string; number: string; kind: string; date: string; totalMinor: number; balanceMinor: number; status: string }[]; receipts: { id: string; number: string; date: string; amountMinor: number; method: string; voidedAt?: string | null }[]; stats: { spent: number; visits: number; last?: string } }
 
-export interface PurchaseDoc { id: string; number: string; date: string; status: string; supplierId: string; supplier: { name?: string; phone?: string; gstin?: string }; branchId: string; totalMinor: number; taxableMinor: number; taxMinor: number; balanceMinor?: number; expectedDate?: string | null; dueDate?: string | null; note: string | null; kind?: string; supplierInvoiceNo?: string | null; createdBy?: string; voidReason?: string | null }
-export interface PurchaseLine extends PackedLine { productId: string; name: string; sku?: string; unit?: string; qtyMilli: number; receivedQtyMilli?: number; unitPriceMinor: number; totalMinor: number; batchNo?: string | null }
+export interface PurchaseDoc { id: string; number: string; date: string; status: string; supplierId: string; supplier: { name?: string; phone?: string; gstin?: string }; branchId: string; totalMinor: number; taxableMinor: number; taxMinor: number; balanceMinor?: number; expectedDate?: string | null; dueDate?: string | null; note: string | null; kind?: string; supplierInvoiceNo?: string | null; warehouseId?: string | null; purchaseOrderId?: string | null; createdBy?: string; voidReason?: string | null }
+export interface PurchaseLine extends PackedLine { productId: string; name: string; sku?: string; unit?: string; qtyMilli: number; receivedQtyMilli?: number; unitPriceMinor: number; totalMinor: number; batchNo?: string | null; expiryDate?: string | null; serialNos?: string[]; freeQtyMilli?: number; packUnitId?: string | null; discountRate?: number; taxRate?: number }
 
 export interface Expense { id: string; number: string; date: string; payee: string | null; amountMinor: number; taxMinor: number; method: string; note: string | null; status: string; account?: { id: string; name: string; code: string } }
 export interface Account { id: string; code: string; name: string; type: string; subtype: string | null; archivedAt: string | null; balanceMinor: number }

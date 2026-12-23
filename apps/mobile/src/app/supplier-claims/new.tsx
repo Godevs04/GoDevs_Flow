@@ -2,18 +2,19 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScanLine } from 'lucide-react-native';
 import { useState } from 'react';
 import { ApiError } from '@/api/client';
-import { postOnceError, useApi, useDebounced, usePostOnce } from '@/api/hooks';
-import type { Page, Party, Product } from '@/api/types';
+import { postOnceError, usePostOnce } from '@/api/hooks';
+import type { Product } from '@/api/types';
 import type { Claim } from '@/features/electronics/claims';
+import { SupplierSheet } from '@/features/receiving/SupplierSheet';
 import { ProductSearch } from '@/features/sales/ProductSearch';
 import { useCan, useSession } from '@/session/store';
 import { Button, IconButton, ListItem, Notice, Panel } from '@/ui/base';
 import { BranchPicker, NeedBranch } from '@/ui/BranchPicker';
-import { DatePicker, SearchInput, TextInput } from '@/ui/inputs';
+import { DatePicker, TextInput } from '@/ui/inputs';
 import { Scanner } from '@/ui/Scanner';
 import { Screen } from '@/ui/screen';
 import { BottomSheet, toast } from '@/ui/sheet';
-import { EmptyState, ErrorState, PermissionDeniedState, Skeleton } from '@/ui/states';
+import { PermissionDeniedState } from '@/ui/states';
 import { color } from '@/ui/theme';
 
 export default function NewClaim() {
@@ -44,16 +45,5 @@ export default function NewClaim() {
       <BottomSheet open={sheet === 'product'} title="Choose the product" onClose={() => setSheet(null)} scroll={false}><ProductSearch onPick={(x) => { setProduct(x.product); setSheet(null); return null; }} /></BottomSheet>
       <Scanner open={sheet === 'scan'} onClose={() => setSheet(null)} onCode={(code) => { set('serialNo')(code.toUpperCase()); setSheet(null); return Promise.resolve(null); }} />
     </Screen>
-  );
-}
-
-function SupplierSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (s: { id: string; name: string }) => void }) {
-  const [q, setQ] = useState('');
-  const list = useApi<Page<Party>>('/suppliers', { q: useDebounced(q.trim()), limit: 30 }, { enabled: open, keep: true });
-  return (
-    <BottomSheet open={open} title="Supplier" onClose={onClose}>
-      <SearchInput value={q} onChange={setQ} placeholder="Search name or phone" />
-      {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : !list.data ? <Skeleton rows={4} /> : list.data.items.length ? <Panel>{list.data.items.map((x, i) => <ListItem key={x.id} first={!i} title={x.name} sub={x.phone} onPress={() => onPick({ id: x.id, name: x.name })} />)}</Panel> : <EmptyState title="No supplier found" body="Suppliers are added on the website." />}
-    </BottomSheet>
   );
 }

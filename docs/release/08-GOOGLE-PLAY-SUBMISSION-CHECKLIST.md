@@ -11,7 +11,7 @@ Updated 23 December 2026. **Engineer** is whoever prepares the release.
 | Production API over https | Blocked | Planned in [18](18-HOSTING.md) | Owner | Set up |
 | Android build (AAB) | Blocked | Never compiled | Engineer | Android Studio licence, or EAS access |
 | Target API 36 and 16 KB pages | Not started | Expected from Expo SDK 58 | Engineer | Check the first build |
-| Permissions | In progress | Camera, biometrics, network. Microphone and overlay are blocked | Engineer | Read the built manifest |
+| Permissions | In progress | Camera (barcodes, pictures of items and bills), biometrics, network. Microphone and overlay are blocked | Engineer | Read the built manifest |
 | Store text and graphics | In progress | [09](09-STORE-METADATA.md), [14](14-RELEASE-ARTIFACTS.md) | Owner | Approve; Android screenshots are missing |
 | Privacy policy online | Blocked | Page written | Owner | Domain and hosting |
 | Account deletion web address | Blocked | Page built and tested | Owner | Domain and hosting |

@@ -28,7 +28,8 @@ async function shop() {
   const box = await made(post(o.token, `/products/${p.id}/packs`, { name: 'Box', sizeMilli: 6_000, salePriceMinor: 17_000, barcode: '8901234567894' }));
   const kase = await made(post(o.token, `/products/${p.id}/packs`, { name: 'Case', sizeMilli: 24_000, forSale: false }));
   const supplier = await made(post(o.token, '/suppliers', { name: 'Bakers' }));
-  const receive = (lines: object[], x: object = {}) => post(o.token, '/purchases', { supplierId: supplier.id, branchId: o.branchId, lines, ...x });
+  let bill = 0;
+  const receive = (lines: object[], x: object = {}) => post(o.token, '/purchases', { supplierId: supplier.id, branchId: o.branchId, supplierInvoiceNo: `B-${++bill}`, lines, ...x });
   const sell = (line: object, amountMinor: number) => post(o.token, '/sales', { branchId: o.branchId, lines: [{ productId: p.id, ...line }], payments: cash(amountMinor) });
   return { ...o, p, box, kase, supplierId: supplier.id as string, receive, sell };
 }

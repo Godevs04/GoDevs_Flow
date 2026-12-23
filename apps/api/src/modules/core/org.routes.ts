@@ -58,7 +58,7 @@ orgRouter.get('/branches', requirePermission('core.branch.view'), async (req, re
 orgRouter.post('/branches', requirePermission('core.branch.create'), async (req, res) => {
   const input = parse(branchSchema, req.body);
   const b = await inTransaction(async (tx) => {
-    await assertRoomFor('branches');
+    await assertRoomFor('branches', req.auth!.userId);
     return tx.branch.create({ data: input });
   }).catch((e: unknown) => dup(e, `Branch code ${input.code} is already used`));
   await audit(req, { action: 'branch.created', entity: 'branch', entityId: b.id, branchId: b.id, summary: `Branch ${b.name} (${b.code}) created` });
@@ -75,7 +75,7 @@ orgRouter.patch('/branches/:id', requirePermission('core.branch.edit', { branchF
   const b = await inTransaction(async (tx) => {
     if (archive === false) {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM branches WHERE "organizationId" = ${before.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
-      if ((await tx.branch.findUnique({ where: { id }, select: { archivedAt: true } }))?.archivedAt) await assertRoomFor('branches');
+      if ((await tx.branch.findUnique({ where: { id }, select: { archivedAt: true } }))?.archivedAt) await assertRoomFor('branches', req.auth!.userId);
     }
     return tx.branch.update({ where: { id }, data: { ...input, ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } });
   })
@@ -98,7 +98,7 @@ orgRouter.post('/warehouses', requirePermission('core.warehouse.create', { branc
   const branch = await db().branch.findFirst({ where: { id: input.branchId, archivedAt: null } });
   if (!branch) throw new AppError('VALIDATION_FAILED', 'Choose a valid branch', { fields: { branchId: 'Branch not found' } });
   const w = await inTransaction(async (tx) => {
-    await assertRoomFor('warehouses');
+    await assertRoomFor('warehouses', req.auth!.userId);
     return tx.warehouse.create({ data: input });
   }).catch((e: unknown) => dup(e, `Warehouse code ${input.code} is already used`));
   await audit(req, { action: 'warehouse.created', entity: 'warehouse', entityId: w.id, branchId: branch.id, summary: `Warehouse ${w.name} (${w.code}) created in ${branch.name}` });

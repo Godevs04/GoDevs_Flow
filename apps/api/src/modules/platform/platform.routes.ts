@@ -3,7 +3,8 @@ import { z } from 'zod';
 import {
   divRound, getModule, listQuerySchema, moduleDefinitionUpdateSchema, planSchema, platformLoginSchema, subscriptionAssignSchema,
 } from '@godevsflow/shared';
-import { db, inTransaction, type Prisma } from '../../db/client';
+import { featureDef, notForSale, type FeatureValues } from '@godevsflow/shared/entitlements';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import {
   clearRefreshCookie, createSession, REFRESH_COOKIE, revokeAllForSubject, revokeByRawToken, rotateSession, setRefreshCookie, signAccessToken,
 } from '../../lib/auth-tokens';
@@ -18,6 +19,8 @@ import { authLimiter, requireClientHeader } from '../../middleware/security';
 import { industryHistory } from '../core/industry-change.service';
 import { planModulesOf, tenantExists, withLimits } from './billing.service';
 import { refreshLiveAccess } from '../../realtime';
+import { addedTo, copyOfPlan } from './plans';
+import { catalogueRouter } from './catalogue.routes';
 import { platformOpsRouter } from './platform-ops.routes';
 import { beginSetup, checkCode, checkPassword, finishSetup, renewRecoveryCodes } from './staff-mfa.service';
 
@@ -262,6 +265,7 @@ platformRouter.put('/tenants/:id/subscription', requirePlatformRole('super_admin
   if (!(await tenantExists(id))) throw notFound('Tenant');
   const plan = await db().subscriptionPlan.findUnique({ where: { id: input.planId } });
   if (!plan) throw new AppError('VALIDATION_FAILED', 'Plan not found', { fields: { planId: 'Not found' } });
+  if (plan.status === 'draft') throw conflict('This plan is a draft. Make it active before giving it to a customer.');
   const published = new Set((await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } })).map((m) => m.moduleId));
 
   const result = await runWithTenant({ organizationId: id }, () =>
@@ -272,7 +276,7 @@ platformRouter.put('/tenants/:id/subscription', requirePlatformRole('super_admin
         where: { id: before.id },
         data: {
           planId: plan.id, planCode: plan.code, status: input.status, interval: input.interval, currentPeriodEnd: input.currentPeriodEnd,
-          usersLimit: plan.usersLimit, branchesLimit: plan.branchesLimit, warehousesLimit: plan.warehousesLimit, graceEndsAt: null,
+          ...copyOfPlan(plan), graceEndsAt: null,
           ...(input.status === 'trialing' ? { trialEndsAt: input.currentPeriodEnd } : {}),
           ...(before.planCode !== plan.code || before.status !== input.status ? { currentPeriodStart: new Date() } : {}),
         },
@@ -283,6 +287,7 @@ platformRouter.put('/tenants/:id/subscription', requirePlatformRole('super_admin
       return { sub, changes: diff(before, sub, ['planCode', 'status', 'interval', 'currentPeriodEnd']) };
     }),
   );
+  await refreshLiveAccess(id);
   await platformAudit(req, { action: 'subscription.changed', entity: 'subscription', entityId: result.sub.id, organizationId: id, changes: result.changes, summary: `Subscription set to ${plan.name} (${input.status})` });
   res.json(withLimits(result.sub));
 });
@@ -327,12 +332,13 @@ async function assertModulesExist(ids: string[]) {
 
 const limitColumns = (l: { users: number; branches: number; warehouses: number }) => ({ usersLimit: l.users, branchesLimit: l.branches, warehousesLimit: l.warehouses });
 
+/** Saves a plan. It is never shown to customers by this: a new plan is a draft unless it is made active, and only `/publish` offers it. */
 platformRouter.post('/plans', requirePlatformRole('super_admin'), async (req, res) => {
   const { limits, ...input } = parse(planSchema, req.body);
   await assertModulesExist(input.includedModules);
   try {
     const p = await db().subscriptionPlan.create({ data: { ...input, ...limitColumns(limits) } });
-    await platformAudit(req, { action: 'plan.created', entity: 'plan', entityId: p.id, summary: `Plan ${p.name} created` });
+    await platformAudit(req, { action: 'plan.created', entity: 'plan', entityId: p.id, summary: `Plan ${p.name} created (${p.status}, not published)` });
     res.status(201).json(withLimits(p));
   } catch (e) {
     if (isDuplicateKey(e)) throw conflict('Plan code already exists', { fields: { code: 'Already exists' } });
@@ -344,12 +350,77 @@ platformRouter.patch('/plans/:id', requirePlatformRole('super_admin'), async (re
   const id = idParam(req, 'id', 'Plan');
   const { limits, ...input } = parsePatch(planSchema.omit({ code: true }).partial(), req.body);
   if (input.includedModules) await assertModulesExist(input.includedModules);
-  const before = await db().subscriptionPlan.findUnique({ where: { id } });
-  if (!before) throw notFound('Plan');
-  const p = await db().subscriptionPlan.update({ where: { id }, data: { ...input, ...(limits ? limitColumns(limits) : {}) } });
-  const changes = diff(withLimits(before), withLimits(p), ['name', 'description', 'priceMonthlyMinor', 'priceAnnualMinor', 'setupFeeMinor', 'trialDays', 'includedModules', 'limits', 'status']);
+  const { before, p } = await inTransaction(async (tx) => {
+    await rawQuery(Prisma.sql`SELECT id FROM subscription_plans WHERE id = ${id}::uuid FOR UPDATE`);
+    const before = await tx.subscriptionPlan.findUnique({ where: { id } });
+    if (!before) throw notFound('Plan');
+    if (input.status === 'draft' && before.status !== 'draft') throw conflict('A plan that has been in use cannot be a draft again. Archive it instead.');
+    const p = await tx.subscriptionPlan.update({
+      where: { id },
+      // Archived plans leave the website at once; their customers keep them.
+      data: { ...input, ...(limits ? limitColumns(limits) : {}), ...(input.status && input.status !== 'active' ? { publishedAt: null } : {}) },
+    });
+    // A published plan has to stay one that may be published.
+    if (p.publishedAt) assertPublishable(p);
+    return { before, p };
+  });
+  const changes = diff(withLimits(before), withLimits(p), ['name', 'description', 'priceMonthlyMinor', 'priceAnnualMinor', 'setupFeeMinor', 'trialDays', 'includedModules', 'limits', 'features', 'selfService', 'status', 'publishedAt']);
   await platformAudit(req, { action: 'plan.updated', entity: 'plan', entityId: p.id, changes, summary: `Plan ${p.name} updated` });
   res.json(withLimits(p));
+});
+
+function assertPublishable(p: { name: string; status: string; selfService: boolean; features: Prisma.JsonValue }) {
+  if (p.status !== 'active') throw conflict('Only an active plan can be published');
+  if (!p.selfService) throw conflict(`${p.name} is arranged with the team, so it is not offered on the website`);
+  const waiting = notForSale(p.features as FeatureValues);
+  if (waiting.length) throw conflict(`${p.name} includes ${waiting.map((f) => featureDef(f).name).join(', ')}, which ${waiting.length === 1 ? 'is' : 'are'} not approved for sale yet`, { features: waiting });
+}
+
+/** Offers a plan to customers. The only way a plan becomes public; the name is typed so that it is not done by accident. */
+platformRouter.post('/plans/:id/publish', requirePlatformRole('super_admin'), async (req, res) => {
+  const id = idParam(req, 'id', 'Plan');
+  const { confirmName } = parse(z.object({ confirmName: z.string().trim().max(60) }), req.body);
+  const plan = await db().subscriptionPlan.findUnique({ where: { id } });
+  if (!plan) throw notFound('Plan');
+  if (confirmName !== plan.name) throw new AppError('VALIDATION_FAILED', `Type ${plan.name} to publish it`, { fields: { confirmName: 'Does not match' } });
+  if (plan.publishedAt) throw conflict('This plan is already published');
+  assertPublishable(plan);
+  // Only what was checked above is published: an edit in between makes this find nothing.
+  const [p] = await db().subscriptionPlan.updateManyAndReturn({ where: { id, updatedAt: plan.updatedAt }, data: { publishedAt: new Date() } });
+  if (!p) throw conflict('The plan was changed just now. Check it and publish again.');
+  await platformAudit(req, { action: 'plan.published', entity: 'plan', entityId: id, summary: `Plan ${p.name} published: customers can see and buy it` });
+  res.json(withLimits(p));
+});
+
+platformRouter.post('/plans/:id/unpublish', requirePlatformRole('super_admin'), async (req, res) => {
+  const id = idParam(req, 'id', 'Plan');
+  const [p] = await db().subscriptionPlan.updateManyAndReturn({ where: { id, publishedAt: { not: null } }, data: { publishedAt: null } });
+  if (!p) throw conflict('This plan is not published');
+  await platformAudit(req, { action: 'plan.unpublished', entity: 'plan', entityId: id, summary: `Plan ${p.name} taken off sale; its customers keep it` });
+  res.json(withLimits(p));
+});
+
+/** Gives a plan's present customers what was added to it since they started. It never lowers or removes anything. */
+platformRouter.post('/plans/:id/apply-additions', requirePlatformRole('super_admin'), async (req, res) => {
+  const id = idParam(req, 'id', 'Plan');
+  const plan = await db().subscriptionPlan.findUnique({ where: { id } });
+  if (!plan) throw notFound('Plan');
+  const orgs = await withoutTenant('platform: customers of one plan', () => db().subscription.findMany({ where: { planId: id }, select: { organizationId: true } }));
+  let changed = 0;
+  for (const { organizationId } of orgs) {
+    const did = await runWithTenant({ organizationId }, () => inTransaction(async (tx) => {
+      await rawQuery(Prisma.sql`SELECT id FROM subscriptions WHERE "organizationId" = ${organizationId}::uuid FOR UPDATE`);
+      const s = await tx.subscription.findFirst({ where: { planId: id } });
+      if (!s) return false;
+      const next = addedTo(s, plan);
+      if (!next) return false;
+      await tx.subscription.update({ where: { id: s.id }, data: next });
+      return true;
+    }));
+    if (did) { changed++; await refreshLiveAccess(organizationId); }
+  }
+  await platformAudit(req, { action: 'plan.additions_applied', entity: 'plan', entityId: id, summary: `Additions to ${plan.name} given to ${changed} of ${orgs.length} customers` });
+  res.json({ customers: orgs.length, changed });
 });
 
 // ---- module catalogue -------------------------------------------------------
@@ -391,3 +462,5 @@ platformRouter.get('/audit-logs', requirePlatformRole('super_admin'), async (req
 
 // ---- SaaS billing, marketplace orders, support access, dedicated deployments --------
 platformRouter.use(platformOpsRouter);
+// ---- add-ons, exceptions, usage and upgrade figures --------------------------------
+platformRouter.use(catalogueRouter);

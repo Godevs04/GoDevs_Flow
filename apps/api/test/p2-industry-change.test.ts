@@ -1,4 +1,5 @@
 /** Changing the kind of business, and applying a setup to a business that already runs. */
+import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -16,7 +17,7 @@ const ok = async (r: ReturnType<typeof post>): Promise<Json> => { const x = awai
 
 beforeAll(async () => {
   await db().moduleDefinition.updateMany({ where: { implemented: true }, data: { lifecycle: 'published' } });
-  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos'], usersLimit: 10 } });
+  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', features: APPROVED_FEATURES.starter, publishedAt: new Date(), priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos'], usersLimit: 10 } });
 });
 beforeEach(() => db().platformBillingSettings.upsert({ where: { key: 'default' }, update: { industryChangeMonths: 12, industryChangeExtra: 'granted' }, create: { key: 'default' } }));
 

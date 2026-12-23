@@ -11,6 +11,7 @@ enum DocEntityType {
   project
   online_order
   reimbursement
+  purchase_receipt
 }
 
 model DocFolder {

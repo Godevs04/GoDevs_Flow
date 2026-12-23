@@ -3,7 +3,7 @@ import { Server } from 'socket.io';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { config } from './config';
 import { db } from './db/client';
-import { isSessionLive, verifyAccessToken, type TenantClaims } from './lib/auth-tokens';
+import { liveSession, verifyAccessToken, type TenantClaims } from './lib/auth-tokens';
 import { runWithTenant } from './lib/tenant-context';
 import { UUID_RE } from './lib/z';
 import { AppError } from './lib/errors';
@@ -17,8 +17,9 @@ const SESSION_SWEEP_MS = 3_000;
 /** How often rights are reloaded for people whose rights changed in another API process. */
 const RIGHTS_SWEEP_MS = 60_000;
 
-type Live = { orgId: string; sid: string; auth: TenantAuth; checkedAt: number };
+type Live = { orgId: string; sid: string; onPhone: boolean; auth: TenantAuth; checkedAt: number };
 const live = (s: { data: unknown }) => s.data as Live;
+const phoneAllowed = (auth: TenantAuth) => auth.entitlements.switches.includes('mobile.access');
 const roomAllowed = (auth: TenantAuth, branchId: string, channel: string) =>
   evaluate(auth, channel === 'kitchen' ? 'restaurant.kitchen.view' : 'restaurant.order.view', { branchId }).allowed;
 
@@ -32,10 +33,13 @@ export function attachRealtime(server: HttpServer) {
     try {
       const token = String(socket.handshake.auth?.token ?? '');
       const claims = verifyAccessToken<TenantClaims>('tenant', token);
-      if (!(await isSessionLive(claims.sid))) throw new Error('session ended');
+      const session = await liveSession(claims.sid);
+      if (!session) throw new Error('session ended');
+      const onPhone = session.client === 'mobile';
       const orgId = String(claims.org);
       const auth = await runWithTenant({ organizationId: orgId }, () => loadTenantAuth(String(claims.sub), orgId));
-      Object.assign(socket.data, { orgId, sid: claims.sid, auth, checkedAt: Date.now() } satisfies Live);
+      if (onPhone && !phoneAllowed(auth)) throw new Error('not in plan');
+      Object.assign(socket.data, { orgId, sid: claims.sid, onPhone, auth, checkedAt: Date.now() } satisfies Live);
       next();
     } catch {
       next(new Error('unauthorised'));
@@ -86,6 +90,7 @@ export async function refreshLiveAccess(orgId: string, userId?: string) {
       continue;
     }
     for (const s of theirs) {
+      if (live(s).onPhone && !phoneAllowed(auth)) { s.disconnect(true); continue; }
       Object.assign(s.data as Live, { auth, checkedAt: Date.now() });
       for (const room of s.rooms) {
         const [, , branchId, channel] = room.split(':');

@@ -9,12 +9,13 @@ import { lineKey, lineUnit, needsPrescription, pricedBody, saleBody, useCart, ty
 import { CustomerSheet } from '@/features/sales/CustomerSheet';
 import { OffersGiven } from '@/features/sales/offers';
 import { confirmPending, submitSale, usePending } from '@/features/sales/submit';
-import { dateTime, money, qty, toMinor } from '@/lib/format';
-import { errorText, useCan } from '@/session/store';
+import { money, qty, toMinor } from '@/lib/format';
+import { useCan } from '@/session/store';
 import { Button, Field, ListItem, Notice, Panel, Txt } from '@/ui/base';
 import { useBranch } from '@/ui/BranchPicker';
 import { FilterChips, TextInput } from '@/ui/inputs';
 import { Screen } from '@/ui/screen';
+import { Unconfirmed } from '@/ui/Unconfirmed';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/states';
 import { color, space } from '@/ui/theme';
 
@@ -29,28 +30,9 @@ export default function Checkout() {
   const [own] = useState(phase === 'idle');
   const lines = useCart((s) => s.lines);
   const branch = useBranch();
-  if (phase === 'unconfirmed' || (phase === 'sending' && !own)) return <Unconfirmed />;
+  if (phase === 'unconfirmed' || (phase === 'sending' && !own)) return <Unconfirmed use={usePending} confirm={confirmPending} onDone={done} noun="sale" again="Do not bill it again." />;
   if (!lines.length || !branch.id) return <Screen><EmptyState title="The cart is empty" body="Add items first." action={{ label: 'Add items', onPress: () => router.replace('/pos') }} /></Screen>;
   return <Pay branchId={branch.id} branchName={branch.name} />;
-}
-
-/** The server never answered, or the app closed mid-way. The only action is to ask again with the same key. */
-function Unconfirmed() {
-  const { pending, phase } = usePending();
-  const again = useWrite(confirmPending, done);
-  if (!pending) return null;
-  const sending = phase === 'sending';
-  return (
-    <Screen footer={sending ? undefined : <Button label="Check and finish this sale" loading={again.isPending} onPress={() => again.mutate()} />}>
-      {sending ? <><Skeleton rows={1} /><Txt accessibilityLiveRegion="polite" style={s.center}>Saving the sale. Keep the app open.</Txt></> : (
-        <>
-          <Notice tone="warning">No clear reply came back for this sale, so it may or may not be saved. Do not bill it again. Checking is safe: the sale is saved once, however often you check.</Notice>
-          <Panel><View style={s.pad}><Field label="Amount" value={money(pending.totalMinor)} strong /><Field label="Items" value={String(pending.body.lines.length)} /><Field label="Sent" value={dateTime(pending.at)} /></View></Panel>
-          {again.isError ? <Notice tone="danger">{errorText(again.error)}</Notice> : null}
-        </>
-      )}
-    </Screen>
-  );
 }
 
 function Pay({ branchId, branchName }: { branchId: string; branchName: string }) {

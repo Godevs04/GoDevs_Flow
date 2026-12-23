@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { costOf } from '../inventory/costing';
+import { costOf, stockTotals } from '../inventory/costing';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
-import { branchScope } from '../../lib/list';
+import { branchIdsFor, branchScope } from '../../lib/list';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { branchSql, DAY_SQL, n, orgOf, range, result, send, SIGNED_TOTAL, type ReportInput, type ReportResult } from './report-kit';
 import { buildInsights, INSIGHT_PERMISSIONS, TRADE_REPORTS } from './trade-reports';
@@ -36,10 +36,12 @@ reportsRouter.get('/dashboard', requirePermission('pos.sale.view'), async (req, 
       SELECT SUM("balanceMinor") AS total, SUM("balanceMinor") FILTER (WHERE "dueDate" < ${now}) AS overdue
       FROM purchase_receipts WHERE "organizationId" = ${org}::uuid AND kind = 'receipt' AND "balanceMinor" > 0`),
     (async () => {
-      const prods = await db().product.findMany({ where: { status: 'active', reorderLevelMilli: { gt: 0 } }, select: { id: true, name: true, reorderLevelMilli: true, unit: true } });
-      const bal = await db().stockBalance.groupBy({ by: ['productId'], where: { productId: { in: prods.map((p) => p.id) } }, _sum: { qtyMilli: true } });
-      const m = new Map(bal.map((b) => [b.productId, n(b._sum.qtyMilli)]));
-      return prods.map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: m.get(p.id) ?? 0, reorderLevelMilli: p.reorderLevelMilli })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli).slice(0, 8);
+      const [watched, held] = await Promise.all([
+        rawQuery<{ id: string; name: string; unit: string; level: bigint }>(Prisma.sql`
+          SELECT id, name, unit, "reorderLevelMilli" AS level FROM products WHERE "organizationId" = ${org}::uuid AND status = 'active' AND "reorderLevelMilli" > 0 ORDER BY name, id`),
+        stockTotals({ branchIds: branchIdsFor(req) }),
+      ]);
+      return watched.map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: held.get(p.id) ?? 0, reorderLevelMilli: n(p.level) })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli).slice(0, 8);
     })(),
     db().salesInvoice.findMany({ where: { ...scope, status: { not: 'void' } }, select: { id: true, number: true, date: true, totalMinor: true, kind: true, status: true, customerName: true, createdByName: true }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 8 }),
     db().registerShift.findMany({ where: { ...scope, status: 'open' }, select: { id: true, register: true, openedByName: true, openedAt: true } }),
@@ -156,21 +158,25 @@ async function buildPurchaseRegister(req: ReportInput): Promise<ReportResult> {
 }
 reportsRouter.get('/reports/purchase-register', requirePermission('purchasing.receipt.view'), async (req, res) => send(req, res, await buildPurchaseRegister({ auth: req.auth!, query: req.query })));
 
-async function buildStockValuation(_input: ReportInput): Promise<ReportResult> {
-  const products = await db().product.findMany({
-    where: { status: 'active', trackInventory: true, kind: { notIn: ['service', 'menu_item'] } },
-    select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, avgCostMilli: true, salePriceMinor: true, category: { select: { name: true } } },
-  });
-  const bal = await db().stockBalance.groupBy({ by: ['productId'], _sum: { qtyMilli: true } });
-  const m = new Map(bal.map((b) => [b.productId, n(b._sum.qtyMilli)]));
-  const rows = products.map((p) => { const q = m.get(p.id) ?? 0; return { name: p.name, sku: p.sku, category: p.category?.name ?? '', qty: q, unit: p.unit, avgCost: p.avgCostMinor, value: costOf(p, q), retailValue: Math.round(((p.salePriceMinor ?? 0) * q) / 1000) }; }).filter((r) => r.qty !== 0).sort((a, b) => b.value - a.value);
+async function buildStockValuation(input: ReportInput): Promise<ReportResult> {
+  const org = orgOf(input);
+  const [items, held, categories] = await Promise.all([
+    rawQuery<{ id: string; name: string; sku: string; unit: string; category: string | null; cost: bigint; fine: bigint | null; price: bigint | null }>(Prisma.sql`
+      SELECT id, name, sku, unit, "categoryId" AS category, "avgCostMinor" AS cost, "avgCostMilli" AS fine, "salePriceMinor" AS price FROM products
+      WHERE "organizationId" = ${org}::uuid AND status = 'active' AND "trackInventory" AND kind NOT IN ('service', 'menu_item') ORDER BY name, id`),
+    stockTotals({ branchIds: branchIdsFor(input) }),
+    db().category.findMany({ select: { id: true, name: true } }),
+  ]);
+  const names = new Map(categories.map((c) => [c.id, c.name]));
+  const rows = items.map((r) => { const q = held.get(r.id) ?? 0; return { name: r.name, sku: r.sku, category: names.get(r.category ?? '') ?? '', qty: q, unit: r.unit, avgCost: n(r.cost), value: costOf({ avgCostMinor: r.cost, avgCostMilli: r.fine }, q), retailValue: Math.round((n(r.price) * q) / 1000) }; })
+    .filter((r) => r.qty !== 0).sort((a, b) => b.value - a.value);
   return result('stock-valuation', [{ key: 'name', label: 'Item' }, { key: 'sku', label: 'SKU' }, { key: 'category', label: 'Category' }, { key: 'qty', label: 'Qty', qty: true }, { key: 'unit', label: 'Unit' }, { key: 'avgCost', label: 'Avg cost', money: true }, { key: 'value', label: 'Value at cost', money: true }, { key: 'retailValue', label: 'Value at MRP/price', money: true }], rows, { totalMinor: rows.reduce((a, r) => a + r.value, 0) });
 }
 reportsRouter.get('/reports/stock-valuation', requirePermission('inventory.valuation.view'), async (req, res) => send(req, res, await buildStockValuation({ auth: req.auth!, query: req.query })));
 
-async function buildReceivables(_input: ReportInput): Promise<ReportResult> {
+async function buildReceivables(input: ReportInput): Promise<ReportResult> {
   const now = Date.now();
-  const inv = await db().salesInvoice.findMany({ where: { kind: 'invoice', balanceMinor: { gt: 0 }, status: { not: 'void' } }, select: { date: true, customerId: true, customerName: true, customerPhone: true, balanceMinor: true } });
+  const inv = await db().salesInvoice.findMany({ where: { ...branchScope(input), kind: 'invoice', balanceMinor: { gt: 0 }, status: { not: 'void' } }, select: { date: true, customerId: true, customerName: true, customerPhone: true, balanceMinor: true } });
   const by = new Map<string, Record<string, number | string>>();
   for (const i of inv) {
     const k = String(i.customerId);

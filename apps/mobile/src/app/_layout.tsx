@@ -10,6 +10,8 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/api/hooks';
 import { useRealtime } from '@/api/realtime';
+import { loadDraft } from '@/features/receiving/draft';
+import { loadPendingReceipt } from '@/features/receiving/submit';
 import { loadCart } from '@/features/sales/cart';
 import { loadPending } from '@/features/sales/submit';
 import { lock, restore, useSession } from '@/session/store';
@@ -48,7 +50,7 @@ function Root() {
   const away = useRef<number | null>(null);
   const cover = useCover(inside && lockOn);
   useRealtime();
-  useEffect(() => { if (inside) { loadCart(); loadPending(); } }, [inside, org]);
+  useEffect(() => { if (inside) { loadCart(); loadPending(); loadDraft(); loadPendingReceipt(); } }, [inside, org]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') away.current = Date.now();
@@ -78,7 +80,10 @@ function Root() {
           <Stack.Screen name="pos/index" options={{ title: 'New sale' }} />
           <Stack.Screen name="pos/checkout" options={{ title: 'Checkout' }} />
           <Stack.Screen name="products/index" options={{ title: 'Products' }} />
-          <Stack.Screen name="products/[id]" options={{ title: 'Product' }} />
+          <Stack.Screen name="products/[id]" options={{ title: 'Item' }} />
+          <Stack.Screen name="products/new" options={{ title: 'New item' }} />
+          <Stack.Screen name="products/edit/[id]" options={{ title: 'Edit item' }} />
+          <Stack.Screen name="products/variants/[id]" options={{ title: 'Add variants' }} />
           <Stack.Screen name="stock/index" options={{ title: 'Stock' }} />
           <Stack.Screen name="stock/movements" options={{ title: 'Stock movements' }} />
           <Stack.Screen name="stock/expiring" options={{ title: 'Batches and expiry' }} />
@@ -89,6 +94,9 @@ function Root() {
           <Stack.Screen name="purchase-orders/[id]" options={{ title: 'Purchase order' }} />
           <Stack.Screen name="purchases/index" options={{ title: 'Goods received' }} />
           <Stack.Screen name="purchases/[id]" options={{ title: 'Goods receipt' }} />
+          <Stack.Screen name="receiving/index" options={{ title: 'Receive goods' }} />
+          <Stack.Screen name="receiving/items" options={{ title: 'Items received' }} />
+          <Stack.Screen name="receiving/review" options={{ title: 'Check and save' }} />
           <Stack.Screen name="suppliers/index" options={{ title: 'Suppliers' }} />
           <Stack.Screen name="suppliers/[id]" options={{ title: 'Supplier' }} />
           <Stack.Screen name="customers/index" options={{ title: 'Customers' }} />

@@ -63,3 +63,16 @@ test('an owner schedules closing the business and can keep it', async ({ page })
   await page.getByRole('button', { name: 'Keep the business' }).click();
   await expect(page.getByRole('button', { name: 'Close this business' })).toBeVisible();
 });
+
+test('search engines are given one address for each public page, and nothing of the app', async ({ page }) => {
+  const canonical = page.locator('link[rel="canonical"]');
+  for (const path of ['/', '/privacy', '/contact']) {
+    await page.goto(`${path}?from=mail`);
+    await expect(canonical).toHaveAttribute('href', `https://godevsflow.com${path}`);
+  }
+  await page.goto('/login');
+  await expect(page.getByLabel('Work email')).toBeVisible();
+  await expect(canonical).toHaveCount(0);
+  expect(await (await page.request.get('/robots.txt')).text()).toContain('Sitemap: https://godevsflow.com/sitemap.xml');
+  expect((await (await page.request.get('/sitemap.xml')).text()).match(/<loc>/g)).toHaveLength(5);
+});

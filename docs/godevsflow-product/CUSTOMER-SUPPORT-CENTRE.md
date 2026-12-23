@@ -11,7 +11,7 @@ Today support is one email address, plus a strong existing feature: an owner can
 | Help centre | Searchable articles, built from the existing 23-chapter user guide after review | P1 |
 | Contextual help | Articles for the current screen | P1 |
 | Tickets | Create, attach, reply, reopen, rate | P1 |
-| Email | `hi@godevsflow.in` replies join the ticket | P1 |
+| Email | `hi@godevsflow.com` replies join the ticket | P1 |
 | Phone | Shown only when a number is set in platform settings | P1 |
 | Status page | Hosted separately, so it works when the product does not | P1 |
 | Live chat | With real availability | P2 |

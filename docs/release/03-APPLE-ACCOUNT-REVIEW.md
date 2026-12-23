@@ -12,7 +12,7 @@ Apple's public lookup shows that the app ID supplied for this release belongs to
 
 The owner chose **`in.godevsflow.app`** on 23 December 2026, for iOS and Android. The code uses it. Development and staging builds add `.dev` and `.staging`.
 
-It becomes permanent at the first upload. Register `godevsflow.in` before then, because the identifier is based on that domain.
+It becomes permanent at the first upload. The website moved to `godevsflow.com` on 24 December 2026. Whether the identifier follows is open: see [Mobile identity](../domain-migration/MOBILE_IDENTITY_ASSESSMENT.md).
 
 ## 3. Individual or organisation
 

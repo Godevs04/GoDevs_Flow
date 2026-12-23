@@ -1,6 +1,8 @@
 export * from './plans';
 export * from './mrp';
 export * from './offers';
+export * from './barcode';
+export * from './purchase';
 /**
  * Document (invoice / bill / credit note) calculation for Indian GST.
  *
@@ -198,6 +200,8 @@ export function ean13(base12: string): string {
   const sum = [...base12].reduce((a, d, i) => a + Number(d) * (i % 2 ? 3 : 1), 0);
   return base12 + ((10 - (sum % 10)) % 10);
 }
+
+
 
 /** Effective selling price: an active offer beats the wholesale tier, which beats the list price. Used by the server and the billing preview. */
 export function effectivePrice(

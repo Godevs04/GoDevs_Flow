@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
+import { usePendingReceipt } from '@/features/receiving/submit';
 import { usePending } from '@/features/sales/submit';
 import { APP_ENV, APP_VERSION, SITE } from '@/lib/env';
 import { date, humanize } from '@/lib/format';
@@ -14,7 +15,9 @@ import { color, space } from '@/ui/theme';
 
 export default function Profile() {
   const { session, biometric } = useSession();
-  const pending = usePending((s) => s.pending);
+  const sale = usePending((s) => s.pending);
+  const receipt = usePendingReceipt((s) => s.pending);
+  const unconfirmed = [sale && 'sale', receipt && 'receipt'].filter(Boolean).join(' and ');
   const [asking, setAsking] = useState<'out' | 'switch' | null>(null);
   const [busy, setBusy] = useState(false);
   if (!session) return null;
@@ -54,7 +57,7 @@ export default function Profile() {
       <Txt v="caption" c={color.ink3} style={s.center}>Version {APP_VERSION}{APP_ENV === 'production' ? '' : ` · ${APP_ENV}`}</Txt>
       <ConfirmationDialog
         open={!!asking} title={asking === 'switch' ? 'Switch business?' : 'Sign out?'} confirm={asking === 'switch' ? 'Continue' : 'Sign out'} loading={busy} onClose={() => setAsking(null)}
-        body={`${asking === 'switch' ? 'You will sign in to the other business with your password. ' : ''}Items in an unfinished cart are discarded.${pending ? ' The unconfirmed sale stays on this phone until you sign in here again.' : ''}`}
+        body={`${asking === 'switch' ? 'You will sign in to the other business with your password. ' : ''}Items in an unfinished cart are discarded.${unconfirmed ? ` The unconfirmed ${unconfirmed} ${sale && receipt ? 'stay' : 'stays'} on this phone until you sign in here again.` : ''}`}
         onConfirm={() => { setBusy(true); void signOut().finally(() => setBusy(false)); }}
       />
     </Screen>

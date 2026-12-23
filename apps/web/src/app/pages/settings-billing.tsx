@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, tenantApi } from '../../lib/api';
-import { useCan } from '../../lib/session';
+import { ordersInPlan } from '@godevsflow/shared/billing';
+import { ApiError, refresh, tenantApi } from '../../lib/api';
+import { useCan, useTenant } from '../../lib/session';
 import { Button, Checkbox, ErrorState, Field, Input, MoneyInput, Panel, RateInput, Select, Skeleton, toast } from '../../ui';
 
 interface BusinessSettings {
   negativeStock: 'block' | 'allow'; roundToRupee: boolean; cashierDiscountLimitRate: number; ewayBillThresholdMinor?: number; loyaltyPointsPer100: number; loyaltyPointValueMinor: number;
-  fyStartMonth: number; upiId?: string; invoiceTerms?: string;
+  fyStartMonth: number; upiId?: string; invoiceTerms?: string; requirePurchaseOrder?: boolean;
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MAX_LOGO_BYTES = 200 * 1024;
@@ -62,6 +63,8 @@ export function BillingSettingsPanel() {
   const can = useCan();
   const qc = useQueryClient();
   const editable = can('core.organization.configure');
+  const hasOrders = useTenant((s) => ordersInPlan(s.session?.heldBack));
+  const ordersOnly = useTenant((s) => Boolean(s.session?.requirePurchaseOrder));
   const q = useQuery({ queryKey: ['business-settings'], queryFn: () => tenantApi.get<BusinessSettings>('/settings/business') });
   const [d, setD] = useState<BusinessSettings | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -69,7 +72,8 @@ export function BillingSettingsPanel() {
   const save = useMutation({
     // Number rules are saved by their own panel (settings-numbering.tsx); never send a stale copy here.
     mutationFn: () => { const { numberRules: _rules, ...rest } = (d ?? {}) as BusinessSettings & { numberRules?: unknown }; return tenantApi.patch<BusinessSettings>('/settings/business', rest); },
-    onSuccess: (s) => { qc.setQueryData(['business-settings'], s); setErrors({}); toast.success('Billing settings saved'); },
+    // Signing the session again brings the receiving rule to the other screens.
+    onSuccess: (s) => { if (Boolean(s.requirePurchaseOrder) !== ordersOnly) void refresh('tenant'); qc.setQueryData(['business-settings'], s); setErrors({}); toast.success('Billing settings saved'); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   if (q.isError) return <Panel title="Billing & invoices" className="mt-4"><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>;
@@ -86,6 +90,8 @@ export function BillingSettingsPanel() {
           <Field label="Loyalty points per ₹100" hint="0 turns loyalty off" error={errors.loyaltyPointsPer100}>{(f) => <Input {...f} type="number" min={0} max={100} value={d.loyaltyPointsPer100} onChange={(e) => set({ loyaltyPointsPer100: Math.max(0, Number(e.target.value) || 0) })} />}</Field>
           <Field label="Value of one point (paise)" error={errors.loyaltyPointValueMinor}>{(f) => <Input {...f} type="number" min={0} max={10000} value={d.loyaltyPointValueMinor} onChange={(e) => set({ loyaltyPointValueMinor: Math.max(0, Number(e.target.value) || 0) })} />}</Field>
           <Field label="E-way bill needed above" hint="Dispatches worth more need an e-way bill number or a noted exemption" error={errors.ewayBillThresholdMinor}>{(f) => <MoneyInput {...f} value={d.ewayBillThresholdMinor ?? 5_000_000} onChange={(v) => set({ ewayBillThresholdMinor: v ?? 0 })} />}</Field>
+          <Checkbox className="md:col-span-3" checked={Boolean(d.requirePurchaseOrder)} disabled={!hasOrders && !d.requirePurchaseOrder} onChange={(e) => set({ requirePurchaseOrder: e.target.checked })} label="Goods come in only against a purchase order"
+            description={hasOrders ? 'Receiving without an approved order, or items that are not on it, is refused for everyone, on the web and on phones. Buying produce from farmers is not affected.' : 'Your plan has no purchase orders. Growth includes them.'} />
           <Checkbox className="md:col-span-3" checked={d.roundToRupee} onChange={(e) => set({ roundToRupee: e.target.checked })} label="Round bill totals to the nearest rupee" description="The round-off is shown on the invoice and posted to its own account." />
           <Field label="Invoice terms" optional className="md:col-span-3" error={errors.invoiceTerms} hint="Printed at the foot of invoices unless a layout sets its own">{(f) => (
             <textarea id={f.id} aria-describedby={f["aria-describedby"]} aria-invalid={f.invalid || undefined} rows={3} maxLength={1200} value={d.invoiceTerms ?? ''} onChange={(e) => set({ invoiceTerms: e.target.value })} placeholder="Goods once sold can be exchanged within 7 days with the bill."

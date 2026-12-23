@@ -13,7 +13,9 @@
     "./printing": "./src/printing/index.ts",
     "./payroll": "./src/payroll/index.ts",
     "./industry": "./src/industry/index.ts",
-    "./customization": "./src/customization/index.ts"
+    "./customization": "./src/customization/index.ts",
+    "./site": "./src/site.ts",
+    "./entitlements": "./src/entitlements/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

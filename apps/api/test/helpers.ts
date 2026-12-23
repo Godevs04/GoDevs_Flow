@@ -1,3 +1,4 @@
+import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import request from 'supertest';
@@ -64,7 +65,7 @@ export function useDatabase() {
     await syncModuleCatalog();
     await db().subscriptionPlan.create({
       data: {
-        code: 'growth', name: 'Growth', priceMonthlyMinor: 249_900, priceAnnualMinor: 2_499_000, trialDays: 14,
+        code: 'growth', name: 'Growth', features: APPROVED_FEATURES.growth, publishedAt: new Date(), priceMonthlyMinor: 249_900, priceAnnualMinor: 2_499_000, trialDays: 14,
         includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing'], usersLimit: 5, branchesLimit: 3, warehousesLimit: 6,
       },
     });

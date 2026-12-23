@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import type { TenantAuth } from '../middleware/auth';
+import { Prisma } from '../generated/prisma/client';
 import { UUID_RE } from './z';
 
 /** What branch scoping needs from a request; background jobs pass the same shape without one. */
@@ -25,9 +26,26 @@ export function searchText(req: Request) {
 }
 
 /**
- * Case-insensitive "contains" search across string columns, as a Prisma where fragment. Combine with
- * other conditions through AND: `{ AND: [search(req, ['name', 'sku']), branchScope(req)] }`.
+ * Case-insensitive "contains" search across string columns, as a Prisma where fragment: every word is found
+ * somewhere, in any order and any column ("prestige led" finds "LED Bulb 9 W" of Prestige). Combine with other
+ * conditions through AND: `{ AND: [searchWords(req, ['name', 'sku']), branchScope(req)] }`.
+ *
+ * There is no text index behind it on purpose. PostgreSQL does not use one for ILIKE under row-level security, and
+ * the way around that would let a query look at other organisations' rows. The organisation's own items are read
+ * instead: about 80 ms for 50,000 (test/items-speed.test.ts).
  */
+export function searchWords(req: Request, fields: string[]) {
+  const words = searchText(req).split(/\s+/).filter(Boolean).slice(0, 8);
+  return words.length ? { AND: words.map((w) => ({ OR: fields.map((f) => ({ [f]: { contains: w, mode: 'insensitive' as const } })) })) } : {};
+}
+
+/** `searchWords` for a hand-written query: `AND (…)` for each word, or nothing. */
+export function wordsSql(req: Request, columns: Prisma.Sql[]) {
+  const words = searchText(req).split(/\s+/).filter(Boolean).slice(0, 8);
+  return words.length ? Prisma.join(words.map((w) => Prisma.sql`AND (${Prisma.join(columns.map((c) => Prisma.sql`${c} ILIKE ${`%${w.replace(/[\\%_]/g, '\\$&')}%`}`), ' OR ')})`), ' ') : Prisma.empty;
+}
+
+/** Like `searchWords`, for one phrase: the text is found as typed, in one column. */
 export function search(req: Request, fields: string[]) {
   const q = searchText(req);
   if (!q) return {};

@@ -10,6 +10,7 @@ import { registerSchedule } from '../../lib/jobs/queue';
 import { runRenewals } from '../platform/billing.service';
 import { releaseExpiredHolds } from '../ecommerce/ecommerce.service';
 import { runEscalations } from '../customization/workflow.service';
+import { clearOldApiRecords, sendDueWebhooks } from '../integrations/webhooks.service';
 import { runScheduledNightAudits } from '../hotel/night-audit';
 
 export const FIVE_MINUTES = 5 * 60_000;
@@ -21,6 +22,10 @@ export function registerCoreSchedules() {
   registerSchedule('hotel.night-audit', FIVE_MINUTES, () => runScheduledNightAudits());
   /** Online store: unpaid online-payment orders whose stock hold has lapsed give the stock back (idempotent). */
   registerSchedule('ecommerce.release-holds', 60_000, () => releaseExpiredHolds(new Date()));
+  /** Webhooks: messages whose next try is due. */
+  registerSchedule('webhooks.due', 60_000, () => sendDueWebhooks());
+  /** Public API: request log and finished messages older than a month. */
+  registerSchedule('api.clear-log', 6 * 60 * 60_000, () => clearOldApiRecords());
   /** SaaS subscriptions: renewal invoices, past-due, suspension after grace (idempotent per period). 0 turns it off. */
   if (config.SAAS_RENEWAL_INTERVAL_MINUTES > 0) registerSchedule('saas.renewals', config.SAAS_RENEWAL_INTERVAL_MINUTES * 60_000, () => runRenewals(new Date()));
 }

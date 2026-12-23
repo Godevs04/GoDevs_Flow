@@ -57,7 +57,7 @@ describe('tenant administration', () => {
     const { orgId, token } = await registerOrg();
     const plan = await api().post('/api/v1/platform/plans').set(auth(p)).send({
       code: 'enterprise-x', name: 'Enterprise X', priceMonthlyMinor: 999_900, priceAnnualMinor: 9_999_000, trialDays: 0,
-      includedModules: ['catalog'], limits: { users: 100, branches: 20, warehouses: 40 },
+      includedModules: ['catalog'], limits: { users: 100, branches: 20, warehouses: 40 }, status: 'active',
     });
     expect(plan.status).toBe(201);
     const end = new Date(Date.now() + 30 * 86_400_000).toISOString();

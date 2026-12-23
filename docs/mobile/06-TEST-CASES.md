@@ -4,11 +4,13 @@ Run on 23 December 2026 against a disposable copy of the demo database. “Simul
 
 | Status | Cases |
 |---|---|
-| Pass | 60 |
-| Not run | 7 |
+| Pass | 69 |
+| Not run | 8 |
 | Not supported | 7 |
 | Partial | 5 |
-| **Total** | **79** |
+| **Total** | **89** |
+
+ITEM-001 to 018 and GRN-001 to 016 count as one case each.
 
 ## Sign-in
 
@@ -128,6 +130,26 @@ Run on 23 December 2026 against a disposable copy of the demo database. “Simul
 | FILE-001 | Open a document | Kongu Precision | Open Documents | File opens | List shown; opening a file not run | Partial | Simulator |
 | FILE-002 | File without permission | Cashier | GET /documents | Refused | 403 | Pass | Direct API call; API suite |
 | FILE-003 | Share | Invoice | Share PDF | Share sheet | As expected | Pass | 31 |
+
+## Items
+
+| ID | Objective | Preconditions and data | Steps | Expected | Actual | Status | Evidence |
+|---|---|---|---|---|---|---|---|
+| ITEM-001 to 018 | Forms, roles, filters, scan results, variants, photo rules | Test doubles for camera and library | `apps/mobile/test/items.test.tsx` | One rule per case, named in the file | As expected | Pass (automated) | Jest |
+| ITEM-019 | Add an item with a barcode and photo | Nilgiri Fresh Mart, owner | Choose a picture, type a barcode with a wrong digit, correct it, save | Warning for the wrong digit; one item; picture without place or time | As expected. The stored picture was 1200 px, with no GPS or date | Pass | 41; `e2e/items.yaml` |
+| ITEM-020 | Add colours to an item | Vastra Boutique, owner | Add Rose and Mint | Two items with their own barcodes; the first keeps its stock | As expected | Pass | 47 |
+| ITEM-021 | Scan with a real camera | Real phone | Scan while adding an item | Code filled in | A simulator has no camera | Not run | — |
+
+## Goods receiving
+
+| ID | Objective | Preconditions and data | Steps | Expected | Actual | Status | Evidence |
+|---|---|---|---|---|---|---|---|
+| GRN-001 to 016 | Drafts, packs, batches, serials, roles, resend, cash question | Test doubles for the server | `apps/mobile/test/receiving.test.tsx` | One rule per case, named in the file | As expected | Pass (automated) | Jest |
+| GRN-017 | Receive part of an order | Order for 20 sugar and 12 biscuits | Enter 8 sugar, and a batch for the biscuits; save | Stock +8 and +12; order stays open for 12 | As expected; the estimate equalled the saved total | Pass | 42, 43, 44 |
+| GRN-018 | Receive without an order | Nilgiri Fresh Mart, owner | `e2e/receiving.yaml` | One receipt, stock +5 | As expected. The script ran from start to finish | Pass | Simulator |
+| GRN-019 | Photo of the supplier's bill | Kongu Precision, with Documents | Choose a picture on the receipt | File kept with the receipt | As expected | Pass | 46 |
+| GRN-020 | Reply lost while saving | The server saves, the reply is thrown away | Save, close the app, reopen, finish | One receipt | The same key was sent twice; one receipt, one stock entry | Pass | 45, 46 |
+| GRN-021 | Unconfirmed receipt is announced | As GRN-020 | Open Home; sign out | Both mention it | Home said nothing at first; fixed. The fix was checked with Jest, not again on the simulator | Pass after fix | Jest |
 
 ## Network
 

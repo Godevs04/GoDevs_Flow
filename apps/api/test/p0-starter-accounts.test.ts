@@ -1,4 +1,5 @@
 /** Starter: simple money screens over the full double-entry books, which are complete on the day of an upgrade. */
+import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/db/client';
@@ -20,8 +21,8 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kol
 beforeAll(async () => {
   const limits = { usersLimit: 5, branchesLimit: 3, warehousesLimit: 6 };
   await db().moduleDefinition.updateMany({ where: { implemented: true }, data: { lifecycle: 'published' } });
-  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', priceMonthlyMinor: 100, priceAnnualMinor: 1000, includedModules: ['catalog', 'crm', 'inventory', 'pos', 'purchasing'], ...limits } });
-  for (const code of ['enterprise', 'professional']) await db().subscriptionPlan.create({ data: { code, name: code, priceMonthlyMinor: 900, priceAnnualMinor: 9000, includedModules: ['pos'], ...limits } });
+  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', features: APPROVED_FEATURES.starter, publishedAt: new Date(), priceMonthlyMinor: 100, priceAnnualMinor: 1000, includedModules: ['catalog', 'crm', 'inventory', 'pos', 'purchasing'], ...limits } });
+  for (const code of ['enterprise', 'professional']) await db().subscriptionPlan.create({ data: { code, name: code, features: APPROVED_FEATURES.enterprise, selfService: false, priceMonthlyMinor: 900, priceAnnualMinor: 9000, includedModules: ['pos'], ...limits } });
 });
 
 const register = (planCode: string) => post('', '/auth/register', {

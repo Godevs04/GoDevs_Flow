@@ -4,6 +4,7 @@
  * real HTTP API so every ledger, stock balance, report and audit entry is produced by the same
  * code paths a real business uses.
  */
+import { copyOfPlan } from '../../modules/platform/plans';
 import { calculateDocument, needsWholeQty } from '@godevsflow/shared/billing';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { hashPassword } from '../../lib/auth-tokens';
@@ -100,7 +101,7 @@ async function createTenant(spec: OrgSpec, password: string) {
       data: {
         planId: plan!.id, planCode: spec.plan, status: trial ? 'trialing' : 'active', interval: trial ? 'monthly' : 'annual',
         currentPeriodStart: start, currentPeriodEnd: trial ? dayAt(9, 10) : end, trialEndsAt: trial ? dayAt(9, 10) : null,
-        usersLimit: plan!.usersLimit, branchesLimit: plan!.branchesLimit, warehousesLimit: plan!.warehousesLimit,
+        ...copyOfPlan(plan!),
       },
     });
     for (const moduleId of moduleClosure(spec.modules)) {

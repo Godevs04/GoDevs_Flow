@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { ordersInPlan } from '@godevsflow/shared/billing';
 import { defaultSettings, paperSchema, templateSettingsSchema, type PaperPreset } from '@godevsflow/shared/printing';
 import { db, inTransaction, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
@@ -83,6 +84,7 @@ const settingsSchema = z.object({
   ewayBillThresholdMinor: z.number().int().min(0).max(1_000_000_000).optional(),
   upiId: z.string().trim().regex(/^[\w.-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,64}$/, 'Enter a UPI ID like shop@bank').optional().or(z.literal('')),
   invoiceTerms: z.string().max(1200).optional(),
+  requirePurchaseOrder: z.boolean().optional(),
   /** Invoice / credit-note number rules; see modules/sales/numbering.ts. Existing numbers never change. */
   numberRules: z.array(z.object({
     series: z.enum(NUMBER_SERIES), branchId: uuid.nullable().optional(), pad: z.number().int().min(1).max(8).default(DEFAULT_PAD),
@@ -107,6 +109,7 @@ printingRouter.patch('/settings/business', requirePermission('core.organization.
     }
   }
   const before = await db().businessSettings.findFirst();
+  if (input.requirePurchaseOrder && !before?.requirePurchaseOrder && !ordersInPlan(req.auth!.heldBack)) throw new AppError('VALIDATION_FAILED', 'Your plan has no purchase orders, so goods could not be received at all.', { fields: { requirePurchaseOrder: 'Not in your plan' } });
   const data = { ...input, ...(input.numberRules ? { numberRules: input.numberRules as Prisma.InputJsonValue } : {}) };
   const s = await db().businessSettings.upsert({ where: { organizationId: req.auth!.organizationId }, update: data, create: data });
   const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => (before as Record<string, unknown> | null)?.[k] !== v).map(([k, v]) => [k, { from: (before as Record<string, unknown> | null)?.[k] ?? null, to: v }]));

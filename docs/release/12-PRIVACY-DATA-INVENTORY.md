@@ -12,13 +12,16 @@ Based on the code on 23 December 2026. The owner is responsible for the final an
 | Bills, purchases, expenses, balances | Purchase history, other financial info | Financial info | The business's books | No |
 | Staff bank details and pay | Payment info | Financial info | Payroll. Entered on the web; sent to the app only for people with payroll access, and never shown there | Yes |
 | Documents opened in the app | Other user content | Files and docs | Business records | Yes |
+| Pictures of items and supplier bills that a person takes or chooses | Photos or videos | Photos | Shown with the item; kept with the goods receipt | Yes |
 | IP address, app type, sign-in time | Other data | Other | Security | No |
 
 **For every row:** linked to the person, used only to run the app, not used for tracking, encrypted in transit.
 
 **Shared with others:** none by the app. Companies that host the service act for TeamGoDevs. List them here when chosen.
 
-**Not collected:** location, contacts, microphone, photos, advertising ID, analytics, crash reports. The camera reads barcodes on the phone. Face ID and fingerprints never leave it.
+**Pictures:** the app makes them smaller before sending, which also removes the place and time stored inside them. Checked on 23 December 2026 on the file the server received. A supplier's bill can show names and amounts, so it opens only for people who may view documents.
+
+**Not collected:** location, contacts, microphone, the rest of the photo library, advertising ID, analytics, crash reports. Barcodes are read on the phone and that picture is not sent. Face ID and fingerprints never leave it.
 
 ## Deleting data
 
@@ -35,5 +38,5 @@ After closure TeamGoDevs keeps its own invoices, payments and platform log for t
 
 - **Each week:** run `pnpm --filter @godevsflow/api accounts:purge` to list closures, then again with `--confirm <reference>` for each one marked READY. It is not automatic. If nobody runs it, the promise in the privacy policy is broken.
 - **Backups:** the policy says old backups are overwritten. Set a retention period when hosting is chosen.
-- **Email:** none is configured, so confirmations appear on screen only. Someone must read `hi@godevsflow.in`.
+- **Email:** none is configured, so confirmations appear on screen only. Someone must read `hi@godevsflow.com`.
 - **Law:** confirm the terms, the business's legal name and address, and the grievance contact required in India.

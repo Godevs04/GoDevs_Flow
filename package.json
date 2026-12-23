@@ -12,7 +12,7 @@
     "dev:web": "pnpm --filter @godevsflow/web dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint apps/api --max-warnings=0 && eslint apps/mobile --max-warnings=0 && eslint . --ignore-pattern apps/api --ignore-pattern apps/mobile --max-warnings=0",
     "lint:fix": "eslint . --fix",
     "test": "pnpm -r test",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",

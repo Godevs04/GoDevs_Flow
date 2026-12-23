@@ -3,7 +3,8 @@
  * Run it after the migrations and before the first customer signs up.
  *
  *   pnpm platform:setup --check catalogue.json       checks the file; changes nothing
- *   pnpm platform:setup --catalogue catalogue.json   sets up whatever is still missing
+ *   pnpm platform:setup --catalogue catalogue.json   sets up whatever is still missing; the plans stay hidden
+ *   pnpm platform:setup --catalogue catalogue.json --publish   the same, and customers can sign up at once
  *
  * In the API image: node dist/setup.js --catalogue catalogue.json
  *
@@ -53,7 +54,7 @@ async function administrator() {
 }
 
 async function main() {
-  const { values: opt } = parseArgs({ options: { catalogue: { type: 'string' }, check: { type: 'string' } } });
+  const { values: opt } = parseArgs({ options: { catalogue: { type: 'string' }, check: { type: 'string' }, publish: { type: 'boolean' } } });
   if (opt.check) {
     const c = parseCatalogue(readJson(opt.check));
     say(`${opt.check} can be used: ${c.plans.length} plans, ${Object.keys(c.modules).length} modules on sale. Nothing was changed.`);
@@ -62,9 +63,9 @@ async function main() {
   const catalogue = opt.catalogue ? readJson(opt.catalogue) : undefined;
   await connectDb(config.DATABASE_URL);
   const { needsAdmin } = await setupState();
-  const r = await runSetup({ admin: needsAdmin ? await administrator() : undefined, catalogue });
+  const r = await runSetup({ admin: needsAdmin ? await administrator() : undefined, catalogue, publish: opt.publish });
   say(r.adminCreated ? 'Administrator created.' : 'An administrator already exists: left as it is.');
-  say(r.catalogueCreated ? 'Plans created and modules put on sale.' : 'Plans already exist: plans, prices and modules left as they are. Change them in the platform console.');
+  say(r.catalogueCreated ? opt.publish ? 'Plans created and published: customers can sign up.' : 'Plans created, not published. Publish them in the platform console when customers may sign up.' : 'Plans already exist: plans, prices and modules left as they are. Change them in the platform console.');
 }
 
 main()

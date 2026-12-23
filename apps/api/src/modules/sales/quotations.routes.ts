@@ -224,9 +224,11 @@ quotationsRouter.post('/quotations/:id/copy', requirePermission('pos.quotation.c
   const q = await inTransaction(async () => {
     const ctx = await ctxFrom(req);
     const keepPrices = ctx.can('catalog.price.edit');
+    // Each line's discount already holds its share of a bill discount, so that one is not given again.
+    const shared = src.billDiscountMinor > 0;
     const input = {
-      branchId: src.branchId, customerId: src.customerId, validUntil: '', billDiscountMinor: src.billDiscountMinor || undefined, notes: src.notes ?? undefined, terms: src.terms ?? undefined,
-      lines: src.lines.map((l) => ({ ...quoted(l, keepPrices), discountRate: l.discountRate ?? undefined, discountMinor: l.discountRate ? undefined : l.discountMinor || undefined, name: l.name, note: l.note ?? undefined })),
+      branchId: src.branchId, customerId: src.customerId, validUntil: '', notes: src.notes ?? undefined, terms: src.terms ?? undefined,
+      lines: src.lines.map((l) => ({ ...quoted(l, keepPrices), discountRate: shared ? undefined : l.discountRate ?? undefined, discountMinor: l.discountRate && !shared ? undefined : l.discountMinor || undefined, name: l.name, note: l.note ?? undefined })),
     };
     const priced = await price(ctx, input);
     return createQuotation(ctx, req, priced, { branchId: src.branchId, customerId: src.customerId, validUntil, notes: src.notes, terms: src.terms, copiedFromId: src.id, copiedFromNumber: src.number });

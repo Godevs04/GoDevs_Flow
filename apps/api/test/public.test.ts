@@ -2,6 +2,7 @@
  * Public homepage data and plan choice at sign-up: only active plans and released modules are shown, the
  * catalogue needs no session, and a visitor who picks a plan on the homepage starts the trial on that plan.
  */
+import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { describe, expect, it } from 'vitest';
 import { db } from '../src/db/client';
 import { api, auth, PASSWORD, useDatabase } from './helpers';
@@ -11,7 +12,7 @@ useDatabase();
 async function setupCatalogue() {
   await db().moduleDefinition.updateMany({ where: { moduleId: { in: ['inventory', 'pos', 'restaurant'] } }, data: { lifecycle: 'published', priceMonthlyMinor: 49_900, priceAnnualMinor: 499_000 } });
   await db().moduleDefinition.updateMany({ where: { moduleId: 'payroll' }, data: { lifecycle: 'retired', priceMonthlyMinor: 39_900 } });
-  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['inventory', 'pos', 'payroll'], usersLimit: 3, branchesLimit: 1, warehousesLimit: 2 } });
+  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', features: APPROVED_FEATURES.starter, publishedAt: new Date(), priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['inventory', 'pos', 'payroll'], usersLimit: 3, branchesLimit: 1, warehousesLimit: 2 } });
   await db().subscriptionPlan.create({ data: { code: 'legacy', name: 'Legacy', priceMonthlyMinor: 50_000, priceAnnualMinor: 500_000, status: 'archived' } });
 }
 

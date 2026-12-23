@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { config } from '../src/config';
+import { config, envSchema } from '../src/config';
 import { api, useDatabase } from './helpers';
 
 useDatabase();
@@ -20,6 +20,12 @@ describe('requests from the website on another address', () => {
   });
 
   it('gives no other website permission', async () => {
-    expect((await preflight('https://godevsflow.in.evil.example')).headers['access-control-allow-origin']).toBeUndefined();
+    expect((await preflight('https://godevsflow.com.evil.example')).headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('starts only with plain addresses, never with a wildcard', () => {
+    const ok = (CORS_ORIGINS: string) => envSchema.safeParse({ CORS_ORIGINS }).success;
+    expect(envSchema.parse({ CORS_ORIGINS: 'https://godevsflow.com, http://localhost:5173' }).CORS_ORIGINS).toEqual(['https://godevsflow.com', 'http://localhost:5173']);
+    for (const bad of ['*', 'https://*.godevsflow.com', 'https://godevsflow.com/', 'godevsflow.com', 'https://godevsflow.com,*', ',']) expect(ok(bad), bad).toBe(false);
   });
 });

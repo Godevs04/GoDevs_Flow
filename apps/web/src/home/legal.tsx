@@ -1,10 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { SUPPORT_EMAIL } from '@godevsflow/shared/site';
 import { Wordmark } from '../ui/brand';
+import { Canonical } from './Canonical';
 
-/** Public contact details. The mobile app links to these same pages (apps/mobile/src/lib/env.ts). */
-export const SUPPORT_EMAIL = 'hi@godevsflow.in';
-const UPDATED = '23 December 2026';
+const UPDATED = '24 December 2026';
 
 const A = 'font-medium text-brand underline underline-offset-2 hover:text-brand-strong';
 export const Mail = () => <a className={A} href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
@@ -26,6 +26,7 @@ export function LegalPage({ title, intro, updated = true, children }: { title: s
   }, [title]);
   return (
     <div className="flex min-h-screen flex-col bg-solid">
+      <Canonical />
       <header className="border-b border-line">
         <div className="mx-auto flex h-16 max-w-[760px] items-center justify-between px-6">
           <Link to="/" aria-label="GoDevsFlow home"><Wordmark /></Link>
@@ -83,9 +84,10 @@ export function PrivacyPage() {
       </Section>
       <Section title="What the mobile app uses on your phone">
         <List items={[
-          <><b>Camera:</b> only while you scan a barcode. The app reads the code on the phone and does not save or send the picture.</>,
+          <><b>Camera:</b> while you scan a barcode, and when you choose to take a picture of an item or a supplier’s bill. Barcodes are read on the phone and that picture is not saved or sent.</>,
+          <><b>Photos:</b> only the pictures you take or choose for an item or a bill. They are sent to GoDevsFlow and stored with your business’s records. The app first removes the place and time stored inside the picture. It cannot see the rest of your photo library.</>,
           <><b>Face ID, fingerprint or passcode:</b> checked by your phone. We never receive it.</>,
-          <><b>Storage:</b> your sign-in is kept in the phone’s secure storage. A sale that could not be confirmed is kept until it is settled.</>,
+          <><b>Storage:</b> your sign-in is kept in the phone’s secure storage. A sale or goods receipt that is unfinished or could not be confirmed is kept until it is settled.</>,
         ]} />
         <p>The app does not use your location, contacts or microphone. It has no advertising, no tracking and no third-party analytics or crash-reporting tools.</p>
       </Section>

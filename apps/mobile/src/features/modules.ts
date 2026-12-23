@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import { BadgeCheck, Boxes, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, IndianRupee, Landmark, PackageCheck, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
+import { BadgeCheck, Boxes, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, IndianRupee, Landmark, PackageCheck, PackagePlus, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
 
 export interface Entry { label: string; about: string; href: Href; icon: LucideIcon; needs: string | string[] }
 /** Everything the app can open. An entry appears only when its module is active and the role allows it. */
@@ -11,7 +11,7 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
     { label: 'Customers', about: 'Contacts, balances and receipts', href: '/customers', icon: Users, needs: 'crm.customer.view' },
   ] },
   { title: 'Stock', entries: [
-    { label: 'Products', about: 'Prices, barcodes and availability', href: '/products', icon: Tags, needs: 'catalog.product.view' },
+    { label: 'Products', about: 'Add items, prices, barcodes and photos', href: '/products', icon: Tags, needs: 'catalog.product.view' },
     { label: 'Stock', about: 'Quantities by location, low stock', href: '/stock', icon: Boxes, needs: 'inventory.stock.view' },
     { label: 'Batches and expiry', about: 'What expires soon', href: '/stock/expiring', icon: CalendarX2, needs: 'inventory.stock.view' },
     { label: 'Transfers', about: 'Send and receive between locations', href: '/stock/transfers', icon: ArrowLeftRight, needs: 'inventory.transfer.view' },
@@ -19,6 +19,7 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
   { title: 'Buy', entries: [
     { label: 'What to reorder', about: 'Items at or below their reorder level', href: { pathname: '/reports/[key]', params: { key: 'reorder' } }, icon: ShoppingBasket, needs: 'inventory.stock.view' },
     { label: 'Purchase orders', about: 'Review and approve orders', href: '/purchase-orders', icon: ShoppingCart, needs: 'purchasing.order.view' },
+    { label: 'Receive goods', about: 'Check in a delivery, with or without an order', href: '/receiving', icon: PackagePlus, needs: 'purchasing.receipt.create' },
     { label: 'Goods received', about: 'Supplier bills and receipts', href: '/purchases', icon: PackageCheck, needs: 'purchasing.receipt.view' },
     { label: 'Suppliers', about: 'Contacts and what you owe', href: '/suppliers', icon: Truck, needs: 'purchasing.supplier.view' },
   ] },

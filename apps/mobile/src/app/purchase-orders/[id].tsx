@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '@/api/client';
@@ -30,6 +30,7 @@ export default function PurchaseOrder() {
       const waiting = ['draft', 'pending_approval'].includes(o.status);
       const approve = waiting && can('purchasing.order.approve');
       const reject = o.status === 'pending_approval' && can('purchasing.order.reject');
+      if (['approved', 'partially_received'].includes(o.status) && can('purchasing.receipt.create')) return <Button label={o.status === 'approved' ? 'Receive goods' : 'Receive the rest'} onPress={() => router.push({ pathname: '/receiving', params: { orderId: o.id } })} />;
       return approve || reject ? <View style={s.actions}>{reject ? <Button kind="secondary" label="Send back" style={s.flex} onPress={() => setAsk('reject')} /> : null}{approve ? <Button label="Approve" style={s.flex} onPress={() => setAsk('approve')} /> : null}</View> : null;
     }}>
       {(o) => (

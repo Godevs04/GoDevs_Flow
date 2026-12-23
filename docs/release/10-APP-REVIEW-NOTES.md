@@ -18,7 +18,8 @@ Paste the text below into App Store Connect and Play Console. Enter the emails a
 > Profile > Delete account. To try it, use the Employee account: deletion is immediate and permanent. The Owner account schedules closing the whole business after 30 days and can be cancelled on the same screen.
 >
 > PERMISSIONS
-> Camera: only to scan product barcodes. Pictures are not saved or sent.
+> Camera: to scan product barcodes (read on the phone, not saved or sent), and to take a picture of an item or a supplier's bill when the user asks.
+> Photos: only the picture the user chooses. The app does not ask for access to the library.
 > Face ID or fingerprint: optional app lock.
 >
 > PAYMENTS

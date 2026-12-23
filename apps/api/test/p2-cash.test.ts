@@ -31,7 +31,8 @@ async function owing() {
   const o = await businessOrg();
   const sup = await made(post(o.token, '/suppliers', { name: 'Kovai Traders', phone: '9842200000' }));
   const p = await product(o.token, { name: 'Rice', salePriceMinor: 6_000 });
-  const buy = (extra: object = {}) => post(o.token, '/purchases', { supplierId: sup.id, branchId: o.branchId, lines: [{ productId: p.id, qtyMilli: 20_000, unitPriceMinor: 5_000 }], ...extra });
+  let bill = 0;
+  const buy = (extra: object = {}) => post(o.token, '/purchases', { supplierId: sup.id, branchId: o.branchId, supplierInvoiceNo: `KT-${++bill}`, lines: [{ productId: p.id, qtyMilli: 20_000, unitPriceMinor: 5_000 }], ...extra });
   await made(buy());
   const pay = (body: object = {}, h = {}, t = o.token) => post(t, `/suppliers/${sup.id}/payments`, { amountMinor: 30_000, method: 'cash', branchId: o.branchId, ...body }, h);
   return { o, sup, buy, pay };

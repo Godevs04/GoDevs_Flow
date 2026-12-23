@@ -161,7 +161,7 @@ function OfferEditor({ offer, onClose, onSaved }: { offer: Offer | null; onClose
         {rows.filter((r) => r.role === role).map((r) => (
           <li key={r.key} className={`grid items-start gap-2 ${d.kind === 'bundle' ? 'grid-cols-[112px_minmax(0,1fr)_64px_40px]' : 'grid-cols-[112px_minmax(0,1fr)_40px]'}`}>
             <Select aria-label="Item or category" value={r.by} onChange={(e) => setRow(r.key, { by: e.target.value as Row['by'] })}><option value="item">Item</option><option value="category">Category</option></Select>
-            {r.by === 'item' ? <ProductPicker value={r.product} onChange={(product) => setRow(r.key, { product })} kinds="standard,finished_good,bundle,service,menu_item" /> : (
+            {r.by === 'item' ? <ProductPicker value={r.product} onChange={(product) => setRow(r.key, { product })} kinds="standard,finished_good,medicine,service,menu_item" /> : (
               <Select aria-label="Category" value={r.categoryId} onChange={(e) => setRow(r.key, { categoryId: e.target.value })}><option value="">Choose…</option>{cats.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
             )}
             {d.kind === 'bundle' && <Count aria-label="How many in the set" value={r.qty} onChange={(v) => setRow(r.key, { qty: v ?? 1 })} />}

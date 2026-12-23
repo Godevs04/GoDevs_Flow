@@ -33,3 +33,8 @@ ALTER TABLE supplier_payments DROP CONSTRAINT IF EXISTS supplier_payments_amount
 ALTER TABLE supplier_payments ADD CONSTRAINT supplier_payments_amount_chk CHECK ("amountMinor" > 0);
 ALTER TABLE supplier_payment_allocations DROP CONSTRAINT IF EXISTS supplier_payment_allocations_amount_chk;
 ALTER TABLE supplier_payment_allocations ADD CONSTRAINT supplier_payment_allocations_amount_chk CHECK ("amountMinor" > 0);
+
+-- One posted receipt for each part of a supplier's bill. The service decides what is a further part (duplicates.ts);
+-- this holds even if two servers, or code that forgets to ask, save the same bill at once. Cancelled receipts do not count.
+CREATE UNIQUE INDEX IF NOT EXISTS purchase_receipts_bill_uq ON purchase_receipts ("organizationId", "supplierId", "billKey", "billYear", "billPart")
+  WHERE kind = 'receipt' AND status = 'posted' AND "billKey" IS NOT NULL;

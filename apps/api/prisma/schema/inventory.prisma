@@ -223,7 +223,7 @@ model StockTransfer {
   status          StockTransferStatus @default(in_transit)
   note            String?
   /// Makes a repeated request return this record instead of adding another.
-  idempotencyKey String?
+  idempotencyKey  String?
   createdBy       String?             @db.Uuid
   receivedBy      String?             @db.Uuid
   receivedAt      DateTime?           @db.Timestamptz(3)

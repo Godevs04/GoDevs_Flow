@@ -116,6 +116,11 @@ model Product {
   /// Org-defined custom field values (validated against the customisation config).
   custom              Json?
   status              ProductStatus   @default(active)
+  /// The item's photo: a storage key, never sent to clients (they get a signed link, catalog/photo.ts).
+  imageKey            String?
+  imageMime           String?
+  /// Repeat key of the request that added the item.
+  idempotencyKey      String?
   createdAt           DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
 
@@ -184,6 +189,7 @@ model Product {
   harvestLines            HarvestLine[]
   supplierClaims          SupplierClaim[]
 
+  @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
   @@unique([organizationId, barcode])

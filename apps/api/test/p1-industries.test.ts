@@ -1,4 +1,5 @@
 /** The three launch industries: what a new business gets, what its plan holds back, and its daily figures. */
+import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { experienceModules, INDUSTRY_EXPERIENCES } from '@godevsflow/shared/industry';
@@ -18,7 +19,7 @@ const BASE = ['catalog', 'inventory', 'crm', 'pos', 'purchasing'];
 beforeAll(async () => {
   await db().moduleDefinition.updateMany({ where: { implemented: true }, data: { lifecycle: 'published' } });
   await db().subscriptionPlan.updateMany({ where: { code: 'growth' }, data: { includedModules: [...BASE, 'accounting', 'hrm', 'documents'], usersLimit: 20 } });
-  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos'], usersLimit: 20, branchesLimit: 2, warehousesLimit: 3 } });
+  await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', features: APPROVED_FEATURES.starter, publishedAt: new Date(), priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos'], usersLimit: 20, branchesLimit: 2, warehousesLimit: 3 } });
 });
 
 async function shop(industry: string, planCode?: string) {
@@ -103,7 +104,7 @@ describe('what Starter holds back', () => {
     const order = { supplierId: sup.id, branchId: s.branchId, lines: [{ productId: p.id, qtyMilli: 10_000, unitPriceMinor: 28_000 }] };
     for (const r of [await get(s.token, '/purchase-orders'), await post(s.token, '/purchase-orders', order)]) {
       expect(r.status).toBe(403);
-      expect(r.body.error.message).toContain('Growth');
+      expect(r.body.error).toMatchObject({ code: 'PLAN_REQUIRED', details: { feature: 'purchasing.orders' } });
     }
     const manager = await staff(s, 'store_manager');
     await ok(post(manager, '/purchases', order));

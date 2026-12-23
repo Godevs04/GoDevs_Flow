@@ -75,7 +75,7 @@ usersRouter.post('/users', requirePermission('core.user.create'), async (req, re
   const { password, roleIds, branchAccess, ...rest } = input;
   const passwordHash = await hashPassword(password);
   const u = await inTransaction(async (tx) => {
-    await assertRoomFor('users');
+    await assertRoomFor('users', req.auth!.userId);
     const created = await tx.user.create({
       data: {
         ...rest, passwordHash, allBranches: branchAccess.all,
@@ -122,7 +122,7 @@ usersRouter.patch('/users/:id', requirePermission('core.user.edit'), async (req,
     if (input.status === 'active') {
       // Read again under the lock, so switching the same person on twice counts once.
       await tx.$queryRaw(Prisma.sql`SELECT id FROM users WHERE "organizationId" = ${req.auth!.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
-      if ((await tx.user.findUnique({ where: { id }, select: { status: true } }))?.status !== 'active') await assertRoomFor('users');
+      if ((await tx.user.findUnique({ where: { id }, select: { status: true } }))?.status !== 'active') await assertRoomFor('users', req.auth!.userId);
     }
     if (roleIds) {
       await tx.userRole.deleteMany({ where: { userId: id } });

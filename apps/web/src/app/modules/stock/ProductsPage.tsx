@@ -18,13 +18,14 @@ import {
 import { useWords } from '../../pages/trade';
 import { useBatches } from './common';
 import { ImportDialog } from './ImportDialog';
+import { ItemThumb, PhotoPanel } from './ItemPhoto';
 import { PacksPanel } from './PacksPanel';
 
 export interface Category { id: string; name: string; productCount?: number; nonReturnable?: boolean }
-export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown>; nonReturnable?: boolean };
+export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown>; nonReturnable?: boolean; imageUrl?: string | null };
 
 const KIND_LABEL: Record<string, string> = {
-  standard: 'Stock item', service: 'Service', menu_item: 'Menu item', ingredient: 'Ingredient', raw_material: 'Raw material', finished_good: 'Finished good', semi_finished: 'Semi-finished', bundle: 'Bundle',
+  standard: 'Stock item', service: 'Service', menu_item: 'Menu item', ingredient: 'Ingredient', raw_material: 'Raw material', finished_good: 'Finished good', semi_finished: 'Semi-finished', medicine: 'Medicine',
 };
 
 function stockTone(p: Product) {
@@ -81,7 +82,7 @@ export function ProductsPage() {
           <SearchInput value={q} onChange={(v) => (setQ(v), setPageNo(1))} placeholder="Name, SKU, barcode or generic" />
           <Tabs value={kind} onChange={(v) => (setKind(v), setPageNo(1))} items={[
             { value: 'all', label: 'All' },
-            { value: 'standard,finished_good,bundle', label: 'Stock items' },
+            { value: 'standard,finished_good,medicine', label: 'Stock items' },
             { value: 'menu_item', label: 'Menu' },
             { value: 'service', label: 'Services' },
             { value: 'raw_material,ingredient,semi_finished', label: 'Materials' },
@@ -106,8 +107,13 @@ export function ProductsPage() {
                     onClick={() => navigate(`/app/products/${p.id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/products/${p.id}`)}
                     className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                     <Td className="max-md:min-w-[190px]">
-                      <p className="font-medium">{p.name}</p>
-                      <p className="font-mono text-2xs text-ink-3">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+                      <div className="flex items-center gap-2.5">
+                        <ItemThumb url={p.imageUrl} />
+                        <div className="min-w-0">
+                          <p className="font-medium">{p.name}</p>
+                          <p className="font-mono text-2xs text-ink-3">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+                        </div>
+                      </div>
                     </Td>
                     <Td className="text-ink-2">{(p.categoryId && catName.get(p.categoryId)) || '—'}</Td>
                     <Td><Badge tone={p.kind === 'service' ? 'info' : p.kind === 'menu_item' ? 'accent' : 'neutral'}>{KIND_LABEL[p.kind] ?? p.kind}</Badge>{p.tracking !== 'none' && <Badge tone="violet" className="ml-1">{p.tracking}</Badge>}</Td>
@@ -154,9 +160,9 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
   const save = useMutation({
     mutationFn: () => {
       const body = {
-        name: d.name, sku: d.sku || undefined, barcode: d.barcode || undefined, kind: d.kind, categoryId: d.categoryId || null, brand: d.brand || undefined, unit: d.unit, hsn: d.hsn || undefined,
+        name: d.name, sku: d.sku || undefined, barcode: d.barcode ?? undefined, kind: d.kind, categoryId: d.categoryId || null, brand: d.brand ?? undefined, description: d.description ?? undefined, unit: d.unit, hsn: d.hsn ?? undefined,
         taxRate: d.taxRate, priceIncludesTax: d.priceIncludesTax, salePriceMinor: d.salePriceMinor ?? 0, mrpMinor: d.mrpMinor ?? null, mrpExempt: d.mrpExempt ?? false, wholesalePriceMinor: d.wholesalePriceMinor ?? null,
-        purchasePriceMinor: d.purchasePriceMinor ?? 0, trackInventory: d.kind === 'service' ? false : d.trackInventory, tracking: d.tracking, reorderLevelMilli: d.reorderLevelMilli ?? 0,
+        purchasePriceMinor: d.purchasePriceMinor, trackInventory: d.kind === 'service' ? false : d.trackInventory, tracking: d.tracking, reorderLevelMilli: d.reorderLevelMilli ?? 0,
         isWeighed: d.isWeighed ?? false, pluCode: d.isWeighed ? d.pluCode || null : null, warrantyMonths: d.warrantyMonths ?? null, nonReturnable: d.nonReturnable ?? false,
         menu: d.kind === 'menu_item' ? { station: d.menu?.station || undefined, foodType: d.menu?.foodType || undefined, modifiers: d.menu?.modifiers ?? [] } : null,
         drug: activeModules.includes('pharmacy') && d.drug?.genericName ? { genericName: d.drug.genericName, schedule: d.drug.schedule || undefined, manufacturer: d.drug.manufacturer || undefined } : null,
@@ -173,6 +179,8 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   const isService = d.kind === 'service';
+  /** The server leaves the cost out for people who may not see it. Saving must not set it to nothing. */
+  const costHidden = product !== 'new' && d.purchasePriceMinor === undefined;
   return (
     <Drawer open={product !== null} onClose={onClose} width={560} title={product === 'new' ? `New ${w.item.toLowerCase()}` : `Edit ${d.name}`} subtitle="Prices are in rupees; tax is worked out by the server on every bill."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save item</Button></>}>
@@ -191,6 +199,8 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         )}</Field>
         <Field label="SKU" optional hint="Blank = auto" error={errors.sku}>{(f) => <Input {...f} className="font-mono uppercase" value={d.sku ?? ''} onChange={(e) => set({ sku: e.target.value })} />}</Field>
         <Field label="Barcode" optional hint={isService ? undefined : 'Blank = auto EAN-13'} error={errors.barcode}>{(f) => <Input {...f} className="font-mono" value={d.barcode ?? ''} onChange={(e) => set({ barcode: e.target.value })} />}</Field>
+        <Field label="Brand" optional error={errors.brand}>{(f) => <Input {...f} value={d.brand ?? ''} onChange={(e) => set({ brand: e.target.value })} />}</Field>
+        <Field label="Description" optional error={errors.description}>{(f) => <Input {...f} value={d.description ?? ''} onChange={(e) => set({ description: e.target.value })} />}</Field>
         <Field label="Selling price" error={errors.salePriceMinor}>{(f) => <MoneyInput {...f} value={d.salePriceMinor} onChange={(v) => set({ salePriceMinor: v ?? 0 })} />}</Field>
         <Field label="GST rate">{(f) => (
           <Select {...f} value={d.taxRate} onChange={(e) => set({ taxRate: Number(e.target.value) })}>
@@ -201,7 +211,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         <Field label="MRP" optional error={errors.mrpMinor} hint={d.mrpExempt ? 'Not used while MRP does not apply' : 'Bills above this are refused'}>{(f) => <MoneyInput {...f} value={d.mrpMinor} onChange={(v) => set({ mrpMinor: v })} />}</Field>
         <Field label="Wholesale price" optional>{(f) => <MoneyInput {...f} value={d.wholesalePriceMinor} onChange={(v) => set({ wholesalePriceMinor: v })} />}</Field>
         {!isService && d.kind !== 'menu_item' && <Checkbox className="col-span-2" checked={d.mrpExempt ?? false} onChange={(e) => set({ mrpExempt: e.target.checked })} label="MRP does not apply to this item" description="Only for goods the law does not require an MRP on, such as loose produce or made-to-order goods. Every change is recorded." />}
-        <Field label="Purchase price" hint="Used until real purchase cost is known">{(f) => <MoneyInput {...f} value={d.purchasePriceMinor} onChange={(v) => set({ purchasePriceMinor: v ?? 0 })} />}</Field>
+        {!costHidden && <Field label="Purchase price" hint="Used until real purchase cost is known">{(f) => <MoneyInput {...f} value={d.purchasePriceMinor} onChange={(v) => set({ purchasePriceMinor: v ?? 0 })} />}</Field>}
         <Field label="HSN / SAC" optional error={errors.hsn}>{(f) => <Input {...f} className="font-mono" value={d.hsn ?? ''} onChange={(e) => set({ hsn: e.target.value })} />}</Field>
         <Field label="Unit">{(f) => <Input {...f} value={d.unit ?? ''} onChange={(e) => set({ unit: e.target.value })} placeholder="pcs, kg, ltr, plate" />}</Field>
         {!isService && (
@@ -259,7 +269,7 @@ interface ProductDetail {
   product: Product;
   stock: { warehouseId: string; qtyMilli: number; reservedMilli?: number }[];
   serials: { serialNo: string }[];
-  variants: { id: string; name: string; sku: string; attributes?: Record<string, string>; salePriceMinor: number }[];
+  variants: { id: string; name: string; sku: string; unit: string; attributes?: Record<string, string>; salePriceMinor: number; stockMilli?: number; trackInventory?: boolean; imageUrl?: string | null }[];
 }
 
 export function ProductDetailPage() {
@@ -322,8 +332,8 @@ export function ProductDetailPage() {
           )}
           {!!variants.length && (
             <Panel title="Variants" flush>
-              <Table><thead><tr><Th>Variant</Th><Th>SKU</Th><Th align="right">Price</Th></tr></thead>
-                <tbody>{variants.map((v) => <Tr key={v.id} onClick={() => navigate(`/app/products/${v.id}`)}><Td>{v.attributes ? Object.values(v.attributes).join(' / ') : v.name}</Td><Td className="font-mono whitespace-nowrap text-ink-2">{v.sku}</Td><Td align="right">{money(v.salePriceMinor)}</Td></Tr>)}</tbody></Table>
+              <Table><thead><tr><Th>Variant</Th><Th>SKU</Th><Th align="right">In stock</Th><Th align="right">Price</Th></tr></thead>
+                <tbody>{variants.map((v) => <Tr key={v.id} onClick={() => navigate(`/app/products/${v.id}`)}><Td>{v.attributes ? Object.values(v.attributes).join(' / ') : v.name}</Td><Td className="font-mono whitespace-nowrap text-ink-2">{v.sku}</Td><Td align="right">{v.trackInventory === false ? '—' : qty(v.stockMilli ?? 0, v.unit)}</Td><Td align="right">{money(v.salePriceMinor)}</Td></Tr>)}</tbody></Table>
             </Panel>
           )}
         </div>
@@ -334,7 +344,7 @@ export function ProductDetailPage() {
             ['GST', pct(p.taxRate)],
             ['MRP', p.mrpExempt ? 'Does not apply' : money(p.mrpMinor ?? undefined)],
             ['Wholesale', money(p.wholesalePriceMinor ?? undefined)],
-            ...(can('catalog.price.view') ? [['Average cost', money(p.avgCostMinor ?? p.purchasePriceMinor)] as [string, React.ReactNode]] : []),
+            ...((p.avgCostMinor ?? p.purchasePriceMinor) !== undefined ? [['Average cost', money(p.avgCostMinor ?? p.purchasePriceMinor)] as [string, React.ReactNode]] : []),
             ['HSN / SAC', p.hsn || '—'],
             ['Unit', p.unit],
             ['Reorder at', p.reorderLevelMilli ? qty(p.reorderLevelMilli, p.unit) : '—'],
@@ -344,6 +354,7 @@ export function ProductDetailPage() {
             ...(p.menu?.station ? [['Station', p.menu.station] as [string, React.ReactNode]] : []),
           ]} />
         </Panel>
+        <PhotoPanel id={p.id} name={p.name} url={p.imageUrl} />
         <CustomFieldsPanel entity="product" values={p.custom} />
         <Attachments entityType="product" entityId={p.id} title="Files (spec sheets, photos, certificates)" />
         </div>

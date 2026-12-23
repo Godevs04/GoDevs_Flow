@@ -9,6 +9,8 @@ export interface Settings {
   loyaltyPointValueMinor: number;
   fyStartMonth: number;
   ewayBillThresholdMinor: number;
+  /** Goods come in against a purchase order only. */
+  requirePurchaseOrder: boolean;
   upiId?: string;
   invoiceTerms?: string;
 }
@@ -22,6 +24,9 @@ export interface Ctx {
   userName?: string;
   settings: Settings;
   can: (permission: string) => boolean;
+  seesBranch: (branchId: string) => boolean;
+  /** Permission prefixes the plan leaves out, whoever is asking. */
+  heldBack: readonly string[];
 }
 
 export async function loadSettings(): Promise<Settings> {
@@ -34,6 +39,7 @@ export async function loadSettings(): Promise<Settings> {
     loyaltyPointValueMinor: s?.loyaltyPointValueMinor ?? 100,
     fyStartMonth: s?.fyStartMonth ?? 4,
     ewayBillThresholdMinor: s?.ewayBillThresholdMinor ?? 5_000_000,
+    requirePurchaseOrder: s?.requirePurchaseOrder ?? false,
     upiId: s?.upiId ?? undefined,
     invoiceTerms: s?.invoiceTerms ?? undefined,
   };
@@ -46,10 +52,12 @@ export async function ctxFrom(req: Request): Promise<Ctx> {
     userName: req.auth?.userName,
     settings: await loadSettings(),
     can: (p) => (req.auth ? evaluate(req.auth, p).allowed : false),
+    seesBranch: (id) => !!req.auth && (req.auth.branchAccess.all || req.auth.branchAccess.branchIds.includes(id)),
+    heldBack: req.auth?.heldBack ?? [],
   };
 }
 
 /** Context for trusted internal jobs (seed, tests): every permission granted. */
 export async function systemCtx(userId?: string, userName = 'System'): Promise<Ctx> {
-  return { userId, userName, settings: await loadSettings(), can: () => true };
+  return { userId, userName, settings: await loadSettings(), can: () => true, seesBranch: () => true, heldBack: [] };
 }

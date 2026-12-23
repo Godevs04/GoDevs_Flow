@@ -1,5 +1,5 @@
 /** Packs of an item: a case it is bought in, a box it is sold in. The size of a pack never changes, so old bills and stock stay right. */
-import { needsWholeQty, wholeQtyError } from '@godevsflow/shared/billing';
+import { barcodeForms, needsWholeQty, wholeQtyError } from '@godevsflow/shared/billing';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -27,13 +27,19 @@ const packSchema = z.object({
 
 /** A code may name one thing only: an item or a pack. */
 export async function assertFreeBarcode(barcode: string | null | undefined, self: { productId?: string; packId?: string } = {}) {
-  if (!barcode) return;
+  const by = await barcodeOwner(barcode, self);
+  if (by) throw new AppError('VALIDATION_FAILED', `This barcode is already on ${by.name}`, { fields: { barcode: 'Already in use' } });
+}
+
+/** The item or pack that has this code already, archived ones included. */
+export async function barcodeOwner(barcode: string | null | undefined, self: { productId?: string; packId?: string } = {}) {
+  if (!barcode) return null;
+  const same = { in: barcodeForms(barcode) };
   const [item, pack] = await Promise.all([
-    db().product.findFirst({ where: { barcode, ...(self.productId ? { id: { not: self.productId } } : {}) }, select: { name: true } }),
-    db().productUnit.findFirst({ where: { barcode, ...(self.packId ? { id: { not: self.packId } } : {}) }, select: { name: true, product: { select: { name: true } } } }),
+    db().product.findFirst({ where: { barcode: same, ...(self.productId ? { id: { not: self.productId } } : {}) }, select: { id: true, name: true, status: true } }),
+    db().productUnit.findFirst({ where: { barcode: same, ...(self.packId ? { id: { not: self.packId } } : {}) }, select: { name: true, product: { select: { id: true, name: true, status: true } } } }),
   ]);
-  const by = item?.name ?? (pack && `${pack.product.name} (${pack.name})`);
-  if (by) throw new AppError('VALIDATION_FAILED', `This barcode is already on ${by}`, { fields: { barcode: 'Already in use' } });
+  return item ?? (pack && { ...pack.product, name: `${pack.product.name} (${pack.name})` });
 }
 
 function check(p: ProductRow, u: PackPrice & { forSale: boolean; forPurchase: boolean }) {

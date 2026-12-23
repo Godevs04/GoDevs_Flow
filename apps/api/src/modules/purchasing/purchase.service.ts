@@ -1,4 +1,4 @@
-import { calculateDocument, stateCodeOf, type CalcLineInput, mrpError, wholeQtyError } from '@godevsflow/shared/billing';
+import { calculateDocument, ordersInPlan, stateCodeOf, type CalcLineInput, mrpError, wholeQtyError } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawExecute } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -11,6 +11,7 @@ import { cashPaidOut, cashPutBack, type DrawerChoice } from '../sales/cash-drawe
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { moveStock, receiveSerials, shiftSerials, undoAverageCost, updateAverageCost, upsertBatch } from '../inventory/stock.service';
 import { branchContext, inCurrentGstMonth } from '../sales/sales.service';
+import { assertNewDelivery, lockSupplierReceipts, type SeparateFrom } from './duplicates';
 import { PAYMENT_INCLUDE, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
 
 export interface PurchaseLineInput {
@@ -41,6 +42,10 @@ export interface ReceiptInput {
   paid?: { method: string; amountMinor: number; reference?: string } & DrawerChoice;
   note?: string;
   idempotencyKey?: string;
+  separateFrom?: SeparateFrom;
+  /** Produce bought from a farmer: the bill number is our own slip, and there is never an order. */
+  farmGate?: boolean;
+  alikeSupplierIds?: string[];
 }
 
 async function supplierContext(supplierId: string, sellerState?: string | null) {
@@ -56,6 +61,11 @@ export async function loadPurchaseReceipt(id: string) {
   return rc ? purchaseReceiptOut(rc) : null;
 }
 
+export async function findReceiptByKey(idempotencyKey: string) {
+  const rc = await db().purchaseReceipt.findFirst({ where: { idempotencyKey, kind: 'receipt' }, select: { id: true } });
+  return rc && loadPurchaseReceipt(rc.id);
+}
+
 /**
  * Goods receipt with the supplier's bill: stock comes in (batches, expiry, serials), average cost is
  * updated from the taxable value, input GST is claimed and the supplier is credited.
@@ -67,6 +77,9 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       const existing = await tx.purchaseReceipt.findFirst({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
       if (existing) return (await loadPurchaseReceipt(existing.id))!;
     }
+    await lockSupplierReceipts(input.supplierId);
+    const ordersOnly = ctx.settings.requirePurchaseOrder && ordersInPlan(ctx.heldBack) && !input.farmGate;
+    if (ordersOnly && !input.purchaseOrderId) throw new AppError('PURCHASE_ORDER_REQUIRED', 'Your business takes goods in only against a purchase order. Choose the order these goods came for.');
     const { branch, warehouse, sellerState } = await branchContext(ctx, input.branchId, input.warehouseId);
     const { supplier, interState } = await supplierContext(input.supplierId, sellerState);
     const products = new Map((await tx.product.findMany({ where: { id: { in: input.lines.map((l) => l.productId) } } })).map((p) => [p.id, p]));
@@ -104,12 +117,16 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       if (!['approved', 'partially_received'].includes(po.status)) throw new AppError('INVALID_STATE', 'Only approved purchase orders can be received');
       for (const [i, l] of received.entries()) {
         const ordered = po.lines.filter((x) => x.productId === l.productId);
+        if (!ordered.length && ordersOnly) throw new AppError('PURCHASE_ORDER_REQUIRED', `${products.get(l.productId)!.name} is not on ${po.number}. Your business takes in only what was ordered: leave it out, or raise an order for it.`, { fields: { [`lines.${i}.productId`]: 'Not on the order' } });
         if (!ordered.length) continue;
         const left = ordered.reduce((a, x) => a + Math.max(0, x.qtyMilli - x.receivedQtyMilli), 0);
         const now = received.filter((x) => x.productId === l.productId).reduce((a, x) => a + x.qtyMilli, 0);
-        if (now > left) throw new AppError('VALIDATION_FAILED', `Only ${left / 1000} of ${products.get(l.productId)!.name} is still to come on ${po.number}. Record anything extra as a separate goods receipt.`, { fields: { [`lines.${i}.qtyMilli`]: 'More than ordered' } });
+        if (now > left) throw new AppError('VALIDATION_FAILED', `Only ${left / 1000} of ${products.get(l.productId)!.name} is still to come on ${po.number}. ${ordersOnly ? 'Raise another order for anything extra.' : 'Record anything extra as a separate goods receipt.'}`, { fields: { [`lines.${i}.qtyMilli`]: 'More than ordered' } });
       }
     }
+
+    const billDate = input.supplierInvoiceDate ? new Date(input.supplierInvoiceDate) : undefined;
+    const bill = await assertNewDelivery(ctx, { supplierId: supplier.id, alikeSupplierIds: input.alikeSupplierIds, branchId: branch.id, purchaseOrderId: input.purchaseOrderId, billNo: input.farmGate ? undefined : input.supplierInvoiceNo, billDate, lines: received }, input.separateFrom);
 
     const number = await nextNumber('GRN', { scope: branch.code, fyStartMonth: ctx.settings.fyStartMonth });
     const receiptId = newId();
@@ -172,7 +189,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     await tx.purchaseReceipt.create({
       data: {
         id: receiptId, number, kind: 'receipt', supplierId: supplier.id, ...supplierColumns(supplier),
-        supplierInvoiceNo: input.supplierInvoiceNo, supplierInvoiceDate: input.supplierInvoiceDate ? new Date(input.supplierInvoiceDate) : undefined,
+        supplierInvoiceNo: input.supplierInvoiceNo, supplierInvoiceDate: billDate, ...bill, date: new Date(),
         purchaseOrderId: input.purchaseOrderId, branchId: branch.id, warehouseId: warehouse.id, interState,
         subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
         igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
@@ -208,6 +225,8 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
       const existing = await tx.purchaseReceipt.findFirst({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
       if (existing) return (await loadPurchaseReceipt(existing.id))!;
     }
+    // Returns and the cancelling of one receipt queue on its row.
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_receipts WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${receiptId}::uuid FOR UPDATE`);
     const rc = await tx.purchaseReceipt.findFirst({ where: { id: receiptId, kind: 'receipt', status: 'posted' }, include: { lines: { orderBy: { lineNo: 'asc' } } } });
     if (!rc) throw notFound('Goods receipt');
     const products = new Map((await tx.product.findMany({ where: { id: { in: rc.lines.map((l) => l.productId) } } })).map((p) => [p.id, p]));

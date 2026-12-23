@@ -19,7 +19,10 @@ An internal review by the developer of this code on 23 December 2026. It is not 
 | Documents | Opened through a link that works for 5 minutes | Code review |
 | Network | Staging and production builds stop unless the API address uses `https` | Code review |
 | Backups | Android backup is off | Code review |
-| Phone permissions | Camera, only when scanning; Face ID for app lock. No location, contacts or microphone | Code review |
+| Phone permissions | Camera, when scanning or taking a picture; Face ID for app lock. The photo picker shows the app only the chosen picture. No location, contacts or microphone | Code review |
+| Double goods receipts | One key per receipt, saved before sending. After a lost reply the app can only check the same receipt | GRN-008, GRN-020 |
+| Costs | The server leaves purchase prices, stock value and cost of goods out of its answers for people without that permission | API tests |
+| Pictures | Made smaller on the phone, without place or time. The server checks the content, not the name. Links are signed and expire | ITEM-019, API tests |
 
 ## Limits and open risks
 
@@ -27,7 +30,7 @@ An internal review by the developer of this code on 23 December 2026. It is not 
 |---|---|---|
 | If the reply to a token refresh is lost, the next refresh looks like token theft and the user must sign in again | Medium | Decide whether the server should accept the previous token for a few seconds. This weakens theft detection slightly |
 | Signing out while offline clears the phone, but the server token lives until it expires (14 days) | Medium | Add a "sign out other devices" endpoint |
-| An unconfirmed sale is kept in the app's private storage until settled, and may hold a patient's name | Low | Accepted; it is what prevents billing twice. It is deleted once settled |
+| An unconfirmed sale or goods receipt is kept in the app's private storage until settled, and a sale may hold a patient's name | Low | Accepted; it is what prevents saving twice. It is deleted once settled |
 | Screenshots are allowed, and the app switcher can show the last screen | Low | Decide whether finance and staff screens should be hidden |
 | No certificate pinning, and no check for rooted or jailbroken phones | Low | Decide after a risk assessment |
 | Crash reporting is not set up | Low | Needs a TeamGoDevs Sentry account. Remove personal data before sending |

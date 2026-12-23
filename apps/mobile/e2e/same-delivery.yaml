@@ -1,0 +1,47 @@
+# GRN-025: the delivery of receiving.yaml entered again. Run right after it, still signed in.
+appId: in.godevsflow.app.dev
+---
+- launchApp
+- waitForAnimationToEnd
+- tapOn: "Work.*"
+- scrollUntilVisible: { element: "Receive goods.*", direction: DOWN }
+- tapOn: "Receive goods.*"
+- waitForAnimationToEnd
+- runFlow:
+    when: { visible: "Choose a branch" }
+    commands: [{ tapOn: "Indiranagar.*" }]
+- extendedWaitUntil: { visible: "Receive without an order", timeout: 15000 }
+- waitForAnimationToEnd
+- tapOn: "Receive without an order"
+- extendedWaitUntil: { visible: "Southern FMCG.*", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: { text: "Southern FMCG.*", index: -1 }
+- extendedWaitUntil: { visible: "Find item", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: "Find item"
+- extendedWaitUntil: { visible: "Brown bread.*", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: "Brown bread.*"
+- waitForAnimationToEnd
+- tapOn: { text: "How many pcs came", index: -1 }
+- eraseText: 6
+- inputText: "5"
+- pressKey: Enter
+- waitForAnimationToEnd
+- tapOn: { text: "Done", index: -1 }
+- waitForAnimationToEnd
+- tapOn: "Check and save.*"
+- extendedWaitUntil: { visible: "Save receipt.*", timeout: 10000 }
+- waitForAnimationToEnd
+- tapOn: "Save receipt.*"
+- extendedWaitUntil: { visible: "Is this the same delivery.*", timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: same-delivery
+- tapOn: { text: "If these are other goods.*", index: -1 }
+- inputText: "Second van"
+- pressKey: Enter
+- waitForAnimationToEnd
+- tapOn: "No, another delivery"
+- extendedWaitUntil: { visible: "GRN.*", timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: same-delivery-saved

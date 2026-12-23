@@ -1,12 +1,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import { evaluate, isOwner, isPermissionActive, type PermissionSubject } from '@godevsflow/shared/permissions';
-import { isSessionLive, verifyAccessToken, type PlatformClaims, type TenantClaims } from '../lib/auth-tokens';
-import { heldBackBy } from '@godevsflow/shared/billing';
+import { isSessionLive, liveSession, verifyAccessToken, type PlatformClaims, type TenantClaims } from '../lib/auth-tokens';
+import { featureOfPermission, heldBackPermissions, type Entitlements } from '@godevsflow/shared/entitlements';
 import { AppError } from '../lib/errors';
 import { runWithTenant } from '../lib/tenant-context';
 import { subscriptionStanding, type Standing } from '../lib/subscription';
 import { db } from '../db/client';
 import { isUuid } from '../lib/list';
+import { loadEntitlements, noteSignal, openOnPhone, planRequired } from '../lib/entitlements';
+import { isMobileClient } from './security';
 
 export interface TenantAuth extends PermissionSubject {
   userId: string;
@@ -17,6 +19,8 @@ export interface TenantAuth extends PermissionSubject {
   roleIds: string[];
   standing: Standing;
   entitledModules: string[];
+  /** What the plan, its add-ons and agreed exceptions allow. */
+  entitlements: Entitlements;
 }
 
 export interface PlatformAuth {
@@ -60,6 +64,7 @@ export async function loadTenantAuth(userId: string, organizationId: string): Pr
   const grants = [...new Set(user.roles.flatMap((ur) => ur.role.permissions.map((p) => p.permission)))];
   const standing = subscriptionStanding(sub);
   const entitledModules = entitlements.map((e) => e.moduleId);
+  const allowed = await loadEntitlements(sub);
   return {
     userId: user.id,
     userName: user.name,
@@ -72,7 +77,8 @@ export async function loadTenantAuth(userId: string, organizationId: string): Pr
     entitledModules,
     // A lapsed subscription disables every paid module; core stays usable so the owner can fix billing.
     activeModules: standing === 'lapsed' ? ['core'] : ['core', ...entitledModules],
-    heldBack: heldBackBy(sub?.planCode),
+    entitlements: allowed,
+    heldBack: heldBackPermissions(allowed),
     branchAccess: { all: user.allBranches, branchIds: user.branches.map((b) => b.branchId) },
   };
 }
@@ -80,10 +86,18 @@ export async function loadTenantAuth(userId: string, organizationId: string): Pr
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   const claims = verifyAccessToken<TenantClaims>('tenant', bearer(req));
   if (!isUuid(claims.org) || !isUuid(claims.sub)) throw new AppError('UNAUTHENTICATED', 'Invalid session');
-  if (!(await isSessionLive(claims.sid))) throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
+  const session = await liveSession(claims.sid);
+  if (!session) throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
+  // The session says which app it was opened in; a request cannot talk itself out of that. A request that is let in is
+  // finished, even if the plan changes meanwhile.
+  const onPhone = session.client === 'mobile' || isMobileClient(req);
   // Tenant comes only from the verified token, never from request input.
   await runWithTenant({ organizationId: claims.org }, async () => {
     req.auth = await loadTenantAuth(claims.sub, claims.org);
+    if (onPhone && !req.auth.entitlements.switches.includes('mobile.access') && !openOnPhone(req.baseUrl + req.path)) {
+      noteSignal(req.auth.userId, 'mobile.access', 'refused');
+      throw planRequired('mobile.access', 'Your plan does not include the phone app. Your data is safe, and the web version works as before.');
+    }
     next();
   });
 }
@@ -108,7 +122,11 @@ export function requirePermission(permission: string, opts: { branchFrom?: (req:
           ? new AppError('SUBSCRIPTION_INACTIVE', 'Your subscription has lapsed. Renew to use this module.', { moduleId: d.moduleId })
           : new AppError('MODULE_INACTIVE', `The ${d.moduleId} module is not active for this organisation`, { moduleId: d.moduleId });
       }
-      if (d.reason === 'NOT_IN_PLAN') throw new AppError('FORBIDDEN', 'This is not part of your plan. Growth includes it.', { permission: d.permission, notInPlan: true });
+      if (d.reason === 'NOT_IN_PLAN') {
+        const feature = featureOfPermission(d.permission)!;
+        noteSignal(req.auth.userId, feature, 'refused');
+        throw planRequired(feature);
+      }
       if (d.reason === 'BRANCH_DENIED') throw new AppError('FORBIDDEN', 'You do not have access to this branch', { branchId: d.branchId });
       throw new AppError('FORBIDDEN', 'You do not have permission to do this', { permission: d.permission });
     }

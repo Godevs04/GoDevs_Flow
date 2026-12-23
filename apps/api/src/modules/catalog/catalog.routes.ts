@@ -1,14 +1,15 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { ean13, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
+import { barcodeForms, barcodeProblem, ean13, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { db, inTransaction, Prisma } from '../../db/client';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { bumpCounter, withoutNulls } from '../../lib/json';
-import { uid, page, search } from '../../lib/list';
+import { uid, page, searchWords } from '../../lib/list';
+import { once } from '../../lib/once';
 import { optStr, minor, uuid, rate } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
+import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { ctxFrom } from '../../lib/context';
 import { branchScope } from '../../lib/list';
@@ -16,7 +17,8 @@ import { readProductSheet, saveProductSheet } from './product-import';
 import { ProductKind } from '../../generated/prisma/enums';
 import { customFromBody } from '../customization/custom-fields';
 import { assertItemMrp, itemsAboveMrp, packMrpProblem } from './mrp';
-import { assertFreeBarcode } from './packs.routes';
+import { assertFreeBarcode, barcodeOwner } from './packs.routes';
+import { lookUpBarcode } from './barcode-provider';
 import { duplicateProductField, productIn, productOut, RECIPE_INCLUDE, recipeOut } from './product-view';
 
 export const catalogRouter = Router();
@@ -136,35 +138,78 @@ function dupError(e: unknown): never {
   throw e;
 }
 
-async function stockByProduct(productIds: string[], warehouseId?: string) {
+/** Stock places of the person's branches; undefined for the whole business. */
+async function placesOf(req: Request): Promise<string[] | undefined> {
+  const scope = branchScope(req);
+  return Object.keys(scope).length ? (await db().warehouse.findMany({ where: scope, select: { id: true } })).map((w) => w.id) : undefined;
+}
+const inPlaces = (places?: string[], one?: string) => (one ? { warehouseId: places && !places.includes(one) ? { in: [] as string[] } : one } : places ? { warehouseId: { in: places } } : {});
+
+async function stockByProduct(productIds: string[], where: ReturnType<typeof inPlaces>) {
   if (!productIds.length) return new Map<string, number>();
-  const rows = await db().stockBalance.groupBy({ by: ['productId'], where: { productId: { in: productIds }, ...(warehouseId ? { warehouseId } : {}) }, _sum: { qtyMilli: true } });
+  // PostgreSQL takes at most 65,535 values in one query. For a long list the whole stock is totalled instead.
+  const rows = await db().stockBalance.groupBy({ by: ['productId'], where: { ...(productIds.length > 1_000 ? {} : { productId: { in: productIds } }), ...where }, _sum: { qtyMilli: true } });
   return new Map(rows.map((r) => [r.productId, Number(r._sum.qtyMilli ?? 0)]));
 }
 
+const SORTS: Record<string, Prisma.ProductOrderByWithRelationInput> = { name: { name: 'asc' }, newest: { createdAt: 'desc' }, price: { salePriceMinor: 'asc' }, '-price': { salePriceMinor: 'desc' } };
+
 catalogRouter.get('/products', requirePermission('catalog.product.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req, 500);
-  const where: Prisma.ProductWhereInput = { status: req.query.status === 'archived' ? 'archived' : 'active', ...search(req, ['name', 'sku', 'barcode', 'brand', 'drugGenericName']) };
-  if (uid(req.query.categoryId)) where.categoryId = uid(req.query.categoryId);
+  const where: Prisma.ProductWhereInput = { status: req.query.status === 'archived' ? 'archived' : 'active', ...searchWords(req, ['name', 'sku', 'barcode', 'brand', 'drugGenericName']) };
+  const category = uid(req.query.categoryId);
+  // A main category includes what is filed under its subcategories.
+  if (category) where.categoryId = { in: [category, ...(await db().category.findMany({ where: { parentId: category }, select: { id: true } })).map((c) => c.id)] };
+  if (typeof req.query.brand === 'string' && req.query.brand) where.brand = { equals: req.query.brand, mode: 'insensitive' };
+  const at = inPlaces(await placesOf(req), uid(req.query.warehouseId));
   const kinds = (Object.values(ProductKind) as string[]);
   if (typeof req.query.kind === 'string' && req.query.kind) where.kind = { in: req.query.kind.split(',').filter((k) => kinds.includes(k)) as ProductInput['kind'][] };
-  if (req.query.aboveMrp === 'true') where.id = { in: await itemsAboveMrp() };
   if (req.query.sellable === 'true') where.kind = { notIn: ['raw_material', 'ingredient'] };
-  const [items, total] = await Promise.all([db().product.findMany({ where, include: { packs: PACKS }, orderBy: { name: 'asc' }, skip, take: limit }), db().product.count({ where })]);
-  // stock per product (optionally at a warehouse)
-  const by = await stockByProduct(items.map((i) => i.id), uid(req.query.warehouseId));
+  const orderBy = [SORTS[String(req.query.sort)] ?? SORTS.name!, { id: 'asc' as const }];
+  const low = req.query.low === 'true';
+  const above = req.query.aboveMrp === 'true' ? await itemsAboveMrp() : null;
+  if (above && above.length <= 1_000) where.id = { in: above };
+  let items, total;
+  if (low || (above && above.length > 1_000)) {
+    // Worked out from stock or from several prices, so the items are picked first and only the page asked for is loaded.
+    let picked = await db().product.findMany({ where: { ...where, ...(low ? { trackInventory: true, reorderLevelMilli: { gt: 0 } } : {}) }, select: { id: true, reorderLevelMilli: true }, orderBy });
+    if (low) {
+      const held = await stockByProduct(picked.map((x) => x.id), at);
+      picked = picked.filter((x) => (held.get(x.id) ?? 0) <= x.reorderLevelMilli);
+    }
+    if (above) {
+      const ids = new Set(above);
+      picked = picked.filter((x) => ids.has(x.id));
+    }
+    total = picked.length;
+    items = await db().product.findMany({ where: { id: { in: picked.slice(skip, skip + limit).map((x) => x.id) } }, include: { packs: PACKS }, orderBy });
+  } else [items, total] = await Promise.all([db().product.findMany({ where, include: { packs: PACKS }, orderBy, skip, take: limit }), db().product.count({ where })]);
+  const by = await stockByProduct(items.map((i) => i.id), at);
   res.json({ items: items.map((i) => ({ ...productOut(i), stockMilli: by.get(i.id) ?? 0 })), total, page: p, limit });
+});
+
+/** Brands in use, for filters and for typing the same name again. */
+catalogRouter.get('/products/brands', requirePermission('catalog.product.view'), async (req, res) => {
+  const rows = await rawQuery<{ brand: string }>(Prisma.sql`SELECT DISTINCT brand FROM products WHERE "organizationId" = ${req.auth!.organizationId}::uuid AND status = 'active' AND brand IS NOT NULL ORDER BY brand LIMIT 500`);
+  res.json({ items: rows.map((r) => r.brand) });
+});
+
+/** Before a code is put on an item: does it look right, does something have it already, and is anything known about it? */
+catalogRouter.get('/products/barcode-check', requireAnyPermission(['catalog.product.create', 'catalog.product.edit']), async (req, res) => {
+  const { code, productId } = parse(z.object({ code: z.string().trim().min(1, 'Scan or type a code').max(32, 'A barcode has at most 32 characters'), productId: uuid.optional() }), req.query);
+  const usedBy = await barcodeOwner(code, { productId });
+  res.json({ code, problem: barcodeProblem(code), usedBy, ...(usedBy ? { available: false, suggestion: null } : await lookUpBarcode(code)) });
 });
 
 /** Exact lookup for the billing scanner: barcode, SKU, serial number, or weighed-item barcode. */
 catalogRouter.get('/products/lookup', requirePermission('catalog.product.view'), async (req, res) => {
   const code = String(req.query.code ?? '').trim();
   if (!code) throw new AppError('VALIDATION_FAILED', 'Scan or type a code');
-  let product = await db().product.findFirst({ where: { status: 'active', OR: [{ barcode: code }, { sku: code.toUpperCase() }, { sku: code }] } });
+  let product = await db().product.findFirst({ where: { status: 'active', OR: [{ barcode: { in: barcodeForms(code) } }, { sku: code.toUpperCase() }, { sku: code }] } });
   let qtyMilli: number | undefined;
   let unitId: string | undefined;
   if (!product) {
-    const pack = await db().productUnit.findFirst({ where: { barcode: code, archivedAt: null, product: { status: 'active' } }, include: { product: true } });
+    const pack = await db().productUnit.findFirst({ where: { barcode: { in: barcodeForms(code) }, archivedAt: null, product: { status: 'active' } }, include: { product: true } });
     if (pack) { product = pack.product; unitId = pack.id; }
   }
   let serialNo: string | undefined;
@@ -189,37 +234,43 @@ catalogRouter.get('/products/:id', requirePermission('catalog.product.view'), as
   const id = idParam(req, 'id', 'Product');
   const product = await db().product.findUnique({ where: { id }, include: { packs: PACKS } });
   if (!product) throw notFound('Product');
-  const [stock, batches, variants, recipe] = await Promise.all([
-    db().stockBalance.findMany({ where: { productId: id, qtyMilli: { not: 0 } } }),
+  const at = inPlaces(await placesOf(req));
+  const [stock, batches, family, recipe] = await Promise.all([
+    db().stockBalance.findMany({ where: { productId: id, qtyMilli: { not: 0 }, ...at } }),
     product.tracking === 'batch' ? db().batch.findMany({ where: { productId: id }, orderBy: { expiryDate: { sort: 'asc', nulls: 'last' } } }) : [],
-    db().product.findMany({ where: { variantGroupId: product.variantGroupId ?? id, id: { not: id }, status: 'active' }, select: { id: true, name: true, sku: true, attributes: true, salePriceMinor: true } }),
+    db().product.findMany({ where: { variantGroupId: product.variantGroupId ?? id, id: { not: id }, status: 'active' }, orderBy: { name: 'asc' }, select: { id: true, organizationId: true, name: true, sku: true, barcode: true, unit: true, attributes: true, salePriceMinor: true, mrpMinor: true, trackInventory: true, imageKey: true } }),
     product.kind === 'menu_item' ? db().recipe.findFirst({ where: { productId: id }, include: RECIPE_INCLUDE }) : null,
   ]);
-  const serials = product.tracking === 'serial' ? await db().serial.findMany({ where: { productId: id, status: 'in_stock' }, select: { id: true, serialNo: true, warehouseId: true }, take: 500 }) : [];
+  const serials = product.tracking === 'serial' ? await db().serial.findMany({ where: { productId: id, status: 'in_stock', ...at }, select: { id: true, serialNo: true, warehouseId: true }, take: 500 }) : [];
   // Units held for open workshop jobs / confirmed online orders, per stock location.
-  const reserved = await db().reservedStock.findMany({ where: { productId: id, qtyMilli: { gt: 0 } }, select: { id: true, warehouseId: true, qtyMilli: true } });
+  const reserved = await db().reservedStock.findMany({ where: { productId: id, qtyMilli: { gt: 0 }, ...at }, select: { id: true, warehouseId: true, qtyMilli: true } });
+  const held = await stockByProduct(family.map((v) => v.id), at);
+  const variants = family.map((v) => ({ ...productOut(v), stockMilli: held.get(v.id) ?? 0 }));
   res.json({ product: productOut(product), stock, reserved, batches, serials, variants, recipe: recipe ? recipeOut(recipe) : null });
 });
 
 catalogRouter.post('/products', requirePermission('catalog.product.create'), async (req, res) => {
   const input = parse(productSchema, req.body);
   checkProduct(input);
-  await assertFreeBarcode(input.barcode);
+  assertItemMrp({ ...input, offerPriceMinor: input.offer?.priceMinor });
   const orgId = req.auth!.organizationId;
   const custom = await customFromBody(req, 'product');
   const { menu, attributes, ...rest } = input;
-  const data = {
+  const add = async (idempotencyKey?: string) => db().product.create({ data: {
     ...productIn({ ...rest, menu: menu ?? undefined }),
     ...(input.kind === 'service' ? { trackInventory: false, tracking: 'none' as const } : {}),
     ...(attributes ? { attributes } : {}),
     ...(custom ? { custom: custom as Prisma.InputJsonValue } : {}),
     sku: input.sku?.toUpperCase() || (await nextSku(orgId, input.kind === 'service' ? 'SRV' : 'SKU')),
     barcode: input.barcode ?? (input.kind !== 'service' && !input.isWeighed ? await nextBarcode(orgId) : undefined),
-  } as Prisma.ProductUncheckedCreateInput;
-  assertItemMrp({ ...input, offerPriceMinor: input.offer?.priceMinor });
+    idempotencyKey,
+  } as Prisma.ProductUncheckedCreateInput });
   try {
-    const p = await db().product.create({ data });
-    await audit(req, { action: 'product.created', entity: 'product', entityId: p.id, summary: `Item ${p.name} created` });
+    const { row: p, replayed } = await once(req, (idempotencyKey) => db().product.findFirst({ where: { idempotencyKey } }), async (key) => {
+      await assertFreeBarcode(input.barcode);
+      return add(key);
+    });
+    if (!replayed) await audit(req, { action: 'product.created', entity: 'product', entityId: p.id, summary: `Item ${p.name} created` });
     res.status(201).json(productOut(p));
   } catch (e) {
     dupError(e);
@@ -232,6 +283,7 @@ catalogRouter.post('/products/:id/variants', requirePermission('catalog.product.
   const input = parse(z.object({ attributes: z.record(z.string().trim().min(1).max(30), z.array(z.string().trim().min(1).max(30)).min(1).max(30)), priceDeltaMinor: z.record(z.string(), z.number().int()).optional() }), req.body);
   const base = await db().product.findUnique({ where: { id } });
   if (!base) throw notFound('Product');
+  if (base.variantGroupId && base.variantGroupId !== id) throw new AppError('VALIDATION_FAILED', 'This is itself a variant. Add variants to the main item.', { fields: { attributes: 'Open the main item' }, mainItemId: base.variantGroupId });
   const orgId = req.auth!.organizationId;
   const keys = Object.keys(input.attributes);
   if (!keys.length || keys.length > 4) throw new AppError('VALIDATION_FAILED', 'Choose one to four attributes');
@@ -241,7 +293,7 @@ catalogRouter.post('/products/:id/variants', requirePermission('catalog.product.
   const priceOf = (c: Record<string, string>) => Math.max(0, base.salePriceMinor + Object.values(c).reduce((a, v) => a + (input.priceDeltaMinor?.[v] ?? 0), 0));
   for (const c of combos) assertItemMrp({ ...base, name: `${base.name} — ${Object.values(c).join(' / ')}`, salePriceMinor: priceOf(c) }, 'priceDeltaMinor');
   const created = [];
-  const { id: _id, organizationId: _org, createdAt: _c, updatedAt: _u, sku, barcode: _b, attributes: _a, variantGroupId: _v, ...copied } = base;
+  const { id: _id, organizationId: _org, createdAt: _c, updatedAt: _u, sku, barcode: _b, attributes: _a, variantGroupId: _v, imageKey: _i, imageMime: _m, idempotencyKey: _k, ...copied } = base;
   const rest = withoutNulls(copied, ['menuModifiers', 'custom']) as Omit<typeof copied, 'menuModifiers' | 'custom'> & { menuModifiers?: Prisma.InputJsonValue; custom?: Prisma.InputJsonValue };
   await db().product.update({ where: { id }, data: { variantGroupId: id } });
   for (const c of combos) {
@@ -313,6 +365,8 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
     ...(attributes !== undefined ? { attributes: attributes ?? Prisma.DbNull } : {}),
     ...(custom ? { custom: custom as Prisma.InputJsonValue } : {}),
     ...(input.sku !== undefined ? { sku: input.sku.toUpperCase() } : {}),
+    // Sent but empty means cleared.
+    ...Object.fromEntries((['brand', 'description', 'barcode', 'hsn'] as const).filter((f) => f in input && !input[f]).map((f) => [f, null])),
   } as Prisma.ProductUncheckedUpdateInput;
   try {
     const p = await db().product.update({ where: { id }, data });

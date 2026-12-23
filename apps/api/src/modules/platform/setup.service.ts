@@ -5,7 +5,7 @@
  * administrator, plan, price or published module is never changed; those are managed in the platform console.
  * There is no default password and there are no default prices: both must be supplied.
  */
-import { emailSchema, getModule, missingDependencies, passwordSchema, planSchema } from '@godevsflow/shared';
+import { APPROVED_FEATURES, emailSchema, featureDef, getModule, missingDependencies, notForSale, passwordSchema, planSchema } from '@godevsflow/shared';
 import { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { hashPassword } from '../../lib/auth-tokens';
@@ -13,12 +13,17 @@ import { syncModuleCatalog } from './catalog-sync';
 
 const price = z.number({ error: 'Set a price in paise (100 = ₹1)' }).int().min(0);
 /** Plans on public sale at launch. Enterprise is by enquiry and Professional is not ready, so neither is set up here. */
-const LAUNCH_PLANS = ['starter', 'growth'];
+const LAUNCH_PLANS = ['starter', 'growth'] as const;
+const isLaunchPlan = (code: string): code is (typeof LAUNCH_PLANS)[number] => (LAUNCH_PLANS as readonly string[]).includes(code);
 
 const catalogueSchema = z.strictObject({
   /** Modules on sale, with their price as an add-on. Everything else stays a draft that nobody can buy. */
   modules: z.record(z.string(), z.strictObject({ priceMonthlyMinor: price, priceAnnualMinor: price })),
-  plans: z.array(planSchema.extend({ priceMonthlyMinor: price, priceAnnualMinor: price }).strict()).min(1),
+  plans: z.array(planSchema.extend({
+    priceMonthlyMinor: price, priceAnnualMinor: price, status: z.literal('active', { error: 'A launch plan must be active' }).default('active'),
+    // Left out: the approved packaging of that plan.
+    features: planSchema.shape.features.unwrap().optional(),
+  }).strict()).min(1),
 }).superRefine((c, ctx) => {
   const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
   for (const id of Object.keys(c.modules)) {
@@ -29,8 +34,9 @@ const catalogueSchema = z.strictObject({
   const codes = c.plans.map((p) => p.code);
   for (const code of LAUNCH_PLANS) if (codes.filter((x) => x === code).length !== 1) bad(['plans'], `There must be exactly one "${code}" plan`);
   c.plans.forEach((p, i) => {
-    if (!LAUNCH_PLANS.includes(p.code)) bad(['plans', i, 'code'], `Only ${LAUNCH_PLANS.join(' and ')} go on sale at launch. Add other plans later in the platform console`);
-    if (p.status !== 'active') bad(['plans', i, 'status'], 'A launch plan must be active');
+    if (!isLaunchPlan(p.code)) bad(['plans', i, 'code'], `Only ${LAUNCH_PLANS.join(' and ')} go on sale at launch. Add other plans later in the platform console`);
+    const waiting = notForSale(p.features ?? {});
+    if (waiting.length) bad(['plans', i, 'features'], `${waiting.map((f) => featureDef(f).name).join(', ')} may not be sold yet`);
     for (const id of p.includedModules) {
       if (id === 'core') continue;
       if (!c.modules[id]) bad(['plans', i, 'includedModules'], `"${id}" is not listed under modules`);
@@ -43,7 +49,7 @@ const catalogueSchema = z.strictObject({
 });
 export type SetupCatalogue = z.infer<typeof catalogueSchema>;
 
-/** Passwords printed in this repository, which is public. */
+/** Passwords printed in this repository, which was public until December 2026. */
 const PUBLISHED_PASSWORDS = ['godevs-demo-2026', 'correct-horse-42'];
 const adminSchema = z.object({ email: emailSchema, name: z.string().trim().min(2, 'Enter the administrator\'s name').max(100), password: passwordSchema.pipe(z.string().min(12, 'Use at least 12 characters')) })
   .refine((a) => !PUBLISHED_PASSWORDS.includes(a.password.toLowerCase()), { path: ['password'], message: 'This password is published. Choose another' })
@@ -63,7 +69,12 @@ export async function setupState() {
   return { needsAdmin: admins === 0, needsCatalogue: plans === 0 };
 }
 
-export interface SetupInput { admin?: { email: string; name: string; password: string }; catalogue?: unknown }
+export interface SetupInput {
+  admin?: { email: string; name: string; password: string };
+  catalogue?: unknown;
+  /** Puts the new plans on sale at once. Without it they wait for "Publish" in the platform console, and nobody can sign up. */
+  publish?: boolean;
+}
 
 /** All or nothing: a failure leaves the database as it was. */
 export async function runSetup(input: SetupInput) {
@@ -84,9 +95,9 @@ export async function runSetup(input: SetupInput) {
       for (const [moduleId, prices] of Object.entries(catalogue.modules)) {
         if (!getModule(moduleId)!.alwaysOn) await tx.moduleDefinition.update({ where: { moduleId }, data: { ...prices, lifecycle: 'published' } });
       }
-      for (const { limits, ...p } of catalogue.plans) {
-        const row = await tx.subscriptionPlan.create({ data: { ...p, usersLimit: limits.users, branchesLimit: limits.branches, warehousesLimit: limits.warehouses } });
-        await log('plan.created', 'plan', `Plan ${row.name} created during setup`, row.id);
+      for (const { limits, features, ...p } of catalogue.plans) {
+        const row = await tx.subscriptionPlan.create({ data: { ...p, features: features ?? (isLaunchPlan(p.code) ? APPROVED_FEATURES[p.code] : {}), publishedAt: input.publish ? new Date() : null, usersLimit: limits.users, branchesLimit: limits.branches, warehousesLimit: limits.warehouses } });
+        await log('plan.created', 'plan', `Plan ${row.name} created during setup${input.publish ? ' and published' : ', not published'}`, row.id);
       }
     }
     if (needsAdmin && admin) {

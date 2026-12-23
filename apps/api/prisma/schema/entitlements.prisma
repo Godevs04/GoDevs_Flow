@@ -1,0 +1,280 @@
+// What a business may use beyond its plan, what it has used, and how other systems connect to it.
+// The features themselves are defined in packages/shared/src/entitlements.
+
+enum AddonKind {
+  capacity
+  feature
+  usage
+  enterprise
+}
+
+enum AddonBilling {
+  /// Every billing period, until it is removed.
+  recurring
+  /// Once. With `validDays` it ends by itself.
+  one_time
+  /// Agreed in a contract and invoiced by hand. Only TeamGoDevs can give it.
+  contract
+}
+
+/// The catalogue of add-ons other than modules. Platform scope.
+model AddonDefinition {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  code              String       @unique
+  name              String
+  description       String?
+  kind              AddonKind
+  billing           AddonBilling
+  /// What one unit brings, by feature: true, or the amount added.
+  grants            Json
+  /// Empty until TeamGoDevs sets a price; without one it cannot be bought.
+  priceMonthlyMinor BigInt?
+  priceAnnualMinor  BigInt?
+  priceOnceMinor    BigInt?
+  validDays         Int?
+  maxQuantity       Int          @default(1)
+  status            PlanStatus   @default(draft)
+  publishedAt       DateTime?    @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @db.Timestamptz(3)
+
+  subscriptions AddonSubscription[]
+  orders        MarketplaceOrder[]
+
+  @@map("addon_definitions")
+}
+
+enum AddonSource {
+  purchase
+  contract
+}
+
+/// An add-on a business has. Ended ones are kept as history.
+model AddonSubscription {
+  id                String      @id @default(uuid(7)) @db.Uuid
+  organizationId    String      @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  addonId           String      @db.Uuid
+  quantity          Int         @default(1)
+  source            AddonSource
+  /// Copied at the start: a later change of the catalogue does not take anything away.
+  grants            Json
+  startsAt          DateTime    @db.Timestamptz(3)
+  endsAt            DateTime?   @db.Timestamptz(3)
+  removeAtPeriodEnd Boolean     @default(false)
+  orderId           String?     @db.Uuid
+  note              String?
+  createdAt         DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime    @updatedAt @db.Timestamptz(3)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  addon        AddonDefinition @relation(fields: [addonId], references: [id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, orderId])
+  @@index([organizationId, endsAt])
+  @@map("addon_subscriptions")
+}
+
+/// An exception agreed with one business, with a reason and usually an end. Never edited, only ended.
+model EntitlementOverride {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  feature        String
+  value          Json
+  reason         String
+  startsAt       DateTime  @db.Timestamptz(3)
+  endsAt         DateTime? @db.Timestamptz(3)
+  /// Actor stamps { id, name }: value objects.
+  createdBy      Json
+  endedBy        Json?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, endsAt])
+  @@map("entitlement_overrides")
+}
+
+/// Use of an allowance in one calendar month (India time).
+model UsageCounter {
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  meter          String
+  /// YYYY-MM
+  period         String
+  quantity       BigInt   @default(0)
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, meter, period])
+  @@map("usage_counters")
+}
+
+/// Each use that was counted, once per key, and each correction by TeamGoDevs. API requests are in api_requests instead.
+model UsageEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  meter          String
+  period         String
+  key            String
+  quantity       BigInt
+  /// Set on corrections: who and why.
+  reason         String?
+  actor          Json?
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, meter, key])
+  @@index([organizationId, meter, period])
+  @@map("usage_events")
+}
+
+enum UpgradeSignalKind {
+  /// A feature was asked for that the business does not have.
+  refused
+  /// A limit or allowance was reached.
+  limit
+  /// The customer opened the way to more: a plan or an add-on.
+  followed
+}
+
+/// What customers ran into, once a day for each person and feature. Read for recommendations and in total by TeamGoDevs.
+model UpgradeSignal {
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  feature        String
+  kind           UpgradeSignalKind
+  userId         String            @db.Uuid
+  day            String
+  at             DateTime          @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, feature, kind, userId, day])
+  @@index([at])
+  @@map("upgrade_signals")
+}
+
+/// A recommendation a person closed. It returns only when `state` is another one.
+model UpgradeDismissal {
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  userId         String   @db.Uuid
+  key            String
+  state          String
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId, key])
+  @@map("upgrade_dismissals")
+}
+
+// ------------------------------------------------------------------ public API
+
+/// A key for another system. Only a hash is stored; the key itself is shown once.
+model ApiKey {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  name           String
+  /// The first characters, to recognise it.
+  prefix         String
+  keyHash        String    @unique
+  scopes         String[]
+  /// Empty: every branch its creator can see.
+  branchIds      String[]  @default([]) @db.Uuid
+  /// The key never has more rights than this person has now.
+  createdBy      String    @db.Uuid
+  createdByName  String
+  expiresAt      DateTime? @db.Timestamptz(3)
+  revokedAt      DateTime? @db.Timestamptz(3)
+  lastUsedAt     DateTime? @db.Timestamptz(3)
+  /// The key this one replaced.
+  replacesId     String?   @db.Uuid
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@map("api_keys")
+}
+
+/// One row for each request made with a key; kept for 30 days. Never holds bodies, queries or keys.
+model ApiRequest {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  keyId          String   @db.Uuid
+  method         String
+  /// The route, without ids.
+  route          String
+  status         Int
+  durationMs     Int
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, at(sort: Desc)])
+  @@index([at])
+  @@map("api_requests")
+}
+
+enum WebhookStatus {
+  active
+  /// Switched off by a person.
+  paused
+  /// Switched off by us after repeated failure.
+  failing
+}
+
+model WebhookEndpoint {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  url            String
+  events         String[]
+  /// Encrypted (lib/secret-box); needed to sign.
+  secret         String
+  status         WebhookStatus @default(active)
+  /// Deliveries in a row that were given up.
+  failures       Int           @default(0)
+  createdByName  String
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries   WebhookDelivery[]
+
+  @@unique([organizationId, id])
+  @@map("webhook_endpoints")
+}
+
+enum WebhookDeliveryStatus {
+  waiting
+  delivered
+  failed
+}
+
+/// One message to one address, with its attempts.
+model WebhookDelivery {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organizationId String                @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  endpointId     String                @db.Uuid
+  /// The same for every address, so that a receiver can ignore repeats.
+  eventId        String                @db.Uuid
+  event          String
+  payload        Json
+  status         WebhookDeliveryStatus @default(waiting)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime?             @db.Timestamptz(3)
+  responseStatus Int?
+  error          String?
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  finishedAt     DateTime?             @db.Timestamptz(3)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  endpoint     WebhookEndpoint @relation(fields: [organizationId, endpointId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([endpointId, eventId])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([status, nextAttemptAt])
+  @@map("webhook_deliveries")
+}

@@ -11,4 +11,7 @@ export const qtyMilli = z.number().int('Quantity has too many decimals').positiv
 export const rate = z.number().int().min(0).max(10_000);
 export const optStr = (max = 200) => z.string().trim().max(max).optional().transform((v) => (v === '' ? undefined : v));
 export const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}/, 'Use YYYY-MM-DD');
+const realDay = (v: string) => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(+d) && d.toISOString().slice(0, 10) === v; };
+/** An optional calendar day, exactly YYYY-MM-DD. An empty field counts as not given. */
+export const optDay = z.string().trim().optional().transform((v) => v || undefined).refine((v) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && realDay(v)), 'Enter a date as YYYY-MM-DD');
 export const PAY_METHOD = z.enum(['cash', 'upi', 'card', 'bank', 'credit_note', 'loyalty', 'other']);

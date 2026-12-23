@@ -307,7 +307,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
           }
         } else if (p.tracking === 'batch') {
           const alloc = await allocateBatches(ctx, p.id, warehouse.id, l.qtyMilli, { batchId: l.batchId, productName: p.name });
-          assertBatchMrp(p, calcLines[i]!, alloc, i);
+          assertBatchMrp(p, calcLines[i]!, alloc, i, pl.pack?.packSizeMilli);
           for (const a of alloc) await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, batchId: a.batchId, qtyMilli: -a.qtyMilli, type: 'sale', unitCostMinor: p.avgCostMinor, valueMinor: costOf(p, a.qtyMilli), ref, productName: p.name, allowNegative: false });
           lineDoc.batches = alloc;
           lineDoc.costMinor = costOf(p, l.qtyMilli);
@@ -590,6 +590,9 @@ export interface ExchangeInput {
   idempotencyKey?: string;
 }
 
+/** The credit note's own key, so a repeated request finds it also when the new bill was not paid out of it. */
+export const exchangeNoteKey = (key: string) => `exchange:${key}`;
+
 /**
  * Goods back and other goods out in one step: an ordinary credit note, and an ordinary bill that the credit note pays for.
  * Either both are saved or neither. A difference is paid by the customer, or given back out of the credit note.
@@ -598,7 +601,7 @@ export async function createExchange(ctx: Ctx, invoiceId: string, input: Exchang
   return inTransaction(async (tx) => {
     const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, select: { branchId: true, warehouseId: true, customerId: true } });
     if (!inv) throw notFound('Invoice');
-    const credit = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: input.reason, restock: input.restock, exchange: true });
+    const credit = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: input.reason, restock: input.restock, exchange: true, idempotencyKey: input.idempotencyKey && exchangeNoteKey(input.idempotencyKey) });
     const total = (await quoteSale(ctx, { branchId: inv.branchId, warehouseId: inv.warehouseId, customerId: inv.customerId ?? undefined, lines: input.lines }, { applyOffers: true, checkPrices: true })).totalMinor;
     const used = Math.min(credit.balanceMinor, total);
     const sale = await createSale(ctx, {
@@ -644,6 +647,8 @@ export async function previewExchange(ctx: Ctx, invoiceId: string, input: Pick<E
 /** Voids an invoice entirely: stock comes back, every posting is reversed. Not allowed once returned or collected against. */
 export async function voidSale(ctx: Ctx, invoiceId: string, reason: string) {
   return inTransaction(async (tx) => {
+    // Waits for a return being saved, and then sees what it took back.
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM sales_invoices WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${invoiceId}::uuid FOR UPDATE`);
     const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, include: INVOICE_INCLUDE });
     if (!inv) throw notFound('Invoice');
     if (inv.status === 'void') throw new AppError('INVALID_STATE', 'This invoice is already void');

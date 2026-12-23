@@ -18,6 +18,7 @@ import { hashPassword } from '../lib/auth-tokens';
 import { newId } from '../lib/ids';
 import { seal } from '../lib/secret-box';
 import { withoutTenant } from '../lib/tenant-context';
+import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { syncModuleCatalog } from '../modules/platform/catalog-sync';
 import { installClock } from './seed/clock';
@@ -70,18 +71,18 @@ const PLANS = [
   {
     code: 'starter', name: 'Starter', description: 'Single outlet billing and stock.',
     priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14,
-    includedModules: ['catalog', 'crm', 'inventory', 'pos', 'purchasing'], limits: { users: 3, branches: 1, warehouses: 2 },
+    includedModules: ['catalog', 'crm', 'inventory', 'pos', 'purchasing'], limits: { users: 3, branches: 1, warehouses: 2 }, features: APPROVED_FEATURES.starter, selfService: true,
   },
   {
     code: 'growth', name: 'Growth', description: 'Multi-branch operations with purchasing and accounts.',
     priceMonthlyMinor: 249_900, priceAnnualMinor: 2_499_000, trialDays: 14,
-    includedModules: [...BUSINESS, 'hrm', 'documents'], limits: { users: 15, branches: 5, warehouses: 10 },
+    includedModules: [...BUSINESS, 'hrm', 'documents'], limits: { users: 15, branches: 5, warehouses: 10 }, features: APPROVED_FEATURES.growth, selfService: true,
   },
   {
     code: 'enterprise', name: 'Enterprise', description: 'All modules, custom limits and dedicated deployment option.',
     priceMonthlyMinor: 999_900, priceAnnualMinor: 9_999_000, trialDays: 30,
     includedModules: [...BUSINESS, 'hrm', 'payroll', ...INDUSTRY_PACKS, 'projects', 'documents'],
-    limits: { users: 200, branches: 50, warehouses: 100 },
+    limits: { users: 200, branches: 50, warehouses: 100 }, features: APPROVED_FEATURES.enterprise, selfService: false,
   },
 ];
 
@@ -89,7 +90,7 @@ async function seedPlatform() {
   await syncModuleCatalog();
   for (const { limits, ...p } of PLANS) {
     const caps = { usersLimit: limits.users, branchesLimit: limits.branches, warehousesLimit: limits.warehouses };
-    await db().subscriptionPlan.upsert({ where: { code: p.code }, update: { includedModules: p.includedModules }, create: { ...p, ...caps } });
+    await db().subscriptionPlan.upsert({ where: { code: p.code }, update: { includedModules: p.includedModules, features: p.features }, create: { ...p, ...caps, publishedAt: p.selfService ? new Date() : null } });
   }
   // Publish every implemented module with a list price; unimplemented ones stay in draft.
   for (const m of MODULE_CATALOG.filter((x) => x.implemented && !x.alwaysOn)) {

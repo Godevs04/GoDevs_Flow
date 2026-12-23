@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { CONFIG_SCHEMAS, configKeyProblem, type ConfigKind } from '@godevsflow/shared/customization';
 import { audit } from '../../lib/audit';
+import { noteSignal, planRequired } from '../../lib/entitlements';
 import { AppError, notFound } from '../../lib/errors';
 import { db, inTransaction, isDuplicateKey, type Prisma } from '../../db/client';
 import { parse } from '../../lib/http';
@@ -32,9 +33,19 @@ export async function activeConfigs<T = unknown>(kind: ConfigKind) {
  * Saves a new version. `expectedVersion` gives optimistic concurrency: two admins editing the same
  * config cannot silently overwrite each other.
  */
+/** Does this workflow, while switched on, make something wait for a person's approval? */
+export function needsApproval(data: unknown) {
+  const w = data as { enabled?: boolean; actions?: { type?: string }[] } | null;
+  return w?.enabled !== false && Boolean(w?.actions?.some((a) => a.type === 'require_approval'));
+}
+
 export async function saveConfig(req: Request, kind: ConfigKind, key: string, raw: unknown, opts: { expectedVersion?: number; note?: string; action?: 'save' | 'rollback' | 'restore'; fromVersion?: number } = {}) {
   assertKey(kind, key);
   const data = validateConfig(kind, raw);
+  if (kind === 'workflows' && needsApproval(data) && req.auth && !req.auth.entitlements.switches.includes('automation.approvals')) {
+    noteSignal(req.auth.userId, 'automation.approvals', 'refused');
+    throw planRequired('automation.approvals');
+  }
   const json = data as Prisma.InputJsonValue;
   const out = await inTransaction(async (tx) => {
     const existing = await tx.customConfig.findFirst({ where: { kind, key } });

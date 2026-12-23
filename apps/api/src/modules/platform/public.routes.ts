@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { getModule } from '@godevsflow/shared/modules';
-import { INDUSTRY_PACKS_READY, isSelfServicePlan } from '@godevsflow/shared/billing';
+import { INDUSTRY_PACKS_READY } from '@godevsflow/shared/billing';
+import { FEATURE_IDS, featureDef, type FeatureValues } from '@godevsflow/shared/entitlements';
 import { db } from '../../db/client';
 import { DEFAULT_PLAN_CODE } from '../core/onboarding.service';
+import { FOR_SALE } from './plans';
 
 /**
  * Session-less, read-only product information for the public homepage: the plans a visitor can start a trial on
@@ -13,7 +15,7 @@ export const publicRouter = Router();
 
 publicRouter.get('/public/catalog', async (_req, res) => {
   const [plans, defs] = await Promise.all([
-    db().subscriptionPlan.findMany({ where: { status: 'active' }, orderBy: { priceMonthlyMinor: 'asc' } }),
+    db().subscriptionPlan.findMany({ where: FOR_SALE, orderBy: { priceMonthlyMinor: 'asc' } }),
     db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, orderBy: [{ category: 'asc' }, { name: 'asc' }] }),
   ]);
   const modules = defs
@@ -30,10 +32,12 @@ publicRouter.get('/public/catalog', async (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json({
     defaultPlan: DEFAULT_PLAN_CODE,
-    plans: plans.filter((p) => isSelfServicePlan(p.code)).map((p) => ({
+    plans: plans.map((p) => ({
       code: p.code, name: p.name, description: p.description,
       priceMonthlyMinor: Number(p.priceMonthlyMinor), priceAnnualMinor: Number(p.priceAnnualMinor), setupFeeMinor: Number(p.setupFeeMinor),
       trialDays: p.trialDays, usersLimit: p.usersLimit, branchesLimit: p.branchesLimit, warehousesLimit: p.warehousesLimit,
+      // Only what works and may be sold; nothing planned is ever listed.
+      features: FEATURE_IDS.filter((id) => featureDef(id).kind === 'switch' && featureDef(id).state === 'available' && (p.features as FeatureValues)[id] === true).map((id) => ({ id, name: featureDef(id).name, benefit: featureDef(id).benefit })),
       // Only what a trial would actually switch on (unreleased modules are left out, as registration does).
       includedModules: p.includedModules.filter((m) => onSale.has(m)),
     })),

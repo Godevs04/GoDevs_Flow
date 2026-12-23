@@ -88,7 +88,9 @@ async function parseError(res: Response, write: boolean): Promise<ApiError> {
   );
 }
 
-type Init = { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; auth?: boolean; /** Survives sign-out. */ detached?: boolean };
+/** A file as the request body. */
+export interface Upload { bytes: Uint8Array; type: string; name: string }
+type Init = { method?: string; body?: unknown; file?: Upload; headers?: Record<string, string>; signal?: AbortSignal; auth?: boolean; /** Survives sign-out. */ detached?: boolean };
 
 async function send(path: string, init: Init): Promise<Response> {
   const method = init.method ?? 'GET';
@@ -114,11 +116,11 @@ async function send(path: string, init: Init): Promise<Response> {
       headers: {
         accept: 'application/json',
         'x-gdf-client': 'mobile',
-        ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(init.file ? { 'content-type': init.file.type, 'x-file-name': encodeURIComponent(init.file.name) } : init.body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(init.auth !== false && accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
         ...init.headers,
       },
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      body: init.file ? (init.file.bytes as unknown as BodyInit) : init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
   } catch {
     if (timedOut) throw new ApiError(0, 'TIMEOUT', 'The server took too long to answer.', undefined, undefined, write);
@@ -220,4 +222,7 @@ export function withQuery(path: string, q?: Query) {
 export const api = {
   get: <T>(path: string, q?: Query, signal?: AbortSignal) => request<T>(withQuery(path, q), { signal }),
   post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>) => request<T>(path, { method: 'POST', body, headers }),
+  patch: <T>(path: string, body: unknown) => request<T>(path, { method: 'PATCH', body }),
+  del: (path: string) => request<undefined>(path, { method: 'DELETE' }),
+  upload: <T>(method: 'PUT' | 'POST', path: string, file: Upload, q?: Query) => request<T>(withQuery(path, q), { method, file }),
 };

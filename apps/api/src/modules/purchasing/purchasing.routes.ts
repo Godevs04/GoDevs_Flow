@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { calculateDocument, stateCodeOf, wholeQtyError } from '@godevsflow/shared/billing';
+import { evaluate } from '@godevsflow/shared/permissions';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { audit, diff } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -10,12 +11,13 @@ import { jsonValue } from '../../lib/json';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { idemKey, once } from '../../lib/once';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, uuid, optStr, qtyMilli, rate } from '../../lib/z';
+import { dateStr, minor, uuid, optDay, optStr, qtyMilli, rate } from '../../lib/z';
 import { requireOwner, requirePermission } from '../../middleware/auth';
 import { boughtIn, loadPacks } from '../catalog/packs';
 import { drawerChoice, leftDrawer } from '../sales/cash-drawer';
 import { branchContext } from '../sales/sales.service';
-import { createPurchaseReturn, createReceipt, findSupplierPaymentByKey, paySupplier, voidPurchaseReceipt, voidSupplierPayment } from './purchase.service';
+import { createPurchaseReturn, createReceipt, findReceiptByKey, findSupplierPaymentByKey, paySupplier, voidPurchaseReceipt, voidSupplierPayment } from './purchase.service';
+import type { SeparateFrom } from './duplicates';
 import { customFromBody } from '../customization/custom-fields';
 import { onPurchaseOrderSaved, purchaseOrderHold } from '../customization/hooks';
 import { PAYMENT_INCLUDE, PO_INCLUDE, purchaseHead, purchaseOrderOut, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
@@ -50,9 +52,9 @@ purchasingRouter.get('/suppliers/:id', requirePermission('purchasing.supplier.vi
   const supplier = await db().supplier.findUnique({ where: { id } });
   if (!supplier) throw notFound('Supplier');
   const [receipts, payments, orders, ledger] = await Promise.all([
-    db().purchaseReceipt.findMany({ where: { supplierId: id }, orderBy: { date: 'desc' }, take: 50 }),
+    db().purchaseReceipt.findMany({ where: { supplierId: id, ...branchScope(req) }, orderBy: { date: 'desc' }, take: 50 }),
     db().supplierPayment.findMany({ where: { supplierId: id }, include: PAYMENT_INCLUDE, orderBy: { date: 'desc' }, take: 30 }),
-    db().purchaseOrder.findMany({ where: { supplierId: id }, orderBy: { date: 'desc' }, take: 30 }),
+    db().purchaseOrder.findMany({ where: { supplierId: id, ...branchScope(req) }, orderBy: { date: 'desc' }, take: 30 }),
     rawQuery<{ id: string; date: Date; number: string; memo: string | null; debit: bigint; credit: bigint }>(Prisma.sql`
       SELECT e.id, e.date, e.number, e.memo, l."debitMinor" AS debit, l."creditMinor" AS credit
       FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
@@ -225,8 +227,18 @@ for (const action of ['approve', 'reject', 'cancel'] as const) purchasingRouter.
 
 const receiptLine = z.object({
   productId: uuid, qtyMilli, unitId: uuid.optional(), freeQtyMilli: z.number().int().min(0).optional(), unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional(),
-  batchNo: optStr(40), expiryDate: optStr(10), mfgDate: optStr(10), mrpMinor: minor.optional(), salePriceMinor: minor.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(1000).optional(),
+  batchNo: optStr(40), expiryDate: optDay, mfgDate: optDay, mrpMinor: minor.optional(), salePriceMinor: minor.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(1000).optional(),
 });
+
+/** The person's word that goods which look already entered are another delivery. */
+export const separateFrom = z.object({ receiptIds: z.array(uuid).min(1).max(50), reason: z.string().trim().min(3, 'Give a reason').max(300) }).optional();
+
+/** Keeps who decided that goods which looked already entered were another delivery, and why. */
+export async function auditSeparate(req: Request, rc: { id: string; number: string; branchId: string }, s: SeparateFrom | undefined) {
+  if (!s) return;
+  const from = await db().purchaseReceipt.findMany({ where: { id: { in: s.receiptIds } }, select: { number: true }, orderBy: { number: 'asc' } });
+  await audit(req, { action: 'purchase.duplicate_confirmed', entity: 'purchaseReceipt', entityId: rc.id, branchId: rc.branchId, summary: `Goods receipt ${rc.number} saved as a delivery separate from ${from.map((r) => r.number).join(', ')}: ${s.reason}` });
+}
 
 purchasingRouter.get('/purchases', requirePermission('purchasing.receipt.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
@@ -248,12 +260,16 @@ purchasingRouter.get('/purchases/:id', requirePermission('purchasing.receipt.vie
 
 purchasingRouter.post('/purchases', requirePermission('purchasing.receipt.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), supplierInvoiceNo: optStr(40), supplierInvoiceDate: optStr(10), purchaseOrderId: uuid.optional(),
-    lines: z.array(receiptLine).min(1, 'Add the items received').max(500), paid: z.object({ method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), amountMinor: minor, reference: optStr(80), ...drawerChoice }).optional(), note: optStr(500),
+    supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), supplierInvoiceNo: optStr(40), supplierInvoiceDate: optDay, purchaseOrderId: uuid.optional(),
+    lines: z.array(receiptLine).min(1, 'Add the items received').max(500), paid: z.object({ method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), amountMinor: minor, reference: optStr(80), ...drawerChoice }).optional(), note: optStr(500), separateFrom,
   }), req.body);
-  const key = req.get('idempotency-key')?.slice(0, 80);
-  const rc = await createReceipt(await ctxFrom(req), { ...input, idempotencyKey: key });
-  await audit(req, { action: 'purchase.received', entity: 'purchaseReceipt', entityId: rc.id, branchId: rc.branchId, summary: `Goods receipt ${rc.number} from ${rc.supplier.name} for ₹${(rc.totalMinor / 100).toFixed(2)}` });
+  // Taking goods in and paying for them are separate rights.
+  if (input.paid?.amountMinor && !evaluate(req.auth!, 'purchasing.payment.create').allowed) throw new AppError('FORBIDDEN', 'You cannot record payments to suppliers. Save the receipt without a payment.', { permission: 'purchasing.payment.create' });
+  const { row: rc, replayed } = await once(req, findReceiptByKey, async (idempotencyKey) => createReceipt(await ctxFrom(req), { ...input, idempotencyKey }));
+  if (!replayed) {
+    await audit(req, { action: 'purchase.received', entity: 'purchaseReceipt', entityId: rc.id, branchId: rc.branchId, summary: `Goods receipt ${rc.number} from ${rc.supplier.name} for ₹${(rc.totalMinor / 100).toFixed(2)}` });
+    await auditSeparate(req, rc, input.separateFrom);
+  }
   res.status(201).json({ ...rc, fromDrawer: await leftDrawer(rc.id) });
 });
 

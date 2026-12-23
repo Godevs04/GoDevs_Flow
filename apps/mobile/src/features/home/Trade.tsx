@@ -23,7 +23,7 @@ export function useEntryLabel() {
 
 interface Guide { industry: { key: string; name: string } | null; canApply: boolean; complete: boolean; steps: { key: string; title: string; detail: string; path: string; optional: boolean; done: boolean }[] }
 /** Steps with a screen in the app. The others are done on the website. */
-const HERE: Record<string, Href> = { shift: '/shift', first_bill: '/pos' };
+const HERE: Record<string, Href> = { shift: '/shift', first_bill: '/pos', items: '/products/new' };
 
 export function SetupGuide() {
   const q = useApi<Guide>('/setup/guide');

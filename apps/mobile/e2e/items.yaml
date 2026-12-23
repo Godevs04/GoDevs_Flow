@@ -1,0 +1,33 @@
+# ITEM-019: a new item with a photo from the library. Starts signed out. EMAIL=owner@nilgirifresh.demo
+appId: in.godevsflow.app.dev
+---
+- runFlow: sign-in.yaml
+- tapOn: "Items"
+- extendedWaitUntil: { visible: "Apple.*", timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: items-list
+- tapOn: { text: "Add item", index: 0 }
+- extendedWaitUntil: { visible: "Add photo", timeout: 15000 }
+- waitForAnimationToEnd
+- tapOn: "Add photo"
+- extendedWaitUntil: { visible: "Choose from your photos.*", timeout: 5000 }
+- waitForAnimationToEnd
+- tapOn: "Choose from your photos.*"
+- extendedWaitUntil: { visible: "Collections", timeout: 15000 }
+- waitForAnimationToEnd
+# The first picture. The system's photo picker gives its pictures no usable names.
+- tapOn: { point: "17%,23%" }
+- extendedWaitUntil: { visible: "Change photo", timeout: 20000 }
+- tapOn: { text: "Name", index: -1 }
+- inputText: "Test lemon tea"
+- pressKey: Enter
+- scrollUntilVisible: { element: "Price includes GST", direction: DOWN, centerElement: true }
+- tapOn: { text: "Selling price.*", index: -1 }
+- inputText: "145"
+- pressKey: Enter
+- waitForAnimationToEnd
+- takeScreenshot: item-filled
+- tapOn: { text: "Save", index: -1 }
+- extendedWaitUntil: { visible: "Replace photo", timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: item-saved

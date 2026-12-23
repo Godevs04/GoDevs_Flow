@@ -8,7 +8,10 @@ import { z } from 'zod';
  */
 process.env.TZ = process.env.BUSINESS_TIMEZONE || 'Asia/Kolkata';
 
-const envSchema = z.object({
+/** An address written exactly as a browser sends it. Anything else would silently never match. */
+const isOrigin = (s: string) => { try { return /^https?:$/.test(new URL(s).protocol) && new URL(s).origin === s && !s.includes('*'); } catch { return false; } };
+
+export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4000),
   /** The app's connection (restricted role, row-level security applies). Migrations use DATABASE_MIGRATE_URL. */
@@ -17,7 +20,8 @@ const envSchema = z.object({
   PLATFORM_JWT_SECRET: z.string().min(32).optional(),
   /** Encrypts staff authenticator keys. Losing or changing it means every staff member sets up two-step sign-in again. */
   MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
-  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  /** The websites that may call the API with a person's sign-in, separated by commas: scheme and host only, never `*`. */
+  CORS_ORIGINS: z.string().default('http://localhost:5173').transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)).refine((l) => l.length > 0 && l.every(isOrigin), 'List full addresses such as https://godevsflow.com, without a path, a final slash or *'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().default(14),
   DEPLOYMENT_MODE: z.enum(['shared', 'dedicated']).default('shared'),
@@ -27,6 +31,8 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
   /** Requests per minute per client IP across the API (raise for many tills behind one office NAT). */
   API_RATE_LIMIT: z.coerce.number().int().min(60).default(600),
+  /** Requests per minute for each key of the public API. */
+  PUBLIC_API_RATE_LIMIT: z.coerce.number().int().min(1).default(120),
 
   // ---- background jobs, delivery adapters, storage (jobs & multi-instance package) ----
   /** Redis for BullMQ queues and shared rate limits. Unset = jobs run in-process (single instance). */
@@ -55,6 +61,10 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   /** 1 for MinIO and most S3-compatible stores that need path-style URLs. */
   S3_FORCE_PATH_STYLE: z.enum(['0', '1']).default('0'),
+  /** Pictures of supplier bills: how many on one goods receipt, how large each, and how much room for each organisation without the Documents module. */
+  RECEIPT_PHOTOS_PER_RECEIPT: z.coerce.number().int().min(1).max(50).default(6),
+  RECEIPT_PHOTO_MAX_MB: z.coerce.number().int().min(1).max(10).default(5),
+  RECEIPT_PHOTOS_TOTAL_MB: z.coerce.number().int().min(1).default(2048),
 
   // ---- SaaS billing (platform work package) ----
   /** Minutes between in-process subscription renewal runs; 0 turns the timer off (always off in tests). */
@@ -86,6 +96,7 @@ export const config = {
   jwtSecret: secret('JWT_SECRET', parsed.JWT_SECRET),
   platformJwtSecret: secret('PLATFORM_JWT_SECRET', parsed.PLATFORM_JWT_SECRET),
   mfaEncryptionKey: secret('MFA_ENCRYPTION_KEY', parsed.MFA_ENCRYPTION_KEY),
-  corsOrigins: parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+  receiptPhotos: { perReceipt: parsed.RECEIPT_PHOTOS_PER_RECEIPT, maxBytes: parsed.RECEIPT_PHOTO_MAX_MB * 1024 * 1024, totalBytes: parsed.RECEIPT_PHOTOS_TOTAL_MB * 1024 * 1024 },
+  corsOrigins: parsed.CORS_ORIGINS,
 };
 export type Config = typeof config;

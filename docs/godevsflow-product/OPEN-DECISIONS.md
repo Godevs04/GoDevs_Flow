@@ -24,13 +24,13 @@ What has been decided, and what remains. Each recommendation is advice.
 | 37 | Selling above MRP | Refused by the server everywhere, for everyone. Goods not legally under an MRP are marked so on the item |
 | 38 | Existing businesses and new setup | Nothing is applied until they press Apply setup. A changed role is altered only if ticked, and only gains permissions |
 | 39 | Supplier claims | A record only: no effect on stock or money |
-| | Domain, support email, gateway | `godevsflow.in`, `hi@godevsflow.in`, Razorpay |
+| | Domain, support email, gateway | `godevsflow.com`, `hi@godevsflow.com` (since 24 December 2026), Razorpay |
 
 ## Accounts and services only you can provide
 
 | # | Item | Blocks |
 |---|---|---|
-| 6 | Domain `godevsflow.in`, unregistered when last checked on 23 December 2026 | Everything public, all email |
+| 6 | Domain `godevsflow.com`, unregistered when last checked on 24 December 2026 | Everything public, all email |
 | 7 | Email sending service | Password reset, invitations, billing messages |
 | 8 | Razorpay business account | Online payment |
 

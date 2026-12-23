@@ -7,6 +7,7 @@ import { afterCommit } from '../../lib/after-commit';
 import { defineJob, enqueue } from '../../lib/jobs/queue';
 import { isUuid } from '../../lib/list';
 import { currentTenant, currentTx, runWithTenant } from '../../lib/tenant-context';
+import { recordUsage } from '../../lib/entitlements';
 import { emitToUser } from '../../realtime';
 import { getConfig } from './config.service';
 import { absoluteLink, deliveryAdapter, PermanentDeliveryError } from './delivery.adapters';
@@ -121,6 +122,7 @@ defineJob<DeliverJob>('notify.deliver', async (data, ctx) => {
     const record = (status: NotificationDeliveryStatus, detail?: string, providerId?: string) => inTransaction(async (tx) => {
       await tx.notificationDelivery.update({ where: { id: d.id }, data: { status, detail: detail ?? null, attempts: { increment: 1 }, ...(providerId ? { providerId } : {}) } });
       await tx.notificationDeliveryLog.create({ data: { deliveryId: d.id, status, detail: detail ?? providerId } });
+      if (status === 'sent') await recordUsage(data.channel === 'email' ? 'messages.email' : 'messages.whatsapp', d.id);
     });
     const adapter = deliveryAdapter(data.channel);
     if (!adapter.configured) {

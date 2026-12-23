@@ -39,6 +39,7 @@ export async function purgeOrganization(c: Client, reference: string, files: Sto
     if (lock.rowCount !== 1) throw new Error(`${reference} is no longer scheduled`);
     const keys = (await c.query<{ k: string }>(`
       SELECT "storageKey" AS k FROM stored_document_versions WHERE "organizationId" = $1
+      UNION ALL SELECT "imageKey" FROM products WHERE "organizationId" = $1 AND "imageKey" IS NOT NULL
       UNION SELECT "fileStorageKey" FROM job_runs WHERE "organizationId" = $1 AND "fileStorageKey" IS NOT NULL`, [org])).rows;
     for (const { k } of keys) await files.remove(k);
 

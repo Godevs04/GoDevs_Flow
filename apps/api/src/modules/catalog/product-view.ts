@@ -5,6 +5,7 @@
  * API body back to columns.
  */
 import { Prisma, type DbClient } from '../../db/client';
+import { photoUrl } from './photo';
 
 export type ProductRow = NonNullable<Awaited<ReturnType<DbClient['product']['findFirst']>>>;
 
@@ -14,12 +15,16 @@ export interface MenuIn { station?: string; foodType?: 'veg' | 'non_veg' | 'egg'
 
 type Flat = 'offerPriceMinor' | 'offerFrom' | 'offerTo' | 'drugGenericName' | 'drugManufacturer' | 'drugSchedule' | 'drugComposition' | 'drugPackSize' | 'menuStation' | 'menuFoodType' | 'menuModifiers';
 
+/** Columns that stay on the server. */
+type Kept = 'imageKey' | 'imageMime' | 'idempotencyKey';
+
 /** The API view of a product row (or of any selection of its columns). */
-export function productOut<T extends Partial<Pick<ProductRow, Flat>>>(p: T) {
-  const { offerPriceMinor, offerFrom, offerTo, drugGenericName, drugManufacturer, drugSchedule, drugComposition, drugPackSize, menuStation, menuFoodType, menuModifiers, ...rest } = p;
+export function productOut<T extends Partial<Pick<ProductRow, Flat | Kept | 'id' | 'organizationId'>>>(p: T) {
+  const { offerPriceMinor, offerFrom, offerTo, drugGenericName, drugManufacturer, drugSchedule, drugComposition, drugPackSize, menuStation, menuFoodType, menuModifiers, imageKey, imageMime: _mime, idempotencyKey: _key, ...rest } = p;
   const has = (...v: unknown[]) => v.some((x) => x !== null && x !== undefined);
   return {
     ...rest,
+    imageUrl: imageKey && p.id && p.organizationId ? photoUrl({ organizationId: p.organizationId, id: p.id, imageKey }) : null,
     offer: offerPriceMinor != null ? { priceMinor: offerPriceMinor, from: offerFrom ?? null, to: offerTo ?? null } : null,
     drug: has(drugGenericName, drugManufacturer, drugSchedule, drugComposition, drugPackSize)
       ? { genericName: drugGenericName ?? undefined, manufacturer: drugManufacturer ?? undefined, schedule: drugSchedule ?? undefined, composition: drugComposition ?? undefined, packSize: drugPackSize ?? undefined }
