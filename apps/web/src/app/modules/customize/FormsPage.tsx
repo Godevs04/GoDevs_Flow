@@ -3,7 +3,7 @@ import { ClipboardPen, Download, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { formatCustomValue, visibleFormFields } from '@godevsflow/shared/customization';
-import { ApiError, ensureAccessToken } from '../../../lib/api';
+import { API_ORIGIN, ApiError, ensureAccessToken } from '../../../lib/api';
 import { tenantApi } from '../../../lib/api';
 import { dateTime, relative } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
@@ -92,7 +92,7 @@ function Answers({ form }: { form: FormDef }) {
     setDownloading(true);
     try {
       const token = await ensureAccessToken('tenant');
-      const res = await fetch(`/api/v1/forms/${form.key}/submissions/export`, { headers: { authorization: `Bearer ${token}` }, credentials: 'include' });
+      const res = await fetch(`${API_ORIGIN}/api/v1/forms/${form.key}/submissions/export`, { headers: { authorization: `Bearer ${token}` }, credentials: 'include' });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? 'Export failed');
       const blob = await res.blob();
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${form.key}-${new Date().toISOString().slice(0, 10)}.csv` });

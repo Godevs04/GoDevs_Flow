@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { emailSchema, loginSchema, passwordSchema, registerSchema } from '@godevsflow/shared/schemas';
-import { ApiError, tenantApi } from '../lib/api';
+import { API_ORIGIN, ApiError, tenantApi } from '../lib/api';
 import { applyServerErrors } from '../lib/forms';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { useTenant, type TenantSession } from '../lib/session';
@@ -146,7 +146,7 @@ function usePublicPlans() {
   const [plans, setPlans] = useState<PublicPlan[] | null>(null);
   useEffect(() => {
     let live = true;
-    fetch('/api/v1/public/catalog')
+    fetch(`${API_ORIGIN}/api/v1/public/catalog`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { plans: PublicPlan[] } | null) => live && setPlans(d?.plans ?? []))
       .catch(() => live && setPlans([]));

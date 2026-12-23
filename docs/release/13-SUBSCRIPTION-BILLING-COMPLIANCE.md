@@ -1,6 +1,6 @@
 # 13 · Subscription billing compliance
 
-**Status: Requires owner approval, with legal advice.** Until then the app sells nothing. Keep it that way.
+**Status: option A is the working plan** (the owner left the choice to the release engineer on 23 December 2026). Get legal advice before submitting. The app sells nothing; keep it that way.
 
 ## Today
 
@@ -16,9 +16,11 @@ Businesses subscribe on the web and pay by invoice. The app has no prices, purch
 
 | Option | For | Against |
 |---|---|---|
-| **A. Rely on 3.1.3(c), and explain it in the review notes (recommended first step)** | Nothing to build | Apple may disagree, because small shops sign themselves up |
+| **A. Rely on 3.1.3(c), and explain it in the review notes (chosen)** | Nothing to build | Apple may disagree, because small shops sign themselves up |
 | B. Add in-app purchase | Clearest under the rules | Apple's commission, and new work on the server, refunds and renewals |
 | C. Private distribution through Apple Business | No public review of this point | Not in the public App Store |
+
+If Apple refuses A, the next step is B. Do not hide anything from the reviewer or add a link to pay on the website.
 
 ## Google
 

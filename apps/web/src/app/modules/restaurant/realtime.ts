@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { ensureAccessToken } from '../../../lib/api';
+import { API_ORIGIN, ensureAccessToken } from '../../../lib/api';
 
 /**
  * Subscribes to a branch channel (kitchen / floor) on the realtime socket and calls `onEvent`
@@ -17,7 +17,7 @@ export function useRealtime(branchId: string | null | undefined, channel: 'kitch
     void (async () => {
       const token = await ensureAccessToken('tenant');
       if (cancelled || !token) return;
-      socket = io({ path: '/api/v1/realtime', auth: (send) => { void ensureAccessToken('tenant').then((token) => send({ token: token ?? '' })); }, transports: ['websocket', 'polling'] });
+      socket = io(API_ORIGIN || location.origin, { path: '/api/v1/realtime', auth: (send) => { void ensureAccessToken('tenant').then((token) => send({ token: token ?? '' })); }, transports: ['websocket', 'polling'] });
       socket.on('connect', () => {
         setConnected(true);
         socket!.emit('join', { branchId, channel });

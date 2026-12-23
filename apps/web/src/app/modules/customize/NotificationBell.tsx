@@ -3,7 +3,7 @@ import { Bell, CheckCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { io, type Socket } from 'socket.io-client';
-import { ensureAccessToken, tenantApi } from '../../../lib/api';
+import { API_ORIGIN, ensureAccessToken, tenantApi } from '../../../lib/api';
 import { cn as clsx } from '../../../lib/cn';
 import { relative } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
@@ -20,7 +20,7 @@ function useLiveNotifications(enabled: boolean) {
     void (async () => {
       const token = await ensureAccessToken('tenant');
       if (cancelled || !token) return;
-      socket = io({ path: '/api/v1/realtime', auth: (send) => { void ensureAccessToken('tenant').then((token) => send({ token: token ?? '' })); }, transports: ['websocket', 'polling'] });
+      socket = io(API_ORIGIN || location.origin, { path: '/api/v1/realtime', auth: (send) => { void ensureAccessToken('tenant').then((token) => send({ token: token ?? '' })); }, transports: ['websocket', 'polling'] });
       socket.on('notification', (n: NotificationItem) => {
         void qc.invalidateQueries({ queryKey: ['notifications'] });
         void qc.invalidateQueries({ queryKey: ['approvals'] });

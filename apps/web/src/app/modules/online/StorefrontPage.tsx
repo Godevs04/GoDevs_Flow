@@ -6,7 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Minus, Package, Phone, Plus, Search, ShoppingBag, Store, Trash2, Truck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ApiError } from '../../../lib/api';
+import { API_ORIGIN, ApiError } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, dateTime, money } from '../../../lib/format';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Select, Skeleton, toast, useDebounced } from '../../../ui';
@@ -28,7 +28,7 @@ interface CartLine { key: string; qty: number }
 async function pub<T>(slug: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api/v1/store/${encodeURIComponent(slug)}${path}`, { method: body ? 'POST' : 'GET', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(`${API_ORIGIN}/api/v1/store/${encodeURIComponent(slug)}${path}`, { method: body ? 'POST' : 'GET', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   } catch {
     throw new ApiError(0, 'NETWORK', 'Cannot reach the store. Check your connection.');
   }

@@ -1,4 +1,4 @@
-import { ApiError, getAccessToken, refresh, tenantApi } from '../../../lib/api';
+import { API_ORIGIN, ApiError, getAccessToken, refresh, tenantApi } from '../../../lib/api';
 
 export interface DocVersion { version: number; originalName?: string; mime?: string; sizeBytes?: number; uploadedByName?: string; at?: string; sha256?: string }
 export interface StoredDoc {
@@ -25,8 +25,8 @@ export const fileSize = (b?: number) => (b == null ? '—' : b < 1024 ? `${b} B`
 export async function uploadFile(path: string, file: File, query: Record<string, string | undefined> = {}) {
   if (file.size > MAX_MB * 1024 * 1024) throw new ApiError(422, 'VALIDATION_FAILED', `Files can be at most ${MAX_MB} MB`);
   const qs = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => Boolean(e[1])));
-  const send = () => fetch(`/api/v1${path}${qs.size ? `?${qs}` : ''}`, {
-    method: 'POST', credentials: 'same-origin', body: file,
+  const send = () => fetch(`${API_ORIGIN}/api/v1${path}${qs.size ? `?${qs}` : ''}`, {
+    method: 'POST', credentials: 'include', body: file,
     headers: { 'content-type': file.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name), 'x-gdf-client': 'web', ...(getAccessToken('tenant') ? { authorization: `Bearer ${getAccessToken('tenant')}` } : {}) },
   });
   let res = await send();
@@ -40,7 +40,7 @@ export async function uploadFile(path: string, file: File, query: Record<string,
 export async function downloadDoc(id: string, version?: number) {
   const { url } = await tenantApi.post<{ url: string }>(`/documents/${id}/link`, version ? { version } : {});
   const a = document.createElement('a');
-  a.href = url;
+  a.href = API_ORIGIN + url;
   a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();

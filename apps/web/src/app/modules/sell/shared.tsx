@@ -1,4 +1,4 @@
-import { ApiError, getAccessToken, refresh } from '../../../lib/api';
+import { API_ORIGIN, ApiError, getAccessToken, refresh } from '../../../lib/api';
 import type { Tone } from '../../../ui';
 
 export interface InvoiceLine {
@@ -32,7 +32,7 @@ export const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toLo
 /** Authenticated download of a non-JSON API response (CSV, binary). Retries once after a token refresh. */
 export async function downloadFile(path: string, query: Record<string, string | undefined>, fallbackName: string) {
   const qs = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => !!e[1]));
-  const go = () => fetch(`/api/v1${path}?${qs}`, { credentials: 'same-origin', headers: { 'x-gdf-client': 'web', ...(getAccessToken('tenant') ? { authorization: `Bearer ${getAccessToken('tenant')}` } : {}) } });
+  const go = () => fetch(`${API_ORIGIN}/api/v1${path}?${qs}`, { credentials: 'include', headers: { 'x-gdf-client': 'web', ...(getAccessToken('tenant') ? { authorization: `Bearer ${getAccessToken('tenant')}` } : {}) } });
   let res = await go();
   if (res.status === 401 && (await refresh('tenant'))) res = await go();
   if (!res.ok) {

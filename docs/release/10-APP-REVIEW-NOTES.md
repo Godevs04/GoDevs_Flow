@@ -22,6 +22,6 @@ Paste the text below into App Store Connect and Play Console. Enter the emails a
 > Face ID or fingerprint: optional app lock.
 >
 > PAYMENTS
-> The app sells nothing and has no links to buy anything. "Cash", "UPI" and "Card" on the checkout screen record how a shop's customer paid for physical goods.
+> GoDevsFlow is sold directly to businesses for their staff to use (guideline 3.1.3(c)). The app sells nothing and has no links to buy anything. "Cash", "UPI" and "Card" on the checkout screen record how a shop's customer paid for physical goods.
 
-Confirm the payments text against the choice made in [13](13-SUBSCRIPTION-BILLING-COMPLIANCE.md).
+The payments text follows option A in [13](13-SUBSCRIPTION-BILLING-COMPLIANCE.md).

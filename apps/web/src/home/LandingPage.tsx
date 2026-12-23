@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { INDUSTRY_LABEL } from '../lib/format';
+import { API_ORIGIN } from '../lib/api';
 import { BrandLogo, Wordmark } from '../ui/brand';
 import { LegalLinks } from './legal';
 
@@ -30,7 +31,7 @@ function useCatalog() {
   return useQuery({
     queryKey: ['public-catalog'],
     queryFn: async () => {
-      const r = await fetch('/api/v1/public/catalog', { headers: { accept: 'application/json' } });
+      const r = await fetch(`${API_ORIGIN}/api/v1/public/catalog`, { headers: { accept: 'application/json' } });
       if (!r.ok) throw new Error(`catalogue ${r.status}`);
       return (await r.json()) as Catalog;
     },

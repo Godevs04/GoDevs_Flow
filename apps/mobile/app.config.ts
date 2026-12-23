@@ -14,7 +14,7 @@ function apiUrl(): string {
   return url;
 }
 
-const id = { development: 'in.teamgodevs.godevsflow.dev', staging: 'in.teamgodevs.godevsflow.staging', production: 'in.teamgodevs.godevsflow' }[env];
+const id = { development: 'in.godevsflow.app.dev', staging: 'in.godevsflow.app.staging', production: 'in.godevsflow.app' }[env];
 const name = { development: 'GoDevsFlow Dev', staging: 'GoDevsFlow Staging', production: 'GoDevsFlow' }[env];
 
 const FACE_ID = 'Use Face ID to unlock GoDevsFlow on this phone.';

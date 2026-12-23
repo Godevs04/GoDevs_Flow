@@ -10,14 +10,9 @@ Apple's public lookup shows that the app ID supplied for this release belongs to
 
 ## 2. The app identifier
 
-| | Identifier |
-|---|---|
-| In the code today | `in.teamgodevs.godevsflow` |
-| Proposed for release | `in.godevsflow.app` |
+The owner chose **`in.godevsflow.app`** on 23 December 2026, for iOS and Android. The code uses it. Development and staging builds add `.dev` and `.staging`.
 
-Neither is published, so changing is still safe. It becomes permanent at the first upload. The code is unchanged until the owner chooses.
-
-**Recommendation:** use `in.godevsflow.app` only after `godevsflow.in` is registered. If you do not buy that domain, keep `in.teamgodevs.godevsflow`.
+It becomes permanent at the first upload. Register `godevsflow.in` before then, because the identifier is based on that domain.
 
 ## 3. Individual or organisation
 

@@ -14,6 +14,13 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Where the API is. Empty means the same address as the page (local development, the Nginx image). Set VITE_API_ORIGIN at
+ * build time when it has its own address, e.g. https://api.godevsflow.in. Both must share one registrable domain:
+ * the refresh cookie is SameSite=Strict.
+ */
+export const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN ?? '').replace(/\/+$/, '');
+
 type Realm = 'tenant' | 'platform';
 
 interface RealmState {
@@ -28,7 +35,7 @@ const realms: Record<Realm, RealmState> = {
   platform: { token: null, refreshing: null },
 };
 
-const PREFIX: Record<Realm, string> = { tenant: '/api/v1', platform: '/api/v1/platform' };
+const PREFIX: Record<Realm, string> = { tenant: `${API_ORIGIN}/api/v1`, platform: `${API_ORIGIN}/api/v1/platform` };
 
 export function configureRealm(realm: Realm, hooks: Pick<RealmState, 'onSession' | 'onSignedOut'>) {
   Object.assign(realms[realm], hooks);
@@ -65,7 +72,7 @@ export function refresh(realm: Realm): Promise<boolean> {
   const s = realms[realm];
   s.refreshing ??= (async () => {
     try {
-      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'same-origin', headers: { 'x-gdf-client': 'web' } });
+      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-gdf-client': 'web' } });
       if (!res.ok) {
         s.token = null;
         return false;
@@ -91,7 +98,7 @@ export async function request<T>(realm: Realm, path: string, init: { method?: st
   const exec = () =>
     fetch(`${PREFIX[realm]}${path}${qs}`, {
       method: init.method ?? 'GET',
-      credentials: 'same-origin',
+      credentials: 'include',
       headers: {
         ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(s.token ? { authorization: `Bearer ${s.token}` } : {}),

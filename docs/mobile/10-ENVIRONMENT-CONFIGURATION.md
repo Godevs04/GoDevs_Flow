@@ -9,9 +9,9 @@ Neither is a secret. Anything named `EXPO_PUBLIC_*` can be read from the install
 
 | Environment | Name | Identifier | Link scheme |
 |---|---|---|---|
-| development | GoDevsFlow Dev | `in.teamgodevs.godevsflow.dev` | `godevsflow-development` |
-| staging | GoDevsFlow Staging | `in.teamgodevs.godevsflow.staging` | `godevsflow-staging` |
-| production | GoDevsFlow | `in.teamgodevs.godevsflow` | `godevsflow` |
+| development | GoDevsFlow Dev | `in.godevsflow.app.dev` | `godevsflow-development` |
+| staging | GoDevsFlow Staging | `in.godevsflow.app.staging` | `godevsflow-staging` |
+| production | GoDevsFlow | `in.godevsflow.app` | `godevsflow` |
 
 All three can be installed side by side.
 
@@ -31,4 +31,4 @@ You need Xcode and CocoaPods for iOS, or Android Studio with an SDK and Java 17 
 
 ## Hosted builds
 
-`apps/mobile/eas.json` has `development`, `preview` and `production` profiles. Set `EXPO_PUBLIC_API_URL` for the `preview` and `production` environments in the Expo project; it is not stored in the repository.
+`apps/mobile/eas.json` has `development`, `preview` and `production` profiles. Production uses `https://api.godevsflow.in`, set in that file. Set `EXPO_PUBLIC_API_URL` for `preview` in the Expo project.

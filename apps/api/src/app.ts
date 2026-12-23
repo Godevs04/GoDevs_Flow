@@ -75,7 +75,7 @@ export function createApp() {
       autoLogging: { ignore: (req) => req.url === '/healthz' },
     }),
   );
-  app.use(cors({ origin: config.corsOrigins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'x-gdf-client', 'idempotency-key', 'x-request-id'] }));
+  app.use(cors({ origin: config.corsOrigins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'x-gdf-client', 'idempotency-key', 'x-request-id', 'x-file-name'], exposedHeaders: ['content-disposition', 'x-request-id'] }));
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 

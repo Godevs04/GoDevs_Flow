@@ -1,4 +1,4 @@
-import { tenantApi } from '../../../lib/api';
+import { API_ORIGIN, tenantApi } from '../../../lib/api';
 
 /** A background job the signed-in user started (exports and similar). */
 export interface JobRun {
@@ -33,7 +33,7 @@ export const listRuns = () => tenantApi.get<{ items: JobRun[] }>('/job-runs', { 
 export async function downloadRun(id: string) {
   const { url } = await tenantApi.post<{ url: string }>(`/job-runs/${id}/link`, {});
   const a = document.createElement('a');
-  a.href = url;
+  a.href = API_ORIGIN + url;
   a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();

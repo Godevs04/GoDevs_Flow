@@ -1,5 +1,5 @@
 # Deletes the signed-in staff member's own account. Use a throwaway account.
-appId: in.teamgodevs.godevsflow.dev
+appId: in.godevsflow.app.dev
 ---
 - launchApp: { clearState: true, clearKeychain: true }
 - runFlow: sign-in.yaml

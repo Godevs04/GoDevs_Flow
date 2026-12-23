@@ -1,5 +1,5 @@
 # Pictures for the stores, on the review business made by scripts/reviewer-setup.mjs.
-appId: in.teamgodevs.godevsflow.dev
+appId: in.godevsflow.app.dev
 ---
 - launchApp: { clearState: true, clearKeychain: true }
 - runFlow: sign-in.yaml
