@@ -114,8 +114,24 @@ function tenantGuard(client: ReturnType<typeof withMoney>) {
   });
 }
 
+/**
+ * The connection URL with the session time zone pinned to UTC.
+ *
+ * @prisma/adapter-pg writes a timestamp as UTC text without an offset ("2026-12-23 05:39:00") and, on read, replaces
+ * whatever offset the server printed with +00:00. Both are right only when the session zone is UTC: on a server whose
+ * TimeZone is, say, Asia/Kolkata, every timestamptz the API wrote was stored 5h30 early, invisibly to the API itself
+ * but wrong against now() in SQL and for every other reader. Sent as a startup option, so it is the session default
+ * (it survives RESET ALL / DISCARD ALL) and outranks a zone set on the server, database or role.
+ */
+export function utcSessionUrl(url: string): string {
+  const u = new URL(url);
+  // Last -c wins, so anything already in the URL's options is kept and only the zone is overridden.
+  u.searchParams.set('options', [u.searchParams.get('options'), '-c TimeZone=UTC'].filter(Boolean).join(' '));
+  return u.toString();
+}
+
 function build(url: string) {
-  const base = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max: Number(process.env.DATABASE_POOL_MAX ?? 20) }) });
+  const base = new PrismaClient({ adapter: new PrismaPg({ connectionString: utcSessionUrl(url), max: Number(process.env.DATABASE_POOL_MAX ?? 20) }) });
   return { base, client: tenantGuard(withMoney(base)) };
 }
 
@@ -127,9 +143,16 @@ let instance: ReturnType<typeof build> | null = null;
 
 export async function connectDb(url: string) {
   if (instance) return;
-  instance = build(url);
-  await instance.base.$connect();
-  await instance.base.$queryRaw`SELECT 1`;
+  const built = build(url);
+  await built.base.$connect();
+  // A pooler that drops startup options (PgBouncer with ignore_startup_parameters = options) would leave the
+  // server's zone in force and shift every stored time: refuse to run rather than write wrong data.
+  const zone = (await built.base.$queryRaw<{ zone: string }[]>`SELECT current_setting('TimeZone') AS zone`)[0]?.zone ?? 'unknown';
+  if (!['UTC', 'Etc/UTC'].includes(zone)) {
+    await built.base.$disconnect();
+    throw new Error(`Database session time zone is ${zone}, not UTC: the connection's "-c TimeZone=UTC" option was not applied. Behind a pooler, run ALTER ROLE <app role> SET TimeZone = 'UTC'.`);
+  }
+  instance = built;
 }
 
 export async function disconnectDb() {

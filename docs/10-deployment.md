@@ -41,6 +41,33 @@ refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_P
 Secrets are injected by the platform's secret store (environment), never baked into images or committed.
 An empty value in `.env` (e.g. `SMTP_HOST=`) counts as not set.
 
+### Database time zone
+The API runs every database session in UTC (`-c TimeZone=UTC`, added to `DATABASE_URL` in `apps/api/src/db/client.ts`), because
+the Prisma pg adapter sends timestamps as UTC text without an offset. It checks this at startup and refuses to run if the
+session is not UTC. A pooler that drops startup options (PgBouncer with `ignore_startup_parameters = options`) causes that;
+set the zone on the role instead: `ALTER ROLE gdf_app SET TimeZone = 'UTC'`.
+
+**Databases written before this fix.** If the server's zone was not UTC, the API stored every time it wrote early by the
+zone's offset (5h30 on `Asia/Kolkata`). The API read its own values back correctly, so nothing looked wrong; after the
+upgrade those rows display early by that offset. Check each existing database before upgrading its API:
+
+```sql
+-- As the app role, with the old connection settings (no options). UTC or Etc/UTC: nothing to do.
+SELECT current_setting('TimeZone');
+-- Server, database and role defaults, to see where a non-UTC zone comes from.
+SELECT name, setting, source FROM pg_settings WHERE name = 'TimeZone';
+SELECT d.datname, r.rolname, s.setconfig FROM pg_db_role_setting s
+  LEFT JOIN pg_database d ON d.oid = s.setdatabase LEFT JOIN pg_roles r ON r.oid = s.setrole;
+```
+
+The official `postgres` container image defaults to UTC, so the container stack is not affected. A Homebrew or
+distribution install usually takes the machine's zone and is.
+
+If a database is affected, do not shift it blindly: it is mixed. Times written by Prisma are early, but times written by
+`now()` inside SQL (some `updatedAt` values on stock balances, reservations, coupons and billing accounts, and everything the
+account purge script writes) are already right, and `DATE` columns were never affected. Take a backup, stop the API, and
+correct it column by column, or reseed if it is demo data (`pnpm db:seed:reset` erases and rebuilds a local database).
+
 ### API reference (Swagger)
 `/api/docs` serves Swagger UI for the API, from `openapi.json` shipped in the image. It is off in production
 unless `API_DOCS=true`. If you turn it on for a public server, consider restricting `/api/docs` at Nginx to your
