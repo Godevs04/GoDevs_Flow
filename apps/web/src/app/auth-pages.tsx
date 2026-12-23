@@ -21,7 +21,7 @@ export function AuthFrame({ children, aside }: { children: React.ReactNode; asid
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="anim-fade w-full max-w-[400px]">{children}</div>
         </div>
-        <p className="text-[13px] text-ink-3">© {new Date().getFullYear()} TeamGoDevs · teamgodevs.in</p>
+        <p className="text-[13px] text-ink-3"><Link to="/privacy" className="hover:underline">Privacy</Link> · <Link to="/terms" className="hover:underline">Terms</Link> · © {new Date().getFullYear()} TeamGoDevs · teamgodevs.in</p>
       </main>
       <aside className="glass-dark hidden text-white lg:block">{aside ?? <LedgerAside />}</aside>
     </div>
@@ -265,7 +265,7 @@ export function RegisterPage() {
               Create organisation
             </Button>
           </div>
-          <p className="text-[12px] text-ink-3">Starts a free trial. No payment details needed.</p>
+          <p className="text-[12px] text-ink-3">Starts a free trial. No payment details needed. By creating the organisation you accept the <Link to="/terms" className="underline">terms</Link> and <Link to="/privacy" className="underline">privacy policy</Link>.</p>
         </form>
       )}
       <p className="mt-6 text-[13px] text-ink-3">

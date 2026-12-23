@@ -22,6 +22,11 @@ const queryClient = new QueryClient({
 const router = createBrowserRouter([
   // Public homepage: brand, products, industries and live pricing; its own chunk, no session needed.
   { path: '/', lazy: async () => ({ Component: (await import('./home/LandingPage')).LandingPage }) },
+  // Public pages the app stores link to; no session needed.
+  { path: '/privacy', lazy: async () => ({ Component: (await import('./home/legal')).PrivacyPage }) },
+  { path: '/terms', lazy: async () => ({ Component: (await import('./home/legal')).TermsPage }) },
+  { path: '/contact', lazy: async () => ({ Component: (await import('./home/legal')).ContactPage }) },
+  { path: '/delete-account', lazy: async () => ({ Component: (await import('./home/DeleteAccountPage')).DeleteAccountPage }) },
   { path: '/platform-admin/*', lazy: async () => ({ Component: (await import('./platform/PlatformApp')).PlatformApp }) },
   { path: '*', lazy: async () => ({ Component: (await import('./app/TenantApp')).TenantApp }) },
 ]);

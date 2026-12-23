@@ -149,7 +149,8 @@ describe('background exports', () => {
     expect(lines[1]).toContain(',100.00,9.00,9.00,0.00,0.00,118.00,');
 
     // tampered or foreign links are refused; downloads are audited
-    expect((await api().get(link.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')))).status).toBe(404);
+    // Not the last character: its lowest bits are padding, so changing it can leave the signature the same.
+    expect((await api().get(link.replace(/.(?=.{5}$)/, (c) => (c === 'A' ? 'B' : 'A')))).status).toBe(404);
     const audit = await api().get(`${V}/audit-logs?q=downloaded`).set(auth(o.token));
     if (audit.status === 200) expect(JSON.stringify(audit.body)).toContain('export.downloaded');
 

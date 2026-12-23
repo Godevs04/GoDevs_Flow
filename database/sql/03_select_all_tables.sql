@@ -67,7 +67,7 @@ SELECT * FROM labour_sheet_lines LIMIT 100;
 SELECT * FROM daily_progress LIMIT 100;
 SELECT * FROM daily_progress_activities LIMIT 100;
 
--- ---- core (18 tables) --------------------------------------------------------------------------------
+-- ---- core (19 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_users LIMIT 100;
 SELECT * FROM module_definitions LIMIT 100;
 SELECT * FROM subscription_plans LIMIT 100;
@@ -86,6 +86,7 @@ SELECT * FROM subscriptions LIMIT 100;
 SELECT * FROM audit_logs LIMIT 100;
 SELECT * FROM sequences LIMIT 100;
 SELECT * FROM business_settings LIMIT 100;
+SELECT * FROM account_deletion_requests LIMIT 100;
 
 -- ---- crm (2 tables) --------------------------------------------------------------------------------
 SELECT * FROM customers LIMIT 100;

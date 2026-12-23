@@ -13,6 +13,7 @@
     "db:seed": "tsx --env-file-if-exists=../../.env src/scripts/seed.ts",
     "db:seed:reset": "tsx --env-file-if-exists=../../.env src/scripts/seed.ts --reset",
     "db:seed:industry": "tsx --env-file-if-exists=../../.env src/scripts/seed.ts --industry",
+    "accounts:purge": "tsx --env-file-if-exists=../../.env src/scripts/purge-closed.ts",
     "docs:openapi": "tsx src/scripts/gen-openapi.ts",
     "db:generate": "prisma generate && node scripts/gen-prisma-meta.mjs",
     "postinstall": "node scripts/maybe-generate.mjs",

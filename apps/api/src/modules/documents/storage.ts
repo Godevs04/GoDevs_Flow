@@ -5,10 +5,10 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { config } from '../../config';
 
 export interface StorageAdapter {
@@ -16,6 +16,8 @@ export interface StorageAdapter {
   put(key: string, data: Buffer): Promise<void>;
   open(key: string): Promise<Readable>;
   exists(key: string): Promise<boolean>;
+  /** Deleting a file that is already gone succeeds. */
+  remove(key: string): Promise<void>;
 }
 
 /** Organisation ids are lowercase UUIDs; keys written before the PostgreSQL move used 24-hex ids and stay readable. */
@@ -50,11 +52,14 @@ class LocalDiskStorage implements StorageAdapter {
   async exists(key: string) {
     return stat(this.path(key)).then(() => true, () => false);
   }
+  async remove(key: string) {
+    await rm(this.path(key), { force: true });
+  }
 }
 
 /** The part of the S3 client this adapter uses (lets tests pass a fake). */
 export interface S3Like {
-  send(command: PutObjectCommand | GetObjectCommand | HeadObjectCommand): Promise<unknown>;
+  send(command: PutObjectCommand | GetObjectCommand | HeadObjectCommand | DeleteObjectCommand): Promise<unknown>;
 }
 
 /** S3-compatible storage: private objects under random 128-bit keys, read back as streams (enable default bucket encryption). */
@@ -86,6 +91,9 @@ class S3Storage implements StorageAdapter {
       if (e.name === 'NotFound' || e.name === 'NoSuchKey' || e.$metadata?.httpStatusCode === 404) return false;
       throw err;
     }
+  }
+  async remove(key: string) {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.key(key) }));
   }
 }
 

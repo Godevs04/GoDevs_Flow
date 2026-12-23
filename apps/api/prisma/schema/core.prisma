@@ -171,6 +171,7 @@ model Organization {
   auditLogs    AuditLog[]
   sequences    Sequence[]
   settings     BusinessSettings?
+  deletionRequests AccountDeletionRequest[]
 
   // platform.prisma: TeamGoDevs' billing records about this tenant
   saasBillingAccount   SaasBillingAccount?
@@ -604,4 +605,37 @@ model BusinessSettings {
 
   @@unique([organizationId, id])
   @@map("business_settings")
+}
+
+enum DeletionKind {
+  user
+  organization
+}
+
+enum DeletionStatus {
+  scheduled
+  completed
+  cancelled
+}
+
+/// A person deleting their login, or an owner closing the business. Holds ids only, so the record itself
+/// contains nothing to delete and stays as proof that the request was carried out.
+model AccountDeletionRequest {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  reference      String         @unique
+  kind           DeletionKind
+  userId         String         @db.Uuid
+  status         DeletionStatus
+  dueAt          DateTime       @db.Timestamptz(3)
+  completedAt    DateTime?      @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, kind, status])
+  @@index([status, dueAt])
+  @@map("account_deletion_requests")
 }

@@ -12,6 +12,7 @@ import { pingDb, TenantIsolationError } from './db/client';
 import { authenticate } from './middleware/auth';
 import { apiLimiter, authLimiter } from './middleware/security';
 import { adminRouter } from './modules/core/admin.routes';
+import { accountRouter } from './modules/core/account.routes';
 import { authRouter } from './modules/core/auth.routes';
 import { orgRouter } from './modules/core/org.routes';
 import { usersRouter } from './modules/core/users.routes';
@@ -109,7 +110,7 @@ export function createApp() {
   v1.use(jobFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
   v1.use(
-    authenticate, orgRouter, usersRouter, adminRouter,
+    authenticate, accountRouter, orgRouter, usersRouter, adminRouter,
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
     restaurantRouter, retailRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
     hotelRouter,

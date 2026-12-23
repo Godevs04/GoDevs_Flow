@@ -103,6 +103,215 @@
   }
  ],
  "paths": {
+  "/account/business-closure": {
+   "post": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "postAccountBusinessClosure",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "businessName": {
+          "type": "string",
+          "minLength": 1
+         }
+        },
+        "required": [
+         "password",
+         "businessName"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/account/business-closure/cancel": {
+   "post": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "postAccountBusinessClosureCancel",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/account/deletion": {
+   "get": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "getAccountDeletion",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "postAccountDeletion",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+         },
+         "confirm": {
+          "type": "string",
+          "const": "DELETE"
+         }
+        },
+        "required": [
+         "password",
+         "confirm"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/accounts": {
    "get": {
     "tags": [

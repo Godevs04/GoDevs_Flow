@@ -11,6 +11,7 @@ import { Link } from 'react-router';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { BrandLogo, Wordmark } from '../ui/brand';
+import { LegalLinks } from './legal';
 
 // ---- data ----------------------------------------------------------------------------------------------------
 
@@ -599,6 +600,7 @@ function Footer() {
     <footer className="border-t border-line/70">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-[13px] text-ink-3">
         <BrandLogo className="h-[58px] w-auto" />
+        <LegalLinks />
         <p>GoDevsFlow is a product of TeamGoDevs · © {new Date().getFullYear()}</p>
       </div>
     </footer>

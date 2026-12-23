@@ -9273,6 +9273,46 @@ CREATE UNIQUE INDEX "stock_transfers_organizationId_idempotencyKey_key" ON stock
 CREATE UNIQUE INDEX "leave_requests_organizationId_idempotencyKey_key" ON leave_requests("organizationId", "idempotencyKey");
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261223140000_account_deletion
+-- -------------------------------------------------------------------------------------------------------------
+-- CreateEnum
+CREATE TYPE "DeletionKind" AS ENUM ('user', 'organization');
+
+-- CreateEnum
+CREATE TYPE "DeletionStatus" AS ENUM ('scheduled', 'completed', 'cancelled');
+
+-- CreateTable
+CREATE TABLE account_deletion_requests (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    reference TEXT NOT NULL,
+    kind "DeletionKind" NOT NULL,
+    "userId" UUID NOT NULL,
+    status "DeletionStatus" NOT NULL,
+    "dueAt" TIMESTAMPTZ(3) NOT NULL,
+    "completedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT account_deletion_requests_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX account_deletion_requests_reference_key ON account_deletion_requests(reference);
+
+-- CreateIndex
+CREATE INDEX "account_deletion_requests_organizationId_kind_status_idx" ON account_deletion_requests("organizationId", kind, status);
+
+-- CreateIndex
+CREATE INDEX "account_deletion_requests_status_dueAt_idx" ON account_deletion_requests(status, "dueAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "account_deletion_requests_organizationId_id_key" ON account_deletion_requests("organizationId", id);
+
+-- AddForeignKey
+ALTER TABLE account_deletion_requests ADD CONSTRAINT "account_deletion_requests_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -10570,5 +10610,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '8d1204a7477f85b2440c664462d2baecdcf990ef63f700b0101bdf42a3310299', now(), '20261223110000_idempotent_writes', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261223110000_idempotent_writes');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '5ad40cecc06acc5ec08ed19b91836affa5514a2aaefa36a8cd9591fe5f4a7c82', now(), '20261223140000_account_deletion', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261223140000_account_deletion');
 
 COMMIT;

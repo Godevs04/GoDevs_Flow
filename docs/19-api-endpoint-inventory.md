@@ -1,6 +1,6 @@
 # API Endpoint Inventory (generated)
 
-Generated from the route files by `node scripts/gen-api-doc.mjs` — 631 routes. Paths are mounted under
+Generated from the route files by `node scripts/gen-api-doc.mjs` — 636 routes. Paths are mounted under
 `/api/v1` (platform routes under `/api/v1/platform`). "Permission" is the RBAC check on the route; `—` means the
 route checks access inside the handler (for example "own records only") or is part of sign-in. Every tenant route
 is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` means any permission from the list
@@ -148,6 +148,10 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 
 | Method | Path | Permission |
 |---|---|---|
+| GET | `/account/deletion` | — |
+| POST | `/account/deletion` | — |
+| POST | `/account/business-closure` | — |
+| POST | `/account/business-closure/cancel` | — |
 | GET | `/modules` | `core.module.view` |
 | POST | `/modules/:moduleId/activate` | `core.module.configure` |
 | POST | `/modules/:moduleId/deactivate` | `core.module.configure` |
@@ -736,8 +740,8 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/quotations/:id/copy` | `pos.quotation.create` |
 | POST | `/quotations/:id/convert` | `pos.sale.create` |
 | GET | `/print/quotations/:id` | `pos.quotation.view` |
-| POST | `/sales/preview` | `pos.sale.create` |
 | POST | `/sales` | `pos.sale.create` |
+| POST | `/sales/preview` | `pos.sale.create` |
 | GET | `/sales` | `pos.sale.view` |
 | GET | `/sales/:id` | `pos.sale.view` |
 | POST | `/sales/:id/return` | `pos.sale.refund` |
