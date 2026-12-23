@@ -19,6 +19,10 @@ const name = { development: 'GoDevsFlow Dev', staging: 'GoDevsFlow Staging', pro
 
 const FACE_ID = 'Use Face ID to unlock GoDevsFlow on this phone.';
 
+const COLLECTED = ['Name', 'EmailAddress', 'PhoneNumber', 'PhysicalAddress', 'OtherUserContactInfo', 'Health', 'PaymentInfo', 'OtherFinancialInfo', 'PurchaseHistory', 'UserID', 'OtherUserContent', 'OtherDataTypes'];
+/** Union of the reasons declared by React Native and the Expo modules in use; Apple does not always read those from static pods. */
+const REQUIRED_REASONS = { UserDefaults: ['CA92.1'], FileTimestamp: ['C617.1', '0A2A.1', '3B52.1'], DiskSpace: ['E174.1', '85F4.1'], SystemBootTime: ['35F9.1'] };
+
 const config: ExpoConfig = {
   name,
   slug: 'godevsflow',
@@ -35,6 +39,21 @@ const config: ExpoConfig = {
     buildNumber: '1',
     supportsTablet: true,
     config: { usesNonExemptEncryption: false },
+    // What the app itself sends to its own API, matching docs/release/12-PRIVACY-DATA-INVENTORY.md. No tracking.
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyTrackingDomains: [],
+      NSPrivacyCollectedDataTypes: COLLECTED.map((t) => ({
+        NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${t}`,
+        NSPrivacyCollectedDataTypeLinked: true,
+        NSPrivacyCollectedDataTypeTracking: false,
+        NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+      })),
+      NSPrivacyAccessedAPITypes: Object.entries(REQUIRED_REASONS).map(([type, reasons]) => ({
+        NSPrivacyAccessedAPIType: `NSPrivacyAccessedAPICategory${type}`,
+        NSPrivacyAccessedAPITypeReasons: reasons,
+      })),
+    },
   },
   android: {
     package: id,

@@ -64,12 +64,17 @@ async function enter() {
 
 export async function restore() {
   useSession.setState({ status: 'restoring' });
-  await clearAfterReinstall();
-  const p = await prefs.read();
-  useSession.setState({ biometric: !!p.biometric, email: p.email ?? '' });
-  if (!(await vault.read())) return useSession.setState({ status: 'signed-out' });
-  if (p.biometric) return useSession.setState({ status: 'locked' });
-  await resume();
+  try {
+    await clearAfterReinstall();
+    const p = await prefs.read();
+    useSession.setState({ biometric: !!p.biometric, email: p.email ?? '' });
+    if (!(await vault.read())) return useSession.setState({ status: 'signed-out' });
+    if (p.biometric) return useSession.setState({ status: 'locked' });
+    await resume();
+  } catch {
+    // Secure storage can fail. Without this the app would stay behind its splash screen for good.
+    useSession.setState({ status: 'signed-out', session: null, notice: 'This phone could not open your saved sign-in. Sign in again.' });
+  }
 }
 
 async function resume() {
@@ -123,6 +128,13 @@ export async function signOut(notice: string | null = null) {
   wipe();
   useSession.setState({ status: 'signed-out', session: null, branchId: null, biometric: false, notice });
   if (token) await revoke(token);
+}
+
+/** After an account is deleted: signs out and leaves nothing about the person on this phone, the remembered email included. */
+export async function signOutDeleted(notice: string) {
+  useSession.setState({ email: '' });
+  await signOut(notice);
+  await prefs.clear();
 }
 
 export async function chooseBranch(branchId: string | null) {

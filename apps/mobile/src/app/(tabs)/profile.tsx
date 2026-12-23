@@ -1,10 +1,12 @@
+import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { usePending } from '@/features/sales/submit';
-import { APP_ENV, APP_VERSION } from '@/lib/env';
+import { APP_ENV, APP_VERSION, SITE } from '@/lib/env';
 import { date, humanize } from '@/lib/format';
 import { setBiometric, signOut, useSession } from '@/session/store';
-import { Avatar, Button, Field, Panel, Txt } from '@/ui/base';
+import { Avatar, Button, Field, ListItem, Panel, Txt } from '@/ui/base';
 import { BranchPicker } from '@/ui/BranchPicker';
 import { Screen } from '@/ui/screen';
 import { ConfirmationDialog, toast } from '@/ui/sheet';
@@ -38,6 +40,12 @@ export default function Profile() {
           <View style={s.flex}><Txt v="label">App lock</Txt><Txt v="small" c={color.ink3}>Ask for Face ID, fingerprint or passcode when opening the app, and after 5 minutes away.</Txt></View>
           <Switch accessibilityLabel="App lock" value={biometric} onValueChange={(v) => void toggle(v)} trackColor={{ true: color.brand, false: color.lineStrong }} />
         </View>
+      </Panel>
+      <Panel title="About">
+        <ListItem first title="Privacy policy" chevron onPress={() => void Linking.openURL(`${SITE}/privacy`)} />
+        <ListItem title="Terms and conditions" chevron onPress={() => void Linking.openURL(`${SITE}/terms`)} />
+        <ListItem title="Contact support" chevron onPress={() => void Linking.openURL(`${SITE}/contact`)} />
+        <ListItem title="Delete account" chevron onPress={() => router.push('/delete-account')} />
       </Panel>
       <View style={s.tight}>
         <Button kind="secondary" label="Switch business" onPress={() => setAsking('switch')} />

@@ -13,8 +13,13 @@ name: Sign in (helper)
 - pressKey: Enter
 - inputText: ${PASSWORD}
 - pressKey: Enter
-- extendedWaitUntil: { visible: "Not Now|Work.*", timeout: 30000 }
+- extendedWaitUntil: { visible: "Not Now|Work.*", timeout: 12000, optional: true }
+# On an iPad the "Save Password" box hides everything from Maestro, itself included. This is its Not Now button.
+- runFlow:
+    when: { notVisible: "Not Now|Work.*" }
+    commands: [{ tapOn: { point: "43%,57%" } }]
 # iOS offers to save the password.
 - waitForAnimationToEnd
+- extendedWaitUntil: { visible: "Not Now", timeout: 6000, optional: true }
 - tapOn: { text: "Not Now", optional: true }
 - extendedWaitUntil: { visible: "Work.*", timeout: 15000 }

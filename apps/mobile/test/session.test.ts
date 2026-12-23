@@ -3,6 +3,7 @@ import { queryClient, keepWithin } from '@/api/hooks';
 import { chooseBranch, lock, restore, setBiometric, signIn, signOut, unlock, useSession } from '@/session/store';
 import { useCart } from '@/features/sales/cart';
 import * as Local from 'expo-local-authentication';
+import * as SecureStore from 'expo-secure-store';
 import { calls, fail, files, offline, server, session, store, tokens } from './helpers';
 
 const REFRESH = 'gdf.refresh';
@@ -145,4 +146,13 @@ test('TEN-004 previous results stay on screen only within the same business, use
   expect(keep('data', { queryKey: ['org-a', 'u', 'b1', '/x', { q: 'a' }] })).toBe('data');
   expect(keep('data', { queryKey: ['org-a', 'u', 'b2', '/x', {}] })).toBeUndefined();
   expect(keep('data', { queryKey: ['org-b', 'u', 'b1', '/x', {}] })).toBeUndefined();
+});
+
+test('secure storage that fails leads to sign-in, not an endless splash screen', async () => {
+  const get = SecureStore.getItemAsync as jest.Mock;
+  get.mockRejectedValue(new Error('keychain unavailable'));
+  await restore();
+  get.mockImplementation(async (k: string) => store.get(k) ?? null);
+  expect(useSession.getState().status).toBe('signed-out');
+  expect(useSession.getState().notice).toContain('Sign in again');
 });

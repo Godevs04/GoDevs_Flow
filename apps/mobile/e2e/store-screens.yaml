@@ -1,0 +1,30 @@
+# Pictures for the stores, on the review business made by scripts/reviewer-setup.mjs.
+appId: in.teamgodevs.godevsflow.dev
+---
+- launchApp: { clearState: true, clearKeychain: true }
+- runFlow: sign-in.yaml
+- extendedWaitUntil: { visible: "Sales today.*", timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: 01-home
+- tapOn: "Work.*"
+- waitForAnimationToEnd
+- takeScreenshot: 02-work
+- tapOn: "New sale.*"
+- runFlow:
+    when: { visible: "Choose a branch" }
+    commands: [{ tapOn: "Main Branch.*" }]
+- tapOn: "Search name, SKU or barcode"
+- inputText: "Sample"
+- hideKeyboard
+- tapOn: "Sample rice.*"
+- tapOn: "Sample tea.*"
+- extendedWaitUntil: { notVisible: ".* added", timeout: 10000 }
+- takeScreenshot: 03-billing
+- tapOn: "Checkout"
+- extendedWaitUntil: { visible: "Take ₹.*", timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: 04-checkout
+- tapOn: "Take ₹.*"
+- extendedWaitUntil: { visible: "Sale saved.*", timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: 05-invoice

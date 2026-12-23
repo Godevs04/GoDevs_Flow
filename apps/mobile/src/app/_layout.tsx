@@ -65,6 +65,7 @@ function Root() {
         <Stack.Protected guard={status === 'locked' || status === 'restore-failed' || status === 'restoring'}><Stack.Screen name="unlock" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
         <Stack.Protected guard={inside}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
+          <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
           <Stack.Screen name="sales/index" options={{ title: 'Sales' }} />
           <Stack.Screen name="sales/[id]" options={{ title: 'Invoice' }} />
           <Stack.Screen name="sales/return/[id]" options={{ title: 'Return items' }} />
