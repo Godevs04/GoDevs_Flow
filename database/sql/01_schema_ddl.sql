@@ -9257,6 +9257,22 @@ ALTER TABLE appointment_services ADD CONSTRAINT "appointment_services_organizati
 ALTER TABLE appointment_services ADD CONSTRAINT "appointment_services_organizationId_productId_fkey" FOREIGN KEY ("organizationId", "productId") REFERENCES products("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261223110000_idempotent_writes
+-- -------------------------------------------------------------------------------------------------------------
+-- A repeated request returns the first record instead of adding another. Existing rows keep a null key.
+ALTER TABLE expenses ADD COLUMN "idempotencyKey" TEXT;
+ALTER TABLE customer_receipts ADD COLUMN "idempotencyKey" TEXT;
+ALTER TABLE stock_adjustments ADD COLUMN "idempotencyKey" TEXT;
+ALTER TABLE stock_transfers ADD COLUMN "idempotencyKey" TEXT;
+ALTER TABLE leave_requests ADD COLUMN "idempotencyKey" TEXT;
+
+CREATE UNIQUE INDEX "expenses_organizationId_idempotencyKey_key" ON expenses("organizationId", "idempotencyKey");
+CREATE UNIQUE INDEX "customer_receipts_organizationId_idempotencyKey_key" ON customer_receipts("organizationId", "idempotencyKey");
+CREATE UNIQUE INDEX "stock_adjustments_organizationId_idempotencyKey_key" ON stock_adjustments("organizationId", "idempotencyKey");
+CREATE UNIQUE INDEX "stock_transfers_organizationId_idempotencyKey_key" ON stock_transfers("organizationId", "idempotencyKey");
+CREATE UNIQUE INDEX "leave_requests_organizationId_idempotencyKey_key" ON leave_requests("organizationId", "idempotencyKey");
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -10551,5 +10567,8 @@ ALTER TABLE alteration_items ADD CONSTRAINT alteration_items_values_chk CHECK ("
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, 'fb30b2d8d49088f08e04263ac2de53b7399e61823b68c0e0b6f20addd149a31e', now(), '20261222000000_baseline', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261222000000_baseline');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '8d1204a7477f85b2440c664462d2baecdcf990ef63f700b0101bdf42a3310299', now(), '20261223110000_idempotent_writes', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261223110000_idempotent_writes');
 
 COMMIT;

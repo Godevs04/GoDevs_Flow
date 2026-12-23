@@ -11,6 +11,7 @@ export interface AdjustmentInput {
   warehouseId: string;
   reason: 'damage' | 'expiry' | 'theft' | 'wastage' | 'correction' | 'opening' | 'count' | 'other';
   note?: string;
+  idempotencyKey?: string;
   lines: { productId: string; qtyMilli: number; batchId?: string; batchNo?: string; expiryDate?: string; unitCostMinor?: number; serialNos?: string[] }[];
 }
 
@@ -39,6 +40,15 @@ async function productsById(ids: string[]) {
 
 async function branchCode(branchId: string) {
   return (await db().branch.findUnique({ where: { id: branchId }, select: { code: true } }))?.code ?? undefined;
+}
+
+export async function findAdjustmentByKey(idempotencyKey: string) {
+  const a = await db().stockAdjustment.findFirst({ where: { idempotencyKey }, include: LINES });
+  return a && withLines(a);
+}
+export async function findTransferByKey(idempotencyKey: string) {
+  const t = await db().stockTransfer.findFirst({ where: { idempotencyKey }, include: LINES });
+  return t && withLines(t);
 }
 
 /** Signed adjustments. Increases at a cost update average cost; value differences post to shrinkage (or opening equity). */
@@ -85,7 +95,7 @@ export async function createAdjustment(ctx: Ctx, input: AdjustmentInput, _extra:
       lines.push({ lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, batchId, batchNo, serialNos: serialNos ?? [], qtyMilli: l.qtyMilli, unitCostMinor: unitCost });
     }
     const adj = await tx.stockAdjustment.create({
-      data: { id, number, branchId: wh.branchId, warehouseId: wh.id, reason: input.reason, note: input.note, valueMinor: value, createdBy: ctx.userId, lines: { create: lines } },
+      data: { id, number, branchId: wh.branchId, warehouseId: wh.id, reason: input.reason, note: input.note, idempotencyKey: input.idempotencyKey, valueMinor: value, createdBy: ctx.userId, lines: { create: lines } },
       include: LINES,
     });
     const counter = input.reason === 'opening' ? '3200' : input.reason === 'wastage' ? '5300' : '5200';
@@ -95,7 +105,7 @@ export async function createAdjustment(ctx: Ctx, input: AdjustmentInput, _extra:
 }
 
 /** Two-step transfer: dispatch takes stock out now; the receiving location confirms receipt. */
-export async function dispatchTransfer(ctx: Ctx, input: { fromWarehouseId: string; toWarehouseId: string; note?: string; lines: { productId: string; qtyMilli: number; batchId?: string; serialNos?: string[] }[] }) {
+export async function dispatchTransfer(ctx: Ctx, input: { fromWarehouseId: string; toWarehouseId: string; note?: string; idempotencyKey?: string; lines: { productId: string; qtyMilli: number; batchId?: string; serialNos?: string[] }[] }) {
   if (input.fromWarehouseId === input.toWarehouseId) throw new AppError('VALIDATION_FAILED', 'Choose two different locations', { fields: { toWarehouseId: 'Must differ from the source' } });
   return inTransaction(async (tx) => {
     const from = await warehouseOf(ctx, input.fromWarehouseId);
@@ -118,7 +128,7 @@ export async function dispatchTransfer(ctx: Ctx, input: { fromWarehouseId: strin
       lines.push({ lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, batchId, batchNo, serialNos: serialNos ?? [], qtyMilli: l.qtyMilli, unitCostMinor: p.avgCostMinor });
     }
     const t = await tx.stockTransfer.create({
-      data: { id, number, fromWarehouseId: from.id, toWarehouseId: to.id, fromBranchId: from.branchId, toBranchId: to.branchId, note: input.note, createdBy: ctx.userId, lines: { create: lines } },
+      data: { id, number, fromWarehouseId: from.id, toWarehouseId: to.id, fromBranchId: from.branchId, toBranchId: to.branchId, note: input.note, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, lines: { create: lines } },
       include: LINES,
     });
     return withLines(t);

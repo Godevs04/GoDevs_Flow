@@ -22,7 +22,7 @@ request body and query schema taken from the Zod schema the handler validates wi
   Codes: `UNAUTHENTICATED 401`, `FORBIDDEN 403`, `MODULE_INACTIVE 403`, `SUBSCRIPTION_INACTIVE 402`, `NOT_FOUND 404`, `CONFLICT 409`, `VALIDATION_FAILED 422`, `RATE_LIMITED 429`, `INTERNAL 500`.
 - Cross-tenant resource ids return `404`, never `403` (no existence oracle).
 - Money fields end in `Minor` and are integers; clients never send totals — servers compute them.
-- Financial POSTs accept `Idempotency-Key`.
+- `Idempotency-Key` is accepted by sales, returns, goods receipts, expenses, customer receipts, stock adjustments, stock transfers and leave requests, among others. Repeating a key returns the first record. Send a new key when the details change.
 - Every route declares auth audience + permission; unannotated routes fail a startup assertion.
 
 ## Inventory — Phase 1 (implemented)
@@ -32,7 +32,7 @@ request body and query schema taken from the Zod schema the handler validates wi
 |---|---|---|---|
 | POST | `/auth/register` | public | Register organisation + owner, default branch, warehouse, roles, trial subscription |
 | POST | `/auth/login` | public | Email + password (+ org slug when the email exists in several orgs) |
-| POST | `/auth/refresh` | cookie | Rotate refresh token |
+| POST | `/auth/refresh` | cookie (native app: `refreshToken` in the body with `x-gdf-client: mobile`) | Rotate refresh token |
 | POST | `/auth/logout` | cookie | Revoke session |
 | GET | `/auth/me` | tenant | User, org, permissions, active modules, navigation |
 

@@ -6,12 +6,13 @@ import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
+import { once } from '../../lib/once';
 import { minor, uuid, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { StockMovementType } from '../../generated/prisma/enums';
 import { productOut } from '../catalog/product-view';
 import { reservedAt } from './reservations.service';
-import { cancelTransfer, createAdjustment, dispatchTransfer, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
+import { cancelTransfer, createAdjustment, dispatchTransfer, findAdjustmentByKey, findTransferByKey, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
 import { movementOut } from './stock.service';
 
 export const inventoryRouter = Router();
@@ -143,8 +144,8 @@ inventoryRouter.post('/stock/adjustments', requirePermission('inventory.adjustme
   const input = parse(z.object({ warehouseId: uuid, reason: z.enum(['damage', 'expiry', 'theft', 'wastage', 'correction', 'opening', 'other']), note: optStr(300), lines: z.array(adjLine).min(1).max(300) }), req.body);
   const wh = (await visibleWarehouses(req)).find((w) => w.id === input.warehouseId);
   if (!wh) throw notFound('Stock location');
-  const adj = await inTransaction(async () => createAdjustment(await ctxFrom(req), input));
-  await audit(req, { action: 'stock.adjusted', entity: 'stockAdjustment', entityId: adj.id, branchId: wh.branchId, summary: `Stock adjustment ${adj.number} (${input.reason}), ${adj.lines.length} item(s)` });
+  const { row: adj, replayed } = await once(req, findAdjustmentByKey, async (idempotencyKey) => createAdjustment(await ctxFrom(req), { ...input, idempotencyKey }));
+  if (!replayed) await audit(req, { action: 'stock.adjusted', entity: 'stockAdjustment', entityId: adj.id, branchId: wh.branchId, summary: `Stock adjustment ${adj.number} (${input.reason}), ${adj.lines.length} item(s)` });
   res.status(201).json(adj);
 });
 
@@ -167,8 +168,8 @@ inventoryRouter.post('/stock/transfers', requirePermission('inventory.transfer.c
   const input = parse(z.object({ fromWarehouseId: uuid, toWarehouseId: uuid, note: optStr(300), lines: z.array(z.object({ productId: uuid, qtyMilli: z.number().int().positive(), batchId: uuid.optional(), serialNos: serialNosSchema })).min(1).max(300) }), req.body);
   const whs = await visibleWarehouses(req);
   if (!whs.some((w) => w.id === input.fromWarehouseId)) throw notFound('Source location');
-  const t = await inTransaction(async () => dispatchTransfer(await ctxFrom(req), input));
-  await audit(req, { action: 'stock.transfer_dispatched', entity: 'stockTransfer', entityId: t.id, summary: `Transfer ${t.number} dispatched` });
+  const { row: t, replayed } = await once(req, findTransferByKey, async (idempotencyKey) => dispatchTransfer(await ctxFrom(req), { ...input, idempotencyKey }));
+  if (!replayed) await audit(req, { action: 'stock.transfer_dispatched', entity: 'stockTransfer', entityId: t.id, summary: `Transfer ${t.number} dispatched` });
   res.status(201).json(t);
 });
 

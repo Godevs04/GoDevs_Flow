@@ -528,8 +528,13 @@ export const VOID_BLOCKED_SOURCES: Record<string, string> = {
   salon_membership: 'a salon membership', salon_visit: 'a salon visit', clinic_visit: 'a clinic visit', appointment: 'an appointment', re_demand: 'a real-estate demand note',
 };
 
+export async function findReceiptByKey(idempotencyKey: string) {
+  const rc = await db().customerReceipt.findFirst({ where: { idempotencyKey }, include: { allocations: { orderBy: { createdAt: 'asc' } } } });
+  return rc && receiptOut(rc);
+}
+
 /** Collects money from a customer and settles their oldest open invoices first. */
-export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; invoiceIds?: string[]; /** settle this invoice first (then oldest first) */ invoiceId?: string }) {
+export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; idempotencyKey?: string; invoiceIds?: string[]; /** settle this invoice first (then oldest first) */ invoiceId?: string }) {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!METHOD_ACCOUNT[input.method] || ['credit_note', 'loyalty'].includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how the customer paid');
   return inTransaction(async (tx) => {
@@ -555,7 +560,7 @@ export async function receivePayment(ctx: Ctx, input: { customerId: string; amou
     }
     const number = await nextNumber('RCT', { fyStartMonth: ctx.settings.fyStartMonth });
     const rc = await tx.customerReceipt.create({
-      data: { number, date: new Date(), customerId: customer.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, branchId: input.branchId, createdBy: ctx.userId, allocations: { create: allocations } },
+      data: { number, date: new Date(), customerId: customer.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, branchId: input.branchId, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, allocations: { create: allocations } },
       include: { allocations: { orderBy: { createdAt: 'asc' } } },
     });
     // Any amount beyond open invoices is an advance and still credits the receivable (negative balance = advance).

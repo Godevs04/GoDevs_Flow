@@ -11,9 +11,16 @@ import { redis } from '../lib/redis';
  * forces a CORS preflight for cross-origin scripts.
  */
 export function requireClientHeader(req: Request, _res: Response, next: NextFunction) {
-  if (req.get('x-gdf-client') !== 'web') throw new AppError('FORBIDDEN', 'Missing client header');
+  if (req.get('x-gdf-client') !== 'web' && !isMobileClient(req)) throw new AppError('FORBIDDEN', 'Missing client header');
   next();
 }
+
+/**
+ * The native app keeps its refresh token in the phone's secure storage, so it is sent and received in the
+ * JSON body. For these requests the refresh cookie is never read or set: a script in a browser cannot use
+ * this header to turn the httpOnly cookie into a readable token.
+ */
+export const isMobileClient = (req: Request) => req.get('x-gdf-client') === 'mobile';
 
 const limiterHandler = () => {
   throw new AppError('RATE_LIMITED', 'Too many requests. Slow down and try again shortly.');

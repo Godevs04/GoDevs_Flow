@@ -201,12 +201,15 @@ model LeaveRequest {
   decidedBy      String?
   decidedAt      DateTime?     @db.Timestamptz(3)
   decisionNote   String?
+  /// Makes a repeated request return this record instead of adding another.
+  idempotencyKey String?
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
 
   employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Cascade)
 
   @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
   @@index([organizationId, employeeId, from])
   @@index([organizationId, status, from, to])
   @@index([organizationId, createdAt(sort: Desc)])

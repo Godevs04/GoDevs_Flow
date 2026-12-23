@@ -141,6 +141,8 @@ model Expense {
   reference      String?
   note           String?
   status         ExpenseStatus  @default(posted)
+  /// Makes a repeated request return this record instead of adding another.
+  idempotencyKey String?
   createdBy      String?        @db.Uuid
   createdAt      DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
@@ -155,6 +157,7 @@ model Expense {
   projectCosts ProjectCost[]
 
   @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, number])
   @@index([organizationId, date(sort: Desc)])
   @@map("expenses")

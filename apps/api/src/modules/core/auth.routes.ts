@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
 import { can, loginSchema, MODULE_CATALOG, registerSchema } from '@godevsflow/shared';
 import {
   clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeByRawToken, rotateSession,
@@ -9,7 +10,7 @@ import { AppError } from '../../lib/errors';
 import { isDuplicateKey, parse } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/auth';
-import { requireClientHeader } from '../../middleware/security';
+import { isMobileClient, requireClientHeader } from '../../middleware/security';
 import { db } from '../../db/client';
 import { registerOrganization } from './onboarding.service';
 import { applyNavigation, type NavigationConfig } from '@godevsflow/shared/customization';
@@ -18,10 +19,26 @@ import { getConfig } from '../customization/config.service';
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60_000;
 
+/** Hands the refresh token to the client: a cookie for browsers, the response body for the native app. */
+function deliverRefresh(req: Request, res: Response, raw: string): { refreshToken?: string } {
+  res.setHeader('cache-control', 'no-store');
+  if (isMobileClient(req)) return { refreshToken: raw };
+  setRefreshCookie(res, 'tenant', raw);
+  return {};
+}
+
+const mobileRefreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
+
+/** The refresh token the client presented. Native app: body only; browser: cookie only. */
+function presentedRefresh(req: Request): string | undefined {
+  if (!isMobileClient(req)) return req.cookies?.[REFRESH_COOKIE.tenant.name] as string | undefined;
+  const r = mobileRefreshSchema.safeParse(req.body);
+  return r.success ? r.data.refreshToken : undefined;
+}
+
 async function issueTokens(req: Request, res: Response, userId: string, orgId: string) {
   const { raw, session } = await createSession({ subjectType: 'user', subjectId: userId, organizationId: orgId, req });
-  setRefreshCookie(res, 'tenant', raw);
-  return signAccessToken('tenant', { sub: userId, org: orgId, sid: session.id });
+  return { accessToken: signAccessToken('tenant', { sub: userId, org: orgId, sid: session.id }), ...deliverRefresh(req, res, raw) };
 }
 
 export function navigationFor(auth: TenantAuth) {
@@ -69,8 +86,8 @@ authRouter.post('/register', async (req, res) => {
   await runWithTenant({ organizationId: organization.id }, async () => {
     req.auth = await loadTenantAuth(owner.id, organization.id);
     await audit(req, { action: 'organization.registered', entity: 'organization', entityId: organization.id, summary: `${organization.name} registered` });
-    const accessToken = await issueTokens(req, res, owner.id, organization.id);
-    res.status(201).json({ accessToken, session: await sessionPayload(req.auth) });
+    const tokens = await issueTokens(req, res, owner.id, organization.id);
+    res.status(201).json({ ...tokens, session: await sessionPayload(req.auth) });
   });
 });
 
@@ -123,33 +140,32 @@ authRouter.post('/login', async (req, res) => {
     req.auth = await loadTenantAuth(user.id, user.organizationId);
     await db().user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), failedLoginCount: 0, lockedUntil: null } });
     await audit(req, { action: 'auth.login', entity: 'user', entityId: user.id, summary: 'signed in' });
-    const accessToken = await issueTokens(req, res, user.id, user.organizationId);
-    res.json({ accessToken, session: await sessionPayload(req.auth) });
+    const tokens = await issueTokens(req, res, user.id, user.organizationId);
+    res.json({ ...tokens, session: await sessionPayload(req.auth) });
   });
 });
 
 authRouter.post('/refresh', requireClientHeader, async (req, res) => {
-  const raw = req.cookies?.[REFRESH_COOKIE.tenant.name] as string | undefined;
+  const raw = presentedRefresh(req);
   if (!raw) throw new AppError('UNAUTHENTICATED', 'Sign in to continue');
   let rotated;
   try {
     rotated = await rotateSession(raw, 'user', req);
   } catch (e) {
-    clearRefreshCookie(res, 'tenant');
+    if (!isMobileClient(req)) clearRefreshCookie(res, 'tenant');
     throw e;
   }
   const orgId = rotated.previous.organizationId!;
   await runWithTenant({ organizationId: orgId }, async () => {
     const auth = await loadTenantAuth(rotated.previous.subjectId, orgId);
-    setRefreshCookie(res, 'tenant', rotated.raw);
     const accessToken = signAccessToken('tenant', { sub: auth.userId, org: orgId, sid: rotated.session.id });
-    res.json({ accessToken, session: await sessionPayload(auth) });
+    res.json({ accessToken, ...deliverRefresh(req, res, rotated.raw), session: await sessionPayload(auth) });
   });
 });
 
 authRouter.post('/logout', requireClientHeader, async (req, res) => {
-  await revokeByRawToken(req.cookies?.[REFRESH_COOKIE.tenant.name]);
-  clearRefreshCookie(res, 'tenant');
+  await revokeByRawToken(presentedRefresh(req));
+  if (!isMobileClient(req)) clearRefreshCookie(res, 'tenant');
   res.status(204).end();
 });
 

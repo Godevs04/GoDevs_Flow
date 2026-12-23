@@ -6,6 +6,7 @@ import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { dateRange, uid, page, search } from '../../lib/list';
+import { once } from '../../lib/once';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, uuid, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
@@ -149,11 +150,11 @@ accountingRouter.post('/expenses', requirePermission('accounting.expense.create'
   if (input.taxMinor >= input.amountMinor) throw new AppError('VALIDATION_FAILED', 'Tax must be less than the amount', { fields: { taxMinor: 'Too high' } });
   const account = await db().account.findUnique({ where: { id: input.accountId } });
   if (!account || account.type !== 'expense') throw new AppError('VALIDATION_FAILED', 'Choose an expense account', { fields: { accountId: 'Must be an expense account' } });
-  const exp = await inTransaction(async (tx) => {
+  const { row: exp, replayed } = await once(req, (idempotencyKey) => db().expense.findFirst({ where: { idempotencyKey } }), async (idempotencyKey) => {
     const ctx = await ctxFrom(req);
     const date = new Date(`${input.date}T12:00:00`);
     const number = await nextNumber('EXP', { date, fyStartMonth: ctx.settings.fyStartMonth });
-    const e = await tx.expense.create({ data: { ...input, date, number, createdBy: req.auth!.userId } });
+    const e = await db().expense.create({ data: { ...input, idempotencyKey, date, number, createdBy: req.auth!.userId } });
     await postJournal(ctx, {
       date, memo: `Expense ${number}${input.payee ? ` — ${input.payee}` : ''}`, source: { kind: 'expense', id: e.id, number }, postingKey: `expense:${e.id}`,
       branchId: e.branchId,
@@ -162,7 +163,7 @@ accountingRouter.post('/expenses', requirePermission('accounting.expense.create'
     expenseRecordedAfterCommit(ctx, e, account.name);
     return e;
   });
-  await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: exp.id, summary: `Expense ${exp.number} of ₹${(input.amountMinor / 100).toFixed(2)} (${account.name})` });
+  if (!replayed) await audit(req, { action: 'expense.recorded', entity: 'expense', entityId: exp.id, summary: `Expense ${exp.number} of ₹${(input.amountMinor / 100).toFixed(2)} (${account.name})` });
   res.status(201).json(exp);
 });
 

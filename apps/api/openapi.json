@@ -40500,6 +40500,107 @@
     }
    }
   },
+  "/sales/preview": {
+   "post": {
+    "tags": [
+     "sales"
+    ],
+    "operationId": "postSalesPreview",
+    "description": "Requires permission `pos.sale.create`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "branchId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "customerId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "lines": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "productId": {
+             "type": "string",
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "qtyMilli": {
+             "type": "integer",
+             "exclusiveMinimum": 0,
+             "maximum": 1000000000
+            },
+            "discountRate": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 10000
+            },
+            "discountMinor": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 1000000000000
+            }
+           },
+           "required": [
+            "productId",
+            "qtyMilli"
+           ]
+          }
+         },
+         "billDiscountMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+         }
+        },
+        "required": [
+         "branchId",
+         "lines"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/salon/appointments": {
    "post": {
     "tags": [

@@ -736,6 +736,7 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/quotations/:id/copy` | `pos.quotation.create` |
 | POST | `/quotations/:id/convert` | `pos.sale.create` |
 | GET | `/print/quotations/:id` | `pos.quotation.view` |
+| POST | `/sales/preview` | `pos.sale.create` |
 | POST | `/sales` | `pos.sale.create` |
 | GET | `/sales` | `pos.sale.view` |
 | GET | `/sales/:id` | `pos.sale.view` |

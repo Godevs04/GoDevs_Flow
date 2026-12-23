@@ -162,6 +162,8 @@ model StockAdjustment {
   note           String?
   /// Signed value at cost (negative for a write-down).
   valueMinor     BigInt                @default(0)
+  /// Makes a repeated request return this record instead of adding another.
+  idempotencyKey String?
   createdBy      String?               @db.Uuid
   createdAt      DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime              @updatedAt @db.Timestamptz(3)
@@ -172,6 +174,7 @@ model StockAdjustment {
   counts    StockCount[]
 
   @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, number])
   @@index([organizationId, date(sort: Desc)])
   @@index([organizationId, branchId, date(sort: Desc)])
@@ -219,6 +222,8 @@ model StockTransfer {
   toBranchId      String              @db.Uuid
   status          StockTransferStatus @default(in_transit)
   note            String?
+  /// Makes a repeated request return this record instead of adding another.
+  idempotencyKey String?
   createdBy       String?             @db.Uuid
   receivedBy      String?             @db.Uuid
   receivedAt      DateTime?           @db.Timestamptz(3)
@@ -235,6 +240,7 @@ model StockTransfer {
   materialFulfilments MaterialRequestFulfilment[]
 
   @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, number])
   @@index([organizationId, status, date(sort: Desc)])
   @@index([organizationId, date(sort: Desc)])

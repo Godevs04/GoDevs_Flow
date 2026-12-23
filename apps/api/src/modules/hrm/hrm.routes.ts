@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
@@ -6,6 +6,7 @@ import { audit, diff } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { page, search } from '../../lib/list';
+import { once } from '../../lib/once';
 import { minor, uuid, optStr, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { customFromBody } from '../customization/custom-fields';
@@ -26,6 +27,7 @@ const LEAVE_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const
 const listOf = <T extends string>(v: unknown, allowed: readonly T[]) => (typeof v === 'string' ? v.split(',').filter((x): x is T => (allowed as readonly string[]).includes(x)) : []);
 
 /** Pay, bank and ID details are visible only to people who can see payroll. */
+const seesPay = (req: Request) => evaluate(req.auth!, 'payroll.run.view').allowed;
 function redact<T extends Record<string, unknown>>(e: T, canPay: boolean): T {
   if (canPay) return e;
   const { monthlyCtcMinor, bank, ids, tdsMonthlyMinor, commissionRate, ...rest } = e as Record<string, unknown>;
@@ -86,7 +88,7 @@ hrmRouter.get('/employees', requirePermission('hrm.employee.view'), async (req, 
     status: { in: status.length ? status : ['active', 'on_notice'] },
     ...(typeof req.query.department === 'string' && req.query.department ? { department: req.query.department } : {}),
   };
-  const canPay = evaluate(req.auth!, 'payroll.run.view').allowed;
+  const canPay = seesPay(req);
   const [items, total, departments] = await Promise.all([
     db().employee.findMany({ where, orderBy: { name: 'asc' }, skip, take: limit, include: { leaveBalances: EMPLOYEE_INCLUDE.leaveBalances } }),
     db().employee.count({ where }),
@@ -106,7 +108,7 @@ hrmRouter.get('/employees/:id', requirePermission('hrm.employee.view'), async (r
     db().attendance.findMany({ where: { employeeId: e.id, date: monthDays(month) }, orderBy: { date: 'asc' } }),
     db().leaveRequest.findMany({ where: { employeeId: e.id }, orderBy: { from: 'desc' }, take: 20 }),
   ]);
-  res.json({ employee: redact(e as Record<string, unknown>, evaluate(req.auth!, 'payroll.run.view').allowed), attendance: attendance.map(attendanceOut), leaves: leaves.map(leaveOut) });
+  res.json({ employee: redact(e as Record<string, unknown>, seesPay(req)), attendance: attendance.map(attendanceOut), leaves: leaves.map(leaveOut) });
 });
 
 hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (req, res) => {
@@ -129,7 +131,7 @@ hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (re
       await audit(req, { action: 'employee.created', entity: 'employee', entityId: row.id, summary: `Employee ${row.name} (${code}) added` });
       return employeeOut(row);
     });
-    res.status(201).json(e);
+    res.status(201).json(redact(e, seesPay(req)));
   } catch (err) {
     if (isDuplicateKey(err)) throw new AppError('VALIDATION_FAILED', 'Another employee has this code', { fields: { code: 'Already used' } });
     throw err;
@@ -161,7 +163,7 @@ hrmRouter.patch('/employees/:id', requirePermission('hrm.employee.edit'), async 
       if (Object.keys(changes).length) await audit(req, { action: 'monthlyCtcMinor' in changes ? 'payroll.salary_changed' : 'employee.updated', entity: 'employee', entityId: id, changes, summary: `Employee ${row.name} updated` });
       return row;
     });
-    res.json(e);
+    res.json(redact(e, seesPay(req)));
   } catch (err) {
     if (isDuplicateKey(err)) throw new AppError('VALIDATION_FAILED', 'Another employee has this code', { fields: { code: 'Already used' } });
     throw err;
@@ -180,7 +182,7 @@ hrmRouter.post('/employees/:id/exit', requirePermission('hrm.employee.delete'), 
   }
   const e = (await loadEmployee(id))!;
   await audit(req, { action: 'employee.exit', entity: 'employee', entityId: id, summary: `${e.name} ${input.notice ? 'on notice' : 'exited'} from ${input.exitDate}: ${input.reason}` });
-  res.json(e);
+  res.json(redact(e, seesPay(req)));
 });
 
 hrmRouter.post('/employees/:id/documents', requirePermission('hrm.employee.edit'), async (req, res) => {
@@ -276,10 +278,14 @@ hrmRouter.post('/leave', requirePermission('hrm.leave.create'), async (req, res)
   if (input.halfDay && input.from !== input.to) throw new AppError('VALIDATION_FAILED', 'A half day must be a single date');
   const e = await db().employee.findUnique({ where: { id: input.employeeId }, select: { id: true, name: true } });
   if (!e) throw notFound('Employee');
-  const overlap = await db().leaveRequest.findFirst({ where: { employeeId: e.id, status: { in: ['pending', 'approved'] }, from: { lte: day(input.to) }, to: { gte: day(input.from) } } });
-  if (overlap) throw new AppError('CONFLICT', `Overlaps leave already requested from ${leaveOut(overlap).from} to ${leaveOut(overlap).to}`);
   const days = leaveDays(input.from, input.to, input.halfDay);
-  const l = leaveOut(await db().leaveRequest.create({ data: { ...input, from: day(input.from), to: day(input.to), employeeName: e.name, daysMilli: days } }));
+  const { row, replayed } = await once(req, (idempotencyKey) => db().leaveRequest.findFirst({ where: { idempotencyKey } }), async (idempotencyKey) => {
+    const overlap = await db().leaveRequest.findFirst({ where: { employeeId: e.id, status: { in: ['pending', 'approved'] }, from: { lte: day(input.to) }, to: { gte: day(input.from) } } });
+    if (overlap) throw new AppError('CONFLICT', `Overlaps leave already requested from ${leaveOut(overlap).from} to ${leaveOut(overlap).to}`);
+    return db().leaveRequest.create({ data: { ...input, idempotencyKey, from: day(input.from), to: day(input.to), employeeName: e.name, daysMilli: days } });
+  });
+  const l = leaveOut(row);
+  if (replayed) return void res.status(201).json(l);
   await audit(req, { action: 'leave.requested', entity: 'leaveRequest', entityId: l.id, summary: `${e.name}: ${days / 1000} day(s) ${input.type} leave from ${input.from}` });
   await onLeaveRequested(req, await leaveForEvents(l));
   res.status(201).json(l);

@@ -35,7 +35,7 @@ export function branchAllowed(req: Request, branchId: string | null | undefined)
   return a.all || !branchId || a.branchIds.includes(branchId);
 }
 
-export const idemKey = (req: Request) => req.get('idempotency-key')?.slice(0, 80) || undefined;
+export { idemKey } from '../../lib/once';
 
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
 

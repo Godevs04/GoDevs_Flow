@@ -8,7 +8,7 @@ import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
-import { createReturn, createSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
+import { createReturn, createSale, priceFor, quoteSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
 import { INVOICE_INCLUDE, invoiceHead, invoiceOut, shiftOut } from './views';
 import { dispatchRouter } from './dispatch.routes';
 import { quotationsRouter } from './quotations.routes';
@@ -43,6 +43,39 @@ salesRouter.post('/sales', requirePermission('pos.sale.create', { branchFrom: bo
   const inv = await inTransaction(async () => createSale(await ctxFrom(req), { ...input, idempotencyKey: key, custom, customChecked: true }));
   await audit(req, { action: 'invoice.created', entity: 'salesInvoice', entityId: inv.id, branchId: inv.branchId, summary: `Invoice ${inv.number} for ₹${(inv.totalMinor / 100).toFixed(2)}` });
   res.status(201).json(inv);
+});
+
+/**
+ * Prices a cart exactly as POST /sales would (tier and offer prices, GST, rounding) without saving anything,
+ * so the amount collected on a phone is the server's. List prices only: a price override is checked on save.
+ */
+const previewSchema = z.object({
+  branchId: uuid,
+  customerId: uuid.optional(),
+  lines: z.array(z.object({ productId: uuid, qtyMilli, discountRate: rate.optional(), discountMinor: minor.optional() })).min(1, 'Add at least one item').max(500),
+  billDiscountMinor: minor.optional(),
+});
+
+salesRouter.post('/sales/preview', requirePermission('pos.sale.create', { branchFrom: bodyBranch }), async (req, res) => {
+  const input = parse(previewSchema, req.body);
+  const [products, customer] = await Promise.all([
+    db().product.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.productId))] }, status: 'active' } }),
+    input.customerId ? db().customer.findFirst({ where: { id: input.customerId, archivedAt: null }, select: { priceTier: true } }) : null,
+  ]);
+  if (input.customerId && !customer) throw notFound('Customer');
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const lines = input.lines.map((l, i) => {
+    const p = byId.get(l.productId);
+    if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} is not available`, { fields: { [`lines.${i}.productId`]: 'Item not found' } });
+    return { productId: p.id, unitPriceMinor: priceFor(p, customer?.priceTier) };
+  });
+  const ctx = await ctxFrom(req);
+  const totals = await quoteSale(ctx, input).catch((e: unknown) => {
+    // The calculator rejects impossible documents (e.g. a discount above the bill) with a RangeError.
+    if (e instanceof RangeError) throw new AppError('VALIDATION_FAILED', e.message);
+    throw e;
+  });
+  res.json({ ...totals, lines });
 });
 
 salesRouter.get('/sales', requirePermission('pos.sale.view'), async (req, res) => {
