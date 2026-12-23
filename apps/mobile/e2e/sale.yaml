@@ -1,0 +1,24 @@
+# SALE-001/003/004/006/008, TEN-003: choose a branch, find an item, bill it for cash, see the invoice.
+appId: in.teamgodevs.godevsflow.dev
+---
+- runFlow: sign-in.yaml
+- tapOn: "New sale"
+- runFlow:
+    when: { visible: "Choose a branch" }
+    commands: [{ tapOn: "T Nagar.*" }]
+- tapOn: "Search name, SKU or barcode"
+- inputText: "Soft silk"
+- hideKeyboard
+- tapOn: "Soft silk saree.*"
+- takeScreenshot: pos-search
+- tapOn: "Cart, 1 item"
+- tapOn: "One more Soft silk saree"
+- assertVisible: "2"
+- takeScreenshot: pos-cart
+- tapOn: "One less Soft silk saree"
+- tapOn: "Checkout"
+- extendedWaitUntil: { visible: "Take ₹.*", timeout: 15000 }
+- takeScreenshot: checkout
+- tapOn: "Take ₹.*"
+- extendedWaitUntil: { visible: "Sale saved.*", timeout: 20000 }
+- takeScreenshot: invoice

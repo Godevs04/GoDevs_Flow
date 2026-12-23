@@ -1,0 +1,22 @@
+# Implementation status
+
+Updated 23 December 2026.
+
+| Phase | Status | Open |
+|---|---|---|
+| 0 Audit and plan | Done | |
+| 1 Foundation | Done on iOS | Android never compiled |
+| 2 Sign-in and business | Done | Password reset, OTP and device list need the API |
+| 3 Home and notifications | Partly done | Push needs a backend service |
+| 4 Sales, stock, purchasing, approvals | Done for the main flows | Scanner needs a real camera test; restaurant screens and cash register not built |
+| 5 Money and people | Done for managers | Employee self-service and expense approval need the API |
+| 6 Documents, sharing, reports | Partly done | Industry screens not built; opening a file from Documents not tested in the app |
+| 7 Quality | Partly done | Android, real phones, screen readers |
+| 8 Release preparation | Partly done | Guides and build profiles are ready; accounts and signed builds are not |
+
+## Next steps
+
+1. Install the Android SDK, build, and run the Android cases in [06](06-TEST-CASES.md).
+2. Test on one real iPhone and one real Android phone.
+3. Decide the open question in [13](13-KNOWN-ISSUES.md).
+4. Set up the Expo, Apple and Google accounts, then make preview builds.

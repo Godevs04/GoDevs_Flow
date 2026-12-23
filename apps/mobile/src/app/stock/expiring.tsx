@@ -1,0 +1,31 @@
+import { useState } from 'react';
+import { useApi } from '@/api/hooks';
+import type { BatchRow } from '@/api/types';
+import { date, qty } from '@/lib/format';
+import { useSession } from '@/session/store';
+import { ListItem, Panel, StatusBadge } from '@/ui/base';
+import { FilterChips } from '@/ui/inputs';
+import { QueryScreen } from '@/ui/screen';
+import { EmptyState } from '@/ui/states';
+
+type Days = '30' | '90' | 'all';
+export function expiryBadge(days: number | null) {
+  if (days === null) return { label: 'No expiry', tone: 'neutral' as const };
+  if (days < 0) return { label: 'Expired', tone: 'danger' as const };
+  return { label: days === 0 ? 'Expires today' : `${days} ${days === 1 ? 'day' : 'days'} left`, tone: days <= 30 ? ('warning' as const) : ('neutral' as const) };
+}
+export default function Expiring() {
+  const [days, setDays] = useState<Days>('90');
+  const branchId = useSession((s) => s.branchId);
+  const q = useApi<{ items: BatchRow[] }>('/stock/batches', { branchId, ...(days === 'all' ? { all: true } : { days }) }, { keep: true });
+  return (
+    <QueryScreen query={q}>
+      {(d) => (
+        <>
+          <FilterChips label="Period" value={days} onChange={setDays} options={[{ value: '30', label: 'Within 30 days' }, { value: '90', label: 'Within 90 days' }, { value: 'all', label: 'All batches' }]} />
+          {d.items.length ? <Panel>{d.items.map((b, i) => <ListItem key={`${b.batchId}${b.warehouseId}`} first={!i} title={b.product?.name ?? 'Item'} sub={`Batch ${b.batchNo} · ${b.warehouseName}`} meta={b.expiryDate ? date(b.expiryDate) : null} value={qty(b.qtyMilli, b.product?.unit)} badge={<StatusBadge {...expiryBadge(b.daysLeft)} />} />)}</Panel> : <EmptyState title="Nothing expires in this period" />}
+        </>
+      )}
+    </QueryScreen>
+  );
+}

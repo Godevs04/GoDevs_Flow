@@ -1,0 +1,40 @@
+# 13 · Known issues and gaps
+
+## Blocks a release
+
+| Item | Needs |
+|---|---|
+| No Android build or test | Android SDK, whose licence TeamGoDevs must accept, then a test phone |
+| Not tested on a real iPhone | Apple Developer account and a phone |
+| No signed or store builds | TeamGoDevs' Expo, Apple and Google accounts |
+
+## Decision for TeamGoDevs
+
+**Lost refresh reply:** if the connection drops at the wrong moment, the user must sign in again. Accepting the old token for a few seconds would avoid it, but weakens theft detection slightly.
+
+## Not built, though the API supports it
+
+- Restaurant tables, orders and kitchen screens, and other industry screens
+- Opening and closing the cash register
+- Creating purchase orders, receiving goods, submitting expense claims
+- Transfers and adjustments of items tracked by batch or serial number
+- Crash reporting (needs a Sentry account) and over-the-air updates
+
+## Not possible until the API has it
+
+- Forgot password and one-time codes
+- Push notifications. Alerts work only while the app is open
+- A list of signed-in devices, and signing out another device
+- Employee self-service: own leave, payslip and check-in, and location attendance
+- Expense approval: expenses are posted when saved
+- A date filter on Home
+- Follow-up tasks and staff announcements
+
+## Smaller limits
+
+- If the reply is lost and the person closes the form, entering an expense, payment, adjustment or transfer again records a second one. The app asks them to check the list. Sales are protected even then.
+- The web app does not send a repeat key for these entries yet.
+- Where a branch has several stores, the serial number list shows each unit's location, because the app cannot tell which store the server will use. People who may not view stock see no location. The server refuses a wrong unit.
+- Reports are not split into pages by the server, so a long period can be slow.
+- Money owed and low stock on Home are for the whole business, even with a branch chosen. This is how the API works for the web too.
+- The leave list is not limited by branch on the server. This also affects the web.

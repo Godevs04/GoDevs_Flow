@@ -8,3 +8,9 @@ onlyBuiltDependencies:
 overrides:
   effect: 3.22.6
   mysql2: 3.27.0
+  # Mobile build and test tools that pull in versions with high advisories. Newer majors, limited to the one package
+  # that uses each; remove when Expo and react-native-svg update.
+  simple-plist>plist: 6.0.1 # GHSA-rwwr-mcmf-whxp
+  react-native-svg>css-select: 7.0.0 # brings domutils 4: GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr
+  '@types/jsdom>parse5': 8.1.1 # GHSA-wp8c-jm64-5g84
+  jsdom@26.1.0>parse5: 8.1.1

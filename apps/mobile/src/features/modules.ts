@@ -1,0 +1,36 @@
+import type { Href } from 'expo-router';
+import { Boxes, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, Landmark, PackageCheck, PartyPopper, ReceiptText, ScanBarcode, ShoppingCart, Tags, Truck, Users, UsersRound, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
+
+export interface Entry { label: string; about: string; href: Href; icon: LucideIcon; needs: string | string[] }
+/** Everything the app can open. An entry appears only when its module is active and the role allows it. */
+export const GROUPS: { title: string; entries: Entry[] }[] = [
+  { title: 'Sell', entries: [
+    { label: 'New sale', about: 'Bill items and take payment', href: '/pos', icon: ScanBarcode, needs: 'pos.sale.create' },
+    { label: 'Sales', about: 'Invoices, returns and sharing', href: '/sales', icon: ReceiptText, needs: 'pos.sale.view' },
+    { label: 'Customers', about: 'Contacts, balances and receipts', href: '/customers', icon: Users, needs: 'crm.customer.view' },
+  ] },
+  { title: 'Stock', entries: [
+    { label: 'Products', about: 'Prices, barcodes and availability', href: '/products', icon: Tags, needs: 'catalog.product.view' },
+    { label: 'Stock', about: 'Quantities by location, low stock', href: '/stock', icon: Boxes, needs: 'inventory.stock.view' },
+    { label: 'Batches and expiry', about: 'What expires soon', href: '/stock/expiring', icon: CalendarX2, needs: 'inventory.stock.view' },
+    { label: 'Transfers', about: 'Send and receive between locations', href: '/stock/transfers', icon: ArrowLeftRight, needs: 'inventory.transfer.view' },
+  ] },
+  { title: 'Buy', entries: [
+    { label: 'Purchase orders', about: 'Review and approve orders', href: '/purchase-orders', icon: ShoppingCart, needs: 'purchasing.order.view' },
+    { label: 'Goods received', about: 'Supplier bills and receipts', href: '/purchases', icon: PackageCheck, needs: 'purchasing.receipt.view' },
+    { label: 'Suppliers', about: 'Contacts and what you owe', href: '/suppliers', icon: Truck, needs: 'purchasing.supplier.view' },
+  ] },
+  { title: 'Money', entries: [
+    { label: 'Expenses', about: 'Record and review spending', href: '/expenses', icon: WalletCards, needs: 'accounting.expense.view' },
+    { label: 'Financial summary', about: 'Profit, cash and bank', href: '/finance', icon: Landmark, needs: 'accounting.report.view' },
+    { label: 'Reports', about: 'Sales, payments and stock', href: '/reports', icon: ChartColumn, needs: ['pos.report.view', 'purchasing.receipt.view', 'inventory.valuation.view', 'crm.customer.view'] },
+  ] },
+  { title: 'People', entries: [
+    { label: 'Employees', about: 'Staff directory', href: '/employees', icon: UsersRound, needs: 'hrm.employee.view' },
+    { label: 'Attendance', about: 'Mark and review the day', href: '/attendance', icon: CalendarCheck, needs: 'hrm.attendance.view' },
+    { label: 'Leave', about: 'Requests and balances', href: '/leave', icon: CalendarDays, needs: 'hrm.leave.view' },
+    { label: 'Expense claims', about: 'Reimbursements and their bills', href: '/claims', icon: HandCoins, needs: 'hrm.reimbursement.view' },
+    { label: 'Holidays', about: 'Holiday calendar', href: '/holidays', icon: PartyPopper, needs: 'hrm.holiday.view' },
+  ] },
+  { title: 'Files', entries: [{ label: 'Documents', about: 'Open and share stored files', href: '/documents', icon: FileText, needs: 'documents.document.view' }] },
+];

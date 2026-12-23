@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'docs/**', 'test-results/**', 'playwright-report/**', '.claude/**', '.data/**', '.github/modernize/**', '**/*.d.ts'],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'docs/**', 'test-results/**', 'playwright-report/**', '.claude/**', '.data/**', '.github/modernize/**', 'apps/mobile/{ios,android,.expo}/**', '**/*.d.ts'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -30,12 +30,23 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/web/**/*.{ts,tsx}'],
+    files: ['apps/web/**/*.{ts,tsx}', 'apps/mobile/src/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
     },
+  },
+  {
+    // Metro resolves images through require(); Jest's config is CommonJS.
+    files: ['apps/mobile/**/*.{ts,tsx,js}'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    // The React Compiler reads `x!.id` while rendering, even inside a callback, so a null `x` crashes the screen.
+    files: ['apps/mobile/src/**/*.{ts,tsx}'],
+    ignores: ['apps/mobile/src/api/client.ts'],
+    rules: { '@typescript-eslint/no-non-null-assertion': 'error' },
   },
   {
     // Scripts and tests talk to the console and to raw drivers on purpose.

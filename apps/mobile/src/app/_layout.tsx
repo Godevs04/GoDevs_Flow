@@ -1,0 +1,121 @@
+import { FiraCode_500Medium } from '@expo-google-fonts/fira-code';
+import { FiraSans_400Regular, FiraSans_500Medium, FiraSans_600SemiBold } from '@expo-google-fonts/fira-sans';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { queryClient } from '@/api/hooks';
+import { useRealtime } from '@/api/realtime';
+import { loadPending } from '@/features/sales/submit';
+import { lock, restore, useSession } from '@/session/store';
+import { ToastHost } from '@/ui/sheet';
+import { color, font } from '@/ui/theme';
+
+void SplashScreen.preventAutoHideAsync();
+const LOCK_AFTER = 5 * 60_000;
+
+export default function RootLayout() {
+  const [fonts, fontError] = useFonts({ FiraSans_400Regular, FiraSans_500Medium, FiraSans_600SemiBold, FiraCode_500Medium });
+  const status = useSession((s) => s.status);
+  const ready = (fonts || !!fontError) && status !== 'restoring';
+  useEffect(() => { void restore(); }, []);
+  useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
+  // Once the app has been shown, keep the tree mounted: only the very first restore waits behind the splash screen.
+  const [shown, setShown] = useState(false);
+  if (ready && !shown) setShown(true);
+  if (!shown) return null;
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <StatusBar style="dark" />
+        <Root />
+        <ToastHost />
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function Root() {
+  const status = useSession((s) => s.status);
+  const lockOn = useSession((s) => s.biometric);
+  const org = useSession((s) => s.session?.organization.id);
+  const inside = status === 'signed-in';
+  const away = useRef<number | null>(null);
+  const cover = useCover(inside && lockOn);
+  useRealtime();
+  useEffect(() => { if (inside) loadPending(); }, [inside, org]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') away.current = Date.now();
+      else if (st === 'active') {
+        if (away.current && Date.now() - away.current > LOCK_AFTER) lock();
+        away.current = null;
+      }
+    });
+    return () => sub.remove();
+  }, []);
+  return (
+    <View style={s.fill}>
+      <Stack screenOptions={{ headerTintColor: color.brand, headerTitleStyle: { fontFamily: font.semibold, color: color.ink }, headerStyle: { backgroundColor: color.surface }, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.canvas } }}>
+        <Stack.Protected guard={status === 'signed-out'}><Stack.Screen name="sign-in" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
+        <Stack.Protected guard={status === 'locked' || status === 'restore-failed' || status === 'restoring'}><Stack.Screen name="unlock" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
+        <Stack.Protected guard={inside}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
+          <Stack.Screen name="sales/index" options={{ title: 'Sales' }} />
+          <Stack.Screen name="sales/[id]" options={{ title: 'Invoice' }} />
+          <Stack.Screen name="sales/return/[id]" options={{ title: 'Return items' }} />
+          <Stack.Screen name="pos/index" options={{ title: 'New sale' }} />
+          <Stack.Screen name="pos/checkout" options={{ title: 'Checkout' }} />
+          <Stack.Screen name="products/index" options={{ title: 'Products' }} />
+          <Stack.Screen name="products/[id]" options={{ title: 'Product' }} />
+          <Stack.Screen name="stock/index" options={{ title: 'Stock' }} />
+          <Stack.Screen name="stock/movements" options={{ title: 'Stock movements' }} />
+          <Stack.Screen name="stock/expiring" options={{ title: 'Batches and expiry' }} />
+          <Stack.Screen name="stock/transfers" options={{ title: 'Transfers' }} />
+          <Stack.Screen name="stock/transfer-new" options={{ title: 'New transfer' }} />
+          <Stack.Screen name="stock/adjust" options={{ title: 'Adjust stock' }} />
+          <Stack.Screen name="purchase-orders/index" options={{ title: 'Purchase orders' }} />
+          <Stack.Screen name="purchase-orders/[id]" options={{ title: 'Purchase order' }} />
+          <Stack.Screen name="purchases/index" options={{ title: 'Goods received' }} />
+          <Stack.Screen name="purchases/[id]" options={{ title: 'Goods receipt' }} />
+          <Stack.Screen name="suppliers/index" options={{ title: 'Suppliers' }} />
+          <Stack.Screen name="suppliers/[id]" options={{ title: 'Supplier' }} />
+          <Stack.Screen name="customers/index" options={{ title: 'Customers' }} />
+          <Stack.Screen name="customers/[id]" options={{ title: 'Customer' }} />
+          <Stack.Screen name="customers/new" options={{ title: 'New customer' }} />
+          <Stack.Screen name="expenses/index" options={{ title: 'Expenses' }} />
+          <Stack.Screen name="expenses/new" options={{ title: 'Record expense' }} />
+          <Stack.Screen name="finance" options={{ title: 'Financial summary' }} />
+          <Stack.Screen name="reports/index" options={{ title: 'Reports' }} />
+          <Stack.Screen name="reports/[key]" options={{ title: 'Report' }} />
+          <Stack.Screen name="employees/index" options={{ title: 'Employees' }} />
+          <Stack.Screen name="employees/[id]" options={{ title: 'Employee' }} />
+          <Stack.Screen name="attendance" options={{ title: 'Attendance' }} />
+          <Stack.Screen name="leave/index" options={{ title: 'Leave' }} />
+          <Stack.Screen name="leave/new" options={{ title: 'Request leave' }} />
+          <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
+          <Stack.Screen name="claims" options={{ title: 'Expense claims' }} />
+          <Stack.Screen name="documents" options={{ title: 'Documents' }} />
+        </Stack.Protected>
+        <Stack.Screen name="+not-found" options={{ title: 'Not found' }} />
+      </Stack>
+      {cover ? <View style={s.cover} /> : null}
+    </View>
+  );
+}
+
+/** With app lock on, business figures are hidden from the app switcher. */
+function useCover(enabled: boolean) {
+  const [state, setState] = useState(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', setState);
+    return () => sub.remove();
+  }, []);
+  return enabled && state !== 'active';
+}
+
+const s = StyleSheet.create({ fill: { flex: 1 }, cover: { ...StyleSheet.absoluteFill, backgroundColor: color.rail } });

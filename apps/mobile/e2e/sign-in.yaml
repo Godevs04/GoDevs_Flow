@@ -1,0 +1,20 @@
+# Usage: maestro test -e EMAIL=owner@vastra.demo -e PASSWORD=<seed password> e2e/<flow>.yaml
+appId: in.teamgodevs.godevsflow.dev
+name: Sign in (helper)
+---
+- extendedWaitUntil: { visible: "Sign in", timeout: 60000 }
+- tapOn: { text: "Email.*", index: -1 }
+# The email of the last user is filled in, and a tap can land in the middle of it.
+- doubleTapOn: { text: "Email.*", index: -1 }
+- tapOn: { text: "Select All", optional: true }
+- eraseText: 60
+- inputText: ${EMAIL}
+# "Next" moves to the password; on a small phone with large text the keyboard covers that field.
+- pressKey: Enter
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Not Now|Work.*", timeout: 30000 }
+# iOS offers to save the password.
+- waitForAnimationToEnd
+- tapOn: { text: "Not Now", optional: true }
+- extendedWaitUntil: { visible: "Work.*", timeout: 15000 }

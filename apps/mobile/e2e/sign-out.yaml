@@ -1,0 +1,10 @@
+# AUTH-006
+appId: in.teamgodevs.godevsflow.dev
+---
+- tapOn: "Profile.*"
+- scrollUntilVisible: { element: "Sign out" }
+- tapOn: "Sign out"
+- extendedWaitUntil: { visible: "Items in an unfinished cart.*", timeout: 5000 }
+- waitForAnimationToEnd
+- tapOn: { text: "Sign out", index: -1 }
+- extendedWaitUntil: { visible: "Use the same email.*", timeout: 15000 }

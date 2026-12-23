@@ -59,6 +59,19 @@ jobs:
       - name: Dependency audit (high and above)
         run: pnpm audit --audit-level high
 
+  # Types, lint and Jest for the mobile app already run in `verify` through `pnpm -r`. This proves both bundles build.
+  mobile-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @godevsflow/mobile exec expo install --check
+      - run: pnpm --filter @godevsflow/mobile export:check
+
   e2e:
     needs: verify
     runs-on: ubuntu-latest

@@ -1,0 +1,55 @@
+import { useState } from 'react';
+import { StyleSheet, Switch, View } from 'react-native';
+import { usePending } from '@/features/sales/submit';
+import { APP_ENV, APP_VERSION } from '@/lib/env';
+import { date, humanize } from '@/lib/format';
+import { setBiometric, signOut, useSession } from '@/session/store';
+import { Avatar, Button, Field, Panel, Txt } from '@/ui/base';
+import { BranchPicker } from '@/ui/BranchPicker';
+import { Screen } from '@/ui/screen';
+import { ConfirmationDialog, toast } from '@/ui/sheet';
+import { color, space } from '@/ui/theme';
+
+export default function Profile() {
+  const { session, biometric } = useSession();
+  const pending = usePending((s) => s.pending);
+  const [asking, setAsking] = useState<'out' | 'switch' | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!session) return null;
+  const { user, organization: org, subscription: sub, branchAccess } = session;
+  const toggle = async (on: boolean) => {
+    const problem = await setBiometric(on);
+    if (problem) toast(problem, 'error');
+  };
+  return (
+    <Screen>
+      <View style={s.who}><Avatar name={user.name} size={56} /><View style={s.flex}><Txt v="heading">{user.name}</Txt><Txt v="small" c={color.ink3}>{user.email}</Txt></View></View>
+      <Panel title="Business">
+        <View style={s.pad}>
+          <Field label="Name" value={org.name} />
+          <Field label="Access" value={session.grants.includes('*') ? 'Full access' : 'Set by your role'} />
+          <Field label="Branches" value={branchAccess.all ? 'All' : session.branches.map((b) => b.name).join(', ') || 'None'} />
+          {sub ? <Field label="Plan" value={`${humanize(sub.planCode)}, until ${date(sub.currentPeriodEnd)}`} /> : null}
+        </View>
+      </Panel>
+      {session.branches.length > 1 ? <View style={s.tight}><Txt v="heading">Active branch</Txt><BranchPicker /></View> : null}
+      <Panel title="Security">
+        <View style={s.lock}>
+          <View style={s.flex}><Txt v="label">App lock</Txt><Txt v="small" c={color.ink3}>Ask for Face ID, fingerprint or passcode when opening the app, and after 5 minutes away.</Txt></View>
+          <Switch accessibilityLabel="App lock" value={biometric} onValueChange={(v) => void toggle(v)} trackColor={{ true: color.brand, false: color.lineStrong }} />
+        </View>
+      </Panel>
+      <View style={s.tight}>
+        <Button kind="secondary" label="Switch business" onPress={() => setAsking('switch')} />
+        <Button kind="secondary" label="Sign out" onPress={() => setAsking('out')} />
+      </View>
+      <Txt v="caption" c={color.ink3} style={s.center}>Version {APP_VERSION}{APP_ENV === 'production' ? '' : ` · ${APP_ENV}`}</Txt>
+      <ConfirmationDialog
+        open={!!asking} title={asking === 'switch' ? 'Switch business?' : 'Sign out?'} confirm={asking === 'switch' ? 'Continue' : 'Sign out'} loading={busy} onClose={() => setAsking(null)}
+        body={`${asking === 'switch' ? 'You will sign in to the other business with your password. ' : ''}Items in an unfinished cart are discarded.${pending ? ' The unconfirmed sale stays on this phone until you sign in here again.' : ''}`}
+        onConfirm={() => { setBusy(true); void signOut().finally(() => setBusy(false)); }}
+      />
+    </Screen>
+  );
+}
+const s = StyleSheet.create({ who: { flexDirection: 'row', alignItems: 'center', gap: space.lg }, flex: { flex: 1 }, pad: { paddingVertical: space.sm }, tight: { gap: space.sm }, lock: { flexDirection: 'row', alignItems: 'center', gap: space.lg, padding: space.lg }, center: { textAlign: 'center' } });

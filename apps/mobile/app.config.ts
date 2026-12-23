@@ -1,0 +1,64 @@
+import type { ExpoConfig } from 'expo/config';
+
+type AppEnv = 'development' | 'staging' | 'production';
+const env = (process.env.APP_ENV ?? 'development') as AppEnv;
+
+/**
+ * The API address is public configuration, not a secret. Development falls back to the local API;
+ * staging and production builds stop here unless an https address is given.
+ */
+function apiUrl(): string {
+  const url = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
+  if (env === 'development') return url || 'http://127.0.0.1:4000';
+  if (!url?.startsWith('https://')) throw new Error(`EXPO_PUBLIC_API_URL must be an https:// address for ${env} builds`);
+  return url;
+}
+
+const id = { development: 'in.teamgodevs.godevsflow.dev', staging: 'in.teamgodevs.godevsflow.staging', production: 'in.teamgodevs.godevsflow' }[env];
+const name = { development: 'GoDevsFlow Dev', staging: 'GoDevsFlow Staging', production: 'GoDevsFlow' }[env];
+
+const FACE_ID = 'Use Face ID to unlock GoDevsFlow on this phone.';
+
+const config: ExpoConfig = {
+  name,
+  slug: 'godevsflow',
+  platforms: ['ios', 'android'],
+  scheme: env === 'production' ? 'godevsflow' : `godevsflow-${env}`,
+  version: '0.1.0',
+  runtimeVersion: { policy: 'appVersion' },
+  orientation: 'default',
+  userInterfaceStyle: 'light',
+  icon: './assets/brand/icon-1024.png',
+  backgroundColor: '#f8fafc',
+  ios: {
+    bundleIdentifier: id,
+    buildNumber: '1',
+    supportsTablet: true,
+    config: { usesNonExemptEncryption: false },
+  },
+  android: {
+    package: id,
+    versionCode: 1,
+    adaptiveIcon: { foregroundImage: './assets/brand/adaptive-foreground.png', backgroundColor: '#ffffff' },
+    // Everything the app stores is tied to a session on this phone; none of it belongs in a cloud backup.
+    allowBackup: false,
+    blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.SYSTEM_ALERT_WINDOW'],
+  },
+  plugins: [
+    'expo-router',
+    'expo-font',
+    'expo-image',
+    'expo-sharing',
+    'expo-status-bar',
+    '@react-native-community/datetimepicker',
+    ['expo-splash-screen', { backgroundColor: '#ffffff', image: './assets/brand/symbol.png', imageWidth: 96 }],
+    // Both plugins write the same Info.plist key. `false` in either one deletes it, and Face ID then fails.
+    ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: FACE_ID }],
+    ['expo-local-authentication', { faceIDPermission: FACE_ID }],
+    ['expo-camera', { cameraPermission: 'The camera scans product barcodes for billing and stock.', microphonePermission: false, recordAudioAndroid: false }],
+  ],
+  experiments: { typedRoutes: true, reactCompiler: true },
+  extra: { env, apiUrl: apiUrl() },
+};
+
+export default config;

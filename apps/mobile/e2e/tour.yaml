@@ -1,0 +1,17 @@
+# Opens the main screens read-only and takes a picture of each.
+appId: in.teamgodevs.godevsflow.dev
+---
+- runFlow: sign-in.yaml
+- extendedWaitUntil: { visible: "Sales today.*", timeout: 20000 }
+- takeScreenshot: home
+- scroll
+- takeScreenshot: home-lower
+- tapOn: "Work.*"
+- takeScreenshot: work
+- tapOn: "Approvals.*"
+- extendedWaitUntil: { visible: "To decide", timeout: 10000 }
+- takeScreenshot: approvals
+- tapOn: "Alerts.*"
+- takeScreenshot: alerts
+- tapOn: "Profile.*"
+- takeScreenshot: profile
