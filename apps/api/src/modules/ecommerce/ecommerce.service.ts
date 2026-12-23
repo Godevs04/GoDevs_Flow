@@ -16,7 +16,7 @@
  *    through a credit note (RTO or customer return) via createReturn.
  */
 import { randomBytes } from 'node:crypto';
-import { calculateDocument, type CalcLineInput } from '@godevsflow/shared/billing';
+import { calculateDocument, mrpError, type CalcLineInput } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -142,7 +142,7 @@ export async function priceCart(ctx: Ctx, store: StoreRow, items: CartItem[], op
   for (const [key, qty] of merged) {
     const hit = byKey.get(key);
     const p = hit ? pById.get(hit.v.productId) : undefined;
-    if (!hit || !p) {
+    if (!hit || !p || mrpError(p, retailPrice(p))) {
       issues.push('An item in your cart is no longer available and was removed');
       continue;
     }

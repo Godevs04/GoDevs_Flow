@@ -14,8 +14,8 @@ import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, uuid, optStr, signedMinor } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
-import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal } from './ledger.service';
+import { requireAllBranches, requirePermission } from '../../middleware/auth';
+import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal, reverseJournal } from './ledger.service';
 
 export const booksRouter = Router();
 
@@ -77,10 +77,10 @@ booksRouter.get('/books/periods', requirePermission('accounting.period.view'), a
     const fy = fiscalYear(y, fyStartMonth);
     if (!closed.has(fy.start.getTime())) closable.push({ startYear: y, label: fy.label, start: fy.start, end: fy.end });
   }
-  res.json({ lock: lock?.lockedThrough ? { lockedThrough: ymd(lock.lockedThrough), note: lock.note ?? undefined } : null, years, closable, fyStartMonth, current: fiscalYear(currentStart, fyStartMonth) });
+  res.json({ lock: lock?.lockedThrough ? { lockedThrough: ymd(lock.lockedThrough), note: lock.note ?? undefined } : null, years: req.auth!.branchAccess.all ? years : years.map(({ netProfitMinor: _p, ...y }) => y), closable, fyStartMonth, current: fiscalYear(currentStart, fyStartMonth) });
 });
 
-booksRouter.put('/books/lock', requirePermission('accounting.period.manage'), async (req, res) => {
+booksRouter.put('/books/lock', requirePermission('accounting.period.manage'), requireAllBranches, async (req, res) => {
   const input = parse(z.object({ lockedThrough: dateStr.nullable(), note: optStr(200) }), req.body);
   const latestClose = await db().yearClose.findFirst({ where: { status: 'closed' }, orderBy: { end: 'desc' } });
   const target = input.lockedThrough ? endOfDay(input.lockedThrough) : null;
@@ -97,7 +97,7 @@ booksRouter.put('/books/lock', requirePermission('accounting.period.manage'), as
   res.json({ lockedThrough: input.lockedThrough });
 });
 
-booksRouter.get('/books/year-close/preview', requirePermission('accounting.period.view'), async (req, res) => {
+booksRouter.get('/books/year-close/preview', requirePermission('accounting.period.view'), requireAllBranches, async (req, res) => {
   const startYear = parse(z.coerce.number().int().min(2000).max(2100), req.query.startYear);
   const ctx = await ctxFrom(req);
   const fy = fiscalYear(startYear, ctx.settings.fyStartMonth);
@@ -105,7 +105,7 @@ booksRouter.get('/books/year-close/preview', requirePermission('accounting.perio
   res.json({ ...fy, ...pl });
 });
 
-booksRouter.post('/books/year-close', requirePermission('accounting.period.manage'), async (req, res) => {
+booksRouter.post('/books/year-close', requirePermission('accounting.period.manage'), requireAllBranches, async (req, res) => {
   const { startYear } = parse(z.object({ startYear: z.number().int().min(2000).max(2100) }), req.body);
   const result = await inTransaction(async (tx) => {
     const ctx = await ctxFrom(req);
@@ -134,7 +134,7 @@ booksRouter.post('/books/year-close', requirePermission('accounting.period.manag
   res.status(201).json(result);
 });
 
-booksRouter.post('/books/year-close/:id/reopen', requirePermission('accounting.period.manage'), async (req, res) => {
+booksRouter.post('/books/year-close/:id/reopen', requirePermission('accounting.period.manage'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Closed year');
   const { reason } = parse(z.object({ reason: z.string().trim().min(5, 'Say why the year is being reopened').max(300) }), req.body);
   const result = await inTransaction(async (tx) => {
@@ -193,7 +193,7 @@ async function bookItems(orgId: string, accountId: string, to?: Date): Promise<B
   }));
 }
 
-booksRouter.get('/bank/accounts', requirePermission('accounting.bank.view'), async (_req, res) => {
+booksRouter.get('/bank/accounts', requirePermission('accounting.bank.view'), requireAllBranches, async (_req, res) => {
   await ensureChartOfAccounts();
   const accounts = await db().account.findMany({ where: { subtype: 'bank', archivedAt: null }, orderBy: { code: 'asc' } });
   const ids = accounts.map((a) => a.id);
@@ -212,7 +212,7 @@ booksRouter.get('/bank/accounts', requirePermission('accounting.bank.view'), asy
   });
 });
 
-booksRouter.post('/bank/:accountId/import', requirePermission('accounting.bank.manage'), async (req, res) => {
+booksRouter.post('/bank/:accountId/import', requirePermission('accounting.bank.manage'), requireAllBranches, async (req, res) => {
   const accountId = idParam(req, 'accountId', 'Account');
   const account = await bankAccount(accountId);
   const { lines } = parse(z.object({
@@ -235,7 +235,7 @@ booksRouter.post('/bank/:accountId/import', requirePermission('accounting.bank.m
   res.status(201).json({ imported, duplicates: docs.length - imported });
 });
 
-booksRouter.get('/bank/:accountId/workspace', requirePermission('accounting.bank.view'), async (req, res) => {
+booksRouter.get('/bank/:accountId/workspace', requirePermission('accounting.bank.view'), requireAllBranches, async (req, res) => {
   const accountId = idParam(req, 'accountId', 'Account');
   const account = await bankAccount(accountId);
   const to = typeof req.query.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to) ? endOfDay(req.query.to) : endOfDay(ymd(new Date()));
@@ -286,7 +286,7 @@ async function lineFor(id: string) {
 
 const alreadyMatched = (number: string) => (e: unknown): never => { if (isDuplicateKey(e)) throw new AppError('CONFLICT', `${number} is already matched to another statement line`); throw e; };
 
-booksRouter.post('/bank/lines/:id/match', requirePermission('accounting.bank.manage'), async (req, res) => {
+booksRouter.post('/bank/lines/:id/match', requirePermission('accounting.bank.manage'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
   const { journalId } = parse(z.object({ journalId: uuid }), req.body);
   const line = await lineFor(id);
@@ -301,7 +301,7 @@ booksRouter.post('/bank/lines/:id/match', requirePermission('accounting.bank.man
   res.json({ ok: true });
 });
 
-booksRouter.post('/bank/lines/:id/unmatch', requirePermission('accounting.bank.manage'), async (req, res) => {
+booksRouter.post('/bank/lines/:id/unmatch', requirePermission('accounting.bank.manage'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
   const line = await lineFor(id);
   if (line.status === 'unmatched') throw new AppError('INVALID_STATE', 'This line is not matched');
@@ -310,7 +310,7 @@ booksRouter.post('/bank/lines/:id/unmatch', requirePermission('accounting.bank.m
   res.json({ ok: true });
 });
 
-booksRouter.post('/bank/lines/:id/ignore', requirePermission('accounting.bank.manage'), async (req, res) => {
+booksRouter.post('/bank/lines/:id/ignore', requirePermission('accounting.bank.manage'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
   const { reason } = parse(z.object({ reason: z.string().trim().min(3).max(200) }), req.body);
   const r = await db().bankStatementLine.updateMany({ where: { id, status: 'unmatched' }, data: { status: 'ignored', journalNumber: null, matchedBy: req.auth!.userId, matchedAt: new Date() } });
@@ -320,7 +320,7 @@ booksRouter.post('/bank/lines/:id/ignore', requirePermission('accounting.bank.ma
 });
 
 /** Books a bank-only item (charges, interest, a direct debit) and matches the line to it. */
-booksRouter.post('/bank/lines/:id/post', requirePermission('accounting.bank.manage'), requirePermission('accounting.journal.create'), async (req, res) => {
+booksRouter.post('/bank/lines/:id/post', requirePermission('accounting.bank.manage'), requireAllBranches, requirePermission('accounting.journal.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Statement line');
   const input = parse(z.object({ accountId: uuid, memo: optStr(200) }), req.body);
   const line = await lineFor(id);
@@ -332,8 +332,14 @@ booksRouter.post('/bank/lines/:id/post', requirePermission('accounting.bank.mana
   const je = await inTransaction(async (tx) => {
     const ctx = await ctxFrom(req);
     const amt = Math.abs(line.amountMinor);
+    // Booked before and unmatched since: that entry is reversed, so the bank line is never in the books twice.
+    const before = await tx.journalEntry.findMany({ where: { sourceKind: 'bank_statement', sourceId: line.id, kind: 'manual' }, select: { id: true, number: true, reversedBy: true } });
+    for (const old of before.filter((x) => !x.reversedBy)) {
+      if (await tx.bankStatementLine.findFirst({ where: { journalId: old.id }, select: { id: true } })) throw new AppError('INVALID_STATE', `${old.number}, booked from this line earlier, is matched to another statement line. Unmatch that one first.`);
+      await reverseJournal(ctx, old.id, `Reversal of ${old.number}: bank line booked again`);
+    }
     const posted = (await postJournal(ctx, {
-      date: line.date, kind: 'manual', memo: input.memo ?? `Bank: ${line.description}`, source: { kind: 'bank_statement', id: line.id, number: line.reference ?? undefined }, postingKey: `bank_line:${line.id}`,
+      date: line.date, kind: 'manual', memo: input.memo ?? `Bank: ${line.description}`, source: { kind: 'bank_statement', id: line.id, number: line.reference ?? undefined }, postingKey: `bank_line:${line.id}${before.length ? `:${before.length + 1}` : ''}`,
       lines: line.amountMinor > 0 ? [{ account: bank.code, debit: amt }, { account: contra.code, credit: amt }] : [{ account: contra.code, debit: amt }, { account: bank.code, credit: amt }],
     }))!;
     const r = await tx.bankStatementLine.updateMany({ where: { id, status: 'unmatched' }, data: { status: 'matched', journalId: posted.id, journalNumber: posted.number, matchedBy: req.auth!.userId, matchedAt: new Date() } });
@@ -345,7 +351,7 @@ booksRouter.post('/bank/lines/:id/post', requirePermission('accounting.bank.mana
 });
 
 /** Matches every unmatched line that has exactly one same-amount candidate within three days, and vice versa. */
-booksRouter.post('/bank/:accountId/auto-match', requirePermission('accounting.bank.manage'), async (req, res) => {
+booksRouter.post('/bank/:accountId/auto-match', requirePermission('accounting.bank.manage'), requireAllBranches, async (req, res) => {
   const accountId = idParam(req, 'accountId', 'Account');
   await bankAccount(accountId);
   const [items, statement] = await Promise.all([bookItems(orgOf(req), accountId), db().bankStatementLine.findMany({ where: { accountId } })]);
@@ -424,7 +430,7 @@ function assetView<T extends AssetRow>(a: T) {
   };
 }
 
-booksRouter.get('/assets', requirePermission('accounting.asset.view'), async (req, res) => {
+booksRouter.get('/assets', requirePermission('accounting.asset.view'), requireAllBranches, async (req, res) => {
   const where: Prisma.FixedAssetWhereInput = {};
   if (req.query.status === 'active' || req.query.status === 'disposed') where.status = req.query.status;
   const [items, runs] = await Promise.all([
@@ -439,7 +445,7 @@ booksRouter.get('/assets', requirePermission('accounting.asset.view'), async (re
   });
 });
 
-booksRouter.get('/assets/:id', requirePermission('accounting.asset.view'), async (req, res) => {
+booksRouter.get('/assets/:id', requirePermission('accounting.asset.view'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Asset');
   const a = await db().fixedAsset.findUnique({ where: { id } });
   if (!a) throw notFound('Asset');
@@ -472,7 +478,7 @@ const assetInput = z.object({
   if (v.method === 'wdv' && !v.wdvRateBps) ctx.addIssue({ code: 'custom', path: ['wdvRateBps'], message: 'Enter the annual rate' });
 });
 
-booksRouter.post('/assets', requirePermission('accounting.asset.create'), async (req, res) => {
+booksRouter.post('/assets', requirePermission('accounting.asset.create'), requireAllBranches, async (req, res) => {
   const input = parse(assetInput, req.body);
   await ensureChartOfAccounts();
   const account = input.accountId ? await db().account.findUnique({ where: { id: input.accountId } }) : await db().account.findFirst({ where: { code: '1500' } });
@@ -516,13 +522,13 @@ async function depreciationPlan(month: string) {
     });
 }
 
-booksRouter.get('/assets/depreciation/preview', requirePermission('accounting.asset.view'), async (req, res) => {
+booksRouter.get('/assets/depreciation/preview', requirePermission('accounting.asset.view'), requireAllBranches, async (req, res) => {
   const month = parse(MONTH, req.query.month);
   const [plan, existing] = await Promise.all([depreciationPlan(month), db().depreciationRun.findFirst({ where: { month } })]);
   res.json({ month, posted: existing ? { journalNumber: existing.journalNumber, totalMinor: existing.totalMinor } : null, lines: plan, totalMinor: plan.reduce((s, l) => s + l.amountMinor, 0) });
 });
 
-booksRouter.post('/assets/depreciation', requirePermission('accounting.asset.manage'), async (req, res) => {
+booksRouter.post('/assets/depreciation', requirePermission('accounting.asset.manage'), requireAllBranches, async (req, res) => {
   const { month } = parse(z.object({ month: MONTH }), req.body);
   if (month > ym(new Date())) throw new AppError('VALIDATION_FAILED', 'Depreciation cannot be posted for a future month');
   const run = await inTransaction(async (tx) => {
@@ -547,7 +553,7 @@ booksRouter.post('/assets/depreciation', requirePermission('accounting.asset.man
   res.status(201).json(run);
 });
 
-booksRouter.post('/assets/:id/dispose', requirePermission('accounting.asset.manage'), async (req, res) => {
+booksRouter.post('/assets/:id/dispose', requirePermission('accounting.asset.manage'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Asset');
   const input = parse(z.object({ date: dateStr, proceedsMinor: minor.default(0), method: z.enum(['cash', 'bank', 'upi', 'card']).default('bank'), note: optStr(300) }), req.body);
   const result = await inTransaction(async (tx) => {

@@ -43,7 +43,7 @@ export interface ModuleDef {
 }
 
 export interface TenantDetail {
-  organization: TenantRow & { suspendedReason?: string; legalName?: string; phone?: string; currency: string; timezone: string };
+  organization: TenantRow & { extraIndustryChanges: number; suspendedReason?: string; legalName?: string; phone?: string; currency: string; timezone: string };
   owner: { name: string; email: string } | null;
   subscription: {
     id: string;
@@ -59,6 +59,7 @@ export interface TenantDetail {
   } | null;
   entitlements: { moduleId: string; status: string; source: string; activatedAt?: string }[];
   usage: { users: number; branches: number; warehouses: number };
+  industryChanges: { id: string; from: string; to: string; basis: string; at: string }[];
 }
 
 export interface PlatformEvent {

@@ -5,6 +5,7 @@ export interface InvoiceLine {
   productId?: string; name: string; sku?: string; hsn?: string; unit?: string;
   qtyMilli: number; unitPriceMinor: number; mrpMinor?: number; discountRate?: number; taxRate: number; cessRate?: number; priceIncludesTax?: boolean;
   grossMinor?: number; discountMinor?: number; taxableMinor: number; cgstMinor?: number; sgstMinor?: number; igstMinor?: number; cessMinor?: number; totalMinor: number;
+  offerDiscountMinor?: number; packName?: string | null; packSizeMilli?: number | null; packQtyMilli?: number | null; packPriceMinor?: number | null;
   batches?: { batchNo?: string; expiryDate?: string; qtyMilli?: number }[]; serialNos?: string[]; returnedQtyMilli?: number; note?: string; nonReturnable?: boolean;
 }
 export interface TaxRow { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number }
@@ -18,6 +19,7 @@ export interface Invoice {
   status: 'paid' | 'partial' | 'unpaid' | 'void' | 'refunded' | 'store_credit'; originalInvoiceId?: string; originalNumber?: string;
   prescription?: { doctorName?: string; rxNo?: string; patientName?: string }; loyaltyEarned?: number; loyaltyRedeemed?: number; notes?: string;
   template?: { id?: string; version?: number }; createdByName?: string; voidedAt?: string; voidReason?: string; source?: { kind?: string; number?: string };
+  offers?: { promotionId?: string | null; name: string; times: number; savingMinor: number }[];
   custom?: Record<string, unknown>; customWarnings?: string[];
 }
 
@@ -53,6 +55,4 @@ export function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function newIdempotencyKey() {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
+export { newKey as newIdempotencyKey } from '../../../lib/api';

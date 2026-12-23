@@ -15,6 +15,8 @@ const envSchema = z.object({
   DATABASE_URL: z.string().default('postgresql://gdf_app@localhost:5432/godevsflow'),
   JWT_SECRET: z.string().min(32).optional(),
   PLATFORM_JWT_SECRET: z.string().min(32).optional(),
+  /** Encrypts staff authenticator keys. Losing or changing it means every staff member sets up two-step sign-in again. */
+  MFA_ENCRYPTION_KEY: z.string().min(32).optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().default(14),
@@ -83,6 +85,7 @@ export const config = {
   apiDocs: parsed.API_DOCS ? parsed.API_DOCS === 'true' : parsed.NODE_ENV !== 'production',
   jwtSecret: secret('JWT_SECRET', parsed.JWT_SECRET),
   platformJwtSecret: secret('PLATFORM_JWT_SECRET', parsed.PLATFORM_JWT_SECRET),
+  mfaEncryptionKey: secret('MFA_ENCRYPTION_KEY', parsed.MFA_ENCRYPTION_KEY),
   corsOrigins: parsed.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
 };
 export type Config = typeof config;

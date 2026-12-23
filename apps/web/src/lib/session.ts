@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { can as canEval } from '@godevsflow/shared/permissions';
+import { can as canEval, isOwner } from '@godevsflow/shared/permissions';
 import { configureRealm, setToken } from './api';
 
 export interface NavEntry {
@@ -17,6 +17,7 @@ export interface TenantSession {
   grants: string[];
   activeModules: string[];
   branchAccess: { all: boolean; branchIds: string[] };
+  heldBack?: string[];
   branches: { id: string; name: string; code: string; isDefault: boolean }[];
   navigation: NavEntry[];
 }
@@ -49,9 +50,27 @@ export const useTenant = create<TenantStore>((set, get) => ({
   },
 }));
 
+/** The signed-in person, as organisation and user. */
+export function tenantIdentity() {
+  const s = useTenant.getState().session;
+  return s ? `${s.organization.id}:${s.user.id}` : null;
+}
+
+/** Runs when a different person is signed in than before: what the last person loaded must not be shown to them. */
+export function onPersonChange(run: () => void) {
+  let last = tenantIdentity();
+  return useTenant.subscribe(() => {
+    const now = tenantIdentity();
+    if (!now || now === last) return;
+    if (last) run();
+    last = now;
+  });
+}
+
 configureRealm('tenant', {
   onSession: (s) => useTenant.getState().setSession(null, s as TenantSession),
   onSignedOut: () => useTenant.getState().setSession(null, null),
+  identity: tenantIdentity,
 });
 
 /** Client-side permission check — for rendering only; the API enforces. */
@@ -59,6 +78,9 @@ export function useCan() {
   const session = useTenant((s) => s.session);
   return (permission: string) => (session ? canEval(session, permission) : false);
 }
+
+/** The owner alone cancels receipts and payments. Rendering only; the API enforces. */
+export const useIsOwner = () => useTenant((s) => !!s.session && isOwner(s.session));
 
 export interface PlatformUser {
   userId: string;

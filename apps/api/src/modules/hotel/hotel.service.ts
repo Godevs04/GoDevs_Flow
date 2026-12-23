@@ -11,6 +11,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
+import { cashGivenBack, cashReceived } from '../sales/cash-drawer';
 import { createSale, quoteSale, type SaleLineInput } from '../sales/sales.service';
 
 const orgId = () => currentTenant()!.organizationId;
@@ -265,6 +266,7 @@ export async function collectDeposit(ctx: Ctx, stay: Stay, input: { amountMinor:
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'This advance was just recorded; reload');
     throw e;
   }
+  await cashReceived(ctx, stay.branchId, input.method, { source: 'hotel_deposit', amountMinor: input.amountMinor, reason: `Deposit ${number} for ${stay.number} (${stay.guest.name ?? 'guest'})`, ref: stay, customerId: stay.customerId, receiptId: rc.id });
   return rc;
 }
 
@@ -282,6 +284,7 @@ export async function refundDeposit(ctx: Ctx, stay: Stay, amountMinor: number, m
   const r = await db().hotelReservation.updateMany({ where: { id: stay.id, refundedMinor: stay.refundedMinor ?? 0 }, data: { refundedMinor: { increment: amountMinor } } });
   if (r.count !== 1) throw new AppError('CONFLICT', 'This reservation changed; reload');
   await db().hotelRefund.create({ data: { reservationId: stay.id, key, journalId: je?.id ?? null, amountMinor, method, by: ctx.userName, note } });
+  await cashGivenBack(ctx, stay.branchId, method, { source: 'deposit_refund', amountMinor, reason: `Deposit refunded for ${stay.number} (${stay.guest.name ?? 'guest'})`, ref: stay, customerId: stay.customerId });
   return je;
 }
 

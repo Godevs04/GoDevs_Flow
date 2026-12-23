@@ -17,8 +17,8 @@ The full list is in [docs/release](../release/README.md).
 ## Not built, though the API supports it
 
 - Restaurant tables, orders and kitchen screens, and other industry screens
-- Opening and closing the cash register
-- Creating purchase orders, receiving goods, submitting expense claims
+- Adding items, making packs and offers, printing labels and warranty cards, importing
+- Creating purchase orders, receiving goods, paying suppliers, submitting expense claims
 - Transfers and adjustments of items tracked by batch or serial number
 - Crash reporting (needs a Sentry account) and over-the-air updates
 

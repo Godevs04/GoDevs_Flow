@@ -29,6 +29,7 @@ refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_P
 | `DB_APP_ROLE` | no | Role that `apply-rls.mjs` grants to, default `gdf_app` |
 | `DATABASE_POOL_MAX` | no | Connections per API process, default 20. Keep instances × pool under the server's `max_connections` (or use PgBouncer in transaction mode) |
 | `JWT_SECRET`, `PLATFORM_JWT_SECRET` | yes | ≥ 32 chars each, different values (`openssl rand -base64 48`). The API refuses to start without them in production |
+| `MFA_ENCRYPTION_KEY` | yes | Encrypts the authenticator secrets of TeamGoDevs staff. A separate secret of its own; the API refuses to start in production without it. Keep it with the backups' secrets: if it is lost or changed, every staff member must set up their authenticator again (`mfa-reset`) |
 | `CORS_ORIGINS` | yes | Comma-separated exact origins |
 | `TRUST_PROXY` | yes behind a proxy | Number of hops; drives client IP for rate limits and audit |
 | `ACCESS_TOKEN_TTL_SECONDS` / `REFRESH_TOKEN_TTL_DAYS` | no | 900 / 14 |
@@ -138,6 +139,15 @@ from the API.
    compose `migrate` service does this). Migrations are reviewed in the pull request; a migration that drops or rewrites
    data needs a fresh backup and explicit sign-off before it runs.
 5. Deploy API; on start it syncs the module catalogue (idempotent). Readiness is `/readyz`.
+   **First release only:** set up the empty database before anyone signs up. Copy `setup/catalogue.example.json`, fill in
+   every price (in paise) and limit, check it with `node dist/setup.js --check catalogue.json`, then run
+   `node dist/setup.js --catalogue catalogue.json` in the API image (`pnpm platform:setup --catalogue …` from the repository).
+   It asks for the first administrator's email, name and password; for an unattended run set `SETUP_ADMIN_EMAIL`,
+   `SETUP_ADMIN_NAME` and `SETUP_ADMIN_PASSWORD` for that one command and remove them afterwards. There is no default
+   password or price. Running it again changes nothing that exists.
+   The administrator then signs in at `/platform-admin` straight away and links an authenticator app: until that is done,
+   anyone who has the password could link theirs. If someone loses their phone and recovery codes, run
+   `node dist/mfa-reset.js <email>` (`pnpm platform:mfa-reset <email>` from the repository).
 6. Deploy web. Hashed assets are immutable; `index.html` is `no-cache`.
 7. Graceful shutdown: SIGTERM stops accepting connections, drains, then closes the database pool.
 

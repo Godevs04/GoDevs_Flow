@@ -12,7 +12,7 @@ import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import { db, inTransaction, Prisma, rawQuery } from '../src/db/client';
 import { runWithTenant, withoutTenant } from '../src/lib/tenant-context';
-import { api, auth, businessOrg, login, openingStock, PASSWORD, product, roleId, testDb, useDatabase } from './helpers';
+import { api, auth, businessOrg, login, openingStock, PASSWORD, product, roleId, testDb, useDatabase, openTill } from './helpers';
 
 useDatabase();
 
@@ -224,6 +224,7 @@ describe('ledgers reconcile', () => {
     }
     const inv = await asTenant(o.orgId, () => db().salesInvoice.findFirst({ where: { kind: 'invoice' } }));
     if (!inv) throw new Error('no invoice');
+    await openTill(o.token, o.branchId);
     const ret = await api().post(`${V}/sales/${inv.id}/return`).set(auth(o.token)).send({ lines: [{ index: 0, qtyMilli: 1_000 }], refundMethod: 'cash', reason: 'Damaged pack' });
     expect(ret.status, JSON.stringify(ret.body)).toBe(201);
 

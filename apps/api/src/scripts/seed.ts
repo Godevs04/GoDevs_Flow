@@ -15,6 +15,8 @@ import pg from 'pg';
 import { config } from '../config';
 import { connectDb, db, disconnectDb } from '../db/client';
 import { hashPassword } from '../lib/auth-tokens';
+import { newId } from '../lib/ids';
+import { seal } from '../lib/secret-box';
 import { withoutTenant } from '../lib/tenant-context';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
 import { syncModuleCatalog } from '../modules/platform/catalog-sync';
@@ -28,6 +30,8 @@ import { seedPlatformBilling } from './seed/platform-billing';
 
 const args = new Set(process.argv.slice(2));
 const PASSWORD = process.env.SEED_PASSWORD || 'GoDevs-demo-2026';
+/** Authenticator key of the demo staff. Published on purpose: it exists only in demo data. */
+const DEMO_MFA_KEY = 'GODEVSFLOWDEMOSECRETKEYONLYLOCAL';
 
 /** The owner connection, used only to empty the tables on --reset (the app role cannot TRUNCATE). */
 const OWNER_URL = process.env.DATABASE_MIGRATE_URL ?? '';
@@ -66,7 +70,7 @@ const PLANS = [
   {
     code: 'starter', name: 'Starter', description: 'Single outlet billing and stock.',
     priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14,
-    includedModules: ['catalog', 'crm', 'inventory', 'pos'], limits: { users: 3, branches: 1, warehouses: 2 },
+    includedModules: ['catalog', 'crm', 'inventory', 'pos', 'purchasing'], limits: { users: 3, branches: 1, warehouses: 2 },
   },
   {
     code: 'growth', name: 'Growth', description: 'Multi-branch operations with purchasing and accounts.',
@@ -94,8 +98,11 @@ async function seedPlatform() {
   }
   const email = 'admin@teamgodevs.demo';
   if (!(await db().platformUser.findUnique({ where: { email }, select: { id: true } }))) {
-    await db().platformUser.create({ data: { email, name: 'TeamGoDevs Admin', role: 'super_admin', passwordHash: await hashPassword(PASSWORD) } });
-    await db().platformUser.create({ data: { email: 'support@teamgodevs.demo', name: 'TeamGoDevs Support', role: 'support', passwordHash: await hashPassword(PASSWORD) } });
+    // Demo staff share one published authenticator key, so a demo or a browser test can sign in. Demo data only.
+    for (const u of [{ email, name: 'TeamGoDevs Admin', role: 'super_admin' as const }, { email: 'support@teamgodevs.demo', name: 'TeamGoDevs Support', role: 'support' as const }]) {
+      const id = newId();
+      await db().platformUser.create({ data: { ...u, id, passwordHash: await hashPassword(PASSWORD), mfaSecret: seal(DEMO_MFA_KEY, id), mfaEnabledAt: new Date() } });
+    }
   }
   console.log('✓ platform: plans, module catalogue, platform users');
 }

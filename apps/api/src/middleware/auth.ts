@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
-import { evaluate, type PermissionSubject } from '@godevsflow/shared/permissions';
+import { evaluate, isOwner, isPermissionActive, type PermissionSubject } from '@godevsflow/shared/permissions';
 import { isSessionLive, verifyAccessToken, type PlatformClaims, type TenantClaims } from '../lib/auth-tokens';
+import { heldBackBy } from '@godevsflow/shared/billing';
 import { AppError } from '../lib/errors';
 import { runWithTenant } from '../lib/tenant-context';
 import { subscriptionStanding, type Standing } from '../lib/subscription';
@@ -71,6 +72,7 @@ export async function loadTenantAuth(userId: string, organizationId: string): Pr
     entitledModules,
     // A lapsed subscription disables every paid module; core stays usable so the owner can fix billing.
     activeModules: standing === 'lapsed' ? ['core'] : ['core', ...entitledModules],
+    heldBack: heldBackBy(sub?.planCode),
     branchAccess: { all: user.allBranches, branchIds: user.branches.map((b) => b.branchId) },
   };
 }
@@ -87,7 +89,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
 }
 
 /** Marks a guard with what it requires, so the OpenAPI generator can document it. No effect on behaviour. */
-export type GuardInfo = { permissions?: string[]; anyOf?: boolean; platformRoles?: string[] };
+export type GuardInfo = { permissions?: string[]; anyOf?: boolean; platformRoles?: string[]; ownerOnly?: boolean };
 const guard = <T extends object>(fn: T, info: GuardInfo) => Object.assign(fn, { guardInfo: info });
 
 /**
@@ -101,16 +103,36 @@ export function requirePermission(permission: string, opts: { branchFrom?: (req:
     const d = evaluate(req.auth, permission, { branchId });
     if (!d.allowed) {
       if (d.reason === 'MODULE_INACTIVE') {
-        const lapsed = req.auth.standing === 'lapsed' && req.auth.entitledModules.includes(d.moduleId);
+        const lapsed = req.auth.standing === 'lapsed' && isPermissionActive(req.auth.entitledModules, permission);
         throw lapsed
           ? new AppError('SUBSCRIPTION_INACTIVE', 'Your subscription has lapsed. Renew to use this module.', { moduleId: d.moduleId })
           : new AppError('MODULE_INACTIVE', `The ${d.moduleId} module is not active for this organisation`, { moduleId: d.moduleId });
       }
+      if (d.reason === 'NOT_IN_PLAN') throw new AppError('FORBIDDEN', 'This is not part of your plan. Growth includes it.', { permission: d.permission, notInPlan: true });
       if (d.reason === 'BRANCH_DENIED') throw new AppError('FORBIDDEN', 'You do not have access to this branch', { branchId: d.branchId });
       throw new AppError('FORBIDDEN', 'You do not have permission to do this', { permission: d.permission });
     }
     next();
   }, { permissions: [permission] });
+}
+
+/**
+ * Only the owner: holders of the Owner role, which cannot be edited and which only an owner can give.
+ * No other role reaches this, whatever it was granted. `permission` keeps the module and subscription checks.
+ */
+export function requireOwner(permission: string) {
+  const allowed = requirePermission(permission);
+  return guard((req: Request, res: Response, next: NextFunction) =>
+    allowed(req, res, () => {
+      if (!isOwner(req.auth!)) throw new AppError('FORBIDDEN', 'Only the owner of the business can do this', { ownerOnly: true });
+      next();
+    }), { permissions: [permission], ownerOnly: true });
+}
+
+/** For what covers the whole business (closing the year, bank accounts, a payroll run). Use after `requirePermission`. */
+export function requireAllBranches(req: Request, _res: Response, next: NextFunction) {
+  if (!req.auth?.branchAccess.all) throw new AppError('FORBIDDEN', 'This covers the whole business, so it needs access to all branches', { allBranches: true });
+  next();
 }
 
 /** Passes when the caller holds at least one of the permissions (e.g. a pharmacist's batch view or general stock view). */
@@ -127,6 +149,8 @@ export async function authenticatePlatform(req: Request, _res: Response, next: N
   if (!(await isSessionLive(claims.sid))) throw new AppError('UNAUTHENTICATED', 'Your session has ended. Sign in again.');
   const u = isUuid(claims.sub) ? await db().platformUser.findUnique({ where: { id: claims.sub } }) : null;
   if (!u || u.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Your account is not active');
+  // A session from before two-step sign-in, or from before a reset.
+  if (!u.mfaEnabledAt) throw new AppError('UNAUTHENTICATED', 'Sign in again to set up two-step sign-in');
   req.platform = { userId: u.id, name: u.name, email: u.email, role: u.role };
   next();
 }

@@ -1,4 +1,6 @@
 import { customPayload, useCustomFieldDefs } from '../customize/api';
+import { DrawerChoice, useCashQuestion } from '../cash';
+import { useShiftAt } from '../sell/CashShift';
 import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
@@ -6,12 +8,13 @@ import { ArrowLeft, ClipboardList, Handshake, IndianRupee, PackageCheck, Pencil,
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
-import { ApiError, tenantApi } from '../../../lib/api';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useIsOwner, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, toast, useDebounced,
 } from '../../../ui';
+import { CancelDialog } from '../CancelDialog';
 import { Attachments } from '../documents/Attachments';
 import { statusLabel, statusTone } from '../stock/common';
 
@@ -24,7 +27,7 @@ interface ReceiptRow { id: string; number: string; kind: 'receipt' | 'return'; d
 interface SupplierDetail {
   supplier: Supplier;
   receipts: ReceiptRow[];
-  payments: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations: { number: string; amountMinor: number }[] }[];
+  payments: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations: { number: string; amountMinor: number }[]; voidedAt?: string | null; voidReason?: string | null }[];
   orders: { id: string; number: string; date: string; status: string; totalMinor: number }[];
   ledger: { id: string; date: string; number: string; memo?: string; debit?: number; credit?: number; balance: number }[];
 }
@@ -134,10 +137,12 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
 export function SupplierDetailPage() {
   const { id } = useParams();
   const can = useCan();
+  const isOwner = useIsOwner();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'bills' | 'ledger' | 'payments' | 'orders'>('bills');
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [cancelling, setCancelling] = useState<SupplierDetail['payments'][number] | null>(null);
   const detail = useQuery({ queryKey: ['supplier', id], queryFn: () => tenantApi.get<SupplierDetail>(`/suppliers/${id}`) });
   if (detail.isLoading) return <Panel><TableSkeleton rows={5} /></Panel>;
   if (detail.isError || !detail.data) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
@@ -196,17 +201,23 @@ export function SupplierDetailPage() {
         ))}
         {tab === 'payments' && (!payments.length ? <EmptyState title="No payments yet" /> : (
           <Table>
-            <thead><tr><Th>Number</Th><Th>Date</Th><Th>Method</Th><Th>Settled bills</Th><Th align="right">Amount</Th></tr></thead>
+            <thead><tr><Th>Number</Th><Th>Date</Th><Th>Method</Th><Th>Settled bills</Th><Th align="right">Amount</Th><Th /></tr></thead>
             <tbody>{payments.map((p) => (
               <Tr key={p.id}>
-                <Td className="font-mono whitespace-nowrap font-medium">{p.number}</Td><Td className="text-ink-2">{date(p.date)}</Td>
+                <Td className="font-mono whitespace-nowrap font-medium">{p.number}{p.voidedAt && <span title={p.voidReason ?? undefined}><Badge tone="danger" className="ml-2 font-sans">Cancelled</Badge></span>}</Td><Td className="text-ink-2">{date(p.date)}</Td>
                 <Td><Badge tone="info">{p.method.toUpperCase()}</Badge>{p.reference && <span className="ml-2 text-[12px] text-ink-3">{p.reference}</span>}</Td>
                 <Td className="text-[12px] text-ink-2">{p.allocations.map((a) => `${a.number} (${money(a.amountMinor)})`).join(', ') || 'Advance'}</Td>
                 <Td align="right" className="font-medium">{money(p.amountMinor)}</Td>
+                <Td align="right">{!p.voidedAt && isOwner && <Button size="sm" variant="ghost" onClick={() => setCancelling(p)}>Cancel</Button>}</Td>
               </Tr>
             ))}</tbody>
           </Table>
         ))}
+        {cancelling && (
+          <CancelDialog path={`/suppliers/${s.id}/payments/${cancelling.id}/void`} title={`Cancel payment ${cancelling.number}?`} confirm="Cancel payment" done={`Payment ${cancelling.number} cancelled`}
+            body={`${money(cancelling.amountMinor)} goes back to the account it was paid from, and the bills it settled become due again. The payment stays on record, marked cancelled.`}
+            refresh={['supplier', 'suppliers', 'purchases', 'purchase', 'accounts', 'ledger', 'journals', 'financials']} onClose={() => setCancelling(null)} />
+        )}
         {tab === 'orders' && (!orders.length ? <EmptyState title="No purchase orders" /> : (
           <Table>
             <thead><tr><Th>Number</Th><Th>Date</Th><Th>Status</Th><Th align="right">Total</Th></tr></thead>
@@ -251,16 +262,22 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
     left -= take;
     return { ...b, take };
   }).filter((b) => b.take > 0);
+  const branchId = useTenant((s) => s.branchId);
+  const shift = useShiftAt(branchId);
+  const [fromDrawer, setFromDrawer] = useState(true);
+  const cash = useCashQuestion();
   const pay = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string }>(`/suppliers/${supplier.id}/payments`, { amountMinor: amount, method, reference: reference || undefined }),
+    mutationFn: (answer: object | void) => postOnce<{ number: string; fromDrawer?: boolean }>(`/suppliers/${supplier.id}/payments`, { amountMinor: amount, method, reference: reference || undefined, branchId: branchId ?? undefined, fromDrawer: method === 'cash' && shift === 'open' ? fromDrawer : undefined, ...answer }),
     onSuccess: (p) => {
-      toast.success(`${p.number} recorded`);
-      ['supplier', 'suppliers', 'purchases'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      toast.success(`${p.number} recorded${p.fromDrawer ? '. The cash left your drawer.' : ''}`);
+      ['registers', 'register', 'supplier', 'suppliers', 'purchases'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     },
-    onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
+    onError: (e) => { if (cash.ask(e, (answer) => pay.mutate(answer))) return; if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); else toast.error(e); },
   });
   return (
+    <>
+    {cash.dialog}
     <Dialog open={open} onClose={onClose} title={`Pay ${supplier.name}`} wide
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!amount} loading={pay.isPending} onClick={() => pay.mutate()}>Record payment of {money(amount ?? 0)}</Button></>}>
       <div className="grid grid-cols-3 gap-3">
@@ -272,6 +289,7 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
         )}</Field>
         <Field label="Reference" optional>{(f) => <Input {...f} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UTR / cheque no." />}</Field>
       </div>
+      {method === 'cash' && <div className="mt-3"><DrawerChoice shift={shift} value={fromDrawer} onChange={setFromDrawer} /></div>}
       <p className="mt-4 mb-1.5 text-[12px] font-semibold tracking-[0.04em] text-ink-3 uppercase">Settles, oldest first</p>
       {!preview.length ? <p className="text-[13px] text-ink-3">No open bills — this will be recorded as an advance.</p> : (
         <ul className="divide-y divide-line rounded-control border border-line text-[13px]">
@@ -285,5 +303,6 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
       )}
       {left > 0 && preview.length > 0 && <p className="mt-2 text-[12px] text-ink-3">{money(left)} more than the open bills — kept as an advance.</p>}
     </Dialog>
+    </>
   );
 }

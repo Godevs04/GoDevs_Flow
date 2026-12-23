@@ -9,6 +9,7 @@
  */
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { assertPriceMrp } from '../catalog/mrp';
 import { db, inTransaction } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -440,6 +441,7 @@ automobileRouter.post('/workshop/jobs/:id/parts', requirePermission('automobile.
   if (input.unitPriceMinor !== undefined && input.unitPriceMinor !== (p.salePriceMinor ?? 0) && !(await ctxFrom(req)).can('catalog.price.edit')) {
     throw new AppError('FORBIDDEN', 'You cannot change the price of a part', { permission: 'catalog.price.edit' });
   }
+  assertPriceMrp(p, input.unitPriceMinor ?? p.salePriceMinor);
   const line: PartInput = {
     productId: p.id, name: p.name, qtyMilli: input.qtyMilli, unitPriceMinor: input.unitPriceMinor ?? p.salePriceMinor ?? 0, warrantyCovered: input.warrantyCovered,
     warrantyMonths: input.warrantyMonths ?? p.warrantyMonths ?? null, warrantyKm: input.warrantyKm ?? null, issuedAt: null, issuedBy: null,

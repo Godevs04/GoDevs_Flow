@@ -10,6 +10,7 @@ export const INVOICE_INCLUDE = {
   lines: { orderBy: { lineNo: 'asc' }, include: { batches: { orderBy: { seq: 'asc' } } } },
   taxSummary: { orderBy: { seq: 'asc' } },
   payments: { orderBy: { lineNo: 'asc' } },
+  promotions: { orderBy: { id: 'asc' } },
 } as const satisfies Prisma.SalesInvoiceInclude;
 
 export const QUOTATION_INCLUDE = {
@@ -60,8 +61,8 @@ export function invoiceHead<T extends InvoiceFlat>(inv: T) {
 type LineRow = { id: string; organizationId: string; invoiceId: string; lineNo: number; batches?: { batchId: string; batchNo: string; expiryDate: Date | null; qtyMilli: number }[] };
 
 /** A full invoice (INVOICE_INCLUDE) in the API shape: lines, taxSummary and payments as arrays. */
-export function invoiceOut<T extends InvoiceFlat & { lines: LineRow[]; taxSummary: { taxRate: number }[]; payments: { method: string; amountMinor: number; reference: string | null; creditNoteId: string | null }[] }>(inv: T) {
-  const { lines, taxSummary, payments, ...head } = inv;
+export function invoiceOut<T extends InvoiceFlat & { lines: LineRow[]; taxSummary: { taxRate: number }[]; payments: { method: string; amountMinor: number; reference: string | null; creditNoteId: string | null }[]; promotions?: { promotionId: string; name: string; times: number; savingMinor: number }[] }>(inv: T) {
+  const { lines, taxSummary, payments, promotions, ...head } = inv;
   return {
     ...invoiceHead(head),
     lines: lines.map(({ id: _id, organizationId: _o, invoiceId: _i, batches, ...l }) => ({
@@ -70,6 +71,8 @@ export function invoiceOut<T extends InvoiceFlat & { lines: LineRow[]; taxSummar
     })) as (Omit<T['lines'][number], 'id' | 'organizationId' | 'invoiceId' | 'batches'> & { batches: { batchId: string; batchNo: string; expiryDate: Date | null; qtyMilli: number }[] })[],
     taxSummary: taxSummary.map(strip) as Omit<T['taxSummary'][number], 'id' | 'organizationId' | 'invoiceId' | 'seq'>[],
     payments: payments.map((p) => ({ method: p.method, amountMinor: p.amountMinor, reference: p.reference ?? undefined, creditNoteId: p.creditNoteId ?? undefined })),
+    /** Offers given on the bill, as they were that day. */
+    offers: (promotions ?? []).map((o) => ({ promotionId: o.promotionId, name: o.name, times: o.times, savingMinor: o.savingMinor })),
   };
 }
 export type InvoiceView = ReturnType<typeof invoiceOut<Parameters<typeof invoiceOut>[0]>>;
@@ -113,10 +116,4 @@ export function challanOut<T extends Snap & { lines?: { id: string; organization
 /** Customer receipt with its allocations array. */
 export function receiptOut<T extends { allocations: { invoiceId: string; number: string; amountMinor: number }[] }>(r: T) {
   return { ...r, allocations: r.allocations.map((a) => ({ invoiceId: a.invoiceId, number: a.number, amountMinor: a.amountMinor })) };
-}
-
-/** Register shift with cash movements as an array. */
-export function shiftOut<T extends { cashMovements?: { kind: string; amountMinor: number; reason: string; at: Date; by: string | null }[] }>(s: T) {
-  const { cashMovements, ...rest } = s;
-  return { ...rest, cashMovements: (cashMovements ?? []).map((m) => ({ kind: m.kind, amountMinor: m.amountMinor, reason: m.reason, at: m.at, by: m.by ?? undefined })) };
 }

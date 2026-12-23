@@ -17,7 +17,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { INDIAN_STATES } from '@godevsflow/shared/billing';
+import { INDIAN_STATES, mrpError } from '@godevsflow/shared/billing';
 import { config } from '../../config';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
@@ -112,7 +112,7 @@ async function publicListings(req: Request, filter: Prisma.OnlineListingWhereInp
   const catOf = new Map(parents.map((p) => [p.id, p.categoryId ? cats.find((c) => c.id === p.categoryId)?.name : undefined]));
   const stock = await availability(s.warehouseId, products.map((p) => p.id));
   return listings.flatMap((l) => {
-    const variants = l.variants.filter((v) => v.published && pBy.has(v.productId)).map((v) => {
+    const variants = l.variants.filter((v) => v.published && pBy.has(v.productId) && !mrpError(pBy.get(v.productId)!, retailPrice(pBy.get(v.productId)!))).map((v) => {
       const p = pBy.get(v.productId)!;
       const tracked = p.kind !== 'service' && p.trackInventory;
       const units = tracked ? Math.floor((stock.get(p.id)?.available ?? 0) / 1000) : PUBLIC_STOCK_CAP;

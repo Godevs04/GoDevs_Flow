@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import { Boxes, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, Landmark, PackageCheck, PartyPopper, ReceiptText, ScanBarcode, ShoppingCart, Tags, Truck, Users, UsersRound, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
+import { BadgeCheck, Boxes, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, IndianRupee, Landmark, PackageCheck, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
 
 export interface Entry { label: string; about: string; href: Href; icon: LucideIcon; needs: string | string[] }
 /** Everything the app can open. An entry appears only when its module is active and the role allows it. */
@@ -7,6 +7,7 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
   { title: 'Sell', entries: [
     { label: 'New sale', about: 'Bill items and take payment', href: '/pos', icon: ScanBarcode, needs: 'pos.sale.create' },
     { label: 'Sales', about: 'Invoices, returns and sharing', href: '/sales', icon: ReceiptText, needs: 'pos.sale.view' },
+    { label: 'Cash shift', about: 'Open, count and close your drawer', href: '/shift', icon: Wallet, needs: 'pos.register.view' },
     { label: 'Customers', about: 'Contacts, balances and receipts', href: '/customers', icon: Users, needs: 'crm.customer.view' },
   ] },
   { title: 'Stock', entries: [
@@ -16,11 +17,17 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
     { label: 'Transfers', about: 'Send and receive between locations', href: '/stock/transfers', icon: ArrowLeftRight, needs: 'inventory.transfer.view' },
   ] },
   { title: 'Buy', entries: [
+    { label: 'What to reorder', about: 'Items at or below their reorder level', href: { pathname: '/reports/[key]', params: { key: 'reorder' } }, icon: ShoppingBasket, needs: 'inventory.stock.view' },
     { label: 'Purchase orders', about: 'Review and approve orders', href: '/purchase-orders', icon: ShoppingCart, needs: 'purchasing.order.view' },
     { label: 'Goods received', about: 'Supplier bills and receipts', href: '/purchases', icon: PackageCheck, needs: 'purchasing.receipt.view' },
     { label: 'Suppliers', about: 'Contacts and what you owe', href: '/suppliers', icon: Truck, needs: 'purchasing.supplier.view' },
   ] },
+  { title: 'Service', entries: [
+    { label: 'Warranty lookup', about: 'Scan a unit to see its cover', href: '/warranty', icon: BadgeCheck, needs: 'electronics.warranty.view' },
+    { label: 'Supplier claims', about: 'Faulty units sent back', href: '/supplier-claims', icon: Undo2, needs: 'electronics.claim.view' },
+  ] },
   { title: 'Money', entries: [
+    { label: 'Money', about: 'In, out, dues and GST', href: '/money', icon: IndianRupee, needs: 'accounting.summary.view' },
     { label: 'Expenses', about: 'Record and review spending', href: '/expenses', icon: WalletCards, needs: 'accounting.expense.view' },
     { label: 'Financial summary', about: 'Profit, cash and bank', href: '/finance', icon: Landmark, needs: 'accounting.report.view' },
     { label: 'Reports', about: 'Sales, payments and stock', href: '/reports', icon: ChartColumn, needs: ['pos.report.view', 'purchasing.receipt.view', 'inventory.valuation.view', 'crm.customer.view'] },

@@ -1,0 +1,93 @@
+{
+  "modules": {
+    "catalog": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "crm": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "inventory": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "accounting": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "pos": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "purchasing": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "hrm": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "documents": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "retail": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "supermarket": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "electronics": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    }
+  },
+  "plans": [
+    {
+      "code": "starter",
+      "name": "Starter",
+      "description": "Billing, stock and purchasing, with simple money screens.",
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1",
+      "trialDays": 14,
+      "includedModules": [
+        "catalog",
+        "crm",
+        "inventory",
+        "pos",
+        "purchasing"
+      ],
+      "limits": {
+        "users": "FILL IN",
+        "branches": "FILL IN",
+        "warehouses": "FILL IN"
+      }
+    },
+    {
+      "code": "growth",
+      "name": "Growth",
+      "description": "Billing, stock, purchasing, accounts and staff.",
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1",
+      "trialDays": 14,
+      "includedModules": [
+        "catalog",
+        "crm",
+        "inventory",
+        "accounting",
+        "pos",
+        "purchasing",
+        "hrm",
+        "documents"
+      ],
+      "limits": {
+        "users": "FILL IN",
+        "branches": "FILL IN",
+        "warehouses": "FILL IN"
+      }
+    }
+  ]
+}

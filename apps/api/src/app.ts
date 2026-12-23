@@ -29,7 +29,10 @@ import { purchasingRouter } from './modules/purchasing/purchasing.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
 import { restaurantRouter } from './modules/restaurant/restaurant.routes';
 import { retailRouter } from './modules/retail/retail.routes';
+import { electronicsRouter } from './modules/electronics/electronics.routes';
 import { salesRouter } from './modules/sales/sales.routes';
+import { packsRouter } from './modules/catalog/packs.routes';
+import { promotionsRouter } from './modules/sales/promotions.routes';
 import { servicesRouter } from './modules/services/services.routes';
 import { hotelRouter } from './modules/hotel/hotel.routes';
 import { healthcareRouter } from './modules/healthcare/healthcare.routes';
@@ -112,7 +115,7 @@ export function createApp() {
   v1.use(
     authenticate, accountRouter, orgRouter, usersRouter, adminRouter,
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
-    restaurantRouter, retailRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
+    packsRouter, promotionsRouter, restaurantRouter, retailRouter, electronicsRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
     hotelRouter,
     healthcareRouter, salonRouter,
     projectsRouter, constructionRouter, agricultureRouter,

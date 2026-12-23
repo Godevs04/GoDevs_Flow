@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useApi } from '@/api/hooks';
 import type { ApprovalPage, Dashboard } from '@/api/types';
 import { SalesChart } from '@/features/home/SalesChart';
+import { SetupGuide, TradeInsights, useEntryLabel, useTrade } from '@/features/home/Trade';
 import { GROUPS } from '@/features/modules';
 import { usePending } from '@/features/sales/submit';
 import { dateTime, humanize, money, moneyShort, qty } from '@/lib/format';
@@ -19,6 +20,8 @@ const QUICK = ['New sale', 'Products', 'Sales', 'Stock', 'Purchase orders', 'Att
 
 export default function Home() {
   const can = useCan();
+  const labelOf = useEntryLabel();
+  const trade = useTrade();
   const largeText = useWindowDimensions().fontScale > 1.3;
   const session = useSession((s) => s.session);
   const branchId = useSession((s) => s.branchId);
@@ -43,15 +46,17 @@ export default function Home() {
       {quick.length ? (
         <View style={s.quick}>
           {quick.map((e) => (
-            <Pressable key={e.label} accessibilityRole="button" accessibilityLabel={e.label} onPress={() => router.push(e.href)} style={({ pressed }) => [s.tile, largeText && s.tileWide, pressed && s.pressed]}>
-              <e.icon size={22} color={color.brand} /><Txt v="caption" numberOfLines={2} style={s.center}>{e.label}</Txt>
+            <Pressable key={e.label} accessibilityRole="button" accessibilityLabel={labelOf(e)} onPress={() => router.push(e.href)} style={({ pressed }) => [s.tile, largeText && s.tileWide, pressed && s.pressed]}>
+              <e.icon size={22} color={color.brand} /><Txt v="caption" numberOfLines={2} style={s.center}>{labelOf(e)}</Txt>
             </Pressable>
           ))}
         </View>
       ) : null}
+      <SetupGuide />
       {!sales ? (quick.length ? null : <EmptyState title="Welcome" body="Open Approvals or Alerts to see what needs you." />)
         : dash.data ? <Figures d={dash.data} stale={dash.isError} />
         : dash.isError ? <ErrorState error={dash.error} onRetry={() => void dash.refetch()} /> : <Skeleton rows={4} />}
+      {trade ? <TradeInsights /> : null}
     </Screen>
   );
 }

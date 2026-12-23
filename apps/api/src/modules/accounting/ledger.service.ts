@@ -12,7 +12,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: 'asset' | 'li
   { code: '1200', name: 'Inventory', type: 'asset', subtype: 'inventory' },
   { code: '1150', name: 'Employee advances', type: 'asset' },
   { code: '1210', name: 'Work in progress', type: 'asset', subtype: 'wip' },
-  { code: '1300', name: 'GST input credit (expenses)', type: 'asset', subtype: 'tax' },
+  { code: '1300', name: 'GST on expenses (not claimed)', type: 'asset', subtype: 'tax' },
   { code: '1301', name: 'Input CGST', type: 'asset', subtype: 'tax' },
   { code: '1302', name: 'Input SGST', type: 'asset', subtype: 'tax' },
   { code: '1303', name: 'Input IGST', type: 'asset', subtype: 'tax' },

@@ -3,9 +3,10 @@ import { ReceiptIndianRupee } from 'lucide-react';
 import { useState } from 'react';
 import { tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, Field, Input, MoneyInput, Select, toast } from '../../../ui';
 import { newKey } from '../restaurant/payments';
+import { NoShiftNotice, useNoShift } from '../sell/CashShift';
 
 /**
  * Advances on job cards and alteration / stitching jobs. An advance is a real customer receipt on
@@ -47,6 +48,7 @@ export function TakeAdvanceDialog({ path, title, onClose, onDone }: { path: stri
   const [method, setMethod] = useState<AdvanceMethod>('cash');
   const [reference, setReference] = useState('');
   const [key] = useState(newKey);
+  const noShift = useNoShift(useTenant((s) => s.branchId) ?? '');
   const take = useMutation({
     mutationFn: () => tenantApi.post(path, { amountMinor: amount, method, reference: reference || undefined }, { 'idempotency-key': key }),
     onSuccess: () => (toast.success(`Advance of ${money(amount ?? 0)} received`), onDone(), onClose()),
@@ -61,6 +63,7 @@ export function TakeAdvanceDialog({ path, title, onClose, onDone }: { path: stri
         {method !== 'cash' && <Field label="Reference" optional className="col-span-2">{(p) => <Input {...p} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UPI / card / UTR reference" />}</Field>}
         <p className="col-span-2 text-[12px] text-ink-3">A receipt is posted to the customer's account now and adjusted on the invoice at delivery.</p>
       </div>
+      {method === 'cash' && noShift && <NoShiftNotice>You have no cash shift open at this branch, so this cash will not be counted in a drawer.</NoShiftNotice>}
     </Dialog>
   );
 }
@@ -69,7 +72,9 @@ export function TakeAdvanceDialog({ path, title, onClose, onDone }: { path: stri
 export function AdvanceChoiceField({ label, amountMinor, value, onChange }: { label: string; amountMinor: number; value: AdvanceChoice; onChange: (v: AdvanceChoice) => void }) {
   const can = useCan();
   const refund = can('pos.sale.refund');
+  const noShift = useNoShift(useTenant((s) => s.branchId) ?? '');
   return (
+    <>
     <Field label={label} hint={refund ? undefined : 'Refunds need a manager; the money stays as customer credit'}>
       {(p) => (
         <Select {...p} value={value} onChange={(e) => onChange(e.target.value as AdvanceChoice)}>
@@ -78,6 +83,8 @@ export function AdvanceChoiceField({ label, amountMinor, value, onChange }: { la
         </Select>
       )}
     </Field>
+    {value === 'cash' && noShift && <NoShiftNotice>You have no cash shift open at this branch, so cash cannot be given back. Choose another way, or</NoShiftNotice>}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
-import { BadgeCheck, ScanLine, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
+import { BadgeCheck, PackageX, Printer, ScanLine, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
@@ -67,9 +67,13 @@ export function WarrantyPage() {
                 {d.warranty.daysLeft !== null && <div><p className="text-[12px] text-ink-3">{d.warranty.daysLeft >= 0 ? 'Days left' : 'Expired'}</p><p className="text-[17px] font-semibold tabular">{Math.abs(d.warranty.daysLeft)}{d.warranty.daysLeft < 0 ? ' days ago' : ''}</p></div>}
                 <div><p className="text-[12px] text-ink-3">Status</p><p className="text-[17px] font-semibold">{SERIAL_STATUS[d.serial.status] ?? d.serial.status}</p></div>
               </div>
+              <div className="mt-5 flex flex-wrap gap-2">
               {can('services.job.create') && d.serial.status === 'sold' && (
-                <Button className="mt-5" icon={<Wrench className="size-4" />} onClick={() => navigate(`/app/jobs?new=1&serial=${encodeURIComponent(d.serial.serialNo)}`)}>Open a job card</Button>
+                <Button icon={<Wrench className="size-4" />} onClick={() => navigate(`/app/jobs?new=1&serial=${encodeURIComponent(d.serial.serialNo)}`)}>Open a job card</Button>
               )}
+              {can('electronics.claim.create') && <Button icon={<PackageX className="size-4" />} onClick={() => navigate(`/app/claims?new=1&serial=${encodeURIComponent(d.serial.serialNo)}`)}>Claim from supplier</Button>}
+              {d.serial.status === 'sold' && d.warranty.until && <Button icon={<Printer className="size-4" />} onClick={() => navigate(`/app/print/warranty/${encodeURIComponent(d.serial.serialNo)}`)}>Warranty card</Button>}
+              </div>
             </div>
             <Panel title="Sale & purchase">
               <Meta items={[

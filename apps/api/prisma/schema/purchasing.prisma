@@ -73,6 +73,12 @@ model PurchaseOrderLine {
   qtyMilli         Int
   freeQtyMilli     Int     @default(0)
   unitPriceMinor   BigInt  @default(0)
+  /// Set when the line was made in packs: packQtyMilli × packPriceMinor is its value; qtyMilli stays in the item's own unit.
+  packUnitId       String? @db.Uuid
+  packName         String?
+  packSizeMilli    Int?
+  packQtyMilli     Int?
+  packPriceMinor   BigInt?
   discountRate     Int?
   taxRate          Int     @default(0)
   cessRate         Int     @default(0)
@@ -141,6 +147,10 @@ model PurchaseReceipt {
   status              PurchaseReceiptStatus @default(posted)
   note                String?
   idempotencyKey      String?
+  /// Set when the record was cancelled: its postings are reversed, never edited.
+  voidedAt            DateTime?             @db.Timestamptz(3)
+  voidReason          String?
+  voidedBy            String?               @db.Uuid
   createdBy           String?               @db.Uuid
   createdAt           DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime              @updatedAt @db.Timestamptz(3)
@@ -177,6 +187,12 @@ model PurchaseReceiptLine {
   qtyMilli         Int
   freeQtyMilli     Int       @default(0)
   unitPriceMinor   BigInt    @default(0)
+  /// Set when the line was made in packs: packQtyMilli × packPriceMinor is its value; qtyMilli stays in the item's own unit.
+  packUnitId       String?   @db.Uuid
+  packName         String?
+  packSizeMilli    Int?
+  packQtyMilli     Int?
+  packPriceMinor   BigInt?
   discountRate     Int?
   taxRate          Int       @default(0)
   cessRate         Int       @default(0)
@@ -226,18 +242,26 @@ model PurchaseReceiptTax {
 }
 
 model SupplierPayment {
-  id             String         @id @default(uuid(7)) @db.Uuid
-  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
-  number         String
-  date           DateTime       @default(now()) @db.Timestamptz(3)
-  supplierId     String         @db.Uuid
-  amountMinor    BigInt
-  method         PaymentMethod?
-  reference      String?
-  note           String?
-  createdBy      String?        @db.Uuid
-  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime       @updatedAt @db.Timestamptz(3)
+  id                String         @id @default(uuid(7)) @db.Uuid
+  organizationId    String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  number            String
+  date              DateTime       @default(now()) @db.Timestamptz(3)
+  supplierId        String         @db.Uuid
+  amountMinor       BigInt
+  method            PaymentMethod?
+  reference         String?
+  note              String?
+  /// Makes a repeated request return this record instead of adding another.
+  idempotencyKey    String?
+  /// Set when the record was cancelled: its postings are reversed, never edited.
+  voidedAt          DateTime?      @db.Timestamptz(3)
+  voidReason        String?
+  /// What it had settled when it was cancelled: [{ invoiceId | receiptId, number, amountMinor }].
+  voidedAllocations Json?
+  voidedBy          String?        @db.Uuid
+  createdBy         String?        @db.Uuid
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
 
   supplier    Supplier                    @relation(fields: [organizationId, supplierId], references: [organizationId, id])
   allocations SupplierPaymentAllocation[]
@@ -247,6 +271,7 @@ model SupplierPayment {
 
   @@unique([organizationId, id])
   @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
   @@index([organizationId, supplierId, date(sort: Desc)])
   @@map("supplier_payments")
 }

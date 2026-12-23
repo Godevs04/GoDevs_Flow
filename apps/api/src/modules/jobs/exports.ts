@@ -5,7 +5,9 @@
 import { z } from 'zod';
 import { uuid } from '../../lib/z';
 import { buildStatement, POINT_IN_TIME, STATEMENT_KINDS, STATEMENT_LABEL, statementCsv, type StatementKind } from '../accounting/statements';
-import { REPORT_EXPORTS, reportCsv } from '../reports/reports.routes';
+import { branchIdsFor } from '../../lib/list';
+import { REPORT_EXPORTS } from '../reports/reports.routes';
+import { reportCsv } from '../reports/report-kit';
 import { defineTrackedJob } from './runs.service';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date (YYYY-MM-DD)').refine((s) => !isNaN(Date.parse(`${s}T00:00:00Z`)), 'Use a real date');
@@ -47,7 +49,7 @@ defineTrackedJob<ExportInput>('export.csv', {
       return { summary: `${r.rows.length.toLocaleString('en-IN')} row${r.rows.length === 1 ? '' : 's'}`, rows: r.rows.length, file: { filename: `${r.name}-${stamp(i.params)}.csv`, contentType: 'text/csv; charset=utf-8', data } };
     }
     const kind = key as StatementKind;
-    const d = await buildStatement(kind, { from: i.params.from, to: i.params.to });
+    const d = await buildStatement(kind, { from: i.params.from, to: i.params.to, branchIds: branchIdsFor({ auth: ctx.auth, query: { ...i.params } }) });
     await ctx.progress(70);
     const csv = statementCsv(kind, d);
     const lines = csv.split('\r\n').length - 1;

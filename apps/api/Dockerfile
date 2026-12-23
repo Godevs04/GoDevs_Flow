@@ -14,7 +14,8 @@ RUN pnpm --filter @godevsflow/api build \
  && cp -r apps/api/dist /out/dist \
  && cp apps/api/openapi.json /out/openapi.json \
  && cp -r apps/api/prisma apps/api/prisma.config.ts /out/ \
- && mkdir -p /out/scripts && cp apps/api/scripts/apply-rls.mjs /out/scripts/
+ && mkdir -p /out/scripts && cp apps/api/scripts/apply-rls.mjs /out/scripts/ \
+ && cp -r apps/api/setup /out/setup
 
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production PORT=4000 BUSINESS_TIMEZONE=Asia/Kolkata

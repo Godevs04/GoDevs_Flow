@@ -11,6 +11,7 @@ import { currentTenant } from '../../lib/tenant-context';
 import { dateStr, minor, uuid, optStr, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { postJournal } from '../accounting/ledger.service';
+import { costOf } from '../inventory/costing';
 import { allocateBatches, moveStock, updateAverageCost, warehouseOf } from '../inventory/stock.service';
 import { branchContext } from '../sales/sales.service';
 import { BOM_INCLUDE, bomOut, WORK_ORDER_INCLUDE, workOrderOut } from './views';
@@ -175,9 +176,9 @@ manufacturingRouter.post('/work-orders/:id/issue', requirePermission('manufactur
       if (p.tracking === 'batch') {
         for (const a of await allocateBatches(ctx, p.id, w.warehouseId, l.qtyMilli)) await moveStock(ctx, { productId: p.id, warehouseId: w.warehouseId, branchId: w.branchId, batchId: a.batchId, qtyMilli: -a.qtyMilli, type: 'production_issue', unitCostMinor: unit, ref, productName: p.name, allowNegative: false });
       } else {
-        await moveStock(ctx, { productId: p.id, warehouseId: w.warehouseId, branchId: w.branchId, qtyMilli: -l.qtyMilli, type: 'production_issue', unitCostMinor: unit, ref, productName: p.name });
+        await moveStock(ctx, { productId: p.id, warehouseId: w.warehouseId, branchId: w.branchId, qtyMilli: -l.qtyMilli, type: 'production_issue', unitCostMinor: unit, valueMinor: costOf(p, l.qtyMilli), ref, productName: p.name });
       }
-      const cost = Math.round((unit * l.qtyMilli) / 1000);
+      const cost = costOf(p, l.qtyMilli);
       total += cost;
       const line = w.materials.find((m) => m.productId === p.id);
       if (line) await db().workOrderMaterial.update({ where: { id: line.id }, data: { issuedQtyMilli: { increment: l.qtyMilli }, costMinor: { increment: cost } } });
@@ -213,8 +214,8 @@ manufacturingRouter.post('/work-orders/:id/produce', requirePermission('manufact
     const rejectCost = share - goodCost;
     if (input.goodQtyMilli > 0) {
       const unit = Math.round((goodCost * 1000) / input.goodQtyMilli);
-      await updateAverageCost(ctx, w.productId, input.goodQtyMilli, unit);
-      await moveStock(ctx, { productId: w.productId, warehouseId: w.warehouseId, branchId: w.branchId, qtyMilli: input.goodQtyMilli, type: 'production_receipt', unitCostMinor: unit, ref });
+      await updateAverageCost(ctx, w.productId, input.goodQtyMilli, unit, { valueMinor: goodCost });
+      await moveStock(ctx, { productId: w.productId, warehouseId: w.warehouseId, branchId: w.branchId, qtyMilli: input.goodQtyMilli, type: 'production_receipt', unitCostMinor: unit, valueMinor: goodCost, ref });
     }
     const lines = [];
     if (goodCost) lines.push({ account: '1200', debit: goodCost });

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { computePayslip, daysInMonth } from '@godevsflow/shared/payroll';
 import { db, inTransaction, type Prisma } from '../../db/client';
@@ -7,7 +7,7 @@ import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { minor, uuid, optStr, rate } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
+import { requireAllBranches, requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import '../hrm/hr-common';
 import { lineRows, LINES, maskAccount, monthDays, orgId, payslipOut, ymd } from '../hrm/hr-out';
@@ -16,6 +16,28 @@ import { paidDays, payrollSettings } from './payroll.service';
 export const payrollRouter = Router();
 
 const settings = payrollSettings;
+
+/** Pay is private to a branch: someone who works at particular branches sees the people of those, and nobody without a branch. */
+const inOwnBranches = (req: Request) => (req.auth!.branchAccess.all ? {} : { branchId: { in: [...req.auth!.branchAccess.branchIds] } }) satisfies Prisma.EmployeeWhereInput;
+async function ownPeople(req: Request): Promise<{ employeeId?: { in: string[] } }> {
+  if (req.auth!.branchAccess.all) return {};
+  return { employeeId: { in: (await db().employee.findMany({ where: inOwnBranches(req), select: { id: true } })).map((e) => e.id) } };
+}
+/** The run's totals over the payslips this person may see. */
+async function ownTotals<T extends { id: string }>(req: Request, runs: T[]): Promise<T[]> {
+  if (req.auth!.branchAccess.all || !runs.length) return runs;
+  const mine = { runId: { in: runs.map((r) => r.id) }, ...(await ownPeople(req)) };
+  const sums = await db().payslip.groupBy({ by: ['runId'], where: mine, _count: { _all: true }, _sum: { grossMinor: true, totalDeductionsMinor: true, netMinor: true, reimbursementMinor: true } });
+  const employer = await db().payslipLine.findMany({ where: { kind: 'employer', payslip: mine }, select: { amountMinor: true, payslip: { select: { runId: true } } } });
+  const by = new Map(sums.map((s) => [s.runId, s]));
+  return runs.map((r) => {
+    const s = by.get(r.id);
+    return {
+      ...r, employeeCount: s?._count._all ?? 0, grossMinor: Number(s?._sum.grossMinor ?? 0), deductionsMinor: Number(s?._sum.totalDeductionsMinor ?? 0), netMinor: Number(s?._sum.netMinor ?? 0),
+      reimbursementMinor: Number(s?._sum.reimbursementMinor ?? 0), employerMinor: employer.filter((l) => l.payslip.runId === r.id).reduce((a, l) => a + l.amountMinor, 0),
+    };
+  });
+}
 
 const componentSchema = z.object({ code: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,15}$/, 'Use capitals, e.g. HRA'), name: z.string().trim().min(2).max(60), kind: z.enum(['earning', 'deduction']), calc: z.enum(['fixed', 'percent_of_basic', 'percent_of_ctc', 'balance']), amountMinor: minor.optional(), rate: rate.optional(), pfWage: z.boolean().optional(), prorate: z.boolean().optional() });
 const statutorySchema = z.object({
@@ -26,7 +48,7 @@ const statutorySchema = z.object({
 
 payrollRouter.get('/payroll/settings', requirePermission('payroll.structure.view'), async (_req, res) => res.json(await settings()));
 
-payrollRouter.put('/payroll/settings', requirePermission('payroll.structure.manage'), async (req, res) => {
+payrollRouter.put('/payroll/settings', requirePermission('payroll.structure.manage'), requireAllBranches, async (req, res) => {
   const input = parse(z.object({ components: z.array(componentSchema).min(1).max(30), statutory: statutorySchema, daysBasis: z.enum(['calendar', '30', '26']) }), req.body);
   if (!input.components.some((c) => c.code === 'BASIC')) throw new AppError('VALIDATION_FAILED', 'Keep a BASIC component; PF and HRA are computed from it');
   if (input.components.filter((c) => c.calc === 'balance').length > 1) throw new AppError('VALIDATION_FAILED', 'Only one component can take the balance');
@@ -41,19 +63,19 @@ payrollRouter.put('/payroll/settings', requirePermission('payroll.structure.mana
   res.json(s);
 });
 
-payrollRouter.get('/payroll/runs', requirePermission('payroll.run.view'), async (_req, res) => {
-  res.json({ items: await db().payrollRun.findMany({ orderBy: [{ period: 'desc' }, { createdAt: 'desc' }], take: 36 }), settings: await settings() });
+payrollRouter.get('/payroll/runs', requirePermission('payroll.run.view'), async (req, res) => {
+  res.json({ items: await ownTotals(req, await db().payrollRun.findMany({ orderBy: [{ period: 'desc' }, { createdAt: 'desc' }], take: 36 })), settings: await settings() });
 });
 
 payrollRouter.get('/payroll/runs/:id', requirePermission('payroll.run.view'), async (req, res) => {
   const run = await db().payrollRun.findUnique({ where: { id: idParam(req, 'id', 'Payroll run') } });
   if (!run) throw notFound('Payroll run');
-  const payslips = await db().payslip.findMany({ where: { runId: run.id }, orderBy: { employeeName: 'asc' }, include: { lines: LINES } });
-  res.json({ run, payslips: payslips.map(payslipOut) });
+  const payslips = await db().payslip.findMany({ where: { runId: run.id, ...(await ownPeople(req)) }, orderBy: { employeeName: 'asc' }, include: { lines: LINES } });
+  res.json({ run: (await ownTotals(req, [run]))[0], payslips: payslips.map(payslipOut) });
 });
 
 /** Prepares a draft run for the month from salaries, attendance, advances and the current rules. */
-payrollRouter.post('/payroll/runs', requirePermission('payroll.run.create'), async (req, res) => {
+payrollRouter.post('/payroll/runs', requirePermission('payroll.run.create'), requireAllBranches, async (req, res) => {
   const { period } = parse(z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month') }), req.body);
   if (period > new Date().toISOString().slice(0, 7)) throw new AppError('VALIDATION_FAILED', 'Payroll cannot run for a future month');
   if (await db().payrollRun.findFirst({ where: { period, status: { not: 'cancelled' } }, select: { id: true } })) throw new AppError('CONFLICT', `Payroll for ${period} already exists`);
@@ -105,7 +127,7 @@ payrollRouter.post('/payroll/runs', requirePermission('payroll.run.create'), asy
   res.status(201).json(run);
 });
 
-payrollRouter.delete('/payroll/runs/:id', requirePermission('payroll.run.create'), async (req, res) => {
+payrollRouter.delete('/payroll/runs/:id', requirePermission('payroll.run.create'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Payroll run');
   await inTransaction(async (tx) => {
     const r = await tx.payrollRun.updateMany({ where: { id, status: 'draft' }, data: { status: 'cancelled' } });
@@ -119,7 +141,7 @@ payrollRouter.delete('/payroll/runs/:id', requirePermission('payroll.run.create'
 });
 
 /** Approval books the salary expense and liabilities. */
-payrollRouter.post('/payroll/runs/:id/approve', requirePermission('payroll.run.approve'), async (req, res) => {
+payrollRouter.post('/payroll/runs/:id/approve', requirePermission('payroll.run.approve'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Payroll run');
   const run = await inTransaction(async (tx) => {
     const ctx = await ctxFrom(req);
@@ -127,11 +149,18 @@ payrollRouter.post('/payroll/runs/:id/approve', requirePermission('payroll.run.a
     if (u.count !== 1) throw new AppError('INVALID_STATE', 'Only draft payroll can be approved');
     const r = await tx.payrollRun.findUniqueOrThrow({ where: { id } });
     const slips = (await tx.payslip.findMany({ where: { runId: id }, include: { lines: LINES } })).map(payslipOut);
+    const below = slips.filter((s) => s.netMinor < 0);
+    if (below.length) throw new AppError('INVALID_STATE', `Deductions are more than the pay of ${below.slice(0, 5).map((s) => s.employee.name).join(', ')}${below.length > 5 ? ` and ${below.length - 5} more` : ''}. Discard this draft, lower the TDS or advance recovery, and prepare it again.`);
     const sum = (list: 'deductions' | 'employer', code: string) => slips.reduce((a, s) => a + (s[list].find((x) => x.code === code)?.amountMinor ?? 0), 0);
     const pf = sum('deductions', 'PF'), pfEr = sum('employer', 'PF_ER'), esi = sum('deductions', 'ESI'), esiEr = sum('employer', 'ESI_ER'), pt = sum('deductions', 'PT'), tds = sum('deductions', 'TDS'), adv = sum('deductions', 'ADV');
     const otherDed = r.deductionsMinor - pf - esi - pt - tds - adv;
+    // The cost belongs to the month worked: its last day, unless that is still ahead or the books are locked for it.
+    const [y, m] = r.period.split('-').map(Number) as [number, number];
+    const monthEnd = new Date(y, m, 0, 12);
+    const lock = await tx.booksLock.findFirst({ select: { lockedThrough: true } });
+    const date = monthEnd > new Date() || (lock?.lockedThrough && monthEnd <= lock.lockedThrough) ? new Date() : monthEnd;
     await postJournal(ctx, {
-      memo: `Payroll ${r.period}`, source: { kind: 'payroll_run', id: r.id, number: r.period }, postingKey: `payroll:${r.id}`,
+      date, memo: `Payroll ${r.period}`, source: { kind: 'payroll_run', id: r.id, number: r.period }, postingKey: `payroll:${r.id}`,
       lines: [
         { account: '6000', debit: r.grossMinor }, { account: '6010', debit: pfEr }, { account: '6020', debit: esiEr }, { account: '6030', debit: r.reimbursementMinor },
         { account: '2310', credit: pf + pfEr }, { account: '2320', credit: esi + esiEr }, { account: '2330', credit: pt }, { account: '2340', credit: tds },
@@ -153,7 +182,7 @@ payrollRouter.post('/payroll/runs/:id/approve', requirePermission('payroll.run.a
   res.json(run);
 });
 
-payrollRouter.post('/payroll/runs/:id/pay', requirePermission('payroll.run.approve'), async (req, res) => {
+payrollRouter.post('/payroll/runs/:id/pay', requirePermission('payroll.run.approve'), requireAllBranches, async (req, res) => {
   const id = idParam(req, 'id', 'Payroll run');
   const { method } = parse(z.object({ method: z.enum(['bank', 'cash', 'upi']) }), req.body);
   const run = await inTransaction(async (tx) => {
@@ -170,20 +199,20 @@ payrollRouter.post('/payroll/runs/:id/pay', requirePermission('payroll.run.appro
 });
 
 payrollRouter.get('/payroll/payslips/:id', requirePermission('payroll.payslip.view'), async (req, res) => {
-  const p = await db().payslip.findUnique({ where: { id: idParam(req, 'id', 'Payslip') }, include: { lines: LINES } });
+  const p = await db().payslip.findFirst({ where: { id: idParam(req, 'id', 'Payslip'), ...(await ownPeople(req)) }, include: { lines: LINES } });
   if (!p) throw notFound('Payslip');
   const run = await db().payrollRun.findUnique({ where: { id: p.runId }, select: { id: true, status: true, period: true } });
   res.json({ payslip: payslipOut(p), run });
 });
 
-payrollRouter.get('/payroll/advances', requirePermission('payroll.run.view'), async (_req, res) => {
-  res.json({ items: await db().salaryAdvance.findMany({ orderBy: { date: 'desc' }, take: 200 }) });
+payrollRouter.get('/payroll/advances', requirePermission('payroll.run.view'), async (req, res) => {
+  res.json({ items: await db().salaryAdvance.findMany({ where: await ownPeople(req), orderBy: { date: 'desc' }, take: 200 }) });
 });
 
 payrollRouter.post('/payroll/advances', requirePermission('payroll.run.create'), async (req, res) => {
   const input = parse(z.object({ employeeId: uuid, amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), monthlyRecoveryMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'bank', 'upi']), note: optStr(200) }), req.body);
   if (input.monthlyRecoveryMinor > input.amountMinor) throw new AppError('VALIDATION_FAILED', 'Monthly recovery cannot exceed the advance', { fields: { monthlyRecoveryMinor: 'Too high' } });
-  const e = await db().employee.findUnique({ where: { id: input.employeeId }, select: { id: true, name: true } });
+  const e = await db().employee.findFirst({ where: { id: input.employeeId, ...inOwnBranches(req) }, select: { id: true, name: true, branchId: true } });
   if (!e) throw notFound('Employee');
   const busy = () => new AppError('CONFLICT', `${e.name} already has an advance being recovered`);
   if (await db().salaryAdvance.findFirst({ where: { employeeId: e.id, status: 'open' }, select: { id: true } })) throw busy();
@@ -191,7 +220,7 @@ payrollRouter.post('/payroll/advances', requirePermission('payroll.run.create'),
     const adv = await inTransaction(async (tx) => {
       const ctx = await ctxFrom(req);
       const a = await tx.salaryAdvance.create({ data: { ...input, employeeName: e.name } });
-      await postJournal(ctx, { memo: `Salary advance to ${e.name}`, source: { kind: 'salary_advance', id: a.id }, postingKey: `advance:${a.id}`, lines: [{ account: '1150', debit: input.amountMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }] });
+      await postJournal(ctx, { memo: `Salary advance to ${e.name}`, source: { kind: 'salary_advance', id: a.id }, postingKey: `advance:${a.id}`, branchId: e.branchId, lines: [{ account: '1150', debit: input.amountMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }] });
       await audit(req, { action: 'payroll.advance', entity: 'salaryAdvance', entityId: a.id, summary: `Advance ₹${(input.amountMinor / 100).toFixed(2)} to ${e.name}` });
       return a;
     });

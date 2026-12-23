@@ -1,5 +1,15 @@
 # Accounts
 
+## Money: the simple view
+
+**Money → Money** shows, for any period and branch, what came in, what went out, what customers owe you, what you owe
+suppliers and the GST to plan for, in plain words. Every plan with billing has it, together with **Expenses**. The full
+ledger works underneath from the first bill, so if you later add the **Accounting** module, the chart of accounts,
+journals and statements described below already contain your history. People limited to some branches see only those
+branches, and not the cash and bank balances, which belong to the whole business.
+
+## The full ledger
+
 GoDevsFlow keeps a proper double-entry ledger. You do not post sales, receipts, purchases, payroll or stock
 adjustments by hand: each document posts its own balanced journal when it is saved, and reversing a document
 posts a reversing journal rather than editing the original. Demo business: *Cauvery Traders* (wholesale).
@@ -21,14 +31,16 @@ date range. Export to CSV or print.
 
 **Money → Journals** lists every journal, automatic and manual. A manual journal (for example, owner's capital,
 depreciation, or a bank charge) must balance before it can be posted. Posted journals cannot be edited; use
-**Reverse**.
+**Reverse**. Choose the **branch** it belongs to, or *Whole business*. People limited to some branches see and post journals of their
+own branches only.
 
 ![Journals](screenshots/wholesale-journals.png)
 
 ## Expenses
 
 **Money → Expenses** records rent, power, freight and other spending with the GST paid on it, paid from cash or
-bank or left payable.
+bank or left payable. That GST is kept on its own line. It is **not claimed** as input tax credit, because not every
+expense qualifies; ask your accountant which ones do.
 
 ![Expenses](screenshots/wholesale-expenses.png)
 
@@ -40,7 +52,8 @@ bank or left payable.
 - **Profit and loss**;
 - **Balance sheet**;
 - **Cash flow**;
-- **GST summary** — output tax on sales and input tax on purchases, by rate.
+- **GST summary** — output tax on sales and input tax on purchases, by rate. GST on expenses is shown separately and
+  does not reduce the tax payable.
 
 ![Profit and loss](screenshots/wholesale-financials.png)
 

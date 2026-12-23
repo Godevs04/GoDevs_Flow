@@ -1,5 +1,24 @@
 # 14 · Changelog
 
+## Unreleased
+
+- An unfinished bill stays on the phone when the app closes. It belongs to one person and business; the next person to sign in does not see it
+- Cancel a customer receipt, a supplier payment or a goods receipt, with a reason. Only the owner can
+- Money: what came in, what went out, dues and GST in plain words, on every plan with billing. Full accounts stay with the Accounting module
+- A cash refund or a cash bill's void says when no cash shift is open
+- Cash shifts: open with a float, see cash sales, dues, advances, deposits, refunds and expenses, count and close with a reason for any difference, past shifts, and corrections by a manager
+- Cash expenses can be paid from the open drawer
+- Boutiques, small supermarkets and electronics shops: setup guide, figures and reports of the trade, and its own words
+- Exchange items on a bill in one step. After a lost reply the same exchange is finished, never made twice
+- Warranty lookup with the scanner, and supplier claims
+- Sell by the case or box as well as by the unit, by choosing or scanning the pack
+- Offers are shown at checkout, on the bill and on its PDF. Offers today lists what is running. If a price or offer changed, nothing is billed and the new total appears
+- When the same cash could leave the drawer twice, the app asks first
+- Apply setup shows what it adds before you confirm. Existing roles are changed only on the website
+- A warning on an item priced above its MRP
+- Not on the phone: making offers and packs, changing industry, adding items, importing, receiving goods, labels, warranty card print
+- A return says when part of it first reduces what the customer still owes on that bill
+
 ## 0.1.0, 23 December 2026 (not released)
 
 First version of the iOS and Android app.

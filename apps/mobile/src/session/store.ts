@@ -1,6 +1,6 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import { create } from 'zustand';
-import { can as allowed } from '@godevsflow/shared/permissions';
+import { can as allowed, isOwner } from '@godevsflow/shared/permissions';
 import { ApiError, configureClient, newEpoch, refresh, revoke, signIn as apiSignIn } from '@/api/client';
 import type { Session } from '@/api/types';
 import { clearAfterReinstall, prefs, vault } from './vault';
@@ -150,5 +150,8 @@ export function useCan() {
   const s = useSession((x) => x.session);
   return (permission: string | string[], branchId?: string) => !!s && [permission].flat().some((p) => allowed(s, p, branchId ? { branchId } : undefined));
 }
+
+/** The owner alone cancels receipts and payments. For display only; the server enforces it. */
+export const useIsOwner = () => useSession((x) => !!x.session && isOwner(x.session));
 
 export const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong');

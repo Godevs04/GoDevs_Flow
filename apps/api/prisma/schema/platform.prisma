@@ -10,30 +10,43 @@
 
 // ------------------------------------------------------------------ seller settings (singleton)
 
+enum IndustryChangeExtra {
+  /// Refused.
+  never
+  /// Only when TeamGoDevs allows it for the business.
+  granted
+  /// Always allowed.
+  always
+}
+
 model PlatformBillingSettings {
-  id               String   @id @default(uuid(7)) @db.Uuid
+  id                   String              @id @default(uuid(7)) @db.Uuid
   /// Always 'default': one row.
-  key              String   @unique @default("default")
-  legalName        String   @default("TeamGoDevs Technologies Private Limited")
-  gstin            String?
-  pan              String?
+  key                  String              @unique @default("default")
+  legalName            String              @default("TeamGoDevs Technologies Private Limited")
+  gstin                String?
+  pan                  String?
   /// TeamGoDevs' registered state: decides CGST+SGST (same state) vs IGST (other states).
-  state            String   @default("Tamil Nadu")
+  state                String              @default("Tamil Nadu")
   /// { line1, line2, city, state, postalCode, country }: a value object, read and written whole.
-  address          Json?
-  email            String?
-  phone            String?
+  address              Json?
+  email                String?
+  phone                String?
   /// SAC for IT design and development services (SaaS supply).
-  sac              String   @default("998315")
+  sac                  String              @default("998315")
   /// Basis points (1800 = 18%).
-  gstRate          Int      @default(1800)
-  invoicePrefix    String   @default("TGD")
-  paymentTermsDays Int      @default(7)
-  graceDays        Int      @default(7)
+  gstRate              Int                 @default(1800)
+  invoicePrefix        String              @default("TGD")
+  paymentTermsDays     Int                 @default(7)
+  graceDays            Int                 @default(7)
   /// { accountName, bankName, accountNumber, ifsc, upiId }: printed on invoices, read and written whole.
-  bank             Json?
-  createdAt        DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  bank                 Json?
+  /// After the trial, a business may change its industry once in this many months.
+  industryChangeMonths Int                 @default(12)
+  /// What happens beyond that.
+  industryChangeExtra  IndustryChangeExtra @default(granted)
+  createdAt            DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
 
   @@map("platform_billing_settings")
 }

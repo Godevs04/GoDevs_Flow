@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PERIODS, WIDGET_CATALOG, type DashboardConfig, type Period, type Widget, type WidgetType } from '@godevsflow/shared/customization';
+import { isPermissionActive } from '@godevsflow/shared/permissions';
 import { tenantApi } from '../../../lib/api';
 import { cn as clsx } from '../../../lib/cn';
 import { money, relative } from '../../../lib/format';
@@ -22,7 +23,7 @@ export function useAvailableWidgets() {
   const modules = useTenant((s) => s.session?.activeModules ?? []);
   return (Object.keys(WIDGET_CATALOG) as WidgetType[]).filter((t) => {
     const w = WIDGET_CATALOG[t];
-    return can(w.permission) && (w.module === 'core' || modules.includes(w.module));
+    return can(w.permission) && isPermissionActive(modules, w.permission) && (w.module === 'core' || w.module === 'accounting' || modules.includes(w.module));
   });
 }
 

@@ -1,3 +1,6 @@
+export * from './plans';
+export * from './mrp';
+export * from './offers';
 /**
  * Document (invoice / bill / credit note) calculation for Indian GST.
  *
@@ -10,6 +13,8 @@ import { allocate, applyRate, divRound, extend, RATE_SCALE } from '../money';
 export interface CalcLineInput {
   qtyMilli: number;
   unitPriceMinor: number;
+  /** Value before discounts, when it is not unitPrice × qty: part of a line that was sold in packs. */
+  grossMinor?: number;
   /** Absolute line discount in minor units. */
   discountMinor?: number;
   /** Percentage discount (RATE_SCALE). Applied before the absolute discount. */
@@ -65,7 +70,7 @@ export function calculateDocument(input: readonly CalcLineInput[], opts: CalcOpt
   const pre = input.map((l) => {
     if (!Number.isSafeInteger(l.qtyMilli) || l.qtyMilli <= 0) throw new RangeError('Quantity must be a positive number');
     if (!Number.isSafeInteger(l.unitPriceMinor) || l.unitPriceMinor < 0) throw new RangeError('Price cannot be negative');
-    const gross = extend(B(l.unitPriceMinor), B(l.qtyMilli));
+    const gross = l.grossMinor != null ? B(l.grossMinor) : extend(B(l.unitPriceMinor), B(l.qtyMilli));
     let discount = l.discountRate ? applyRate(gross, B(l.discountRate)) : 0n;
     discount += B(l.discountMinor);
     if (discount < 0n) throw new RangeError('Discount cannot be negative');
@@ -241,4 +246,12 @@ export function needsWholeQty(p: { unit?: string | null; kind?: string | null })
 /** Message for a fractional quantity of a counted item, or null when the quantity is fine. */
 export function wholeQtyError(p: { name: string; unit?: string | null; kind?: string | null }, qtyMilli: number): string | null {
   return needsWholeQty(p) && qtyMilli % 1000 !== 0 ? `${p.name} is counted in whole ${p.unit ?? 'pcs'}; enter a whole number` : null;
+}
+
+/** Refusals the sale service gives only after looking for an existing invoice with the request's Idempotency-Key: no invoice exists. */
+export const SALE_NOT_SAVED_CODES: ReadonlySet<string> = new Set(['VALIDATION_FAILED', 'INSUFFICIENT_STOCK', 'CREDIT_LIMIT', 'INVALID_STATE', 'NOT_FOUND', 'LIMIT_REACHED']);
+
+/** What a pack of an item costs a customer: its own price, or the item's price for that many. */
+export function packPrice(p: Parameters<typeof effectivePrice>[0], pack: { sizeMilli: number; salePriceMinor?: number | null }, tier?: string | null): number {
+  return pack.salePriceMinor ?? Math.round((effectivePrice(p, tier) * pack.sizeMilli) / 1000);
 }

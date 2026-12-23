@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Lock, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { ACTIONS, hasGrant, type Action, type ResourceDef } from '@godevsflow/shared/permissions';
+import { ACTIONS, hasGrant, isPermissionActive, type Action, type ResourceDef } from '@godevsflow/shared/permissions';
 import { getModule } from '@godevsflow/shared/modules';
 import { tenantApi } from '../../lib/api';
 import { useCan, useTenant } from '../../lib/session';
@@ -44,7 +44,8 @@ function PermissionMatrix({ catalog, grants, onChange, readOnly }: { catalog: Ca
         {Object.entries(catalog.modules).map(([moduleId, resources]) => {
           const wildcard = `${moduleId}.*`;
           const full = grants.has(wildcard);
-          const active = moduleId === 'core' || catalog.activeModules.includes(moduleId);
+          const on = (r: ResourceDef) => isPermissionActive(catalog.activeModules, `${moduleId}.${r.key}.${r.actions[0]}`);
+          const active = resources.some(on);
           const canGrantModule = hasGrant(myGrants, wildcard);
           return (
             <tbody key={moduleId} className={clsx(!active && 'opacity-60')}>
@@ -61,7 +62,7 @@ function PermissionMatrix({ catalog, grants, onChange, readOnly }: { catalog: Ca
                 </th>
               </tr>
               {resources.map((r) => (
-                <tr key={r.key} className="hover:bg-canvas">
+                <tr key={r.key} className={clsx('hover:bg-canvas', active && !on(r) && 'opacity-60')}>
                   <th scope="row" className="sticky left-0 border-b border-line bg-inherit px-4 py-2 text-left font-normal">
                     <span className="flex items-center gap-1.5">
                       {r.label}

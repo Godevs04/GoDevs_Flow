@@ -205,7 +205,7 @@ function CashFlow({ from, to }: { from: string; to: string }) {
 // ---------------------------------------------------------------- GST
 
 type GstRow = { id: { rate: number; kind: string; b2b?: string }; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
-interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; netPayableMinor: number }
+interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; expenseTaxMinor: number; netPayableMinor: number }
 
 const KIND_LABEL: Record<string, string> = { sale: 'Sales', invoice: 'Sales', credit_note: 'Credit notes', purchase: 'Purchases', receipt: 'Purchases', return: 'Purchase returns' };
 
@@ -242,8 +242,9 @@ function GstSummary({ from, to }: { from: string; to: string }) {
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile label="Output tax (on sales)" value={money(d.outputTaxMinor)} tone="warning" icon={<ArrowUpRight className="size-4" />} />
             <StatTile label="Input tax credit (on purchases)" value={money(d.inputTaxMinor)} tone="accent" icon={<ArrowDownRight className="size-4" />} />
-            <StatTile label={d.netPayableMinor >= 0 ? 'Net GST payable' : 'Credit carried forward'} value={money(Math.abs(d.netPayableMinor))} tone={d.netPayableMinor > 0 ? 'danger' : 'brand'} sub="Before expense GST credit and any reversals; verify before filing" />
+            <StatTile label={d.netPayableMinor >= 0 ? 'Net GST payable' : 'Credit carried forward'} value={money(Math.abs(d.netPayableMinor))} tone={d.netPayableMinor > 0 ? 'danger' : 'brand'} sub="GST on expenses is not claimed here; verify before filing" />
           </div>
+          {d.expenseTaxMinor !== 0 && <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">GST entered on expenses in this period: <b className="tabular">{money(d.expenseTaxMinor)}</b>. It is not claimed as credit above. Ask your accountant which expenses qualify.</p>}
           <div className="space-y-4">
             <Panel flush title="Outward supplies (GSTR-1 view)"><GstTable rows={d.outward} negKind="credit_note" showB2b /></Panel>
             <Panel flush title="Inward supplies — input tax credit"><GstTable rows={d.inward} negKind="return" /></Panel>

@@ -22,6 +22,8 @@ REVOKE UPDATE, DELETE ON TABLE public.audit_logs, public.platform_audit_logs FRO
 -- entry that reverses it.
 REVOKE UPDATE, DELETE ON TABLE public.stock_movements, public.journal_lines FROM :"app_role";
 REVOKE UPDATE, DELETE ON TABLE public.journal_entries FROM :"app_role";
+-- A shift's recounts are added next to the first count, never edited.
+REVOKE UPDATE, DELETE ON TABLE public.register_shift_corrections, public.industry_changes FROM :"app_role";
 GRANT UPDATE ("reversedBy") ON TABLE public.journal_entries TO :"app_role";
 
 CREATE OR REPLACE FUNCTION public.gdf_tenant_visible(org uuid) RETURNS boolean

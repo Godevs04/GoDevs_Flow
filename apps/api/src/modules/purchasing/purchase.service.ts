@@ -1,18 +1,23 @@
-import { calculateDocument, stateCodeOf, type CalcLineInput, wholeQtyError } from '@godevsflow/shared/billing';
+import { calculateDocument, stateCodeOf, type CalcLineInput, mrpError, wholeQtyError } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawExecute } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { requireTenant } from '../../lib/tenant-context';
-import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
-import { moveStock, receiveSerials, updateAverageCost, upsertBatch } from '../inventory/stock.service';
-import { branchContext } from '../sales/sales.service';
+import { itemMrpProblem } from '../catalog/mrp';
+import { boughtIn, loadPacks } from '../catalog/packs';
+import { cashPaidOut, cashPutBack, type DrawerChoice } from '../sales/cash-drawer';
+import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
+import { moveStock, receiveSerials, shiftSerials, undoAverageCost, updateAverageCost, upsertBatch } from '../inventory/stock.service';
+import { branchContext, inCurrentGstMonth } from '../sales/sales.service';
 import { PAYMENT_INCLUDE, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
 
 export interface PurchaseLineInput {
   productId: string;
+  /** In packs when `unitId` is given, like `freeQtyMilli` and the price. MRP and selling price stay per unit of the item. */
   qtyMilli: number;
+  unitId?: string;
   freeQtyMilli?: number;
   unitPriceMinor: number;
   discountRate?: number;
@@ -33,7 +38,7 @@ export interface ReceiptInput {
   supplierInvoiceDate?: string;
   purchaseOrderId?: string;
   lines: PurchaseLineInput[];
-  paid?: { method: string; amountMinor: number; reference?: string };
+  paid?: { method: string; amountMinor: number; reference?: string } & DrawerChoice;
   note?: string;
   idempotencyKey?: string;
 }
@@ -66,15 +71,23 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     const { supplier, interState } = await supplierContext(input.supplierId, sellerState);
     const products = new Map((await tx.product.findMany({ where: { id: { in: input.lines.map((l) => l.productId) } } })).map((p) => [p.id, p]));
 
-    const calcLines: CalcLineInput[] = input.lines.map((l, i) => {
+    // From here on quantities are in the item's own unit; what was bought in packs is noted beside them.
+    const packs = await loadPacks(input.lines);
+    const bought = input.lines.map((l, i) => {
       const p = products.get(l.productId);
       if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} not found`);
+      return boughtIn(packs, p, l, i);
+    });
+    const received = input.lines.map((l, i) => ({ ...l, qtyMilli: bought[i]!.qtyMilli, freeQtyMilli: bought[i]!.freeQtyMilli, unitPriceMinor: bought[i]!.unitPriceMinor }));
+
+    const calcLines: CalcLineInput[] = received.map((l, i) => {
+      const p = products.get(l.productId)!;
       if (p.tracking === 'batch' && !l.batchNo?.trim()) throw new AppError('VALIDATION_FAILED', `Enter the batch number for ${p.name}`, { fields: { [`lines.${i}.batchNo`]: 'Required' } });
       if (p.kind === 'medicine' && !l.expiryDate) throw new AppError('VALIDATION_FAILED', `Enter the expiry date for ${p.name}`, { fields: { [`lines.${i}.expiryDate`]: 'Required' } });
       const whole = wholeQtyError(p, l.qtyMilli) ?? wholeQtyError(p, l.freeQtyMilli ?? 0);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
       if (p.tracking === 'serial' && (l.serialNos?.length ?? 0) * 1000 !== l.qtyMilli + (l.freeQtyMilli ?? 0)) throw new AppError('VALIDATION_FAILED', `Enter one serial number per unit of ${p.name}`, { fields: { [`lines.${i}.serialNos`]: 'Serial count must match quantity' } });
-      return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, taxRate: l.taxRate ?? p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: false };
+      return { qtyMilli: input.lines[i]!.qtyMilli, unitPriceMinor: input.lines[i]!.unitPriceMinor, discountRate: l.discountRate, taxRate: l.taxRate ?? p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: false };
     });
     let calc;
     try {
@@ -83,12 +96,19 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       throw new AppError('VALIDATION_FAILED', (e as Error).message);
     }
 
-    const po = input.purchaseOrderId ? await tx.purchaseOrder.findFirst({ where: { id: input.purchaseOrderId, supplierId: supplier.id }, include: { lines: { orderBy: { lineNo: 'asc' } } } }) : null;
-    // Receipts against one order queue on its row, so the received quantities and the status are decided one at a time.
-    if (po) await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${po.id}::uuid FOR UPDATE`);
+    // Receipts against one order queue on its row before anything is read, so the received quantities and the status are decided one at a time.
+    if (input.purchaseOrderId) await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${input.purchaseOrderId}::uuid FOR UPDATE`);
+    const po = input.purchaseOrderId ? await tx.purchaseOrder.findFirst({ where: { id: input.purchaseOrderId, supplierId: supplier.id, branchId: branch.id }, include: { lines: { orderBy: { lineNo: 'asc' } } } }) : null;
     if (input.purchaseOrderId) {
       if (!po) throw notFound('Purchase order');
       if (!['approved', 'partially_received'].includes(po.status)) throw new AppError('INVALID_STATE', 'Only approved purchase orders can be received');
+      for (const [i, l] of received.entries()) {
+        const ordered = po.lines.filter((x) => x.productId === l.productId);
+        if (!ordered.length) continue;
+        const left = ordered.reduce((a, x) => a + Math.max(0, x.qtyMilli - x.receivedQtyMilli), 0);
+        const now = received.filter((x) => x.productId === l.productId).reduce((a, x) => a + x.qtyMilli, 0);
+        if (now > left) throw new AppError('VALIDATION_FAILED', `Only ${left / 1000} of ${products.get(l.productId)!.name} is still to come on ${po.number}. Record anything extra as a separate goods receipt.`, { fields: { [`lines.${i}.qtyMilli`]: 'More than ordered' } });
+      }
     }
 
     const number = await nextNumber('GRN', { scope: branch.code, fyStartMonth: ctx.settings.fyStartMonth });
@@ -97,36 +117,49 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     let stockValue = 0;
     let expenseValue = 0;
     const lines = [];
-    for (const [i, l] of input.lines.entries()) {
+    for (const [i, l] of received.entries()) {
       const p = products.get(l.productId)!;
       const c = calc.lines[i]!;
       const totalQty = l.qtyMilli + (l.freeQtyMilli ?? 0);
       const unitCost = Math.round((c.taxableMinor * 1000) / totalQty);
       const stocked = p.kind !== 'service' && p.trackInventory;
       if (stocked) {
-        await updateAverageCost(ctx, p.id, totalQty, unitCost);
+        await updateAverageCost(ctx, p.id, totalQty, unitCost, { valueMinor: c.taxableMinor });
         let batchId: string | undefined;
         if (p.tracking === 'batch') {
           const b = await upsertBatch(ctx, p.id, { batchNo: l.batchNo!, expiryDate: l.expiryDate ? new Date(l.expiryDate) : null, mfgDate: l.mfgDate ? new Date(l.mfgDate) : null, mrpMinor: l.mrpMinor, costMinor: unitCost });
           batchId = b.id;
         }
         const serials = p.tracking === 'serial' ? await receiveSerials(ctx, p.id, warehouse.id, l.serialNos ?? [], unitCost, { receiptId, number, supplierName: supplier.name }) : undefined;
-        await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, batchId, qtyMilli: totalQty, type: 'purchase', unitCostMinor: unitCost, ref, serialNos: serials });
+        await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, batchId, qtyMilli: totalQty, type: 'purchase', unitCostMinor: unitCost, valueMinor: c.taxableMinor, ref, serialNos: serials });
         stockValue += c.taxableMinor;
       } else expenseValue += c.taxableMinor;
       const priceUpdate: { mrpMinor?: number; salePriceMinor?: number } = {};
-      if (l.mrpMinor) priceUpdate.mrpMinor = l.mrpMinor;
-      if (l.salePriceMinor) priceUpdate.salePriceMinor = l.salePriceMinor;
+      if (l.mrpMinor && l.mrpMinor !== p.mrpMinor) priceUpdate.mrpMinor = l.mrpMinor;
+      if (l.salePriceMinor && l.salePriceMinor !== p.salePriceMinor) priceUpdate.salePriceMinor = l.salePriceMinor;
+      if (Object.keys(priceUpdate).length && !ctx.can('catalog.price.edit')) throw new AppError('FORBIDDEN', `You cannot change the price of ${p.name}. Receive it without a new MRP or selling price, or ask someone who can.`, { permission: 'catalog.price.edit' });
+      const above = Object.keys(priceUpdate).length ? itemMrpProblem({ ...p, ...priceUpdate }) : null;
+      if (above) {
+        // A batch carries its own MRP, and older batches keep theirs. Only a new selling price has to fit it.
+        if (p.tracking === 'batch' && !priceUpdate.salePriceMinor) delete priceUpdate.mrpMinor;
+        else throw new AppError('VALIDATION_FAILED', `${mrpError(p, priceUpdate.salePriceMinor ?? p.salePriceMinor, priceUpdate.mrpMinor ?? p.mrpMinor) ?? above.message} Enter a selling price up to the MRP, or correct the MRP.`, { fields: { [`lines.${i}.${l.salePriceMinor ? 'salePriceMinor' : 'mrpMinor'}`]: 'Above MRP' }, mrp: true });
+      }
       if (Object.keys(priceUpdate).length) await tx.product.update({ where: { id: p.id }, data: priceUpdate });
       lines.push({
-        lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: l.qtyMilli, freeQtyMilli: l.freeQtyMilli ?? 0, unitPriceMinor: l.unitPriceMinor,
+        lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: l.qtyMilli, freeQtyMilli: l.freeQtyMilli ?? 0, unitPriceMinor: l.unitPriceMinor, ...(bought[i]!.pack ?? {}),
         discountRate: l.discountRate, cessRate: p.cessRate ?? 0, priceIncludesTax: false, ...c,
         batchNo: l.batchNo?.trim().toUpperCase(), expiryDate: l.expiryDate ? new Date(l.expiryDate) : undefined, mfgDate: l.mfgDate ? new Date(l.mfgDate) : undefined,
         mrpMinor: l.mrpMinor, salePriceMinor: l.salePriceMinor, serialNos: l.serialNos?.map((x) => x.trim().toUpperCase()) ?? [],
       });
-      // The received quantity counts against the first order line for this item.
-      const poLine = po?.lines.find((x) => x.productId === p.id);
-      if (poLine) await tx.purchaseOrderLine.update({ where: { id: poLine.id }, data: { receivedQtyMilli: { increment: l.qtyMilli } } });
+      // The received quantity fills the order's lines for this item in turn.
+      let got = l.qtyMilli;
+      for (const x of po?.lines.filter((y) => y.productId === p.id) ?? []) {
+        const take = Math.min(got, Math.max(0, x.qtyMilli - x.receivedQtyMilli));
+        if (!take) continue;
+        x.receivedQtyMilli += take;
+        got -= take;
+        await tx.purchaseOrderLine.update({ where: { id: x.id }, data: { receivedQtyMilli: { increment: take } } });
+      }
     }
     if (po) {
       const after = await tx.purchaseOrderLine.findMany({ where: { orderId: po.id }, select: { qtyMilli: true, receivedQtyMilli: true } });
@@ -160,6 +193,8 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       ],
     });
     if (paid > 0) {
+      const { fromDrawer, cashMovementId, separateCash } = input.paid!;
+      await cashPaidOut(ctx, branch.id, input.paid!.method, { source: 'supplier_payment', amountMinor: paid, reason: `Paid ${supplier.name} on ${number}`, ref: { id: receiptId, number } }, { fromDrawer, cashMovementId, separateCash });
       await postJournal(ctx, { memo: `Paid on purchase ${number}`, source: ref, postingKey: `purchase-paid:${receiptId}`, branchId: branch.id, lines: [{ account: '2000', debit: paid, party }, { account: METHOD_ACCOUNT[input.paid!.method] ?? '1000', credit: paid }] });
     }
     return (await loadPurchaseReceipt(receiptId))!;
@@ -167,8 +202,12 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
 }
 
 /** Returns goods to the supplier (debit note): stock out, input tax and payable reduced. */
-export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: { lines: { index: number; qtyMilli: number }[]; reason: string }) {
+export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: { lines: { index: number; qtyMilli: number }[]; reason: string; idempotencyKey?: string }) {
   return inTransaction(async (tx) => {
+    if (input.idempotencyKey) {
+      const existing = await tx.purchaseReceipt.findFirst({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
+      if (existing) return (await loadPurchaseReceipt(existing.id))!;
+    }
     const rc = await tx.purchaseReceipt.findFirst({ where: { id: receiptId, kind: 'receipt', status: 'posted' }, include: { lines: { orderBy: { lineNo: 'asc' } } } });
     if (!rc) throw notFound('Goods receipt');
     const products = new Map((await tx.product.findMany({ where: { id: { in: rc.lines.map((l) => l.productId) } } })).map((p) => [p.id, p]));
@@ -178,7 +217,10 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
       if (!l) throw new AppError('VALIDATION_FAILED', `Line ${r.index + 1} does not exist`);
       const left = l.qtyMilli - l.returnedQtyMilli;
       if (r.qtyMilli <= 0 || r.qtyMilli > left) throw new AppError('VALIDATION_FAILED', `You can return at most ${left / 1000} of ${l.name}`);
-      calcLines.push({ qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? undefined, taxRate: l.taxRate, cessRate: l.cessRate, priceIncludesTax: false });
+      // Part of a line bought in packs is its share of what the packs cost, so returning it bit by bit adds up to the bill.
+      const upTo = (qty: number) => Math.round((l.grossMinor * qty) / l.qtyMilli);
+      const grossMinor = l.packName != null ? upTo(l.returnedQtyMilli + r.qtyMilli) - upTo(l.returnedQtyMilli) : undefined;
+      calcLines.push({ qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, grossMinor, discountRate: l.discountRate ?? undefined, taxRate: l.taxRate, cessRate: l.cessRate, priceIncludesTax: false });
       return { r, l };
     });
     if (!picked.length) throw new AppError('VALIDATION_FAILED', 'Choose the items being returned');
@@ -204,7 +246,7 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
           if (moved.count !== candidates.length) throw new AppError('CONFLICT', 'Some of these serials were sold meanwhile. Reload and try again.');
           serials = candidates.map((x) => x.serialNo);
         }
-        await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId, qtyMilli: -r.qtyMilli, type: 'purchase_return', unitCostMinor: Math.round((c.taxableMinor * 1000) / r.qtyMilli), ref, serialNos: serials, allowNegative: false, productName: p.name });
+        await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId, qtyMilli: -r.qtyMilli, type: 'purchase_return', unitCostMinor: Math.round((c.taxableMinor * 1000) / r.qtyMilli), valueMinor: c.taxableMinor, ref, serialNos: serials, allowNegative: false, productName: p.name });
         stockValue += c.taxableMinor;
       }
       const guard = await tx.purchaseReceiptLine.updateMany({ where: { id: l.id, returnedQtyMilli: { lte: l.qtyMilli - r.qtyMilli } }, data: { returnedQtyMilli: { increment: r.qtyMilli } } });
@@ -217,7 +259,7 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
         originalReceiptId: rc.id, branchId, warehouseId, interState: rc.interState,
         subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
         igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
-        note: input.reason, createdBy: ctx.userId,
+        note: input.reason, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId,
         lines: { create: lines },
         taxSummary: { create: calc.taxSummary.map((t, n) => ({ seq: n + 1, ...t })) },
       },
@@ -240,8 +282,76 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
   });
 }
 
+/**
+ * Cancels a goods receipt entered by mistake, in the month it was entered: the goods leave stock again, average cost,
+ * the purchase order, the supplier's account and the input GST go back. Refused once any of it was sold, returned or paid for.
+ */
+export async function voidPurchaseReceipt(ctx: Ctx, receiptId: string, reason: string) {
+  return inTransaction(async (tx) => {
+    const orgId = requireTenant().organizationId;
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_receipts WHERE "organizationId" = ${orgId}::uuid AND id = ${receiptId}::uuid FOR UPDATE`);
+    const rc = await tx.purchaseReceipt.findFirst({ where: { id: receiptId, kind: 'receipt' }, include: { lines: { orderBy: { lineNo: 'asc' } }, returns: { select: { id: true } }, allocations: { select: { id: true } } } });
+    if (!rc) throw notFound('Goods receipt');
+    if (rc.status === 'void') throw new AppError('INVALID_STATE', 'This goods receipt is already cancelled');
+    if (!inCurrentGstMonth(rc.date)) throw new AppError('INVALID_STATE', `${rc.number} belongs to an earlier month, whose GST return may already be filed. Make a purchase return instead; it counts in this month.`);
+    if (rc.returns.length) throw new AppError('INVALID_STATE', 'Items on this goods receipt were returned. Return the rest instead of cancelling.');
+    if (rc.allocations.length) throw new AppError('INVALID_STATE', 'A supplier payment was made against this bill. Cancel that payment first.');
+    const ref = { kind: 'purchase_receipt_void', id: rc.id, number: rc.number };
+    for (const m of await tx.stockMovement.findMany({ where: { refId: rc.id, type: 'purchase' }, orderBy: { date: 'asc' } })) {
+      if (m.serialNos.length) await shiftSerials(ctx, m.productId, m.serialNos, { status: 'in_stock', warehouseId: m.warehouseId }, { status: 'returned_to_supplier' }, 'still in stock');
+      await undoAverageCost(m.productId, m.qtyMilli, m.valueMinor);
+      await moveStock(ctx, { productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId: m.batchId, qtyMilli: -m.qtyMilli, type: 'purchase_return', unitCostMinor: m.unitCostMinor, valueMinor: m.valueMinor, ref, reason: `Cancelled: ${reason}`.slice(0, 200), serialNos: m.serialNos, allowNegative: false });
+    }
+    if (rc.purchaseOrderId) {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE "organizationId" = ${orgId}::uuid AND id = ${rc.purchaseOrderId}::uuid FOR UPDATE`);
+      const ordered = await tx.purchaseOrderLine.findMany({ where: { orderId: rc.purchaseOrderId }, orderBy: { lineNo: 'desc' } });
+      for (const l of rc.lines) {
+        let back = l.qtyMilli;
+        for (const x of ordered.filter((y) => y.productId === l.productId)) {
+          const take = Math.min(back, x.receivedQtyMilli);
+          if (!take) continue;
+          x.receivedQtyMilli -= take;
+          back -= take;
+          await tx.purchaseOrderLine.update({ where: { id: x.id }, data: { receivedQtyMilli: { decrement: take } } });
+        }
+      }
+      await tx.purchaseOrder.updateMany({ where: { id: rc.purchaseOrderId, status: { in: ['received', 'partially_received'] } }, data: { status: ordered.some((x) => x.receivedQtyMilli > 0) ? 'partially_received' : 'approved' } });
+    }
+    await tx.purchaseReceipt.update({ where: { id: rc.id }, data: { status: 'void', voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, paidMinor: 0, balanceMinor: 0 } });
+    await cashPutBack(ctx, 'supplier_payment', { id: rc.id, number: rc.number }, `Cancelled goods receipt ${rc.number}`);
+    await reverseSource(ctx, rc.id, `Cancelled goods receipt ${rc.number}: ${reason}`);
+    return (await loadPurchaseReceipt(rc.id))!;
+  });
+}
+
+export async function findSupplierPaymentByKey(idempotencyKey: string) {
+  const p = await db().supplierPayment.findFirst({ where: { idempotencyKey }, include: PAYMENT_INCLUDE });
+  return p && supplierPaymentOut(p);
+}
+
+/** Cancels a supplier payment entered by mistake: the bills it paid are due again and its posting is reversed. */
+export async function voidSupplierPayment(ctx: Ctx, supplierId: string, paymentId: string, reason: string) {
+  return inTransaction(async (tx) => {
+    const pay = await tx.supplierPayment.findFirst({ where: { id: paymentId, supplierId }, include: { ...PAYMENT_INCLUDE, _count: { select: { contractPayments: true } } } });
+    if (!pay) throw notFound('Payment');
+    if (pay._count.contractPayments) throw new AppError('INVALID_STATE', 'This payment belongs to a subcontract. Correct it from the contract.');
+    const done = await tx.supplierPayment.updateMany({ where: { id: pay.id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, voidedAllocations: pay.allocations.map((a) => ({ receiptId: a.receiptId, number: a.number, amountMinor: a.amountMinor })) } });
+    if (done.count !== 1) throw new AppError('INVALID_STATE', 'This payment is already cancelled');
+    for (const a of pay.allocations) {
+      const bill = await tx.purchaseReceipt.findUniqueOrThrow({ where: { id: a.receiptId }, select: { number: true, returns: { select: { id: true } } } });
+      if (bill.returns.length) throw new AppError('INVALID_STATE', `Items on ${bill.number} were returned, so this payment cannot be cancelled.`);
+      const r = await tx.purchaseReceipt.updateMany({ where: { id: a.receiptId, status: 'posted', paidMinor: { gte: a.amountMinor } }, data: { paidMinor: { decrement: a.amountMinor }, balanceMinor: { increment: a.amountMinor } } });
+      if (r.count !== 1) throw new AppError('CONFLICT', `Bill ${bill.number} changed while saving; try again`);
+    }
+    await tx.supplierPaymentAllocation.deleteMany({ where: { paymentId: pay.id } });
+    await cashPutBack(ctx, 'supplier_payment', { id: pay.id, number: pay.number }, `Cancelled payment ${pay.number}`);
+    await reverseSource(ctx, pay.id, `Cancelled payment ${pay.number}: ${reason}`);
+    return { payment: supplierPaymentOut(await tx.supplierPayment.findUniqueOrThrow({ where: { id: pay.id }, include: PAYMENT_INCLUDE })), reopened: pay.allocations.map((a) => a.number) };
+  });
+}
+
 /** Pays a supplier, settling their oldest open bills first. */
-export async function paySupplier(ctx: Ctx, input: { supplierId: string; amountMinor: number; method: string; reference?: string; note?: string }) {
+export async function paySupplier(ctx: Ctx, input: { supplierId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; idempotencyKey?: string } & DrawerChoice) {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!['cash', 'bank', 'upi', 'card', 'other'].includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how you paid');
   return inTransaction(async (tx) => {
@@ -261,10 +371,11 @@ export async function paySupplier(ctx: Ctx, input: { supplierId: string; amountM
     }
     const number = await nextNumber('PAY', { fyStartMonth: ctx.settings.fyStartMonth });
     const pay = await tx.supplierPayment.create({
-      data: { number, supplierId: supplier.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, createdBy: ctx.userId, allocations: { create: allocations } },
+      data: { number, supplierId: supplier.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, allocations: { create: allocations } },
     });
+    const shift = await cashPaidOut(ctx, input.branchId, input.method, { source: 'supplier_payment', amountMinor: input.amountMinor, reason: `Paid ${supplier.name}: ${number}`, ref: { id: pay.id, number } }, input);
     await postJournal(ctx, {
-      memo: `Payment ${number} to ${supplier.name}`, source: { kind: 'supplier_payment', id: pay.id, number }, postingKey: `supplier-payment:${pay.id}`,
+      memo: `Payment ${number} to ${supplier.name}`, source: { kind: 'supplier_payment', id: pay.id, number }, postingKey: `supplier-payment:${pay.id}`, branchId: input.branchId ?? shift?.branchId,
       lines: [{ account: '2000', debit: input.amountMinor, party: { type: 'supplier', id: supplier.id } }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
     });
     return supplierPaymentOut((await tx.supplierPayment.findUnique({ where: { id: pay.id }, include: PAYMENT_INCLUDE }))!);

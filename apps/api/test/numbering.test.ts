@@ -1,6 +1,6 @@
 /** Configurable invoice numbering per branch/series, and non-returnable items. */
 import { describe, expect, it } from 'vitest';
-import { api, auth, businessOrg, openingStock, product, useDatabase } from './helpers';
+import { api, auth, businessOrg, openingStock, product, useDatabase, openTill } from './helpers';
 
 useDatabase();
 
@@ -44,6 +44,7 @@ describe('invoice numbering', () => {
     expect((await settings(o, { numberRules: [{ series: 'INV', pattern: 'TX-{FY}-{SEQ}', pad: 4 }, { series: 'INV', branchId: o.branchId, pattern: '{BRANCH}/{SEQ}', pad: 6 }] })).status).toBe(200);
     const third = await sell(o, item.id);
     expect(third.body.number).toBe(`${code}/000001`);
+    await openTill(o.token, o.branchId);
     const cn = await api().post(`/api/v1/sales/${third.body.id}/return`).set(auth(o.token)).send({ lines: [{ index: 0, qtyMilli: 1000 }], refundMethod: 'cash', reason: 'Wrong size' });
     expect(cn.status).toBe(201);
     expect(cn.body.number).toBe(`CN/${code}/${fy()}/00001`);
@@ -92,6 +93,7 @@ describe('non-returnable items', () => {
     const print = await api().get(`/api/v1/print/sales/${inv.body.id}`).set(auth(o.token));
     expect(print.body.terms).toBe('Exchange within 7 days.\nNon-returnable: Cotton vest, Cut silk fabric.');
 
+    await openTill(o.token, o.branchId);
     const refused = await api().post(`/api/v1/sales/${inv.body.id}/return`).set(auth(o.token)).send({ lines: [{ index: 0, qtyMilli: 1000 }, { index: 2, qtyMilli: 1000 }], refundMethod: 'cash', reason: 'Changed mind' });
     expect(refused.status).toBe(422);
     expect(refused.body.error.message).toMatch(/Cut silk fabric is non-returnable/);

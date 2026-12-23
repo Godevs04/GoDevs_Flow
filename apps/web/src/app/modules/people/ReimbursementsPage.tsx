@@ -142,7 +142,7 @@ function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creat
           <Field label="Shop / vendor" optional>{(f) => <Input {...f} value={d.vendorName} onChange={(e) => set('vendorName', e.target.value)} />}</Field>
           <Field label="Vendor GSTIN" optional error={errors.vendorGstin}>{(f) => <Input {...f} value={d.vendorGstin} onChange={(e) => set('vendorGstin', e.target.value.toUpperCase())} maxLength={15} />}</Field>
         </div>
-        <Checkbox checked={d.claimInputCredit} onChange={(e) => set('claimInputCredit', e.target.checked)} label="Claim input tax credit" description="Only when the bill is a GST invoice in the business's name. Needs the GST amount and vendor GSTIN." />
+        <Checkbox checked={d.claimInputCredit} onChange={(e) => set('claimInputCredit', e.target.checked)} label="Record the GST separately" description="For a GST invoice in the business's name; needs the GST amount and vendor GSTIN. It is kept apart for your accountant and not claimed as credit." />
       </div>
     </Drawer>
   );
@@ -171,7 +171,7 @@ function ClaimDetail({ id, me, onClose }: { id: string; me: Me; onClose: () => v
           <div className="flex items-center gap-2"><Badge tone={TONE[c.status]}>{STATUS_LABEL[c.status]}</Badge>{own && c.status === 'submitted' && <span className="text-2xs text-ink-3">Someone else approves your own claims.</span>}</div>
           <Meta items={[
             ['Bill date', date(c.expenseDate)], ['For', c.description], ['Bill amount', money(c.amountMinor)], ['GST on bill', c.gstMinor ? money(c.gstMinor) : '—'],
-            ['Vendor', [c.vendorName, c.vendorGstin].filter(Boolean).join(' · ') || '—'], ['Input credit', c.claimInputCredit ? 'Claimed' : 'No'],
+            ['Vendor', [c.vendorName, c.vendorGstin].filter(Boolean).join(' · ') || '—'], ['GST recorded separately', c.claimInputCredit ? 'Yes' : 'No'],
             ['Submitted by', c.submittedByName ?? '—'],
             ...(c.decidedByName ? [[c.status === 'rejected' ? 'Rejected by' : 'Approved by', `${c.decidedByName}, ${date(c.decidedAt)}`] as [string, string]] : []),
             ...(c.approvedMinor != null ? [['Approved amount', money(c.approvedMinor)] as [string, string]] : []),
@@ -242,7 +242,7 @@ function PayDialog({ claim, onClose, onDone }: { claim: Claim; onClose: () => vo
     <Dialog open onClose={onClose} title={`Pay ${money(claim.approvedMinor ?? claim.amountMinor)} to ${claim.employeeName}`}
       footer={<><Button onClick={onClose}>Back</Button><Button variant="primary" loading={m.isPending} onClick={() => m.mutate()}>Record payment</Button></>}>
       <div className="space-y-3">
-        <p className="text-[13px] text-ink-2">Books the expense{claim.claimInputCredit ? ' and the GST input credit' : ''} against the account you pay from.</p>
+        <p className="text-[13px] text-ink-2">Books the expense{claim.claimInputCredit ? ' and records its GST separately' : ''} against the account you pay from.</p>
         <Field label="Paid by">{(f) => <Select {...f} data-autofocus value={method} onChange={(e) => setMethod(e.target.value as typeof method)}><option value="upi">UPI</option><option value="bank">Bank transfer</option><option value="cash">Cash</option></Select>}</Field>
         <Field label="Reference" optional>{(f) => <Input {...f} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UTR / UPI ref" />}</Field>
       </div>

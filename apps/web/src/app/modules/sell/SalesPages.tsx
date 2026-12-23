@@ -2,17 +2,21 @@ import { CustomFieldsPanel } from '../customize/CustomFields';
 import { Attachments } from '../documents/Attachments';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { Ban, IndianRupee, Printer, Receipt, ReceiptText, RotateCcw, ScanBarcode } from 'lucide-react';
+import { ArrowLeftRight, Ban, IndianRupee, Printer, Receipt, ReceiptText, RotateCcw, ScanBarcode } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
-import { ApiError, tenantApi } from '../../../lib/api';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { dateTime, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import {
-  Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, QtyInput, SearchInput, Select, StatTile, Table, TableSkeleton,
+  Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, StatTile, Table, TableSkeleton,
   Td, Th, Tr, pct, qty, toast, useDebounced,
 } from '../../../ui';
+import { NoShiftNotice, useNoShift } from './CashShift';
+import { ExchangeDialog } from './ExchangeDialog';
+import { LineQty, lineRate } from '../packs';
+import { ReturnLines, toReturn } from './ReturnLines';
 import { METHOD_LABEL, monthStart, STATUS_LABEL, STATUS_TONE, today, type Invoice } from './shared';
 
 type InvoiceRow = Pick<Invoice, 'id' | 'number' | 'kind' | 'date' | 'customer' | 'totalMinor' | 'balanceMinor' | 'status' | 'createdByName' | 'payments' | 'originalNumber'>;
@@ -108,7 +112,7 @@ export function SaleDetailPage() {
   const { id } = useParams();
   const can = useCan();
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<'return' | 'void' | 'pay' | null>(null);
+  const [dialog, setDialog] = useState<'return' | 'exchange' | 'void' | 'pay' | null>(null);
   const detail = useQuery({ queryKey: ['sale', id], queryFn: () => tenantApi.get<{ invoice: Invoice; returns: { id: string; number: string; date: string; totalMinor: number; status: string }[] }>(`/sales/${id}`) });
   if (detail.isLoading) return <Panel><TableSkeleton rows={6} /></Panel>;
   if (detail.isError) return <><PageHeader title="Bill" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
@@ -125,6 +129,7 @@ export function SaleDetailPage() {
         actions={<>
           <Button icon={<Printer className="size-4" />} onClick={() => navigate(`/app/print/sale/${inv.id}`)}>Print</Button>
           {!isCn && inv.balanceMinor > 0 && inv.customerId && inv.status !== 'void' && can('crm.receipt.create') && <Button icon={<IndianRupee className="size-4" />} onClick={() => setDialog('pay')}>Receive payment</Button>}
+          {returnable && can('pos.sale.refund') && can('pos.sale.create') && <Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setDialog('exchange')}>Exchange</Button>}
           {returnable && can('pos.sale.refund') && <Button icon={<RotateCcw className="size-4" />} onClick={() => setDialog('return')}>Return items</Button>}
           {inv.status !== 'void' && !returns.length && can('pos.sale.void') && <Button variant="danger" icon={<Ban className="size-4" />} onClick={() => setDialog('void')}>Void</Button>}
         </>}
@@ -149,9 +154,9 @@ export function SaleDetailPage() {
                       {!!l.returnedQtyMilli && <Badge tone="violet" className="mt-1">{qty(l.returnedQtyMilli, l.unit)} returned</Badge>}
                       {l.nonReturnable && <Badge tone="neutral" className="mt-1 ml-1">Non-returnable</Badge>}
                     </Td>
-                    <Td align="right">{qty(l.qtyMilli, l.unit)}</Td>
-                    <Td align="right">{money(l.unitPriceMinor)}</Td>
-                    <Td align="right" className="text-ink-2">{l.discountMinor ? money(l.discountMinor) : '—'}</Td>
+                    <Td align="right"><LineQty l={l} /></Td>
+                    <Td align="right">{lineRate(l)}</Td>
+                    <Td align="right" className="text-ink-2">{l.discountMinor ? money(l.discountMinor) : '—'}{!!l.offerDiscountMinor && <span className="block text-2xs text-positive">offer {money(l.offerDiscountMinor)}</span>}</Td>
                     <Td align="right" className="text-ink-2">{pct(l.taxRate)}</Td>
                     <Td align="right" className="text-ink-2">{money(l.taxableMinor)}</Td>
                     <Td align="right" className="font-medium">{money(l.totalMinor)}</Td>
@@ -187,6 +192,11 @@ export function SaleDetailPage() {
               <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><dt className="font-semibold">{isCn ? 'Credit total' : 'Grand total'}</dt><dd className="text-[20px] font-semibold tracking-tight">{money(inv.totalMinor)}</dd></div>
             </dl>
           </Panel>
+          {!!inv.offers?.length && (
+            <Panel title="Offers given">
+              <ul className="space-y-1.5 text-[13px]">{inv.offers.map((o, i) => <li key={i} className="flex justify-between gap-3"><span>{o.name}{o.times > 1 ? ` × ${o.times}` : ''}</span><span className="font-medium text-positive tabular">{money(o.savingMinor)}</span></li>)}</ul>
+            </Panel>
+          )}
           <Panel title={isCn ? 'Refund' : 'Payments'}>
             {!inv.payments.length ? <p className="text-[13px] text-ink-3">{isCn ? 'Kept as store credit / adjusted against dues.' : 'Nothing collected at billing.'}</p> : (
               <ul className="space-y-1.5 text-[13px]">
@@ -211,6 +221,7 @@ export function SaleDetailPage() {
           <Attachments entityType="invoice" entityId={inv.id} title="Files (delivery proof, signed copies)" />
         </div>
       </div>
+      {dialog === 'exchange' && <ExchangeDialog inv={inv} onClose={() => setDialog(null)} />}
       {dialog === 'return' && <ReturnDialog inv={inv} onClose={() => setDialog(null)} />}
       {dialog === 'void' && <VoidDialog inv={inv} onClose={() => setDialog(null)} />}
       {dialog === 'pay' && inv.customerId && <ReceivePaymentDialog customerId={inv.customerId} customerName={inv.customer?.name ?? ''} suggestedMinor={inv.balanceMinor} onClose={() => setDialog(null)} />}
@@ -226,8 +237,9 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [restock, setRestock] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const noShift = useNoShift(inv.branchId) && method === 'cash' && inv.payments.some((p) => p.amountMinor > 0);
   const [idemKey] = useState(() => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`));
-  const lines = Object.entries(qtys).filter(([, v]) => v && v > 0).map(([k, v]) => ({ index: Number(k), qtyMilli: v! }));
+  const lines = toReturn(qtys);
   const save = useMutation({
     mutationFn: () => tenantApi.post<Invoice>(`/sales/${inv.id}/return`, { lines, refundMethod: method, reason, restock }, { 'idempotency-key': idemKey }),
     onSuccess: (cn) => {
@@ -235,6 +247,8 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
       void qc.invalidateQueries({ queryKey: ['sales'] });
       void qc.invalidateQueries({ queryKey: ['sale'] });
       void qc.invalidateQueries({ queryKey: ['products'] });
+      void qc.invalidateQueries({ queryKey: ['registers'] });
+      void qc.invalidateQueries({ queryKey: ['register'] });
       void navigate(`/app/sales/${cn.id}`);
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
@@ -243,24 +257,8 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
     <Dialog open onClose={onClose} title={`Return from ${inv.number}`} wide
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!lines.length || reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Issue credit note</Button></>}>
       <p className="mb-3 text-[13px]">Enter how much of each item is coming back. The server works out the refund from the original prices and tax.</p>
-      <div className="max-h-64 overflow-y-auto rounded-control border border-line">
-        <table className="w-full text-[13px]">
-          <thead><tr className="bg-sunken/70 text-left text-2xs text-ink-3 uppercase"><th className="px-3 py-2">Item</th><th className="px-3 py-2 text-right">Sold</th><th className="px-3 py-2 text-right">Can return</th><th className="w-32 px-3 py-2">Return</th></tr></thead>
-          <tbody>
-            {inv.lines.map((l, i) => {
-              const left = l.qtyMilli - (l.returnedQtyMilli ?? 0);
-              return (
-                <tr key={i} className="border-t border-line">
-                  <td className="px-3 py-1.5">{l.name}</td>
-                  <td className="px-3 py-1.5 text-right tabular">{qty(l.qtyMilli)}</td>
-                  <td className="px-3 py-1.5 text-right tabular">{qty(left)}</td>
-                  <td className="px-3 py-1.5">{l.nonReturnable ? <span className="text-2xs text-ink-3">Non-returnable</span> : left > 0 ? <QtyInput aria-label={`Return quantity for ${l.name}`} value={qtys[i] ?? null} invalid={(qtys[i] ?? 0) > left} onChange={(v) => setQtys({ ...qtys, [i]: v })} /> : <span className="text-2xs text-ink-3">Fully returned</span>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {inv.customerId && inv.balanceMinor > 0 && <p className="mb-3 rounded-control bg-warning-soft px-3 py-2 text-[13px] text-warning">{money(inv.balanceMinor)} is still owed on this bill. The return reduces that first; only the rest is refunded.</p>}
+      <ReturnLines inv={inv} qtys={qtys} onChange={setQtys} />
       {errors.lines && <p className="mt-1 text-[12px] text-danger">{errors.lines}</p>}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Refund as" error={errors.refundMethod}>{(f) => (
@@ -271,6 +269,7 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
           </Select>
         )}</Field>
         <Field label="Reason" error={errors.reason}>{(f) => <Input {...f} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Size exchange, damaged, wrong item…" />}</Field>
+        {noShift && <div className="sm:col-span-2"><NoShiftNotice>You have no cash shift open at this branch, so cash cannot be given back. Refund another way, or</NoShiftNotice></div>}
         <Checkbox className="sm:col-span-2" checked={restock} onChange={(e) => setRestock(e.target.checked)} label="Put the items back into stock" description="Turn off for damaged or expired goods — they are written off instead." />
       </div>
     </Dialog>
@@ -281,9 +280,10 @@ function VoidDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string>();
+  const noShift = useNoShift(inv.branchId) && inv.payments.some((p) => p.method === 'cash' && p.amountMinor > 0);
   const save = useMutation({
     mutationFn: () => tenantApi.post(`/sales/${inv.id}/void`, { reason }),
-    onSuccess: () => (toast.success(`${inv.number} voided`), qc.invalidateQueries({ queryKey: ['sale', inv.id] }), qc.invalidateQueries({ queryKey: ['sales'] }), onClose()),
+    onSuccess: () => (toast.success(`${inv.number} voided`), qc.invalidateQueries({ queryKey: ['sale', inv.id] }), qc.invalidateQueries({ queryKey: ['sales'] }), qc.invalidateQueries({ queryKey: ['registers'] }), qc.invalidateQueries({ queryKey: ['register'] }), onClose()),
     onError: (e) => (e instanceof ApiError && e.details?.fields?.reason ? setErr(e.details.fields.reason) : toast.error(e)),
   });
   return (
@@ -291,6 +291,7 @@ function VoidDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
       footer={<><Button onClick={onClose}>Keep bill</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Void bill</Button></>}>
       <p className="text-[13px]">Stock comes back and the accounting entries are reversed. The bill stays on record, marked void — numbers are never reused.</p>
       <Field label="Reason" error={err} className="mt-3">{(f) => <Input {...f} data-autofocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Billed twice, customer cancelled…" />}</Field>
+      {noShift && <NoShiftNotice>This bill was paid in cash and you have no cash shift open at this branch.</NoShiftNotice>}
     </Dialog>
   );
 }
@@ -303,10 +304,10 @@ export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor,
   const [reference, setReference] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: () => tenantApi.post<{ number: string; allocations?: { number: string }[] }>(`/customers/${customerId}/receipts`, { amountMinor: amount ?? 0, method, reference: reference || undefined, branchId: branchId ?? undefined }),
+    mutationFn: () => postOnce<{ number: string; allocations?: { number: string }[] }>(`/customers/${customerId}/receipts`, { amountMinor: amount ?? 0, method, reference: reference || undefined, branchId: branchId ?? undefined }),
     onSuccess: (r) => {
       toast.success(`Receipt ${r.number} saved${r.allocations?.length ? ` — settled ${r.allocations.map((a) => a.number).join(', ')}` : ''}`);
-      for (const k of ['sale', 'sales', 'customer', 'customers', 'customer-statement']) void qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['sale', 'sales', 'customer', 'customers', 'customer-statement', 'registers', 'register', 'money-summary']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
@@ -314,7 +315,7 @@ export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor,
   return (
     <Dialog open onClose={onClose} title={`Receive payment from ${customerName}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!amount} loading={save.isPending} onClick={() => save.mutate()}>Save receipt</Button></>}>
-      <p className="mb-3 text-[13px]">The amount settles this customer's oldest unpaid bills first.</p>
+      <p className="mb-3 text-[13px]">The amount settles this customer's oldest unpaid bills first.{method === 'cash' && ' Cash goes into your open shift\'s drawer.'}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Amount" error={errors.amountMinor}>{(f) => <MoneyInput {...f} autoFocus value={amount} onChange={setAmount} />}</Field>
         <Field label="Method" error={errors.method}>{(f) => <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>{['cash', 'upi', 'card', 'bank', 'other'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</Select>}</Field>

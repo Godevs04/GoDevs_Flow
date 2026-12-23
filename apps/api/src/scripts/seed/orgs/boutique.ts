@@ -96,7 +96,7 @@ async function boutiqueHistory(h: H) {
         // the advance (a receipt taken at the counter) is adjusted; the customer pays the balance
         const q = await store.post<{ totalMinor: number; dueMinor?: number }>(`/alterations/${id}/deliver`, { preview: true });
         const due = q.dueMinor ?? q.totalMinor;
-        return store.post(`/alterations/${id}/deliver`, { payments: due > 0 ? [{ method: 'upi', amountMinor: due }] : [], excessAdvance: 'cash' });
+        return store.post(`/alterations/${id}/deliver`, { payments: due > 0 ? [{ method: 'upi', amountMinor: due }] : [], excessAdvance: 'upi' });
       });
     });
   }

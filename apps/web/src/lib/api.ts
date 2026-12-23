@@ -23,11 +23,16 @@ export const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN ?? '').replace(/\/+$/
 
 type Realm = 'tenant' | 'platform';
 
+/** `unreachable`: no answer, so nothing is known about the session. Only `refused` means it has ended. */
+type RefreshOutcome = 'ok' | 'refused' | 'unreachable';
+
 interface RealmState {
   token: string | null;
-  refreshing: Promise<boolean> | null;
+  refreshing: Promise<RefreshOutcome> | null;
   onSession?: (payload: unknown) => void;
   onSignedOut?: () => void;
+  /** Who is signed in, so a request started by one person is never repeated as another. */
+  identity?: () => string | null;
 }
 
 const realms: Record<Realm, RealmState> = {
@@ -37,7 +42,7 @@ const realms: Record<Realm, RealmState> = {
 
 const PREFIX: Record<Realm, string> = { tenant: `${API_ORIGIN}/api/v1`, platform: `${API_ORIGIN}/api/v1/platform` };
 
-export function configureRealm(realm: Realm, hooks: Pick<RealmState, 'onSession' | 'onSignedOut'>) {
+export function configureRealm(realm: Realm, hooks: Pick<RealmState, 'onSession' | 'onSignedOut' | 'identity'>) {
   Object.assign(realms[realm], hooks);
 }
 
@@ -67,22 +72,25 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, e.code ?? 'NETWORK', e.message ?? `Request failed (${res.status})`, e.details, e.requestId);
 }
 
+export const refresh = async (realm: Realm) => (await refreshOutcome(realm)) === 'ok';
+
 /** Single-flight refresh: concurrent 401s share one refresh request. */
-export function refresh(realm: Realm): Promise<boolean> {
+function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
   const s = realms[realm];
   s.refreshing ??= (async () => {
     try {
       const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-gdf-client': 'web' } });
       if (!res.ok) {
+        if (res.status !== 401 && res.status !== 403) return 'unreachable';
         s.token = null;
-        return false;
+        return 'refused';
       }
       const body = await res.json();
       s.token = body.accessToken;
       s.onSession?.(realm === 'tenant' ? body.session : body.user);
-      return true;
+      return 'ok';
     } catch {
-      return false;
+      return 'unreachable';
     } finally {
       queueMicrotask(() => (s.refreshing = null));
     }
@@ -90,11 +98,12 @@ export function refresh(realm: Realm): Promise<boolean> {
   return s.refreshing;
 }
 
-export async function request<T>(realm: Realm, path: string, init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined>; headers?: Record<string, string> } = {}): Promise<T> {
+export async function request<T>(realm: Realm, path: string, init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined>; headers?: Record<string, string>; timeoutMs?: number } = {}): Promise<T> {
   const s = realms[realm];
   const qs = init.query
     ? `?${new URLSearchParams(Object.entries(init.query).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))}`
     : '';
+  const offline = () => new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.');
   const exec = () =>
     fetch(`${PREFIX[realm]}${path}${qs}`, {
       method: init.method ?? 'GET',
@@ -106,17 +115,21 @@ export async function request<T>(realm: Realm, path: string, init: { method?: st
         ...init.headers,
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
+    }).catch(() => {
+      throw offline();
     });
 
-  let res: Response;
-  try {
-    res = await exec();
-  } catch {
-    throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.');
-  }
+  const startedBy = s.identity?.() ?? null;
+  let res = await exec();
   if (res.status === 401 && !path.startsWith('/auth/')) {
-    if (await refresh(realm)) res = await exec();
-    else {
+    const outcome = await refreshOutcome(realm);
+    if (outcome === 'unreachable') throw offline();
+    if (outcome === 'ok') {
+      // Another tab may have signed in as someone else: their session must not carry out this person's request.
+      if (startedBy && s.identity?.() !== startedBy) throw new ApiError(401, 'UNAUTHENTICATED', 'Someone else has signed in on this browser. Sign in again to continue.');
+      res = await exec();
+    } else {
       s.onSignedOut?.();
       throw await parseError(res);
     }
@@ -133,6 +146,35 @@ export const tenantApi = {
   put: <T,>(path: string, body: unknown) => request<T>('tenant', path, { method: 'PUT', body }),
   del: <T,>(path: string) => request<T>('tenant', path, { method: 'DELETE' }),
 };
+
+/** No clear answer came back, so the server may or may not have carried the request out. */
+export const isUncertain = (e: unknown) => e instanceof ApiError && (e.status === 0 || e.status >= 500);
+
+const onceKeys = new Map<string, string>();
+export const forgetOnceKeys = () => onceKeys.clear();
+
+/**
+ * A create that the server carries out once. After a lost reply, sending the same details again (even from a
+ * reopened form) reuses the key, so the server returns the record it already saved. Changed details, or the
+ * same details after a clear answer, are a new request.
+ */
+export async function postOnce<T>(path: string, body: unknown): Promise<T> {
+  const id = JSON.stringify([path, body]);
+  const key = onceKeys.get(id) ?? newKey();
+  onceKeys.set(id, key);
+  try {
+    const out = await request<T>('tenant', path, { method: 'POST', body, headers: { 'idempotency-key': key } });
+    onceKeys.delete(id);
+    return out;
+  } catch (e) {
+    if (e instanceof ApiError && isUncertain(e)) {
+      throw new ApiError(e.status, e.code, 'No reply from the server, so this may already be saved. You can safely send it again as it is. If you change anything, check the list first.', e.details, e.requestId);
+    }
+    onceKeys.delete(id);
+    throw e;
+  }
+}
+export const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 export const platformApi = {
   get: <T,>(path: string, query?: Record<string, string | number | undefined>) => request<T>('platform', path, { query }),

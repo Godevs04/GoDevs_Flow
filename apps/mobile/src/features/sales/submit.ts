@@ -6,6 +6,7 @@
  * will do is send the very same request with the same key: the server then returns the saved invoice, or
  * saves it for the first time. It can never create a second one.
  */
+import { SALE_NOT_SAVED_CODES } from '@godevsflow/shared/billing';
 import * as Crypto from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import { create } from 'zustand';
@@ -47,14 +48,11 @@ function forget() {
   usePending.setState({ pending: null, phase: 'idle' });
 }
 
-/** Refusals the sale service gives only after looking for an existing invoice with this key. */
-const NOT_SAVED = new Set(['VALIDATION_FAILED', 'INSUFFICIENT_STOCK', 'CREDIT_LIMIT', 'INVALID_STATE', 'NOT_FOUND', 'LIMIT_REACHED']);
-
 /** Can this failure be trusted to mean that no invoice exists? */
 export function definitelyNotSaved(e: unknown, resend: boolean) {
   if (!(e instanceof ApiError) || e.uncertain || e.code === 'CANCELLED') return false;
   // On the first attempt any clear refusal is final. On a resend, "offline" or "signed out" says nothing about the first attempt.
-  return resend ? NOT_SAVED.has(e.code) : true;
+  return resend ? SALE_NOT_SAVED_CODES.has(e.code) : true;
 }
 
 async function send(p: PendingSale, resend: boolean): Promise<Invoice> {

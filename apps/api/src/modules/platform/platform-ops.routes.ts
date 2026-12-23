@@ -31,6 +31,9 @@ const reasonSchema = z.object({ reason: z.string().trim().min(3).max(300) });
 
 const stateName = z.string().trim().min(2).max(60);
 const billingSettingsSchema = z.object({
+  /** One change of industry is free in this many months after the trial; `industryChangeExtra` decides about more. */
+  industryChangeMonths: z.number().int().min(1).max(60).optional(),
+  industryChangeExtra: z.enum(['never', 'granted', 'always']).optional(),
   legalName: z.string().trim().min(2).max(120),
   gstin: z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, 'Enter a valid GSTIN').optional().or(z.literal('').transform(() => undefined)),
   pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Enter a valid PAN').optional().or(z.literal('').transform(() => undefined)),
@@ -63,7 +66,7 @@ platformOpsRouter.put('/billing/settings', requirePlatformRole('super_admin'), a
     where: { key: 'default' },
     data: { ...input, ...(address ? { address: jsonValue(address) } : {}), ...(bank ? { bank: jsonValue(bank) } : {}) },
   });
-  await platformAudit(req, { action: 'billing.settings_updated', entity: 'billingSettings', summary: 'SaaS billing settings updated', changes: diff(before, after, ['legalName', 'gstin', 'state', 'sac', 'gstRate', 'invoicePrefix', 'paymentTermsDays', 'graceDays']) });
+  await platformAudit(req, { action: 'billing.settings_updated', entity: 'billingSettings', summary: 'SaaS billing settings updated', changes: diff(before, after, ['legalName', 'gstin', 'state', 'sac', 'gstRate', 'invoicePrefix', 'paymentTermsDays', 'graceDays', 'industryChangeMonths', 'industryChangeExtra']) });
   res.json(after);
 });
 

@@ -77,3 +77,60 @@ model AlterationItem {
   @@index([organizationId, alterationId])
   @@map("alteration_items")
 }
+
+enum SupplierClaimStatus {
+  open
+  sent
+  approved
+  rejected
+  closed
+}
+
+enum SupplierClaimResult {
+  repaired
+  replaced
+  credit
+  refused
+}
+
+/// Faulty goods sent back to a supplier or service centre. A record of the claim only: stock and money move
+/// through the existing purchase return and job card.
+model SupplierClaim {
+  id                  String               @id @default(uuid(7)) @db.Uuid
+  organizationId      String               @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  number              String
+  branchId            String               @db.Uuid
+  supplierId          String               @db.Uuid
+  productId           String               @db.Uuid
+  supplierName        String
+  productName         String
+  serialNo            String?
+  jobId               String?              @db.Uuid
+  jobNumber           String?
+  problem             String
+  status              SupplierClaimStatus  @default(open)
+  result              SupplierClaimResult?
+  /// The supplier's own claim or ticket number.
+  reference           String?
+  replacementSerialNo String?
+  creditMinor         BigInt?
+  expectedAt          DateTime?            @db.Timestamptz(3)
+  /// [{ at, byName, status, note }]: only ever added to.
+  history             Json                 @default("[]")
+  idempotencyKey      String?
+  createdBy           String?              @db.Uuid
+  createdByName       String?
+  createdAt           DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime             @updatedAt @db.Timestamptz(3)
+
+  branch   Branch   @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  supplier Supplier @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  product  Product  @relation(fields: [organizationId, productId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, serialNo])
+  @@map("supplier_claims")
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluate, isValidGrant, SYSTEM_ROLES } from '../src/permissions';
+import { evaluate, isOwner, isValidGrant, SYSTEM_ROLES } from '../src/permissions';
 
 const subject = {
   grants: ['inventory.*', 'core.user.view'],
@@ -26,6 +26,21 @@ describe('evaluate', () => {
   });
   it('owner wildcard still respects module activation', () => {
     expect(evaluate({ ...subject, grants: ['*'] }, 'payroll.run.view')).toMatchObject({ reason: 'MODULE_INACTIVE' });
+  });
+  it('brings the everyday money screens with billing or purchasing, and nothing else of accounting', () => {
+    const shop = { ...subject, grants: ['*'], activeModules: ['pos'] };
+    for (const p of ['accounting.expense.create', 'accounting.summary.view']) {
+      expect(evaluate(shop, p).allowed, p).toBe(true);
+      expect(evaluate({ ...shop, activeModules: ['purchasing'] }, p).allowed, p).toBe(true);
+      expect(evaluate({ ...shop, activeModules: ['core', 'crm'] }, p).allowed, p).toBe(false);
+      expect(evaluate({ ...shop, grants: ['pos.*'] }, p).allowed, p).toBe(false);
+    }
+    for (const p of ['accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.bank.view']) expect(evaluate(shop, p).allowed, p).toBe(false);
+  });
+  it('knows the owner from everyone else, however much they were given', () => {
+    expect(isOwner({ grants: ['*'] })).toBe(true);
+    for (const r of SYSTEM_ROLES) expect(isOwner({ grants: r.permissions }), r.key).toBe(r.key === 'owner');
+    for (const p of ['crm.receipt.void', 'purchasing.payment.void', 'purchasing.receipt.void']) expect(isValidGrant(p)).toBe(false);
   });
 });
 

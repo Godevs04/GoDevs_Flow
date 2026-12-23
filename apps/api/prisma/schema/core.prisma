@@ -15,15 +15,24 @@ enum AccountStatus {
 }
 
 model PlatformUser {
-  id           String        @id @default(uuid(7)) @db.Uuid
-  email        String        @unique
-  passwordHash String
-  name         String
-  role         PlatformRole
-  status       AccountStatus @default(active)
-  lastLoginAt  DateTime?     @db.Timestamptz(3)
-  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  id                String        @id @default(uuid(7)) @db.Uuid
+  email             String        @unique
+  passwordHash      String
+  name              String
+  role              PlatformRole
+  status            AccountStatus @default(active)
+  lastLoginAt       DateTime?     @db.Timestamptz(3)
+  /// Authenticator secret, encrypted (lib/secret-box.ts). Not usable for sign-in until `mfaEnabledAt` is set.
+  mfaSecret         String?
+  mfaEnabledAt      DateTime?     @db.Timestamptz(3)
+  /// Time step of the last accepted code, so no code works twice.
+  mfaLastStep       Int           @default(0)
+  /// Keyed hashes of the unused recovery codes.
+  mfaRecoveryHashes String[]      @default([])
+  failedLoginCount  Int           @default(0)
+  lockedUntil       DateTime?     @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
 
   @@map("platform_users")
 }
@@ -140,38 +149,43 @@ enum OrganizationStatus {
 }
 
 model Organization {
-  id              String             @id @default(uuid(7)) @db.Uuid
-  name            String
-  slug            String             @unique
-  legalName       String?
-  gstin           String?
-  pan             String?
-  phone           String?
-  email           String?
-  industry        String
-  country         String             @default("IN")
-  currency        String             @default("INR")
-  timezone        String             @default("Asia/Kolkata")
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  name                 String
+  slug                 String             @unique
+  legalName            String?
+  gstin                String?
+  pan                  String?
+  phone                String?
+  email                String?
+  industry             String
+  country              String             @default("IN")
+  currency             String             @default("INR")
+  timezone             String             @default("Asia/Kolkata")
   /// { line1, line2, city, state, postalCode, country }: a value object, always read and written whole.
-  address         Json?
-  status          OrganizationStatus @default(active)
-  suspendedReason String?
+  address              Json?
+  status               OrganizationStatus @default(active)
+  suspendedReason      String?
   /// Small logo as a data URL (PNG/JPEG/SVG, max ~150 KB), printed on invoices.
-  logoUrl         String?
-  ownerUserId     String?            @db.Uuid
-  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+  logoUrl              String?
+  ownerUserId          String?            @db.Uuid
+  /// { key, version, appliedAt }: the industry setup applied to this business (packages/shared/src/industry).
+  industrySetup        Json?
+  /// Changes of industry TeamGoDevs has allowed beyond the free one; each is used once.
+  extraIndustryChanges Int                @default(0)
+  createdAt            DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime           @updatedAt @db.Timestamptz(3)
 
-  branches     Branch[]
-  warehouses   Warehouse[]
-  roles        Role[]
-  users        User[]
-  entitlements ModuleEntitlement[]
-  subscription Subscription?
-  auditLogs    AuditLog[]
-  sequences    Sequence[]
-  settings     BusinessSettings?
+  branches         Branch[]
+  warehouses       Warehouse[]
+  roles            Role[]
+  users            User[]
+  entitlements     ModuleEntitlement[]
+  subscription     Subscription?
+  auditLogs        AuditLog[]
+  sequences        Sequence[]
+  settings         BusinessSettings?
   deletionRequests AccountDeletionRequest[]
+  industryChanges  IndustryChange[]
 
   // platform.prisma: TeamGoDevs' billing records about this tenant
   saasBillingAccount   SaasBillingAccount?
@@ -234,11 +248,11 @@ model Branch {
   storedDocuments StoredDocument[]
 
   // automobile, logistics
-  workshopVehicles Vehicle[]
-  fleetVehicles    FleetVehicle[]
-  drivers          Driver[]
-  shipments        Shipment[]
-  trips            Trip[]
+  workshopVehicles      Vehicle[]
+  fleetVehicles         FleetVehicle[]
+  drivers               Driver[]
+  shipments             Shipment[]
+  trips                 Trip[]
   // hotel
   hotelRoomTypes        HotelRoomType[]
   hotelRooms            HotelRoom[]
@@ -247,17 +261,17 @@ model Branch {
   hotelHousekeepingLogs HotelHousekeepingLog[]
   hotelRoomInventory    HotelRoomInventoryNight[]
   // healthcare & salon packs
-  doctors             Doctor[]
-  patients            Patient[]
-  clinicVisits        ClinicVisit[]
-  consultationRecords ConsultationRecord[]
-  salonPackages       SalonPackage[]
-  salonMemberships    SalonMembership[]
+  doctors               Doctor[]
+  patients              Patient[]
+  clinicVisits          ClinicVisit[]
+  consultationRecords   ConsultationRecord[]
+  salonPackages         SalonPackage[]
+  salonMemberships      SalonMembership[]
   // education pack
-  eduBatches       EduBatch[]
-  eduStudents      EduStudent[]
-  eduEnrolments    EduEnrolment[]
-  eduClassSessions EduClassSession[]
+  eduBatches            EduBatch[]
+  eduStudents           EduStudent[]
+  eduEnrolments         EduEnrolment[]
+  eduClassSessions      EduClassSession[]
 
   // real-estate pack
   reProjects        ReProject[]
@@ -294,6 +308,7 @@ model Branch {
   harvests          Harvest[]
   equipment         Equipment[]
   // hrm and payroll
+  supplierClaims    SupplierClaim[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -337,10 +352,10 @@ model Warehouse {
   purchaseReceipts  PurchaseReceipt[]
 
   // industry packs (restaurant, retail, manufacturing, services)
-  workOrders WorkOrder[]
+  workOrders        WorkOrder[]
   // ecommerce
-  storefronts  Storefront[]
-  onlineOrders OnlineOrder[]
+  storefronts       Storefront[]
+  onlineOrders      OnlineOrder[]
   // projects, construction, agriculture
   siteOfProject     Project?
   materialRequests  MaterialRequest[]
@@ -638,4 +653,34 @@ model AccountDeletionRequest {
   @@index([organizationId, kind, status])
   @@index([status, dueAt])
   @@map("account_deletion_requests")
+}
+
+enum IndustryChangeBasis {
+  /// During the free trial.
+  trial
+  /// The free one of the period (platform_billing_settings.industryChangeMonths).
+  free
+  /// Allowed by TeamGoDevs for this business.
+  granted
+  /// The policy allows any number.
+  policy
+}
+
+/// Each time a business changed its trade. Append-only.
+model IndustryChange {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String              @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  fromIndustry   String
+  toIndustry     String
+  basis          IndustryChangeBasis
+  /// { modulesOn, modulesOff, rolesAdded }: what the change did.
+  summary        Json
+  changedBy      String?             @db.Uuid
+  changedByName  String?
+  at             DateTime            @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, at(sort: Desc)])
+  @@map("industry_changes")
 }

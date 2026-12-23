@@ -9,10 +9,14 @@ import { ProductDetailPage, ProductsPage } from './ProductsPage';
 import { StockPage } from './StockPage';
 import { TransfersPage } from './TransfersPage';
 import { WarrantyPage } from './WarrantyPage';
+import { LabelsPage } from './LabelsPage';
+import { ClaimsPage } from '../electronics/ClaimsPage';
+import { WarrantyCardPage } from '../electronics/WarrantyCardPage';
 
 /** Routes for the "stock" area, mounted under /app. Each entry wraps its page in <Gate permission>. */
 export const stockRoutes: RouteObject[] = [
   { path: 'products', element: <Gate permission="catalog.product.view"><ProductsPage /></Gate> },
+  { path: 'products/labels', element: <Gate permission="catalog.product.view"><LabelsPage /></Gate> },
   { path: 'products/:id', element: <Gate permission="catalog.product.view"><ProductDetailPage /></Gate> },
   { path: 'categories', element: <Gate permission="catalog.category.view"><CategoriesPage /></Gate> },
   { path: 'stock', element: <Gate permission="inventory.stock.view"><StockPage /></Gate> },
@@ -23,4 +27,6 @@ export const stockRoutes: RouteObject[] = [
   { path: 'stock/counts/:id', element: <Gate permission="inventory.count.view"><CountDetailPage /></Gate> },
   { path: 'expiry', element: <Gate permission="pharmacy.batch.view"><ExpiryPage /></Gate> },
   { path: 'warranty', element: <Gate permission="electronics.warranty.view"><WarrantyPage /></Gate> },
+  { path: 'print/warranty/:serial', element: <Gate permission="electronics.warranty.view"><WarrantyCardPage /></Gate> },
+  { path: 'claims', element: <Gate permission="electronics.claim.view"><ClaimsPage /></Gate> },
 ];

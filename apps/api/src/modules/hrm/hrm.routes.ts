@@ -12,6 +12,7 @@ import { requirePermission } from '../../middleware/auth';
 import { customFromBody } from '../customization/custom-fields';
 import { leaveHold, onLeaveRequested } from '../customization/hooks';
 import { applyLeaveApproval, leaveDates, leaveForEvents, restoreLeaveBalance } from './leave.service';
+import { branchAllowed, branchFilter } from './hr-common';
 import { attendanceOut, bankAndIds, day, EMPLOYEE_INCLUDE, employeeOut, holidayOut, leaveOut, monthDays, orgId } from './hr-out';
 import { exitsRouter } from './exits.routes';
 import { reimbursementsRouter } from './reimbursements.routes';
@@ -62,7 +63,15 @@ async function checkUserLink(userId: string | null | undefined, employeeId?: str
   if (other) throw new AppError('CONFLICT', `This login is already linked to ${other.name}`, { fields: { userId: 'Already linked' } });
 }
 
-async function checkBranch(branchId: string | undefined) {
+/** One employee, if they work at a branch the user can access (or at no particular branch). */
+async function employeeInScope(req: Request, id: string) {
+  const e = await db().employee.findFirst({ where: { id, ...branchFilter(req) }, select: { id: true, name: true } });
+  if (!e) throw notFound('Employee');
+  return e;
+}
+
+async function checkBranch(req: Request, branchId: string | undefined) {
+  if (!branchAllowed(req, branchId)) throw new AppError('FORBIDDEN', 'You do not have access to this branch', { branchId });
   if (branchId && !(await db().branch.findUnique({ where: { id: branchId }, select: { id: true } }))) throw new AppError('VALIDATION_FAILED', 'Choose a branch of this organisation', { fields: { branchId: 'Not found' } });
 }
 
@@ -84,7 +93,7 @@ hrmRouter.get('/employees', requirePermission('hrm.employee.view'), async (req, 
   const { limit, skip, page: p } = page(req, 500);
   const status = listOf(req.query.status, EMPLOYEE_STATUSES);
   const where: Prisma.EmployeeWhereInput = {
-    ...search(req, ['name', 'code', 'phone', 'designation', 'department']),
+    AND: [search(req, ['name', 'code', 'phone', 'designation', 'department']), branchFilter(req)],
     status: { in: status.length ? status : ['active', 'on_notice'] },
     ...(typeof req.query.department === 'string' && req.query.department ? { department: req.query.department } : {}),
   };
@@ -92,7 +101,7 @@ hrmRouter.get('/employees', requirePermission('hrm.employee.view'), async (req, 
   const [items, total, departments] = await Promise.all([
     db().employee.findMany({ where, orderBy: { name: 'asc' }, skip, take: limit, include: { leaveBalances: EMPLOYEE_INCLUDE.leaveBalances } }),
     db().employee.count({ where }),
-    db().employee.findMany({ where: { status: { not: 'exited' }, department: { not: null } }, distinct: ['department'], select: { department: true } }),
+    db().employee.findMany({ where: { status: { not: 'exited' }, department: { not: null }, ...branchFilter(req) }, distinct: ['department'], select: { department: true } }),
   ]);
   res.json({
     items: items.map((e) => redact(employeeOut(e) as Record<string, unknown>, canPay)), total, page: p, limit,
@@ -101,8 +110,7 @@ hrmRouter.get('/employees', requirePermission('hrm.employee.view'), async (req, 
 });
 
 hrmRouter.get('/employees/:id', requirePermission('hrm.employee.view'), async (req, res) => {
-  const e = await loadEmployee(idParam(req, 'id', 'Employee'));
-  if (!e) throw notFound('Employee');
+  const e = (await loadEmployee((await employeeInScope(req, idParam(req, 'id', 'Employee'))).id))!;
   const month = new Date().toISOString().slice(0, 7);
   const [attendance, leaves] = await Promise.all([
     db().attendance.findMany({ where: { employeeId: e.id, date: monthDays(month) }, orderBy: { date: 'asc' } }),
@@ -114,7 +122,7 @@ hrmRouter.get('/employees/:id', requirePermission('hrm.employee.view'), async (r
 hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (req, res) => {
   const input = parse(employeeSchema, req.body);
   await checkUserLink(input.userId);
-  await checkBranch(input.branchId);
+  await checkBranch(req, input.branchId);
   const custom = await customFromBody(req, 'employee');
   const code = input.code?.toUpperCase() || (await nextEmployeeCode());
   const { bank: _b, ids: _i, joinDate, dob, userId, noticePeriodDays, code: _c, ...rest } = input;
@@ -141,12 +149,12 @@ hrmRouter.post('/employees', requirePermission('hrm.employee.create'), async (re
 hrmRouter.patch('/employees/:id', requirePermission('hrm.employee.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Employee');
   const input = parsePatch(employeeSchema.partial(), req.body);
-  const before = await loadEmployee(id);
-  if (!before) throw notFound('Employee');
+  await employeeInScope(req, id);
+  const before = (await loadEmployee(id))!;
   const payFields = ['monthlyCtcMinor', 'bank', 'ids', 'tdsMonthlyMinor', 'pfApplicable', 'esiApplicable', 'ptApplicable', 'commissionRate'] as const;
   if (payFields.some((f) => f in input) && !evaluate(req.auth!, 'payroll.structure.manage').allowed) throw new AppError('FORBIDDEN', 'Only payroll managers can change pay details', { permission: 'payroll.structure.manage' });
   if ('userId' in input) await checkUserLink(input.userId, id);
-  await checkBranch(input.branchId);
+  await checkBranch(req, input.branchId);
   const custom = await customFromBody(req, 'employee', before);
   const { bank: _b, ids: _i, joinDate, dob, code, ...rest } = input;
   const data: Prisma.EmployeeUncheckedUpdateInput = {
@@ -173,6 +181,7 @@ hrmRouter.patch('/employees/:id', requirePermission('hrm.employee.edit'), async 
 hrmRouter.post('/employees/:id/exit', requirePermission('hrm.employee.delete'), async (req, res) => {
   const id = idParam(req, 'id', 'Employee');
   const input = parse(z.object({ exitDate: z.string().regex(DAY), reason: z.string().trim().min(3).max(300), notice: z.boolean().default(false) }), req.body);
+  await employeeInScope(req, id);
   // When a full-and-final settlement is under way, it alone decides when the employee has exited.
   if (await db().exitSettlement.findFirst({ where: { employeeId: id, status: { in: ['notice', 'computed', 'approved'] } }, select: { id: true } })) throw new AppError('CONFLICT', 'A full and final settlement is in progress for this employee; finish it under Exits');
   const r = await db().employee.updateMany({ where: { id, status: { not: 'exited' } }, data: { status: input.notice ? 'on_notice' : 'exited', exitDate: day(input.exitDate), exitReason: input.reason } });
@@ -188,7 +197,7 @@ hrmRouter.post('/employees/:id/exit', requirePermission('hrm.employee.delete'), 
 hrmRouter.post('/employees/:id/documents', requirePermission('hrm.employee.edit'), async (req, res) => {
   const input = parse(z.object({ name: z.string().trim().min(2).max(80), kind: z.enum(['id_proof', 'address_proof', 'offer_letter', 'certificate', 'other']), note: optStr(200) }), req.body);
   const id = idParam(req, 'id', 'Employee');
-  if (!(await db().employee.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Employee');
+  await employeeInScope(req, id);
   await db().employeeDocument.create({ data: { ...input, employeeId: id } });
   res.status(201).json(await db().employeeDocument.findMany({ where: { employeeId: id }, ...EMPLOYEE_INCLUDE.documents }));
 });
@@ -200,7 +209,7 @@ const ATT_STATUS = ['present', 'absent', 'half_day', 'leave', 'holiday', 'week_o
 hrmRouter.get('/attendance', requirePermission('hrm.attendance.view'), async (req, res) => {
   const date = typeof req.query.date === 'string' && DAY.test(req.query.date) ? req.query.date : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const [employees, marks, holiday, leaves] = await Promise.all([
-    db().employee.findMany({ where: { status: { in: ['active', 'on_notice'] }, joinDate: { lte: day(date) } }, select: { id: true, name: true, code: true, designation: true, department: true, weeklyOff: true }, orderBy: { name: 'asc' } }),
+    db().employee.findMany({ where: { status: { in: ['active', 'on_notice'] }, joinDate: { lte: day(date) }, ...branchFilter(req) }, select: { id: true, name: true, code: true, designation: true, department: true, weeklyOff: true }, orderBy: { name: 'asc' } }),
     db().attendance.findMany({ where: { date: day(date) } }),
     db().holiday.findUnique({ where: { organizationId_date: { organizationId: orgId(), date: day(date) } } }),
     db().leaveRequest.findMany({ where: { status: 'approved', from: { lte: day(date) }, to: { gte: day(date) } }, select: { employeeId: true, type: true } }),
@@ -221,8 +230,8 @@ hrmRouter.get('/attendance', requirePermission('hrm.attendance.view'), async (re
 hrmRouter.get('/attendance/month', requirePermission('hrm.attendance.view'), async (req, res) => {
   const month = typeof req.query.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month) ? req.query.month : new Date().toISOString().slice(0, 7);
   const [employees, marks, holidays] = await Promise.all([
-    db().employee.findMany({ where: { status: { in: ['active', 'on_notice'] } }, select: { id: true, name: true, code: true, designation: true }, orderBy: { name: 'asc' } }),
-    db().attendance.findMany({ where: { date: monthDays(month) }, select: { employeeId: true, date: true, status: true } }),
+    db().employee.findMany({ where: { status: { in: ['active', 'on_notice'] }, ...branchFilter(req) }, select: { id: true, name: true, code: true, designation: true }, orderBy: { name: 'asc' } }),
+    db().attendance.findMany({ where: { date: monthDays(month), employee: branchFilter(req) }, select: { employeeId: true, date: true, status: true } }),
     db().holiday.findMany({ where: { date: monthDays(month) }, orderBy: { date: 'asc' } }),
   ]);
   const grid: Record<string, Record<string, string>> = {};
@@ -237,7 +246,7 @@ hrmRouter.post('/attendance', requirePermission('hrm.attendance.create'), async 
   }), req.body);
   if (input.date > new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)) throw new AppError('VALIDATION_FAILED', 'Attendance cannot be marked for future dates');
   const ids = [...new Set(input.entries.map((e) => e.employeeId))];
-  const found = await db().employee.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, exitDate: true } });
+  const found = await db().employee.findMany({ where: { id: { in: ids }, ...branchFilter(req) }, select: { id: true, name: true, status: true, exitDate: true } });
   if (found.length !== ids.length) throw new AppError('VALIDATION_FAILED', 'One or more employees were not found', { fields: { entries: 'Unknown employee' } });
   const left = found.filter((x) => x.status === 'exited' && x.exitDate && x.exitDate < day(input.date));
   if (left.length) throw new AppError('VALIDATION_FAILED', `${left.map((x) => x.name).join(', ')} left before ${input.date}; attendance cannot be marked after the last working day`);
@@ -263,8 +272,8 @@ function leaveDays(from: string, to: string, half: boolean) {
 hrmRouter.get('/leave', requirePermission('hrm.leave.view'), async (req, res) => {
   const status = listOf(req.query.status, LEAVE_STATUSES);
   const [items, balances] = await Promise.all([
-    db().leaveRequest.findMany({ where: status.length ? { status: { in: status } } : {}, orderBy: { createdAt: 'desc' }, take: 300 }),
-    db().employee.findMany({ where: { status: { not: 'exited' } }, select: { id: true, name: true, code: true, leaveBalances: EMPLOYEE_INCLUDE.leaveBalances }, orderBy: { name: 'asc' } }),
+    db().leaveRequest.findMany({ where: { ...(status.length ? { status: { in: status } } : {}), ...(req.auth!.branchAccess.all ? {} : { employeeId: { in: (await db().employee.findMany({ where: branchFilter(req), select: { id: true } })).map((e) => e.id) } }) }, orderBy: { createdAt: 'desc' }, take: 300 }),
+    db().employee.findMany({ where: { status: { not: 'exited' }, ...branchFilter(req) }, select: { id: true, name: true, code: true, leaveBalances: EMPLOYEE_INCLUDE.leaveBalances }, orderBy: { name: 'asc' } }),
   ]);
   res.json({
     items: items.map(leaveOut),
@@ -276,8 +285,7 @@ hrmRouter.post('/leave', requirePermission('hrm.leave.create'), async (req, res)
   const input = parse(z.object({ employeeId: uuid, type: z.enum(LEAVE_TYPES), from: z.string().regex(DAY), to: z.string().regex(DAY), halfDay: z.boolean().default(false), reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
   if (input.to < input.from) throw new AppError('VALIDATION_FAILED', 'End date is before start date', { fields: { to: 'Before start' } });
   if (input.halfDay && input.from !== input.to) throw new AppError('VALIDATION_FAILED', 'A half day must be a single date');
-  const e = await db().employee.findUnique({ where: { id: input.employeeId }, select: { id: true, name: true } });
-  if (!e) throw notFound('Employee');
+  const e = await employeeInScope(req, input.employeeId);
   const days = leaveDays(input.from, input.to, input.halfDay);
   const { row, replayed } = await once(req, (idempotencyKey) => db().leaveRequest.findFirst({ where: { idempotencyKey } }), async (idempotencyKey) => {
     const overlap = await db().leaveRequest.findFirst({ where: { employeeId: e.id, status: { in: ['pending', 'approved'] }, from: { lte: day(input.to) }, to: { gte: day(input.from) } } });
@@ -300,6 +308,7 @@ hrmRouter.post('/leave/:id/:decision', requirePermission('hrm.leave.view'), asyn
   const { note } = parse(z.object({ note: optStr(200) }), req.body ?? {});
   const row = await db().leaveRequest.findUnique({ where: { id } });
   if (!row) throw notFound('Leave request');
+  await employeeInScope(req, row.employeeId);
   const l = leaveOut(row);
   const allowed = decision === 'cancel' ? ['pending', 'approved'] : ['pending'];
   if (!allowed.includes(l.status)) throw new AppError('INVALID_STATE', `This request is already ${l.status}`);

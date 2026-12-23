@@ -5,6 +5,7 @@ import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { postJournal } from '../accounting/ledger.service';
 import { strip } from '../sales/views';
+import { costOf } from './costing';
 import { cleanSerials, moveStock, shiftSerials, updateAverageCost, upsertBatch, warehouseOf } from './stock.service';
 
 export interface AdjustmentInput {
@@ -76,7 +77,9 @@ export async function createAdjustment(ctx: Ctx, input: AdjustmentInput, _extra:
         if (!batch) throw new AppError('VALIDATION_FAILED', `Batch not found for ${p.name}`);
         batchNo = batch.batchNo;
       }
-      const unitCost = l.qtyMilli > 0 && l.unitCostMinor != null ? l.unitCostMinor : p.avgCostMinor;
+      const given = l.qtyMilli > 0 ? l.unitCostMinor : undefined;
+      const unitCost = given ?? p.avgCostMinor;
+      const worth = given != null ? Math.round((given * l.qtyMilli) / 1000) : costOf(p, l.qtyMilli);
       if (l.qtyMilli > 0 && l.unitCostMinor != null) await updateAverageCost(ctx, p.id, l.qtyMilli, l.unitCostMinor);
       if (serialNos && l.qtyMilli < 0) {
         // Out: the named units must be on the shelf here; damage marks them damaged, anything else writes them off.
@@ -90,8 +93,8 @@ export async function createAdjustment(ctx: Ctx, input: AdjustmentInput, _extra:
         const fresh = serialNos.filter((sn) => !existing.some((x) => x.serialNo === sn));
         if (fresh.length) await tx.serial.createMany({ data: fresh.map((serialNo) => ({ productId: p.id, serialNo, warehouseId: wh.id, costMinor: unitCost, status: 'in_stock' as const })) });
       }
-      await moveStock(ctx, { productId: p.id, warehouseId: wh.id, branchId: wh.branchId, batchId, qtyMilli: l.qtyMilli, type: input.reason === 'opening' ? 'opening' : input.reason === 'count' ? 'count' : input.reason === 'wastage' ? 'wastage' : 'adjustment', unitCostMinor: unitCost, ref, reason: input.note ?? input.reason, productName: p.name, allowNegative: false, serialNos });
-      value += Math.round((unitCost * l.qtyMilli) / 1000);
+      await moveStock(ctx, { productId: p.id, warehouseId: wh.id, branchId: wh.branchId, batchId, qtyMilli: l.qtyMilli, type: input.reason === 'opening' ? 'opening' : input.reason === 'count' ? 'count' : input.reason === 'wastage' ? 'wastage' : 'adjustment', unitCostMinor: unitCost, valueMinor: worth, ref, reason: input.note ?? input.reason, productName: p.name, allowNegative: false, serialNos });
+      value += worth;
       lines.push({ lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, batchId, batchNo, serialNos: serialNos ?? [], qtyMilli: l.qtyMilli, unitCostMinor: unitCost });
     }
     const adj = await tx.stockAdjustment.create({

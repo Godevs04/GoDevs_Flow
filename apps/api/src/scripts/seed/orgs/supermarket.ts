@@ -102,6 +102,24 @@ async function supermarketHistory(h: H) {
   const wh = h.wh.get('IND-ST')!;
   const inv = h.user('inventory@nilgirifresh.demo');
   const pid = (n: string) => h.products.get(n)!.id;
+  // Bought by the case or crate, sold singly; two of them are also sold by the case.
+  const packs = new Map<string, string>();
+  for (const [item, name, count, price] of [['Toned milk 500 ml', 'crate', 24, null], ['Marie biscuits 250 g', 'case', 24, null], ['Salted potato chips 90 g', 'case', 20, 960], ['Mango drink 1.2 L', 'case', 12, 860]] as const) {
+    packs.set(item, (await h.owner.post<{ id: string }>(`/products/${pid(item)}/packs`, { name, sizeMilli: count * 1000, forPurchase: true, forSale: price !== null, ...(price ? { salePriceMinor: price * 100 } : {}) })).id);
+  }
+  h.at(h.day(-2, 12, 20), 'case purchase', () => h.owner.post('/purchases', { supplierId: h.suppliers.get('Southern FMCG Agencies')!.id, branchId: h.branch.get('DC1'), warehouseId: h.wh.get('DC1-WH'), supplierInvoiceNo: 'SFA/8841', lines: [{ productId: pid('Mango drink 1.2 L'), unitId: packs.get('Mango drink 1.2 L'), qtyMilli: 6000, unitPriceMinor: 69_600 }, { productId: pid('Salted potato chips 90 g'), unitId: packs.get('Salted potato chips 90 g'), qtyMilli: 4000, unitPriceMinor: 76_000 }] }));
+  // Set up at the end of the history, so the bills before them stay without offers.
+  h.at(h.today(0.995), 'offers', async () => {
+    const home = (await h.owner.get<{ items: { id: string; name: string }[] }>('/categories')).items.find((c) => c.name === 'Home care')!.id;
+    const offer = async (start: boolean, body: object) => {
+      const o = await h.owner.post<{ id: string }>('/promotions', body);
+      if (start) await h.owner.post(`/promotions/${o.id}/status`, { status: 'active' });
+    };
+    await offer(true, { name: 'Chips party pack', kind: 'multi_buy', buyQty: 3, priceMinor: 13_500, items: [{ role: 'buy', productId: pid('Salted potato chips 90 g') }] });
+    await offer(true, { name: 'Biscuit bonus', kind: 'buy_get', buyQty: 2, getQty: 1, items: [{ role: 'buy', productId: pid('Marie biscuits 250 g') }] });
+    await offer(true, { name: 'Clean home week', kind: 'percent', rate: 1000, items: [{ role: 'buy', categoryId: home }] });
+    await offer(false, { name: 'Morning care set', kind: 'bundle', priceMinor: 24_500, items: [{ role: 'buy', productId: pid('Neem bath soap (pack of 4)') }, { role: 'buy', productId: pid('Herbal toothpaste 150 g') }] });
+  });
   for (const d of [-13, -4]) {
     h.at(h.day(d, 21, 50), 'produce wastage', () => inv.post('/stock/adjustments', { warehouseId: wh, reason: 'wastage', note: 'Spoiled produce removed at closing', lines: [{ productId: pid('Tomato'), qtyMilli: -h.r.int(1500, 3500) }, { productId: pid('Banana (Robusta)'), qtyMilli: -h.r.int(1000, 2500) }, { productId: pid('Beans'), qtyMilli: -h.r.int(500, 1500) }] }));
   }

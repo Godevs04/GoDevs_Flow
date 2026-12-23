@@ -58,6 +58,17 @@ A simulator uses the computer's processor and network, so a real phone will be s
 
 The last two text fixes, singular counts ("1 transfer") and status wording in approval details, passed the automated tests but were made after the final simulator build. So were the repeat protection for expenses, payments, adjustments, transfers and leave, and the dependency fixes in [11](11-SECURITY-REVIEW.md).
 
+## Packs and offers, 23 December 2026
+
+Run in Expo Go on the iPhone 18 Pro simulator with demo data and a local API.
+
+| Check | Result |
+|---|---|
+| Mobile tests (Jest) | 93 passed |
+| Sale of 3 packets on an offer and 1 case, from search to saved invoice | Passed, ₹1,095 as expected |
+
+The size list then changed from “One pcs” to “1 pcs”. The Jest tests passed after that change; the simulator sale was not repeated. The simulator run was done in two parts, because the first stopped at a keyboard step in the script. The corrected script has not been run from start to finish.
+
 ## Not tested
 
 Android, real phones, barcode scanning with a camera, printing on a real printer, VoiceOver and TalkBack by ear, live updates between two devices, slow mobile networks, and long use.

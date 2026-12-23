@@ -54,6 +54,14 @@ export function branchOrOrgWide(req: Request, field = 'branchId') {
   return s[field] === undefined ? {} : { OR: [{ [field]: s[field] }, { [field]: null }] };
 }
 
+/** The branches to total over: the one asked for, or all of the person's; undefined for the whole business. */
+export function branchIdsFor(req: ScopeSource): string[] | undefined {
+  const mine = req.auth!.branchAccess;
+  const asked = uid(req.query.branchId);
+  if (asked) return mine.all || mine.branchIds.includes(asked) ? [asked] : [];
+  return mine.all ? undefined : [...mine.branchIds];
+}
+
 /** ?from=&to= (YYYY-MM-DD, business time zone) as a Prisma range on `field`. */
 export function dateRange(req: Request, field = 'date') {
   const from = typeof req.query.from === 'string' && req.query.from ? new Date(`${req.query.from}T00:00:00`) : undefined;

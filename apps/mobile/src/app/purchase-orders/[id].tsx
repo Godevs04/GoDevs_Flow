@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { api } from '@/api/client';
 import { useApi, useWrite } from '@/api/hooks';
 import type { PurchaseDoc, PurchaseLine } from '@/api/types';
+import { lineText } from '@/features/sales/offers';
 import { date, money, qty } from '@/lib/format';
 import { errorText, useCan } from '@/session/store';
 import { Button, Field, ListItem, Notice, Panel, StatusBadge, Txt } from '@/ui/base';
@@ -35,7 +36,7 @@ export default function PurchaseOrder() {
         <>
           <View style={s.head}><Txt style={type.figure}>{money(o.totalMinor)}</Txt><StatusBadge {...statusBadge(o.status)} /><Txt v="small" c={color.ink3}>{o.number} · {date(o.date)}</Txt></View>
           <Panel><View style={s.pad}><Field label="Supplier" value={o.supplier.name ?? '—'} />{o.supplier.phone ? <Field label="Phone" value={o.supplier.phone} /> : null}<Field label="Expected" value={date(o.expectedDate)} />{o.note ? <Field label="Note" value={o.note} /> : null}</View></Panel>
-          <Panel title="Items">{o.lines.map((l, i) => <ListItem key={i} first={!i} title={l.name} sub={`${qty(l.qtyMilli, l.unit)} at ${money(l.unitPriceMinor)}`} meta={l.receivedQtyMilli ? `${qty(l.receivedQtyMilli, l.unit)} received` : null} value={money(l.totalMinor)} />)}</Panel>
+          <Panel title="Items">{o.lines.map((l, i) => <ListItem key={i} first={!i} title={l.name} sub={lineText(l)} meta={l.receivedQtyMilli ? `${qty(l.receivedQtyMilli, l.unit)} received` : null} value={money(l.totalMinor)} />)}</Panel>
           <Panel><View style={s.pad}><Field label="Taxable value" value={money(o.taxableMinor)} /><Field label="GST" value={money(o.taxMinor)} /><Field label="Total" value={money(o.totalMinor)} strong /></View></Panel>
           {['draft', 'pending_approval', 'approved'].includes(o.status) && can('purchasing.order.edit') ? <Button kind="quiet" label="Cancel this order" onPress={() => setAsk('cancel')} /> : null}
           <ConfirmationDialog open={!!ask} title={ask ? COPY[ask].title : ''} body={ask ? `${o.number}, ${money(o.totalMinor)}. ${COPY[ask].body}` : ''} confirm={ask ? COPY[ask].confirm : ''} danger={ask === 'cancel'} loading={act.isPending} onClose={() => { setAsk(null); act.reset(); }} onConfirm={() => ask && act.mutate(ask)}>

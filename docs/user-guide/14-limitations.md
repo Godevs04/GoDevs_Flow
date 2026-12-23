@@ -30,6 +30,10 @@ People only receive email or WhatsApp messages if their profile has an email add
 
 ## Not built yet
 
+- **Offers** are not given on quotations, in the online shop or on packs. Items sold together at one price must have the same GST rate.
+- **Trade-in value** for an old appliance on a new bill, finance-company payments and service contracts.
+- On the phone: adding items, importing, receiving goods, printing labels and warranty cards. Use the website.
+
 - **Silent printing to thermal printers.** The server produces ESC/POS bytes for 58 mm and 80 mm receipts, but
   sending them straight to a USB or network printer needs the optional local print connector. Browser printing
   works today.

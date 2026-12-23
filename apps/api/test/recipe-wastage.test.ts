@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { api, auth, businessOrg, openingStock, product, registerOrg, useDatabase } from './helpers';
+import { api, auth, businessOrg, openingStock, product, registerOrg, useDatabase, openTill } from './helpers';
 
 useDatabase();
 
@@ -32,6 +32,7 @@ describe('recipe wastage and food-cost variance', () => {
     expect(await onHand(o.token, onion.id)).toBe(9_400);
     expect(await onHand(o.token, paneer.id)).toBe(4_400);
     // A second bill, then voided: it must not count as theoretical usage.
+    await openTill(o.token, o.branchId);
     const s2 = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: dish.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 30_000 }], tenderedMinor: 30_000 });
     expect(s2.status, JSON.stringify(s2.body)).toBe(201);
     expect((await api().post(`/api/v1/sales/${s2.body.id}/void`).set(auth(o.token)).send({ reason: 'Wrong table' })).status).toBe(200);

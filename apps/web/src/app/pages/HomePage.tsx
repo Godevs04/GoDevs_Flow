@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { motion } from 'motion/react';
-import { ArrowRight, CalendarCheck, Check, ChefHat, Factory, HandCoins, IndianRupee, LayoutGrid, PackageCheck, Pill, Plus, Receipt, ScanBarcode, Truck, Wrench } from 'lucide-react';
+import { CalendarCheck, Check, ChefHat, Factory, HandCoins, IndianRupee, LayoutGrid, PackageCheck, Pill, Plus, Receipt, ScanBarcode, Truck, Wrench } from 'lucide-react';
 import { Link } from 'react-router';
 import { tenantApi } from '../../lib/api';
 import { date, daysUntil, INDUSTRY_LABEL, money, relative } from '../../lib/format';
@@ -11,92 +11,8 @@ import { Badge, BarChart, CountUp, ErrorState, Panel, ShareBar, Skeleton, StatTi
 import { HomeDashboard } from '../modules/customize/dashboard';
 import { METHOD_LABEL } from '../modules/sell/shared';
 import { DiscoverModules } from './discover';
-import type { AuditEvent, Branch, Organization, Paged, UserRow } from '../types';
-
-interface Step {
-  key: string;
-  title: string;
-  detail: string;
-  done: boolean;
-  to: string;
-  permission: string;
-}
-
-/** Setup checklist derived entirely from the organisation's real records. */
-function useSetupSteps() {
-  const can = useCan();
-  const org = useQuery({ queryKey: ['organization'], queryFn: () => tenantApi.get<Organization>('/organization'), enabled: can('core.organization.view') });
-  const branches = useQuery({ queryKey: ['branches'], queryFn: () => tenantApi.get<{ items: Branch[] }>('/branches'), enabled: can('core.branch.view') });
-  const users = useQuery({ queryKey: ['users', { page: 1, q: '' }], queryFn: () => tenantApi.get<Paged<UserRow>>('/users', { page: 1 }), enabled: can('core.user.view') });
-  const activeModules = useTenant((s) => s.session?.activeModules ?? []);
-
-  const steps: Step[] = [
-    {
-      key: 'profile', title: 'Complete the business profile', permission: 'core.organization.configure', to: '/app/settings',
-      detail: 'Legal name and GSTIN appear on every invoice.',
-      done: Boolean(org.data?.legalName && org.data?.gstin),
-    },
-    {
-      key: 'branches', title: 'Review branches and stores', permission: 'core.branch.view', to: '/app/branches',
-      detail: 'Each branch keeps its own stock locations and document numbering.',
-      done: (branches.data?.items.length ?? 0) > 1 || Boolean(branches.data?.items.some((b) => b.address?.line1)),
-    },
-    {
-      key: 'team', title: 'Add your team', permission: 'core.user.create', to: '/app/users',
-      detail: 'Give each person a role and the branches they work at.',
-      done: (users.data?.total ?? 0) > 1,
-    },
-    {
-      key: 'modules', title: 'Switch on the modules you need', permission: 'core.module.view', to: '/app/modules',
-      detail: 'Only activated modules appear in the menu.',
-      done: activeModules.length > 1,
-    },
-  ].filter((s) => can(s.permission));
-
-  return { steps, loading: org.isLoading || branches.isLoading || users.isLoading, org: org.data };
-}
-
-function SetupChecklist() {
-  const { steps, loading } = useSetupSteps();
-  const done = steps.filter((s) => s.done).length;
-  if (!steps.length || (!loading && done === steps.length)) return null;
-  return (
-    <Panel
-      flush
-      title="Set up your organisation"
-      actions={
-        <span className="flex items-center gap-2 text-[12px] text-ink-3">
-          <span className="tabular">{done}/{steps.length}</span>
-          <span className="h-1.5 w-24 overflow-hidden rounded-full bg-sunken">
-            <span className="brand-gradient block h-full rounded-full transition-[width] duration-300" style={{ width: `${(done / steps.length) * 100}%` }} />
-          </span>
-        </span>
-      }
-    >
-      <ol className="divide-y divide-line">
-        {steps.map((s, i) => (
-          <li key={s.key}>
-            <Link to={s.to} className="group flex items-center gap-4 px-4 py-3 hover:bg-brand-soft/30">
-              <span
-                className={clsx(
-                  'flex size-6 shrink-0 items-center justify-center rounded-full border text-[12px] font-medium tabular',
-                  s.done ? 'border-positive bg-positive text-white' : 'border-line-strong text-ink-3',
-                )}
-              >
-                {loading ? '' : s.done ? <Check className="size-3.5" strokeWidth={2.5} /> : i + 1}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className={clsx('block font-medium', s.done && 'text-ink-3 line-through decoration-ink-3/40')}>{s.title}</span>
-                <span className="block text-[13.5px] text-ink-3">{s.detail}</span>
-              </span>
-              <ArrowRight className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  );
-}
+import { SetupGuide, TradeInsights } from './trade';
+import type { AuditEvent } from '../types';
 
 function RecentActivity() {
   const q = useQuery({ queryKey: ['audit', { home: true }], queryFn: () => tenantApi.get<{ items: AuditEvent[] }>('/audit-logs', { limit: 8 }) });
@@ -310,11 +226,13 @@ export function HomePage() {
         )}
       </motion.section>
 
+      <SetupGuide />
+
       <HomeDashboard pulse={can('pos.sale.view') && session.activeModules.includes('pos') ? <BusinessPulse /> : null} />
+      {session.activeModules.length > 1 && <TradeInsights />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">
-          <SetupChecklist />
           <DiscoverModules />
           {session.activeModules.length <= 1 && (
             <div className="rounded-panel border border-dashed border-line-strong px-5 py-4 text-[13.5px] text-ink-2">

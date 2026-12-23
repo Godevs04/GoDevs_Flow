@@ -9,11 +9,12 @@ import { useNavigate, useParams } from 'react-router';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, dateTime, initials, money, relative } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useIsOwner } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr,
   toast, useDebounced,
 } from '../../../ui';
+import { CancelDialog } from '../CancelDialog';
 import { ReceivePaymentDialog } from './SalesPages';
 import { METHOD_LABEL, STATUS_LABEL, STATUS_TONE } from './shared';
 
@@ -157,7 +158,7 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
 interface CustomerDetail {
   customer: Customer;
   invoices: { id: string; number: string; kind: string; date: string; totalMinor: number; balanceMinor: number; status: string; lines?: { name: string }[] }[];
-  receipts: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations?: { number: string }[] }[];
+  receipts: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations?: { number: string }[]; voidedAt?: string | null; voidReason?: string | null }[];
   stats: { spent: number; visits: number; last?: string };
   creditNotes: { id: string; number: string; balanceMinor: number; date: string }[];
 }
@@ -166,9 +167,11 @@ interface Statement { lines: { id: string; date: string; number: string; memo?: 
 export function CustomerDetailPage() {
   const { id } = useParams();
   const can = useCan();
+  const isOwner = useIsOwner();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'bills' | 'receipts' | 'statement' | 'measurements'>('bills');
+  const [cancelling, setCancelling] = useState<{ id: string; number: string; amountMinor: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -231,12 +234,17 @@ export function CustomerDetailPage() {
         ))}
         {tab === 'receipts' && (!receipts.length ? <EmptyState title="No payments received" body="Payments against credit bills are recorded here." /> : (
           <Table>
-            <thead><tr><Th>Receipt</Th><Th>Date</Th><Th>Method</Th><Th>Settled</Th><Th align="right">Amount</Th></tr></thead>
+            <thead><tr><Th>Receipt</Th><Th>Date</Th><Th>Method</Th><Th>Settled</Th><Th align="right">Amount</Th><Th /></tr></thead>
             <tbody>{receipts.map((r) => (
-              <Tr key={r.id}><Td className="font-mono whitespace-nowrap">{r.number}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td>{METHOD_LABEL[r.method] ?? r.method}{r.reference && <span className="text-ink-3"> · {r.reference}</span>}</Td><Td className="text-ink-2">{r.allocations?.map((a) => a.number).join(', ') || 'On account'}</Td><Td align="right" className="font-medium">{money(r.amountMinor)}</Td></Tr>
+              <Tr key={r.id}><Td className="font-mono whitespace-nowrap">{r.number}{r.voidedAt && <span title={r.voidReason ?? undefined}><Badge tone="danger" className="ml-2 font-sans">Cancelled</Badge></span>}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td>{METHOD_LABEL[r.method] ?? r.method}{r.reference && <span className="text-ink-3"> · {r.reference}</span>}</Td><Td className="text-ink-2">{r.allocations?.map((a) => a.number).join(', ') || 'On account'}</Td><Td align="right" className="font-medium">{money(r.amountMinor)}</Td><Td align="right">{!r.voidedAt && isOwner && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Cancel</Button>}</Td></Tr>
             ))}</tbody>
           </Table>
         ))}
+        {cancelling && (
+          <CancelDialog path={`/customers/${c.id}/receipts/${cancelling.id}/void`} title={`Cancel receipt ${cancelling.number}?`} confirm="Cancel receipt" done={`Receipt ${cancelling.number} cancelled`}
+            body={`${money(cancelling.amountMinor)} comes back out of the account it was received in, and the bills it settled become due again. The receipt stays on record, marked cancelled.`}
+            refresh={['customer', 'customers', 'customer-statement', 'sales', 'sale', 'accounts', 'ledger', 'journals', 'financials']} onClose={() => setCancelling(null)} />
+        )}
         {tab === 'statement' && (statement.isLoading ? <TableSkeleton cols={5} /> : statement.isError ? <ErrorState error={statement.error} onRetry={() => statement.refetch()} /> : !statement.data?.lines.length ? <EmptyState title="No ledger entries" body="Only credit sales, receipts and dues adjustments reach the statement; fully paid counter bills do not." /> : (
           <Table>
             <thead><tr><Th>Date</Th><Th>Entry</Th><Th>Details</Th><Th align="right">Debit</Th><Th align="right">Credit</Th><Th align="right">Balance</Th></tr></thead>

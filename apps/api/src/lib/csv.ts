@@ -27,3 +27,28 @@ export function milliQty(milli: number): string {
   const frac = s.slice(-3).replace(/0+$/, '');
   return `${neg ? '-' : ''}${s.slice(0, -3)}${frac ? `.${frac}` : ''}`;
 }
+
+/** Rows of a CSV file as a spreadsheet saves it: quotes, doubled quotes and line breaks inside quotes; comma, semicolon or tab between cells. */
+export function parseCsv(text: string): string[][] {
+  const src = text.replace(/^\ufeff/, '');
+  const head = src.slice(0, src.search(/[\r\n]/) >>> 0);
+  const sep = [',', ';', '\t'].sort((a, b) => head.split(b).length - head.split(a).length)[0]!;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  const endRow = () => { row.push(cell); cell = ''; if (row.some((c) => c.trim())) rows.push(row); else rows.push([]); row = []; };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (src[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = false;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n') endRow();
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) endRow();
+  return rows;
+}

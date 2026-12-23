@@ -1,28 +1,32 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { ArrowLeft, PackageCheck, Undo2, UserPlus, Wallet } from 'lucide-react';
+import { ArrowLeft, Ban, PackageCheck, Tag, Undo2, UserPlus, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ApiError, tenantApi } from '../../../lib/api';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useTenant } from '../../../lib/session';
+import { useCan, useIsOwner, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, PartyPicker, QtyInput, SearchInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr,
   pct, qty, toast, useDebounced, type PartyLite,
 } from '../../../ui';
+import { CancelDialog } from '../CancelDialog';
 import { WarehouseSelect, isoDay, useWarehouses } from '../stock/common';
-import { EstimateBox, PurchaseLines, isReady, newPLine, serialsOf, type PLine } from './lines';
+import { DrawerChoice, useCashQuestion } from '../cash';
+import { useShiftAt } from '../sell/CashShift';
+import { LineQty, lineRate, type PackedLine } from '../packs';
+import { EstimateBox, PurchaseLines, inPacks, isReady, lineBody, newPLine, serialsOf, useBuyList, type PLine } from './lines';
 import type { PurchaseOrder } from './PurchaseOrdersPage';
 import { SupplierDrawer } from './SuppliersPage';
 
-interface ReceiptLine {
+interface ReceiptLine extends PackedLine {
   productId: string; name: string; sku: string; unit?: string; hsn?: string; qtyMilli: number; freeQtyMilli?: number; unitPriceMinor: number; discountRate?: number; taxRate: number;
   taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; totalMinor: number; batchNo?: string; expiryDate?: string; mrpMinor?: number; serialNos?: string[]; returnedQtyMilli?: number;
 }
 interface Receipt {
   id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierId: string; supplier: { name: string; gstin?: string; phone?: string }; supplierInvoiceNo?: string; supplierInvoiceDate?: string;
   purchaseOrderId?: string; originalReceiptId?: string; warehouseId: string; interState?: boolean; lines: ReceiptLine[]; taxSummary?: { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number }[];
-  taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string; note?: string;
+  taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string; note?: string; voidReason?: string | null;
 }
 
 export function PurchasesPage() {
@@ -105,10 +109,13 @@ export function NewPurchasePage() {
   const [invoiceDate, setInvoiceDate] = useState(isoDay());
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<PLine[]>([newPLine()]);
+  useBuyList(setLines);
   const [paidNow, setPaidNow] = useState(false);
   const [paidMethod, setPaidMethod] = useState('cash');
   const [paidAmount, setPaidAmount] = useState<number | null>(null);
   const [paidRef, setPaidRef] = useState('');
+  const [fromDrawer, setFromDrawer] = useState(true);
+  const shift = useShiftAt(whs.data?.find((w) => w.id === warehouseId)?.branchId ?? branchId);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [newSupplier, setNewSupplier] = useState(false);
   const [prefilled, setPrefilled] = useState(false);
@@ -129,7 +136,7 @@ export function NewPurchasePage() {
         setLines(pending.map((l, i) => ({
           ...newPLine(),
           product: prods[i] ?? { id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' },
-          qtyMilli: l.qtyMilli - (l.receivedQtyMilli ?? 0), pendingMilli: l.qtyMilli - (l.receivedQtyMilli ?? 0), unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0, taxRate: l.taxRate,
+          ...inPacks(prods[i] ?? null, l, l.qtyMilli - (l.receivedQtyMilli ?? 0)), pendingMilli: l.qtyMilli - (l.receivedQtyMilli ?? 0), discountRate: l.discountRate ?? 0, taxRate: l.taxRate,
           mrpMinor: prods[i]?.mrpMinor ?? null, salePriceMinor: prods[i]?.salePriceMinor ?? null,
         })));
       });
@@ -141,26 +148,27 @@ export function NewPurchasePage() {
 
   // one key per receipt form: a double click or retry after a timeout cannot post the bill twice
   const [idemKey] = useState(() => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`));
+  const cash = useCashQuestion();
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (answer: object | void) => {
       const wh = whs.data?.find((w) => w.id === warehouseId);
-      return tenantApi.post<Receipt>('/purchases', {
+      return tenantApi.post<Receipt & { fromDrawer?: boolean }>('/purchases', {
         supplierId: supplier?.id, branchId: wh?.branchId ?? branchId, warehouseId: warehouseId || undefined, supplierInvoiceNo: invoiceNo || undefined, supplierInvoiceDate: invoiceDate || undefined,
         purchaseOrderId: orderId ?? undefined, note: note || undefined,
-        paid: paidNow && paidAmount ? { method: paidMethod, amountMinor: paidAmount, reference: paidRef || undefined } : undefined,
+        paid: paidNow && paidAmount ? { method: paidMethod, amountMinor: paidAmount, reference: paidRef || undefined, fromDrawer: paidMethod === 'cash' && shift === 'open' ? fromDrawer : undefined, ...answer } : undefined,
         lines: lines.filter(isReady).map((l) => ({
-          productId: l.product!.id, qtyMilli: l.qtyMilli!, freeQtyMilli: l.freeQtyMilli || undefined, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate,
+          ...lineBody(l), freeQtyMilli: l.freeQtyMilli || undefined,
           ...(l.product!.tracking === 'batch' ? { batchNo: l.batchNo || undefined, expiryDate: l.expiryDate || undefined, mrpMinor: l.mrpMinor ?? undefined, salePriceMinor: l.salePriceMinor ?? undefined } : {}),
           ...(l.product!.tracking === 'serial' ? { serialNos: serialsOf(l) } : {}),
         })),
       }, { 'idempotency-key': idemKey });
     },
     onSuccess: (r) => {
-      toast.success(`${r.number} posted — ${money(r.totalMinor)}`);
-      ['purchases', 'purchase-orders', 'purchase-order', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      toast.success(`${r.number} posted — ${money(r.totalMinor)}${r.fromDrawer ? '. The cash left your drawer.' : ''}`);
+      ['registers', 'register', 'purchases', 'purchase-orders', 'purchase-order', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       void navigate(`/app/purchases/${r.id}`, { replace: true });
     },
-    onError: (e) => (e instanceof ApiError && e.details?.fields ? (setErrors(e.details.fields), toast.error(e)) : toast.error(e)),
+    onError: (e) => { if (cash.ask(e, (answer) => save.mutate(answer))) return; if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
 
   if (orderId && order.isLoading) return <Panel><TableSkeleton rows={4} /></Panel>;
@@ -171,6 +179,7 @@ export function NewPurchasePage() {
   return (
     <>
       <Link to={orderId ? `/app/purchase-orders/${orderId}` : '/app/purchases'} className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> {orderId ? order.data?.number : 'Goods receipts'}</Link>
+      {cash.dialog}
       <PageHeader title={orderId ? `Receive against ${order.data?.number ?? ''}` : 'Receive goods'} description="Copy the supplier's bill line by line. Quantities you leave out stay pending on the order."
         actions={<Button variant="primary" size="lg" icon={<PackageCheck className="size-4" />} disabled={!supplier || !ready || !warehouseId} loading={save.isPending} onClick={() => save.mutate()}>Post receipt</Button>} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -204,6 +213,7 @@ export function NewPurchasePage() {
                   <Select aria-label="Payment method" value={paidMethod} onChange={(e) => setPaidMethod(e.target.value)}>
                     <option value="cash">Cash</option><option value="upi">UPI</option><option value="bank">Bank transfer</option><option value="card">Card</option><option value="other">Other</option>
                   </Select>
+                  {paidMethod === 'cash' && <DrawerChoice shift={shift} value={fromDrawer} onChange={setFromDrawer} />}
                   <Input aria-label="Payment reference" value={paidRef} onChange={(e) => setPaidRef(e.target.value)} placeholder="Reference (optional)" />
                   {errors['paid.amountMinor'] && <p className="text-[12px] text-danger">{errors['paid.amountMinor']}</p>}
                 </motion.div>
@@ -222,9 +232,11 @@ export function NewPurchasePage() {
 export function PurchaseDetailPage() {
   const { id } = useParams();
   const can = useCan();
+  const isOwner = useIsOwner();
   const navigate = useNavigate();
   const whs = useWarehouses();
   const [returning, setReturning] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const detail = useQuery({ queryKey: ['purchase', id], queryFn: () => tenantApi.get<{ receipt: Receipt; returns: { id: string; number: string; date: string; totalMinor: number }[] }>(`/purchases/${id}`) });
   if (detail.isLoading) return <Panel><TableSkeleton rows={5} /></Panel>;
   if (detail.isError || !detail.data) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
@@ -237,12 +249,14 @@ export function PurchaseDetailPage() {
       <Link to="/app/purchases" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> Goods receipts</Link>
       <PageHeader title={`${isReturn ? 'Debit note' : 'Goods receipt'} ${r.number}`} description={`${r.supplier.name} · ${date(r.date)}${r.supplierInvoiceNo ? ` · their invoice ${r.supplierInvoiceNo}` : ''}`}
         meta={<>
-          {isReturn ? <Badge tone="violet">Debit note</Badge> : r.balanceMinor > 0 ? <Badge tone="warning">{money(r.balanceMinor)} unpaid</Badge> : <Badge tone="positive">Paid</Badge>}
-          {r.status === 'void' && <Badge tone="danger">Void</Badge>}
+          {isReturn ? <Badge tone="violet">Debit note</Badge> : r.status === 'void' ? null : r.balanceMinor > 0 ? <Badge tone="warning">{money(r.balanceMinor)} unpaid</Badge> : <Badge tone="positive">Paid</Badge>}
+          {r.status === 'void' && <Badge tone="danger">Cancelled</Badge>}
         </>}
         actions={<>
           {!isReturn && r.balanceMinor > 0 && can('purchasing.payment.create') && can('purchasing.supplier.view') && <Button icon={<Wallet className="size-4" />} onClick={() => navigate(`/app/suppliers/${r.supplierId}`)}>Pay supplier</Button>}
+          {!isReturn && r.status !== 'void' && <Button icon={<Tag className="size-4" />} onClick={() => navigate('/app/products/labels', { state: { labels: r.lines.map((l) => ({ productId: l.productId, count: Math.max(1, Math.round((l.qtyMilli + (l.freeQtyMilli ?? 0)) / 1000)) })) } })}>Print labels</Button>}
           {returnable && can('purchasing.return.create') && <Button variant="danger" icon={<Undo2 className="size-4" />} onClick={() => setReturning(true)}>Return to supplier</Button>}
+          {!isReturn && r.status !== 'void' && isOwner && <Button variant="danger" icon={<Ban className="size-4" />} onClick={() => setCancelling(true)}>Cancel receipt</Button>}
         </>} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Panel title={isReturn ? 'Items returned' : 'Items received'} flush>
@@ -257,8 +271,8 @@ export function PurchaseDetailPage() {
                     {l.serialNos?.length ? <span className="block max-w-[220px] truncate font-mono text-ink-2" title={l.serialNos.join(', ')}>{l.serialNos.join(', ')}</span> : null}
                     {!l.batchNo && !l.serialNos?.length && <span className="text-ink-3">—</span>}
                   </Td>
-                  <Td align="right">{qty(l.qtyMilli, l.unit)}{l.freeQtyMilli ? <span className="block text-2xs text-positive">+{qty(l.freeQtyMilli)} free</span> : null}{l.returnedQtyMilli ? <span className="block text-2xs text-danger">{qty(l.returnedQtyMilli)} returned</span> : null}</Td>
-                  <Td align="right">{money(l.unitPriceMinor)}{l.discountRate ? <span className="block text-2xs text-ink-3">−{pct(l.discountRate)}</span> : null}</Td>
+                  <Td align="right"><LineQty l={l} />{l.freeQtyMilli ? <span className="block text-2xs text-positive">+{qty(l.freeQtyMilli)} free</span> : null}{l.returnedQtyMilli ? <span className="block text-2xs text-danger">{qty(l.returnedQtyMilli)} returned</span> : null}</Td>
+                  <Td align="right">{lineRate(l)}{l.discountRate ? <span className="block text-2xs text-ink-3">−{pct(l.discountRate)}</span> : null}</Td>
                   <Td align="right" className="text-ink-2">{pct(l.taxRate)}</Td>
                   <Td align="right" className="font-medium">{money(l.totalMinor)}</Td>
                 </Tr>
@@ -299,6 +313,7 @@ export function PurchaseDetailPage() {
               ...(r.purchaseOrderId ? [['Order', <Link key="o" to={`/app/purchase-orders/${r.purchaseOrderId}`} className="text-brand hover:underline">View order</Link>] as [string, React.ReactNode]] : []),
               ...(r.originalReceiptId ? [['Against', <Link key="g" to={`/app/purchases/${r.originalReceiptId}`} className="text-brand hover:underline">Original receipt</Link>] as [string, React.ReactNode]] : []),
               ['Note', r.note ?? '—'],
+              ...(r.voidReason ? [['Cancelled', r.voidReason] as [string, React.ReactNode]] : []),
             ]} />
           </Panel>
           {!!returns.length && (
@@ -312,6 +327,11 @@ export function PurchaseDetailPage() {
           )}
         </div>
       </div>
+      {cancelling && (
+        <CancelDialog path={`/purchases/${r.id}/void`} title={`Cancel goods receipt ${r.number}?`} confirm="Cancel receipt" done={`${r.number} cancelled`}
+          body="The stock leaves again and the supplier's bill, input GST and accounting entries are reversed. The receipt stays on record, marked cancelled."
+          refresh={['purchases', 'purchase', 'purchase-orders', 'purchase-order', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers']} onClose={() => setCancelling(false)} />
+      )}
       {returnable && <ReturnDialog open={returning} onClose={() => setReturning(false)} receipt={r} />}
     </>
   );
@@ -325,7 +345,7 @@ function ReturnDialog({ open, onClose, receipt }: { open: boolean; onClose: () =
   const [errors, setErrors] = useState<Record<string, string>>({});
   const chosen = Object.entries(qtys).filter(([, v]) => v && v > 0).map(([i, v]) => ({ index: Number(i), qtyMilli: v! }));
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Receipt>(`/purchases/${receipt.id}/return`, { lines: chosen, reason }),
+    mutationFn: () => postOnce<Receipt>(`/purchases/${receipt.id}/return`, { lines: chosen, reason }),
     onSuccess: (dn) => {
       toast.success(`Debit note ${dn.number} posted`);
       ['purchases', 'purchase', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));

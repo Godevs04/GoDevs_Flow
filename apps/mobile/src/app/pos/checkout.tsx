@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api, ApiError } from '@/api/client';
 import { useDebounced, useScope, useWrite } from '@/api/hooks';
-import type { Invoice } from '@/api/types';
-import { needsPrescription, pricedBody, saleBody, useCart, type PayInput } from '@/features/sales/cart';
+import type { Invoice, OfferGiven } from '@/api/types';
+import { lineKey, lineUnit, needsPrescription, pricedBody, saleBody, useCart, type PayInput } from '@/features/sales/cart';
 import { CustomerSheet } from '@/features/sales/CustomerSheet';
+import { OffersGiven } from '@/features/sales/offers';
 import { confirmPending, submitSale, usePending } from '@/features/sales/submit';
 import { dateTime, money, qty, toMinor } from '@/lib/format';
 import { errorText, useCan } from '@/session/store';
@@ -17,7 +18,7 @@ import { Screen } from '@/ui/screen';
 import { EmptyState, ErrorState, Skeleton } from '@/ui/states';
 import { color, space } from '@/ui/theme';
 
-export interface Preview { subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; roundOffMinor: number; totalMinor: number; lines: { productId: string; unitPriceMinor: number }[] }
+export interface Preview { subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; roundOffMinor: number; totalMinor: number; offers?: OfferGiven[]; lines: { productId: string; unitPriceMinor: number; offerDiscountMinor?: number }[] }
 type Method = PayInput['method'];
 const METHODS: { value: Method; label: string }[] = [{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }, { value: 'card', label: 'Card' }, { value: 'bank', label: 'Bank' }, { value: 'credit', label: 'Pay later' }];
 const done = (inv: Invoice) => { router.dismissTo('/'); router.push({ pathname: '/sales/[id]', params: { id: inv.id, fresh: '1' } }); };
@@ -82,14 +83,15 @@ function Pay({ branchId, branchName }: { branchId: string; branchName: string })
   const failure = sale.error instanceof ApiError ? sale.error : null;
   return (
     <Screen footer={<Button label={quote ? `${method === 'credit' ? 'Bill' : 'Take'} ${money(quote.totalMinor)}` : 'Working out the total'} disabled={!quote || short || rxMissing} loading={sale.isPending} onPress={pay} />}>
-      {failure ? <Notice tone="danger">{failure.message}{failure.code === 'OFFLINE' ? '' : ' Nothing was billed.'}</Notice> : null}
+      {failure ? <Notice tone="danger">{failure.details?.totalChanged ? 'A price or offer has changed. Check the new total below.' : failure.message}{failure.code === 'OFFLINE' ? '' : ' Nothing was billed.'}</Notice> : null}
       <Panel title="Customer">
         <ListItem first title={cart.customer?.name ?? 'Walk-in customer'} sub={cart.customer?.phone ?? (can('crm.customer.view') ? 'Tap to choose a customer' : null)} chevron={can('crm.customer.view')} onPress={can('crm.customer.view') ? () => setWho(true) : undefined} />
       </Panel>
       <Panel title="Items">
         {cart.lines.map((l, i) => {
           const unit = quote?.lines[i]?.unitPriceMinor;
-          return <ListItem key={l.product.id} first={!i} title={l.product.name} sub={l.serialNos.length ? l.serialNos.join(', ') : null} meta={l.discountMinor ? `${money(l.discountMinor)} off` : null} value={qty(l.qtyMilli, l.product.unit)} badge={unit !== undefined ? <Txt v="small" c={color.ink3}>{money(unit)} each</Txt> : undefined} />;
+          const offer = quote?.lines[i]?.offerDiscountMinor;
+          return <ListItem key={lineKey(l)} first={!i} title={l.product.name} sub={l.serialNos.length ? l.serialNos.join(', ') : null} meta={[l.discountMinor ? `${money(l.discountMinor)} off` : '', offer ? `Offer: ${money(offer)} off` : ''].filter(Boolean).join(' · ') || null} value={qty(l.qtyMilli, lineUnit(l))} badge={unit !== undefined ? <Txt v="small" c={color.ink3}>{money(unit)} each</Txt> : undefined} />;
         })}
       </Panel>
       {rx ? (
@@ -108,14 +110,14 @@ function Pay({ branchId, branchName }: { branchId: string; branchName: string })
           : method === 'credit' ? <Txt v="small" c={color.ink3}>The full amount is added to what {cart.customer?.name} owes. Their credit limit applies.</Txt>
           : <TextInput label="Reference (optional)" value={reference} onChangeText={setReference} maxLength={80} hint="Confirm that the money arrived before you continue. The app records the payment; it does not collect it." />}
       </View>
-      {price.isError ? <ErrorState error={price.error} onRetry={() => void price.refetch()} /> : quote ? <Totals q={quote} /> : off !== null ? <Skeleton rows={2} /> : null}
+      {price.isError ? <ErrorState error={price.error} onRetry={() => void price.refetch()} /> : quote ? <><OffersGiven offers={quote.offers} /><Totals q={quote} /></> : off !== null ? <Skeleton rows={2} /> : null}
       <Txt v="small" c={color.ink3} style={s.center}>Billing from {branchName}</Txt>
       <CustomerSheet open={who} onClose={() => setWho(false)} onPick={(customer) => { useCart.setState({ customer }); if (!customer && method === 'credit') setMethod('cash'); setWho(false); }} />
     </Screen>
   );
 }
 
-export function Totals({ q }: { q: Omit<Preview, 'lines'> }) {
+export function Totals({ q }: { q: Omit<Preview, 'lines' | 'offers'> }) {
   const rows: [string, number][] = [['Subtotal', q.subtotalMinor], ['Discount', -q.discountMinor], ['Taxable value', q.taxableMinor], ['CGST', q.cgstMinor], ['SGST', q.sgstMinor], ['IGST', q.igstMinor], ['Cess', q.cessMinor], ['Round-off', q.roundOffMinor]];
   return <Panel><View style={s.pad}>{rows.filter(([l, v]) => v !== 0 || l === 'Subtotal').map(([l, v]) => <Field key={l} label={l} value={money(v)} />)}<Field label="Total" value={money(q.totalMinor)} strong /></View></Panel>;
 }

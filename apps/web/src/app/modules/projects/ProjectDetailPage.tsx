@@ -410,7 +410,7 @@ function ExpenseDrawer({ project, accounts, onClose }: { project: ProjectLite; a
         <Field label="Expense account" error={errors.accountId}>{(p) => <Select {...p} value={f.accountId} onChange={(e) => setF({ ...f, accountId: e.target.value })}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</Select>}</Field>
         <Field label="Paid to" optional className="col-span-2">{(p) => <Input {...p} value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} />}</Field>
         <Field label="Amount (incl. GST)" error={errors.amountMinor}>{(p) => <MoneyInput {...p} value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />}</Field>
-        <Field label="GST input credit" optional error={errors.taxMinor}>{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
+        <Field label="GST on the bill" optional hint="Kept separate, not claimed as credit" error={errors.taxMinor}>{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
         <Field label="Paid by">{(p) => <Select {...p} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{['cash', 'upi', 'bank', 'card', 'other'].map((m) => <option key={m}>{m}</option>)}</Select>}</Field>
         <Field label="Reference" optional>{(p) => <Input {...p} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />}</Field>
         <Field label="Note" optional className="col-span-2">{(p) => <Input {...p} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>

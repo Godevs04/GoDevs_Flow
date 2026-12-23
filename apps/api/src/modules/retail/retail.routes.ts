@@ -7,7 +7,7 @@ import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse } from '../../lib/http';
 import { newId } from '../../lib/ids';
-import { branchScope, dateRange, isUuid, page, search } from '../../lib/list';
+import { branchScope, dateRange, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
 import { minor, uuid, optStr, PAY_METHOD } from '../../lib/z';
@@ -239,20 +239,4 @@ retailRouter.get('/pharmacy/substitutes/:productId', requirePermission('catalog.
   if (!p?.drugGenericName) { res.json({ items: [] }); return; }
   const items = await db().product.findMany({ where: { id: { not: p.id }, status: 'active', drugGenericName: p.drugGenericName }, select: { id: true, name: true, salePriceMinor: true, mrpMinor: true, drugManufacturer: true }, take: 20 });
   res.json({ generic: p.drugGenericName, items: items.map(({ drugManufacturer, ...x }) => ({ ...x, drug: { manufacturer: drugManufacturer ?? undefined } })) });
-});
-
-// ---------------------------------------------------------------- electronics warranty
-
-retailRouter.get('/warranty/:serialNo', requirePermission('electronics.warranty.view'), async (req, res) => {
-  const serialNo = String(req.params.serialNo).trim().toUpperCase();
-  const s = await db().serial.findFirst({ where: { serialNo }, orderBy: { createdAt: 'desc' } });
-  if (!s) throw notFound(`Serial ${serialNo}`);
-  const sale = s.sale as { invoiceId?: string } | null;
-  const [product, invoice, jobs] = await Promise.all([
-    db().product.findUnique({ where: { id: s.productId }, select: { id: true, name: true, sku: true, brand: true, warrantyMonths: true } }),
-    isUuid(sale?.invoiceId) ? db().salesInvoice.findUnique({ where: { id: sale.invoiceId }, select: { id: true, number: true, date: true, customerName: true, customerPhone: true, customerGstin: true, totalMinor: true } }) : null,
-    db().jobCard.findMany({ where: { assetSerialNo: serialNo }, select: { id: true, number: true, createdAt: true, complaint: true, status: true, warranty: true, invoiceNumber: true }, orderBy: { createdAt: 'desc' } }),
-  ]);
-  const until = s.warrantyUntil;
-  res.json({ serial: s, product, invoice: invoice ? invoiceHead(invoice) : null, jobs, warranty: { until, active: Boolean(until && until > new Date()), daysLeft: until ? Math.ceil((+until - Date.now()) / 86_400_000) : null } });
 });

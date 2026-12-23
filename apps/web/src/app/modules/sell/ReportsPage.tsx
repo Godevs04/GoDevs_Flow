@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { BarChart3 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { experienceFor, wordsFor } from '@godevsflow/shared/industry';
 import { date, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { BarChart, Button, EmptyState, ErrorState, Input, PageHeader, Panel, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, qty } from '../../../ui';
@@ -22,7 +23,24 @@ const REPORTS = [
   { key: 'stock-valuation', label: 'Stock valuation', permission: 'inventory.valuation.view', dated: false, about: 'Quantity on hand valued at weighted average cost, as of now.' },
   { key: 'receivables', label: 'Receivables ageing', permission: 'crm.customer.view', dated: false, about: 'Who owes you, bucketed by how old the bill is, as of now.' },
   { key: 'branches', label: 'Branches', permission: 'pos.report.view', dated: true, about: 'Sales, GST and expenses side by side for each branch.' },
+  { key: 'departments', label: 'Category sales', permission: 'pos.report.view', dated: true, about: 'Which groups bring in the sales, with their share.' },
+  { key: 'brands', label: 'Brand sales', permission: 'pos.report.view', dated: true, about: 'Sales by the brand entered on each item.' },
+  { key: 'hours', label: 'Bills by hour', permission: 'pos.report.view', dated: true, about: 'When customers come, so you can plan counters and staff.' },
+  { key: 'offers', label: 'Offers given', permission: 'pos.report.view', dated: true, about: 'How often each offer was used, what it gave away and the sales it came with.' },
+  { key: 'slow-stock', label: 'Slow stock', permission: 'inventory.stock.view', dated: false, about: 'Items in stock that have not sold for 30 days or more.' },
+  { key: 'size-gaps', label: 'Size gaps', permission: 'inventory.stock.view', dated: false, only: true, about: 'Designs where a size or colour has run out while others are still in stock.' },
+  { key: 'reorder', label: 'What to reorder', permission: 'inventory.stock.view', dated: false, about: 'Items at or below their reorder level, less what is already on order.' },
+  { key: 'expiring', label: 'Expiring stock', permission: 'inventory.stock.view', dated: false, only: true, about: 'Batches that expire within 30 days, or already have.' },
+  { key: 'warranty-ending', label: 'Warranty ending', permission: 'electronics.warranty.view', dated: false, about: 'Units you sold whose warranty ends within 30 days, with the customer to call.' },
 ] as const;
+/** The trade's own reports come first; those marked `only` appear just for trades that use them. */
+function useReports() {
+  const can = useCan();
+  const industry = useTenant((s) => s.session?.organization.industry);
+  const mine = experienceFor(industry)?.reports ?? [];
+  const place = (k: string) => (mine.includes(k) ? mine.indexOf(k) : mine.length);
+  return REPORTS.filter((r) => can(r.permission) && (!('only' in r) || mine.includes(r.key))).map((r) => (r.key === 'departments' ? { ...r, label: `${wordsFor(industry).category} sales` } : r)).sort((a, b) => place(a.key) - place(b.key));
+}
 
 const PRESETS = [
   { key: 'today', label: 'Today', from: () => today() },
@@ -35,7 +53,7 @@ const fmt = (c: Column, v: unknown) => {
   if (v === null || v === undefined || v === '') return '—';
   if (c.money && typeof v === 'number') return money(v);
   if (c.qty && typeof v === 'number') return qty(v);
-  if (c.key === 'date' && typeof v === 'string') return date(v);
+  if (typeof v === 'string' && (c.key === 'date' || /^\d{4}-\d\d-\d\dT/.test(v))) return date(v);
   if (c.key === 'marginPct' && typeof v === 'number') return `${v.toLocaleString('en-IN')}%`;
   if (c.key === 'status' || c.key === 'kind') return String(v).replace('_', ' ');
   return typeof v === 'number' ? v.toLocaleString('en-IN') : String(v);
@@ -44,10 +62,10 @@ const fmt = (c: Column, v: unknown) => {
 export function ReportsPage() {
   const can = useCan();
   const branches = useTenant((s) => s.session?.branches ?? []);
-  const available = REPORTS.filter((r) => can(r.permission));
+  const available = useReports();
   const [params, setParams] = useSearchParams();
   const key = available.find((r) => r.key === params.get('r'))?.key ?? available[0]?.key;
-  const report = REPORTS.find((r) => r.key === key);
+  const report = available.find((r) => r.key === key);
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [branchId, setBranchId] = useState('');
@@ -94,20 +112,20 @@ export function ReportsPage() {
         ) : (
           <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: data.isFetching ? 0.6 : 1 }} className="max-h-[calc(100vh-330px)] overflow-auto">
             <Table>
-              <thead><tr>{cols.map((c) => <Th key={c.key} align={c.money || c.qty || c.key === 'bills' ? 'right' : undefined}>{c.label}</Th>)}</tr></thead>
+              <thead><tr>{cols.map((c) => <Th key={c.key} align={c.money || c.qty || typeof rows[0]?.[c.key] === 'number' ? 'right' : undefined}>{c.label}</Th>)}</tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <Tr key={i}>{cols.map((c) => {
                     const v = r[c.key];
                     const neg = typeof v === 'number' && v < 0 && (c.money || c.qty);
-                    return <Td key={c.key} align={c.money || c.qty || c.key === 'bills' ? 'right' : undefined} className={neg ? 'text-danger' : c.key === 'cashDiff' && typeof v === 'number' && v !== 0 ? 'font-semibold text-warning' : undefined}>{fmt(c, v)}</Td>;
+                    return <Td key={c.key} align={c.money || c.qty || typeof rows[0]?.[c.key] === 'number' ? 'right' : undefined} className={neg ? 'text-danger' : c.key === 'cashDiff' && typeof v === 'number' && v !== 0 ? 'font-semibold text-warning' : undefined}>{fmt(c, v)}</Td>;
                   })}</Tr>
                 ))}
               </tbody>
               {footer && (
                 <tfoot>
                   <tr className="sticky bottom-0 bg-sunken/95 font-semibold">
-                    {cols.map((c, i) => <Td key={c.key} align={c.money ? 'right' : undefined} className="border-t-2 border-line-strong">{i === 0 ? `Total · ${rows.length.toLocaleString('en-IN')} rows` : c.money && !['avgCost', 'avg'].includes(c.key) ? money(footer[c.key]) : ''}</Td>)}
+                    {cols.map((c, i) => <Td key={c.key} align={c.money ? 'right' : undefined} className="border-t-2 border-line-strong">{i === 0 ? `Total · ${rows.length.toLocaleString('en-IN')} rows` : c.money && !['avgCost', 'avg', 'average', 'price'].includes(c.key) ? money(footer[c.key]) : ''}</Td>)}
                   </tr>
                 </tfoot>
               )}

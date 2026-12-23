@@ -1,4 +1,4 @@
-import { effectivePrice } from '@godevsflow/shared/billing';
+import { effectivePrice, packPrice } from '@godevsflow/shared/billing';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useApi } from '@/api/hooks';
@@ -34,6 +34,8 @@ export default function ProductScreen() {
             <View style={s.head}><Txt v="title">{p.name}</Txt><Txt v="small" c={color.ink3}>{p.sku}{p.brand ? ` · ${p.brand}` : ''}</Txt></View>
             <MetricSummary items={[{ label: effectivePrice(p) !== p.salePriceMinor ? `Offer price, usually ${money(p.salePriceMinor)}` : 'Selling price', value: money(effectivePrice(p)), note: p.priceIncludesTax ? 'Including GST' : 'Plus GST' }, ...(p.trackInventory ? [{ label: 'In stock', value: qty(held, p.unit), ...stockNote(held, kept, p.reorderLevelMilli) }] : [])]} />
             {p.drug?.schedule ? <Notice tone="warning">Schedule {p.drug.schedule} medicine. A prescription record is needed to sell it.</Notice> : null}
+            {p.mrpMinor && !p.mrpExempt && effectivePrice(p) > p.mrpMinor ? <Notice tone="danger">{`The price is above the MRP of ${money(p.mrpMinor)}, so this cannot be sold. Correct the price or the MRP on the website.`}</Notice> : null}
+            {p.packs?.length ? <Panel title="Packs">{p.packs.map((x, i) => <ListItem key={x.id} first={!i} title={x.name} sub={`${qty(x.sizeMilli, p.unit)}${x.forSale ? '' : ', for buying only'}`} value={x.forSale ? money(packPrice(p, x)) : undefined} />)}</Panel> : null}
             {byPlace.length ? <Panel title="By location">{byPlace.map(([w, n], i) => <ListItem key={w} first={!i} title={place(w)} value={qty(n, p.unit)} />)}</Panel> : null}
             <Panel title="Details"><View style={s.pad}>
               <Field label="Type" value={humanize(p.kind)} /><Field label="GST" value={percent(p.taxRate)} />{p.hsn ? <Field label="HSN" value={p.hsn} /> : null}{p.mrpMinor ? <Field label="MRP" value={money(p.mrpMinor)} /> : null}{p.barcode ? <Field label="Barcode" value={p.barcode} /> : null}

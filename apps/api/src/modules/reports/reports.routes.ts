@@ -1,69 +1,13 @@
-import { Router, type Request, type Response } from 'express';
+import { Router } from 'express';
+import { costOf } from '../inventory/costing';
 import { db, Prisma, rawQuery } from '../../db/client';
-import { requirePermission, type TenantAuth } from '../../middleware/auth';
-import { branchScope, type ScopeSource } from '../../lib/list';
-import { milliQty, rupees, toCsv } from '../../lib/csv';
+import { requireAnyPermission, requirePermission } from '../../middleware/auth';
+import { branchScope } from '../../lib/list';
 import { evaluate } from '@godevsflow/shared/permissions';
+import { branchSql, DAY_SQL, n, orgOf, range, result, send, SIGNED_TOTAL, type ReportInput, type ReportResult } from './report-kit';
+import { buildInsights, INSIGHT_PERMISSIONS, TRADE_REPORTS } from './trade-reports';
 
 export const reportsRouter = Router();
-
-/** What a report needs: the user's permissions/branch access and the query. Requests and background jobs both provide it. */
-export interface ReportInput {
-  auth: TenantAuth;
-  query: Record<string, unknown>;
-}
-export interface ReportColumn { key: string; label: string; money?: boolean; qty?: boolean }
-export interface ReportResult {
-  name: string;
-  columns: ReportColumn[];
-  rows: Record<string, unknown>[];
-  extra?: Record<string, unknown>;
-}
-
-function range(input: { query: Record<string, unknown> }) {
-  const now = new Date();
-  const q = input.query;
-  const from = typeof q.from === 'string' && q.from ? new Date(`${q.from}T00:00:00`) : new Date(now.getFullYear(), now.getMonth(), 1);
-  const to = typeof q.to === 'string' && q.to ? new Date(`${q.to}T23:59:59.999`) : now;
-  return { from, to };
-}
-
-/** The export permission for row-level reports (either the POS or the accounting one). */
-export const canExportReports = (auth: TenantAuth) => evaluate(auth, 'pos.report.export').allowed || evaluate(auth, 'accounting.report.export').allowed;
-
-/** CSV text for a report result: amounts as exact rupees, quantities from milli-units. */
-export function reportCsv(r: ReportResult) {
-  const fmt = (c: ReportColumn, v: unknown) => (c.money && typeof v === 'number' ? rupees(v) : c.qty && typeof v === 'number' ? milliQty(v) : (v as string | number | Date | null | undefined));
-  return toCsv([r.columns.map((c) => c.label), ...r.rows.map((row) => r.columns.map((c) => fmt(c, row[c.key])))]);
-}
-
-/** Sends JSON, or CSV when ?format=csv (export permission required). */
-function send(req: Request, res: Response, r: ReportResult) {
-  if (req.query.format === 'csv') {
-    if (!canExportReports(req.auth!)) {
-      res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You cannot export reports', details: { permission: 'pos.report.export' } } });
-      return;
-    }
-    res.setHeader('content-type', 'text/csv; charset=utf-8');
-    res.setHeader('content-disposition', `attachment; filename="${r.name}-${new Date().toISOString().slice(0, 10)}.csv"`);
-    res.send(reportCsv(r));
-    return;
-  }
-  res.json({ columns: r.columns, rows: r.rows, ...r.extra });
-}
-
-/** branchScope as a SQL condition on `alias."branchId"` (for raw reports). */
-function branchSql(input: ScopeSource, alias: string) {
-  const s = branchScope(input) as { branchId?: string | { in: string[] } };
-  const col = Prisma.raw(`${alias}."branchId"`);
-  if (s.branchId === undefined) return Prisma.empty;
-  if (typeof s.branchId === 'string') return Prisma.sql`AND ${col} = ${s.branchId}::uuid`;
-  return s.branchId.in.length ? Prisma.sql`AND ${col} = ANY(${s.branchId.in}::uuid[])` : Prisma.sql`AND false`;
-}
-const orgOf = (input: { auth?: TenantAuth }) => input.auth!.organizationId;
-const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
-const DAY_SQL = Prisma.sql`to_char(i.date AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')`;
-const SIGNED_TOTAL = Prisma.sql`CASE WHEN i.kind = 'credit_note' THEN -i."totalMinor" ELSE i."totalMinor" END`;
 
 /** Owner/manager home: today vs yesterday, last 14 days, top items, payment mix, dues, low stock. Real data only. */
 reportsRouter.get('/dashboard', requirePermission('pos.sale.view'), async (req, res) => {
@@ -77,7 +21,7 @@ reportsRouter.get('/dashboard', requirePermission('pos.sale.view'), async (req, 
   const [daily, top, mix, receivable, payable, lowStock, recent, openShifts] = await Promise.all([
     rawQuery<{ day: string; sales: bigint; bills: bigint; margin: bigint }>(Prisma.sql`
       SELECT ${DAY_SQL} AS day, SUM(${SIGNED_TOTAL}) AS sales, COUNT(*) FILTER (WHERE i.kind = 'invoice') AS bills,
-             COALESCE(SUM(i."taxableMinor" - i."costMinor") FILTER (WHERE i.kind = 'invoice'), 0) AS margin
+             COALESCE(SUM(CASE WHEN i.kind = 'credit_note' THEN i."costMinor" - i."taxableMinor" ELSE i."taxableMinor" - i."costMinor" END), 0) AS margin
       FROM sales_invoices i WHERE ${live} AND i.date >= ${since} GROUP BY 1 ORDER BY 1`),
     rawQuery<{ id: string | null; name: string; qty: bigint; amount: bigint }>(Prisma.sql`
       SELECT l."productId" AS id, MIN(l.name) AS name, SUM(l."qtyMilli") AS qty, SUM(l."totalMinor") AS amount
@@ -116,6 +60,11 @@ reportsRouter.get('/dashboard', requirePermission('pos.sale.view'), async (req, 
     recent: recent.map(({ customerName, ...r }) => ({ ...r, customer: customerName ? { name: customerName } : null })),
     openShifts,
   });
+});
+
+/** The figures a business of this trade looks at first. Each appears only when the person may see its report. */
+reportsRouter.get('/insights', requireAnyPermission(INSIGHT_PERMISSIONS), async (req, res) => {
+  res.json(await buildInsights({ auth: req.auth!, query: req.query }));
 });
 
 async function buildSalesRegister(req: ReportInput): Promise<ReportResult> {
@@ -191,9 +140,9 @@ async function buildCashiers(req: ReportInput): Promise<ReportResult> {
     FROM sales_invoices i
     WHERE i."organizationId" = ${orgOf(req)}::uuid AND i.date >= ${from} AND i.date <= ${to} ${branchSql(req, 'i')}
     GROUP BY i."createdBy" ORDER BY sales DESC`);
-  const shifts = await db().registerShift.findMany({ where: { ...branchScope(req), openedAt: { gte: from, lte: to }, status: 'closed' }, select: { openedByName: true, differenceMinor: true } });
+  const shifts = await db().registerShift.findMany({ where: { ...branchScope(req), openedAt: { gte: from, lte: to }, status: 'closed' }, select: { openedByName: true, differenceMinor: true, expectedCashMinor: true, corrections: { orderBy: { at: 'desc' }, take: 1, select: { countedCashMinor: true } } } });
   const diff = new Map<string, number>();
-  for (const s of shifts) diff.set(s.openedByName ?? '', (diff.get(s.openedByName ?? '') ?? 0) + (s.differenceMinor ?? 0));
+  for (const s of shifts) diff.set(s.openedByName ?? '', (diff.get(s.openedByName ?? '') ?? 0) + (s.corrections[0] ? s.corrections[0].countedCashMinor - (s.expectedCashMinor ?? 0) : s.differenceMinor ?? 0));
   return result('cashiers', [{ key: 'name', label: 'Cashier' }, { key: 'bills', label: 'Bills' }, { key: 'sales', label: 'Net sales', money: true }, { key: 'discounts', label: 'Discounts', money: true }, { key: 'returns', label: 'Returns' }, { key: 'voids', label: 'Voids' }, { key: 'cashDiff', label: 'Cash over/short', money: true }],
     rows.map((r) => ({ id: r.id, name: r.name, bills: n(r.bills), sales: n(r.sales), discounts: n(r.discounts), voids: n(r.voids), returns: n(r.returns), cashDiff: diff.get(r.name ?? '') ?? 0 })), { from, to });
 }
@@ -210,11 +159,11 @@ reportsRouter.get('/reports/purchase-register', requirePermission('purchasing.re
 async function buildStockValuation(_input: ReportInput): Promise<ReportResult> {
   const products = await db().product.findMany({
     where: { status: 'active', trackInventory: true, kind: { notIn: ['service', 'menu_item'] } },
-    select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, salePriceMinor: true, category: { select: { name: true } } },
+    select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, avgCostMilli: true, salePriceMinor: true, category: { select: { name: true } } },
   });
   const bal = await db().stockBalance.groupBy({ by: ['productId'], _sum: { qtyMilli: true } });
   const m = new Map(bal.map((b) => [b.productId, n(b._sum.qtyMilli)]));
-  const rows = products.map((p) => { const q = m.get(p.id) ?? 0; return { name: p.name, sku: p.sku, category: p.category?.name ?? '', qty: q, unit: p.unit, avgCost: p.avgCostMinor, value: Math.round((p.avgCostMinor * q) / 1000), retailValue: Math.round(((p.salePriceMinor ?? 0) * q) / 1000) }; }).filter((r) => r.qty !== 0).sort((a, b) => b.value - a.value);
+  const rows = products.map((p) => { const q = m.get(p.id) ?? 0; return { name: p.name, sku: p.sku, category: p.category?.name ?? '', qty: q, unit: p.unit, avgCost: p.avgCostMinor, value: costOf(p, q), retailValue: Math.round(((p.salePriceMinor ?? 0) * q) / 1000) }; }).filter((r) => r.qty !== 0).sort((a, b) => b.value - a.value);
   return result('stock-valuation', [{ key: 'name', label: 'Item' }, { key: 'sku', label: 'SKU' }, { key: 'category', label: 'Category' }, { key: 'qty', label: 'Qty', qty: true }, { key: 'unit', label: 'Unit' }, { key: 'avgCost', label: 'Avg cost', money: true }, { key: 'value', label: 'Value at cost', money: true }, { key: 'retailValue', label: 'Value at MRP/price', money: true }], rows, { totalMinor: rows.reduce((a, r) => a + r.value, 0) });
 }
 reportsRouter.get('/reports/stock-valuation', requirePermission('inventory.valuation.view'), async (req, res) => send(req, res, await buildStockValuation({ auth: req.auth!, query: req.query })));
@@ -256,10 +205,6 @@ async function buildBranches(req: ReportInput): Promise<ReportResult> {
 reportsRouter.get('/reports/branches', requirePermission('pos.report.view'), async (req, res) => send(req, res, await buildBranches({ auth: req.auth!, query: req.query })));
 
 
-function result(name: string, columns: ReportColumn[], rows: Record<string, unknown>[], extra?: Record<string, unknown>): ReportResult {
-  return { name, columns, rows, extra };
-}
-
 /** Row-level reports that can also run as background exports (same builders, same permissions). */
 export const REPORT_EXPORTS: Record<string, { label: string; permission: string; build: (input: ReportInput) => Promise<ReportResult> }> = {
   'sales-register': { label: 'Sales register', permission: 'pos.report.view', build: buildSalesRegister },
@@ -270,4 +215,6 @@ export const REPORT_EXPORTS: Record<string, { label: string; permission: string;
   'stock-valuation': { label: 'Stock valuation', permission: 'inventory.valuation.view', build: buildStockValuation },
   receivables: { label: 'Receivables ageing', permission: 'crm.customer.view', build: buildReceivables },
   branches: { label: 'Branches', permission: 'pos.report.view', build: buildBranches },
+  ...TRADE_REPORTS,
 };
+for (const [key, r] of Object.entries(TRADE_REPORTS)) reportsRouter.get(`/reports/${key}`, requirePermission(r.permission), async (req, res) => send(req, res, await r.build({ auth: req.auth!, query: req.query })));

@@ -12,6 +12,7 @@
     "./billing": "./src/billing/index.ts",
     "./printing": "./src/printing/index.ts",
     "./payroll": "./src/payroll/index.ts",
+    "./industry": "./src/industry/index.ts",
     "./customization": "./src/customization/index.ts"
   },
   "scripts": {

@@ -71,8 +71,8 @@ describe('documents', () => {
     expect(dl.headers['content-disposition']).toContain('attachment');
     expect(dl.headers['x-content-type-options']).toBe('nosniff');
     expect(Buffer.compare(dl.body as Buffer, PDF)).toBe(0);
-    // tampered tokens are rejected
-    const tampered = link.body.url.replace(/.$/, (c: string) => (c === 'A' ? 'B' : 'A'));
+    // tampered tokens are rejected (the last character must change the signature's bits, not only its padding)
+    const tampered = link.body.url.replace(/.$/, (c: string) => (c === 'A' ? 'Q' : 'A'));
     expect((await api().get(tampered)).status).toBe(404);
     expect((await api().get('/api/v1/files/not-a-token')).status).toBe(404);
 

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
@@ -11,6 +11,7 @@ import { minor, uuid, optStr } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { StockMovementType } from '../../generated/prisma/enums';
 import { productOut } from '../catalog/product-view';
+import { costOf } from './costing';
 import { reservedAt } from './reservations.service';
 import { cancelTransfer, createAdjustment, dispatchTransfer, findAdjustmentByKey, findTransferByKey, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
 import { movementOut } from './stock.service';
@@ -32,7 +33,7 @@ inventoryRouter.get('/stock', requirePermission('inventory.stock.view'), async (
   const whIds = wh ? whs.filter((w) => w.id === wh).map((w) => w.id) : whs.map((w) => w.id);
   const where: Prisma.ProductWhereInput = { status: 'active', trackInventory: true, kind: { notIn: ['service', 'menu_item'] }, ...search(req, ['name', 'sku', 'barcode']) };
   if (uid(req.query.categoryId)) where.categoryId = uid(req.query.categoryId);
-  const products = await db().product.findMany({ where, select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, reorderLevelMilli: true, reorderQtyMilli: true, tracking: true, categoryId: true, salePriceMinor: true }, orderBy: { name: 'asc' } });
+  const products = await db().product.findMany({ where, select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, avgCostMilli: true, reorderLevelMilli: true, reorderQtyMilli: true, tracking: true, categoryId: true, salePriceMinor: true }, orderBy: { name: 'asc' } });
   const bal = await db().stockBalance.groupBy({ by: ['productId', 'warehouseId'], where: { warehouseId: { in: whIds }, productId: { in: products.map((x) => x.id) } }, _sum: { qtyMilli: true } });
   const byP = new Map<string, { total: number; byWarehouse: Record<string, number> }>();
   for (const b of bal) {
@@ -48,7 +49,8 @@ inventoryRouter.get('/stock', requirePermission('inventory.stock.view'), async (
   let rows = products.map((x) => {
     const s = byP.get(x.id) ?? { total: 0, byWarehouse: {} };
     const reservedMilli = held.get(x.id) ?? 0;
-    return { ...x, qtyMilli: s.total, reservedMilli, availableMilli: s.total - reservedMilli, byWarehouse: s.byWarehouse, valueMinor: Math.round((x.avgCostMinor * s.total) / 1000), low: x.reorderLevelMilli > 0 && s.total <= x.reorderLevelMilli };
+    const { avgCostMilli: _fine, ...row } = x;
+    return { ...row, qtyMilli: s.total, reservedMilli, availableMilli: s.total - reservedMilli, byWarehouse: s.byWarehouse, valueMinor: costOf(x, s.total), low: x.reorderLevelMilli > 0 && s.total <= x.reorderLevelMilli };
   });
   if (req.query.filter === 'low') rows = rows.filter((r) => r.low);
   if (req.query.filter === 'out') rows = rows.filter((r) => r.qtyMilli <= 0);
@@ -85,7 +87,7 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
   });
   const productRows = await db().product.findMany({
     where: { id: { in: [...new Set(batches.map((b) => b.productId))] } },
-    select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, drugGenericName: true, drugManufacturer: true, drugSchedule: true, drugComposition: true, drugPackSize: true },
+    select: { id: true, name: true, sku: true, unit: true, avgCostMinor: true, avgCostMilli: true, drugGenericName: true, drugManufacturer: true, drugSchedule: true, drugComposition: true, drugPackSize: true },
   });
   const products = new Map(productRows.map((x) => [x.id, productOut(x)]));
   const wn = new Map(whs.map((w) => [w.id, w.name]));
@@ -94,7 +96,7 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
     batchId: b.id, batchNo: b.batchNo, expiryDate: b.expiryDate, mrpMinor: b.mrpMinor, product: products.get(b.productId), qtyMilli: x.qtyMilli,
     warehouseId: x.warehouseId, warehouseName: wn.get(x.warehouseId),
     daysLeft: b.expiryDate ? Math.floor((b.expiryDate.getTime() - now) / 86_400_000) : null,
-    valueMinor: Math.round(((products.get(b.productId)?.avgCostMinor ?? 0) * x.qtyMilli) / 1000),
+    valueMinor: products.has(b.productId) ? costOf(products.get(b.productId)!, x.qtyMilli) : 0,
   })));
   res.json({ items, horizonDays: days });
 });
@@ -173,16 +175,27 @@ inventoryRouter.post('/stock/transfers', requirePermission('inventory.transfer.c
   res.status(201).json(t);
 });
 
+/** Goods are received by the branch they were sent to, and called back by the branch that sent them. */
+async function transferAt(req: Request, id: string, side: 'fromBranchId' | 'toBranchId') {
+  if (!(await db().stockTransfer.findFirst({ where: { id, ...branchScope(req, side) }, select: { id: true } }))) throw notFound('Transfer');
+}
+
 inventoryRouter.post('/stock/transfers/:id/receive', requirePermission('inventory.transfer.approve'), async (req, res) => {
   const id = idParam(req, 'id', 'Transfer');
-  const t = await inTransaction(async () => receiveTransfer(await ctxFrom(req), id));
+  const t = await inTransaction(async () => {
+    await transferAt(req, id, 'toBranchId');
+    return receiveTransfer(await ctxFrom(req), id);
+  });
   await audit(req, { action: 'stock.transfer_received', entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} received` });
   res.json(t);
 });
 
 inventoryRouter.post('/stock/transfers/:id/cancel', requirePermission('inventory.transfer.approve'), async (req, res) => {
   const id = idParam(req, 'id', 'Transfer');
-  const t = await inTransaction(async () => cancelTransfer(await ctxFrom(req), id));
+  const t = await inTransaction(async () => {
+    await transferAt(req, id, 'fromBranchId');
+    return cancelTransfer(await ctxFrom(req), id);
+  });
   await audit(req, { action: 'stock.transfer_cancelled', entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} cancelled; stock returned to source` });
   res.json(t);
 });
@@ -208,16 +221,26 @@ inventoryRouter.post('/stock/counts', requirePermission('inventory.count.create'
   res.status(201).json(c);
 });
 
+async function countInScope(req: Request, id: string) {
+  if (!(await db().stockCount.findFirst({ where: { id, ...branchScope(req) }, select: { id: true } }))) throw notFound('Count');
+}
+
 inventoryRouter.patch('/stock/counts/:id', requirePermission('inventory.count.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Count');
   const input = parse(z.object({ lines: z.array(z.object({ index: z.number().int().min(0), countedQtyMilli: z.number().int().min(0).nullable() })).max(5000) }), req.body);
-  const c = await inTransaction(async () => saveCount(await ctxFrom(req), id, input.lines));
+  const c = await inTransaction(async () => {
+    await countInScope(req, id);
+    return saveCount(await ctxFrom(req), id, input.lines);
+  });
   res.json(c);
 });
 
 inventoryRouter.post('/stock/counts/:id/post', requirePermission('inventory.count.approve'), async (req, res) => {
   const id = idParam(req, 'id', 'Count');
-  const r = await inTransaction(async () => postCount(await ctxFrom(req), id));
+  const r = await inTransaction(async () => {
+    await countInScope(req, id);
+    return postCount(await ctxFrom(req), id);
+  });
   await audit(req, { action: 'stock.count_posted', entity: 'stockCount', entityId: id, summary: `Physical count ${r.count.number} posted${r.adjustment ? ` with adjustment ${r.adjustment.number}` : ' (no differences)'}` });
   res.json(r);
 });

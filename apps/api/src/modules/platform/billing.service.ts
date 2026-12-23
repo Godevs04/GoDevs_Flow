@@ -1,4 +1,4 @@
-import { calculateDocument, divRound, financialYear, getModule, missingDependencies, requiredChain, stateCodeOf } from '@godevsflow/shared';
+import { calculateDocument, divRound, financialYear, getModule, heldBackBy, includedModulesFor, missingDependencies, requiredChain, stateCodeOf } from '@godevsflow/shared';
 import { db, inTransaction, isDuplicateKey, Prisma, rawExecute, rawQuery } from '../../db/client';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { newId } from '../../lib/ids';
@@ -265,6 +265,13 @@ function loadPlan(planId: string) {
   return db().subscriptionPlan.findUnique({ where: { id: planId } });
 }
 
+/** What the plan includes for this business: the plan's modules, and the one industry experience in every plan. Runs as the tenant. */
+export const planModulesFor = (plan: { includedModules: string[] }, industry: string) => includedModulesFor(plan.includedModules, industry);
+export async function planModulesOf(plan: { includedModules: string[] }) {
+  const org = await db().organization.findFirstOrThrow({ select: { industry: true } });
+  return planModulesFor(plan, org.industry);
+}
+
 /** Refuses a plan whose limits are below current usage, or that would drop modules still in use. Runs as the tenant. */
 async function assertPlanFits(plan: PlanRow, addonIds: string[]) {
   const usage = await usageOf();
@@ -275,7 +282,12 @@ async function assertPlanFits(plan: PlanRow, addonIds: string[]) {
       throw new AppError('LIMIT_REACHED', `The ${plan.name} plan allows ${limit} ${k}; you have ${usage[k]}. Reduce them first.`, { kind: k, limit, used: usage[k] });
     }
   }
-  const included = new Set(plan.includedModules);
+  // What the plan holds back must not be in use: its screens would disappear with work still open.
+  if (heldBackBy(plan.code).includes('purchasing.order.')) {
+    const open = await db().purchaseOrder.count({ where: { status: { in: ['draft', 'pending_approval', 'approved', 'partially_received'] } } });
+    if (open) throw conflict(`The ${plan.name} plan does not include purchase orders. Receive or cancel ${open === 1 ? 'the open one' : `the ${open} open ones`} first.`);
+  }
+  const included = new Set(await planModulesOf(plan));
   const ents = await db().moduleEntitlement.findMany({ where: { source: 'plan' } });
   const lostActive = ents.filter((e) => !included.has(e.moduleId) && !addonIds.includes(e.moduleId) && e.status === 'activated').map((e) => e.moduleId);
   if (lostActive.length) {
@@ -284,11 +296,11 @@ async function assertPlanFits(plan: PlanRow, addonIds: string[]) {
 }
 
 /** Aligns plan entitlements with `plan`: grants newly included modules, drops unused ones it no longer includes. Runs as the tenant. */
-async function applyPlanEntitlements(organizationId: string, plan: PlanRow) {
-  const included = plan.includedModules;
+export async function applyPlanEntitlements(organizationId: string, plan: PlanRow) {
+  const included = await planModulesOf(plan);
   const published = new Set((await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } })).map((m) => m.moduleId));
   const account = await getAccount(organizationId);
-  await db().moduleEntitlement.deleteMany({ where: { source: 'plan', moduleId: { notIn: included }, status: { not: 'activated' } } });
+  await db().moduleEntitlement.deleteMany({ where: { source: 'plan', moduleId: { notIn: included }, status: { notIn: ['activated', 'suspended'] } } });
   const grant = included.filter((m) => published.has(m));
   if (grant.length) {
     await db().moduleEntitlement.createMany({ data: grant.map((moduleId) => ({ organizationId, moduleId, status: 'available' as const, source: 'plan' as const })), skipDuplicates: true });
@@ -599,7 +611,12 @@ export async function cancelMarketplaceOrder(orderId: string, actor: Actor, reas
     const order = await db().marketplaceOrder.findFirstOrThrow({ where: { id: orderId } });
     if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') throw new AppError('INVALID_STATE', `Order is ${order.status.replace('_', ' ')} and cannot be cancelled`);
     const updated = await db().marketplaceOrder.update({ where: { id: order.id }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason } });
-    if (order.invoiceId) await db().saasInvoice.updateMany({ where: { id: order.invoiceId, status: 'due' }, data: { status: 'void', voidReason: `Order cancelled: ${reason}` } });
+    if (order.invoiceId) {
+      const inv = await db().saasInvoice.findFirst({ where: { id: order.invoiceId }, select: { creditAppliedMinor: true } });
+      const voided = await db().saasInvoice.updateMany({ where: { id: order.invoiceId, status: 'due' }, data: { status: 'void', voidReason: `Order cancelled: ${reason}` } });
+      // Account credit used on the invoice goes back, as when the invoice itself is voided.
+      if (voided.count && inv?.creditAppliedMinor) await db().saasBillingAccount.updateMany({ data: { creditMinor: { increment: inv.creditAppliedMinor } } });
+    }
     await tenantAudit(orgId, actor, { action: 'marketplace.order_cancelled', entity: 'marketplaceOrder', entityId: order.id, summary: `Order ${order.number} cancelled: ${reason}` });
     await platformEvent(actor, { action: 'marketplace.order_cancelled', entity: 'marketplaceOrder', entityId: order.id, organizationId: orgId, summary: `${order.number} cancelled: ${reason}` });
     return updated;

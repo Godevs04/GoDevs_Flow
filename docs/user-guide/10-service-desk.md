@@ -26,6 +26,9 @@ An advance is a real receipt: it is posted to the customer's account the moment 
 method (cash, UPI, card or bank transfer) and any reference. Take it when you open the job, or later with
 **Take advance** on an open job card. The job shows every receipt and what happened to it.
 
+A cash advance goes into your open drawer at that branch and shows on the shift with the customer and the job. Giving an
+advance back in cash needs an open shift.
+
 At delivery the advance is adjusted on the invoice automatically. If the advance is more than the bill, choose
 under **Advance left over after the bill** whether to keep the rest as the customer's credit or refund it.
 
@@ -58,6 +61,17 @@ Advances and cancellations on **Boutique → Alterations** work the same way:
 original bill, the date of sale and the warranty end date.
 
 ![Warranty lookup](screenshots/electronics-warranty.png)
+
+**Warranty card** prints the product, serial number, bill, customer and last day of the warranty on A4.
+
+## Claims from suppliers
+
+**Electronics → Supplier claims** follows a faulty unit you send back to the supplier or service centre. Start it from
+the warranty lookup, a repair job or **New claim**. A claim moves from *Open* to *Sent to supplier*, then *Approved* or *Rejected*,
+then *Closed* with how it ended: repaired, replaced, credit given or refused.
+
+A claim is only a record. It changes no stock and no money: receive a replacement into stock yourself, and for a credit
+make a **Return to supplier** on the goods receipt.
 
 ## Appointments
 

@@ -16,6 +16,7 @@ import type { Ctx } from '../../lib/context';
 import { AppError } from '../../lib/errors';
 import { nextNumber } from '../../lib/sequence';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
+import { cashGivenBack, cashReceived } from './cash-drawer';
 import { createSale, loadInvoice, quoteSale, type SaleInput } from './sales.service';
 
 export const ADVANCE_METHODS = ['cash', 'upi', 'card', 'bank'] as const;
@@ -63,6 +64,7 @@ export async function postAdvanceReceipt(ctx: Ctx, h: AdvanceHolder, label: stri
       memo: `Advance ${number} for ${label} ${h.number} (${nameOf(h)})`, source: { kind: 'customer_receipt', id: rc.id, number }, postingKey: `receipt:${rc.id}`, branchId: h.branchId,
       lines: [{ account: METHOD_ACCOUNT[input.method]!, debit: input.amountMinor }, { account: '1100', credit: input.amountMinor, party: { type: 'customer', id: customerId } }],
     });
+    await cashReceived(ctx, h.branchId, input.method, { source: 'job_advance', amountMinor: input.amountMinor, reason: `Advance ${number} for ${label} ${h.number} (${nameOf(h)})`, ref: h, customerId, receiptId: rc.id });
     return {
       receipt: { ...rc, allocations: [] as { invoiceId: string; number: string; amountMinor: number }[] },
       entry: { key: input.key, receiptId: rc.id, number, amountMinor: input.amountMinor, method: input.method, reference: input.reference, at: new Date(), by: ctx.userName },
@@ -79,6 +81,7 @@ export async function postAdvanceRefund(ctx: Ctx, h: AdvanceHolder, label: strin
     memo: `Advance refund for ${label} ${h.number} (${nameOf(h)}): ${input.note}`, source: { kind: 'advance_refund', id: h.id, number: h.number }, postingKey: `advance-refund:${h.id}:${input.key}`, branchId: h.branchId,
     lines: [{ account: '1100', debit: input.amountMinor, party: h.customerId ? { type: 'customer', id: h.customerId } : undefined }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
+  await cashGivenBack(ctx, h.branchId, input.method, { source: 'advance_refund', amountMinor: input.amountMinor, reason: `Advance refunded for ${label} ${h.number} (${nameOf(h)})`, ref: h, customerId: h.customerId });
   return { key: input.key, journalId: je?.id, amountMinor: input.amountMinor, method: input.method, at: new Date(), by: ctx.userName, note: input.note };
 }
 

@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { getModule } from '@godevsflow/shared/modules';
+import { isSelfServicePlan } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
@@ -65,7 +66,7 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
         return { moduleId: a.moduleId, name: d?.name ?? getModule(a.moduleId)?.name ?? a.moduleId, since: a.since, removeAtPeriodEnd: a.removeAtPeriodEnd, priceMinor: d ? priceFor(d, interval) : 0 };
       }),
     },
-    plans: plans.map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, priceMonthlyMinor: p.priceMonthlyMinor, priceAnnualMinor: p.priceAnnualMinor, setupFeeMinor: p.setupFeeMinor, includedModules: p.includedModules, limits: withLimits(p).limits })),
+    plans: plans.filter((p) => isSelfServicePlan(p.code) || p.id === sub?.planId).map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, priceMonthlyMinor: p.priceMonthlyMinor, priceAnnualMinor: p.priceAnnualMinor, setupFeeMinor: p.setupFeeMinor, includedModules: p.includedModules, limits: withLimits(p).limits })),
     invoices,
     openOrders: orders,
     outstanding: invoices.filter((i) => i.status === 'due').map((i) => ({ id: i.id, number: i.number, totalMinor: i.totalMinor, dueDate: i.dueDate, overdue: i.dueDate < now })),
@@ -116,8 +117,15 @@ tenantBillingRouter.post('/billing/invoices/:id/checkout', requirePermission('co
 
 const planChangeSchema = z.object({ planId: uuid, interval: z.enum(['monthly', 'annual']) });
 
+/** Plans sold by enquiry or not ready are assigned by TeamGoDevs. Paying for the one you already have is fine. */
+async function assertPlanForSale(planId: string) {
+  const [plan, sub] = await Promise.all([db().subscriptionPlan.findUnique({ where: { id: planId }, select: { code: true, name: true } }), db().subscription.findFirst({ select: { planId: true } })]);
+  if (plan && !isSelfServicePlan(plan.code) && sub?.planId !== planId) throw new AppError('INVALID_STATE', `${plan.name} is arranged with our team. Write to hi@godevsflow.in.`);
+}
+
 tenantBillingRouter.post('/billing/quote', requirePermission('core.subscription.view'), async (req, res) => {
   const input = parse(planChangeSchema.extend({ convert: z.boolean().default(false) }), req.body);
+  await assertPlanForSale(input.planId);
   const { quote } = await quotePlanChange(orgOf(req), input, new Date(), { convert: input.convert });
   res.json(quote);
 });
@@ -125,12 +133,14 @@ tenantBillingRouter.post('/billing/quote', requirePermission('core.subscription.
 /** Starts a paid subscription (from a trial, or after cancellation). */
 tenantBillingRouter.post('/billing/subscribe', requirePermission('core.subscription.manage'), async (req, res) => {
   const input = parse(planChangeSchema, req.body);
+  await assertPlanForSale(input.planId);
   res.json(await changePlan(orgOf(req), input, actorOf(req), { convert: true }));
 });
 
 /** Upgrade / downgrade (prorated) or switch the trial's plan. */
 tenantBillingRouter.post('/billing/change-plan', requirePermission('core.subscription.manage'), async (req, res) => {
   const input = parse(planChangeSchema, req.body);
+  await assertPlanForSale(input.planId);
   res.json(await changePlan(orgOf(req), input, actorOf(req)));
 });
 

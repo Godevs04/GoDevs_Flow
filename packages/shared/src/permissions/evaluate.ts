@@ -8,10 +8,13 @@ export interface PermissionSubject {
   /** Modules currently activated for the organisation. `core` is always active. */
   activeModules: readonly string[];
   branchAccess: { all: boolean; branchIds: readonly string[] };
+  /** Beginnings of permissions that the organisation's plan leaves out, whatever a role grants. */
+  heldBack?: readonly string[];
 }
 
 export type Denial =
   | { allowed: false; reason: 'MODULE_INACTIVE'; moduleId: string }
+  | { allowed: false; reason: 'NOT_IN_PLAN'; permission: string }
   | { allowed: false; reason: 'MISSING_PERMISSION'; permission: string }
   | { allowed: false; reason: 'BRANCH_DENIED'; branchId: string };
 
@@ -27,15 +30,30 @@ export function hasGrant(grants: readonly string[], permission: string): boolean
   return grants.includes(`${moduleOf(permission)}.*`);
 }
 
+/** The owner of the business: the locked Owner role is the only one that holds `*`, and only an owner can give it. */
+export const isOwner = (subject: Pick<PermissionSubject, 'grants'>) => subject.grants.includes('*');
+
+/** Everyday money screens. They come with billing or purchasing, which post to the same books, not only with accounting. */
+const EVERYDAY_MONEY = ['accounting.expense.', 'accounting.summary.'];
+const BRINGS_MONEY = ['accounting', 'pos', 'purchasing'];
+
+/** Whether the organisation's active modules include what a permission is about. */
+export function isPermissionActive(activeModules: readonly string[], permission: string): boolean {
+  const moduleId = moduleOf(permission);
+  if (moduleId === 'core' || activeModules.includes(moduleId)) return true;
+  return EVERYDAY_MONEY.some((p) => permission.startsWith(p)) && BRINGS_MONEY.some((m) => activeModules.includes(m));
+}
+
 export function evaluate(
   subject: PermissionSubject,
   permission: string,
   opts: { branchId?: string } = {},
 ): Decision {
   const moduleId = moduleOf(permission);
-  if (moduleId !== 'core' && !subject.activeModules.includes(moduleId)) {
+  if (!isPermissionActive(subject.activeModules, permission)) {
     return { allowed: false, reason: 'MODULE_INACTIVE', moduleId };
   }
+  if (subject.heldBack?.some((p) => permission.startsWith(p))) return { allowed: false, reason: 'NOT_IN_PLAN', permission };
   if (!hasGrant(subject.grants, permission)) {
     return { allowed: false, reason: 'MISSING_PERMISSION', permission };
   }

@@ -57,7 +57,7 @@ function useQr(text: string | null) {
   return url;
 }
 
-function Barcode({ value, heightMm }: { value: string; heightMm: number }) {
+export function Barcode({ value, heightMm }: { value: string; heightMm: number }) {
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
     if (!ref.current) return;
@@ -181,9 +181,9 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
       </>
     ) },
     ...(col.hsn ? [{ key: 'hsn', label: 'HSN', render: (l: Invoice['lines'][number]) => l.hsn ?? '' }] : []),
-    ...(col.qty ? [{ key: 'qty', label: 'Qty', right: true, render: (l: Invoice['lines'][number]) => `${q(l.qtyMilli)}${col.unit && l.unit ? ` ${l.unit}` : ''}` }] : []),
+    ...(col.qty ? [{ key: 'qty', label: 'Qty', right: true, render: (l: Invoice['lines'][number]) => (l.packName && l.packQtyMilli != null ? <>{q(l.packQtyMilli)} {l.packName}<div style={{ fontSize: '0.85em' }}>({q(l.qtyMilli)}{l.unit ? ` ${l.unit}` : ''})</div></> : `${q(l.qtyMilli)}${col.unit && l.unit ? ` ${l.unit}` : ''}`) }] : []),
     ...(col.mrp ? [{ key: 'mrp', label: 'MRP', right: true, render: (l: Invoice['lines'][number]) => (l.mrpMinor ? num(l.mrpMinor) : '') }] : []),
-    ...(col.rate ? [{ key: 'rate', label: 'Rate', right: true, render: (l: Invoice['lines'][number]) => num(l.unitPriceMinor) }] : []),
+    ...(col.rate ? [{ key: 'rate', label: 'Rate', right: true, render: (l: Invoice['lines'][number]) => num(l.packPriceMinor ?? l.unitPriceMinor) }] : []),
     ...(col.discount ? [{ key: 'discount', label: 'Disc', right: true, render: (l: Invoice['lines'][number]) => (l.discountMinor ? num(l.discountMinor) : '') }] : []),
     ...(col.taxRate ? [{ key: 'taxRate', label: 'GST', right: true, render: (l: Invoice['lines'][number]) => rate(l.taxRate) }] : []),
     ...(col.taxAmount ? [{ key: 'taxAmount', label: 'Tax', right: true, render: (l: Invoice['lines'][number]) => num((l.cgstMinor ?? 0) + (l.sgstMinor ?? 0) + (l.igstMinor ?? 0) + (l.cessMinor ?? 0)) }] : []),
@@ -202,7 +202,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
           {(l.batches?.length || l.serialNos?.length) ? <div style={{ fontSize: '0.85em' }}>{[...(l.batches ?? []).map((b) => `B:${b.batchNo}`), ...(l.serialNos ?? [])].join(', ')}</div> : null}
           {l.note && <div style={{ fontSize: '0.85em', fontStyle: 'italic' }}>{l.note}</div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', fontVariantNumeric: 'tabular-nums' }}>
-            <span>{q(l.qtyMilli)}{col.rate ? ` × ${num(l.unitPriceMinor)}` : ''}{col.taxRate ? ` @${rate(l.taxRate)}` : ''}{col.discount && l.discountMinor ? ` −${num(l.discountMinor)}` : ''}</span>
+            <span>{l.packName && l.packQtyMilli != null ? `${q(l.packQtyMilli)} ${l.packName} (${q(l.qtyMilli)}${l.unit ? ` ${l.unit}` : ''})` : q(l.qtyMilli)}{col.rate ? ` × ${num(l.packPriceMinor ?? l.unitPriceMinor)}` : ''}{col.taxRate ? ` @${rate(l.taxRate)}` : ''}{col.discount && l.discountMinor ? ` −${num(l.discountMinor)}` : ''}</span>
             <span>{num(l.totalMinor)}</span>
           </div>
         </div>
@@ -236,6 +236,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
     <div style={{ minWidth: narrow ? undefined : '65mm' }}>
       {row('Subtotal', num(inv.subtotalMinor))}
       {inv.discountMinor > 0 && row('Discount', `−${num(inv.discountMinor)}`)}
+      {inv.offers?.map((o, i) => <div key={i} style={{ fontSize: '0.85em' }}>{row(`Offer: ${o.name}`, num(o.savingMinor))}</div>)}
       {row('Taxable value', num(inv.taxableMinor))}
       {inv.interState ? row('IGST', num(inv.igstMinor)) : <>{row('CGST', num(inv.cgstMinor))}{row('SGST', num(inv.sgstMinor))}</>}
       {inv.cessMinor > 0 && row('Cess', num(inv.cessMinor))}

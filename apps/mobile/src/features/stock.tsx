@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useApi } from '@/api/hooks';
 import type { Product, StockPage } from '@/api/types';
-import { ProductSearch } from '@/features/sales/ProductSearch';
+import { ProductSearch, type Found } from '@/features/sales/ProductSearch';
 import { toMilli } from '@/lib/format';
 import { useCan, useSession } from '@/session/store';
 import { Button, Panel, TextLink, Txt } from '@/ui/base';
@@ -24,10 +24,12 @@ export const lineMilli = (l: StockLine) => toMilli(l.text);
 /** Items with quantities, for transfers and adjustments. Batch and serial items need choices this form does not offer. */
 export function StockLines({ lines, onChange }: { lines: StockLine[]; onChange: (l: StockLine[]) => void }) {
   const [adding, setAdding] = useState(false);
-  const add = ({ product: p }: { product: Product }) => {
+  const add = ({ product: p, unitId }: Found) => {
+    // A scanned case counts as the units in it.
+    const size = p.packs?.find((x) => x.id === unitId)?.sizeMilli ?? 1000;
     if (p.tracking !== 'none') return `${p.name} is tracked by ${p.tracking}. Use the web for this item.`;
     if (!p.trackInventory) return `${p.name} is not a stock item.`;
-    if (!lines.some((l) => l.product.id === p.id)) onChange([...lines, { product: p, text: '1' }]);
+    if (!lines.some((l) => l.product.id === p.id)) onChange([...lines, { product: p, text: String(size / 1000) }]);
     setAdding(false);
     return null;
   };

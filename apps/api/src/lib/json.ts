@@ -19,12 +19,12 @@ export function withoutNulls<T extends Record<string, unknown>>(row: T, keys: re
 
 /**
  * Next value of a per-tenant counter that is not a gap-free document number (SKUs, internal barcodes,
- * pattern-based invoice series). One atomic INSERT … ON CONFLICT; joins the open transaction if any.
+ * pattern-based invoice series). `by` takes a run of numbers at once and returns the last of them. One atomic INSERT … ON CONFLICT; joins the open transaction if any.
  */
-export async function bumpCounter(orgId: string, key: string): Promise<number> {
+export async function bumpCounter(orgId: string, key: string, by = 1): Promise<number> {
   const [row] = await rawQuery<{ value: number }>(Prisma.sql`
-    INSERT INTO sequences ("organizationId", key, value) VALUES (${orgId}::uuid, ${key}, 1)
-    ON CONFLICT ("organizationId", key) DO UPDATE SET value = sequences.value + 1
+    INSERT INTO sequences ("organizationId", key, value) VALUES (${orgId}::uuid, ${key}, ${by})
+    ON CONFLICT ("organizationId", key) DO UPDATE SET value = sequences.value + ${by}
     RETURNING value`);
   return row!.value;
 }

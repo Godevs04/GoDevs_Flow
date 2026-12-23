@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { MODULE_CATALOG } from '@godevsflow/shared/modules';
-import { evaluate } from '@godevsflow/shared/permissions';
+import { evaluate, isPermissionActive } from '@godevsflow/shared/permissions';
 import {
   CHANNELS, CONFIG_KINDS, CUSTOM_ENTITY_KEYS, CUSTOM_FIELD_ENTITIES, dashboardConfigSchema, DEFAULT_DASHBOARD, eventLabel, FIELD_TYPES, FORM_FIELD_TYPES, NOTIFICATION_EVENTS,
   PATTERN_PRESETS, PERIODS, TRIGGERS, UNHIDEABLE_PATHS, validateFormSubmission, WIDGET_CATALOG, type ConfigKind, type CustomEntity, type DashboardConfig,
@@ -16,6 +16,7 @@ import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
 import { optStr, UUID_RE, uuid } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
+import { navActive } from '../core/navigation';
 import { archiveConfig, getConfig, history, KIND_LABEL, rollbackConfig, saveConfig } from './config.service';
 import { customFieldDefs } from './custom-fields';
 import { channelStatus, notificationInclude, notifyByRules } from './notify.service';
@@ -31,7 +32,7 @@ const kindParam = (req: Request): ConfigKind => {
 
 /** Every nav item of the organisation's active modules (what navigation customisation may hide or reorder). */
 function navCatalog(req: Request) {
-  return MODULE_CATALOG.filter((m) => req.auth!.activeModules.includes(m.id)).flatMap((m) => m.nav.map((n) => ({ ...n, moduleId: m.id, locked: UNHIDEABLE_PATHS.includes(n.path) })));
+  return MODULE_CATALOG.flatMap((m) => m.nav.filter((n) => navActive(req.auth!.activeModules, m.id, n.permission)).map((n) => ({ ...n, moduleId: m.id, locked: UNHIDEABLE_PATHS.includes(n.path) })));
 }
 
 function summaryOf(kind: ConfigKind, key: string, data: unknown): string {
@@ -54,7 +55,7 @@ customizationRouter.get('/customization/catalog', requirePermission('core.custom
     entities: CUSTOM_ENTITY_KEYS.map((k) => ({ key: k, label: CUSTOM_FIELD_ENTITIES[k].label })),
     fieldTypes: FIELD_TYPES, formFieldTypes: FORM_FIELD_TYPES,
     patterns: Object.entries(PATTERN_PRESETS).map(([key, p]) => ({ key, label: p.label })),
-    triggers: Object.entries(TRIGGERS).map(([key, t]) => ({ key, ...t, active: req.auth!.activeModules.includes(t.module) })),
+    triggers: Object.entries(TRIGGERS).map(([key, t]) => ({ key, ...t, active: req.auth!.activeModules.includes(t.module) || (t.entity === 'expense' && isPermissionActive(req.auth!.activeModules, 'accounting.expense.view')) })),
     widgets: Object.entries(WIDGET_CATALOG).map(([key, w]) => ({ key, ...w })),
     periods: PERIODS,
     // `configured`: whether the server has a provider for the channel (jobs & delivery package)

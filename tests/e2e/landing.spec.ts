@@ -17,7 +17,18 @@ test('the homepage shows live plans, keeps every link inside GoDevsFlow and star
   await shot(page, '30-landing-pricing');
 
   const hrefs = await page.$$eval('a[href]', (as) => as.map((a) => a.getAttribute('href') ?? ''));
-  expect(hrefs.filter((h) => !h.startsWith('/'))).toEqual([]);
+  expect(hrefs.filter((h) => !h.startsWith('/') && !h.startsWith('mailto:hi@godevsflow.in'))).toEqual([]);
+
+  // Only what can be bought is offered: no Enterprise or Professional price, and no industry pack as ready.
+  // (The platform test adds plans of its own, so the page is compared with what the API offers.)
+  const { plans } = (await (await page.request.get('/api/v1/public/catalog')).json()) as { plans: { code: string }[] };
+  const codes = plans.map((p) => p.code).filter((c) => !c.startsWith('e2e-'));
+  expect(codes).toEqual(['starter', 'growth']);
+  await expect(page.getByRole('link', { name: /Start .* free trial/ }).filter({ hasText: 'day' })).toHaveCount(plans.length);
+  await expect(page.getByRole('link', { name: 'Contact us' })).toBeVisible();
+  await expect(page.getByText('Professional', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/every industry pack|one sitting|one working day/)).toHaveCount(0);
+  await expect(page.getByText('They are not on sale yet.')).toBeVisible();
 
   // Industry picker → registration with trade and plan carried over → Home recommends that trade's pack.
   await page.getByRole('link', { name: 'Start 14-day free trial' }).first().click();

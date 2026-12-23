@@ -5,7 +5,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
+import { useCan, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, Table, TableSkeleton, Tabs, Td, Th, toast, useDebounced,
 } from '../../../ui';
@@ -121,6 +121,10 @@ const blankLine = (): DraftLine => ({ key: keySeq++, accountId: '', debitMinor: 
 
 function JournalEditor({ open, onClose, accounts }: { open: boolean; onClose: () => void; accounts: Account[] }) {
   const qc = useQueryClient();
+  const session = useTenant((s) => s.session)!;
+  const all = session.branchAccess.all;
+  const branches = session.branches;
+  const [branchId, setBranchId] = useState(all ? '' : branches.length === 1 ? branches[0]!.id : '');
   const [d, setD] = useState({ date: todayISO(), memo: '' });
   const [lines, setLines] = useState<DraftLine[]>(() => [blankLine(), blankLine()]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -132,7 +136,7 @@ function JournalEditor({ open, onClose, accounts }: { open: boolean; onClose: ()
   const setLine = (key: number, patch: Partial<DraftLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const save = useMutation({
     mutationFn: () => tenantApi.post<Journal>('/journals', {
-      date: d.date, memo: d.memo,
+      date: d.date, memo: d.memo, branchId: branchId || undefined,
       lines: filled.map((l) => ({ accountId: l.accountId, debitMinor: l.debitMinor ?? 0, creditMinor: l.creditMinor ?? 0, note: l.note || undefined })),
     }),
     onSuccess: (j) => {
@@ -154,10 +158,16 @@ function JournalEditor({ open, onClose, accounts }: { open: boolean; onClose: ()
       footer={<>
         <span className="mr-auto self-center"><BalancedSeal balanced={balanced} label={`Balanced · ${money(dr)}`} diff={dr - cr} /></span>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={!balanced || filled.length < 2 || invalidLine || d.memo.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Post journal</Button>
+        <Button variant="primary" disabled={(!all && !branchId) || !balanced || filled.length < 2 || invalidLine || d.memo.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Post journal</Button>
       </>}>
-      <div className="grid grid-cols-[160px_1fr] gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[160px_200px_1fr]">
         <Field label="Date" error={errors.date}>{(f) => <Input {...f} type="date" max={todayISO()} value={d.date} onChange={(e) => setD({ ...d, date: e.target.value })} />}</Field>
+        <Field label="Branch" error={errors.branchId}>{(f) => (
+          <Select {...f} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+            <option value="" disabled={!all}>{all ? 'Whole business' : 'Choose the branch…'}</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </Select>
+        )}</Field>
         <Field label="Narration" error={errors.memo} hint="Why this entry is needed — it is kept forever">{(f) => <Input {...f} data-autofocus value={d.memo} onChange={(e) => setD({ ...d, memo: e.target.value })} placeholder="e.g. Owner's capital introduced" />}</Field>
       </div>
       <table className="mt-5 w-full text-[13px]">

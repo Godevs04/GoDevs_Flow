@@ -58,6 +58,7 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   pos: [
     { key: 'sale', label: 'Sales billing', actions: ['view', 'create', 'void', 'refund', 'print', 'export'] },
     { key: 'discount', label: 'Manual discounts above limit', actions: ['approve'] },
+    { key: 'promotion', label: 'Offers', actions: ['view', 'manage'] },
     { key: 'register', label: 'Cash register & shifts', actions: ['view', 'manage'] },
     { key: 'report', label: 'Sales & tax reports', actions: ['view', 'export'] },
     { key: 'template', label: 'Invoice designer & printers', actions: ['view', 'configure'] },
@@ -65,7 +66,7 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   ],
   purchasing: [
     { key: 'order', label: 'Purchase orders', actions: ['view', 'create', 'edit', 'approve', 'reject', 'print'] },
-    { key: 'receipt', label: 'Goods receipts & purchase bills', actions: ['view', 'create', 'void'] },
+    { key: 'receipt', label: 'Goods receipts & purchase bills', actions: ['view', 'create'] },
     { key: 'return', label: 'Purchase returns', actions: ['view', 'create'] },
     { key: 'payment', label: 'Supplier payments', actions: ['view', 'create'] },
     { key: 'supplier', label: 'Suppliers', actions: ['view', 'create', 'edit', 'delete'] },
@@ -76,6 +77,7 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'loyalty', label: 'Loyalty & memberships', actions: ['view', 'manage'] },
   ],
   accounting: [
+    { key: 'summary', label: 'Money summary (cash, dues, GST)', actions: ['view'] },
     { key: 'account', label: 'Chart of accounts', actions: ['view', 'manage'] },
     { key: 'journal', label: 'Journal entries', actions: ['view', 'create', 'approve', 'void'] },
     { key: 'expense', label: 'Expenses', actions: ['view', 'create', 'void'] },
@@ -118,6 +120,7 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   ],
   electronics: [
     { key: 'warranty', label: 'Serials & warranty lookup', actions: ['view'] },
+    { key: 'claim', label: 'Claims with suppliers', actions: ['view', 'create', 'edit'] },
   ],
   wholesale: [
     { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },

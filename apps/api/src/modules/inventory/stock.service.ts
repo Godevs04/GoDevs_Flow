@@ -3,6 +3,7 @@ import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
+import { averageAfter } from './costing';
 import { requireTenant } from '../../lib/tenant-context';
 import { assertNotReserved, RESERVATION_GUARDED } from './reservations.service';
 
@@ -29,6 +30,8 @@ const balanceOut = (r: RawBalance): BalanceRow => ({ ...r, qtyMilli: Number(r.qt
 export async function moveStock(ctx: Ctx, m: {
   productId: string; warehouseId: string; branchId: string; batchId?: string | null;
   qtyMilli: number; type: MovementType; unitCostMinor?: number; ref?: Ref; reason?: string; serialNos?: string[];
+  /** What the quantity is worth, when it is known more exactly than unitCost × quantity. */
+  valueMinor?: number;
   allowNegative?: boolean; productName?: string; date?: Date;
   /** Internal moves that consume their own reservation pass true (none today: holders end the hold first). */
   ignoreReservations?: boolean;
@@ -66,7 +69,7 @@ export async function moveStock(ctx: Ctx, m: {
     await tx.stockMovement.create({
       data: {
         date: m.date ?? new Date(), productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId, serialNos: m.serialNos ?? [],
-        type: m.type, qtyMilli: m.qtyMilli, unitCostMinor: unitCost, valueMinor: Math.round((unitCost * m.qtyMilli) / 1000),
+        type: m.type, qtyMilli: m.qtyMilli, unitCostMinor: unitCost, valueMinor: m.valueMinor != null ? Math.sign(m.qtyMilli) * Math.abs(m.valueMinor) : Math.round((unitCost * m.qtyMilli) / 1000),
         balanceAfterMilli: bal.qtyMilli, refKind: m.ref?.kind, refId: m.ref?.id, refNumber: m.ref?.number, reason: m.reason, userId: ctx.userId,
       },
     });
@@ -88,16 +91,26 @@ export async function onHand(_ctx: Ctx, productId: string, warehouseId?: string)
  * average too high, so later sales are costed above what the stock is worth and its value goes negative.
  * `purchasePrice: false` for receipts that are not purchases (harvests), so they do not overwrite the last price paid.
  */
-export async function updateAverageCost(ctx: Ctx, productId: string, qtyMilli: number, unitCostMinor: number, o: { purchasePrice?: boolean } = {}) {
+export async function updateAverageCost(ctx: Ctx, productId: string, qtyMilli: number, unitCostMinor: number, o: { purchasePrice?: boolean; /** What was paid for the quantity, more exact than the unit cost. */ valueMinor?: number } = {}) {
   await inTransaction(async (tx) => {
     // Lock the product row so two receipts of the same item average in turn, not over each other.
-    const [product] = await rawQuery<{ avgCostMinor: bigint }>(Prisma.sql`
-      SELECT "avgCostMinor" FROM products WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${productId}::uuid FOR UPDATE`);
+    const [product] = await rawQuery<{ avgCostMinor: bigint; avgCostMilli: bigint | null }>(Prisma.sql`
+      SELECT "avgCostMinor", "avgCostMilli" FROM products WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${productId}::uuid FOR UPDATE`);
     if (!product) return;
-    const current = Math.max(0, await onHand(ctx, productId));
-    const prev = Number(product.avgCostMinor);
-    const avg = current <= 0 ? unitCostMinor : Math.round((current * prev + qtyMilli * unitCostMinor) / (current + qtyMilli));
-    await tx.product.update({ where: { id: productId }, data: { avgCostMinor: avg, ...(o.purchasePrice === false ? {} : { purchasePriceMinor: unitCostMinor }) } });
+    const avg = averageAfter(product, await onHand(ctx, productId), qtyMilli, o.valueMinor ?? Math.round((qtyMilli * unitCostMinor) / 1000));
+    await tx.product.update({ where: { id: productId }, data: { ...avg, ...(o.purchasePrice === false ? {} : { purchasePriceMinor: unitCostMinor }) } });
+  });
+}
+
+/** Takes a cancelled receipt back out of the average cost. Call before the goods leave stock. */
+export async function undoAverageCost(productId: string, qtyMilli: number, valueMinor: number) {
+  await inTransaction(async (tx) => {
+    const [product] = await rawQuery<{ avgCostMinor: bigint; avgCostMilli: bigint | null }>(Prisma.sql`
+      SELECT "avgCostMinor", "avgCostMilli" FROM products WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${productId}::uuid FOR UPDATE`);
+    const held = Number((await tx.stockBalance.aggregate({ where: { productId }, _sum: { qtyMilli: true } }))._sum.qtyMilli ?? 0);
+    const avg = product && averageAfter(product, held, -qtyMilli, -valueMinor);
+    // Nothing remains to value: the next receipt sets the cost.
+    if (avg && avg.avgCostMinor >= 0) await tx.product.update({ where: { id: productId }, data: avg });
   });
 }
 
@@ -132,12 +145,12 @@ export async function allocateBatches(_ctx: Ctx, productId: string, warehouseId:
     .filter((x) => x.batch && !(x.batch.expiryDate && x.batch.expiryDate < today))
     .sort((a, b) => (a.batch.expiryDate?.getTime() ?? Infinity) - (b.batch.expiryDate?.getTime() ?? Infinity));
   if (opts.batchId && balances.length && !usable.length) throw new AppError('INVALID_STATE', `Batch ${byId.get(opts.batchId)?.batchNo ?? ''} has expired and cannot be sold`);
-  const out: { batchId: string; batchNo: string; expiryDate?: Date | null; qtyMilli: number }[] = [];
+  const out: { batchId: string; batchNo: string; expiryDate?: Date | null; mrpMinor: number | null; qtyMilli: number }[] = [];
   let left = qtyMilli;
   for (const { bal, batch } of usable) {
     if (left <= 0) break;
     const take = Math.min(left, bal.qtyMilli);
-    out.push({ batchId: batch.id, batchNo: batch.batchNo, expiryDate: batch.expiryDate, qtyMilli: take });
+    out.push({ batchId: batch.id, batchNo: batch.batchNo, expiryDate: batch.expiryDate, mrpMinor: batch.mrpMinor, qtyMilli: take });
     left -= take;
   }
   if (left > 0) {

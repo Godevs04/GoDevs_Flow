@@ -30,6 +30,7 @@ Both addresses must stay under `godevsflow.in`. The sign-in cookie is not sent b
 | `NODE_ENV` | `production` |
 | `DATABASE_URL` | The restricted `gdf_app` user |
 | `JWT_SECRET`, `PLATFORM_JWT_SECRET` | Two different new secrets |
+| `MFA_ENCRYPTION_KEY` | A third new secret, for staff two-step sign-in |
 | `CORS_ORIGINS` | `https://godevsflow.in` |
 | `APP_PUBLIC_URL` | `https://godevsflow.in` |
 | `TRUST_PROXY` | `1` |

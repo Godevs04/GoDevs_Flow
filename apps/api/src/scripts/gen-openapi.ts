@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { z } from 'zod';
 
-type Fn = ((...args: unknown[]) => unknown) & { guardInfo?: { permissions?: string[]; anyOf?: boolean; platformRoles?: string[] } };
+type Fn = ((...args: unknown[]) => unknown) & { guardInfo?: { permissions?: string[]; anyOf?: boolean; platformRoles?: string[]; ownerOnly?: boolean } };
 interface Layer { handle: Fn & { stack?: Layer[] }; route?: Route; rawPath?: string }
 interface Route { path: string; methods: Record<string, boolean>; stack: Layer[]; module?: string }
 
@@ -131,7 +131,7 @@ for (const op of apiOps.sort((a, b) => a.path.localeCompare(b.path) || a.method.
   const tag = op.path.startsWith('/api/v1/platform') ? 'platform' : op.module;
   tags.add(tag);
   const g = op.guard;
-  const rule = g?.permissions ? `Requires permission ${g.permissions.map((p) => `\`${p}\``).join(g.anyOf ? ' or ' : ' and ')}.`
+  const rule = g?.permissions ? `Requires permission ${g.permissions.map((p) => `\`${p}\``).join(g.anyOf ? ' or ' : ' and ')}.${g.ownerOnly ? ' Only the owner of the business.' : ''}`
     : g?.platformRoles ? `Platform roles: ${g.platformRoles.join(', ')}.`
     : op.auth === 'public' ? 'No session needed (public or signed link).' : 'Any signed-in user; the handler checks ownership.';
   let id = `${op.method}${path.replace(/\{(\w+)\}/g, 'By_$1').replace(/[^A-Za-z0-9]+(.)?/g, (_m, c: string | undefined) => (c ? c.toUpperCase() : ''))}`;

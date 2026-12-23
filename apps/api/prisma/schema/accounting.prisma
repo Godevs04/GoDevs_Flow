@@ -151,8 +151,8 @@ model Expense {
   account Account @relation(fields: [organizationId, accountId], references: [organizationId, id])
 
   // logistics
-  tripExpense TripExpense?
-  tripBata    Trip[]       @relation("TripBata")
+  tripExpense  TripExpense?
+  tripBata     Trip[]        @relation("TripBata")
   // projects, construction, agriculture
   projectCosts ProjectCost[]
 

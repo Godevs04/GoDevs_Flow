@@ -5,9 +5,11 @@ import { BankReconciliationPage, FixedAssetsPage, PeriodsPage } from './BooksPag
 import { ExpensesPage } from './ExpensesPage';
 import { FinancialsPage } from './FinancialsPage';
 import { JournalsPage } from './JournalsPage';
+import { MoneyPage } from './MoneyPage';
 
 /** Routes for the "money" area (accounting), mounted under /app. */
 export const moneyRoutes: RouteObject[] = [
+  { path: 'money', element: <Gate permission="accounting.summary.view"><MoneyPage /></Gate> },
   { path: 'accounts', element: <Gate permission="accounting.account.view"><AccountsPage /></Gate> },
   { path: 'accounts/:id', element: <Gate permission="accounting.journal.view"><AccountLedgerPage /></Gate> },
   { path: 'journals', element: <Gate permission="accounting.journal.view"><JournalsPage /></Gate> },

@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Minus, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ApiError, tenantApi } from '../../../lib/api';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import {
@@ -113,7 +113,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
   const valid = lines.filter((l) => l.product && l.qtyMilli);
 
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Adjustment>('/stock/adjustments', {
+    mutationFn: () => postOnce<Adjustment>('/stock/adjustments', {
       warehouseId, reason, note: note || undefined,
       lines: valid.map((l) => {
         const dir = inwardOnly ? 1 : outward ? -1 : l.dir;

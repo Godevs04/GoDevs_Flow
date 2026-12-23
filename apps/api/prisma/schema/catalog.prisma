@@ -48,9 +48,10 @@ model Category {
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
 
-  parent   Category?  @relation("CategoryTree", fields: [organizationId, parentId], references: [organizationId, id])
-  children Category[] @relation("CategoryTree")
-  products Product[]
+  parent         Category?       @relation("CategoryTree", fields: [organizationId, parentId], references: [organizationId, id])
+  children       Category[]      @relation("CategoryTree")
+  products       Product[]
+  promotionItems PromotionItem[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, name])
@@ -75,10 +76,14 @@ model Product {
   priceIncludesTax    Boolean         @default(true)
   salePriceMinor      BigInt          @default(0)
   mrpMinor            BigInt?
+  /// Loose, made-to-order or otherwise exempt goods: the MRP on record does not limit the price.
+  mrpExempt           Boolean         @default(false)
   wholesalePriceMinor BigInt?
   purchasePriceMinor  BigInt          @default(0)
   /// Weighted average cost per unit, maintained by stock receipts.
   avgCostMinor        BigInt          @default(0)
+  /// The same average to a thousandth of a paisa (inventory/costing.ts). Used only while it still rounds to avgCostMinor.
+  avgCostMilli        BigInt?
   trackInventory      Boolean         @default(true)
   tracking            ProductTracking @default(none)
   reorderLevelMilli   BigInt          @default(0)
@@ -118,6 +123,8 @@ model Product {
   variantGroup Product?  @relation("ProductVariants", fields: [organizationId, variantGroupId], references: [organizationId, id])
   variants     Product[] @relation("ProductVariants")
 
+  packs              ProductUnit[]
+  promotionItems     PromotionItem[]
   recipe             Recipe?
   usedInRecipes      RecipeIngredient[]
   batches            Batch[]
@@ -175,6 +182,7 @@ model Product {
   siteIssueLines          SiteIssueLine[]
   inputApplicationLines   InputApplicationLine[]
   harvestLines            HarvestLine[]
+  supplierClaims          SupplierClaim[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
@@ -221,4 +229,31 @@ model RecipeIngredient {
   @@index([organizationId, recipeId])
   @@index([organizationId, productId])
   @@map("recipe_ingredients")
+}
+
+/// A pack an item is bought or sold in: a case of 24, a strip of 10, a 500 g packet of a loose item. Stock is always kept in the item's own unit.
+model ProductUnit {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  productId      String    @db.Uuid
+  name           String
+  /// Units of the item in one pack, in thousandths (24 pcs = 24000).
+  sizeMilli      Int
+  barcode        String?
+  /// Empty: the item's price × size.
+  salePriceMinor BigInt?
+  /// Empty: the item's MRP × size.
+  mrpMinor       BigInt?
+  forPurchase    Boolean   @default(true)
+  forSale        Boolean   @default(true)
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  product Product @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([productId, name])
+  @@unique([organizationId, barcode])
+  @@map("product_units")
 }

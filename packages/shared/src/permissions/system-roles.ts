@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure', 'automobile.*', 'logistics.*', 'education.*', 'real-estate.*'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.summary.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure', 'automobile.*', 'logistics.*', 'education.*', 'real-estate.*'],
   },
   {
     key: 'branch_manager',
@@ -35,7 +35,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       'retail.alteration.view', 'retail.alteration.create', 'retail.alteration.edit', 'pharmacy.batch.view', 'pharmacy.prescription.view',
       'services.job.view', 'services.job.create', 'services.job.edit', 'services.appointment.view', 'services.appointment.create', 'services.appointment.edit',
       'manufacturing.bom.view', 'manufacturing.workorder.view', 'manufacturing.workorder.create', 'manufacturing.workorder.edit', 'electronics.warranty.view',
-      'hrm.attendance.view', 'hrm.attendance.create', 'hrm.leave.view', 'hrm.leave.approve', 'hrm.leave.reject', 'accounting.expense.view', 'accounting.expense.create',
+      'hrm.attendance.view', 'hrm.attendance.create', 'hrm.leave.view', 'hrm.leave.approve', 'hrm.leave.reject', 'accounting.summary.view', 'accounting.expense.view', 'accounting.expense.create',
       'hotel.room.view', 'hotel.room.manage', 'hotel.reservation.view', 'hotel.reservation.create', 'hotel.reservation.edit', 'hotel.reservation.void', 'hotel.folio.view', 'hotel.folio.create', 'hotel.folio.void', 'hotel.folio.refund', 'hotel.housekeeping.view', 'hotel.housekeeping.edit', 'hotel.housekeeping.manage', 'hotel.report.view',
       'salon.service.view', 'salon.package.view', 'salon.package.create', 'salon.client.view', 'salon.client.edit', 'salon.commission.view',
       'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.report.view',
@@ -297,3 +297,26 @@ SYSTEM_ROLES.push({
   description: 'For any staff member linked to an employee record: submit expense claims with the bill, and fill in their own performance reviews.',
   permissions: ['hrm.reimbursement.create', 'hrm.review.view', 'documents.document.view', 'documents.document.create', 'core.notification.view', 'core.dashboard.configure'],
 });
+
+/**
+ * Everyday work of the launch industries: the person running a shop receives goods and books repairs, the stock keeper
+ * receives goods, and the salesperson checks warranties. New businesses get these; roles of existing ones are not changed.
+ */
+const INDUSTRY_GRANTS: Record<string, string[]> = {
+  branch_manager: ['pos.promotion.view', 'pos.promotion.manage', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit', 'purchasing.supplier.create'],
+  store_manager: ['pos.promotion.view', 'pos.promotion.manage', 'purchasing.supplier.view', 'purchasing.supplier.create', 'purchasing.receipt.view', 'purchasing.receipt.create', 'services.job.create', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit', 'accounting.expense.view', 'accounting.expense.create'],
+  inventory_manager: ['purchasing.supplier.view', 'purchasing.receipt.create', 'electronics.warranty.view', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit'],
+  sales_executive: ['pos.register.view', 'electronics.warranty.view', 'services.job.view', 'services.job.create', 'inventory.stock.view', 'retail.alteration.view', 'retail.alteration.create'],
+  cashier: ['electronics.warranty.view', 'retail.alteration.view'],
+};
+for (const role of SYSTEM_ROLES) role.permissions.push(...(INDUSTRY_GRANTS[role.key] ?? []).filter((p) => !role.permissions.includes(p)));
+SYSTEM_ROLES.push(
+  {
+    key: 'technician', name: 'Technician', description: 'Repairs what customers bring in and follows up claims with suppliers.',
+    permissions: ['services.job.view', 'services.job.edit', 'electronics.warranty.view', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit', 'catalog.product.view', 'inventory.stock.view', 'purchasing.supplier.view', 'core.notification.view', 'core.dashboard.configure'],
+  },
+  {
+    key: 'tailor', name: 'Tailor', description: 'Sees alteration and stitching orders and marks them ready.',
+    permissions: ['retail.alteration.view', 'retail.alteration.edit', 'core.notification.view', 'core.dashboard.configure'],
+  },
+);

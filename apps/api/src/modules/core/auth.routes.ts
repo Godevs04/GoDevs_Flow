@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { can, loginSchema, MODULE_CATALOG, registerSchema } from '@godevsflow/shared';
+import { isSelfServicePlan, loginSchema, registerSchema } from '@godevsflow/shared';
 import {
   clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeByRawToken, rotateSession,
   setRefreshCookie, signAccessToken, verifyPassword,
@@ -12,6 +12,7 @@ import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/auth';
 import { isMobileClient, requireClientHeader } from '../../middleware/security';
 import { db } from '../../db/client';
+import { navigationFor } from './navigation';
 import { registerOrganization } from './onboarding.service';
 import { applyNavigation, type NavigationConfig } from '@godevsflow/shared/customization';
 import { getConfig } from '../customization/config.service';
@@ -41,12 +42,6 @@ async function issueTokens(req: Request, res: Response, userId: string, orgId: s
   return { accessToken: signAccessToken('tenant', { sub: userId, org: orgId, sid: session.id }), ...deliverRefresh(req, res, raw) };
 }
 
-export function navigationFor(auth: TenantAuth) {
-  return MODULE_CATALOG.filter((m) => auth.activeModules.includes(m.id)).flatMap((m) =>
-    m.nav.filter((n) => can(auth, n.permission)).map((n) => ({ ...n, moduleId: m.id })),
-  );
-}
-
 export async function sessionPayload(auth: TenantAuth) {
   const [org, sub, branches] = await Promise.all([
     db().organization.findUnique({ where: { id: auth.organizationId } }),
@@ -64,9 +59,10 @@ export async function sessionPayload(auth: TenantAuth) {
     grants: auth.grants,
     activeModules: auth.activeModules,
     branchAccess: auth.branchAccess,
+    heldBack: auth.heldBack,
     branches,
     // Org navigation customisation only hides/reorders what the user may already open.
-    navigation: applyNavigation(navigationFor(auth), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
+    navigation: applyNavigation(navigationFor(auth, org!.industry), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
   };
 }
 
@@ -74,6 +70,7 @@ export const authRouter = Router();
 
 authRouter.post('/register', async (req, res) => {
   const input = parse(registerSchema, req.body);
+  if (input.planCode && !isSelfServicePlan(input.planCode)) throw new AppError('VALIDATION_FAILED', 'That plan is not available. Choose another plan.', { fields: { planCode: 'This plan is not available' } });
   // One owner email may own several organisations, but we keep registration explicit.
   let result;
   try {

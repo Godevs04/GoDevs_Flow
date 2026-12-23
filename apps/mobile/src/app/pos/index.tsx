@@ -3,7 +3,8 @@ import { Minus, Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addToCart, clearCart, setLineDiscount, setQty, setSerials, useCart, type CartLine } from '@/features/sales/cart';
+import { addToCart, clearCart, lineKey, lineUnit, setLineDiscount, setQty, setSerials, useCart, type CartLine } from '@/features/sales/cart';
+import { OffersToday } from '@/features/sales/offers';
 import { ProductSearch, type Found } from '@/features/sales/ProductSearch';
 import { SerialSheet } from '@/features/sales/SerialSheet';
 import { usePending } from '@/features/sales/submit';
@@ -32,11 +33,12 @@ export default function Pos() {
   if (pending) return <Screen><Notice tone="danger">The previous sale of {money(pending.totalMinor)} is not confirmed yet. Confirm it before starting another, so nothing is billed twice.</Notice><Button label="Check that sale" onPress={() => router.replace('/pos/checkout')} /></Screen>;
   if (!branchId) return <Screen><NeedBranch what="A sale is billed from one branch, which sets its stock and invoice number." /></Screen>;
 
-  const pick = ({ product: p, qtyMilli, serialNo }: Found): string | null => {
+  const pick = ({ product: p, qtyMilli, serialNo, unitId }: Found): string | null => {
     if (p.tracking === 'serial' && !serialNo) { setSerialFor(p); return 'Choose the serial number after closing the scanner'; }
     if (p.isWeighed && !qtyMilli) { setWeigh(p); return 'Enter the weight after closing the scanner'; }
-    addToCart(p, { qtyMilli, serialNo });
-    toast(`${p.name} added`);
+    addToCart(p, { qtyMilli, serialNo, unitId });
+    const pack = p.packs?.find((x) => x.id === unitId);
+    toast(`${pack ? `One ${pack.name} of ${p.name}` : p.name} added`);
     return null;
   };
   const count = lines.reduce((n, l) => n + (l.product.isWeighed ? 1 : l.qtyMilli / 1000), 0);
@@ -44,7 +46,7 @@ export default function Pos() {
 
   return (
     <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}>
-      <View style={s.where}><Txt v="small" c={color.ink3}>Billing from {branch.name}</Txt></View>
+      <View style={s.where}><Txt v="small" c={color.ink3} style={s.flex}>Billing from {branch.name}</Txt><OffersToday branchId={branchId} /></View>
       <ProductSearch sellable price onPick={pick} />
       {lines.length ? (
         <View style={[s.bar, { paddingBottom: bottom + space.md }]}>
@@ -77,12 +79,12 @@ function CartSheet({ open, onClose, onSerials }: { open: boolean; onClose: () =>
   const lines = useCart((s) => s.lines);
   const [edit, setEdit] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
-  const line = lines.find((l) => l.product.id === edit);
+  const line = lines.find((l) => lineKey(l) === edit);
   return (
     <BottomSheet open={open} title="Cart" onClose={onClose} footer={<Button label="Checkout" disabled={!lines.length} onPress={() => { onClose(); router.push('/pos/checkout'); }} />}>
-      {lines.length ? <Panel>{lines.map((l, i) => <CartRow key={l.product.id} line={l} first={!i} onEdit={() => (l.product.tracking === 'serial' ? onSerials(l.product) : setEdit(l.product.id))} />)}</Panel> : <EmptyState title="The cart is empty" body="Search or scan an item to add it." />}
+      {lines.length ? <Panel>{lines.map((l, i) => <CartRow key={lineKey(l)} line={l} first={!i} onEdit={() => (l.product.tracking === 'serial' ? onSerials(l.product) : setEdit(lineKey(l)))} />)}</Panel> : <EmptyState title="The cart is empty" body="Search or scan an item to add it." />}
       {lines.length ? <Button kind="quiet" label="Empty the cart" onPress={() => setClearing(true)} /> : null}
-      {line ? <LineSheet key={line.product.id} line={line} onClose={() => setEdit(null)} /> : null}
+      {line ? <LineSheet key={lineKey(line)} line={line} onClose={() => setEdit(null)} /> : null}
       <ConfirmationDialog open={clearing} title="Empty the cart?" body="All items are removed. Nothing has been billed." confirm="Empty cart" danger onClose={() => setClearing(false)} onConfirm={() => { clearCart(); setClearing(false); onClose(); }} />
     </BottomSheet>
   );
@@ -92,17 +94,17 @@ function CartRow({ line: l, first, onEdit }: { line: CartLine; first: boolean; o
   const stepper = l.product.tracking !== 'serial' && !l.product.isWeighed;
   return (
     <View style={[s.row, !first && s.divider]}>
-      <Pressable style={s.flex} onPress={onEdit} accessibilityRole="button" accessibilityLabel={`${l.product.name}, ${qty(l.qtyMilli, l.product.unit)}. Edit`}>
+      <Pressable style={s.flex} onPress={onEdit} accessibilityRole="button" accessibilityLabel={`${l.product.name}, ${qty(l.qtyMilli, lineUnit(l))}. Edit`}>
         <Txt v="label" numberOfLines={2}>{l.product.name}</Txt>
-        <Txt v="small" c={color.ink3} numberOfLines={2}>{l.serialNos.length ? l.serialNos.join(', ') : `${money(l.product.salePriceMinor)} each`}{l.discountMinor ? ` · ${money(l.discountMinor)} off` : ''}</Txt>
+        <Txt v="small" c={color.ink3} numberOfLines={2}>{l.serialNos.length ? l.serialNos.join(', ') : `${money(l.product.salePriceMinor)} ${l.pack ? `a ${l.pack.name} of ${qty(l.pack.sizeMilli, l.product.unit)}` : 'each'}`}{l.discountMinor ? ` · ${money(l.discountMinor)} off` : ''}</Txt>
       </Pressable>
       {stepper ? (
         <View style={s.stepper}>
-          <IconButton icon={Minus} label={`One less ${l.product.name}`} onPress={() => setQty(l.product.id, l.qtyMilli - 1000)} />
+          <IconButton icon={Minus} label={`One less ${l.product.name}`} onPress={() => setQty(lineKey(l), l.qtyMilli - 1000)} />
           <Txt v="label" style={s.qty}>{qty(l.qtyMilli)}</Txt>
-          <IconButton icon={Plus} label={`One more ${l.product.name}`} onPress={() => setQty(l.product.id, l.qtyMilli + 1000)} />
+          <IconButton icon={Plus} label={`One more ${l.product.name}`} onPress={() => setQty(lineKey(l), l.qtyMilli + 1000)} />
         </View>
-      ) : <TextLink label={qty(l.qtyMilli, l.product.unit)} onPress={onEdit} />}
+      ) : <TextLink label={qty(l.qtyMilli, lineUnit(l))} onPress={onEdit} />}
     </View>
   );
 }
@@ -112,16 +114,16 @@ function LineSheet({ line, onClose }: { line: CartLine; onClose: () => void }) {
   const [d, setD] = useState(line.discountMinor ? String(line.discountMinor / 100) : '');
   const milli = toMilli(q);
   const off = d ? toMinor(d) : 0;
-  const id = line.product.id;
+  const id = lineKey(line);
   return (
     <BottomSheet open title={line.product.name} onClose={onClose} footer={<View style={s.actions}><Button kind="secondary" label="Remove" style={s.flex} onPress={() => { setQty(id, 0); onClose(); }} /><Button label="Update" style={s.flex} disabled={!milli || off === null} onPress={() => { if (milli && off !== null) { setQty(id, milli); setLineDiscount(id, off); onClose(); } }} /></View>}>
-      <TextInput label={`Quantity in ${line.product.unit}`} value={q} onChangeText={setQ} keyboardType="decimal-pad" error={milli ? undefined : 'Enter a number above zero, with up to 3 decimals'} />
+      <TextInput label={`Quantity in ${lineUnit(line)}`} value={q} onChangeText={setQ} keyboardType="decimal-pad" error={milli ? undefined : 'Enter a number above zero, with up to 3 decimals'} />
       <TextInput label="Discount on this line (optional)" prefix="₹" value={d} onChangeText={setD} keyboardType="decimal-pad" error={off === null ? 'Enter an amount such as 50 or 49.50' : undefined} hint="Larger discounts may need approval. The server checks the limit." />
     </BottomSheet>
   );
 }
 const s = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: color.canvas }, flex: { flex: 1 }, where: { paddingHorizontal: space.lg, paddingTop: space.md },
+  fill: { flex: 1, backgroundColor: color.canvas }, flex: { flex: 1 }, where: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md },
   bar: { flexDirection: 'row', gap: space.md, padding: space.lg, paddingTop: space.md, backgroundColor: color.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.lineStrong },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.lg, paddingRight: space.sm, paddingVertical: space.sm, minHeight: 64 }, divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.lineStrong },
   stepper: { flexDirection: 'row', alignItems: 'center' }, qty: { minWidth: 28, textAlign: 'center' }, actions: { flexDirection: 'row', gap: space.md },

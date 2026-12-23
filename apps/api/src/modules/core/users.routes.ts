@@ -1,11 +1,13 @@
 import { Router, type Request } from 'express';
 import { hasGrant, listQuerySchema, PERMISSION_RESOURCES, roleSchema, userCreateSchema, userUpdateSchema } from '@godevsflow/shared';
-import { db, inTransaction, type Prisma } from '../../db/client';
+import { db, inTransaction, Prisma } from '../../db/client';
 import { audit, diff } from '../../lib/audit';
+import { refreshLiveAccess } from '../../realtime';
 import { hashPassword, revokeAllForSubject } from '../../lib/auth-tokens';
 import { AppError, conflict, forbidden, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { requirePermission } from '../../middleware/auth';
+import { assertRoomFor } from './limits';
 
 export const usersRouter = Router();
 
@@ -24,7 +26,7 @@ function publicRole<T extends { permissions: { permission: string }[] }>(r: T) {
 }
 
 /** Prevents privilege escalation: an actor may only hand out permissions they hold themselves. */
-function assertCanGrant(req: Request, permissions: string[]) {
+export function assertCanGrant(req: Request, permissions: string[]) {
   const mine = req.auth!.grants;
   const excess = permissions.filter((p) => !hasGrant(mine, p) && !(p.endsWith('.*') && mine.includes('*')));
   if (excess.length) throw forbidden('You cannot grant permissions you do not hold', { permissions: excess });
@@ -67,17 +69,13 @@ usersRouter.get('/users', requirePermission('core.user.view'), async (req, res) 
 
 usersRouter.post('/users', requirePermission('core.user.create'), async (req, res) => {
   const input = parse(userCreateSchema, req.body);
-  const sub = await db().subscription.findFirst();
-  const limit = sub?.usersLimit;
-  if (limit != null && (await db().user.count({ where: { status: 'active' } })) >= limit) {
-    throw new AppError('LIMIT_REACHED', `Your plan allows ${limit} active users. Upgrade to add more.`, { kind: 'users', limit });
-  }
   const roles = await assertAssignableRoles(req, input.roleIds);
   assertBranchAccessWithinActor(req, input.branchAccess);
   await assertBranchesExist(input.branchAccess.branchIds);
   const { password, roleIds, branchAccess, ...rest } = input;
   const passwordHash = await hashPassword(password);
   const u = await inTransaction(async (tx) => {
+    await assertRoomFor('users');
     const created = await tx.user.create({
       data: {
         ...rest, passwordHash, allBranches: branchAccess.all,
@@ -121,6 +119,11 @@ usersRouter.patch('/users/:id', requirePermission('core.user.edit'), async (req,
   const before = publicUser(u);
   const { roleIds, branchAccess, ...scalar } = input;
   const after = await inTransaction(async (tx) => {
+    if (input.status === 'active') {
+      // Read again under the lock, so switching the same person on twice counts once.
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM users WHERE "organizationId" = ${req.auth!.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
+      if ((await tx.user.findUnique({ where: { id }, select: { status: true } }))?.status !== 'active') await assertRoomFor('users');
+    }
     if (roleIds) {
       await tx.userRole.deleteMany({ where: { userId: id } });
       await tx.userRole.createMany({ data: roleIds.map((roleId) => ({ userId: id, roleId })) });
@@ -139,6 +142,7 @@ usersRouter.patch('/users/:id', requirePermission('core.user.edit'), async (req,
     return view;
   });
   if (input.status === 'disabled' && before.status !== 'disabled') await revokeAllForSubject(id, 'user_disabled');
+  if (roleIds || branchAccess || input.status) await refreshLiveAccess(req.auth!.organizationId, id);
   res.json(after);
 });
 
@@ -195,6 +199,7 @@ usersRouter.patch('/roles/:id', requirePermission('core.role.manage'), async (re
     await audit(req, { action: 'role.permissions_changed', entity: 'role', entityId: id, summary: `Role ${after.name} updated`, changes });
     return after;
   });
+  if (permissions) await refreshLiveAccess(req.auth!.organizationId);
   res.json(r);
 });
 

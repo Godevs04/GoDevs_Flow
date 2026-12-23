@@ -1,3 +1,4 @@
+import { useWords } from '../../pages/trade';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { Archive, Check, FolderTree, Pencil, Plus, Undo2, X } from 'lucide-react';
@@ -17,6 +18,7 @@ export function CategoriesPage() {
   const manage = can('catalog.category.manage');
   const [q, setQ] = useState('');
   const [newName, setNewName] = useState('');
+  const w = useWords();
   const [newError, setNewError] = useState('');
   const [newNoReturn, setNewNoReturn] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string; error?: string } | null>(null);
@@ -50,12 +52,12 @@ export function CategoriesPage() {
 
   return (
     <>
-      <PageHeader title="Categories" description="Group items the way your shelves, menu or departments are arranged. Reports and stock counts can be filtered by category." />
+      <PageHeader title={w.categories} description="Group items the way your shelves, menu or departments are arranged. Reports and stock counts can be filtered by category." />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Panel flush>
           <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-            <SearchInput value={q} onChange={setQ} placeholder="Find a category" />
-            <span className="ml-auto text-[12.5px] text-ink-3">{list.data ? countOf(list.data.items.length, 'category', 'categories') : ''}</span>
+            <SearchInput value={q} onChange={setQ} placeholder={`Find a ${w.category.toLowerCase()}`} />
+            <span className="ml-auto text-[12.5px] text-ink-3">{list.data ? countOf(list.data.items.length, w.category.toLowerCase(), w.categories.toLowerCase()) : ''}</span>
           </div>
           {list.isLoading ? <TableSkeleton cols={2} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !items.length ? (
             <EmptyState icon={<FolderTree className="size-6" />} title={q ? `No category matches “${q}”` : 'No categories yet'} body={manage ? 'Create one on the right — for example Sarees, Beverages or Spare parts.' : undefined} />

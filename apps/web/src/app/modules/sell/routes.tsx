@@ -5,6 +5,7 @@ import { DispatchPage } from './DispatchPage';
 import { ChallanPrintPage } from './print/ChallanPrintPage';
 import { PrintDesignerPage } from './print/PrintDesignerPage';
 import { PrintSalePage } from './print/PrintSalePage';
+import { OffersPage } from './OffersPage';
 import { QuotationsPage } from './QuotationsPage';
 import { RegistersPage } from './RegistersPage';
 import { ReportsPage } from './ReportsPage';
@@ -17,6 +18,7 @@ export const sellRoutes: RouteObject[] = [
   { path: 'print/sale/:id', element: <Gate permission="pos.sale.view"><PrintSalePage /></Gate> },
   { path: 'quotations', element: <Gate permission="pos.quotation.view"><QuotationsPage /></Gate> },
   { path: 'print/quotation/:id', element: <Gate permission="pos.quotation.view"><PrintSalePage source="quotation" /></Gate> },
+  { path: 'offers', element: <Gate permission="pos.promotion.view"><OffersPage /></Gate> },
   { path: 'dispatch', element: <Gate permission="wholesale.dispatch.view"><DispatchPage /></Gate> },
   { path: 'print/challan/:id', element: <Gate permission="wholesale.dispatch.view"><ChallanPrintPage /></Gate> },
   { path: 'registers', element: <Gate permission="pos.register.view"><RegistersPage /></Gate> },

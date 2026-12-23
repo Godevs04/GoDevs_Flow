@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { CalendarOff, CalendarPlus, Check, PartyPopper, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import { ApiError, tenantApi } from '../../../lib/api';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, toast } from '../../../ui';
@@ -93,7 +93,7 @@ function ApplyDrawer({ open, onClose, employees }: { open: boolean; onClose: () 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const emp = employees.find((e) => e.id === d.employeeId);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<LeaveRequest>('/leave', { ...d, to: d.halfDay ? d.from : d.to }),
+    mutationFn: () => postOnce<LeaveRequest>('/leave', { ...d, to: d.halfDay ? d.from : d.to }),
     onSuccess: (l) => { toast.success(`${days(l.daysMilli)} day(s) requested for ${l.employeeName}`); void qc.invalidateQueries({ queryKey: ['leave'] }); setD(blank); setErrors({}); onClose(); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });

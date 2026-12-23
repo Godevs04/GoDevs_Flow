@@ -31,10 +31,10 @@ model Customer {
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
-  invoices   SalesInvoice[]
-  receipts   CustomerReceipt[]
-  quotations Quotation[]
-  challans   DeliveryChallan[]
+  invoices          SalesInvoice[]
+  receipts          CustomerReceipt[]
+  quotations        Quotation[]
+  challans          DeliveryChallan[]
   // hotel
   hotelReservations HotelReservation[]
 
@@ -102,6 +102,7 @@ model Supplier {
   contracts    Contract[]
   raBills      RaBill[]
   labourSheets LabourSheet[]
+  claims       SupplierClaim[]
 
   @@unique([organizationId, id])
   @@index([organizationId, name])

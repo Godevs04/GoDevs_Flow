@@ -127,7 +127,7 @@ function ExpenseDialog({ trip, onClose }: { trip: Trip; onClose: () => void }) {
         <Field label="Type">{(p) => <Select {...p} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{Object.entries(EXP_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>}</Field>
         <Field label="Date">{(p) => <Input {...p} type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
         <Field label="Amount paid">{(p) => <MoneyInput {...p} value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />}</Field>
-        <Field label="GST in it" optional hint="Claimable input tax">{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
+        <Field label="GST in it" optional hint="Kept separately, not claimed">{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
         <Field label="Paid by">{(p) => <Select {...p} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{['cash', 'upi', 'card', 'bank', 'other'].map((m) => <option key={m}>{m}</option>)}</Select>}</Field>
         <Field label="Payee" optional>{(p) => <Input {...p} value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} placeholder={f.type === 'bata' ? trip.driverName : 'Fuel station, toll plaza'} />}</Field>
         <Field label="Bill / receipt no." optional>{(p) => <Input {...p} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />}</Field>

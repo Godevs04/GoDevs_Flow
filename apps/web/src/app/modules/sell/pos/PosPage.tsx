@@ -3,49 +3,20 @@ import { CustomFieldsEditor } from '../../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Banknote, CheckCircle2, CreditCard, FileText, Landmark, Minus, PauseCircle, PlayCircle, Plus, Printer, ReceiptText, ScanBarcode, Smartphone, Sparkles, Trash2, UserPlus, UserRound, Wallet, X,
+  Banknote, CheckCircle2, BadgePercent, CreditCard, FileText, Landmark, Minus, PauseCircle, PlayCircle, Plus, Printer, ReceiptText, ScanBarcode, Smartphone, Sparkles, Trash2, UserPlus, UserRound, Wallet, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { amountInWords, calculateDocument, effectivePrice } from '@godevsflow/shared/billing';
-import { ApiError, tenantApi } from '../../../../lib/api';
+import { amountInWords, calculateDocument, effectivePrice, packPrice } from '@godevsflow/shared/billing';
+import { ApiError, newKey, tenantApi } from '../../../../lib/api';
 import { cn } from '../../../../lib/cn';
 import { money } from '../../../../lib/format';
-import { useCan, useTenant } from '../../../../lib/session';
-import { Badge, Button, Dialog, Field, Input, Kbd, MoneyInput, PartyPicker, QtyInput, toast, useDebounced, type PartyLite, type ProductLite } from '../../../../ui';
+import { tenantIdentity, useCan, useTenant } from '../../../../lib/session';
+import { Badge, Button, Dialog, Field, Input, Kbd, MoneyInput, PartyPicker, QtyInput, qty, toast, useDebounced, type Pack, type PartyLite, type ProductLite } from '../../../../ui';
+import { PackSelect } from '../../packs';
+import { OffersToday } from './OffersToday';
+import { changeHeld, definitelyNotSaved, dropDraft, emptyBill, loadDraft, loadHeld, onHeldChange, pendingSale, saveDraft, sendSale, type Bill, type Held, type Line, type PendingSale, type SaleResult } from './draft';
 
-// ---------------------------------------------------------------- types
-
-interface Line {
-  key: string;
-  product: ProductLite;
-  qtyMilli: number;
-  unitPriceMinor: number;
-  discountRate: number;
-  serialNos: string[];
-}
-
-interface Bill {
-  lines: Line[];
-  customer: PartyLite | null;
-  billDiscountMinor: number;
-  note: string;
-}
-
-interface SaleResult {
-  id: string;
-  number: string;
-  totalMinor: number;
-  paidMinor: number;
-  balanceMinor: number;
-  changeMinor?: number;
-  loyaltyEarned?: number;
-}
-
-interface Held { id: string; at: string; label: string; bill: Bill }
-
-const EMPTY: Bill = { lines: [], customer: null, billDiscountMinor: 0, note: '' };
-const HELD_KEY = 'gdf.pos.held';
 const METHODS = [
   { id: 'cash', label: 'Cash', icon: Banknote, key: 'F5' },
   { id: 'upi', label: 'UPI', icon: Smartphone, key: 'F6' },
@@ -53,28 +24,30 @@ const METHODS = [
   { id: 'bank', label: 'Bank', icon: Landmark, key: 'F8' },
 ] as const;
 
-const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
-
-function loadHeld(): Held[] {
-  try {
-    return JSON.parse(localStorage.getItem(HELD_KEY) ?? '[]') as Held[];
-  } catch {
-    return [];
-  }
-}
+/** What the server charges for the bill now, with the offers it gives. */
+interface Quote { subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; roundOffMinor: number; totalMinor: number; interState: boolean; offers: { promotionId: string; name: string; times: number; savingMinor: number }[]; lines: { offerDiscountMinor: number; totalMinor: number }[] }
+const priceOf = (l: Pick<Line, 'product' | 'pack'>, tier?: string) => (l.pack ? packPrice(l.product, l.pack, tier) : effectivePrice(l.product, tier));
+const saleLines = (bill: Bill) => bill.lines.map((l) => ({ productId: l.product.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate || undefined }));
 
 // ---------------------------------------------------------------- page
 
+/** A counter belongs to one person at one branch: a change of either starts with that person's own bill. */
 export function PosPage() {
+  const branchId = useTenant((s) => s.branchId);
+  const scope = `${useTenant(tenantIdentity)}:${branchId}`;
+  return <Counter key={scope} scope={scope} />;
+}
+
+function Counter({ scope }: { scope: string }) {
   const can = useCan();
   const qc = useQueryClient();
   const session = useTenant((s) => s.session)!;
   const branchId = useTenant((s) => s.branchId);
-  const [bill, setBill] = useState<Bill>(EMPTY);
+  const [bill, setBill] = useState<Bill>(() => loadDraft(scope));
   const [selected, setSelected] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [done, setDone] = useState<SaleResult | null>(null);
-  const [held, setHeld] = useState<Held[]>(loadHeld);
+  const [held, setHeld] = useState<Held[]>(() => loadHeld(scope));
   const [heldOpen, setHeldOpen] = useState(false);
   const [serialAsk, setSerialAsk] = useState<ProductLite | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
@@ -83,17 +56,31 @@ export function PosPage() {
   const registers = useQuery({ queryKey: ['registers', branchId], queryFn: () => tenantApi.get<{ mine: { id: string; register: string; openedAt: string } | null }>('/registers'), enabled: can('pos.register.view') });
   const shift = registers.data?.mine ?? null;
 
-  useEffect(() => localStorage.setItem(HELD_KEY, JSON.stringify(held)), [held]);
+  // Refused storage (full or switched off) must not stop billing, but the cashier should know.
+  const warned = useRef(false);
+  const stored = useCallback((ok: boolean) => {
+    if (!ok && !warned.current) toast.error('This browser cannot store the bill. It will be lost if the page is reloaded.');
+    warned.current ||= !ok;
+  }, []);
+  useEffect(() => {
+    // A saved bill is finished: keeping it would offer it again after a reload.
+    if (!done) stored(saveDraft(scope, bill));
+  }, [scope, bill, done, stored]);
+  useEffect(() => onHeldChange(scope, () => setHeld(loadHeld(scope))), [scope]);
+  const updateHeld = (fn: (h: Held[]) => Held[]) => {
+    const r = changeHeld(scope, fn);
+    stored(r.stored);
+    setHeld(r.held);
+  };
 
   // ---- line operations
-  const tier = bill.customer?.priceTier;
-  const addProduct = useCallback((p: ProductLite, opts: { qtyMilli?: number; serialNo?: string } = {}) => {
+  const addProduct = useCallback((p: ProductLite, opts: { qtyMilli?: number; serialNo?: string; pack?: Pack } = {}) => {
     if (p.tracking === 'serial' && !opts.serialNo) {
       setSerialAsk(p);
       return;
     }
     setBill((b) => {
-      const existing = b.lines.find((l) => l.product.id === p.id && p.tracking !== 'serial' && !p.isWeighed && !opts.qtyMilli);
+      const existing = b.lines.find((l) => l.product.id === p.id && l.pack?.id === opts.pack?.id && p.tracking !== 'serial' && !p.isWeighed && !opts.qtyMilli);
       if (existing) {
         setSelected(existing.key);
         return { ...b, lines: b.lines.map((l) => (l === existing ? { ...l, qtyMilli: l.qtyMilli + 1000 } : l)) };
@@ -107,11 +94,11 @@ export function PosPage() {
         setSelected(sameSerialLine.key);
         return { ...b, lines: b.lines.map((l) => (l === sameSerialLine ? { ...l, serialNos: [...l.serialNos, opts.serialNo!], qtyMilli: (l.serialNos.length + 1) * 1000 } : l)) };
       }
-      const key = uid();
+      const key = newKey();
       setSelected(key);
       return {
         ...b,
-        lines: [...b.lines, { key, product: p, qtyMilli: opts.qtyMilli ?? 1000, unitPriceMinor: effectivePrice(p, b.customer?.priceTier), discountRate: 0, serialNos: opts.serialNo ? [opts.serialNo] : [] }],
+        lines: [...b.lines, { key, product: p, pack: opts.pack ?? null, qtyMilli: opts.qtyMilli ?? 1000, unitPriceMinor: priceOf({ product: p, pack: opts.pack }, b.customer?.priceTier), discountRate: 0, serialNos: opts.serialNo ? [opts.serialNo] : [] }],
       };
     });
   }, []);
@@ -119,13 +106,15 @@ export function PosPage() {
   const patchLine = (key: string, patch: Partial<Line>) => setBill((b) => ({ ...b, lines: b.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
   const removeLine = (key: string) => setBill((b) => ({ ...b, lines: b.lines.filter((l) => l.key !== key) }));
 
-  // re-price when the customer tier changes
-  useEffect(() => {
-    setBill((b) => ({ ...b, lines: b.lines.map((l) => ({ ...l, unitPriceMinor: effectivePrice(l.product, tier) })) }));
-  }, [tier]);
+  /** Another price tier re-prices the bill. Reopening a bill does not: rates agreed on it must stay. */
+  const setCustomer = (customer: PartyLite | null) =>
+    setBill((b) => ({
+      ...b, customer,
+      lines: b.customer?.priceTier === customer?.priceTier ? b.lines : b.lines.map((l) => ({ ...l, unitPriceMinor: priceOf(l, customer?.priceTier) })),
+    }));
 
-  // ---- estimate (same shared calculator the server uses; the server result is authoritative)
-  const calc = useMemo(() => {
+  // ---- a first estimate at once; the server's price, with its offers, follows and is the one charged
+  const local = useMemo(() => {
     if (!bill.lines.length) return null;
     try {
       return calculateDocument(
@@ -136,28 +125,69 @@ export function PosPage() {
       return null;
     }
   }, [bill]);
+  const priced = bill.lines.length && branchId ? JSON.stringify({ branchId, customerId: bill.customer?.id, lines: saleLines(bill), billDiscountMinor: bill.billDiscountMinor || undefined }) : '';
+  const asked = useDebounced(priced, 250);
+  const quote = useQuery({ queryKey: ['pos-quote', asked], queryFn: () => tenantApi.post<Quote>('/sales/preview', JSON.parse(asked)), enabled: Boolean(asked) && !done && !bill.pending, retry: false, staleTime: 60_000, gcTime: 60_000 });
+  const fresh = Boolean(priced) && asked === priced && quote.isSuccess && !quote.isFetching ? quote.data : null;
+  const quoteError = asked === priced && quote.isError && !quote.isFetching ? quote.error : null;
+  const calc = fresh ?? local;
   const needsRx = bill.lines.some((l) => ['H', 'H1', 'X'].includes(l.product.drug?.schedule ?? ''));
-  const itemCount = bill.lines.reduce((a, l) => a + l.qtyMilli, 0) / 1000;
+  const itemCount = bill.lines.reduce((a, l) => a + (l.qtyMilli * (l.pack?.sizeMilli ?? 1000)) / 1000, 0) / 1000;
 
   const newBill = () => {
-    setBill(EMPTY);
+    setBill(emptyBill());
     setDone(null);
     setSelected(null);
     requestAnimationFrame(() => scanRef.current?.focus());
   };
   const hold = () => {
     if (!bill.lines.length) return;
-    setHeld((h) => [{ id: uid(), at: new Date().toISOString(), label: bill.customer?.name ?? `${bill.lines.length} item${bill.lines.length === 1 ? '' : 's'}`, bill }, ...h].slice(0, 20));
+    updateHeld((h) => [{ id: newKey(), at: new Date().toISOString(), label: bill.customer?.name ?? `${bill.lines.length} item${bill.lines.length === 1 ? '' : 's'}`, bill }, ...h]);
     toast.success('Bill put on hold');
     newBill();
   };
 
+  // ---- saving
+  const [sending, setSending] = useState(false);
+  /** `resend` repeats a sale whose outcome is unknown, exactly as it was sent. */
+  const save = async (p: PendingSale, resend: boolean): Promise<unknown> => {
+    if (sending) return null;
+    const frozen: Bill = { ...bill, pending: p };
+    // Stored before the request leaves, so even a crash right now cannot lead to a second bill.
+    stored(saveDraft(scope, frozen));
+    setBill(frozen);
+    setSending(true);
+    try {
+      const r = await sendSale(p);
+      dropDraft(scope, bill.id);
+      setPayOpen(false);
+      setDone({ ...r, changeMinor: p.changeMinor });
+      for (const k of ['products', 'sales', 'dashboard']) void qc.invalidateQueries({ queryKey: [k] });
+      return null;
+    } catch (e) {
+      if (definitelyNotSaved(e, resend)) {
+        const { pending: _p, ...open } = frozen;
+        saveDraft(scope, open);
+        setBill(open);
+        // A price or an offer changed meanwhile: show the new total before anything is taken.
+        void qc.invalidateQueries({ queryKey: ['pos-quote'] });
+      } else {
+        setPayOpen(false);
+      }
+      toast.error(e);
+      return e;
+    } finally {
+      setSending(false);
+    }
+  };
+  const unconfirmed = !!bill.pending && !sending && !done;
+
   // ---- keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (payOpen || serialAsk) return;
+      if (payOpen || serialAsk || (bill.pending && !done)) return;
       if (e.key === 'F2') { e.preventDefault(); scanRef.current?.focus(); }
-      if (e.key === 'F9' && bill.lines.length) { e.preventDefault(); setPayOpen(true); }
+      if (e.key === 'F9' && bill.lines.length && !quoteError) { e.preventDefault(); setPayOpen(true); }
       if (e.key === 'F4') { e.preventDefault(); if (done) newBill(); else if (bill.lines.length) hold(); }
       if (done && e.key === 'Enter') { e.preventDefault(); newBill(); }
       if (selected && document.activeElement === document.body) {
@@ -187,10 +217,11 @@ export function PosPage() {
           shift ? (
             <Badge tone="positive" className="ml-2"><span className="size-1.5 rounded-full bg-positive" />{shift.register} open</Badge>
           ) : (
-            <Link to="/app/registers" className="ml-2"><Badge tone="warning">No shift open — cash won't be tied to a drawer</Badge></Link>
+            <Link to="/app/registers" className="ml-2"><Badge tone="warning">No shift open — cash is not counted and cannot be refunded</Badge></Link>
           )
         )}
         <div className="ml-auto flex items-center gap-2">
+          <OffersToday branchId={branchId} />
           <Button size="sm" variant="ghost" icon={<PlayCircle className="size-4" />} onClick={() => setHeldOpen(true)} disabled={!held.length}>Held <span className="tabular">({held.length})</span></Button>
           <Button size="sm" variant="ghost" icon={<PauseCircle className="size-4" />} onClick={hold} disabled={!bill.lines.length}>Hold <Kbd>F4</Kbd></Button>
           <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={newBill} disabled={!bill.lines.length}>Clear</Button>
@@ -227,6 +258,7 @@ export function PosPage() {
                           <p className="text-[14px] font-medium">{l.product.name}</p>
                           <p className="text-2xs text-ink-3">
                             {l.product.sku} · GST {(l.product.taxRate / 100).toFixed(0)}%{l.product.drug?.schedule && ['H', 'H1', 'X'].includes(l.product.drug.schedule) ? ' · Rx' : ''}
+                            {!!fresh?.lines[i]?.offerDiscountMinor && <span className="ml-1 font-medium text-positive">offer −{money(fresh.lines[i]!.offerDiscountMinor)}</span>}
                             {l.serialNos.length > 0 && <span className="ml-1 font-mono text-violet">{l.serialNos.join(', ')}</span>}
                           </p>
                         </td>
@@ -242,6 +274,7 @@ export function PosPage() {
                           )}
                         </td>
                         <td className="py-2 text-right">
+                          <PackSelect product={l.product} value={l.pack} use="forSale" className="mb-1" onChange={(pack) => patchLine(l.key, { pack, unitPriceMinor: priceOf({ product: l.product, pack }, bill.customer?.priceTier) })} />
                           {canPrice ? <MoneyInput aria-label="Rate" className="ml-auto w-[110px]" value={l.unitPriceMinor} onChange={(v) => patchLine(l.key, { unitPriceMinor: v ?? 0 })} /> : <span className="tabular">{money(l.unitPriceMinor)}</span>}
                         </td>
                         <td className="py-2 text-right">
@@ -268,21 +301,27 @@ export function PosPage() {
         {/* right: customer + totals */}
         <aside className="flex min-h-0 flex-col gap-4">
           <section className="glass rounded-panel p-4">
-            <CustomerBox customer={bill.customer} onChange={(c) => setBill((b) => ({ ...b, customer: c }))} />
+            <CustomerBox customer={bill.customer} onChange={setCustomer} />
           </section>
           <section className="glass relative flex flex-1 flex-col overflow-hidden rounded-panel p-5">
             <div className="relative flex items-center justify-between text-[12px] text-ink-3">
               <span>{bill.lines.length} line{bill.lines.length === 1 ? '' : 's'} · {itemCount.toLocaleString('en-IN')} qty</span>
-              <span>Estimate · final on save</span>
+              <span role="status">{!bill.lines.length ? '' : fresh ? 'Prices and offers checked' : quoteError ? 'Not checked' : 'Checking offers…'}</span>
             </div>
             <dl className="relative mt-4 space-y-2 text-[13.5px]">
               <Row label="Subtotal" value={money(calc?.subtotalMinor ?? 0)} />
               <Row label="Discount" value={`− ${money(calc?.discountMinor ?? 0)}`} muted={!calc?.discountMinor} />
               <Row label="Taxable value" value={money(calc?.taxableMinor ?? 0)} muted />
-              <Row label="CGST + SGST" value={money((calc?.cgstMinor ?? 0) + (calc?.sgstMinor ?? 0))} muted />
+              {fresh?.interState ? <Row label="IGST" value={money(fresh.igstMinor)} muted /> : <Row label="CGST + SGST" value={money((calc?.cgstMinor ?? 0) + (calc?.sgstMinor ?? 0))} muted />}
               {!!calc?.cessMinor && <Row label="Cess" value={money(calc.cessMinor)} muted />}
               <Row label="Round off" value={money(calc?.roundOffMinor ?? 0)} muted />
             </dl>
+            {!!fresh?.offers.length && (
+              <ul aria-label="Offers given" className="relative mt-3 space-y-1 rounded-control bg-positive-soft px-3 py-2 text-[13px] text-positive">
+                {fresh.offers.map((o) => <li key={o.promotionId} className="flex justify-between gap-3"><span className="flex min-w-0 items-center gap-1.5"><BadgePercent className="size-3.5 shrink-0" /><span className="truncate">{o.name}{o.times > 1 ? ` × ${o.times}` : ''}</span></span><span className="font-medium tabular">−{money(o.savingMinor)}</span></li>)}
+              </ul>
+            )}
+            {quoteError ? <p role="alert" className="relative mt-3 rounded-control bg-danger-soft px-3 py-2 text-[13px] text-danger">{(quoteError as Error).message} <button type="button" className="font-semibold underline" onClick={() => void quote.refetch()}>Check again</button></p> : null}
             <div className="relative mt-3 flex items-center gap-2">
               <span className="text-[12.5px] text-ink-2">Bill discount</span>
               <MoneyInput aria-label="Bill discount" className="ml-auto w-[130px]" value={bill.billDiscountMinor || null} onChange={(v) => setBill((b) => ({ ...b, billDiscountMinor: v ?? 0 }))} />
@@ -291,7 +330,7 @@ export function PosPage() {
               <p className="text-[12.5px] font-medium text-ink-2">Total payable</p>
               <motion.p key={calc?.totalMinor ?? 0} initial={{ y: 6, opacity: 0.4 }} animate={{ y: 0, opacity: 1 }} className="text-[38px] leading-[46px] font-semibold tracking-[-0.035em] text-ink tabular">{money(calc?.totalMinor ?? 0)}</motion.p>
               {calc && calc.totalMinor > 0 && <p className="mt-0.5 line-clamp-1 text-2xs text-ink-3">{amountInWords(calc.totalMinor)}</p>}
-              <button disabled={!bill.lines.length} onClick={() => setPayOpen(true)}
+              <button disabled={!bill.lines.length || Boolean(quoteError)} onClick={() => setPayOpen(true)}
                 className="mt-4 flex h-13 w-full items-center justify-center gap-2 rounded-control border border-brand-strong/40 bg-brand py-3.5 text-[15.5px] font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-40">
                 <Wallet className="size-5" /> Take payment <span className="rounded-[6px] bg-white/20 px-1.5 font-mono text-2xs">F9</span>
               </button>
@@ -300,14 +339,16 @@ export function PosPage() {
         </aside>
       </div>
 
-      <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} bill={bill} totalEstimate={calc?.totalMinor ?? 0} needsRx={needsRx} branchId={branchId}
-        onDone={(r) => {
-          setPayOpen(false);
-          setDone(r);
-          void qc.invalidateQueries({ queryKey: ['products'] });
-          void qc.invalidateQueries({ queryKey: ['sales'] });
-          void qc.invalidateQueries({ queryKey: ['dashboard'] });
-        }} />
+      <PaymentDialog open={payOpen} onClose={() => setPayOpen(false)} bill={bill} ready={Boolean(fresh) || sending} problem={quoteError} totalEstimate={calc?.totalMinor ?? 0} needsRx={needsRx} branchId={branchId}
+        sending={sending} onSave={(body, change) => save(pendingSale(bill.id, body, calc?.totalMinor ?? 0, change), false)} />
+      <Dialog open={unconfirmed || (sending && !payOpen)} onClose={() => undefined} title="Was this bill saved?"
+        footer={<>
+          <Button disabled={sending} onClick={hold}>Put aside and start a new bill</Button>
+          <Button variant="primary" data-autofocus loading={sending} onClick={() => bill.pending && void save(bill.pending, true)}>Check again</Button>
+        </>}>
+        <p>The server did not answer, so the bill of <strong className="tabular">{money(bill.pending?.totalMinor ?? 0)}</strong> may already be saved.</p>
+        <p className="mt-2">Checking again never creates a second bill: you get the saved invoice, or it is saved now. The bill cannot be changed until this is known.</p>
+      </Dialog>
       <DoneDialog result={done} onNew={newBill} />
       <SerialDialog product={serialAsk} onClose={() => setSerialAsk(null)} onAdd={(p, s) => (addProduct(p, { serialNo: s }), setSerialAsk(null))} />
       <Dialog open={heldOpen} onClose={() => setHeldOpen(false)} title="Bills on hold">
@@ -317,15 +358,19 @@ export function PosPage() {
               <li key={h.id} className="flex items-center gap-2 rounded-control px-2 py-2 hover:bg-sunken">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-ink">{h.label}</p>
-                  <p className="text-2xs text-ink-3">{new Date(h.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · {h.bill.lines.length} lines</p>
+                  <p className="text-2xs text-ink-3">{new Date(h.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · {h.bill.lines.length} lines{h.bill.pending ? ' · not confirmed' : ''}</p>
                 </div>
                 <Button size="sm" variant="primary" onClick={() => {
+                  setHeldOpen(false);
+                  if (!loadHeld(scope).some((y) => y.id === h.id)) {
+                    setHeld(loadHeld(scope));
+                    return void toast.error('This bill was already resumed in another tab');
+                  }
                   if (bill.lines.length) hold();
                   setBill(h.bill);
-                  setHeld((x) => x.filter((y) => y.id !== h.id));
-                  setHeldOpen(false);
+                  updateHeld((x) => x.filter((y) => y.id !== h.id));
                 }}>Resume</Button>
-                <button aria-label="Discard held bill" onClick={() => setHeld((x) => x.filter((y) => y.id !== h.id))} className="rounded p-1.5 text-ink-3 hover:text-danger"><Trash2 className="size-4" /></button>
+                {!h.bill.pending && <button aria-label="Discard held bill" onClick={() => updateHeld((x) => x.filter((y) => y.id !== h.id))} className="rounded p-1.5 text-ink-3 hover:text-danger"><Trash2 className="size-4" /></button>}
               </li>
             ))}
           </ul>
@@ -346,10 +391,12 @@ function Row({ label, value, muted }: { label: string; value: string; muted?: bo
 
 // ---------------------------------------------------------------- scanner / search
 
-function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?: number; serialNo?: string }) => void; inputRef: React.RefObject<HTMLInputElement | null> }) {
+function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?: number; serialNo?: string; pack?: Pack }) => void; inputRef: React.RefObject<HTMLInputElement | null> }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** Results close when the cashier moves on to the bill, so they never cover it. */
+  const [open, setOpen] = useState(true);
   const dq = useDebounced(q.trim(), 150);
   const looksLikeCode = /^[\dA-Z-]{6,}$/i.test(dq) && !/\s/.test(dq);
   const results = useQuery({
@@ -368,8 +415,9 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
     if (looksLikeCode || !items.length) {
       setBusy(true);
       try {
-        const r = await tenantApi.get<{ product: ProductLite; qtyMilli?: number; serialNo?: string }>('/products/lookup', { code });
-        onAdd(r.product, { qtyMilli: r.qtyMilli, serialNo: r.serialNo });
+        const r = await tenantApi.get<{ product: ProductLite; qtyMilli?: number; serialNo?: string; unitId?: string }>('/products/lookup', { code });
+        const pack = r.unitId ? r.product.packs?.find((x) => x.id === r.unitId) : undefined;
+        onAdd(r.product, { qtyMilli: pack ? undefined : r.qtyMilli, serialNo: r.serialNo, pack });
         setQ('');
         return;
       } catch (e) {
@@ -389,7 +437,7 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
   };
 
   return (
-    <div className="relative border-b border-line p-3">
+    <div className="relative border-b border-line p-3" onFocus={() => setOpen(true)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
       <div className="relative">
         <ScanBarcode className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-brand" />
         <input ref={inputRef} value={q} onChange={(e) => (setQ(e.target.value), setActive(0))} aria-label="Scan or search items" placeholder="Scan barcode, or type item name / SKU…"
@@ -403,14 +451,14 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
         <span className="absolute top-1/2 right-3 -translate-y-1/2">{busy ? <span className="text-[12px] text-ink-3">Looking up…</span> : <Kbd>F2</Kbd>}</span>
       </div>
       <AnimatePresence>
-        {items.length > 0 && q && (
-          <motion.ul initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="listbox" className="absolute right-3 left-3 z-20 mt-1.5 overflow-hidden rounded-panel border border-line bg-solid p-1 shadow-[var(--shadow-lift)]">
+        {open && items.length > 0 && q && (
+          <motion.ul onMouseDown={(e) => e.preventDefault()} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} role="listbox" className="absolute right-3 left-3 z-20 mt-1.5 overflow-hidden rounded-panel border border-line bg-solid p-1 shadow-[var(--shadow-lift)]">
             {items.map((p, i) => (
               <li key={p.id} role="option" aria-selected={i === active}>
                 <button onMouseEnter={() => setActive(i)} onClick={() => (onAdd(p), setQ(''), inputRef.current?.focus())} className={cn('flex w-full items-center gap-3 rounded-control px-3 py-2 text-left', i === active && 'bg-brand-soft/70')}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{p.name}</span>
-                    <span className="block text-2xs text-ink-3">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}{p.drug?.genericName ? ` · ${p.drug.genericName}` : ''}</span>
+                    <span className="block text-2xs text-ink-3">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}{p.drug?.genericName ? ` · ${p.drug.genericName}` : ''}{p.packs?.some((x) => x.forSale) ? ` · also by ${p.packs.filter((x) => x.forSale).map((x) => `${x.name} of ${qty(x.sizeMilli)}`).join(', ')}` : ''}</span>
                   </span>
                   {p.kind !== 'service' && p.trackInventory !== false && <span className={cn('text-[12px] tabular', (p.stockMilli ?? 0) <= 0 ? 'text-danger' : 'text-ink-3')}>{((p.stockMilli ?? 0) / 1000).toLocaleString('en-IN')} {p.unit}</span>}
                   <span className="w-20 text-right font-semibold tabular">{money(effectivePrice(p))}</span>
@@ -534,22 +582,22 @@ function SerialDialog({ product, onClose, onAdd }: { product: ProductLite | null
 
 // ---------------------------------------------------------------- payment
 
-function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, onDone }: {
-  open: boolean; onClose: () => void; bill: Bill; totalEstimate: number; needsRx: boolean; branchId: string | null; onDone: (r: SaleResult) => void;
+function PaymentDialog({ open, onClose, bill, ready, problem, totalEstimate, needsRx, branchId, sending, onSave }: {
+  open: boolean; onClose: () => void; bill: Bill; /** The total comes from the server, not from the first estimate. */ ready: boolean; problem: Error | null; totalEstimate: number; needsRx: boolean; branchId: string | null; sending: boolean;
+  /** Resolves with the failure, or null once saved. */
+  onSave: (body: object, changeMinor: number) => Promise<unknown>;
 }) {
   const [amounts, setAmounts] = useState<Record<string, number | null>>({});
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [rx, setRx] = useState({ doctorName: '', rxNo: '', patientName: '' });
   const [custom, setCustom] = useState<Record<string, unknown>>({});
   const customDefs = useCustomFieldDefs('sales_invoice');
-  const [key, setKey] = useState(uid);
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
     if (open) {
       setAmounts({ cash: totalEstimate });
       setRefs({});
       setCustom({});
-      setKey(uid());
       setErrors({});
     }
   }, [open, totalEstimate]);
@@ -561,44 +609,39 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
   const onCredit = remaining > 0 ? remaining : 0;
   const creditBlocked = onCredit > 0 && !bill.customer;
 
-  const submit = useMutation({
-    mutationFn: () => {
+  const submit = async () => {
       // cash beyond the bill is change handed back, not revenue: send tendered separately
       const payments = Object.entries(amounts)
         .filter(([, v]) => (v ?? 0) > 0)
         .map(([method, v]) => ({ method, amountMinor: method === 'cash' ? Math.max(0, Math.min(v ?? 0, totalEstimate - nonCash)) : v ?? 0, reference: refs[method] || undefined }))
         .filter((p) => p.amountMinor > 0);
-      return tenantApi.post<SaleResult>('/sales', {
+      const e = await onSave({
         branchId,
         customerId: bill.customer?.id,
-        lines: bill.lines.map((l) => ({ productId: l.product.id, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate || undefined, serialNos: l.serialNos.length ? l.serialNos : undefined })),
+        lines: saleLines(bill).map((l, i) => ({ ...l, serialNos: bill.lines[i]!.serialNos.length ? bill.lines[i]!.serialNos : undefined })),
+        expectedTotalMinor: totalEstimate,
         billDiscountMinor: bill.billDiscountMinor || undefined,
         payments,
         tenderedMinor: cash || undefined,
         prescription: needsRx ? rx : undefined,
         notes: bill.note || undefined,
         custom: customPayload(customDefs.data, custom),
-      }, { 'idempotency-key': key });
-    },
-    onSuccess: (r) => onDone({ ...r, changeMinor: change }),
-    onError: (e) => {
+      }, change);
       if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields as Record<string, string>);
-      toast.error(e);
-    },
-  });
+  };
 
   const quick = [totalEstimate, Math.ceil(totalEstimate / 10_000) * 10_000, Math.ceil(totalEstimate / 50_000) * 50_000, Math.ceil(totalEstimate / 200_000) * 200_000].filter((v, i, a) => v > 0 && a.indexOf(v) === i);
 
   return (
-    <Dialog open={open} onClose={onClose} title="Take payment" wide
+    <Dialog open={open} onClose={() => !sending && onClose()} title="Take payment" wide
       footer={<>
-        <Button onClick={onClose}>Back to bill</Button>
-        <Button variant="primary" size="lg" disabled={creditBlocked} loading={submit.isPending} onClick={() => submit.mutate()} icon={<CheckCircle2 className="size-5" />}>
+        <Button disabled={sending} onClick={onClose}>Back to bill</Button>
+        <Button variant="primary" size="lg" disabled={creditBlocked || !ready} loading={sending || (!ready && !problem)} onClick={() => void submit()} icon={<CheckCircle2 className="size-5" />}>
           {onCredit > 0 ? `Save — ${money(onCredit)} on credit` : 'Complete sale'}
         </Button>
       </>}>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_220px]">
-        <form className="space-y-2.5" onSubmit={(e) => (e.preventDefault(), !creditBlocked && submit.mutate())}>
+        <form className="space-y-2.5" onSubmit={(e) => (e.preventDefault(), !creditBlocked && !sending && ready && void submit())}>
           {METHODS.map((m) => (
             <div key={m.id} className={cn('flex items-center gap-3 rounded-control border p-2.5 transition', (amounts[m.id] ?? 0) > 0 ? 'border-brand/40 bg-brand-soft/50' : 'border-line bg-solid')}>
               <m.icon className="size-5 text-brand" />
@@ -638,7 +681,8 @@ function PaymentDialog({ open, onClose, bill, totalEstimate, needsRx, branchId, 
             {onCredit > 0 && <div className="flex justify-between text-warning"><span>On customer credit</span><span className="font-semibold tabular">{money(onCredit)}</span></div>}
           </div>
           {creditBlocked && <p className="mt-3 rounded-[8px] border border-warning/25 bg-warning-soft p-2 text-[12px] text-warning">Select a customer to leave a balance on credit, or collect the full amount.</p>}
-          <p className="mt-auto pt-3 text-2xs text-ink-3">Tax and total are confirmed by the server when you save.</p>
+          {problem && <p role="alert" className="mt-3 text-[12.5px] text-danger">{problem.message}</p>}
+          <p className="mt-auto pt-3 text-2xs text-ink-3">If a price or an offer changes before you save, nothing is saved and you see the new total.</p>
         </div>
       </div>
     </Dialog>

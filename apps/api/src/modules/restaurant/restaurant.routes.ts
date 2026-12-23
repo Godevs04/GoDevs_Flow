@@ -12,6 +12,7 @@ import { currentTenant } from '../../lib/tenant-context';
 import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { emit } from '../../realtime';
+import { assertPriceMrp } from '../catalog/mrp';
 import { productOut } from '../catalog/product-view';
 import { createSale, quoteSale, priceFor } from '../sales/sales.service';
 import { lineTotal, modifiersOf, ORDER_INCLUDE, orderOut, summarise, type Modifier, type OrderRow } from './views';
@@ -143,6 +144,7 @@ async function priceItems(items: z.infer<typeof itemInput>[]) {
       if (!m) throw new AppError('VALIDATION_FAILED', `${name} is not an option for ${p.name}`);
       return { name: m.name, priceMinor: m.priceMinor ?? 0 };
     });
+    assertPriceMrp(p, priceFor(p), 'items');
     return { productId: p.id, name: p.name, qtyMilli: i.qtyMilli, unitPriceMinor: priceFor(productOut(p)), modifiers: mods, note: i.note, station: p.menuStation ?? 'Kitchen', foodType: p.menuFoodType ?? undefined, status: 'new' as const };
   });
 }

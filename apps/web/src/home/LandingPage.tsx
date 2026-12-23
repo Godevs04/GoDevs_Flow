@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
-  ArrowRight, BedDouble, Boxes, Building, Car, Check, ChefHat, ChevronDown, Factory, FileSpreadsheet, GraduationCap, HardHat, IndianRupee,
-  KeyRound, Landmark, Layers, LayoutGrid, Pill, Printer, Receipt, Route, ScrollText, Scissors, ShieldCheck, Shirt, ShoppingBasket,
-  Smartphone, Sparkles, Sprout, Stethoscope, Store, Truck, Users, Wrench, type LucideIcon,
+  ArrowRight, Boxes, Check, ChevronDown, FileSpreadsheet, IndianRupee,
+  KeyRound, Landmark, Layers, LayoutGrid, Printer, Receipt, ScrollText, ShieldCheck, Shirt, ShoppingBasket,
+  Smartphone, Sparkles, Users, type LucideIcon,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { INDUSTRIES } from '@godevsflow/shared/modules';
+import { LAUNCH_INDUSTRIES } from '@godevsflow/shared/billing';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { API_ORIGIN } from '../lib/api';
 import { BrandLogo, Wordmark } from '../ui/brand';
@@ -53,12 +53,6 @@ const CATEGORY: Record<string, { label: string; blurb: string; icon: LucideIcon 
 };
 const CATEGORY_ORDER = ['operations', 'finance', 'people', 'industry', 'foundation', 'platform'];
 
-const INDUSTRY_ICON: Record<string, LucideIcon> = {
-  restaurant: ChefHat, retail: Shirt, boutique: Scissors, supermarket: ShoppingBasket, wholesale: Truck, pharmacy: Pill,
-  electronics: Smartphone, manufacturing: Factory, hotel: BedDouble, healthcare: Stethoscope, salon: Sparkles, automobile: Car,
-  construction: HardHat, education: GraduationCap, logistics: Route, 'real-estate': Building, services: Wrench, agriculture: Sprout, ecommerce: Store,
-};
-
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
 // ---- page ----------------------------------------------------------------------------------------------------
@@ -75,7 +69,7 @@ export function LandingPage() {
       <main>
         <Hero trialDays={catalog.data?.plans.find((p) => p.code === catalog.data?.defaultPlan)?.trialDays} />
         <Suite catalog={catalog.data} loading={catalog.isLoading} />
-        <Industries catalog={catalog.data} />
+        <Industries />
         <HowBuyingWorks />
         <Pricing catalog={catalog.data} loading={catalog.isLoading} failed={catalog.isError} />
         <Foundations />
@@ -136,7 +130,7 @@ function Hero({ trialDays }: { trialDays?: number }) {
         </motion.h1>
         <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mt-5 max-w-[540px] text-[17px] leading-relaxed text-ink-2">
           Every bill you ring up takes the item out of stock and posts to your accounts the moment it is saved. Start with
-          billing, switch on stock, purchases, payroll or your industry&rsquo;s pack when you need them — no spreadsheets in between.
+          billing, and switch on stock, purchases, accounts and staff records when you need them — no spreadsheets in between.
         </motion.p>
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mt-8 flex flex-wrap items-center gap-3">
           <Link to="/register" className="brand-gradient inline-flex items-center gap-2 rounded-control px-6 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-brand-strong">
@@ -350,67 +344,47 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
 
 // ---- industries ----------------------------------------------------------------------------------------------
 
-function Industries({ catalog }: { catalog?: Catalog }) {
-  const list = INDUSTRIES.filter((i) => i !== 'other');
-  const [ind, setInd] = useState<string>('restaurant');
-  const packs = (catalog?.modules ?? []).filter((m) => m.category === 'industry' && m.industries.includes(ind));
-  const plans = catalog?.plans ?? [];
-  const fit = plans.find((p) => packs.length > 0 && packs.every((k) => p.includedModules.includes(k.moduleId)));
-  const Icon = INDUSTRY_ICON[ind] ?? LayoutGrid;
-  const essentials = ['Billing counter with GST invoices', 'Stock that moves with every sale and purchase', 'Accounts that post themselves', 'Staff logins with roles for each branch'];
+const LAUNCH_ICON: LucideIcon[] = [Shirt, ShoppingBasket, Smartphone];
 
+/** What works for any trade today, and which trades are being prepared. No pack is described before it can be bought. */
+function Industries() {
+  const today = ['GST billing at the counter, with returns and quotations', 'Stock by location, with batches, expiry dates and serial numbers', 'Customers, credit and dues', 'Staff logins with a role and branches for each person'];
   return (
     <section className="relative py-20">
       <div className="glass-dark absolute inset-x-0 inset-y-0 -z-10" aria-hidden />
       <div className="mx-auto max-w-[1200px] px-6 text-white">
         <div id="industries" className="scroll-mt-24">
           <p className="text-[15px] font-semibold text-brand-mint">Industries</p>
-          <h2 className="mt-2 max-w-[720px] text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[38px]">Built around how your trade actually works.</h2>
-          <p className="mt-3 max-w-[640px] text-[16px] leading-relaxed text-white/75">Choose your business. GoDevsFlow sets up the screens and steps that trade needs on top of the same billing, stock and books.</p>
+          <h2 className="mt-2 max-w-[720px] text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[38px]">One system for shops of every kind.</h2>
+          <p className="mt-3 max-w-[640px] text-[16px] leading-relaxed text-white/75">Billing, stock and customers work the same way for any trade, and you can start with them now. Packs made for particular trades are on the way.</p>
         </div>
-        <div className="mt-10 flex flex-wrap gap-2">
-          {list.map((i) => {
-            const I = INDUSTRY_ICON[i] ?? LayoutGrid;
-            return (
-              <button key={i} type="button" onClick={() => setInd(i)} aria-pressed={i === ind}
-                className={clsx('flex items-center gap-2 rounded-control border px-3.5 py-1.5 text-[13px] transition-colors', i === ind ? 'border-white bg-white font-semibold text-night' : 'border-white/15 bg-white/[0.04] text-white/75 hover:bg-white/[0.1]')}>
-                <I className="size-3.5" /> {INDUSTRY_LABEL[i] ?? i}
-              </button>
-            );
-          })}
+        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr]">
+          <div className="flex flex-col rounded-[12px] border border-white/10 bg-white/[0.05] p-7">
+            <h3 className="text-[20px] font-semibold">For any business, today</h3>
+            <ul className="mt-4 space-y-2.5">
+              {today.map((e) => <li key={e} className="flex items-start gap-2 text-[14.5px] text-white/80"><Check className="mt-0.5 size-4 shrink-0 text-brand-mint" /> {e}</li>)}
+            </ul>
+            <Link to="/register" className="mt-7 inline-flex items-center justify-center gap-2 self-start rounded-control bg-white px-5 py-2.5 text-[14px] font-semibold text-night transition-colors hover:bg-white/90">
+              Start free trial <ArrowRight className="size-4" />
+            </Link>
+          </div>
+          <div className="rounded-[12px] border border-white/10 bg-white/[0.05] p-7">
+            <h3 className="text-[20px] font-semibold">In preparation</h3>
+            <p className="mt-1 text-[14.5px] text-white/75">Industry packs we are working on first. They are not on sale yet.</p>
+            <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {LAUNCH_INDUSTRIES.map((name, i) => {
+                const I = LAUNCH_ICON[i] ?? LayoutGrid;
+                return (
+                  <li key={name} className="rounded-[12px] border border-white/10 bg-white/[0.04] p-4">
+                    <span className="flex size-10 items-center justify-center rounded-[10px] bg-white/10"><I className="size-5" aria-hidden /></span>
+                    <p className="mt-3 text-[14.5px] leading-snug font-semibold">{name}</p>
+                    <p className="mt-1 text-[13px] text-white/70">Coming later</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
-        <AnimatePresence mode="wait">
-          <motion.div key={ind} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }} className="mt-8 grid grid-cols-1 gap-6 rounded-[12px] border border-white/10 bg-white/[0.05] p-7 lg:grid-cols-[1.2fr_1fr] lg:p-9">
-            <div>
-              <span className="flex size-12 items-center justify-center rounded-[10px] bg-brand"><Icon className="size-5" /></span>
-              <h3 className="mt-5 text-[26px] font-semibold tracking-[-0.02em]">GoDevsFlow for {(INDUSTRY_LABEL[ind] ?? ind).toLowerCase()}</h3>
-              {packs.length > 0 ? (
-                <ul className="mt-4 space-y-4">
-                  {packs.map((p) => (
-                    <li key={p.moduleId}>
-                      <p className="font-semibold">{p.name}</p>
-                      <p className="mt-0.5 text-[14.5px] leading-relaxed text-white/80">{p.description}</p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-4 text-[14.5px] leading-relaxed text-white/80">Runs on the core billing, stock, purchase and accounts modules — no special pack needed.</p>
-              )}
-            </div>
-            <div className="flex flex-col rounded-[12px] bg-white/[0.06] p-6">
-              <p className="text-[13px] font-semibold text-white/70">Always included</p>
-              <ul className="mt-3 space-y-2.5">
-                {essentials.map((e) => <li key={e} className="flex items-start gap-2 text-[14px] text-white/80"><Check className="mt-0.5 size-4 shrink-0 text-brand-mint" /> {e}</li>)}
-              </ul>
-              <p className="mt-6 text-[13.5px] text-white/75">
-                {packs.length === 0 ? 'Any plan works.' : fit ? <>Comes with the <span className="font-semibold text-white">{fit.name}</span> plan, or add it to any plan.</> : 'Add it to any plan from inside the app.'}
-              </p>
-              <Link to={`/register?industry=${ind}${fit ? `&plan=${fit.code}` : ''}`} className="mt-5 inline-flex items-center justify-center gap-2 rounded-control bg-white px-5 py-2.5 text-[14px] font-semibold text-night transition-colors hover:bg-white/90">
-                Start as a {(INDUSTRY_LABEL[ind] ?? ind).toLowerCase()} <ArrowRight className="size-4" />
-              </Link>
-            </div>
-          </motion.div>
-        </AnimatePresence>
       </div>
     </section>
   );
@@ -426,7 +400,7 @@ function HowBuyingWorks() {
   ];
   return (
     <section className="mx-auto max-w-[1200px] px-6 py-24">
-      <SectionHead id="how" eyebrow="How it works" title="From sign-up to your first bill in one sitting." />
+      <SectionHead id="how" eyebrow="How it works" title="From sign-up to billing in three steps." />
       <ol className="relative mt-12 grid grid-cols-1 gap-8 md:grid-cols-3">
         <div className="absolute top-6 right-[16%] left-[16%] hidden h-px bg-line-strong md:block" aria-hidden />
         {steps.map(([t, b, I], i) => (
@@ -454,7 +428,7 @@ function Pricing({ catalog, loading, failed }: { catalog?: Catalog; loading: boo
   return (
     <section className="mx-auto max-w-[1200px] px-6 py-20">
       <div className="flex flex-wrap items-end justify-between gap-6">
-        <SectionHead id="pricing" eyebrow="Pricing" title="Simple plans. Clear prices." body="All prices are in rupees and exclude GST. Every plan starts with a free trial." />
+        <SectionHead id="pricing" eyebrow="Pricing" title="Simple plans. Clear prices." body="All prices are in rupees and exclude GST. Starter and Growth both start with a free trial." />
         <div className="glass inline-flex rounded-control p-1" role="group" aria-label="Billing period">
           {[false, true].map((a) => (
             <button key={String(a)} type="button" onClick={() => setAnnual(a)} aria-pressed={annual === a}
@@ -496,7 +470,7 @@ function Pricing({ catalog, loading, failed }: { catalog?: Catalog; loading: boo
                   ))}
                   {p.includedModules.length > 0 && (
                     <li className="flex gap-2"><Check className={clsx('mt-0.5 size-4 shrink-0', featured ? 'text-brand-mint' : 'text-positive')} />
-                      <span>{p.includedModules.length > 8 ? `${p.includedModules.length} modules, including every industry pack` : p.includedModules.map((m) => names.get(m) ?? m).join(', ')}</span>
+                      <span>{p.includedModules.map((m) => names.get(m) ?? m).join(', ')}</span>
                     </li>
                   )}
                   {p.setupFeeMinor > 0 && <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 opacity-50" /> One-time setup {rupees(p.setupFeeMinor)}</li>}
@@ -506,6 +480,14 @@ function Pricing({ catalog, loading, failed }: { catalog?: Catalog; loading: boo
           })}
         </div>
       )}
+
+      <div className="glass mt-6 flex flex-wrap items-center justify-between gap-4 rounded-[12px] px-7 py-6">
+        <div>
+          <h3 className="text-[20px] font-semibold">Enterprise</h3>
+          <p className="mt-1 max-w-[620px] text-[14px] text-ink-2">Many branches, your own limits or a server of your own? Tell us what you need and we will work it out with you.</p>
+        </div>
+        <a href="mailto:hi@godevsflow.in?subject=Enterprise%20enquiry" className="inline-flex items-center gap-2 rounded-control border border-line-strong bg-white px-5 py-2.5 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken">Contact us <ArrowRight className="size-4" /></a>
+      </div>
 
       {addons.length > 0 && (
         <details className="glass group mt-6 rounded-[12px]">
@@ -537,8 +519,8 @@ function Foundations() {
     [ScrollText, 'A record of every change', 'The audit log shows who changed what and when. Posted entries are reversed, never quietly edited.'],
     [Receipt, 'GST done properly', 'CGST, SGST and IGST by place of supply, HSN summaries and a continuous invoice series.'],
     [Printer, 'Prints like your old bills', 'Thermal and A4 layouts you design yourself, with your logo and your terms.'],
-    [Users, 'Right access for each person', 'Roles and permissions for every screen, limited to the branches each person works at.'],
-    [FileSpreadsheet, 'Take your data with you', 'Export lists and reports to CSV whenever you want them.'],
+    [Users, 'Right access for each person', 'Roles and permissions for every screen, and the branches each person bills and buys at.'],
+    [FileSpreadsheet, 'Take your data with you', 'Download your reports as CSV files and open them in Excel.'],
   ];
   return (
     <section className="mx-auto max-w-[1200px] px-6 py-20">
@@ -558,11 +540,11 @@ function Foundations() {
 function Faq({ trialDays }: { trialDays?: number }) {
   const qa: [string, string][] = [
     ['How does the free trial work?', `You get ${trialDays ? `${trialDays} days` : 'a free trial period'} on the plan you choose, with no card. Everything you enter stays when you subscribe. If the trial ends before you subscribe, your records are kept and paid modules pause until you do.`],
-    ['How do I pay?', 'Inside the app, under Subscription & billing. Each order becomes an invoice; pay it by UPI or bank transfer quoting the invoice number and enter the reference. TeamGoDevs confirms it, usually within one working day.'],
+    ['How do I pay?', 'Inside the app, under Subscription & billing. Each order becomes an invoice; pay it by UPI or bank transfer quoting the invoice number and enter the reference. TeamGoDevs checks each payment by hand and then confirms it.'],
     ['Can I add or remove modules later?', 'Yes. The Modules screen shows each module’s price and exactly what adding it costs today before you order. Switching a module off hides it but never deletes its records.'],
     ['Can I cancel?', 'Yes, from Subscription & billing. The cancellation takes effect at the end of the period you have paid for, and you can change your mind until then.'],
     ['Do you support more than one branch?', 'Yes. Each branch has its own stock, invoice series and staff access, and the books come together for the whole business. Plans differ in how many branches they include.'],
-    ['Can we run it on our own server?', 'The Enterprise plan includes the option of a dedicated deployment for your business alone.'],
+    ['Can we run it on our own server?', 'It can be arranged for larger businesses. Write to hi@godevsflow.in and tell us what you need.'],
   ];
   return (
     <section className="mx-auto max-w-[880px] px-6 py-20">
@@ -586,7 +568,7 @@ function Closing() {
     <section className="mx-auto max-w-[1200px] px-6 pb-24">
       <div className="glass-dark relative overflow-hidden rounded-[12px] px-8 py-14 text-center text-white sm:px-16">
         <h2 className="relative mx-auto max-w-[640px] text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[38px]">Close the spreadsheet. Open the counter.</h2>
-        <p className="relative mx-auto mt-3 max-w-[520px] text-[16px] text-white/75">Set up your business today and ring up your first bill before the shutters come down.</p>
+        <p className="relative mx-auto mt-3 max-w-[520px] text-[16px] text-white/75">Add your items and start billing. Move the rest over when you are ready.</p>
         <div className="relative mt-8 flex flex-wrap justify-center gap-3">
           <Link to="/register" className="inline-flex items-center gap-2 rounded-control bg-white px-6 py-3 text-[15px] font-semibold text-night transition-colors hover:bg-white/90">Start free trial <ArrowRight className="size-4" /></Link>
           <Link to="/login" className="inline-flex items-center gap-2 rounded-control border border-white/25 px-6 py-3 text-[15px] font-medium text-white transition-colors hover:bg-white/10">Sign in</Link>

@@ -7,12 +7,13 @@ import { ApiError, tenantApi } from '../../../lib/api';
 import { date, dateTime, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import {
-  Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, SearchInput, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, qty, toast, useDebounced, type PartyLite,
+  Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, SearchInput, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, qty, toast, useDebounced, type PartyLite, type ProductLite,
 } from '../../../ui';
 import { WarehouseSelect, isoDay, statusLabel, statusTone, useWarehouses } from '../stock/common';
-import { EstimateBox, PurchaseLines, isReady, newPLine, type PLine } from './lines';
+import { LineQty, lineRate, type PackedLine } from '../packs';
+import { EstimateBox, PurchaseLines, inPacks, isReady, lineBody, newPLine, useBuyList, type PLine } from './lines';
 
-export interface PoLine {
+export interface PoLine extends PackedLine {
   productId: string; name: string; sku: string; unit?: string; hsn?: string; qtyMilli: number; unitPriceMinor: number; discountRate?: number; taxRate: number;
   taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; totalMinor: number; receivedQtyMilli: number;
 }
@@ -100,6 +101,7 @@ export function PurchaseOrderEditorPage() {
   const [expectedDate, setExpectedDate] = useState('');
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<PLine[]>([newPLine()]);
+  useBuyList(setLines);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
 
@@ -114,7 +116,11 @@ export function PurchaseOrderEditorPage() {
       setWarehouseId(o.warehouseId);
       setExpectedDate(o.expectedDate ? isoDay(new Date(o.expectedDate)) : '');
       setNote(o.note ?? '');
-      setLines(o.lines.map((l) => ({ ...newPLine(), product: { id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' }, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0, taxRate: l.taxRate })));
+      // The items as they are now, so a line can be bought in one of its packs.
+      void Promise.all(o.lines.map((l) => tenantApi.get<{ product: ProductLite }>(`/products/${l.productId}`).then((r) => r.product).catch(() => null))).then((found) => setLines(o.lines.map((l, i) => ({
+        ...newPLine(), product: found[i] ?? { id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' },
+        ...inPacks(found[i] ?? null, l, l.qtyMilli), discountRate: l.discountRate ?? 0, taxRate: l.taxRate,
+      }))));
     }
   }, [existing.data, loaded]);
   useEffect(() => {
@@ -126,7 +132,7 @@ export function PurchaseOrderEditorPage() {
       const wh = whs.data?.find((w) => w.id === warehouseId);
       const body = {
         supplierId: supplier?.id, branchId: wh?.branchId ?? existing.data?.branchId ?? branchId, warehouseId: warehouseId || undefined, expectedDate: expectedDate || undefined, note: note || undefined, submit,
-        lines: lines.filter(isReady).map((l) => ({ productId: l.product!.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate })),
+        lines: lines.filter(isReady).map(lineBody),
       };
       return id ? tenantApi.patch<PurchaseOrder>(`/purchase-orders/${id}`, body) : tenantApi.post<PurchaseOrder>('/purchase-orders', body);
     },
@@ -239,9 +245,9 @@ export function PurchaseOrderDetailPage() {
               {o.lines.map((l, i) => (
                 <Tr key={i}>
                   <Td><p className="font-medium">{l.name}</p><p className="font-mono text-2xs text-ink-3">{l.sku}{l.hsn ? ` · HSN ${l.hsn}` : ''}</p></Td>
-                  <Td align="right">{qty(l.qtyMilli, l.unit)}</Td>
+                  <Td align="right"><LineQty l={l} /></Td>
                   <Td align="right" className={l.receivedQtyMilli >= l.qtyMilli ? 'text-positive' : l.receivedQtyMilli ? 'text-warning' : 'text-ink-3'}>{qty(l.receivedQtyMilli ?? 0)}</Td>
-                  <Td align="right">{money(l.unitPriceMinor)}{l.discountRate ? <span className="block text-2xs text-ink-3">−{pct(l.discountRate)}</span> : null}</Td>
+                  <Td align="right">{lineRate(l)}{l.discountRate ? <span className="block text-2xs text-ink-3">−{pct(l.discountRate)}</span> : null}</Td>
                   <Td align="right" className="text-ink-2">{pct(l.taxRate)}</Td>
                   <Td align="right" className="font-medium">{money(l.totalMinor)}</Td>
                 </Tr>

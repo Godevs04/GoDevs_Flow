@@ -1,0 +1,86 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
+import { money } from '../../../lib/format';
+import { Button, Checkbox, Dialog, ErrorState, Field, Input, ProductPicker, QtyInput, Select, toast, useDebounced, type Pack, type ProductLite } from '../../../ui';
+import { PackSelect } from '../packs';
+import { NoShiftNotice, useNoShift } from './CashShift';
+import { METHOD_LABEL, type Invoice } from './shared';
+import { ReturnLines, toReturn } from './ReturnLines';
+
+interface Preview { creditMinor: number; totalMinor: number; toPayMinor: number; toGiveBackMinor: number }
+interface NewLine { key: number; product: ProductLite | null; pack?: Pack | null; qtyMilli: number | null; serials: string }
+let n = 0;
+const blank = (): NewLine => ({ key: ++n, product: null, qtyMilli: 1000, serials: '' });
+
+/** Goods back and other goods out in one step. The amounts always come from the server. */
+export function ExchangeDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [qtys, setQtys] = useState<Record<number, number | null>>({});
+  const [lines, setLines] = useState<NewLine[]>([blank()]);
+  const [method, setMethod] = useState('cash');
+  const [reason, setReason] = useState('');
+  const [restock, setRestock] = useState(true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const noShift = useNoShift(inv.branchId);
+  const returned = toReturn(qtys);
+  const goods = lines.filter((l) => l.product && l.qtyMilli).map((l) => ({ productId: l.product!.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli!, ...(l.product!.tracking === 'serial' ? { serialNos: l.serials.split(/[\s,]+/).filter(Boolean).map((x) => x.toUpperCase()) } : {}) }));
+  const body = JSON.stringify({ returned, lines: goods });
+  const asked = useDebounced(body, 350);
+  const preview = useQuery({ queryKey: ['exchange-preview', inv.id, asked], queryFn: () => tenantApi.post<Preview>(`/sales/${inv.id}/exchange/preview`, JSON.parse(asked)), enabled: returned.length > 0, placeholderData: (p) => p, retry: false, gcTime: 0 });
+  const p = preview.data;
+  const fresh = Boolean(p) && asked === body && !preview.isFetching && !preview.isError;
+  const pay = p?.toPayMinor ?? 0;
+  const giveBack = p?.toGiveBackMinor ?? 0;
+  const set = (key: number, patch: Partial<NewLine>) => setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const change = <T,>(set: (v: T) => void) => (v: T) => (setErrors({}), set(v));
+  const save = useMutation({
+    mutationFn: () => postOnce<{ sale: Invoice; creditNote: Invoice }>(`/sales/${inv.id}/exchange`, {
+      returned, lines: goods, expectedTotalMinor: p?.totalMinor, reason, restock, payments: pay > 0 ? [{ method, amountMinor: pay }] : [], refundMethod: giveBack > 0 ? method : 'cash',
+    }),
+    onSuccess: (r) => {
+      toast.success(`Exchanged: credit note ${r.creditNote.number}, new bill ${r.sale.number}`);
+      ['sales', 'sale', 'products', 'product', 'stock', 'registers', 'register', 'dashboard', 'insights'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
+      onClose();
+      void navigate(`/app/sales/${r.sale.id}`);
+    },
+    onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); void preview.refetch(); toast.error(e); },
+  });
+  const methods = ['cash', 'upi', 'card', 'bank', ...(giveBack > 0 && inv.customerId ? ['store_credit'] : [])];
+  return (
+    <Dialog open onClose={onClose} title={`Exchange from ${inv.number}`} wide
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!fresh || !goods.length || reason.trim().length < 3 || (giveBack > 0 && method === 'cash' && noShift)} loading={save.isPending} onClick={() => save.mutate()}>{pay > 0 ? `Collect ${money(pay)} and exchange` : giveBack > 0 && method !== 'store_credit' ? `Give back ${money(giveBack)} and exchange` : 'Exchange'}</Button></>}>
+      <p className="mb-2 text-[13px] font-semibold">Coming back</p>
+      <ReturnLines inv={inv} qtys={qtys} onChange={change(setQtys)} />
+      <p className="mt-4 mb-2 text-[13px] font-semibold">Going out</p>
+      <ul className="space-y-2">
+        {lines.map((l) => (
+          <li key={l.key} className="grid grid-cols-[minmax(0,1fr)_110px_36px] items-start gap-2">
+            <div><ProductPicker value={l.product} onChange={(product) => (setErrors({}), set(l.key, { product, pack: null }))} /><PackSelect product={l.product} value={l.pack} use="forSale" className="mt-1" onChange={(pack) => set(l.key, { pack })} /></div>
+            <QtyInput aria-label="Quantity going out" unit={l.pack?.name ?? l.product?.unit} value={l.qtyMilli} onChange={(qtyMilli) => set(l.key, { qtyMilli })} />
+            <Button variant="ghost" aria-label="Remove item" icon={<Trash2 className="size-4" />} disabled={lines.length === 1} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} />
+            {l.product?.tracking === 'serial' && <Input className="col-span-2 font-mono uppercase" aria-label={`Serial numbers for ${l.product.name}`} placeholder="Serial / IMEI, one for each unit" value={l.serials} onChange={(e) => set(l.key, { serials: e.target.value })} />}
+          </li>
+        ))}
+      </ul>
+      <Button size="sm" variant="ghost" className="mt-2" icon={<Plus className="size-3.5" />} onClick={() => setLines([...lines, blank()])}>Add item</Button>
+      {Object.values(errors).map((e, i) => <p key={i} role="alert" className="mt-1 text-[12.5px] text-danger">{e}</p>)}
+      {preview.isError ? <ErrorState error={preview.error} onRetry={() => preview.refetch()} /> : returned.length > 0 && p && (
+        <dl aria-live="polite" className={`mt-4 grid grid-cols-3 gap-3 rounded-control bg-sunken px-4 py-3 text-[13px] ${fresh ? '' : 'opacity-60'}`}>
+          <div><dt className="text-ink-3">Credit for the return</dt><dd className="text-[16px] font-semibold tabular">{money(p.creditMinor)}</dd></div>
+          <div><dt className="text-ink-3">New items</dt><dd className="text-[16px] font-semibold tabular">{money(p.totalMinor)}</dd></div>
+          <div><dt className="text-ink-3">{pay > 0 ? 'Customer pays' : giveBack > 0 ? 'Customer gets back' : 'Difference'}</dt><dd className="text-[18px] font-semibold text-brand tabular">{money(pay || giveBack)}</dd></div>
+        </dl>
+      )}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {(pay > 0 || giveBack > 0) && <Field label={pay > 0 ? 'Paid by' : 'Give back as'}>{(f) => <Select {...f} value={methods.includes(method) ? method : 'cash'} onChange={(e) => setMethod(e.target.value)}>{methods.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</Select>}</Field>}
+        <Field label="Reason">{(f) => <Input {...f} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Different size, different colour…" />}</Field>
+        {giveBack > 0 && method === 'cash' && noShift && <div className="sm:col-span-2"><NoShiftNotice>You have no cash shift open at this branch, so cash cannot be given back. Choose another way, or</NoShiftNotice></div>}
+        <Checkbox className="sm:col-span-2" checked={restock} onChange={(e) => setRestock(e.target.checked)} label="Put the returned items back into stock" description="Turn off for damaged goods. They are written off instead." />
+      </div>
+    </Dialog>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { api, auth, businessOrg, login, openingStock, PASSWORD, product, roleId, useDatabase } from './helpers';
+import { api, auth, businessOrg, login, openTill, openingStock, PASSWORD, product, roleId, useDatabase } from './helpers';
 
 useDatabase();
 
@@ -103,6 +103,7 @@ describe('workshop: advances, reserved parts and cancellation', () => {
     expect((await api().post(`${V}/jobs/${id}/status`).set(auth(o.token)).send({ status: 'cancelled' })).status).toBe(422);
     const cashier = await addUser(o.token, 'cashier');
     expect((await api().post(`${V}/jobs/${id}/status`).set(auth(cashier)).send({ status: 'cancelled', note: 'Customer took the car away' })).status).toBe(403);
+    await openTill(o.token, o.branchId); // cash is given back from an open drawer
     const c = await api().post(`${V}/jobs/${id}/status`).set(auth(o.token)).send({ status: 'cancelled', note: 'Customer took the car away', advance: 'cash' });
     expect(c.status).toBe(200);
     expect(c.body.status).toBe('cancelled');
@@ -195,6 +196,7 @@ describe('service desk: price overrides and advances', () => {
     const pv = await api().post(`${V}/jobs/${ok.body.id}/deliver`).set(auth(o.token)).send({ preview: true });
     expect(pv.body.totalMinor).toBe(59_000);
     expect(pv.body.excessAdvanceMinor).toBe(41_000);
+    await openTill(o.token, o.branchId);
     const inv = await api().post(`${V}/jobs/${ok.body.id}/deliver`).set(auth(o.token)).send({ excessAdvance: 'cash' });
     expect(inv.status).toBe(201);
     expect(inv.body.balanceMinor).toBe(0);
@@ -241,6 +243,7 @@ describe('alterations: advances and cancellation', () => {
     // a store manager (who may refund) can refund an advance on cancelling
     const d = await make('alt-4');
     const sm = await addUser(o.token, 'store_manager');
+    await api().post(`${V}/registers/open`).set(auth(sm)).send({ branchId: o.branchId, register: 'Counter 2' });
     expect((await api().post(`${V}/alterations/${d.body.id}/status`).set(auth(sm)).send({ status: 'cancelled', note: 'Changed mind', advance: 'cash' })).status).toBe(200);
     expect(await tb(o.token)).toBe(true);
     const other = await businessOrg();

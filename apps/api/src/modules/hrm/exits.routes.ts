@@ -21,7 +21,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { nextNumber } from '../../lib/sequence';
 import { minor, uuid, optStr } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
+import { requireAllBranches, requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { paidDays, payrollSettings } from '../payroll/payroll.service';
 import { branchAllowed, branchFilter, DAY, idemKey, rupees, todayIST } from './hr-common';
@@ -45,7 +45,7 @@ export async function settlementPolicy(): Promise<{ policy: FnfPolicy; version: 
 
 exitsRouter.get('/exits/policy', requirePermission('hrm.exit.view'), async (_req, res) => res.json(await settlementPolicy()));
 
-exitsRouter.put('/exits/policy', requirePermission('payroll.structure.manage'), async (req, res) => {
+exitsRouter.put('/exits/policy', requirePermission('payroll.structure.manage'), requireAllBranches, async (req, res) => {
   const policy = parse(policySchema, req.body);
   const s = await inTransaction(async (tx) => {
     const cur = await settlementPolicy();

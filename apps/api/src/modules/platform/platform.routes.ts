@@ -1,12 +1,11 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
   divRound, getModule, listQuerySchema, moduleDefinitionUpdateSchema, planSchema, platformLoginSchema, subscriptionAssignSchema,
 } from '@godevsflow/shared';
 import { db, inTransaction, type Prisma } from '../../db/client';
 import {
-  clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeAllForSubject, revokeByRawToken, rotateSession,
-  setRefreshCookie, signAccessToken, verifyPassword,
+  clearRefreshCookie, createSession, REFRESH_COOKIE, revokeAllForSubject, revokeByRawToken, rotateSession, setRefreshCookie, signAccessToken,
 } from '../../lib/auth-tokens';
 import { clientIp, diff, platformAudit } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
@@ -14,32 +13,63 @@ import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { subscriptionStanding } from '../../lib/subscription';
 import { UUID_RE } from '../../lib/z';
-import { authenticatePlatform, requirePlatformRole } from '../../middleware/auth';
+import { authenticatePlatform, requirePlatformRole, type PlatformAuth } from '../../middleware/auth';
 import { authLimiter, requireClientHeader } from '../../middleware/security';
-import { tenantExists, withLimits } from './billing.service';
+import { industryHistory } from '../core/industry-change.service';
+import { planModulesOf, tenantExists, withLimits } from './billing.service';
+import { refreshLiveAccess } from '../../realtime';
 import { platformOpsRouter } from './platform-ops.routes';
+import { beginSetup, checkCode, checkPassword, finishSetup, renewRecoveryCodes } from './staff-mfa.service';
 
 export const platformRouter = Router();
 
 // ---- auth -------------------------------------------------------------------
 
-platformRouter.post('/auth/login', authLimiter, async (req, res) => {
-  const input = parse(platformLoginSchema, req.body);
-  const u = await db().platformUser.findUnique({ where: { email: input.email } });
-  const ok = u && u.status === 'active' ? await verifyPassword(u.passwordHash, input.password) : await dummyVerify(input.password);
-  if (!u || !ok) {
-    await db().platformAuditLog.create({ data: { action: 'platform.login_failed', summary: `Failed sign-in for ${input.email}`, ip: clientIp(req), requestId: req.id as string } });
-    throw new AppError('UNAUTHENTICATED', 'Email or password is incorrect');
-  }
-  await db().platformUser.update({ where: { id: u.id }, data: { lastLoginAt: new Date() } });
+/** Opens a session. Only the two-step checks call this. */
+async function startSession(req: Request, res: Response, u: { id: string; name: string; email: string; role: PlatformAuth['role'] }, summary: string) {
   const { raw, session } = await createSession({ subjectType: 'platform', subjectId: u.id, req });
   setRefreshCookie(res, 'platform', raw);
   req.platform = { userId: u.id, name: u.name, email: u.email, role: u.role };
-  await platformAudit(req, { action: 'platform.login', entity: 'platformUser', entityId: u.id, summary: 'signed in' });
-  res.json({
-    accessToken: signAccessToken('platform', { sub: u.id, role: u.role, sid: session.id }),
-    user: req.platform,
-  });
+  await platformAudit(req, { action: 'platform.login', entity: 'platformUser', entityId: u.id, summary });
+  return { accessToken: signAccessToken('platform', { sub: u.id, role: u.role, sid: session.id }), user: req.platform };
+}
+
+/** Keeps a record, with the address it came from, of every refused password or code. */
+async function recorded<T>(req: Request, summary: string, check: () => Promise<T>): Promise<T> {
+  try {
+    return await check();
+  } catch (e) {
+    if (e instanceof AppError) await db().platformAuditLog.create({ data: { actorId: req.platform?.userId, action: 'platform.login_failed', summary: `${summary}: ${e.message}`.slice(0, 300), ip: clientIp(req), requestId: req.id as string } });
+    throw e;
+  }
+}
+
+const challenge = z.string().min(1).max(2000);
+const code = z.string().trim().min(6, 'Enter the code').max(20);
+
+/** Step one. A right password opens no session: it returns a ten-minute challenge for step two. */
+platformRouter.post('/auth/login', authLimiter, async (req, res) => {
+  const input = parse(platformLoginSchema, req.body);
+  res.json(await recorded(req, `Failed sign-in for ${input.email}`, () => checkPassword(input.email, input.password)));
+});
+
+platformRouter.post('/auth/mfa/setup', authLimiter, async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(await beginSetup(parse(z.object({ challenge }), req.body).challenge));
+});
+
+platformRouter.post('/auth/mfa/enable', authLimiter, async (req, res) => {
+  const input = parse(z.object({ challenge, code }), req.body);
+  const { user, recoveryCodes } = await recorded(req, 'Two-step set-up refused', () => finishSetup(input.challenge, input.code));
+  const session = await startSession(req, res, user, 'signed in');
+  await platformAudit(req, { action: 'platform.mfa_enabled', entity: 'platformUser', entityId: user.id, summary: 'Two-step sign-in set up' });
+  res.set('Cache-Control', 'no-store').json({ ...session, recoveryCodes });
+});
+
+platformRouter.post('/auth/mfa/verify', authLimiter, async (req, res) => {
+  const input = parse(z.object({ challenge, code }), req.body);
+  const { user, usedRecoveryCode, recoveryCodesLeft } = await recorded(req, 'Two-step code refused', () => checkCode(input.challenge, input.code));
+  const session = await startSession(req, res, user, usedRecoveryCode ? `signed in with a recovery code (${recoveryCodesLeft} left)` : 'signed in');
+  res.json({ ...session, usedRecoveryCode, recoveryCodesLeft });
 });
 
 platformRouter.post('/auth/refresh', requireClientHeader, async (req, res) => {
@@ -53,7 +83,7 @@ platformRouter.post('/auth/refresh', requireClientHeader, async (req, res) => {
     throw e;
   }
   const u = await db().platformUser.findUnique({ where: { id: rotated.previous.subjectId } });
-  if (!u || u.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Your account is not active');
+  if (!u || u.status !== 'active' || !u.mfaEnabledAt) throw new AppError('UNAUTHENTICATED', 'Sign in to continue');
   setRefreshCookie(res, 'platform', rotated.raw);
   res.json({
     accessToken: signAccessToken('platform', { sub: u.id, role: u.role, sid: rotated.session.id }),
@@ -72,6 +102,12 @@ platformRouter.use(authenticatePlatform);
 
 platformRouter.get('/auth/me', (req, res) => {
   res.json({ user: req.platform });
+});
+
+platformRouter.post('/security/recovery-codes', authLimiter, async (req, res) => {
+  const recoveryCodes = await recorded(req, 'New recovery codes refused', () => renewRecoveryCodes(req.platform!.userId, parse(z.object({ code }), req.body).code));
+  await platformAudit(req, { action: 'platform.recovery_codes_renewed', entity: 'platformUser', entityId: req.platform!.userId, summary: 'New recovery codes; the old ones stopped working' });
+  res.set('Cache-Control', 'no-store').json({ recoveryCodes });
 });
 
 // ---- overview ---------------------------------------------------------------
@@ -157,7 +193,7 @@ platformRouter.get('/tenants/:id', async (req, res) => {
       db().warehouse.count({ where: { archivedAt: null } }),
       org.ownerUserId ? db().user.findUnique({ where: { id: org.ownerUserId }, select: { id: true, name: true, email: true } }) : null,
     ]);
-    return { org, sub, entitlements, owner, usage: { users, branches, warehouses } };
+    return { org, sub, entitlements, owner, usage: { users, branches, warehouses }, industryChanges: await industryHistory() };
   });
   if (!detail) throw notFound('Tenant');
   res.json({
@@ -166,6 +202,7 @@ platformRouter.get('/tenants/:id', async (req, res) => {
     subscription: detail.sub ? { ...withLimits(detail.sub), standing: subscriptionStanding(detail.sub) } : null,
     entitlements: detail.entitlements,
     usage: detail.usage,
+    industryChanges: detail.industryChanges,
   });
 });
 
@@ -186,6 +223,7 @@ platformRouter.post('/tenants/:id/suspend', requirePlatformRole('super_admin', '
   );
   // End every active session of this tenant immediately.
   for (const u of userIds) await revokeAllForSubject(u, 'tenant_suspended');
+  await refreshLiveAccess(id);
   await platformAudit(req, { action: 'tenant.suspended', entity: 'organization', entityId: id, organizationId: id, summary: `${org.name} suspended: ${reason}` });
   res.json(org);
 });
@@ -201,6 +239,20 @@ platformRouter.post('/tenants/:id/reactivate', requirePlatformRole('super_admin'
     }),
   );
   await platformAudit(req, { action: 'tenant.reactivated', entity: 'organization', entityId: id, organizationId: id, summary: `${org.name} reactivated` });
+  res.json(org);
+});
+
+/** Allows one more change of industry, beyond the free one. Each is used once. */
+platformRouter.post('/tenants/:id/industry-changes', requirePlatformRole('super_admin', 'operator'), async (req, res) => {
+  const id = idParam(req, 'id', 'Tenant');
+  const { reason } = parse(reasonSchema, req.body);
+  const org = await runWithTenant({ organizationId: id }, async () => {
+    if (!(await db().organization.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Tenant');
+    const r = await db().organization.updateMany({ where: { id, extraIndustryChanges: { lt: 5 } }, data: { extraIndustryChanges: { increment: 1 } } });
+    if (r.count !== 1) throw conflict('Five changes are already allowed and not used');
+    return db().organization.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, extraIndustryChanges: true } });
+  });
+  await platformAudit(req, { action: 'tenant.industry_change_allowed', entity: 'organization', entityId: id, organizationId: id, summary: `${org.name} may change its industry once more: ${reason}` });
   res.json(org);
 });
 
@@ -226,7 +278,7 @@ platformRouter.put('/tenants/:id/subscription', requirePlatformRole('super_admin
         },
       });
       // Grant plan modules that are not yet entitled. Existing entitlements (incl. suspended) are left alone.
-      const grant = plan.includedModules.filter((m) => published.has(m));
+      const grant = (await planModulesOf(plan)).filter((m) => published.has(m));
       if (grant.length) await db().moduleEntitlement.createMany({ data: grant.map((moduleId) => ({ organizationId: id, moduleId, status: 'available' as const, source: 'plan' as const })), skipDuplicates: true });
       return { sub, changes: diff(before, sub, ['planCode', 'status', 'interval', 'currentPeriodEnd']) };
     }),

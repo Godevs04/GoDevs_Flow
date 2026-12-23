@@ -5,6 +5,7 @@ import { afterAll, beforeAll, inject } from 'vitest';
 import { createApp } from '../src/app';
 import { connectDb, db, disconnectDb } from '../src/db/client';
 import { hashPassword } from '../src/lib/auth-tokens';
+import { totpAt } from '../src/lib/totp';
 import { syncModuleCatalog } from '../src/modules/platform/catalog-sync';
 
 declare module 'vitest' {
@@ -81,7 +82,7 @@ export async function registerOrg(overrides: { name?: string; email?: string; in
   const res = await api()
     .post('/api/v1/auth/register')
     .send({
-      organization: { name: overrides.name ?? `Test Org ${seq}`, industry: overrides.industry ?? 'retail', city: 'Coimbatore', state: 'Tamil Nadu' },
+      organization: { name: overrides.name ?? `Test Org ${seq}`, industry: overrides.industry ?? 'other', city: 'Coimbatore', state: 'Tamil Nadu' },
       owner: { name: `Owner ${seq}`, email, password: PASSWORD },
     });
   if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
@@ -102,12 +103,28 @@ export async function login(email: string, password = PASSWORD) {
   return res.body.accessToken as string;
 }
 
+/** First sign-in of a staff member: password, then setting up an authenticator. */
+export async function platformSignIn(email: string, password: string) {
+  const post = async (path: string, body: object) => {
+    const res = await api().post(`/api/v1/platform/auth/${path}`).send(body);
+    if (res.status !== 200) throw new Error(`platform ${path} failed: ${JSON.stringify(res.body)}`);
+    return res.body;
+  };
+  const { challenge } = await post('login', { email, password });
+  const { secret } = await post('mfa/setup', { challenge });
+  return (await post('mfa/enable', { challenge, code: totpAt(secret, Math.floor(Date.now() / 30_000)) })).accessToken as string;
+}
+
 export async function createPlatformUser(role: 'super_admin' | 'operator' | 'support' = 'super_admin') {
   const email = `${role}-${randomUUID().slice(0, 6)}@teamgodevs.test`;
   await db().platformUser.create({ data: { email, name: `Platform ${role}`, role, passwordHash: await hashPassword(PASSWORD) } });
-  const res = await api().post('/api/v1/platform/auth/login').send({ email, password: PASSWORD });
-  if (res.status !== 200) throw new Error(`platform login failed: ${JSON.stringify(res.body)}`);
-  return res.body.accessToken as string;
+  return platformSignIn(email, PASSWORD);
+}
+
+/** Opens the user's cash shift: cash is given back at the counter only out of an open drawer. */
+export async function openTill(token: string, branchId: string) {
+  const res = await api().post('/api/v1/registers/open').set(auth(token)).send({ branchId, openingFloatMinor: 0 });
+  if (res.status !== 201) throw new Error(`open shift failed: ${JSON.stringify(res.body)}`);
 }
 
 export async function roleId(token: string, key: string) {

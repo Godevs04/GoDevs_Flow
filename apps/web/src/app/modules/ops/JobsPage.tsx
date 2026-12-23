@@ -215,6 +215,7 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
         {editable && FLOW[j.status]!.includes('cancelled') && <Button variant="danger" className="mr-auto" onClick={() => setDialog('cancel')}>Cancel job</Button>}
         <Link to={`/app/jobs/${j.id}/print`}><Button icon={<Printer className="size-4" />}>Print</Button></Link>
         {!['delivered', 'cancelled'].includes(j.status) && can('pos.sale.create') && <Button icon={<ReceiptIndianRupee className="size-4" />} onClick={() => setDialog('advance')}>Take advance</Button>}
+        {can('electronics.claim.create') && j.asset.serialNo && j.status !== 'cancelled' && <Link to={`/app/claims?new=1&serial=${encodeURIComponent(j.asset.serialNo)}&job=${j.id}`}><Button>Claim from supplier</Button></Link>}
         {editable && FLOW[j.status]!.filter((s) => s !== 'cancelled').map((s) => <Button key={s} disabled={dirty} onClick={() => move.mutate(s)}>{LABEL[s]}</Button>)}
         {j.status === 'ready' && can('pos.sale.create') && <Button variant="primary" icon={<Truck className="size-4" />} disabled={dirty} onClick={() => setDeliverOpen(true)}>Deliver & bill</Button>}
         {dirty && <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save changes</Button>}

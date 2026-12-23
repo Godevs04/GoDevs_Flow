@@ -2,13 +2,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Ban, Plus, ReceiptIndianRupee } from 'lucide-react';
 import { useState } from 'react';
-import { ApiError, tenantApi } from '../../../lib/api';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, PartyPicker, SearchInput, Select, ShareBar, StatTile, Table,
   TableSkeleton, Td, Th, toast, useDebounced, type PartyLite,
 } from '../../../ui';
+import { DrawerChoice, useCashQuestion } from '../cash';
+import { useShiftAt } from '../sell/CashShift';
 import { Amt, PeriodPicker, periodRange, todayISO, type Account, type PeriodKey } from './shared';
 
 interface Expense {
@@ -37,7 +39,7 @@ export function ExpensesPage() {
 
   return (
     <>
-      <PageHeader title="Expenses" description="Rent, power, transport, repairs — recorded once, posted to the ledger with GST input credit kept aside."
+      <PageHeader title="Expenses" description="Rent, power, transport, repairs — recorded once and posted to your books. GST on the bills is shown on its own."
         actions={can('accounting.expense.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Record expense</Button>} />
       <div className="mb-4 grid grid-cols-1 gap-3 lg:grid-cols-[280px_1fr]">
         <StatTile label="Spent in period" tone="danger" icon={<ReceiptIndianRupee className="size-4" />} value={list.data ? money(list.data.totalMinor) : '…'} sub={list.data ? `${list.data.total} entries incl. void` : undefined} />
@@ -52,7 +54,7 @@ export function ExpensesPage() {
           <PeriodPicker value={period} onChange={(v) => (setPeriod(v), setPageNo(1))} />
         </div>
         {list.isLoading ? <TableSkeleton cols={6} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data?.items.length ? (
-          <EmptyState icon={<ReceiptIndianRupee className="size-6" />} title="No expenses in this period" body="Record bills as you pay them so profit and GST credit stay accurate."
+          <EmptyState icon={<ReceiptIndianRupee className="size-6" />} title="No expenses in this period" body="Record bills as you pay them so your profit stays accurate."
             action={can('accounting.expense.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Record expense</Button>} />
         ) : (
           <Table>
@@ -86,29 +88,34 @@ export function ExpensesPage() {
 function ExpenseDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const branchId = useTenant((s) => s.branchId);
-  const accounts = useQuery({ queryKey: ['accounts'], queryFn: () => tenantApi.get<{ items: Account[] }>('/accounts'), enabled: open });
-  const expenseAccounts = (accounts.data?.items ?? []).filter((a) => a.type === 'expense' && !['cogs', 'payroll'].includes(a.subtype ?? ''));
-  const blank = { date: todayISO(), accountId: '', payee: '', amountMinor: null as number | null, taxMinor: null as number | null, method: 'cash', reference: '', note: '' };
+  const accounts = useQuery({ queryKey: ['expense-categories'], queryFn: () => tenantApi.get<{ items: Pick<Account, 'id' | 'code' | 'name'>[] }>('/expenses/categories'), enabled: open });
+  const expenseAccounts = accounts.data?.items ?? [];
+  const blank = { date: todayISO(), accountId: '', payee: '', amountMinor: null as number | null, taxMinor: null as number | null, method: 'cash', reference: '', note: '', fromDrawer: true };
   const [d, setD] = useState(blank);
+  const shift = useShiftAt(branchId);
+  const inDrawer = d.method === 'cash' && shift === 'open';
   const [supplier, setSupplier] = useState<PartyLite | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }));
+  const cash = useCashQuestion();
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Expense>('/expenses', {
+    mutationFn: (answer: object | void) => postOnce<Expense>('/expenses', {
       date: d.date, accountId: d.accountId, payee: d.payee || supplier?.name || undefined, amountMinor: d.amountMinor ?? 0, taxMinor: d.taxMinor ?? 0,
-      method: d.method, reference: d.reference || undefined, note: d.note || undefined, branchId: branchId ?? undefined,
+      method: d.method, reference: d.reference || undefined, note: d.note || undefined, branchId: branchId ?? undefined, fromDrawer: inDrawer ? d.fromDrawer : undefined, ...answer,
     }),
     onSuccess: (e) => {
       toast.success(`Expense ${e.number} recorded`);
-      ['expenses', 'accounts', 'journals', 'financials', 'ledger'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ['registers', 'register', 'expenses', 'accounts', 'journals', 'financials', 'ledger', 'money-summary'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       setD(blank); setSupplier(null); setErrors({});
       onClose();
     },
-    onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
+    onError: (e) => { if (cash.ask(e, (answer) => save.mutate(answer))) return; if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); else toast.error(e); },
   });
   const net = (d.amountMinor ?? 0) - (d.taxMinor ?? 0);
   return (
-    <Drawer open={open} onClose={onClose} width={520} title="Record expense" subtitle="Enter the bill total. GST on a valid tax invoice goes to input credit."
+    <>
+    {cash.dialog}
+    <Drawer open={open} onClose={onClose} width={520} title="Record expense" subtitle="Enter the bill total. GST is kept separate and is not claimed as credit."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Record expense</Button></>}>
       <form className="grid grid-cols-2 gap-x-4 gap-y-3.5" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         <Field label="Date" error={errors.date}>{(f) => <Input {...f} type="date" max={todayISO()} value={d.date} onChange={(e) => set({ date: e.target.value })} />}</Field>
@@ -127,11 +134,13 @@ function ExpenseDrawer({ open, onClose }: { open: boolean; onClose: () => void }
             {METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </Select>
         )}</Field>
+        {d.method === 'cash' && <div className="col-span-2"><DrawerChoice shift={shift} value={d.fromDrawer} onChange={(fromDrawer) => set({ fromDrawer })} /></div>}
         <Field label="Reference" optional error={errors.reference}>{(f) => <Input {...f} value={d.reference} onChange={(e) => set({ reference: e.target.value })} placeholder="Bill / UTR no." />}</Field>
         <Field label="Note" optional className="col-span-2">{(f) => <Input {...f} value={d.note} onChange={(e) => set({ note: e.target.value })} />}</Field>
         <button type="submit" hidden />
       </form>
     </Drawer>
+    </>
   );
 }
 
@@ -139,7 +148,7 @@ function VoidDialog({ expense, onClose }: { expense: Expense | null; onClose: ()
   const qc = useQueryClient();
   const v = useMutation({
     mutationFn: () => tenantApi.post(`/expenses/${expense!.id}/void`),
-    onSuccess: () => { toast.success(`${expense!.number} voided`); ['expenses', 'accounts', 'journals', 'financials', 'ledger'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); onClose(); },
+    onSuccess: () => { toast.success(`${expense!.number} voided`); ['registers', 'register', 'expenses', 'accounts', 'journals', 'financials', 'ledger', 'money-summary'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); onClose(); },
     onError: toast.error,
   });
   return (

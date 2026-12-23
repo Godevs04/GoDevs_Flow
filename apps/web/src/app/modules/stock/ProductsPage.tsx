@@ -3,10 +3,11 @@ import { Attachments } from '../documents/Attachments';
 import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { Archive, Barcode, Boxes, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
+import { AlertTriangle, Archive, Barcode, Boxes, FileSpreadsheet, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { GST_SLABS } from '@godevsflow/shared/billing';
+import { experienceFor } from '@godevsflow/shared/industry';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
@@ -14,7 +15,10 @@ import {
   Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, QtyInput, SearchInput, Select, Table,
   TableSkeleton, Tabs, Td, Th, Tr, pct, qty, toast, useDebounced, type ProductLite,
 } from '../../../ui';
+import { useWords } from '../../pages/trade';
 import { useBatches } from './common';
+import { ImportDialog } from './ImportDialog';
+import { PacksPanel } from './PacksPanel';
 
 export interface Category { id: string; name: string; productCount?: number; nonReturnable?: boolean }
 export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown>; nonReturnable?: boolean };
@@ -38,25 +42,40 @@ export function ProductsPage() {
   const [kind, setKind] = useState('all');
   const [params] = useSearchParams();
   const [categoryId, setCategoryId] = useState(params.get('categoryId') ?? '');
+  const [aboveMrp, setAboveMrp] = useState(false);
   const [pageNo, setPageNo] = useState(1);
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
+  const [importing, setImporting] = useState(false);
+  const w = useWords();
   const dq = useDebounced(q);
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories') });
   const listFields = useListFields('product');
   const list = useQuery({
-    queryKey: ['products', dq, kind, categoryId, pageNo],
-    queryFn: () => tenantApi.get<{ items: Product[]; total: number; limit: number }>('/products', { q: dq, kind: kind === 'all' ? undefined : kind, categoryId, page: pageNo, limit: 50 }),
+    queryKey: ['products', dq, kind, categoryId, aboveMrp, pageNo],
+    queryFn: () => tenantApi.get<{ items: Product[]; total: number; limit: number }>('/products', { q: dq, kind: kind === 'all' ? undefined : kind, categoryId, aboveMrp: aboveMrp ? 'true' : undefined, page: pageNo, limit: 50 }),
     placeholderData: (p) => p,
   });
+  const over = useQuery({ queryKey: ['products', 'above-mrp'], queryFn: () => tenantApi.get<{ total: number }>('/products', { aboveMrp: 'true', limit: 1 }) });
   const catName = new Map((cats.data?.items ?? []).map((c) => [c.id, c.name]));
 
   return (
     <>
       <PageHeader
-        title="Products"
+        title={w.items}
         description="Everything you sell, stock, cook with or produce — with live stock across your warehouses."
-        actions={can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>New item</Button>}
+        actions={<>
+          <Button icon={<Tag className="size-4" />} onClick={() => navigate('/app/products/labels')}>Labels</Button>
+          {can('catalog.product.create') && <Button icon={<FileSpreadsheet className="size-4" />} onClick={() => setImporting(true)}>Import</Button>}
+          {can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>New {w.item.toLowerCase()}</Button>}
+        </>}
       />
+      {(aboveMrp || !!over.data?.total) && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-panel border border-warning/30 bg-warning-soft px-4 py-3 text-[13.5px]">
+          <AlertTriangle className="size-4 shrink-0 text-warning" />
+          <p className="min-w-0 flex-1">{over.data?.total ? `${over.data.total} ${over.data.total === 1 ? 'item is' : 'items are'} priced above MRP and cannot be billed until the price or the MRP is corrected.` : 'No item is priced above MRP now.'}</p>
+          <Button size="sm" onClick={() => (setAboveMrp(!aboveMrp), setPageNo(1))}>{aboveMrp ? 'Show all items' : 'Show them'}</Button>
+        </div>
+      )}
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <SearchInput value={q} onChange={(v) => (setQ(v), setPageNo(1))} placeholder="Name, SKU, barcode or generic" />
@@ -67,18 +86,18 @@ export function ProductsPage() {
             { value: 'service', label: 'Services' },
             { value: 'raw_material,ingredient,semi_finished', label: 'Materials' },
           ]} />
-          <Select aria-label="Category" value={categoryId} onChange={(e) => (setCategoryId(e.target.value), setPageNo(1))} className="w-44">
-            <option value="">All categories</option>
+          <Select aria-label={w.category} value={categoryId} onChange={(e) => (setCategoryId(e.target.value), setPageNo(1))} className="w-44">
+            <option value="">All {w.categories.toLowerCase()}</option>
             {cats.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
           <span className="ml-auto text-[12.5px] text-ink-3 tabular">{list.data ? `${list.data.total.toLocaleString('en-IN')} items` : ''}</span>
         </div>
         {list.isLoading ? <TableSkeleton cols={6} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data?.items.length ? (
-          <EmptyState icon={<Boxes className="size-6" />} title={q ? `Nothing matches “${q}”` : 'No items yet'} body="Add the things you sell. Barcodes and SKUs are generated if you leave them blank."
-            action={can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add first item</Button>} />
+          <EmptyState icon={<Boxes className="size-6" />} title={q ? `Nothing matches “${q}”` : `No ${w.items.toLowerCase()} yet`} body="Add what you sell one by one, or import your list from a spreadsheet. Barcodes and SKUs are made for you if you leave them blank."
+            action={can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add the first {w.item.toLowerCase()}</Button>} />
         ) : (
           <Table>
-            <thead><tr><Th>Item</Th><Th>Category</Th><Th>Type</Th><Th align="right">Price</Th><Th align="right">GST</Th><Th align="right">In stock</Th><CustomListHeads defs={listFields} /></tr></thead>
+            <thead><tr><Th>{w.item}</Th><Th>{w.category}</Th><Th>Type</Th><Th align="right">Price</Th><Th align="right">GST</Th><Th align="right">In stock</Th><CustomListHeads defs={listFields} /></tr></thead>
             <tbody>
               {list.data.items.map((p, i) => {
                 const tone = stockTone(p);
@@ -104,6 +123,7 @@ export function ProductsPage() {
         )}
         {list.data && <Pager page={pageNo} total={list.data.total} limit={list.data.limit} onPage={setPageNo} />}
       </Panel>
+      {importing && <ImportDialog items={w.items.toLowerCase()} onClose={() => setImporting(false)} />}
       <ProductDrawer product={editing} onClose={() => setEditing(null)} categories={cats.data?.items ?? []} />
     </>
   );
@@ -119,6 +139,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
   const qc = useQueryClient();
   const industry = useTenant((s) => s.session?.organization.industry);
   const activeModules = useTenant((s) => s.session?.activeModules ?? []);
+  const w = useWords();
   const [d, setD] = useState<Draft>(blank);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const customDefs = useCustomFieldDefs('product');
@@ -127,14 +148,14 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
   if (key !== loadedFor) {
     setLoadedFor(key);
     setErrors({});
-    setD(product && product !== 'new' ? { ...product } : { ...blank, kind: industry === 'restaurant' ? 'menu_item' : 'standard', tracking: industry === 'pharmacy' ? 'batch' : industry === 'electronics' ? 'serial' : 'none' });
+    setD(product && product !== 'new' ? { ...product } : { ...blank, kind: industry === 'restaurant' ? 'menu_item' : 'standard', tracking: experienceFor(industry)?.newItem.tracking ?? (industry === 'pharmacy' ? 'batch' : 'none') });
   }
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const save = useMutation({
     mutationFn: () => {
       const body = {
         name: d.name, sku: d.sku || undefined, barcode: d.barcode || undefined, kind: d.kind, categoryId: d.categoryId || null, brand: d.brand || undefined, unit: d.unit, hsn: d.hsn || undefined,
-        taxRate: d.taxRate, priceIncludesTax: d.priceIncludesTax, salePriceMinor: d.salePriceMinor ?? 0, mrpMinor: d.mrpMinor ?? null, wholesalePriceMinor: d.wholesalePriceMinor ?? null,
+        taxRate: d.taxRate, priceIncludesTax: d.priceIncludesTax, salePriceMinor: d.salePriceMinor ?? 0, mrpMinor: d.mrpMinor ?? null, mrpExempt: d.mrpExempt ?? false, wholesalePriceMinor: d.wholesalePriceMinor ?? null,
         purchasePriceMinor: d.purchasePriceMinor ?? 0, trackInventory: d.kind === 'service' ? false : d.trackInventory, tracking: d.tracking, reorderLevelMilli: d.reorderLevelMilli ?? 0,
         isWeighed: d.isWeighed ?? false, pluCode: d.isWeighed ? d.pluCode || null : null, warrantyMonths: d.warrantyMonths ?? null, nonReturnable: d.nonReturnable ?? false,
         menu: d.kind === 'menu_item' ? { station: d.menu?.station || undefined, foodType: d.menu?.foodType || undefined, modifiers: d.menu?.modifiers ?? [] } : null,
@@ -153,7 +174,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
   });
   const isService = d.kind === 'service';
   return (
-    <Drawer open={product !== null} onClose={onClose} width={560} title={product === 'new' ? 'New item' : `Edit ${d.name}`} subtitle="Prices are in rupees; tax is worked out by the server on every bill."
+    <Drawer open={product !== null} onClose={onClose} width={560} title={product === 'new' ? `New ${w.item.toLowerCase()}` : `Edit ${d.name}`} subtitle="Prices are in rupees; tax is worked out by the server on every bill."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save item</Button></>}>
       <form className="grid grid-cols-2 gap-x-4 gap-y-3.5" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         <Field label="Name" error={errors.name} className="col-span-2">{(f) => <Input {...f} data-autofocus value={d.name ?? ''} onChange={(e) => set({ name: e.target.value })} />}</Field>
@@ -162,7 +183,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
             {Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </Select>
         )}</Field>
-        <Field label="Category" optional>{(f) => (
+        <Field label={w.category} optional>{(f) => (
           <Select {...f} value={d.categoryId ?? ''} onChange={(e) => set({ categoryId: e.target.value })}>
             <option value="">—</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -177,8 +198,9 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
           </Select>
         )}</Field>
         <Checkbox className="col-span-2" checked={d.priceIncludesTax ?? true} onChange={(e) => set({ priceIncludesTax: e.target.checked })} label="Selling price includes GST" description="Typical for retail counters. Turn off for B2B price lists quoted before tax." />
-        <Field label="MRP" optional>{(f) => <MoneyInput {...f} value={d.mrpMinor} onChange={(v) => set({ mrpMinor: v })} />}</Field>
+        <Field label="MRP" optional error={errors.mrpMinor} hint={d.mrpExempt ? 'Not used while MRP does not apply' : 'Bills above this are refused'}>{(f) => <MoneyInput {...f} value={d.mrpMinor} onChange={(v) => set({ mrpMinor: v })} />}</Field>
         <Field label="Wholesale price" optional>{(f) => <MoneyInput {...f} value={d.wholesalePriceMinor} onChange={(v) => set({ wholesalePriceMinor: v })} />}</Field>
+        {!isService && d.kind !== 'menu_item' && <Checkbox className="col-span-2" checked={d.mrpExempt ?? false} onChange={(e) => set({ mrpExempt: e.target.checked })} label="MRP does not apply to this item" description="Only for goods the law does not require an MRP on, such as loose produce or made-to-order goods. Every change is recorded." />}
         <Field label="Purchase price" hint="Used until real purchase cost is known">{(f) => <MoneyInput {...f} value={d.purchasePriceMinor} onChange={(v) => set({ purchasePriceMinor: v ?? 0 })} />}</Field>
         <Field label="HSN / SAC" optional error={errors.hsn}>{(f) => <Input {...f} className="font-mono" value={d.hsn ?? ''} onChange={(e) => set({ hsn: e.target.value })} />}</Field>
         <Field label="Unit">{(f) => <Input {...f} value={d.unit ?? ''} onChange={(e) => set({ unit: e.target.value })} placeholder="pcs, kg, ltr, plate" />}</Field>
@@ -268,6 +290,7 @@ export function ProductDetailPage() {
       <PageHeader title={p.name} description={`${KIND_LABEL[p.kind] ?? p.kind} · ${p.sku}${p.barcode ? ` · ${p.barcode}` : ''}`}
         actions={<>
           {can('catalog.product.create') && p.kind !== 'service' && !p.attributes && <Button icon={<Tag className="size-4" />} onClick={() => setVariantOpen(true)}>Make variants</Button>}
+          {p.kind !== 'service' && <Button icon={<Barcode className="size-4" />} onClick={() => navigate('/app/products/labels', { state: { labels: variants.length ? variants.map((v) => ({ productId: v.id, count: 1 })) : [{ productId: p.id, count: 1 }] } })}>Labels</Button>}
           {can('catalog.product.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
           {can('catalog.product.delete') && <Button variant="danger" icon={<Archive className="size-4" />} onClick={() => setConfirmArchive(true)}>Archive</Button>}
         </>} />
@@ -280,6 +303,7 @@ export function ProductDetailPage() {
                   <Tr><Td className="font-semibold">Total</Td><Td align="right" className="font-semibold">{qty(total, p.unit)}</Td></Tr></tbody></Table>
             )}
           </Panel>
+          {p.kind !== 'service' && p.kind !== 'menu_item' && <PacksPanel product={p} />}
           {p.tracking === 'batch' && (
             <Panel title="Batches in stock" flush>
               {batchStock.isLoading ? <TableSkeleton rows={2} cols={3} /> : !batches.length ? <EmptyState title="No batch in stock" /> : (
@@ -308,7 +332,7 @@ export function ProductDetailPage() {
           <Meta items={[
             ['Selling price', <b key="s">{money(p.salePriceMinor)} {p.priceIncludesTax ? <span className="font-normal text-ink-3">incl. GST</span> : <span className="font-normal text-ink-3">+ GST</span>}</b>],
             ['GST', pct(p.taxRate)],
-            ['MRP', money(p.mrpMinor ?? undefined)],
+            ['MRP', p.mrpExempt ? 'Does not apply' : money(p.mrpMinor ?? undefined)],
             ['Wholesale', money(p.wholesalePriceMinor ?? undefined)],
             ...(can('catalog.price.view') ? [['Average cost', money(p.avgCostMinor ?? p.purchasePriceMinor)] as [string, React.ReactNode]] : []),
             ['HSN / SAC', p.hsn || '—'],

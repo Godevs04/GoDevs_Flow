@@ -21,6 +21,7 @@ add.
 
 **Administration → Users** — add staff with their work email and a first password, give each a role, and limit
 them to one or more branches. Disabling a user signs them out everywhere immediately.
+When your plan's number of users is reached, you can neither add a user nor switch a disabled one on again.
 
 ![Users](screenshots/boutique-users.png)
 
@@ -32,6 +33,16 @@ permissions by module and action: view, create, edit, delete, approve, export, p
 Permissions are checked by the server on every request; hiding a button is never the only protection.
 
 ![Roles](screenshots/boutique-roles.png)
+
+## Change of industry
+
+The **owner** can change the kind of business under **Administration → Organisation → Change industry**. Choose the new one to see what
+would be switched on and off, which words change, and which records you keep. Nothing changes until you confirm.
+
+- During the trial you can change as often as you like. After it, once every 12 months. For more, ask TeamGoDevs.
+- Bills, stock, accounts and customers are never changed or deleted. Records of a module that is switched off return when you switch it
+  on again.
+- Open work in a module that would be switched off, such as an unfinished job, stops the change until it is finished.
 
 ## Modules
 

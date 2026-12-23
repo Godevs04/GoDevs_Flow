@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { packPrice } from '@godevsflow/shared/billing';
+import { LineQty, lineRate, PackSelect, type PackedLine } from '../packs';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, Ban, CheckCircle2, Copy, ExternalLink, FilePen, FileText, Plus, Printer, Send, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,13 +11,13 @@ import { date, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, ProductPicker, QtyInput, RateInput, MoneyInput, SearchInput, Skeleton,
-  StatTile, Table, TableSkeleton, Tabs, Td, Th, toast, useDebounced, pct, qty, type PartyLite, type ProductLite, type Tone,
+  StatTile, Table, TableSkeleton, Tabs, Td, Th, toast, useDebounced, pct, type PartyLite, type Pack, type ProductLite, type Tone,
 } from '../../../ui';
 import { CustomFieldsEditor } from '../customize/CustomFields';
 import { newKey, PaymentsEditor, QuoteBreakup, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
 
 type Status = 'draft' | 'sent' | 'accepted' | 'declined' | 'converted' | 'cancelled';
-interface QLine { productId: string; name: string; sku?: string; hsn?: string; unit?: string; qtyMilli: number; unitPriceMinor: number; listPriceMinor?: number; discountRate?: number; discountMinor?: number; taxRate: number; taxableMinor: number; totalMinor: number }
+interface QLine extends PackedLine { productId: string; name: string; sku?: string; hsn?: string; unit?: string; qtyMilli: number; unitPriceMinor: number; listPriceMinor?: number; discountRate?: number; discountMinor?: number; taxRate: number; taxableMinor: number; totalMinor: number }
 interface Quote {
   id: string; number: string; revision: number; date: string; validUntil: string; branchId: string; customerId: string; customer?: { name?: string; phone?: string; gstin?: string };
   interState: boolean; lines: QLine[]; subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number;
@@ -95,8 +97,17 @@ export function QuotationsPage() {
   );
 }
 
-interface ELine { key: number; product: ProductLite | null; qtyMilli: number | null; unitPriceMinor: number | null; discountRate: number }
+interface ELine { key: number; product: ProductLite | null; pack?: Pack | null; qtyMilli: number | null; unitPriceMinor: number | null; discountRate: number }
 const newLine = (): ELine => ({ key: Math.random(), product: null, qtyMilli: 1000, unitPriceMinor: null, discountRate: 0 });
+
+/** A saved line to edit, in the pack it was quoted in. */
+function quotedLine(l: QLine): ELine {
+  const pack: Pack | null = l.packUnitId && l.packName && l.packSizeMilli ? { id: l.packUnitId, name: l.packName, sizeMilli: l.packSizeMilli, salePriceMinor: l.packPriceMinor, forSale: true, forPurchase: false } : null;
+  return {
+    key: Math.random(), pack, qtyMilli: pack ? l.packQtyMilli! : l.qtyMilli, unitPriceMinor: pack ? l.packPriceMinor! : l.unitPriceMinor, discountRate: l.discountRate ?? 0,
+    product: { id: l.productId, name: l.name, sku: l.sku ?? '', unit: l.unit ?? 'pcs', salePriceMinor: l.listPriceMinor ?? l.unitPriceMinor, taxRate: l.taxRate, priceIncludesTax: true, kind: 'standard', tracking: 'none', packs: pack ? [pack] : [] },
+  };
+}
 
 function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose: () => void; onSaved: (id: string) => void }) {
   const qc = useQueryClient();
@@ -104,7 +115,7 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
   const branchId = useTenant((s) => s.branchId);
   const [customer, setCustomer] = useState<PartyLite | null>(quote ? { id: quote.customerId, name: quote.customer?.name ?? '', phone: quote.customer?.phone, gstin: quote.customer?.gstin } : null);
   const [validUntil, setValidUntil] = useState(quote && !quote.expired ? quote.validUntil.slice(0, 10) : inDays(15));
-  const [lines, setLines] = useState<ELine[]>(quote ? quote.lines.map((l) => ({ key: Math.random(), product: { id: l.productId, name: l.name, sku: l.sku ?? '', unit: l.unit ?? 'pcs', salePriceMinor: l.listPriceMinor ?? l.unitPriceMinor, taxRate: l.taxRate, priceIncludesTax: true, kind: 'standard', tracking: 'none' }, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? 0 })) : [newLine()]);
+  const [lines, setLines] = useState<ELine[]>(quote ? quote.lines.map(quotedLine) : [newLine()]);
   const [notes, setNotes] = useState(quote?.notes ?? '');
   const [terms, setTerms] = useState(quote?.terms ?? 'Prices valid until the date shown. Delivery within 7 days of confirmation. Freight extra unless stated.');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -112,7 +123,7 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
   const ready = lines.filter((l) => l.product && l.qtyMilli);
   const body = useMemo(() => ({
     branchId: quote?.branchId ?? branchId, customerId: customer?.id, validUntil,
-    lines: ready.map((l) => ({ productId: l.product!.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor ?? undefined, discountRate: l.discountRate || undefined })),
+    lines: ready.map((l) => ({ productId: l.product!.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor ?? undefined, discountRate: l.discountRate || undefined })),
     notes: notes || undefined, terms: terms || undefined,
   }), [quote?.branchId, branchId, customer?.id, validUntil, ready, notes, terms]);
   const previewKey = useDebounced(JSON.stringify(body.lines) + body.customerId, 300);
@@ -149,9 +160,9 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
               return (
                 <motion.div key={l.key} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
                   className="grid grid-cols-[minmax(0,1fr)_110px_130px_90px_130px_32px] items-center gap-2 border-b border-line/60 px-3 py-2 last:border-0">
-                  <ProductPicker value={l.product} onChange={(prod) => upd(l.key, { product: prod, unitPriceMinor: null })} invalid={Boolean(errors[`lines.${i}.productId`])} />
+                  <div><ProductPicker value={l.product} onChange={(prod) => upd(l.key, { product: prod, pack: null, unitPriceMinor: null })} invalid={Boolean(errors[`lines.${i}.productId`])} /><PackSelect product={l.product} value={l.pack} use="forSale" className="mt-1" onChange={(pack) => upd(l.key, { pack, unitPriceMinor: null })} /></div>
                   <QtyInput aria-label="Quantity" value={l.qtyMilli} onChange={(v) => upd(l.key, { qtyMilli: v })} />
-                  <MoneyInput aria-label="Rate" value={l.unitPriceMinor ?? pl?.unitPriceMinor ?? l.product?.salePriceMinor ?? null} disabled={!canPrice} onChange={(v) => upd(l.key, { unitPriceMinor: v })} />
+                  <MoneyInput aria-label="Rate" value={l.unitPriceMinor ?? pl?.packPriceMinor ?? pl?.unitPriceMinor ?? (l.product ? (l.pack ? packPrice(l.product, l.pack) : l.product.salePriceMinor) : null)} disabled={!canPrice} onChange={(v) => upd(l.key, { unitPriceMinor: v })} />
                   <RateInput value={l.discountRate} onChange={(v) => upd(l.key, { discountRate: v })} />
                   <span className="text-right text-[13px] font-medium tabular">{pl ? money(pl.totalMinor) : '—'}{pl && <span className="block text-2xs font-normal text-ink-3">GST {pct(pl.taxRate)}</span>}</span>
                   <button type="button" aria-label="Remove line" className="rounded p-1 text-ink-3 hover:text-danger" onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [newLine()]))}><Trash2 className="size-4" /></button>
@@ -242,8 +253,8 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
             <tbody>{x.lines.map((l, i) => (
               <tr key={i} className="border-b border-line/70">
                 <Td><span className="font-medium">{l.name}</span><span className="block text-2xs text-ink-3">{l.hsn ? `HSN ${l.hsn} · ` : ''}GST {pct(l.taxRate)}</span></Td>
-                <Td align="right" className="tabular">{qty(l.qtyMilli, l.unit)}</Td>
-                <Td align="right" className="tabular">{money(l.unitPriceMinor)}{l.listPriceMinor != null && l.listPriceMinor !== l.unitPriceMinor && <span className="block text-2xs text-ink-3 line-through">{money(l.listPriceMinor)}</span>}</Td>
+                <Td align="right" className="tabular"><LineQty l={l} /></Td>
+                <Td align="right" className="tabular">{lineRate(l)}{!l.packName && l.listPriceMinor != null && l.listPriceMinor !== l.unitPriceMinor && <span className="block text-2xs text-ink-3 line-through">{money(l.listPriceMinor)}</span>}</Td>
                 <Td align="right" className="tabular text-ink-2">{l.discountRate ? pct(l.discountRate) : '—'}</Td>
                 <Td align="right" className="font-medium tabular">{money(l.totalMinor)}</Td>
               </tr>

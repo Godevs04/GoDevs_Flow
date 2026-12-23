@@ -138,6 +138,9 @@ transfer, with a reference). An advance is a real customer receipt (from the `RC
 credits the guest's account in the books, so the guest's ledger shows a credit until the stay is invoiced. Advances
 can only be taken on booked or in-house reservations.
 
+A cash advance goes into your open cash shift at that branch, with the guest and reservation shown on the shift. A cash
+refund needs an open shift and leaves the same drawer.
+
 ## Checking a guest in
 
 From **Arrivals**, or the reservation's **Check in** button:

@@ -59,6 +59,9 @@ leave. Otherwise HR gets a notification and approves it under **Leave**.
 
 ![Payroll run](screenshots/manufacturing-payroll-run.png)
 
+A payroll run covers every branch, so preparing, approving and paying it needs access to all branches. Someone limited to some
+branches sees only the payslips and advances of the people there.
+
 Each employee's **payslip** can be opened and printed from the run.
 
 ## Expense claims
@@ -69,8 +72,8 @@ the business.
 ![Expense claims](screenshots/hr-reimbursements.png)
 
 1. Press **New claim**. Choose the **Category**, **Bill date**, what it was for, the **Bill amount (incl. GST)**
-   and, if any, the **GST on the bill**, **Shop / vendor** and **Vendor GSTIN**. Tick **Claim input tax credit**
-   only when the bill is a GST invoice in the business's name. Press **Submit claim**. HR can also claim on
+   and, if any, the **GST on the bill**, **Shop / vendor** and **Vendor GSTIN**. Tick the GST box
+   only when the bill is a GST invoice in the business's name; its GST is then kept separately, and not claimed as credit. Press **Submit claim**. HR can also claim on
    behalf of a colleague.
 2. Attach a photo or scan of the bill on the next screen. If the Documents module is off, hand the paper bill to
    your approver instead.
@@ -83,7 +86,7 @@ the business.
 4. Claims paid with salary appear on the payslip as a separate, non-taxable line. They are booked when the
    payroll run is approved and paid with the run. In the payroll run, a **Reimbursed** column then shows
    each person's amount, and the **Net pay** figure says how much of it is reimbursement (not taxed). Claims paid directly are settled with **Pay now** →
-   **Record payment**, which books the expense (and the GST input credit, if claimed).
+   **Record payment**, which books the expense (and its GST separately, if ticked).
 
 A claim is *submitted*, *approved*, *rejected*, *paid* or *cancelled*. The claimant can cancel a submitted
 claim; HR can also cancel an approved claim that is not yet in a payroll run or final settlement.

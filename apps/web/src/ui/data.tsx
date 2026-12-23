@@ -320,7 +320,10 @@ export function EntityPicker<T extends { id: string }>({ path, value, onChange, 
   );
 }
 
-export interface ProductLite { id: string; name: string; sku: string; barcode?: string; unit: string; salePriceMinor: number; mrpMinor?: number; purchasePriceMinor?: number; avgCostMinor?: number; taxRate: number; priceIncludesTax: boolean; kind: string; tracking: 'none' | 'batch' | 'serial'; stockMilli?: number; hsn?: string; trackInventory?: boolean; drug?: { schedule?: string; genericName?: string }; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] }; attributes?: Record<string, string>; categoryId?: string; isWeighed?: boolean; wholesalePriceMinor?: number; offer?: { priceMinor: number } | null; warrantyMonths?: number; status?: string; reorderLevelMilli?: number; cessRate?: number }
+/** A case, box or bundle an item is bought or sold in. */
+export interface Pack { id: string; name: string; sizeMilli: number; barcode?: string | null; salePriceMinor?: number | null; mrpMinor?: number | null; forPurchase: boolean; forSale: boolean }
+
+export interface ProductLite { packs?: Pack[]; mrpExempt?: boolean; id: string; name: string; sku: string; barcode?: string; unit: string; salePriceMinor: number; mrpMinor?: number; purchasePriceMinor?: number; avgCostMinor?: number; taxRate: number; priceIncludesTax: boolean; kind: string; tracking: 'none' | 'batch' | 'serial'; stockMilli?: number; hsn?: string; trackInventory?: boolean; drug?: { schedule?: string; genericName?: string }; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] }; attributes?: Record<string, string>; categoryId?: string; isWeighed?: boolean; wholesalePriceMinor?: number; offer?: { priceMinor: number } | null; warrantyMonths?: number; status?: string; reorderLevelMilli?: number; cessRate?: number }
 
 export function ProductPicker({ value, onChange, kinds, id, invalid, placeholder = 'Search item, SKU or barcode', className }: { value: ProductLite | null; onChange: (p: ProductLite | null) => void; kinds?: string; id?: string; invalid?: boolean; placeholder?: string; className?: string }) {
   return (

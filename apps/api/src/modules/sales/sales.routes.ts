@@ -1,15 +1,19 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { db, Prisma, rawQuery } from '../../db/client';
+import type { Prisma } from '../../db/client';
+import { db } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { evaluate } from '@godevsflow/shared/permissions';
+import { once } from '../../lib/once';
 import { requirePermission } from '../../middleware/auth';
-import { createReturn, createSale, priceFor, quoteSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
-import { INVOICE_INCLUDE, invoiceHead, invoiceOut, shiftOut } from './views';
+import { createExchange, createReturn, createSale, previewExchange, quoteSale, VOID_BLOCKED_SOURCES, voidSale } from './sales.service';
+import { assertNotPaidTwice, closeShift, correctShift, SHIFT_INCLUDE, shiftDetail, shiftOut } from './cash-drawer';
+import { INVOICE_INCLUDE, invoiceHead, invoiceOut } from './views';
 import { dispatchRouter } from './dispatch.routes';
 import { quotationsRouter } from './quotations.routes';
 import { customFromBody } from '../customization/custom-fields';
@@ -25,10 +29,12 @@ export const saleSchema = z.object({
   customerId: uuid.optional(),
   newCustomer: z.object({ name: z.string().trim().min(2).max(120), phone: optStr(20), gstin: optStr(15) }).optional(),
   lines: z.array(z.object({
-    productId: uuid, qtyMilli, unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(),
+    productId: uuid, qtyMilli, /** Sold in this pack: the quantity and price are in packs. */ unitId: uuid.optional(), unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(),
     batchId: uuid.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(500).optional(), note: optStr(200), staffId: uuid.optional(), name: optStr(160),
   })).min(1, 'Add at least one item').max(500),
   billDiscountMinor: minor.optional(),
+  /** The total shown to the customer. If a price or an offer changed since, nothing is saved. */
+  expectedTotalMinor: minor.optional(),
   payments: z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80), creditNoteId: uuid.optional() })).max(10).default([]),
   tenderedMinor: minor.optional(),
   prescription: z.object({ doctorName: optStr(120), rxNo: optStr(60), patientName: optStr(120) }).optional(),
@@ -40,42 +46,30 @@ salesRouter.post('/sales', requirePermission('pos.sale.create', { branchFrom: bo
   const key = req.get('idempotency-key')?.slice(0, 80);
   const custom = await customFromBody(req, 'sales_invoice');
   // "Sale created" workflows fire from createSale itself (post-commit), once per new invoice.
-  const inv = await inTransaction(async () => createSale(await ctxFrom(req), { ...input, idempotencyKey: key, custom, customChecked: true }));
+  const inv = await inTransaction(async () => createSale(await ctxFrom(req), { ...input, idempotencyKey: key, custom, customChecked: true, applyAdvance: true, applyOffers: true }));
   await audit(req, { action: 'invoice.created', entity: 'salesInvoice', entityId: inv.id, branchId: inv.branchId, summary: `Invoice ${inv.number} for ₹${(inv.totalMinor / 100).toFixed(2)}` });
   res.status(201).json(inv);
 });
 
 /**
- * Prices a cart exactly as POST /sales would (tier and offer prices, GST, rounding) without saving anything,
- * so the amount collected on a phone is the server's. List prices only: a price override is checked on save.
+ * Prices a cart exactly as POST /sales would (tier, pack and offer prices, offers, MRP, GST, rounding) without saving anything,
+ * so the amount a counter or a phone collects is the server's.
  */
 const previewSchema = z.object({
   branchId: uuid,
+  warehouseId: uuid.optional(),
   customerId: uuid.optional(),
-  lines: z.array(z.object({ productId: uuid, qtyMilli, discountRate: rate.optional(), discountMinor: minor.optional() })).min(1, 'Add at least one item').max(500),
+  lines: z.array(z.object({ productId: uuid, qtyMilli, unitId: uuid.optional(), unitPriceMinor: minor.optional(), batchId: uuid.optional(), discountRate: rate.optional(), discountMinor: minor.optional() })).min(1, 'Add at least one item').max(500),
   billDiscountMinor: minor.optional(),
 });
 
 salesRouter.post('/sales/preview', requirePermission('pos.sale.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(previewSchema, req.body);
-  const [products, customer] = await Promise.all([
-    db().product.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.productId))] }, status: 'active' } }),
-    input.customerId ? db().customer.findFirst({ where: { id: input.customerId, archivedAt: null }, select: { priceTier: true } }) : null,
-  ]);
-  if (input.customerId && !customer) throw notFound('Customer');
-  const byId = new Map(products.map((p) => [p.id, p]));
-  const lines = input.lines.map((l, i) => {
-    const p = byId.get(l.productId);
-    if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} is not available`, { fields: { [`lines.${i}.productId`]: 'Item not found' } });
-    return { productId: p.id, unitPriceMinor: priceFor(p, customer?.priceTier) };
-  });
-  const ctx = await ctxFrom(req);
-  const totals = await quoteSale(ctx, input).catch((e: unknown) => {
+  res.json(await quoteSale(await ctxFrom(req), input, { applyOffers: true, checkPrices: true }).catch((e: unknown) => {
     // The calculator rejects impossible documents (e.g. a discount above the bill) with a RangeError.
     if (e instanceof RangeError) throw new AppError('VALIDATION_FAILED', e.message);
     throw e;
-  });
-  res.json({ ...totals, lines });
+  }));
 });
 
 salesRouter.get('/sales', requirePermission('pos.sale.view'), async (req, res) => {
@@ -119,9 +113,44 @@ salesRouter.post('/sales/:id/return', requirePermission('pos.sale.refund'), asyn
     restock: z.boolean().default(true),
   }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
-  const cn = await inTransaction(async () => createReturn(await ctxFrom(req), id, { ...input, idempotencyKey: key }));
+  const cn = await inTransaction(async () => createReturn(await ctxFrom(req), id, { ...input, idempotencyKey: key, atCounter: true }));
   await audit(req, { action: 'invoice.refunded', entity: 'salesInvoice', entityId: id, summary: `Credit note ${cn.number} for ₹${(cn.totalMinor / 100).toFixed(2)}: ${input.reason}` });
   res.status(201).json(cn);
+});
+
+const exchangeSchema = z.object({
+  returned: z.array(z.object({ index: z.number().int().min(0), qtyMilli })).min(1, 'Choose the items coming back').max(500),
+  lines: saleSchema.shape.lines,
+  expectedTotalMinor: minor.optional(),
+  reason: z.string().trim().min(3, 'Give a reason').max(300),
+  restock: z.boolean().default(true),
+  payments: z.array(z.object({ method: z.enum(['cash', 'upi', 'card', 'bank']), amountMinor: minor, reference: optStr(80) })).max(5).default([]),
+  refundMethod: z.enum(['cash', 'upi', 'card', 'bank', 'store_credit']).default('cash'),
+});
+/** An exchange is a refund and a sale at once, so it needs both permissions. */
+const mayExchange = [requirePermission('pos.sale.refund'), requirePermission('pos.sale.create')];
+async function ownInvoiceId(req: Request) {
+  const id = idParam(req, 'id', 'Invoice');
+  if (!(await db().salesInvoice.findFirst({ where: { id, ...branchScope(req) }, select: { id: true } }))) throw notFound('Invoice');
+  return id;
+}
+
+salesRouter.post('/sales/:id/exchange/preview', ...mayExchange, async (req, res) => {
+  const input = parse(z.object({ returned: exchangeSchema.shape.returned, lines: z.array(saleSchema.shape.lines.element).max(500).default([]) }), req.body);
+  res.json(await previewExchange(await ctxFrom(req), await ownInvoiceId(req), input));
+});
+
+salesRouter.post('/sales/:id/exchange', ...mayExchange, async (req, res) => {
+  const input = parse(exchangeSchema, req.body);
+  const id = await ownInvoiceId(req);
+  const { row, replayed } = await once(req, async (key) => {
+    const sale = await db().salesInvoice.findFirst({ where: { idempotencyKey: key, kind: 'invoice' }, include: INVOICE_INCLUDE });
+    const cnId = sale?.payments.find((p) => p.creditNoteId)?.creditNoteId;
+    const cn = cnId ? await db().salesInvoice.findFirst({ where: { id: cnId }, include: INVOICE_INCLUDE }) : null;
+    return sale && cn ? { creditNote: invoiceOut(cn), sale: invoiceOut(sale), givenBackMinor: cn.payments.filter((p) => p.method !== 'loyalty').reduce((a, p) => a + p.amountMinor, 0), storeCreditMinor: cn.balanceMinor } : null;
+  }, async (idempotencyKey) => createExchange(await ctxFrom(req), id, { ...input, idempotencyKey }));
+  if (!replayed) await audit(req, { action: 'invoice.exchanged', entity: 'salesInvoice', entityId: id, branchId: row.sale.branchId, summary: `Exchange: credit note ${row.creditNote.number}, new bill ${row.sale.number} for ₹${(row.sale.totalMinor / 100).toFixed(2)}: ${input.reason}` });
+  res.status(201).json(row);
 });
 
 salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (req, res) => {
@@ -139,29 +168,28 @@ salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (r
 // ---- cash registers / shifts
 
 salesRouter.get('/registers', requirePermission('pos.register.view'), async (req, res) => {
-  const items = await db().registerShift.findMany({ where: { ...branchScope(req) }, include: SHIFT_INCLUDE, orderBy: { openedAt: 'desc' }, take: 60 });
-  const mine = await db().registerShift.findFirst({ where: { status: 'open', openedBy: req.auth!.userId }, include: SHIFT_INCLUDE });
-  res.json({ items: items.map(shiftOut), mine: mine ? shiftOut(mine) : null });
+  const { limit, skip, page: p } = page(req);
+  const where: Prisma.RegisterShiftWhereInput = { AND: [branchScope(req), dateRange(req, 'openedAt')], ...(req.query.status === 'open' || req.query.status === 'closed' ? { status: req.query.status } : {}) };
+  const [items, total, mine] = await Promise.all([
+    db().registerShift.findMany({ where, include: SHIFT_INCLUDE, orderBy: [{ openedAt: 'desc' }, { id: 'desc' }], skip, take: limit }),
+    db().registerShift.count({ where }),
+    db().registerShift.findFirst({ where: { status: 'open', openedBy: req.auth!.userId }, include: SHIFT_INCLUDE }),
+  ]);
+  res.json({ items: items.map(shiftOut), total, page: p, limit, mine: mine ? shiftOut(mine) : null });
 });
 
-const SHIFT_INCLUDE = { cashMovements: { orderBy: { at: 'asc' as const } } };
-
-async function shiftTotals(orgId: string, shiftId: string) {
-  const rows = await rawQuery<{ method: string; amount: bigint }>(Prisma.sql`
-    SELECT p.method::text AS method, SUM(CASE WHEN i.kind = 'credit_note' THEN -p."amountMinor" ELSE p."amountMinor" END) AS amount
-    FROM sales_invoice_payments p JOIN sales_invoices i ON i.id = p."invoiceId" AND i."organizationId" = p."organizationId"
-    WHERE p."organizationId" = ${orgId}::uuid AND i."shiftId" = ${shiftId}::uuid AND i.status <> 'void'
-    GROUP BY 1`);
-  const bills = await db().salesInvoice.count({ where: { shiftId, kind: 'invoice', status: { not: 'void' } } });
-  return { byMethod: Object.fromEntries(rows.map((r) => [r.method, Number(r.amount)])) as Record<string, number>, bills };
+async function loadShift(req: Request) {
+  const s = await db().registerShift.findFirst({ where: { id: idParam(req, 'id', 'Shift'), ...branchScope(req) }, include: SHIFT_INCLUDE });
+  if (!s) throw notFound('Shift');
+  return s;
+}
+/** A drawer is handled by the person who opened it, or by someone who may manage registers. */
+function assertOwnShift(req: Request, s: { openedBy: string | null }, what: string) {
+  if (s.openedBy !== req.auth!.userId && !evaluate(req.auth!, 'pos.register.manage').allowed) throw new AppError('FORBIDDEN', `Only the cashier or a manager can ${what}`, { permission: 'pos.register.manage' });
 }
 
 salesRouter.get('/registers/:id', requirePermission('pos.register.view'), async (req, res) => {
-  const s = await db().registerShift.findFirst({ where: { id: idParam(req, 'id', 'Shift'), ...branchScope(req) }, include: SHIFT_INCLUDE });
-  if (!s) throw notFound('Shift');
-  const t = await shiftTotals(req.auth!.organizationId, s.id);
-  const cashOut = s.cashMovements.reduce((a, m) => a + (m.kind === 'in' ? 1 : -1) * m.amountMinor, 0);
-  res.json({ shift: shiftOut(s), totals: t, expectedCashMinor: s.openingFloatMinor + (t.byMethod.cash ?? 0) + cashOut });
+  res.json(await shiftDetail(await loadShift(req)));
 });
 
 salesRouter.post('/registers/open', requirePermission('pos.register.view', { branchFrom: bodyBranch }), async (req, res) => {
@@ -178,38 +206,39 @@ salesRouter.post('/registers/open', requirePermission('pos.register.view', { bra
 });
 
 salesRouter.post('/registers/:id/cash', requirePermission('pos.register.view'), async (req, res) => {
-  const id = idParam(req, 'id', 'Shift');
-  const input = parse(z.object({ kind: z.enum(['in', 'out']), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), reason: z.string().trim().min(3).max(120) }), req.body);
-  const s = await inTransaction(async (tx) => {
+  const input = parse(z.object({ kind: z.enum(['in', 'out']), amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), reason: z.string().trim().min(3).max(120), separateCash: z.boolean().optional() }), req.body);
+  const { separateCash, ...entry } = input;
+  const head = await loadShift(req);
+  assertOwnShift(req, head, 'move cash in this drawer');
+  const { replayed } = await once(req, (idempotencyKey) => db().registerCashMovement.findFirst({ where: { idempotencyKey } }), async (idempotencyKey) => {
     // Touch the shift row while it is open: a concurrent close waits, then sees this movement.
-    const r = await tx.registerShift.updateMany({ where: { id, status: 'open' }, data: { updatedAt: new Date() } });
+    const r = await db().registerShift.updateMany({ where: { id: head.id, status: 'open' }, data: { updatedAt: new Date() } });
     if (r.count !== 1) throw new AppError('INVALID_STATE', 'The shift is not open');
-    await tx.registerCashMovement.create({ data: { shiftId: id, ...input, at: new Date(), by: req.auth!.userName } });
-    return shiftOut((await tx.registerShift.findUnique({ where: { id }, include: SHIFT_INCLUDE }))!);
+    if (entry.kind === 'out' && !separateCash) await assertNotPaidTwice(head.id, entry.amountMinor);
+    return db().registerCashMovement.create({ data: { shiftId: head.id, ...entry, idempotencyKey, at: new Date(), by: req.auth!.userName } });
   });
-  await audit(req, { action: `register.cash_${input.kind}`, entity: 'registerShift', entityId: id, summary: `Cash ${input.kind} ₹${(input.amountMinor / 100).toFixed(2)}: ${input.reason}` });
-  res.json(s);
+  if (!replayed) await audit(req, { action: `register.cash_${input.kind}`, entity: 'registerShift', entityId: head.id, branchId: head.branchId, summary: `Cash ${input.kind} ₹${(input.amountMinor / 100).toFixed(2)}: ${input.reason}` });
+  res.json(shiftOut(await loadShift(req)));
 });
 
 salesRouter.post('/registers/:id/close', requirePermission('pos.register.view'), async (req, res) => {
-  const id = idParam(req, 'id', 'Shift');
   const input = parse(z.object({ countedCashMinor: minor, note: optStr(300) }), req.body);
-  const head = await db().registerShift.findFirst({ where: { id, status: 'open' }, select: { openedBy: true } });
-  if (!head) throw new AppError('INVALID_STATE', 'The shift is already closed');
-  if (head.openedBy !== req.auth!.userId && !(await import('@godevsflow/shared/permissions')).evaluate(req.auth!, 'pos.register.manage').allowed) throw new AppError('FORBIDDEN', 'Only the cashier or a manager can close this shift', { permission: 'pos.register.manage' });
-  const { s, closed, expected } = await inTransaction(async (tx) => {
-    // Lock the open shift first, so cash movements and the totals read below cannot change under us.
-    const locked = await tx.registerShift.updateMany({ where: { id, status: 'open' }, data: { updatedAt: new Date() } });
-    if (locked.count !== 1) throw new AppError('INVALID_STATE', 'The shift is already closed');
-    const s = (await tx.registerShift.findUnique({ where: { id }, include: SHIFT_INCLUDE }))!;
-    const t = await shiftTotals(req.auth!.organizationId, s.id);
-    const cashIo = s.cashMovements.reduce((a, m) => a + (m.kind === 'in' ? 1 : -1) * m.amountMinor, 0);
-    const expected = s.openingFloatMinor + (t.byMethod.cash ?? 0) + cashIo;
-    await tx.registerShift.update({ where: { id }, data: { status: 'closed', closedAt: new Date(), closedBy: req.auth!.userId, closedByName: req.auth!.userName, countedCashMinor: input.countedCashMinor, expectedCashMinor: expected, differenceMinor: input.countedCashMinor - expected, totals: t.byMethod, billCount: t.bills, note: input.note } });
-    return { s, expected, closed: shiftOut((await tx.registerShift.findUnique({ where: { id }, include: SHIFT_INCLUDE }))!) };
-  });
-  await audit(req, { action: 'register.closed', entity: 'registerShift', entityId: id, summary: `${s.register} closed. Expected ₹${(expected / 100).toFixed(2)}, counted ₹${(input.countedCashMinor / 100).toFixed(2)}` });
-  res.json(closed);
+  const head = await loadShift(req);
+  if (head.status !== 'open') throw new AppError('INVALID_STATE', 'The shift is already closed');
+  assertOwnShift(req, head, 'close this shift');
+  const s = await closeShift(await ctxFrom(req), head.id, input);
+  await audit(req, { action: 'register.closed', entity: 'registerShift', entityId: s.id, branchId: s.branchId, summary: `${s.register} closed. Expected ₹${((s.expectedCashMinor ?? 0) / 100).toFixed(2)}, counted ₹${(input.countedCashMinor / 100).toFixed(2)}${input.note ? `: ${input.note}` : ''}` });
+  res.json(shiftOut(s));
+});
+
+/** Recount of a closed shift, with a reason. The first count and the ledger stay as they are. */
+salesRouter.post('/registers/:id/corrections', requirePermission('pos.register.view'), async (req, res) => {
+  const head = await loadShift(req);
+  if (!evaluate(req.auth!, 'pos.register.manage').allowed) throw new AppError('FORBIDDEN', 'Only a manager can correct a closed shift', { permission: 'pos.register.manage' });
+  const input = parse(z.object({ countedCashMinor: minor, reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
+  const { shift, previous } = await correctShift(await ctxFrom(req), head.id, input);
+  await audit(req, { action: 'register.corrected', entity: 'registerShift', entityId: head.id, branchId: head.branchId, summary: `${head.register} recounted: ₹${(previous / 100).toFixed(2)} → ₹${(input.countedCashMinor / 100).toFixed(2)}: ${input.reason}` });
+  res.status(201).json(shiftOut(shift));
 });
 
 // quotations (estimates) and their conversion to invoices

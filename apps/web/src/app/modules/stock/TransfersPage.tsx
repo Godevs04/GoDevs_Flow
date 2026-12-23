@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { ArrowRight, PackageCheck, Plus, Trash2, Truck, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ApiError, tenantApi } from '../../../lib/api';
+import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { dateTime } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Pager, Panel, ProductPicker, QtyInput, TableSkeleton, Tabs, qty, toast, type ProductLite } from '../../../ui';
@@ -117,7 +117,7 @@ function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void 
   const upd = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const valid = lines.filter((l) => l.product && l.qtyMilli);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Transfer>('/stock/transfers', { fromWarehouseId: from, toWarehouseId: to, note: note || undefined, lines: valid.map((l) => ({ productId: l.product!.id, qtyMilli: l.qtyMilli!, batchId: l.batchId || undefined, ...(l.product!.tracking === 'serial' ? { serialNos: l.serialNos } : {}) })) }),
+    mutationFn: () => postOnce<Transfer>('/stock/transfers', { fromWarehouseId: from, toWarehouseId: to, note: note || undefined, lines: valid.map((l) => ({ productId: l.product!.id, qtyMilli: l.qtyMilli!, batchId: l.batchId || undefined, ...(l.product!.tracking === 'serial' ? { serialNos: l.serialNos } : {}) })) }),
     onSuccess: (t) => {
       toast.success(`${t.number} dispatched`);
       ['stock-transfers', 'stock', 'products', 'stock-movements', 'stock-batches', 'stock-serials'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));

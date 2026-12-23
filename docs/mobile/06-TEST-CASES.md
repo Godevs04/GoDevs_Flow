@@ -96,6 +96,15 @@ Run on 23 December 2026 against a disposable copy of the demo database. “Simul
 | ACC-002 | Approve expense | — | — | — | The API posts expenses when saved; there is no approval | Not supported | — |
 | ACC-003 | Invoice details | Saved invoice | Open | Items, tax, payment | As expected | Pass | 13 |
 | ACC-004 | Financial summary | Owner | Open | Profit, cash and bank | As expected | Pass | 08 |
+| SHIFT-001 | Open a cash shift | Owner, electronics demo | Counter 2, float ₹1,000, Open shift | Shift open, ₹1,000 expected | As expected | Pass | Simulator (Expo Go); Jest |
+| SHIFT-002 | Counter in use | Colleague has Counter 1 open | Open Counter 1 | Refused | “Counter 1 is already open” | Pass | Simulator (Expo Go) |
+| SHIFT-003 | Close with a difference | Shift open | Count ₹950 | Reason needed before closing | ₹50 short saved with the reason, checked in the database | Pass | Simulator (Expo Go); Jest |
+| PACK-001 | Choose a packet or a case | Owner, supermarket demo, Indiranagar | New sale, search “potato chips”, tap the item | Both sizes offered with their prices | Packet ₹50, case of 20 ₹960 | Pass | Simulator (Expo Go); Jest |
+| PACK-002 | Packets and a case on one bill | As above | 3 packets and 1 case, pay cash | Two lines, ₹1,095 | Saved as INV/IND/26-27/00544 for ₹1,095 | Pass | Simulator (Expo Go); Jest; `e2e/offers.yaml` |
+| OFFER-001 | Offer given by the server | “Any 3 for ₹135” running | Same bill | ₹15 off the packets, nothing off the case | As expected, shown at checkout and on the invoice | Pass | Simulator (Expo Go); Jest |
+| IND-001 | Figures and reports of the trade | Electronics demo | Open Home and Reports | Brands, repairs and claims; trade reports first | As expected | Pass | Simulator (Expo Go); Jest |
+| SALE-030 | Exchange | Paid bill | Return one item, take another | Difference collected once, also after a lost reply | As expected in Jest; screen opened but not submitted on the simulator | Partial | Simulator (Expo Go); Jest |
+| CLM-001 | Supplier claim | Sold serial number | Start and close a claim | Result needed to close | As expected in Jest; screens opened but not submitted on the simulator | Partial | Simulator (Expo Go); Jest |
 
 ## People
 

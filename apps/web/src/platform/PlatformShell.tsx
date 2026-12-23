@@ -1,16 +1,13 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Blocks, Building2, CreditCard, Gauge, LifeBuoy, LogOut, Menu, ReceiptIndianRupee, ScrollText, Server } from 'lucide-react';
+import { Blocks, Building2, CreditCard, Gauge, LifeBuoy, LogOut, Menu, ReceiptIndianRupee, ScrollText, Server, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { type z } from 'zod';
-import { platformLoginSchema } from '@godevsflow/shared/schemas';
-import { ApiError, platformApi } from '../lib/api';
+import { platformApi } from '../lib/api';
 import { initials } from '../lib/format';
 import { usePlatform, type PlatformUser } from '../lib/session';
-import { Button, Field, Input, SkipLink } from '../ui';
+import { SkipLink } from '../ui';
+import { SecurityDialog } from './PlatformLogin';
 
 const NAV = [
   { to: '/platform-admin', label: 'Overview', icon: Gauge, end: true },
@@ -36,6 +33,7 @@ export function PlatformShell() {
     setUser(null, null);
     void navigate('/platform-admin/login', { replace: true });
   };
+  const [security, setSecurity] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => setMobileNav(false), [pathname]);
@@ -71,6 +69,9 @@ export function PlatformShell() {
           <p className="truncate text-[13.5px] leading-4 font-medium">{user.name}</p>
           <p className="mt-0.5 text-2xs text-rail-ink-2">{ROLE_LABEL[user.role]}</p>
         </div>
+        <button onClick={() => { setMobileNav(false); setSecurity(true); }} aria-label="Two-step sign-in" title="Two-step sign-in" className="flex size-9 items-center justify-center rounded-control text-rail-ink-2 transition-colors hover:bg-rail-2 hover:text-white pointer-coarse:size-11">
+          <ShieldCheck className="size-4" aria-hidden />
+        </button>
         <button onClick={signOut} aria-label="Sign out" className="flex size-9 items-center justify-center rounded-control text-rail-ink-2 transition-colors hover:bg-rail-2 hover:text-white pointer-coarse:size-11">
           <LogOut className="size-4" aria-hidden />
         </button>
@@ -81,6 +82,7 @@ export function PlatformShell() {
   return (
     <div className="flex h-screen overflow-hidden bg-canvas">
       <SkipLink />
+      {security && <SecurityDialog onClose={() => setSecurity(false)} />}
       <aside className="no-print hidden w-[248px] shrink-0 md:block">{sidebar}</aside>
       {mobileNav && (
         <div className="fixed inset-0 z-40 md:hidden" onKeyDown={(e) => e.key === 'Escape' && setMobileNav(false)}>
@@ -100,38 +102,5 @@ export function PlatformShell() {
         </main>
       </div>
     </div>
-  );
-}
-
-type LoginValues = z.input<typeof platformLoginSchema>;
-
-export function PlatformLoginPage() {
-  const setUser = usePlatform((s) => s.setUser);
-  const navigate = useNavigate();
-  const { register, handleSubmit, formState, setError } = useForm<LoginValues>({ resolver: zodResolver(platformLoginSchema), defaultValues: { email: '', password: '' } });
-  const submit = handleSubmit(async (v) => {
-    try {
-      const res = await platformApi.post<{ accessToken: string; user: PlatformUser }>('/auth/login', v);
-      setUser(res.accessToken, res.user);
-      void navigate('/platform-admin', { replace: true });
-    } catch (e) {
-      setError('root', { message: e instanceof ApiError ? e.message : 'Sign-in failed' });
-    }
-  });
-  return (
-    <main className="relative flex min-h-screen items-center justify-center bg-rail px-4">
-      <form onSubmit={submit} noValidate className="anim-pop relative w-full max-w-[380px] rounded-[12px] bg-solid p-7">
-        <img src="/brand/icon-128.png" alt="" width={40} height={40} className="mb-4 size-10" draggable={false} />
-        <p className="text-[13px] font-medium text-ink-3">TeamGoDevs · internal</p>
-        <h1 className="mt-1 text-[24px] font-semibold">Platform console</h1>
-        <p className="mt-1 text-[13px] text-ink-3">Authorised operators only. All actions are audited.</p>
-        <div className="mt-6 flex flex-col gap-4">
-          <Field label="Email" error={formState.errors.email?.message}>{(p) => <Input {...p} {...register('email')} type="email" autoComplete="username" autoFocus />}</Field>
-          <Field label="Password" error={formState.errors.password?.message}>{(p) => <Input {...p} {...register('password')} type="password" autoComplete="current-password" />}</Field>
-          {formState.errors.root && <p role="alert" className="rounded-control bg-danger-soft px-3 py-2 text-[13px] text-danger">{formState.errors.root.message}</p>}
-          <Button type="submit" variant="primary" size="lg" loading={formState.isSubmitting}>Sign in</Button>
-        </div>
-      </form>
-    </main>
   );
 }

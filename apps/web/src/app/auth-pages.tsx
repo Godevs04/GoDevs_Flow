@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowRight, Boxes, Building2, Landmark, LayoutGrid, ScanBarcode, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Boxes, Building2, Landmark, ScanBarcode, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -35,7 +35,6 @@ function LedgerAside() {
     ['Inventory', 'Batches, expiry, serials, transfers and audited movements', Boxes],
     ['Accounts', 'Double-entry books, GST summary, P&L and balance sheet', Landmark],
     ['People', 'Attendance, leave and payroll with PF, ESI and PT', Users],
-    ['Industry packs', 'Restaurant KOT & kitchen display, pharmacy, manufacturing, service desk', LayoutGrid],
   ];
   return (
     <div className="flex h-full flex-col justify-center px-12 xl:px-20">

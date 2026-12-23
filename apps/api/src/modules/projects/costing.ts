@@ -3,6 +3,7 @@
  * caller's transaction (db() is the open transaction) and writes through the existing ledgers: stock
  * moves through `moveStock`, money through `postJournal`, expenses as ordinary accounting expenses.
  */
+import { cashPaidOut, type DrawerChoice } from '../sales/cash-drawer';
 import { db } from '../../db/client';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
@@ -160,15 +161,16 @@ export async function voidedExpenseIds(ids: (string | null | undefined)[]) {
 }
 
 /** Pays a supplier (contractor) outside the goods-receipt bill allocation: supplier ledger and cash move together. */
-export async function paySupplierDirect(ctx: Ctx, input: { supplierId: string; amountMinor: number; method: 'cash' | 'bank' | 'upi' | 'card' | 'other'; reference?: string; note: string }) {
+export async function paySupplierDirect(ctx: Ctx, input: { supplierId: string; amountMinor: number; method: 'cash' | 'bank' | 'upi' | 'card' | 'other'; reference?: string; note: string; branchId?: string } & DrawerChoice) {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!['cash', 'bank', 'upi', 'card', 'other'].includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how you paid');
   const supplier = await db().supplier.findUnique({ where: { id: input.supplierId }, select: { id: true, name: true } });
   if (!supplier) throw notFound('Contractor');
   const number = await nextNumber('PAY', { fyStartMonth: ctx.settings.fyStartMonth });
   const pay = await db().supplierPayment.create({ data: { number, supplierId: supplier.id, amountMinor: input.amountMinor, method: input.method, reference: input.reference, note: input.note, createdBy: ctx.userId ?? null } });
+  await cashPaidOut(ctx, input.branchId, input.method, { source: 'supplier_payment', amountMinor: input.amountMinor, reason: `Paid ${supplier.name}: ${number}`, ref: { id: pay.id, number } }, input);
   await postJournal(ctx, {
-    memo: `Payment ${number} to ${supplier.name} — ${input.note}`, source: { kind: 'supplier_payment', id: pay.id, number }, postingKey: `supplier-payment:${pay.id}`,
+    memo: `Payment ${number} to ${supplier.name} — ${input.note}`, source: { kind: 'supplier_payment', id: pay.id, number }, postingKey: `supplier-payment:${pay.id}`, branchId: input.branchId,
     lines: [{ account: '2000', debit: input.amountMinor, party: { type: 'supplier', id: supplier.id } }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
   return pay;

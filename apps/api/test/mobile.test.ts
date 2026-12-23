@@ -78,7 +78,7 @@ describe('POST /sales/preview', () => {
     const cart = { branchId: o.branchId, lines: [{ productId: p.id, qtyMilli: 3000 }], billDiscountMinor: 1000 };
     const pre = await api().post('/api/v1/sales/preview').set(auth(o.token)).send(cart);
     expect(pre.status).toBe(200);
-    expect(pre.body.lines).toEqual([{ productId: p.id, unitPriceMinor: 123_450 }]);
+    expect(pre.body.lines).toMatchObject([{ productId: p.id, unitPriceMinor: 123_450 }]);
     expect((await api().get('/api/v1/sales').set(auth(o.token))).body.total).toBe(0);
     const inv = await api().post('/api/v1/sales').set(auth(o.token)).send({ ...cart, payments: [{ method: 'cash', amountMinor: pre.body.totalMinor }] });
     expect(inv.status).toBe(201);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { db } from '../src/db/client';
 import { runWithTenant } from '../src/lib/tenant-context';
-import { api, auth, businessOrg, openingStock, product, useDatabase } from './helpers';
+import { api, auth, businessOrg, openingStock, product, useDatabase, openTill } from './helpers';
 
 useDatabase();
 
@@ -157,6 +157,7 @@ describe('POS billing', () => {
 
   it('voids a bill by reversing stock and journals', async () => {
     const o = await businessOrg();
+    await openTill(o.token, o.branchId);
     const p = await product(o.token, { name: 'Lamp', salePriceMinor: 80_000, taxRate: 1800 });
     await openingStock(o.token, o.warehouseId, [{ productId: p.id, qtyMilli: 2000, unitCostMinor: 40_000 }]);
     const s = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: p.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 80_000 }] });

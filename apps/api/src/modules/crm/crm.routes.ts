@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { stateCodeOf } from '@godevsflow/shared/billing';
 import { audit, diff } from '../../lib/audit';
@@ -7,15 +7,16 @@ import { AppError, notFound } from '../../lib/errors';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
-import { page, search } from '../../lib/list';
+import { branchOrOrgWide, page, search } from '../../lib/list';
 import { once } from '../../lib/once';
 import { minor, uuid, optStr } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
-import { findReceiptByKey, receivePayment } from '../sales/sales.service';
+import { requireOwner, requirePermission } from '../../middleware/auth';
+import { findReceiptByKey, receivePayment, voidReceipt } from '../sales/sales.service';
 import { receiptOut } from '../sales/views';
 import { customFromBody } from '../customization/custom-fields';
 
 export const crmRouter = Router();
+const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const customerSchema = z.object({
@@ -130,10 +131,20 @@ crmRouter.delete('/customers/:id', requirePermission('crm.customer.delete'), asy
   res.status(204).end();
 });
 
-crmRouter.post('/customers/:id/receipts', requirePermission('crm.receipt.create'), async (req, res) => {
+crmRouter.post('/customers/:id/receipts', requirePermission('crm.receipt.create', { branchFrom: bodyBranch }), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
   const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300), branchId: uuid.optional() }), req.body);
   const { row: rc, replayed } = await once(req, findReceiptByKey, async (idempotencyKey) => receivePayment(await ctxFrom(req), { ...input, customerId: id, idempotencyKey }));
   if (!replayed) await audit(req, { action: 'customer.receipt', entity: 'customer', entityId: id, summary: `Receipt ${rc.number} of ₹${(input.amountMinor / 100).toFixed(2)}` });
   res.status(201).json(rc);
+});
+
+crmRouter.post('/customers/:id/receipts/:receiptId/void', requireOwner('crm.receipt.view'), async (req, res) => {
+  const id = idParam(req, 'id', 'Customer');
+  const receiptId = idParam(req, 'receiptId', 'Receipt');
+  const { reason } = parse(z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
+  if (!(await db().customerReceipt.findFirst({ where: { id: receiptId, ...branchOrOrgWide(req) }, select: { id: true } }))) throw notFound('Receipt');
+  const { receipt, reopened } = await voidReceipt(await ctxFrom(req), id, receiptId, reason);
+  await audit(req, { action: 'customer.receipt_voided', entity: 'customer', entityId: id, summary: `Receipt ${receipt.number} of ₹${(receipt.amountMinor / 100).toFixed(2)} cancelled: ${reason}${reopened.length ? ` (due again: ${reopened.join(', ')})` : ''}` });
+  res.json(receipt);
 });

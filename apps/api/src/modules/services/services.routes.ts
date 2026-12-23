@@ -17,6 +17,7 @@ import { ADVANCE_METHODS, advanceLeft, postAdvanceReceipt, postAdvanceRefund, pr
 import { createSale, quoteSale } from '../sales/sales.service';
 import { INVOICE_INCLUDE, invoiceOut } from '../sales/views';
 import { afterWorkshopDelivery, chargeableEstimate, warrantyNote, workshopInvoiceLines, workshopStatusGuard } from '../automobile/workshop.service';
+import { assertPriceMrp } from '../catalog/mrp';
 import { advanceHolder, APPOINTMENT_INCLUDE, appointmentOut, JOB_INCLUDE, jobOut, type JobRow } from './views';
 
 export const servicesRouter = Router();
@@ -62,13 +63,15 @@ const anyJobView = requireAnyPermission(['services.job.view', 'automobile.job.vi
 
 /** Prices part lines from the catalogue. A price other than the list price needs `catalog.price.edit`. */
 async function priceParts(req: Request, parts: z.infer<typeof partSchema>[], agreed = new Set<string>()) {
-  const products = new Map((await db().product.findMany({ where: { id: { in: parts.map((p) => p.productId) } }, select: { id: true, name: true, salePriceMinor: true } })).map((p) => [p.id, p]));
+  const products = new Map((await db().product.findMany({ where: { id: { in: parts.map((p) => p.productId) } }, select: { id: true, name: true, kind: true, salePriceMinor: true, mrpMinor: true, mrpExempt: true, taxRate: true, cessRate: true, priceIncludesTax: true } })).map((p) => [p.id, p]));
   const overrides = parts.some((p) => p.unitPriceMinor !== undefined && p.unitPriceMinor !== (products.get(p.productId)?.salePriceMinor ?? 0) && !agreed.has(`${p.productId}:${p.unitPriceMinor}`));
   if (overrides && !(await ctxFrom(req)).can('catalog.price.edit')) throw new AppError('FORBIDDEN', 'You cannot change the price of a part', { permission: 'catalog.price.edit' });
   return parts.map((p) => {
     const prod = products.get(p.productId);
     if (!prod) throw notFound('Part');
-    return { productId: prod.id, name: prod.name, qtyMilli: p.qtyMilli, unitPriceMinor: p.unitPriceMinor ?? prod.salePriceMinor };
+    const unitPriceMinor = p.unitPriceMinor ?? prod.salePriceMinor;
+    if (!agreed.has(`${prod.id}:${unitPriceMinor}`)) assertPriceMrp(prod, unitPriceMinor, 'parts');
+    return { productId: prod.id, name: prod.name, qtyMilli: p.qtyMilli, unitPriceMinor };
   });
 }
 

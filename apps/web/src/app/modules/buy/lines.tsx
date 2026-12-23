@@ -1,13 +1,18 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { Plus, Trash2 } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useLocation } from 'react-router';
 import { GST_SLABS, calculateDocument } from '@godevsflow/shared/billing';
+import { tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
-import { Button, Input, MoneyInput, ProductPicker, QtyInput, RateInput, Select, pct, qty, type ProductLite } from '../../../ui';
+import { Button, Input, MoneyInput, ProductPicker, QtyInput, RateInput, Select, pct, qty, type Pack, type ProductLite } from '../../../ui';
+import { PackSelect, type PackedLine } from '../packs';
 
 export interface PLine {
   key: number;
   product: ProductLite | null;
+  /** Bought in this pack: quantity, free quantity and rate are in packs. */
+  pack: Pack | null;
   qtyMilli: number | null;
   freeQtyMilli: number | null;
   unitPriceMinor: number | null;
@@ -22,10 +27,37 @@ export interface PLine {
   pendingMilli?: number;
 }
 
-export const newPLine = (): PLine => ({ key: Math.random(), product: null, qtyMilli: null, freeQtyMilli: null, unitPriceMinor: null, discountRate: 0, taxRate: 0, batchNo: '', expiryDate: '', mrpMinor: null, salePriceMinor: null, serialText: '' });
+export const newPLine = (): PLine => ({ key: Math.random(), product: null, pack: null, qtyMilli: null, freeQtyMilli: null, unitPriceMinor: null, discountRate: 0, taxRate: 0, batchNo: '', expiryDate: '', mrpMinor: null, salePriceMinor: null, serialText: '' });
 
 export const serialsOf = (l: PLine) => l.serialText.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+/** Units of the item on a line, whatever pack it is bought in. */
+export const unitsOf = (l: PLine) => (((l.qtyMilli ?? 0) + (l.freeQtyMilli ?? 0)) * (l.pack?.sizeMilli ?? 1000)) / 1000;
+/** Quantity and rate of a saved line: in its pack, if that pack is still used and the quantity makes whole packs. */
+export function inPacks(p: ProductLite | null, l: PackedLine & { unitPriceMinor: number }, unitsMilli: number): Pick<PLine, 'pack' | 'qtyMilli' | 'unitPriceMinor'> {
+  const pack = l.packUnitId && l.packPriceMinor != null ? p?.packs?.find((x) => x.id === l.packUnitId && x.forPurchase) : undefined;
+  if (!pack || unitsMilli % pack.sizeMilli !== 0) return { pack: null, qtyMilli: unitsMilli, unitPriceMinor: l.unitPriceMinor };
+  return { pack, qtyMilli: (unitsMilli / pack.sizeMilli) * 1000, unitPriceMinor: l.packPriceMinor! };
+}
+/** What a line sends to the server. */
+export const lineBody = (l: PLine) => ({ productId: l.product!.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate });
 export const isReady = (l: PLine) => Boolean(l.product && l.qtyMilli && l.unitPriceMinor != null);
+
+/** What the reorder page hands over: the items to buy and how many. */
+export type BuyList = { productId: string; qtyMilli: number; unitPriceMinor: number | null }[];
+
+/** Fills an empty order or receipt with the items chosen on the reorder page. */
+export function useBuyList(setLines: (l: PLine[]) => void) {
+  const buy = (useLocation().state as { buy?: BuyList } | null)?.buy;
+  const done = useRef(false);
+  useEffect(() => {
+    if (!buy?.length || done.current) return;
+    done.current = true;
+    void Promise.all(buy.map((b) => tenantApi.get<{ product: ProductLite }>(`/products/${b.productId}`).then((r) => r.product).catch(() => null))).then((products) => {
+      const lines = buy.flatMap((b, i) => { const p = products[i]; return p ? [{ ...newPLine(), product: p, qtyMilli: b.qtyMilli, unitPriceMinor: b.unitPriceMinor ?? p.purchasePriceMinor ?? null, taxRate: p.taxRate, mrpMinor: p.mrpMinor ?? null, salePriceMinor: p.salePriceMinor }] : []; });
+      if (lines.length) setLines(lines);
+    });
+  }, [buy, setLines]);
+}
 
 /**
  * Editable purchase line grid. Purchase prices are entered before GST (as on a supplier bill).
@@ -53,20 +85,26 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
               const serials = serialsOf(l);
               const needSerial = receipt && l.product?.tracking === 'serial';
               const needBatch = receipt && l.product?.tracking === 'batch';
-              const units = Math.round(((l.qtyMilli ?? 0) + (l.freeQtyMilli ?? 0)) / 1000);
+              const units = Math.round(unitsOf(l) / 1000);
               const err = (f: string) => errors[`lines.${i}.${f}`];
               return (
-                <motion.div key={l.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 16 }} className="border-b border-line/70 py-2">
+                <motion.div key={l.key} layout="position" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 16 }} className="border-b border-line/70 py-2">
                   <div className={`grid ${cols} items-start gap-2 px-1`}>
                     <div>
                       <ProductPicker value={l.product} invalid={Boolean(err('productId'))} kinds="standard,finished_good,ingredient,raw_material,semi_finished,bundle"
                         onChange={(p) => {
-                          upd(l.key, { product: p, unitPriceMinor: p ? (p.purchasePriceMinor ?? l.unitPriceMinor) : null, taxRate: p?.taxRate ?? 0, mrpMinor: p?.mrpMinor ?? null, salePriceMinor: p?.salePriceMinor ?? null });
+                          upd(l.key, { product: p, pack: null, unitPriceMinor: p ? (p.purchasePriceMinor ?? l.unitPriceMinor) : null, taxRate: p?.taxRate ?? 0, mrpMinor: p?.mrpMinor ?? null, salePriceMinor: p?.salePriceMinor ?? null });
                           if (p) requestAnimationFrame(() => qtyRefs.current[l.key]?.focus());
                         }} />
+                      <PackSelect product={l.product} value={l.pack} use="forPurchase" className="mt-1" onChange={(pack) => {
+                        // The rate follows the pack, so a case is not taken at the price of one packet.
+                        const each = l.unitPriceMinor == null ? null : (l.unitPriceMinor * 1000) / (l.pack?.sizeMilli ?? 1000);
+                        upd(l.key, { pack, unitPriceMinor: each == null ? null : Math.round((each * (pack?.sizeMilli ?? 1000)) / 1000) });
+                      }} />
+                      {l.pack && !!l.qtyMilli && <p className="mt-0.5 text-2xs text-ink-3">{qty(unitsOf(l), l.product?.unit)} into stock</p>}
                       {l.pendingMilli !== undefined && <p className="mt-0.5 text-2xs text-ink-3">Pending on order: {qty(l.pendingMilli, l.product?.unit)}</p>}
                     </div>
-                    <QtyInput ref={(el) => { qtyRefs.current[l.key] = el; }} aria-label="Quantity" unit={l.product?.unit} value={l.qtyMilli} invalid={Boolean(err('qtyMilli'))} onChange={(v) => upd(l.key, { qtyMilli: v })} />
+                    <QtyInput ref={(el) => { qtyRefs.current[l.key] = el; }} aria-label="Quantity" unit={l.pack?.name ?? l.product?.unit} value={l.qtyMilli} invalid={Boolean(err('qtyMilli'))} onChange={(v) => upd(l.key, { qtyMilli: v })} />
                     {receipt && <QtyInput aria-label="Free quantity" value={l.freeQtyMilli} onChange={(v) => upd(l.key, { freeQtyMilli: v })} />}
                     <MoneyInput aria-label="Rate before GST" value={l.unitPriceMinor} invalid={Boolean(err('unitPriceMinor'))} onChange={(v) => upd(l.key, { unitPriceMinor: v })}
                       onKeyDown={(e) => { if (e.key === 'Enter' && i === lines.length - 1 && isReady(l)) { e.preventDefault(); add(); } }} />
@@ -81,8 +119,8 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                     <div className="mt-2 grid grid-cols-4 gap-2 pl-1 sm:max-w-[720px]">
                       <Input aria-label="Batch number" placeholder="Batch no." className="font-mono" invalid={Boolean(err('batchNo'))} value={l.batchNo} onChange={(e) => upd(l.key, { batchNo: e.target.value })} />
                       <label className="relative"><span className="pointer-events-none absolute -top-1.5 left-2 bg-solid px-1 text-2xs text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
-                      <MoneyInput aria-label="MRP" placeholder="MRP" value={l.mrpMinor} onChange={(v) => upd(l.key, { mrpMinor: v })} />
-                      <MoneyInput aria-label="Selling price" placeholder="Sell price" value={l.salePriceMinor} onChange={(v) => upd(l.key, { salePriceMinor: v })} />
+                      <MoneyInput aria-label="MRP" placeholder={`MRP per ${l.product?.unit ?? 'unit'}`} value={l.mrpMinor} onChange={(v) => upd(l.key, { mrpMinor: v })} />
+                      <MoneyInput aria-label="Selling price" placeholder={`Price per ${l.product?.unit ?? 'unit'}`} value={l.salePriceMinor} onChange={(v) => upd(l.key, { salePriceMinor: v })} />
                     </div>
                   )}
                   {needSerial && (

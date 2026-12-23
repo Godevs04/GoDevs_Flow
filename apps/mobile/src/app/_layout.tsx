@@ -10,6 +10,7 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/api/hooks';
 import { useRealtime } from '@/api/realtime';
+import { loadCart } from '@/features/sales/cart';
 import { loadPending } from '@/features/sales/submit';
 import { lock, restore, useSession } from '@/session/store';
 import { ToastHost } from '@/ui/sheet';
@@ -47,7 +48,7 @@ function Root() {
   const away = useRef<number | null>(null);
   const cover = useCover(inside && lockOn);
   useRealtime();
-  useEffect(() => { if (inside) loadPending(); }, [inside, org]);
+  useEffect(() => { if (inside) { loadCart(); loadPending(); } }, [inside, org]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') away.current = Date.now();
@@ -69,6 +70,11 @@ function Root() {
           <Stack.Screen name="sales/index" options={{ title: 'Sales' }} />
           <Stack.Screen name="sales/[id]" options={{ title: 'Invoice' }} />
           <Stack.Screen name="sales/return/[id]" options={{ title: 'Return items' }} />
+          <Stack.Screen name="sales/exchange/[id]" options={{ title: 'Exchange items' }} />
+          <Stack.Screen name="warranty" options={{ title: 'Warranty lookup' }} />
+          <Stack.Screen name="supplier-claims/index" options={{ title: 'Supplier claims' }} />
+          <Stack.Screen name="supplier-claims/new" options={{ title: 'New claim' }} />
+          <Stack.Screen name="supplier-claims/[id]" options={{ title: 'Claim' }} />
           <Stack.Screen name="pos/index" options={{ title: 'New sale' }} />
           <Stack.Screen name="pos/checkout" options={{ title: 'Checkout' }} />
           <Stack.Screen name="products/index" options={{ title: 'Products' }} />
@@ -90,6 +96,9 @@ function Root() {
           <Stack.Screen name="customers/new" options={{ title: 'New customer' }} />
           <Stack.Screen name="expenses/index" options={{ title: 'Expenses' }} />
           <Stack.Screen name="expenses/new" options={{ title: 'Record expense' }} />
+          <Stack.Screen name="money" options={{ title: 'Money' }} />
+          <Stack.Screen name="shift/index" options={{ title: 'Cash shift' }} />
+          <Stack.Screen name="shift/[id]" options={{ title: 'Shift' }} />
           <Stack.Screen name="finance" options={{ title: 'Financial summary' }} />
           <Stack.Screen name="reports/index" options={{ title: 'Reports' }} />
           <Stack.Screen name="reports/[key]" options={{ title: 'Report' }} />

@@ -1,5 +1,5 @@
-import { calculateDocument, effectivePrice, stateCodeOf, type CalcLineInput, grossWithWastage, wholeQtyError } from '@godevsflow/shared/billing';
-import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
+import { calculateDocument, stateCodeOf, type CalcLineInput, grossWithWastage, wholeQtyError } from '@godevsflow/shared/billing';
+import { db, inTransaction, Prisma, rawExecute, rawQuery } from '../../db/client';
 import { requireTenant } from '../../lib/tenant-context';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
@@ -8,12 +8,25 @@ import { nextNumber } from '../../lib/sequence';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { customFieldDefs } from '../customization/custom-fields';
 import { saleCreatedAfterCommit, saleVoidedAfterCommit } from '../customization/hooks';
+import type { LinePack } from '../catalog/packs';
+import { costOf } from '../inventory/costing';
 import { allocateBatches, moveStock, sellSerials } from '../inventory/stock.service';
+import { drawerMove, lockOpenShift, needsOpenShift, openShiftOf } from './cash-drawer';
 import { documentNumber } from './numbering';
+import { assertBatchMrp, priceLines } from './pricing.service';
 import { customerColumns, INVOICE_INCLUDE, invoiceOut, receiptOut } from './views';
+
+export { priceFor } from './pricing.service';
+
 export interface SaleLineInput {
   productId: string;
+  /** In packs when `unitId` (or `pack`) is given. */
   qtyMilli: number;
+  /** Sold in this pack of the item. */
+  unitId?: string;
+  /** Internal: the pack as it was quoted. */
+  pack?: Omit<LinePack, 'packQtyMilli' | 'packPriceMinor'>;
+  /** Price of one unit, or of one pack. */
   unitPriceMinor?: number;
   discountRate?: number;
   discountMinor?: number;
@@ -54,6 +67,17 @@ export interface SaleInput {
    * block those operations, so it is recorded on the invoice as a warning (`customWarnings`) instead.
    */
   customChecked?: boolean;
+  /**
+   * Settle a credit bill from the customer's unused advances first. Set by the billing screens; packs that
+   * hold an advance for one job, stay or order apply it themselves and leave this unset.
+   */
+  applyAdvance?: boolean;
+  /** The credit note of the goods given back in the same exchange: it may pay for this bill even when the customer is not on file. */
+  exchangeNoteId?: string;
+  /** Give the offers running now. Set by the billing counter; other modules price their own work. */
+  applyOffers?: boolean;
+  /** The total the person was shown. When it is no longer right, nothing is saved. */
+  expectedTotalMinor?: number;
 }
 
 export async function branchContext(_ctx: Ctx, branchId: string, warehouseId?: string) {
@@ -70,41 +94,29 @@ export async function branchContext(_ctx: Ctx, branchId: string, warehouseId?: s
   return { branch, warehouse, org, sellerState };
 }
 
-type Priced = {
-  salePriceMinor?: number | null; wholesalePriceMinor?: number | null;
-  offer?: { priceMinor?: number | null; from?: Date | null; to?: Date | null } | null;
-  offerPriceMinor?: number | null; offerFrom?: Date | null; offerTo?: Date | null;
-};
-
-/** Effective selling price: active offer > wholesale tier > list price. Accepts a product row or its API view. */
-export function priceFor(p: Priced, tier?: string | null, at = new Date()) {
-  const offer = p.offer !== undefined ? p.offer : p.offerPriceMinor != null ? { priceMinor: p.offerPriceMinor, from: p.offerFrom ?? null, to: p.offerTo ?? null } : null;
-  return effectivePrice({ salePriceMinor: p.salePriceMinor, wholesalePriceMinor: p.wholesalePriceMinor, offer }, tier, at);
-}
-
 const SCHEDULED = new Set(['H', 'H1', 'X']);
 
 /**
  * Prices a bill exactly as createSale would (tier prices, place of supply, rounding) without writing anything.
  * Billing screens use it so the amount a cashier collects is the server's amount, GST included.
  */
-export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'customerId' | 'lines' | 'billDiscountMinor' | 'intraState'>, opts: { /** honour per-line `taxRate` (quoted rate) */ trustedRates?: boolean } = {}) {
-  const { sellerState } = await branchContext(ctx, input.branchId);
+export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'warehouseId' | 'customerId' | 'lines' | 'billDiscountMinor' | 'intraState'>, opts: { /** honour per-line `taxRate` (quoted rate) */ trustedRates?: boolean; applyOffers?: boolean; /** Refuse prices this person may not set. */ checkPrices?: boolean } = {}) {
+  const { sellerState, warehouse } = await branchContext(ctx, input.branchId, input.warehouseId);
   const customer = input.customerId ? await db().customer.findFirst({ where: { id: input.customerId, archivedAt: null } }) : null;
+  if (opts.checkPrices && input.customerId && !customer) throw notFound('Customer');
   const buyerState = customer?.stateCode ?? stateCodeOf(customer?.gstin ?? undefined);
   const interState = !input.intraState && Boolean(buyerState && sellerState && buyerState !== sellerState);
-  const products = await db().product.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.productId))] } } });
-  const byId = new Map(products.map((p) => [p.id, p]));
-  const calc = calculateDocument(
-    input.lines.map((l) => {
-      const p = byId.get(l.productId);
-      const taxRate = opts.trustedRates && l.taxRate != null ? l.taxRate : p?.taxRate ?? 0;
-      return { qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor ?? (p ? priceFor(p, customer?.priceTier) : 0), discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate, cessRate: p?.cessRate ?? 0, priceIncludesTax: p?.priceIncludesTax ?? true };
-    }),
-    { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee },
-  );
-  const { lines: _l, taxSummary: _t, ...totals } = calc;
-  return { ...totals, interState };
+  const priced = await priceLines(ctx, { branchId: input.branchId, lines: input.lines, customer, billDiscountMinor: input.billDiscountMinor }, { ...opts, batches: { warehouseId: warehouse.id } });
+  const calc = calculateDocument(priced.lines.map((l) => l.calc), { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee });
+  const { lines, taxSummary: _t, ...totals } = calc;
+  if (!opts.applyOffers) return { ...totals, interState };
+  return {
+    ...totals, interState, offers: priced.offers,
+    lines: priced.lines.map((l, i) => ({
+      productId: input.lines[i]!.productId, unitPriceMinor: l.calc.unitPriceMinor, qtyMilli: l.calc.qtyMilli, ...(l.pack ? { packName: l.pack.packName, unitQtyMilli: l.qtyMilli } : {}),
+      offerDiscountMinor: l.offerDiscountMinor, discountMinor: lines[i]!.discountMinor, totalMinor: lines[i]!.totalMinor,
+    })),
+  };
 }
 
 /** The full invoice (lines, taxes, payments) in the API shape. */
@@ -117,6 +129,26 @@ const addressLine = (a: unknown) => {
   const x = a as { line1?: string; city?: string } | null | undefined;
   return [x?.line1, x?.city].filter(Boolean).join(', ') || null;
 };
+
+/** Documents of an earlier calendar month belong to a GST period that may be filed: they are corrected by a credit or debit note. */
+export function inCurrentGstMonth(date: Date, now = new Date()) {
+  return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+}
+
+/**
+ * Receipts with money not yet put against a bill, oldest first. Advances held for a job, a hotel stay or an online
+ * order are left out: those are used or refunded by the record they belong to. Call with the customer row locked.
+ */
+async function unusedAdvances(customerId: string) {
+  const rows = await db().customerReceipt.findMany({
+    where: { customerId, voidedAt: null, jobAdvances: { none: {} }, hotelDeposits: { none: {} }, onlineOrders: { none: {} } },
+    select: { id: true, amountMinor: true, allocations: { select: { amountMinor: true } } }, orderBy: [{ date: 'asc' }, { id: 'asc' }],
+  });
+  return rows.map((r) => ({ id: r.id, leftMinor: r.amountMinor - r.allocations.reduce((a, x) => a + x.amountMinor, 0) })).filter((r) => r.leftMinor > 0);
+}
+
+const lockCustomer = async (customerId: string) => (await rawQuery<{ balanceMinor: bigint }>(Prisma.sql`
+  SELECT "balanceMinor" FROM customers WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${customerId}::uuid FOR UPDATE`))[0];
 
 type LineBatch = { batchId: string; batchNo: string; expiryDate?: Date | null; qtyMilli: number };
 
@@ -142,25 +174,17 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     const buyerState = customer?.stateCode ?? stateCodeOf(customer?.gstin ?? undefined);
     const interState = !input.intraState && Boolean(buyerState && sellerState && buyerState !== sellerState);
 
-    // products
-    const ids = [...new Set(input.lines.map((l) => l.productId))];
-    const products = await tx.product.findMany({ where: { id: { in: ids }, status: 'active' } });
+    // products and prices
+    const priced = await priceLines(ctx, { branchId: branch.id, lines: input.lines, customer, billDiscountMinor: input.billDiscountMinor }, { checkPrices: true, trustedPrices: input.trustedPrices, applyOffers: input.applyOffers, batches: 'later' });
+    const products = [...new Map(priced.lines.map((l) => [l.p!.id, l.p!])).values()];
     const byId = new Map(products.map((p) => [p.id, p]));
-    const canEditPrice = ctx.can('catalog.price.edit');
-    const calcLines: CalcLineInput[] = input.lines.map((l, i) => {
-      const p = byId.get(l.productId);
-      if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} is not available`, { fields: { [`lines.${i}.productId`]: 'Item not found' } });
-      const whole = wholeQtyError(p, l.qtyMilli);
+    const calcLines = priced.lines.map((l) => l.calc);
+    for (const [i, l] of priced.lines.entries()) {
+      const whole = wholeQtyError(l.p!, l.qtyMilli);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
-      const listPrice = priceFor(p, customer?.priceTier);
-      let price = listPrice;
-      if (l.unitPriceMinor != null && l.unitPriceMinor !== listPrice) {
-        if (!(input.trustedPrices || canEditPrice || listPrice === 0)) throw new AppError('FORBIDDEN', `You cannot change the price of ${p.name}`, { permission: 'catalog.price.edit' });
-        price = l.unitPriceMinor;
-      }
-      const taxRate = input.trustedPrices && l.taxRate != null ? l.taxRate : p.taxRate;
-      return { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate, cessRate: p.cessRate, priceIncludesTax: p.priceIncludesTax };
-    });
+    }
+    // From here on quantities are in the item's own unit; the pack goes on the line beside them.
+    const sold = input.lines.map((l, i) => ({ ...l, qtyMilli: priced.lines[i]!.qtyMilli }));
     const catIds = products.map((p) => p.categoryId).filter((c): c is string => Boolean(c));
     const noReturnCats = new Set((await tx.category.findMany({ where: { id: { in: catIds }, nonReturnable: true }, select: { id: true } })).map((c) => c.id));
     const nonReturnable = (p: (typeof products)[number]) => Boolean(p.nonReturnable || (p.categoryId && noReturnCats.has(p.categoryId)));
@@ -172,8 +196,13 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       throw new AppError('VALIDATION_FAILED', (e as Error).message);
     }
 
-    // discount authority
-    if (calc.subtotalMinor > 0 && calc.discountMinor * 10_000 > calc.subtotalMinor * ctx.settings.cashierDiscountLimitRate && !ctx.can('pos.discount.approve')) {
+    if (input.expectedTotalMinor != null && input.expectedTotalMinor !== calc.totalMinor) {
+      throw new AppError('INVALID_STATE', `The total is now ₹${(calc.totalMinor / 100).toFixed(2)}, not ₹${(input.expectedTotalMinor / 100).toFixed(2)}: a price or an offer changed. Check it with the customer and save again.`, { totalChanged: true, totalMinor: calc.totalMinor });
+    }
+
+    // discount authority: offers were allowed by whoever set them up, so only discounts given by hand count
+    const byHand = calc.discountMinor - priced.lines.reduce((a, l) => a + l.offerDiscountMinor, 0);
+    if (calc.subtotalMinor > 0 && byHand * 10_000 > calc.subtotalMinor * ctx.settings.cashierDiscountLimitRate && !ctx.can('pos.discount.approve')) {
       throw new AppError('FORBIDDEN', `Discounts above ${ctx.settings.cashierDiscountLimitRate / 100}% need a manager`, { permission: 'pos.discount.approve' });
     }
 
@@ -199,15 +228,26 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       paid = total;
     }
     const balance = total - paid;
+    const fromAdvance: { receiptId: string; amountMinor: number }[] = [];
     if (balance > 0) {
       if (!customer) throw new AppError('VALIDATION_FAILED', 'Select a customer to bill on credit', { fields: { customerId: 'Required for credit sales' } });
       const limit = customer.creditLimitMinor;
       // Lock the customer row and re-read the balance: two credit bills at once must not both fit under the limit.
       // The lock is held until this sale commits (its balance increase is part of the same transaction).
-      const [locked] = await rawQuery<{ balanceMinor: bigint }>(Prisma.sql`
-        SELECT "balanceMinor" FROM customers WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${customer.id}::uuid FOR UPDATE`);
+      const locked = await lockCustomer(customer.id);
       const owed = locked ? Number(locked.balanceMinor) : customer.balanceMinor;
-      if ((limit === 0 || owed + balance > limit) && !ctx.can('wholesale.credit.approve')) {
+      if (input.applyAdvance) {
+        // Matching only: the advance already lowered what the customer owes in the ledger when it was received.
+        let need = balance;
+        for (const a of await unusedAdvances(customer.id)) {
+          if (need <= 0) break;
+          const take = Math.min(need, a.leftMinor);
+          fromAdvance.push({ receiptId: a.id, amountMinor: take });
+          need -= take;
+        }
+      }
+      const covered = fromAdvance.reduce((a, x) => a + x.amountMinor, 0) >= balance;
+      if (!covered && (limit === 0 || owed + balance > limit) && !ctx.can('wholesale.credit.approve')) {
         throw new AppError('CREDIT_LIMIT', limit === 0 ? `${customer.name} has no credit limit. Collect payment or set a limit.` : `This bill takes ${customer.name} over their credit limit`, { limitMinor: limit, balanceMinor: owed });
       }
     }
@@ -221,8 +261,11 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     for (const p of payments) {
       if (p.method === 'credit_note') {
         if (!p.creditNoteId) throw new AppError('VALIDATION_FAILED', 'Choose the credit note to redeem');
-        const r = await tx.salesInvoice.updateMany({ where: { id: p.creditNoteId, kind: 'credit_note', balanceMinor: { gte: p.amountMinor } }, data: { balanceMinor: { decrement: p.amountMinor } } });
-        if (r.count !== 1) throw new AppError('INVALID_STATE', 'The credit note does not have enough balance');
+        // Store credit belongs to the customer it was given to.
+        const sameExchange = p.creditNoteId === input.exchangeNoteId;
+        if (!customer && !sameExchange) throw new AppError('VALIDATION_FAILED', 'Choose the customer this credit note belongs to', { fields: { customerId: 'Required to use a credit note' } });
+        const r = await tx.salesInvoice.updateMany({ where: { id: p.creditNoteId, kind: 'credit_note', customerId: customer?.id ?? null, balanceMinor: { gte: p.amountMinor } }, data: { balanceMinor: { decrement: p.amountMinor } } });
+        if (r.count !== 1) throw new AppError('INVALID_STATE', 'This credit note belongs to another customer or does not have enough balance');
       }
     }
     const loyaltyPay = payments.filter((p) => p.method === 'loyalty').reduce((a, p) => a + p.amountMinor, 0);
@@ -237,12 +280,13 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     // stock
     let costTotal = 0;
     const lines = [];
-    for (const [i, l] of input.lines.entries()) {
+    for (const [i, l] of sold.entries()) {
       const p = byId.get(l.productId)!;
+      const pl = priced.lines[i]!;
       const c = calc.lines[i]!;
       const lineDoc = {
         lineNo: i + 1, productId: p.id, name: l.name?.trim() || p.name, sku: p.sku, hsn: p.hsn, unit: p.unit,
-        qtyMilli: l.qtyMilli, unitPriceMinor: calcLines[i]!.unitPriceMinor, mrpMinor: p.mrpMinor, discountRate: l.discountRate ?? null,
+        qtyMilli: l.qtyMilli, unitPriceMinor: pl.unitPriceMinor, mrpMinor: p.mrpMinor, ...(pl.pack ?? {}), offerDiscountMinor: pl.offerDiscountMinor, discountRate: l.discountRate ?? null,
         cessRate: p.cessRate, priceIncludesTax: p.priceIncludesTax, ...c,
         costMinor: 0, batches: [] as LineBatch[], serialNos: [] as string[],
         note: l.note ?? null, staffId: l.staffId ?? null, lineRef: l.lineRef ?? null, nonReturnable: nonReturnable(p),
@@ -258,14 +302,15 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
             // Net quantity per portion × portions, grossed up for the expected preparation wastage.
             const q = grossWithWastage(Math.round((ing.qtyMilli * l.qtyMilli) / 1000), ing.wastageRate);
             if (q <= 0) continue;
-            await moveStock(ctx, { productId: ip.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -q, type: 'sale', unitCostMinor: ip.avgCostMinor, ref, reason: `Recipe: ${p.name}`, productName: ip.name, allowNegative: ctx.settings.negativeStock === 'allow' });
-            lineDoc.costMinor += Math.round((ip.avgCostMinor * q) / 1000);
+            await moveStock(ctx, { productId: ip.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -q, type: 'sale', unitCostMinor: ip.avgCostMinor, valueMinor: costOf(ip, q), ref, reason: `Recipe: ${p.name}`, productName: ip.name, allowNegative: ctx.settings.negativeStock === 'allow' });
+            lineDoc.costMinor += costOf(ip, q);
           }
         } else if (p.tracking === 'batch') {
           const alloc = await allocateBatches(ctx, p.id, warehouse.id, l.qtyMilli, { batchId: l.batchId, productName: p.name });
-          for (const a of alloc) await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, batchId: a.batchId, qtyMilli: -a.qtyMilli, type: 'sale', unitCostMinor: p.avgCostMinor, ref, productName: p.name, allowNegative: false });
+          assertBatchMrp(p, calcLines[i]!, alloc, i);
+          for (const a of alloc) await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, batchId: a.batchId, qtyMilli: -a.qtyMilli, type: 'sale', unitCostMinor: p.avgCostMinor, valueMinor: costOf(p, a.qtyMilli), ref, productName: p.name, allowNegative: false });
           lineDoc.batches = alloc;
-          lineDoc.costMinor = Math.round((p.avgCostMinor * l.qtyMilli) / 1000);
+          lineDoc.costMinor = costOf(p, l.qtyMilli);
         } else if (p.tracking === 'serial') {
           if (l.qtyMilli % 1000 !== 0 || (l.serialNos?.length ?? 0) !== l.qtyMilli / 1000) throw new AppError('VALIDATION_FAILED', `Scan ${l.qtyMilli / 1000} serial number(s) for ${p.name}`, { fields: { [`lines.${i}.serialNos`]: 'Serial numbers required' } });
           const sns = await sellSerials(ctx, p.id, warehouse.id, l.serialNos!, { invoiceId, number, customerName: customer?.name, customerPhone: customer?.phone ?? undefined }, p.warrantyMonths);
@@ -274,8 +319,8 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
           lineDoc.serialNos = sns;
           lineDoc.costMinor = cost;
         } else {
-          await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -l.qtyMilli, type: 'sale', unitCostMinor: p.avgCostMinor, ref, productName: p.name });
-          lineDoc.costMinor = Math.round((p.avgCostMinor * l.qtyMilli) / 1000);
+          await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -l.qtyMilli, type: 'sale', unitCostMinor: p.avgCostMinor, valueMinor: costOf(p, l.qtyMilli), ref, productName: p.name });
+          lineDoc.costMinor = costOf(p, l.qtyMilli);
         }
       }
       costTotal += lineDoc.costMinor;
@@ -283,7 +328,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     }
 
     // shift (cash drawer) — the user's open shift at this branch, if any
-    const shift = ctx.userId ? await tx.registerShift.findFirst({ where: { branchId: branch.id, status: 'open', openedBy: ctx.userId }, select: { id: true } }) : null;
+    const shift = await openShiftOf(ctx, branch.id);
 
     const earned = customer && ctx.settings.loyaltyPointsPer100 > 0 ? Math.floor((total - loyaltyPay) / 10_000) * ctx.settings.loyaltyPointsPer100 : 0;
     if (earned > 0) await tx.customer.update({ where: { id: customer!.id }, data: { loyaltyPoints: { increment: earned } } });
@@ -320,6 +365,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
         createdBy: ctx.userId, createdByName: ctx.userName,
         lines: { create: lines.map(({ batches, ...l }) => ({ ...l, batches: { create: batches.map((b, n) => ({ seq: n + 1, batchId: b.batchId, batchNo: b.batchNo, expiryDate: b.expiryDate ?? null, qtyMilli: b.qtyMilli })) } })) },
         taxSummary: { create: calc.taxSummary.map((t, n) => ({ seq: n + 1, ...t })) },
+        promotions: { create: priced.offers.map(({ savingMinor, times, ...x }) => ({ ...x, times, savingMinor })) },
         payments: { create: payments.map((p, n) => ({ lineNo: n + 1, method: p.method as 'cash', amountMinor: p.amountMinor, reference: p.reference, creditNoteId: p.creditNoteId })) },
       },
     });
@@ -342,6 +388,11 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       ],
     });
     if (costTotal > 0) await postJournal(ctx, { date, memo: `Cost of sale ${number}`, source: ref, postingKey: `cogs:${invoiceId}`, branchId: branch.id, lines: [{ account: '5000', debit: costTotal }, { account: '1200', credit: costTotal }] });
+    if (fromAdvance.length) {
+      const used = fromAdvance.reduce((a, x) => a + x.amountMinor, 0);
+      await tx.customerReceiptAllocation.createMany({ data: fromAdvance.map((x) => ({ ...x, invoiceId, number })) });
+      await tx.salesInvoice.update({ where: { id: invoiceId }, data: { paidMinor: paid + used, balanceMinor: balance - used, status: used === balance ? 'paid' : 'partial' } });
+    }
     const created = (await loadInvoice(invoiceId))!;
     // Workflow triggers fire here, once per new invoice, after the caller's transaction commits.
     saleCreatedAfterCommit(ctx, created);
@@ -356,8 +407,12 @@ export interface ReturnInput {
   reason: string;
   restock?: boolean;
   idempotencyKey?: string;
+  /** Given back at the billing counter: cash may only come out of the person's open drawer. */
+  atCounter?: boolean;
   /** Goods that never reached the customer (courier RTO) come back even when non-returnable. */
   allowNonReturnable?: boolean;
+  /** The value pays for other goods in the same transaction (createExchange), so it needs no customer on file. */
+  exchange?: boolean;
 }
 
 /** Sales return → credit note. Restores stock (to the original batches/serials), reverses revenue, tax and cost proportionally.
@@ -368,9 +423,15 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       const existing = await tx.salesInvoice.findFirst({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
       if (existing) return (await loadInvoice(existing.id))!;
     }
+    // Returns, receipts and voids of one invoice queue on its row, so what is due and what was refunded are read once and stay true.
+    await tx.$queryRaw(Prisma.sql`SELECT id FROM sales_invoices WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${invoiceId}::uuid FOR UPDATE`);
     const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, include: INVOICE_INCLUDE });
     if (!inv) throw notFound('Invoice');
     if (inv.status === 'void') throw new AppError('INVALID_STATE', 'A voided invoice cannot be returned');
+    const earlier = await tx.salesInvoice.findMany({
+      where: { originalInvoiceId: inv.id, kind: 'credit_note', status: { not: 'void' } },
+      select: { status: true, totalMinor: true, paidMinor: true, payments: { select: { method: true, amountMinor: true } }, lines: { select: { productId: true, batches: { select: { batchId: true, qtyMilli: true } } } } },
+    });
     const { warehouseId, branchId, customerId } = inv;
     if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Choose the items being returned');
 
@@ -383,14 +444,34 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       if (r.qtyMilli <= 0 || r.qtyMilli > left) throw new AppError('VALIDATION_FAILED', `You can return at most ${left / 1000} of ${l.name}`);
       if (l.serialNos.length && r.qtyMilli % 1000 !== 0) throw new AppError('VALIDATION_FAILED', 'Serialised items are returned whole');
       if (l.nonReturnable && !input.allowNonReturnable) throw new AppError('VALIDATION_FAILED', `${l.name} is non-returnable, as printed on the invoice terms. Remove it from the return.`, { fields: { [`lines.${r.index}`]: 'Non-returnable item' } });
-      const share = (v: number) => Math.round((v * r.qtyMilli) / (l.qtyMilli || 1));
-      calcLines.push({ qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: share(l.discountMinor), taxRate: l.taxRate, cessRate: l.cessRate, priceIncludesTax: l.priceIncludesTax });
-      return { r, l, cost: share(l.costMinor) };
+      // Shares run on from what was returned before, so returning a line bit by bit adds up to the line.
+      const upTo = (v: number, qty: number) => Math.round((v * qty) / (l.qtyMilli || 1));
+      const share = (v: number) => upTo(v, l.returnedQtyMilli + r.qtyMilli) - upTo(v, l.returnedQtyMilli);
+      const grossMinor = l.packName != null ? share(l.grossMinor) : Math.round((l.unitPriceMinor * r.qtyMilli) / 1000);
+      calcLines.push({ qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, grossMinor, discountMinor: Math.min(grossMinor, share(l.discountMinor)), taxRate: l.taxRate, cessRate: l.cessRate, priceIncludesTax: l.priceIncludesTax });
+      return { r, l, cost: share(l.costMinor), offer: share(l.offerDiscountMinor) };
     });
     const calc = calculateDocument(calcLines, { interState: inv.interState, roundToRupee: ctx.settings.roundToRupee });
-    const total = calc.totalMinor;
+    // Each part return rounds to the rupee on its own. Together they never credit more than was billed, and the last one credits exactly the rest.
+    const creditedBefore = earlier.reduce((a, c) => a + c.totalMinor, 0);
+    const creditLeft = Math.max(0, inv.totalMinor - creditedBefore);
+    const takenNow = (index: number) => input.lines.filter((r) => r.index === index).reduce((a, r) => a + r.qtyMilli, 0);
+    const isLast = inv.lines.every((l, i) => l.returnedQtyMilli + takenNow(i) >= l.qtyMilli);
+    const total = isLast ? creditLeft : Math.min(calc.totalMinor, creditLeft);
+    const roundOffMinor = calc.roundOffMinor + total - calc.totalMinor;
     if (input.refundMethod === 'adjust_balance' && total > inv.balanceMinor) throw new AppError('VALIDATION_FAILED', 'The refund is larger than the amount due on this invoice. Refund the rest in cash or store credit.');
-    if (input.refundMethod === 'store_credit' && !customerId) throw new AppError('VALIDATION_FAILED', 'Store credit needs a customer on the original invoice');
+    // What is still owed on the bill comes off first. Only money that was really paid is given back, and points paid with come back as points.
+    const sumOf = (list: { method: string; amountMinor: number }[], loyalty: boolean) => list.filter((p) => (p.method === 'loyalty') === loyalty).reduce((a, p) => a + p.amountMinor, 0);
+    const pointsPaid = sumOf(inv.payments, true);
+    const pointsBefore = earlier.reduce((a, c) => a + sumOf(c.payments, true), 0);
+    const moneyBefore = earlier.reduce((a, c) => a + (c.status === 'store_credit' ? c.paidMinor - sumOf(c.payments, true) : sumOf(c.payments, false)), 0);
+    const due = Math.min(total, inv.balanceMinor);
+    const pointsBack = Math.min(Math.max(0, total - due - Math.max(0, inv.paidMinor - pointsPaid - moneyBefore)), Math.max(0, pointsPaid - pointsBefore));
+    const money = total - due - pointsBack;
+    // The refund leaves the drawer of the person giving it.
+    const shift = await openShiftOf(ctx, branchId);
+    if (input.atCounter && input.refundMethod === 'cash' && money > 0 && !shift) throw needsOpenShift('giving cash back, or refund another way');
+    if (input.refundMethod === 'store_credit' && !customerId && !input.exchange) throw new AppError('VALIDATION_FAILED', 'Store credit needs a customer on the original invoice');
 
     const branch = await tx.branch.findUnique({ where: { id: branchId }, select: { code: true } });
     const number = await documentNumber(ctx, 'CN', { id: branchId, code: branch?.code });
@@ -400,8 +481,12 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
     const productIds = picked.map((x) => x.l.productId).filter((x): x is string => Boolean(x));
     const products = new Map((await tx.product.findMany({ where: { id: { in: productIds } } })).map((p) => [p.id, p]));
     let costBack = 0;
+    // Units of each batch sold on this bill and not returned yet, so every unit goes back to a batch it came from.
+    const batchLeft = new Map<string, number>();
+    for (const l of inv.lines) for (const b of l.batches) batchLeft.set(b.batchId, (batchLeft.get(b.batchId) ?? 0) + b.qtyMilli);
+    for (const c of earlier) for (const l of c.lines) for (const b of l.batches) if (b.batchId) batchLeft.set(b.batchId, (batchLeft.get(b.batchId) ?? 0) - b.qtyMilli);
     const lines = [];
-    for (const [i, { r, l, cost }] of picked.entries()) {
+    for (const [i, { r, l, cost, offer }] of picked.entries()) {
       const p = l.productId ? products.get(l.productId) : undefined;
       let serials: string[] = [];
       const batches: LineBatch[] = [];
@@ -414,14 +499,15 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
         } else if (l.batches.length) {
           let left = r.qtyMilli;
           for (const b of l.batches) {
-            if (left <= 0) break;
-            const q = Math.min(left, b.qtyMilli);
-            await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId: b.batchId, qtyMilli: q, type: 'sale_return', unitCostMinor: p.avgCostMinor, ref });
+            const q = Math.min(left, b.qtyMilli, batchLeft.get(b.batchId) ?? 0);
+            if (q <= 0) continue;
+            batchLeft.set(b.batchId, (batchLeft.get(b.batchId) ?? 0) - q);
+            await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId: b.batchId, qtyMilli: q, type: 'sale_return', unitCostMinor: Math.round((cost * 1000) / r.qtyMilli), valueMinor: Math.round((cost * q) / r.qtyMilli), ref });
             batches.push({ batchId: b.batchId, batchNo: b.batchNo, expiryDate: b.expiryDate, qtyMilli: q });
             left -= q;
           }
         } else {
-          await moveStock(ctx, { productId: p.id, warehouseId, branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round((cost * 1000) / r.qtyMilli), ref });
+          await moveStock(ctx, { productId: p.id, warehouseId, branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round((cost * 1000) / r.qtyMilli), valueMinor: cost, ref });
         }
         costBack += cost;
       }
@@ -429,47 +515,130 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       const guard = await tx.salesInvoiceLine.updateMany({ where: { id: l.id, returnedQtyMilli: { lte: l.qtyMilli - r.qtyMilli } }, data: { returnedQtyMilli: { increment: r.qtyMilli } } });
       if (guard.count !== 1) throw new AppError('INVALID_STATE', `${l.name} was already returned`);
       const c = calc.lines[i]!;
-      lines.push({ lineNo: i + 1, productId: l.productId, name: l.name, sku: l.sku, hsn: l.hsn, unit: l.unit, qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, cessRate: l.cessRate, priceIncludesTax: l.priceIncludesTax, ...c, costMinor: restock ? cost : 0, batches, serialNos: serials });
+      lines.push({ lineNo: i + 1, productId: l.productId, name: l.name, sku: l.sku, hsn: l.hsn, unit: l.unit, qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, cessRate: l.cessRate, priceIncludesTax: l.priceIncludesTax, ...c, offerDiscountMinor: Math.min(offer, c.discountMinor), costMinor: restock ? cost : 0, batches, serialNos: serials });
     }
 
-    if (input.refundMethod === 'adjust_balance') {
+    if (due > 0) {
       // Conditional on the balance read above, so a concurrent receipt cannot be overwritten.
-      const left = inv.balanceMinor - total;
+      const left = inv.balanceMinor - due;
       const r = await tx.salesInvoice.updateMany({ where: { id: inv.id, balanceMinor: inv.balanceMinor }, data: { balanceMinor: left, ...(left === 0 ? { status: 'paid' } : {}) } });
       if (r.count !== 1) throw new AppError('CONFLICT', 'The invoice changed while saving; try again');
+    }
+
+    // Points earned on the bill go back in the proportion returned. Points already spent are not chased below zero.
+    if (customerId && inv.totalMinor > 0 && (inv.loyaltyEarned || pointsBack)) {
+      const share = (whole: number, part: number, of: number) => Math.floor((whole * Math.min(part, of)) / of);
+      const lost = share(inv.loyaltyEarned, creditedBefore + total, inv.totalMinor) - share(inv.loyaltyEarned, creditedBefore, inv.totalMinor);
+      const restored = pointsBack ? share(inv.loyaltyRedeemed, pointsBefore + pointsBack, pointsPaid) - share(inv.loyaltyRedeemed, pointsBefore, pointsPaid) : 0;
+      await rawExecute(Prisma.sql`
+        UPDATE customers SET "loyaltyPoints" = GREATEST(0, "loyaltyPoints" + ${restored}::int - ${lost}::int), "updatedAt" = now()
+        WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${customerId}::uuid`);
     }
 
     const refund = input.refundMethod;
     await tx.salesInvoice.create({
       data: {
-        id: cnId, number, kind: 'credit_note', date: new Date(), branchId, warehouseId,
+        id: cnId, number, kind: 'credit_note', date: new Date(), branchId, warehouseId, shiftId: shift?.id,
         customerId, customerName: inv.customerName, customerPhone: inv.customerPhone, customerGstin: inv.customerGstin, customerAddress: inv.customerAddress, customerStateCode: inv.customerStateCode,
         placeOfSupply: inv.placeOfSupply, interState: inv.interState,
         subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
-        igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: total,
-        paidMinor: total, balanceMinor: refund === 'store_credit' ? total : 0,
-        status: refund === 'store_credit' ? 'store_credit' : 'refunded',
+        igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor, totalMinor: total,
+        // Given back to the customer; the rest of the total came off what they owed.
+        paidMinor: money + pointsBack, balanceMinor: refund === 'store_credit' ? money : 0,
+        status: refund === 'store_credit' && money > 0 ? 'store_credit' : 'refunded',
         originalInvoiceId: inv.id, originalNumber: inv.number, notes: input.reason, idempotencyKey: input.idempotencyKey, costMinor: costBack,
         createdBy: ctx.userId, createdByName: ctx.userName,
         lines: { create: lines.map(({ batches, ...l }) => ({ ...l, batches: { create: batches.map((b, n) => ({ seq: n + 1, batchId: b.batchId, batchNo: b.batchNo, expiryDate: b.expiryDate ?? null, qtyMilli: b.qtyMilli })) } })) },
         taxSummary: { create: calc.taxSummary.map((t, n) => ({ seq: n + 1, ...t })) },
-        payments: { create: refund === 'store_credit' || refund === 'adjust_balance' ? [] : [{ lineNo: 1, method: refund, amountMinor: total }] },
+        payments: { create: [
+          ...(money > 0 && refund !== 'store_credit' && refund !== 'adjust_balance' ? [{ method: refund, amountMinor: money }] : []),
+          ...(pointsBack > 0 ? [{ method: 'loyalty' as const, amountMinor: pointsBack }] : []),
+        ].map((p, n) => ({ lineNo: n + 1, ...p })) },
       },
     });
 
-    const settle = refund === 'store_credit' ? { account: '2200', credit: total } : refund === 'adjust_balance' ? { account: '1100', credit: total, party: { type: 'customer' as const, id: customerId! } } : { account: METHOD_ACCOUNT[refund]!, credit: total };
+    const settle = [
+      ...(due > 0 ? [{ account: '1100', credit: due, party: { type: 'customer' as const, id: customerId! } }] : []),
+      { account: refund === 'store_credit' ? '2200' : METHOD_ACCOUNT[refund] ?? '1000', credit: money },
+      { account: METHOD_ACCOUNT.loyalty!, credit: pointsBack },
+    ];
     const goods = lines.filter((l) => (l.productId ? products.get(l.productId)?.kind : undefined) !== 'service').reduce((a, l) => a + l.taxableMinor, 0);
     await postJournal(ctx, {
       memo: `Sales return ${number} against ${inv.number}`, source: ref, postingKey: `return:${cnId}`, branchId,
       lines: [
         { account: '4000', debit: goods }, { account: '4100', debit: calc.taxableMinor - goods },
         { account: '2100', debit: calc.cgstMinor }, { account: '2101', debit: calc.sgstMinor }, { account: '2102', debit: calc.igstMinor }, { account: '2103', debit: calc.cessMinor },
-        { account: '6400', debit: calc.roundOffMinor }, settle,
+        { account: '6400', debit: roundOffMinor }, ...settle,
       ],
     });
     if (costBack > 0) await postJournal(ctx, { memo: `Stock back from ${number}`, source: ref, postingKey: `return-cost:${cnId}`, branchId, lines: [{ account: '1200', debit: costBack }, { account: '5000', credit: costBack }] });
     return (await loadInvoice(cnId))!;
   });
+}
+
+export interface ExchangeInput {
+  returned: { index: number; qtyMilli: number }[];
+  reason: string;
+  restock?: boolean;
+  lines: SaleLineInput[];
+  /** What the customer pays when the new goods cost more. */
+  payments: { method: string; amountMinor: number; reference?: string }[];
+  /** How the customer gets the difference when the new goods cost less. */
+  refundMethod: 'cash' | 'upi' | 'card' | 'bank' | 'store_credit';
+  /** The total of the new goods the customer was shown. */
+  expectedTotalMinor?: number;
+  idempotencyKey?: string;
+}
+
+/**
+ * Goods back and other goods out in one step: an ordinary credit note, and an ordinary bill that the credit note pays for.
+ * Either both are saved or neither. A difference is paid by the customer, or given back out of the credit note.
+ */
+export async function createExchange(ctx: Ctx, invoiceId: string, input: ExchangeInput) {
+  return inTransaction(async (tx) => {
+    const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, select: { branchId: true, warehouseId: true, customerId: true } });
+    if (!inv) throw notFound('Invoice');
+    const credit = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: input.reason, restock: input.restock, exchange: true });
+    const total = (await quoteSale(ctx, { branchId: inv.branchId, warehouseId: inv.warehouseId, customerId: inv.customerId ?? undefined, lines: input.lines }, { applyOffers: true, checkPrices: true })).totalMinor;
+    const used = Math.min(credit.balanceMinor, total);
+    const sale = await createSale(ctx, {
+      branchId: inv.branchId, warehouseId: inv.warehouseId, customerId: inv.customerId ?? undefined, lines: input.lines, applyAdvance: true, applyOffers: true, expectedTotalMinor: input.expectedTotalMinor, exchangeNoteId: credit.id,
+      payments: [...(used > 0 ? [{ method: 'credit_note', amountMinor: used, creditNoteId: credit.id }] : []), ...input.payments],
+      notes: `Exchange, ${credit.number}`, idempotencyKey: input.idempotencyKey,
+    });
+    const rest = credit.balanceMinor - used;
+    if (rest > 0 && input.refundMethod === 'store_credit' && !inv.customerId) throw new AppError('VALIDATION_FAILED', 'Store credit needs a customer on the original bill. Give the difference back another way.', { fields: { refundMethod: 'Choose cash, UPI, card or bank' } });
+    if (rest > 0 && input.refundMethod !== 'store_credit') {
+      // The credit note carries the drawer it was made in, so cash given back here is counted in that shift like any refund.
+      if (input.refundMethod === 'cash' && !(await openShiftOf(ctx, inv.branchId))) throw needsOpenShift('giving cash back, or refund another way');
+      const paidOut = await tx.salesInvoice.updateMany({ where: { id: credit.id, balanceMinor: rest }, data: { balanceMinor: 0 } });
+      if (paidOut.count !== 1) throw new AppError('CONFLICT', 'The credit note changed while saving; try again');
+      await tx.salesInvoicePayment.create({ data: { invoiceId: credit.id, lineNo: credit.payments.length + 1, method: input.refundMethod, amountMinor: rest } });
+      await postJournal(ctx, {
+        memo: `Difference given back on ${credit.number}`, source: { kind: 'credit_note', id: credit.id, number: credit.number }, postingKey: `exchange-refund:${credit.id}`, branchId: inv.branchId,
+        lines: [{ account: '2200', debit: rest }, { account: METHOD_ACCOUNT[input.refundMethod]!, credit: rest }],
+      });
+    }
+    return { creditNote: (await loadInvoice(credit.id))!, sale: (await loadInvoice(sale.id))!, givenBackMinor: input.refundMethod === 'store_credit' ? 0 : rest, storeCreditMinor: input.refundMethod === 'store_credit' ? rest : 0 };
+  });
+}
+
+class PreviewDone extends Error { constructor(readonly value: { creditMinor: number; totalMinor: number; toPayMinor: number; toGiveBackMinor: number }) { super('preview'); } }
+
+/** What an exchange would come to. It makes the real credit note and then undoes it, so the figure can never differ from the saved one. */
+export async function previewExchange(ctx: Ctx, invoiceId: string, input: Pick<ExchangeInput, 'returned' | 'lines'>) {
+  try {
+    return await inTransaction(async (tx) => {
+      const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, select: { branchId: true, customerId: true } });
+      if (!inv) throw notFound('Invoice');
+      const { balanceMinor: creditMinor } = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: 'Preview', exchange: true });
+      const { totalMinor } = input.lines.length ? await quoteSale(ctx, { branchId: inv.branchId, customerId: inv.customerId ?? undefined, lines: input.lines }, { applyOffers: true, checkPrices: true }) : { totalMinor: 0 };
+      throw new PreviewDone({ creditMinor, totalMinor, toPayMinor: Math.max(0, totalMinor - creditMinor), toGiveBackMinor: Math.max(0, creditMinor - totalMinor) });
+    });
+  } catch (e) {
+    if (e instanceof PreviewDone) return e.value;
+    throw e;
+  }
 }
 
 /** Voids an invoice entirely: stock comes back, every posting is reversed. Not allowed once returned or collected against. */
@@ -478,15 +647,32 @@ export async function voidSale(ctx: Ctx, invoiceId: string, reason: string) {
     const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, include: INVOICE_INCLUDE });
     if (!inv) throw notFound('Invoice');
     if (inv.status === 'void') throw new AppError('INVALID_STATE', 'This invoice is already void');
+    // Its credit would go back to a note nobody could use again.
+    if (!inv.customerId && inv.payments.some((p) => p.method === 'credit_note')) throw new AppError('INVALID_STATE', 'This bill was an exchange for a customer who is not on file. Make a return instead.');
+    if (!inCurrentGstMonth(inv.date)) throw new AppError('INVALID_STATE', `${inv.number} belongs to an earlier month, whose GST return may already be filed. Make a return (credit note) instead; it counts in this month.`);
     // Flip first (conditional): a concurrent void finds nothing to update and gives up before touching stock.
     const r = await tx.salesInvoice.updateMany({ where: { id: inv.id, status: { not: 'void' } }, data: { status: 'void', voidedAt: new Date(), voidReason: reason, balanceMinor: 0 } });
     if (r.count !== 1) throw new AppError('INVALID_STATE', 'This invoice is already void');
     if (inv.lines.some((l) => l.returnedQtyMilli > 0)) throw new AppError('INVALID_STATE', 'Items on this invoice were returned. Use a return instead of voiding.');
-    if (await tx.customerReceiptAllocation.findFirst({ where: { invoiceId: inv.id }, select: { id: true } })) throw new AppError('INVALID_STATE', 'Payments were collected against this invoice. Use a return instead.');
+    if (await tx.customerReceiptAllocation.findFirst({ where: { invoiceId: inv.id, receipt: { date: { gte: inv.date } } }, select: { id: true } })) throw new AppError('INVALID_STATE', 'Payments were collected against this invoice. Use a return instead.');
+    // Advances received before the bill become free again for the customer's next one.
+    const freed = await tx.customerReceiptAllocation.findMany({ where: { invoiceId: inv.id }, select: { receiptId: true, amountMinor: true, receipt: { select: { number: true } } } });
+    if (freed.length) {
+      await tx.salesInvoice.update({ where: { id: inv.id }, data: { voidedAllocations: freed.map((a) => ({ receiptId: a.receiptId, number: a.receipt.number, amountMinor: a.amountMinor })) } });
+      await tx.customerReceiptAllocation.deleteMany({ where: { invoiceId: inv.id } });
+    }
+    // Cash of a bill from another day's drawer is handed back from the one open now. (A bill in a shift that is still open simply leaves its totals.)
+    const cashBack = inv.payments.filter((p) => p.method === 'cash').reduce((a, p) => a + p.amountMinor, 0);
+    const soldIn = inv.shiftId ? await lockOpenShift(Prisma.sql`id = ${inv.shiftId}::uuid`) : null;
+    if (cashBack > 0 && !soldIn) {
+      const shift = await openShiftOf(ctx, inv.branchId);
+      if (!shift) throw needsOpenShift('voiding a bill that was paid in cash');
+      await drawerMove(ctx, shift, 'out', { source: 'bill_void', amountMinor: cashBack, reason: `Void ${inv.number}`, ref: { id: inv.id, number: inv.number }, customerId: inv.customerId });
+    }
     const ref = { kind: 'sales_invoice_void', id: inv.id, number: inv.number };
     const movements = await tx.stockMovement.findMany({ where: { refId: inv.id, type: 'sale' }, orderBy: { date: 'asc' } });
     for (const m of movements) {
-      await moveStock(ctx, { productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId: m.batchId, qtyMilli: -m.qtyMilli, type: 'sale_return', unitCostMinor: m.unitCostMinor, ref, reason: `Void: ${reason}`, serialNos: m.serialNos });
+      await moveStock(ctx, { productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId: m.batchId, qtyMilli: -m.qtyMilli, type: 'sale_return', unitCostMinor: m.unitCostMinor, valueMinor: m.valueMinor, ref, reason: `Void: ${reason}`, serialNos: m.serialNos });
       if (m.serialNos.length) await tx.serial.updateMany({ where: { productId: m.productId, serialNo: { in: m.serialNos } }, data: { status: 'in_stock', warehouseId: m.warehouseId, sale: Prisma.DbNull, warrantyUntil: null } });
     }
     for (const p of inv.payments) {
@@ -540,6 +726,7 @@ export async function receivePayment(ctx: Ctx, input: { customerId: string; amou
   return inTransaction(async (tx) => {
     const customer = await tx.customer.findUnique({ where: { id: input.customerId } });
     if (!customer) throw notFound('Customer');
+    await lockCustomer(customer.id);
     // `invoiceIds` settles specific invoices (e.g. a real-estate demand note) instead of the oldest first.
     const open = await tx.salesInvoice.findMany({
       where: { customerId: customer.id, kind: 'invoice', balanceMinor: { gt: 0 }, status: { not: 'void' }, ...(input.invoiceIds ? { id: { in: input.invoiceIds } } : {}) },
@@ -558,17 +745,56 @@ export async function receivePayment(ctx: Ctx, input: { customerId: string; amou
       allocations.push({ invoiceId: inv.id, number: inv.number, amountMinor: take });
       left -= take;
     }
+    // Cash goes into the drawer of the person taking it, and the receipt belongs to that drawer's branch.
+    const shift = input.method === 'cash' ? await openShiftOf(ctx, input.branchId) : null;
+    const branchId = input.branchId ?? shift?.branchId;
     const number = await nextNumber('RCT', { fyStartMonth: ctx.settings.fyStartMonth });
     const rc = await tx.customerReceipt.create({
-      data: { number, date: new Date(), customerId: customer.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, branchId: input.branchId, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, allocations: { create: allocations } },
+      data: { number, date: new Date(), customerId: customer.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, branchId, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, allocations: { create: allocations } },
       include: { allocations: { orderBy: { createdAt: 'asc' } } },
     });
+    if (shift) await drawerMove(ctx, shift, 'in', { source: 'receipt', amountMinor: input.amountMinor, reason: `Receipt ${number} from ${customer.name}`, ref: { id: rc.id, number }, customerId: customer.id, receiptId: rc.id });
     // Any amount beyond open invoices is an advance and still credits the receivable (negative balance = advance).
     await postJournal(ctx, {
-      memo: `Receipt ${number} from ${customer.name}`, source: { kind: 'customer_receipt', id: rc.id, number }, postingKey: `receipt:${rc.id}`, branchId: input.branchId,
+      memo: `Receipt ${number} from ${customer.name}`, source: { kind: 'customer_receipt', id: rc.id, number }, postingKey: `receipt:${rc.id}`, branchId,
       lines: [{ account: METHOD_ACCOUNT[input.method]!, debit: input.amountMinor }, { account: '1100', credit: input.amountMinor, party: { type: 'customer', id: customer.id } }],
     });
     return receiptOut(rc);
+  });
+}
+
+/**
+ * Cancels a receipt entered by mistake: the bills it paid are due again and its posting is reversed.
+ * The receipt stays on record with the reason.
+ */
+export async function voidReceipt(ctx: Ctx, customerId: string, receiptId: string, reason: string) {
+  return inTransaction(async (tx) => {
+    await lockCustomer(customerId);
+    const rc = await tx.customerReceipt.findFirst({
+      where: { id: receiptId, customerId },
+      include: { allocations: true, _count: { select: { jobAdvances: true, hotelDeposits: true, onlineOrders: true } } },
+    });
+    if (!rc) throw notFound('Receipt');
+    if (rc.voidedAt) throw new AppError('INVALID_STATE', 'This receipt is already cancelled');
+    if (rc._count.jobAdvances + rc._count.hotelDeposits + rc._count.onlineOrders > 0) throw new AppError('INVALID_STATE', 'This receipt is an advance for a job, stay or online order. Refund it from there.');
+    for (const a of rc.allocations) {
+      const inv = await tx.salesInvoice.findUniqueOrThrow({ where: { id: a.invoiceId }, select: { number: true, paidMinor: true, balanceMinor: true, _count: { select: { creditNotes: true } } } });
+      if (inv._count.creditNotes) throw new AppError('INVALID_STATE', `Items on ${inv.number} were returned after this payment, so it cannot be cancelled.`);
+      const left = inv.paidMinor - a.amountMinor;
+      const r = await tx.salesInvoice.updateMany({ where: { id: a.invoiceId, paidMinor: inv.paidMinor, balanceMinor: inv.balanceMinor, status: { not: 'void' } }, data: { paidMinor: left, balanceMinor: { increment: a.amountMinor }, status: left > 0 ? 'partial' : 'unpaid' } });
+      if (r.count !== 1) throw new AppError('CONFLICT', `Invoice ${inv.number} changed while saving; try again`);
+    }
+    await tx.customerReceiptAllocation.deleteMany({ where: { receiptId: rc.id } });
+    await tx.customerReceipt.update({ where: { id: rc.id }, data: { voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, voidedAllocations: rc.allocations.map((a) => ({ invoiceId: a.invoiceId, number: a.number, amountMinor: a.amountMinor })) } });
+    // Cash that went into a drawer leaves the same one, or, if that was closed and counted, the drawer open now.
+    const taken = await tx.registerCashMovement.findFirst({ where: { receiptId: rc.id, kind: 'in' }, select: { shiftId: true, shift: { select: { branchId: true } } } });
+    if (taken) {
+      const from = (await lockOpenShift(Prisma.sql`id = ${taken.shiftId}::uuid`)) ?? (await openShiftOf(ctx, taken.shift.branchId));
+      if (from) await drawerMove(ctx, from, 'out', { source: 'receipt_cancelled', amountMinor: rc.amountMinor, reason: `Cancelled receipt ${rc.number}`, ref: { id: rc.id, number: rc.number }, customerId, receiptId: rc.id });
+    }
+    await reverseSource(ctx, rc.id, `Cancelled receipt ${rc.number}: ${reason}`);
+    const after = await tx.customerReceipt.findUniqueOrThrow({ where: { id: rc.id }, include: { allocations: true } });
+    return { receipt: receiptOut(after), reopened: rc.allocations.map((a) => a.number) };
   });
 }
 

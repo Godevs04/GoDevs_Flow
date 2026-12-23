@@ -20,6 +20,9 @@ category-wise reports.
 
 ![Categories](screenshots/boutique-categories.png)
 
+To swap a size or colour, open the bill and press **Exchange** (see [Billing counter](02-billing-counter.md)). A new
+boutique's menu says **Designs** instead of Products; see [Your trade](23-your-trade.md).
+
 ## Alterations and tailoring
 
 **Boutique → Alterations** tracks every garment from the counter to pickup.

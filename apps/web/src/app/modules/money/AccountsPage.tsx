@@ -127,7 +127,7 @@ export function AccountLedgerPage() {
   const [period, setPeriod] = useState<{ key: PeriodKey; from: string; to: string }>({ key: 'this_month', ...periodRange('this_month') });
   const ledger = useQuery({
     queryKey: ['ledger', id, period.from, period.to],
-    queryFn: () => tenantApi.get<{ account: Account; openingMinor: number; closingMinor: number; lines: LedgerRow[] }>(`/accounts/${id}/ledger`, { from: period.from, to: period.to }),
+    queryFn: () => tenantApi.get<{ account: Account; openingMinor: number; closingMinor: number; totalLines: number; lines: LedgerRow[] }>(`/accounts/${id}/ledger`, { from: period.from, to: period.to }),
     placeholderData: (p) => p,
   });
   const a = ledger.data?.account;
@@ -163,7 +163,8 @@ export function AccountLedgerPage() {
                   <Td align="right"><Amt v={l.balance} /></Td>
                 </Tr>
               ))}
-              <tr><td colSpan={3} className="h-10 border-b border-line px-4 font-semibold">Period total</td><td className="border-b border-line px-4 text-right"><Amt v={dr} strong /></td><td className="border-b border-line px-4 text-right"><Amt v={cr} strong /></td><td className="border-b border-line" /></tr>
+              {ledger.data!.totalLines > ledger.data!.lines.length && <tr><td colSpan={6} className="border-b border-line bg-warning-soft px-4 py-2 text-[13px] text-warning">Only the first {ledger.data!.lines.length.toLocaleString('en-IN')} of {ledger.data!.totalLines.toLocaleString('en-IN')} entries are listed, and the totals below cover those. The closing balance covers all of them. Choose a shorter period to see every entry.</td></tr>}
+              <tr><td colSpan={3} className="h-10 border-b border-line px-4 font-semibold">{ledger.data!.totalLines > ledger.data!.lines.length ? 'Total of entries listed' : 'Period total'}</td><td className="border-b border-line px-4 text-right"><Amt v={dr} strong /></td><td className="border-b border-line px-4 text-right"><Amt v={cr} strong /></td><td className="border-b border-line" /></tr>
               <tr className="bg-brand-soft/40"><td colSpan={5} className="h-11 border-b-4 border-double border-ink/30 px-4 font-semibold">Closing balance · {date(period.to)}</td><td className="border-b-4 border-double border-ink/30 px-4 text-right text-[15px]"><Amt v={ledger.data!.closingMinor} strong /></td></tr>
             </tbody>
           </Table>

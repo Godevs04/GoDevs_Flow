@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { stateCodeOf } from '@godevsflow/shared/billing';
+import { assertPriceMrp } from '../catalog/mrp';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
@@ -537,6 +538,7 @@ hotelRouter.post('/hotel/reservations/:id/charges', requirePermission('hotel.fol
   const ctx = await ctxFrom(req);
   const price = input.unitPriceMinor ?? p.salePriceMinor ?? 0;
   if (price !== (p.salePriceMinor ?? 0) && (p.salePriceMinor ?? 0) !== 0 && !ctx.can('catalog.price.edit')) throw new AppError('FORBIDDEN', `You cannot change the price of ${p.name}`, { permission: 'catalog.price.edit' });
+  assertPriceMrp(p, price);
   const charge = { kind: input.kind, productId: p.id, name: p.name, qtyMilli: input.qtyMilli, unitPriceMinor: price, amountMinor: Math.round((price * input.qtyMilli) / 1000), note: input.note };
   await inTransaction(async () => {
     if ((await lockStay(id)) !== 'checked_in') throw new AppError('CONFLICT', 'This reservation changed; reload');

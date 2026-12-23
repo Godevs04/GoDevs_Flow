@@ -8,11 +8,14 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
+import { idemKey, once } from '../../lib/once';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, uuid, optStr, qtyMilli, rate } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
+import { requireOwner, requirePermission } from '../../middleware/auth';
+import { boughtIn, loadPacks } from '../catalog/packs';
+import { drawerChoice, leftDrawer } from '../sales/cash-drawer';
 import { branchContext } from '../sales/sales.service';
-import { createPurchaseReturn, createReceipt, paySupplier } from './purchase.service';
+import { createPurchaseReturn, createReceipt, findSupplierPaymentByKey, paySupplier, voidPurchaseReceipt, voidSupplierPayment } from './purchase.service';
 import { customFromBody } from '../customization/custom-fields';
 import { onPurchaseOrderSaved, purchaseOrderHold } from '../customization/hooks';
 import { PAYMENT_INCLUDE, PO_INCLUDE, purchaseHead, purchaseOrderOut, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
@@ -22,6 +25,8 @@ const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? r
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const PO_STATUSES = ['draft', 'pending_approval', 'approved', 'partially_received', 'received', 'cancelled'];
 const stateOf = (c: { gstin?: string | null; address?: unknown }) => stateCodeOf(c.gstin ?? undefined) ?? stateCodeOf((c.address as { state?: string } | null | undefined)?.state) ?? null;
+
+const voidSchema = z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) });
 
 const supplierSchema = z.object({
   name: z.string().trim().min(2, 'At least 2 characters').max(120),
@@ -88,17 +93,27 @@ purchasingRouter.patch('/suppliers/:id', requirePermission('purchasing.supplier.
   res.json(s);
 });
 
-purchasingRouter.post('/suppliers/:id/payments', requirePermission('purchasing.payment.create'), async (req, res) => {
+purchasingRouter.post('/suppliers/:id/payments', requirePermission('purchasing.payment.create', { branchFrom: bodyBranch }), async (req, res) => {
   const id = idParam(req, 'id', 'Supplier');
-  const input = parse(z.object({ amountMinor: minor, method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), reference: optStr(80), note: optStr(300) }), req.body);
-  const pay = await paySupplier(await ctxFrom(req), { ...input, supplierId: id });
-  await audit(req, { action: 'supplier.paid', entity: 'supplier', entityId: id, summary: `Payment ${pay.number} of ₹${(input.amountMinor / 100).toFixed(2)}` });
-  res.status(201).json(pay);
+  const input = parse(z.object({ amountMinor: minor, method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), reference: optStr(80), note: optStr(300), /** Whose books it is paid from. */ branchId: uuid.optional(), ...drawerChoice }), req.body);
+  const mine = req.auth!.branchAccess;
+  if (!mine.all && mine.branchIds.length === 1) input.branchId ??= mine.branchIds[0];
+  const { row: pay, replayed } = await once(req, findSupplierPaymentByKey, async (idempotencyKey) => paySupplier(await ctxFrom(req), { ...input, supplierId: id, idempotencyKey }));
+  if (!replayed) await audit(req, { action: 'supplier.paid', entity: 'supplier', entityId: id, summary: `Payment ${pay.number} of ₹${(input.amountMinor / 100).toFixed(2)}` });
+  res.status(201).json({ ...pay, fromDrawer: await leftDrawer(pay.id) });
+});
+
+purchasingRouter.post('/suppliers/:id/payments/:paymentId/void', requireOwner('purchasing.payment.view'), async (req, res) => {
+  const id = idParam(req, 'id', 'Supplier');
+  const { reason } = parse(voidSchema, req.body);
+  const { payment, reopened } = await voidSupplierPayment(await ctxFrom(req), id, idParam(req, 'paymentId', 'Payment'), reason);
+  await audit(req, { action: 'supplier.payment_voided', entity: 'supplier', entityId: id, summary: `Payment ${payment.number} of ₹${(payment.amountMinor / 100).toFixed(2)} cancelled: ${reason}${reopened.length ? ` (due again: ${reopened.join(', ')})` : ''}` });
+  res.json(payment);
 });
 
 // ---- purchase orders
 
-const poLine = z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional() });
+const poLine = z.object({ productId: uuid, qtyMilli, unitId: uuid.optional(), unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional() });
 const poSchema = z.object({ supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), expectedDate: dateStr.optional(), note: optStr(500), lines: z.array(poLine).min(1, 'Add at least one item').max(300), submit: z.boolean().default(false) });
 
 /** Prices an order: header columns (supplier snapshot, totals) and its lines. */
@@ -108,6 +123,7 @@ async function buildPo(req: Request, input: z.infer<typeof poSchema>) {
   if (!supplier) throw notFound('Supplier');
   const interState = Boolean(supplier.stateCode && sellerState && supplier.stateCode !== sellerState);
   const products = new Map((await db().product.findMany({ where: { id: { in: input.lines.map((l) => l.productId) } } })).map((p) => [p.id, p]));
+  const packs = await loadPacks(input.lines);
   const calc = calculateDocument(input.lines.map((l) => ({ ...l, taxRate: l.taxRate ?? products.get(l.productId)?.taxRate ?? 0, priceIncludesTax: false })), { interState });
   return {
     head: {
@@ -118,9 +134,10 @@ async function buildPo(req: Request, input: z.infer<typeof poSchema>) {
     lines: input.lines.map((l, i) => {
       const p = products.get(l.productId);
       if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} not found`);
-      const whole = wholeQtyError(p, l.qtyMilli);
+      const b = boughtIn(packs, p, l, i);
+      const whole = wholeQtyError(p, b.qtyMilli);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
-      return { lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, priceIncludesTax: false, ...calc.lines[i]! };
+      return { lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: b.qtyMilli, unitPriceMinor: b.unitPriceMinor, ...(b.pack ?? {}), discountRate: l.discountRate, priceIncludesTax: false, ...calc.lines[i]! };
     }),
   };
 }
@@ -207,7 +224,7 @@ for (const action of ['approve', 'reject', 'cancel'] as const) purchasingRouter.
 // ---- goods receipts (with supplier bill) and returns
 
 const receiptLine = z.object({
-  productId: uuid, qtyMilli, freeQtyMilli: z.number().int().min(0).optional(), unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional(),
+  productId: uuid, qtyMilli, unitId: uuid.optional(), freeQtyMilli: z.number().int().min(0).optional(), unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional(),
   batchNo: optStr(40), expiryDate: optStr(10), mfgDate: optStr(10), mrpMinor: minor.optional(), salePriceMinor: minor.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(1000).optional(),
 });
 
@@ -232,18 +249,28 @@ purchasingRouter.get('/purchases/:id', requirePermission('purchasing.receipt.vie
 purchasingRouter.post('/purchases', requirePermission('purchasing.receipt.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
     supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), supplierInvoiceNo: optStr(40), supplierInvoiceDate: optStr(10), purchaseOrderId: uuid.optional(),
-    lines: z.array(receiptLine).min(1, 'Add the items received').max(500), paid: z.object({ method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), amountMinor: minor, reference: optStr(80) }).optional(), note: optStr(500),
+    lines: z.array(receiptLine).min(1, 'Add the items received').max(500), paid: z.object({ method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), amountMinor: minor, reference: optStr(80), ...drawerChoice }).optional(), note: optStr(500),
   }), req.body);
   const key = req.get('idempotency-key')?.slice(0, 80);
   const rc = await createReceipt(await ctxFrom(req), { ...input, idempotencyKey: key });
   await audit(req, { action: 'purchase.received', entity: 'purchaseReceipt', entityId: rc.id, branchId: rc.branchId, summary: `Goods receipt ${rc.number} from ${rc.supplier.name} for ₹${(rc.totalMinor / 100).toFixed(2)}` });
-  res.status(201).json(rc);
+  res.status(201).json({ ...rc, fromDrawer: await leftDrawer(rc.id) });
 });
 
 purchasingRouter.post('/purchases/:id/return', requirePermission('purchasing.return.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Goods receipt');
   const input = parse(z.object({ lines: z.array(z.object({ index: z.number().int().min(0), qtyMilli })).min(1), reason: z.string().trim().min(3, 'Give a reason').max(300) }), req.body);
-  const dn = await createPurchaseReturn(await ctxFrom(req), id, input);
+  if (!(await db().purchaseReceipt.findFirst({ where: { id, ...branchScope(req) }, select: { id: true } }))) throw notFound('Goods receipt');
+  const dn = await createPurchaseReturn(await ctxFrom(req), id, { ...input, idempotencyKey: idemKey(req) });
   await audit(req, { action: 'purchase.returned', entity: 'purchaseReceipt', entityId: id, summary: `Debit note ${dn.number}: ${input.reason}` });
   res.status(201).json(dn);
+});
+
+purchasingRouter.post('/purchases/:id/void', requireOwner('purchasing.receipt.view'), async (req, res) => {
+  const id = idParam(req, 'id', 'Goods receipt');
+  const { reason } = parse(voidSchema, req.body);
+  if (!(await db().purchaseReceipt.findFirst({ where: { id, ...branchScope(req) }, select: { id: true } }))) throw notFound('Goods receipt');
+  const rc = await voidPurchaseReceipt(await ctxFrom(req), id, reason);
+  await audit(req, { action: 'purchase.voided', entity: 'purchaseReceipt', entityId: id, branchId: rc.branchId, summary: `Goods receipt ${rc.number} cancelled: ${reason}` });
+  res.json(rc);
 });

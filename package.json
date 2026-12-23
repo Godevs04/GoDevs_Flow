@@ -22,6 +22,8 @@
     "docs:rbac": "pnpm --filter @godevsflow/api exec tsx ../../scripts/gen-rbac-doc.ts",
     "docs:pdf": "node scripts/docs-pdf.mjs all",
     "db:migrate": "pnpm --filter @godevsflow/api db:migrate",
+    "platform:setup": "pnpm --filter @godevsflow/api platform:setup",
+    "platform:mfa-reset": "pnpm --filter @godevsflow/api platform:mfa-reset",
     "db:backup": "node scripts/db-backup.mjs",
     "db:sql:export": "node apps/api/scripts/export-sql.mjs"
   },

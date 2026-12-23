@@ -1,8 +1,14 @@
-import { expect, PASSWORD, platformLogin, shot, test } from './fixtures';
+import { expect, keepStaffSession, PASSWORD, platformLogin, shot, test } from './fixtures';
 
 test.describe.configure({ mode: 'serial' });
 
+test.afterEach(async ({ page }, info) => {
+  if (!info.title.startsWith('tenant session')) await keepStaffSession(page);
+});
+
 test('platform overview shows live figures', async ({ page, consoleErrors }) => {
+  await page.goto('/platform-admin/login');
+  await shot(page, 'p0-12-staff-sign-in');
   await platformLogin(page);
   await expect(page.getByText('Monthly recurring revenue')).toBeVisible();
   await expect(page.getByText('Newest tenants')).toBeVisible();

@@ -18,7 +18,9 @@ import { dateStr, minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../
 import { requirePermission } from '../../middleware/auth';
 import { customFromBody } from '../customization/custom-fields';
 import { sellerOf } from '../printing/seller';
-import { branchContext, createSale, priceFor, quoteSale } from './sales.service';
+import { linePack } from '../catalog/packs';
+import { priceLines, type PriceLineInput } from './pricing.service';
+import { branchContext, createSale, quoteSale } from './sales.service';
 import { customerColumns, INVOICE_INCLUDE, invoiceOut, QUOTATION_INCLUDE, quotationHead, quotationOut } from './views';
 
 export const quotationsRouter = Router();
@@ -26,7 +28,7 @@ const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? r
 const startOfToday = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 const OPEN = ['draft', 'sent', 'accepted'] as const;
 
-const lineSchema = z.object({ productId: uuid, qtyMilli, unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(), name: optStr(120), note: optStr(200) });
+const lineSchema = z.object({ productId: uuid, qtyMilli, unitId: uuid.optional(), unitPriceMinor: minor.optional(), discountRate: rate.optional(), discountMinor: minor.optional(), name: optStr(120), note: optStr(200) });
 const quoteSchema = z.object({
   branchId: uuid,
   customerId: uuid,
@@ -38,24 +40,17 @@ const quoteSchema = z.object({
 });
 
 /** Prices a quotation with the invoice rules: list/tier price unless the user may change prices. */
-async function price(ctx: Ctx, input: z.infer<typeof quoteSchema>) {
+async function price(ctx: Ctx, input: Omit<z.infer<typeof quoteSchema>, 'lines'> & { lines: (PriceLineInput & { name?: string; note?: string })[] }) {
   const { sellerState } = await branchContext(ctx, input.branchId);
   const customer = await db().customer.findFirst({ where: { id: input.customerId, archivedAt: null } });
   if (!customer) throw notFound('Customer');
   const buyerState = customer.stateCode ?? stateCodeOf(customer.gstin ?? undefined);
   const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
-  const products = new Map((await db().product.findMany({ where: { id: { in: input.lines.map((l) => l.productId) }, status: 'active' } })).map((p) => [p.id, p]));
-  const canEditPrice = ctx.can('catalog.price.edit');
-  const priced = input.lines.map((l, i) => {
-    const p = products.get(l.productId);
-    if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} is not available`, { fields: { [`lines.${i}.productId`]: 'Item not found' } });
-    const list = priceFor(p, customer.priceTier);
-    if (l.unitPriceMinor != null && l.unitPriceMinor !== list && !canEditPrice && list !== 0) throw new AppError('FORBIDDEN', `You cannot change the price of ${p.name}`, { permission: 'catalog.price.edit' });
-    return { l, p, list, unit: l.unitPriceMinor ?? list };
-  });
+  // Offers are for the counter on the day; a quotation holds its own prices until it is invoiced.
+  const { lines: priced } = await priceLines(ctx, { branchId: input.branchId, lines: input.lines, customer }, { checkPrices: true });
   let calc;
   try {
-    calc = calculateDocument(priced.map((x) => ({ qtyMilli: x.l.qtyMilli, unitPriceMinor: x.unit, discountRate: x.l.discountRate, discountMinor: x.l.discountMinor, taxRate: x.p.taxRate ?? 0, cessRate: x.p.cessRate ?? 0, priceIncludesTax: x.p.priceIncludesTax ?? true })), { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee });
+    calc = calculateDocument(priced.map((x) => x.calc), { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee });
   } catch (e) {
     throw new AppError('VALIDATION_FAILED', (e as Error).message);
   }
@@ -68,10 +63,14 @@ async function price(ctx: Ctx, input: z.infer<typeof quoteSchema>) {
     customer: { name: customer.name, phone: customer.phone ?? undefined, gstin: customer.gstin ?? undefined, stateCode: buyerState ?? undefined, address: [addr?.line1, addr?.city].filter(Boolean).join(', ') || undefined },
     placeOfSupply: buyerState ?? sellerState ?? undefined,
     interState,
-    lines: priced.map((x, i) => ({
-      productId: x.p.id, name: x.l.name?.trim() || x.p.name, sku: x.p.sku ?? undefined, hsn: x.p.hsn ?? undefined, unit: x.p.unit ?? undefined, qtyMilli: x.l.qtyMilli, unitPriceMinor: x.unit, listPriceMinor: x.list,
-      mrpMinor: x.p.mrpMinor ?? undefined, discountRate: x.l.discountRate, cessRate: x.p.cessRate ?? 0, priceIncludesTax: x.p.priceIncludesTax ?? true, note: x.l.note, ...calcLines[i]!,
-    })),
+    lines: priced.map((x, i) => {
+      const l = input.lines[i]!;
+      const p = x.p!;
+      return {
+        productId: p.id, name: l.name?.trim() || p.name, sku: p.sku ?? undefined, hsn: p.hsn ?? undefined, unit: p.unit ?? undefined, qtyMilli: x.qtyMilli, unitPriceMinor: x.unitPriceMinor, listPriceMinor: x.listPriceMinor,
+        ...(x.pack ?? {}), mrpMinor: p.mrpMinor ?? undefined, discountRate: l.discountRate, cessRate: p.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax ?? true, note: l.note, ...calcLines[i]!,
+      };
+    }),
     billDiscountMinor: input.billDiscountMinor ?? 0,
     ...totals,
     taxSummary,
@@ -180,6 +179,14 @@ quotationsRouter.put('/quotations/:id', requirePermission('pos.quotation.edit'),
   res.json(r);
 });
 
+/** A saved line as input again: in the pack it was quoted in, as that pack was then. */
+function quoted(l: { productId: string; qtyMilli: number; unitPriceMinor: number } & Parameters<typeof linePack>[0], keepPrice = true): PriceLineInput {
+  const pack = linePack(l);
+  return pack
+    ? { productId: l.productId, qtyMilli: pack.packQtyMilli, pack: { packUnitId: pack.packUnitId, packName: pack.packName, packSizeMilli: pack.packSizeMilli }, unitPriceMinor: keepPrice ? pack.packPriceMinor : undefined }
+    : { productId: l.productId, qtyMilli: l.qtyMilli, unitPriceMinor: keepPrice ? l.unitPriceMinor : undefined };
+}
+
 const FLOW: Record<string, string[]> = { draft: ['sent', 'cancelled'], sent: ['accepted', 'declined', 'cancelled'], accepted: ['cancelled'], declined: [], converted: [], cancelled: [] };
 
 quotationsRouter.post('/quotations/:id/status', requirePermission('pos.quotation.edit'), async (req, res) => {
@@ -219,7 +226,7 @@ quotationsRouter.post('/quotations/:id/copy', requirePermission('pos.quotation.c
     const keepPrices = ctx.can('catalog.price.edit');
     const input = {
       branchId: src.branchId, customerId: src.customerId, validUntil: '', billDiscountMinor: src.billDiscountMinor || undefined, notes: src.notes ?? undefined, terms: src.terms ?? undefined,
-      lines: src.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceMinor: keepPrices ? l.unitPriceMinor : undefined, discountRate: l.discountRate ?? undefined, discountMinor: l.discountRate ? undefined : l.discountMinor || undefined, name: l.name, note: l.note ?? undefined })),
+      lines: src.lines.map((l) => ({ ...quoted(l, keepPrices), discountRate: l.discountRate ?? undefined, discountMinor: l.discountRate ? undefined : l.discountMinor || undefined, name: l.name, note: l.note ?? undefined })),
     };
     const priced = await price(ctx, input);
     return createQuotation(ctx, req, priced, { branchId: src.branchId, customerId: src.customerId, validUntil, notes: src.notes, terms: src.terms, copiedFromId: src.id, copiedFromNumber: src.number });
@@ -253,8 +260,9 @@ quotationsRouter.post('/quotations/:id/convert', requirePermission('pos.sale.cre
   });
   const useQuoted = input.taxRates === 'quoted';
   const base = {
-    branchId: q.branchId, warehouseId: input.warehouseId, customerId: q.customerId, billDiscountMinor: q.billDiscountMinor ?? 0,
-    lines: q.lines.map((l) => ({ productId: l.productId, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate ?? undefined, discountMinor: l.discountRate ? undefined : (l.discountMinor || undefined), name: l.name, note: l.note ?? undefined, ...(useQuoted ? { taxRate: l.taxRate ?? 0 } : {}) })),
+    branchId: q.branchId, warehouseId: input.warehouseId, customerId: q.customerId,
+    // Each quoted line's discount already holds its share of the bill discount, so none is given again on the bill.
+    lines: q.lines.map((l) => ({ ...quoted(l), discountMinor: l.discountMinor || undefined, name: l.name, note: l.note ?? undefined, ...(useQuoted ? { taxRate: l.taxRate ?? 0 } : {}) })),
   };
   if (input.preview) {
     const ctx = await ctxFrom(req);
@@ -276,7 +284,7 @@ quotationsRouter.post('/quotations/:id/convert', requirePermission('pos.sale.cre
   const custom = await customFromBody(req, 'sales_invoice');
   const inv = await inTransaction(async (tx) => {
     const ctx = await ctxFrom(req);
-    const sale = await createSale(ctx, { ...base, payments: input.payments, notes: `Against quotation ${q.number}${q.revision > 1 ? ` R${q.revision}` : ''}${rateChanges.length && useQuoted ? ' (billed at the quoted GST rate)' : ''}`, idempotencyKey: key, source: { kind: 'quotation', id: q.id, number: q.number }, trustedPrices: true, custom, customChecked: true });
+    const sale = await createSale(ctx, { ...base, applyAdvance: true, payments: input.payments, notes: `Against quotation ${q.number}${q.revision > 1 ? ` R${q.revision}` : ''}${rateChanges.length && useQuoted ? ' (billed at the quoted GST rate)' : ''}`, idempotencyKey: key, source: { kind: 'quotation', id: q.id, number: q.number }, trustedPrices: true, custom, customChecked: true });
     const done = await tx.quotation.updateMany({ where: { id, status: 'accepted' }, data: { status: 'converted', convertedInvoiceId: sale.id, convertedInvoiceNumber: sale.number, convertedAt: new Date() } });
     if (done.count !== 1) throw new AppError('CONFLICT', 'This quotation was invoiced by someone else');
     return sale;

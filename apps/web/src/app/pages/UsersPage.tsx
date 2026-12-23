@@ -4,6 +4,7 @@ import { Plus, Search, UserRound } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { experienceFor } from '@godevsflow/shared/industry';
 import { emailSchema, passwordSchema } from '@godevsflow/shared/schemas';
 import { tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';
@@ -28,9 +29,17 @@ const editSchema = z
   .refine((v) => v.allBranches || v.branchIds.length > 0, { path: ['branchIds'], message: 'Choose at least one branch or allow all' });
 type FormValues = z.input<typeof createSchema>;
 
+/** Roles a business of this kind usually hands out come first. */
+function usualFirst(roles: Role[], industry?: string) {
+  const usual = experienceFor(industry)?.roles ?? [];
+  const place = (r: Role) => (usual.includes(r.key) ? usual.indexOf(r.key) : usual.length);
+  return [...roles].sort((a, b) => place(a) - place(b));
+}
+
 function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; onClose: () => void; user?: UserRow; roles: Role[]; branches: Branch[] }) {
   const qc = useQueryClient();
   const me = useTenant((s) => s.session!.user.id);
+  const industry = useTenant((s) => s.session!.organization.industry);
   const { register, handleSubmit, formState, reset, setError, watch } = useForm<FormValues>({ resolver: zodResolver(user ? (editSchema as unknown as typeof createSchema) : createSchema) });
   // Layout effect: the reset re-registers the fields, so it must finish before the drawer accepts input.
   useLayoutEffect(() => {
@@ -91,7 +100,7 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
         <fieldset>
           <legend className="text-[13px] font-medium text-ink-2">Roles</legend>
           <div className="mt-2 grid grid-cols-1 gap-2 rounded-control border border-line p-3 sm:grid-cols-2">
-            {roles.filter((r) => r.key !== 'owner').map((r) => (
+            {usualFirst(roles.filter((r) => r.key !== 'owner'), industry).map((r) => (
               <Checkbox key={r.id} value={r.id} {...register('roleIds')} label={r.name} description={r.system ? undefined : 'Custom role'} />
             ))}
           </div>

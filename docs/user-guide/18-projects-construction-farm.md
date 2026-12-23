@@ -103,8 +103,8 @@ added on top of the milestone amount. Check the SAC and rate with your tax advis
 The **Cost register** below lists every posted cost with its source document.
 
 **Book expense** (`projects.cost.create`) records an ordinary expense in **Money → Expenses** (numbered `EXP-…`)
-and charges it to the project. Choose the expense account, payee, amount including GST, the GST input credit, and
-how it was paid. The GST part goes to input tax; only the amount before GST counts as project cost. Voiding an
+and charges it to the project. Choose the expense account, payee, amount including GST, the GST in it, and
+how it was paid. The GST part is kept separately and not claimed as credit; only the amount before GST counts as project cost. Voiding an
 expense needs `accounting.expense.void` (Owner, Accountant): the journal is reversed and the cost drops out. An
 expense voided directly in **Money → Expenses** also drops out of project cost.
 
@@ -319,8 +319,8 @@ crop. The crop cycle must not be closed or failed.
 You can pick another expense account. Machinery and repair expenses can be tagged to a piece of equipment, and the
 *Equipment* tab shows each machine's running cost from those entries. Each machine belongs to one farm: **Add
 equipment** asks for the **Farm (branch)**, people see only the machines of the farms they can access, and an
-expense can be tagged only to a machine of the crop's own farm. As with projects, GST input credit is
-separated, and voiding needs `accounting.expense.void`.
+expense can be tagged only to a machine of the crop's own farm. As with projects, the GST is
+kept separately, and voiding needs `accounting.expense.void`.
 
 ## Harvests, produce sales and farmer procurement
 

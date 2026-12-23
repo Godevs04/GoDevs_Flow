@@ -5,6 +5,17 @@ module catalogue, bills tenants for their subscriptions and keeps a register of 
 subscription and account details. A tenant's business records can be seen only while that tenant's owner has
 granted support access, and then read-only (see [Support access](#support-access)).
 
+## Signing in
+
+Sign-in takes your password and then a six-digit code from an authenticator app.
+
+- **First time:** scan the QR code (or type the key), enter the code the app shows, and save the ten recovery codes.
+  They are shown once. Each works once, if you lose the phone.
+- **New recovery codes:** open the security dialog in the console and confirm with a code. The old ones stop working.
+- **Lost phone and codes:** someone with access to the server runs `pnpm platform:mfa-reset <email>`; you then set up
+  a new authenticator at the next sign-in.
+- Repeated wrong passwords or codes lock the account for a while. Refused attempts are recorded in the platform log.
+
 ## Overview
 
 Monthly recurring revenue, tenants, trials, paying customers and trials ending soon — all from subscription
@@ -22,6 +33,8 @@ off for it.
 
 A tenant's detail page also has:
 
+- a **Change of industry** panel with earlier changes, and **Allow one more** (with a reason, which is audited). How often a change is
+  free, and what happens after that, is set under **Billing → Settings**;
 - a **Billing** panel with the tenant's invoices, credit balance and marketplace orders. **Change plan
   (invoiced)** moves the tenant to another plan or billing period and raises the invoice for it: upgrades are
   charged pro rata for the rest of the period, downgrades become credit for the next invoice. Tick **Convert the

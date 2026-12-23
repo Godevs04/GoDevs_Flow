@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { SYSTEM_ROLES, type RegisterInput } from '@godevsflow/shared';
+import { includedModulesFor, SYSTEM_ROLES, type RegisterInput } from '@godevsflow/shared';
 import { db, inTransaction } from '../../db/client';
 import { hashPassword } from '../../lib/auth-tokens';
 import { AppError, conflict } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { runWithTenant } from '../../lib/tenant-context';
+import { applyExperience } from './experience.service';
 
 export const DEFAULT_PLAN_CODE = 'growth';
 
@@ -15,7 +16,7 @@ function slugify(name: string) {
 
 /**
  * Creates a complete, usable organisation in one transaction:
- * organisation → default branch → default warehouse → system roles → owner → trial subscription → entitlements.
+ * organisation → default branch → default warehouse → system roles → owner → trial subscription → entitlements → its trade's setup.
  * The organisation id is chosen up front so the whole transaction runs as that tenant (row-level security
  * lets it insert its own organisation row and nothing else).
  */
@@ -66,8 +67,9 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
           usersLimit: plan.usersLimit, branchesLimit: plan.branchesLimit, warehousesLimit: plan.warehousesLimit,
         },
       });
-      const available = plan.includedModules.filter((m) => publishedIds.has(m));
+      const available = includedModulesFor(plan.includedModules, input.organization.industry).filter((m) => publishedIds.has(m));
       if (available.length) await tx.moduleEntitlement.createMany({ data: available.map((moduleId) => ({ moduleId, status: 'available' as const, source: 'plan' as const })) });
+      await applyExperience(owner.id);
       return { organization: org, owner, branch };
     }),
   );

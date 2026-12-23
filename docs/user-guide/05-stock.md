@@ -35,6 +35,43 @@ enter a whole number". Measured units (kg, g, litre, ml, metre, cubic feet, hour
 services and menu items are not affected. A recipe can still use part of a counted ingredient (a quarter of a
 coconut), so an ingredient's stock may show a fraction.
 
+### Packs: buy by the case, sell by the packet
+
+Open an item and press **Add pack**: a name (case, box, crate), how many are in it, and whether it is used for buying, selling or
+both. A pack can have its own barcode, price and MRP. Without a price of its own it costs the item price times the number in it.
+
+Stock is always counted in the item's own unit. Receiving 2 cases of 24 adds 48, and the bill still shows "2 case". The price of a
+case is kept exactly, so 24 packets for ₹500 are worth ₹500 in your stock. The number in a pack cannot be changed later; add another
+pack for another size. Items tracked by serial number can be bought by the carton, but are sold
+one by one, each with its own number.
+
+### MRP
+
+An item cannot be priced, quoted or sold above its MRP, tax included. This holds at the counter, in the mobile app, on quotations,
+online orders, job cards and imports, for every role. A batch with its own MRP is checked against that one.
+
+- Tick **Not sold under an MRP** on goods the rule does not cover, such as loose or made-to-order goods. If unsure, ask your adviser.
+- Items already priced above their MRP are listed at the top of the item list. They cannot be sold until you correct them.
+
+## Bring in your items from a spreadsheet
+
+**Stock → Products → Import** adds a whole list at once. **Empty sheet with headings** gives you a file to fill in; a list
+from another billing program usually works too, because common column names are recognised. Save it as CSV.
+
+1. Choose the file. Nothing is saved yet: you see how many items are ready, which groups are new, and every row with a
+   problem and why.
+2. To bring in opening stock, choose the location it is in.
+3. Press **Add**. Rows with a problem are left out; correct them and import those again.
+
+Items already in your list are never changed. A file can hold up to 5,000 items. Opening stock of batch and serial items
+is entered under **Adjustments**, where the batch or serial numbers can be given.
+
+## Price labels
+
+**Products → Labels** prints a barcode, name and price on A4 label sheets (24 or 65 to a page) or a 50 x 25 mm roll. From
+a goods receipt, **Print labels** starts with the quantities you received. Print at 100% size; fitting to the page moves
+the labels off the sheet. Try one plain page first.
+
 ## The stock ledger
 
 **Stock → Stock ledger** lists every movement with its document, location, quantity in or out and the running

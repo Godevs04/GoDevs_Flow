@@ -1,3 +1,4 @@
+import { isPermissionActive } from '@godevsflow/shared/permissions';
 import { Blocks } from 'lucide-react';
 import { Link } from 'react-router';
 import { useCan, useTenant } from '../lib/session';
@@ -7,8 +8,7 @@ import { Denied } from '../ui';
 export function Gate({ permission, children }: { permission: string; children: React.ReactNode }) {
   const can = useCan();
   const active = useTenant((s) => s.session?.activeModules ?? []);
-  const moduleId = permission.split('.')[0]!;
-  if (!active.includes(moduleId)) {
+  if (!isPermissionActive(active, permission)) {
     return (
       <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
         <Blocks className="size-6 text-ink-3" />

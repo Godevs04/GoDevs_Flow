@@ -1,11 +1,12 @@
 import { Router, type Request } from 'express';
 import { branchSchema, organizationUpdateSchema, warehouseSchema } from '@godevsflow/shared';
-import { db } from '../../db/client';
+import { db, inTransaction, Prisma } from '../../db/client';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { uid } from '../../lib/list';
 import { requirePermission } from '../../middleware/auth';
+import { assertRoomFor } from './limits';
 
 export const orgRouter = Router();
 
@@ -13,14 +14,6 @@ export const orgRouter = Router();
 export function branchFilter(req: Request): { id?: { in: string[] } } {
   const a = req.auth!.branchAccess;
   return a.all ? {} : { id: { in: [...a.branchIds] } };
-}
-
-async function assertWithinLimit(kind: 'branches' | 'warehouses', current: number) {
-  const sub = await db().subscription.findFirst();
-  const limit = kind === 'branches' ? sub?.branchesLimit : sub?.warehousesLimit;
-  if (limit != null && current >= limit) {
-    throw new AppError('LIMIT_REACHED', `Your plan allows ${limit} ${kind}. Upgrade to add more.`, { kind, limit });
-  }
 }
 
 const dup = (e: unknown, message: string) => {
@@ -64,8 +57,10 @@ orgRouter.get('/branches', requirePermission('core.branch.view'), async (req, re
 
 orgRouter.post('/branches', requirePermission('core.branch.create'), async (req, res) => {
   const input = parse(branchSchema, req.body);
-  await assertWithinLimit('branches', await db().branch.count({ where: { archivedAt: null } }));
-  const b = await db().branch.create({ data: input }).catch((e: unknown) => dup(e, `Branch code ${input.code} is already used`));
+  const b = await inTransaction(async (tx) => {
+    await assertRoomFor('branches');
+    return tx.branch.create({ data: input });
+  }).catch((e: unknown) => dup(e, `Branch code ${input.code} is already used`));
   await audit(req, { action: 'branch.created', entity: 'branch', entityId: b.id, branchId: b.id, summary: `Branch ${b.name} (${b.code}) created` });
   res.status(201).json(b);
 });
@@ -77,8 +72,13 @@ orgRouter.patch('/branches/:id', requirePermission('core.branch.edit', { branchF
   if (!before) throw notFound('Branch');
   const archive = (req.body as { archived?: unknown } | undefined)?.archived;
   if (archive === true && before.isDefault) throw conflict('The default branch cannot be archived');
-  const b = await db().branch
-    .update({ where: { id }, data: { ...input, ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } })
+  const b = await inTransaction(async (tx) => {
+    if (archive === false) {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM branches WHERE "organizationId" = ${before.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
+      if ((await tx.branch.findUnique({ where: { id }, select: { archivedAt: true } }))?.archivedAt) await assertRoomFor('branches');
+    }
+    return tx.branch.update({ where: { id }, data: { ...input, ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } });
+  })
     .catch((e: unknown) => dup(e, 'Branch code is already used'));
   await audit(req, { action: archive === true ? 'branch.archived' : 'branch.updated', entity: 'branch', entityId: b.id, branchId: b.id, changes: diff(before, b, ['name', 'code', 'gstin', 'phone', 'address', 'archivedAt']) });
   res.json(b);
@@ -97,8 +97,10 @@ orgRouter.post('/warehouses', requirePermission('core.warehouse.create', { branc
   const input = parse(warehouseSchema, req.body);
   const branch = await db().branch.findFirst({ where: { id: input.branchId, archivedAt: null } });
   if (!branch) throw new AppError('VALIDATION_FAILED', 'Choose a valid branch', { fields: { branchId: 'Branch not found' } });
-  await assertWithinLimit('warehouses', await db().warehouse.count({ where: { archivedAt: null } }));
-  const w = await db().warehouse.create({ data: input }).catch((e: unknown) => dup(e, `Warehouse code ${input.code} is already used`));
+  const w = await inTransaction(async (tx) => {
+    await assertRoomFor('warehouses');
+    return tx.warehouse.create({ data: input });
+  }).catch((e: unknown) => dup(e, `Warehouse code ${input.code} is already used`));
   await audit(req, { action: 'warehouse.created', entity: 'warehouse', entityId: w.id, branchId: branch.id, summary: `Warehouse ${w.name} (${w.code}) created in ${branch.name}` });
   res.status(201).json(w);
 });

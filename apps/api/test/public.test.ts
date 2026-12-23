@@ -29,8 +29,8 @@ describe('public catalogue', () => {
     // a retired module in a plan is not advertised as included
     expect(starter.includedModules.sort()).toEqual(['inventory', 'pos']);
     const ids = r.body.modules.map((m: { moduleId: string }) => m.moduleId).sort();
-    expect(ids).toEqual(['inventory', 'pos', 'restaurant']);
-    expect(r.body.modules.find((m: { moduleId: string }) => m.moduleId === 'restaurant')).toMatchObject({ category: 'industry', priceMonthlyMinor: 49_900 });
+    // industry packs are not advertised until they are ready, even when published for existing customers
+    expect(ids).toEqual(['inventory', 'pos']);
     expect(JSON.stringify(r.body)).not.toMatch(/organizationId|passwordHash/);
   });
 

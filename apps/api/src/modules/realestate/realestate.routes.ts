@@ -26,7 +26,7 @@ import { requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { ensurePackAccounts, PACK_ACCOUNTS } from '../projects/costing';
 import { fyStart, loadPackSettings, savePackSettings } from '../projects/pack-settings';
-import { createReturn, createSale, quoteSale, receivePayment, voidSale } from '../sales/sales.service';
+import { createReturn, createSale, inCurrentGstMonth, quoteSale, receivePayment, voidSale } from '../sales/sales.service';
 import { INVOICE_INCLUDE, invoiceOut, receiptOut } from '../sales/views';
 import { activeEmployees, employeeById } from './employees';
 import { BOOKING_INCLUDE, bookingHead, bookingOut, type BookingRow, commissionOut, findBooking, findLead, LEAD_INCLUDE, leadOut, NO_HOLD, payoutOut, PROJECT_INCLUDE, projectOut, scheduleOut, unitOut } from './views';
@@ -684,7 +684,7 @@ realEstateRouter.post('/re/bookings/:id/cancel', requirePermission('real-estate.
   const demandIds = b.schedule.map((s) => s.demandInvoiceId).filter((x): x is string => Boolean(x));
   const demands = await db().salesInvoice.findMany({
     where: { id: { in: demandIds }, status: { not: 'void' } },
-    select: { id: true, number: true, paidMinor: true, balanceMinor: true, totalMinor: true, lines: { select: { lineNo: true, qtyMilli: true, returnedQtyMilli: true }, orderBy: { lineNo: 'asc' } } },
+    select: { id: true, number: true, date: true, paidMinor: true, balanceMinor: true, totalMinor: true, lines: { select: { lineNo: true, qtyMilli: true, returnedQtyMilli: true }, orderBy: { lineNo: 'asc' } } },
   });
   const withReceipts = new Set((await db().customerReceiptAllocation.findMany({ where: { invoiceId: { in: demands.map((d) => d.id) } }, select: { invoiceId: true } })).map((a) => a.invoiceId));
   const blocked = demands.find((d) => d.paidMinor > 0 && d.balanceMinor > 0 && withReceipts.has(d.id));
@@ -693,7 +693,8 @@ realEstateRouter.post('/re/bookings/:id/cancel', requirePermission('real-estate.
     const ctx = await ctxFrom(req);
     const done: { demand: string; action: string; number?: string }[] = [];
     for (const d of demands) {
-      if (d.balanceMinor > 0 || d.paidMinor === 0) {
+      // A demand from an earlier month stays in that month's GST figures; a credit note takes it back.
+      if (inCurrentGstMonth(d.date) && (d.balanceMinor > 0 || d.paidMinor === 0)) {
         await voidSale(ctx, d.id, `Booking ${b.number} cancelled: ${input.reason}`);
         done.push({ demand: d.number, action: d.paidMinor > 0 ? 'voided_refunded' : 'voided' });
       } else {

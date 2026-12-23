@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { getModule } from '@godevsflow/shared/modules';
+import { INDUSTRY_PACKS_READY, isSelfServicePlan } from '@godevsflow/shared/billing';
 import { db } from '../../db/client';
 import { DEFAULT_PLAN_CODE } from '../core/onboarding.service';
 
 /**
  * Session-less, read-only product information for the public homepage: the plans a visitor can start a trial on
  * and the modules on sale, with list prices as the platform admin published them. Nothing tenant-specific and no
- * draft or retired item is ever returned, so what the homepage shows is exactly what can be bought.
+ * draft or retired item is ever returned, nor a plan or industry pack that is not ready to be sold, so what the homepage shows is exactly what can be bought.
  */
 export const publicRouter = Router();
 
@@ -24,17 +25,18 @@ publicRouter.get('/public/catalog', async (_req, res) => {
       moduleId: d.moduleId, name: d.name, description: d.description, category: d.category, industries: d.industries,
       dependencies: d.dependencies, priceMonthlyMinor: Number(d.priceMonthlyMinor), priceAnnualMinor: Number(d.priceAnnualMinor),
     }));
-  const onSale = new Set(modules.map((m) => m.moduleId));
+  const packs = INDUSTRY_PACKS_READY ? modules : modules.filter((m) => m.category !== 'industry');
+  const onSale = new Set(packs.map((m) => m.moduleId));
   res.set('Cache-Control', 'public, max-age=300');
   res.json({
     defaultPlan: DEFAULT_PLAN_CODE,
-    plans: plans.map((p) => ({
+    plans: plans.filter((p) => isSelfServicePlan(p.code)).map((p) => ({
       code: p.code, name: p.name, description: p.description,
       priceMonthlyMinor: Number(p.priceMonthlyMinor), priceAnnualMinor: Number(p.priceAnnualMinor), setupFeeMinor: Number(p.setupFeeMinor),
       trialDays: p.trialDays, usersLimit: p.usersLimit, branchesLimit: p.branchesLimit, warehousesLimit: p.warehousesLimit,
       // Only what a trial would actually switch on (unreleased modules are left out, as registration does).
       includedModules: p.includedModules.filter((m) => onSale.has(m)),
     })),
-    modules,
+    modules: packs,
   });
 });

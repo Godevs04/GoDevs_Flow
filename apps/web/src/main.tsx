@@ -3,7 +3,8 @@ import { MotionConfig } from 'motion/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { ApiError } from './lib/api';
+import { ApiError, forgetOnceKeys } from './lib/api';
+import { onPersonChange } from './lib/session';
 import { Toaster } from './ui';
 import './styles.css';
 
@@ -16,6 +17,11 @@ const queryClient = new QueryClient({
       retry: (count, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && count < 2,
     },
   },
+});
+
+onPersonChange(() => {
+  queryClient.clear();
+  forgetOnceKeys();
 });
 
 // Each experience is a separate chunk: tenant users never download platform-console code and vice versa.

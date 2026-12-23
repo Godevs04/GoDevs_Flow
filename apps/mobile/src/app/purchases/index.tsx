@@ -10,7 +10,7 @@ import { SearchInput } from '@/ui/inputs';
 import { PagedList } from '@/ui/screen';
 import { EmptyState } from '@/ui/states';
 
-export const dueBadge = (d: PurchaseDoc) => (d.kind === 'return' ? { label: 'Return', tone: 'neutral' as const } : (d.balanceMinor ?? 0) > 0 ? { label: 'Unpaid', tone: 'warning' as const } : { label: 'Paid', tone: 'positive' as const });
+export const dueBadge = (d: PurchaseDoc) => (d.status === 'void' ? { label: 'Cancelled', tone: 'danger' as const } : d.kind === 'return' ? { label: 'Return', tone: 'neutral' as const } : (d.balanceMinor ?? 0) > 0 ? { label: 'Unpaid', tone: 'warning' as const } : { label: 'Paid', tone: 'positive' as const });
 export default function Purchases() {
   const branchId = useSession((s) => s.branchId);
   const [q, setQ] = useState('');

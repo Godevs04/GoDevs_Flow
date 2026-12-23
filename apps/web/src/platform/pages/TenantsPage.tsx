@@ -140,6 +140,12 @@ export function TenantDetailPage() {
     onSuccess: async () => (await invalidate(), toast.success('Subscription updated')),
     onError: (e) => toast.error(e),
   });
+  const [allowOpen, setAllowOpen] = useState(false);
+  const allow = useMutation({
+    mutationFn: () => platformApi.post(`/tenants/${id}/industry-changes`, { reason }),
+    onSuccess: async () => (setAllowOpen(false), setReason(''), await invalidate(), toast.success('One more change is allowed')),
+    onError: (e) => toast.error(e),
+  });
   const setEnt = useMutation({
     mutationFn: ({ moduleId, status }: { moduleId: string; status: 'available' | 'suspended' }) => platformApi.put(`/tenants/${id}/modules/${moduleId}`, { status }),
     onSuccess: async () => (await invalidate(), toast.success('Entitlement updated')),
@@ -148,7 +154,7 @@ export function TenantDetailPage() {
 
   if (t.isLoading) return <div className="space-y-3"><Skeleton className="h-6 w-60" /><Skeleton className="h-40 w-full" /></div>;
   if (t.isError) return <Panel><ErrorState error={t.error} onRetry={() => t.refetch()} /></Panel>;
-  const { organization: o, subscription: s, entitlements, usage, owner } = t.data!;
+  const { organization: o, subscription: s, entitlements, usage, owner, industryChanges } = t.data!;
   const entBy = new Map(entitlements.map((e) => [e.moduleId, e]));
   const sellable = (modules.data?.items ?? []).filter((m) => m.lifecycle === 'published' && m.moduleId !== 'core');
 
@@ -233,6 +239,10 @@ export function TenantDetailPage() {
               ['Registered', date(o.createdAt)],
             ]} />
           </Panel>
+          <Panel title="Change of industry" actions={canOperate && <Button size="sm" onClick={() => setAllowOpen(true)}>Allow one more</Button>}>
+            <p className="text-[13px] text-ink-2">{o.extraIndustryChanges ? `${o.extraIndustryChanges} extra ${o.extraIndustryChanges === 1 ? 'change is' : 'changes are'} allowed and not used.` : 'No extra change is allowed at present.'}</p>
+            {!!industryChanges.length && <ul className="mt-2 space-y-1 text-[13px]">{industryChanges.map((c) => <li key={c.id}>{date(c.at)}: {c.from} to {c.to}</li>)}</ul>}
+          </Panel>
           <Panel title="Usage against plan limits">
             <div className="flex flex-col gap-3">
               <UsageBar label="Active users" used={usage.users} limit={s?.limits?.users} />
@@ -243,6 +253,10 @@ export function TenantDetailPage() {
           <p className="px-1 text-[12px] text-ink-3">Platform staff see account metadata only. Business records are readable only while the tenant’s owner has granted support access, and every read is shown in the tenant’s audit log.</p>
         </div>
       </div>
+      <Dialog open={allowOpen} onClose={() => setAllowOpen(false)} title={`Allow ${o.name} one more change of industry?`} footer={<><Button onClick={() => setAllowOpen(false)}>Cancel</Button><Button variant="primary" disabled={reason.trim().length < 3} loading={allow.isPending} onClick={() => allow.mutate()}>Allow one change</Button></>}>
+        <p className="mb-3">The owner makes the change after seeing what it does. No record is deleted.</p>
+        <Field label="Reason (kept in the audit log)">{(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} data-autofocus />}</Field>
+      </Dialog>
       <Dialog
         open={suspendOpen}
         onClose={() => setSuspendOpen(false)}

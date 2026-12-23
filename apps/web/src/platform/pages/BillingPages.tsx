@@ -198,7 +198,7 @@ function OrdersTab() {
 }
 
 interface BillingSettings {
-  legalName: string; gstin?: string; pan?: string; state: string; email?: string; phone?: string; sac: string; gstRate: number; invoicePrefix: string; paymentTermsDays: number; graceDays: number;
+  legalName: string; gstin?: string; pan?: string; state: string; email?: string; phone?: string; sac: string; gstRate: number; invoicePrefix: string; paymentTermsDays: number; graceDays: number; industryChangeMonths: number; industryChangeExtra: 'never' | 'granted' | 'always';
   address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string };
   bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string };
 }
@@ -215,8 +215,8 @@ function SettingsTab() {
   }, [settings.data]);
   const save = useMutation({
     mutationFn: () => {
-      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, address, bank } = d!;
-      return platformApi.put('/billing/settings', { legalName, gstin: gstin ?? '', pan: pan ?? '', state, email: email ?? '', phone, sac, gstRate: Number(gstRate), invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), address, bank });
+      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, address, bank } = d!;
+      return platformApi.put('/billing/settings', { legalName, gstin: gstin ?? '', pan: pan ?? '', state, email: email ?? '', phone, sac, gstRate: Number(gstRate), invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), industryChangeMonths: Number(industryChangeMonths), industryChangeExtra, address, bank });
     },
     onSuccess: async () => (setErrors({}), await qc.invalidateQueries({ queryKey: ['p', 'billing', 'settings'] }), toast.success('Billing settings saved. New invoices use them.')),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
@@ -243,6 +243,8 @@ function SettingsTab() {
           <Field label="Payment terms (days)" error={errors.paymentTermsDays}>{(p) => <Input {...p} value={String(d.paymentTermsDays)} onChange={(e) => setD({ ...d, paymentTermsDays: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
           <Field label="Grace period (days)" hint="After the due date, before suspension" error={errors.graceDays}>{(p) => <Input {...p} value={String(d.graceDays)} onChange={(e) => setD({ ...d, graceDays: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
         </div>
+        <Field label="Free change of industry every (months)" hint="After the trial. During the trial changes are free." error={errors.industryChangeMonths}>{(p) => <Input {...p} value={String(d.industryChangeMonths)} onChange={(e) => setD({ ...d, industryChangeMonths: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
+        <Field label="More changes than that">{(p) => <Select {...p} value={d.industryChangeExtra} onChange={(e) => setD({ ...d, industryChangeExtra: e.target.value as BillingSettings['industryChangeExtra'] })}><option value="granted">Only when allowed for the tenant</option><option value="never">Never</option><option value="always">Always</option></Select>}</Field>
         <Field label="Bank account name" optional>{(p) => <Input {...p} value={d.bank?.accountName ?? ''} onChange={setBank('accountName')} />}</Field>
         <Field label="Bank" optional>{(p) => <Input {...p} value={d.bank?.bankName ?? ''} onChange={setBank('bankName')} />}</Field>
         <Field label="Account number" optional error={errors['bank.accountNumber']}>{(p) => <Input {...p} value={d.bank?.accountNumber ?? ''} onChange={setBank('accountNumber')} className="font-mono" />}</Field>

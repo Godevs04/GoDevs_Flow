@@ -16,17 +16,24 @@ export const STATEMENT_LABEL: Record<StatementKind, string> = {
 /** Point-in-time statements use only `to`. */
 export const POINT_IN_TIME: readonly StatementKind[] = ['trial-balance', 'balance-sheet'];
 
-export interface StatementQuery { from?: string; to?: string }
+export interface StatementQuery {
+  from?: string; to?: string;
+  /** These branches instead of the whole business. Entries that belong to no branch are then left out. */
+  branchIds?: string[];
+}
 
 const n = (v: bigint | number | null | undefined) => Number(v ?? 0);
 
+const atBranches = (ids: string[] | undefined) => (ids ? Prisma.sql`AND e."branchId" = ANY(${ids}::uuid[])` : Prisma.empty);
+
 /** Debit and credit totals per account over journal entries in [from, to], optionally excluding one source kind. */
-async function balances(o: { from?: Date; to: Date; excludeSourceKind?: string }) {
+async function balances(o: { from?: Date; to: Date; excludeSourceKind?: string; branchIds?: string[] }) {
   const org = requireTenant().organizationId;
   const rows = await rawQuery<{ accountId: string; dr: bigint; cr: bigint }>(Prisma.sql`
     SELECT l."accountId", SUM(l."debitMinor") AS dr, SUM(l."creditMinor") AS cr
     FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
     WHERE l."organizationId" = ${org}::uuid AND e.date <= ${o.to}
+      ${atBranches(o.branchIds)}
       ${o.from ? Prisma.sql`AND e.date >= ${o.from}` : Prisma.empty}
       ${o.excludeSourceKind ? Prisma.sql`AND e."sourceKind" IS DISTINCT FROM ${o.excludeSourceKind}` : Prisma.empty}
     GROUP BY l."accountId"`);
@@ -42,7 +49,7 @@ async function trialBalance(q: StatementQuery) {
   const t = until(q.to);
   await ensureChartOfAccounts();
   const accounts = await db().account.findMany({ orderBy: { code: 'asc' } });
-  const bal = await balances({ to: t });
+  const bal = await balances({ to: t, branchIds: q.branchIds });
   const rows = accounts.map((a) => {
     const b = bal.get(a.id);
     const net = (b?.dr ?? 0) - (b?.cr ?? 0);
@@ -57,7 +64,7 @@ async function profitLoss(q: StatementQuery) {
   const f = fromDate(q.from) ?? monthStart();
   const t = until(q.to);
   const accounts = await db().account.findMany({ where: { type: { in: ['income', 'expense'] } }, orderBy: { code: 'asc' } });
-  const bal = await balances({ from: f, to: t, excludeSourceKind: 'year_close' });
+  const bal = await balances({ from: f, to: t, excludeSourceKind: 'year_close', branchIds: q.branchIds });
   const line = (a: (typeof accounts)[number]) => { const b = bal.get(a.id); const net = (b?.cr ?? 0) - (b?.dr ?? 0); return { code: a.code, name: a.name, subtype: a.subtype, accountId: a.id, amountMinor: a.type === 'income' ? net : -net }; };
   const income = accounts.filter((a) => a.type === 'income').map(line).filter((l) => l.amountMinor);
   const cogs = accounts.filter((a) => a.type === 'expense' && a.subtype === 'cogs').map(line).filter((l) => l.amountMinor);
@@ -71,7 +78,7 @@ async function profitLoss(q: StatementQuery) {
 async function balanceSheet(q: StatementQuery) {
   const t = until(q.to);
   const accounts = await db().account.findMany({ orderBy: { code: 'asc' } });
-  const bal = await balances({ to: t });
+  const bal = await balances({ to: t, branchIds: q.branchIds });
   const amount = (a: (typeof accounts)[number]) => { const b = bal.get(a.id); const net = (b?.dr ?? 0) - (b?.cr ?? 0); return a.type === 'asset' || a.type === 'expense' ? net : -net; };
   const pick = (type: string) => accounts.filter((a) => a.type === type).map((a) => ({ code: a.code, name: a.name, accountId: a.id, amountMinor: amount(a) })).filter((x) => x.amountMinor);
   const assets = pick('asset');
@@ -95,11 +102,11 @@ async function cashFlow(q: StatementQuery) {
   const [opening] = await rawQuery<{ n: bigint | null }>(Prisma.sql`
     SELECT SUM(l."debitMinor" - l."creditMinor") AS n
     FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
-    WHERE l."organizationId" = ${org}::uuid AND e.date < ${f} AND ${cash}`);
+    WHERE l."organizationId" = ${org}::uuid AND e.date < ${f} AND ${cash} ${atBranches(q.branchIds)}`);
   const rows = await rawQuery<{ kind: string; inflow: bigint; outflow: bigint }>(Prisma.sql`
     SELECT COALESCE(e."sourceKind", 'manual') AS kind, SUM(l."debitMinor") AS inflow, SUM(l."creditMinor") AS outflow
     FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
-    WHERE l."organizationId" = ${org}::uuid AND e.date >= ${f} AND e.date <= ${t} AND ${cash}
+    WHERE l."organizationId" = ${org}::uuid AND e.date >= ${f} AND e.date <= ${t} AND ${cash} ${atBranches(q.branchIds)}
     GROUP BY 1`);
   const items = rows.map((r) => ({ kind: r.kind, label: CASH_LABEL[r.kind] ?? r.kind, inflowMinor: n(r.inflow), outflowMinor: n(r.outflow), netMinor: n(r.inflow) - n(r.outflow) })).sort((a, b) => b.netMinor - a.netMinor);
   const net = items.reduce((a, r) => a + r.netMinor, 0);
@@ -121,17 +128,18 @@ async function gst(q: StatementQuery) {
   const f = fromDate(q.from) ?? monthStart();
   const t = until(q.to);
   const org = requireTenant().organizationId;
+  const at = (column: Prisma.Sql) => (q.branchIds ? Prisma.sql`AND ${column} = ANY(${q.branchIds}::uuid[])` : Prisma.empty);
   const outward = (await rawQuery<RawGst>(Prisma.sql`
     SELECT x."taxRate" AS rate, i.kind::text AS kind, CASE WHEN length(COALESCE(i."customerGstin", '')) > 0 THEN 'B2B' ELSE 'B2C' END AS b2b,
       SUM(x."taxableMinor") AS taxable, SUM(x."cgstMinor") AS cgst, SUM(x."sgstMinor") AS sgst, SUM(x."igstMinor") AS igst, SUM(x."cessMinor") AS cess
     FROM sales_invoice_taxes x JOIN sales_invoices i ON i.id = x."invoiceId" AND i."organizationId" = x."organizationId"
-    WHERE x."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void'
+    WHERE x."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' ${at(Prisma.sql`i."branchId"`)}
     GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)).map(gstRow);
   const inward = (await rawQuery<RawGst>(Prisma.sql`
     SELECT x."taxRate" AS rate, r.kind::text AS kind,
       SUM(x."taxableMinor") AS taxable, SUM(x."cgstMinor") AS cgst, SUM(x."sgstMinor") AS sgst, SUM(x."igstMinor") AS igst, SUM(x."cessMinor") AS cess
     FROM purchase_receipt_taxes x JOIN purchase_receipts r ON r.id = x."receiptId" AND r."organizationId" = x."organizationId"
-    WHERE x."organizationId" = ${org}::uuid AND r.date >= ${f} AND r.date <= ${t} AND r.status = 'posted'
+    WHERE x."organizationId" = ${org}::uuid AND r.date >= ${f} AND r.date <= ${t} AND r.status = 'posted' ${at(Prisma.sql`r."branchId"`)}
     GROUP BY 1, 2 ORDER BY 1, 2`)).map(gstRow);
   const hsn: HsnRow[] = (await rawQuery<{ hsn: string; rate: number; qty: bigint; taxable: bigint; tax: bigint }>(Prisma.sql`
     SELECT COALESCE(l.hsn, '') AS hsn, l."taxRate" AS rate,
@@ -139,12 +147,18 @@ async function gst(q: StatementQuery) {
       SUM(CASE WHEN i.kind = 'credit_note' THEN -l."taxableMinor" ELSE l."taxableMinor" END) AS taxable,
       SUM((CASE WHEN i.kind = 'credit_note' THEN -1 ELSE 1 END) * (l."cgstMinor" + l."sgstMinor" + l."igstMinor" + l."cessMinor")) AS tax
     FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l."invoiceId" AND i."organizationId" = l."organizationId"
-    WHERE l."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void'
+    WHERE l."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' ${at(Prisma.sql`i."branchId"`)}
     GROUP BY 1, 2 ORDER BY 1, 2`)).map((r) => ({ id: { hsn: r.hsn, rate: r.rate }, qtyMilli: n(r.qty), taxable: n(r.taxable), tax: n(r.tax) }));
+  // GST entered on expenses, as booked in the ledger. Shown on its own and never claimed: which expenses qualify is for the
+  // accountant to decide, and until those rules can be configured nothing here is taken off the tax payable.
+  const [exp] = await rawQuery<{ n: bigint | null }>(Prisma.sql`
+    SELECT SUM(l."debitMinor" - l."creditMinor") AS n
+    FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
+    WHERE l."organizationId" = ${org}::uuid AND e.date >= ${f} AND e.date <= ${t} AND l."accountCode" = '1300' ${at(Prisma.sql`e."branchId"`)}`);
   const signed = (rows: GstRow[], neg: string) => rows.reduce((a, r) => a + (r.id.kind === neg ? -1 : 1) * (r.cgst + r.sgst + r.igst + r.cess), 0);
   const outputTax = signed(outward, 'credit_note');
   const inputTax = signed(inward, 'return');
-  return { from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, netPayableMinor: outputTax - inputTax };
+  return { from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, expenseTaxMinor: n(exp?.n), expenseTaxClaimed: false, netPayableMinor: outputTax - inputTax };
 }
 
 const BUILDERS = { 'trial-balance': trialBalance, 'profit-loss': profitLoss, 'balance-sheet': balanceSheet, 'cash-flow': cashFlow, gst } as const;
@@ -203,7 +217,7 @@ export function statementCsvRows(kind: StatementKind, data: StatementData<Statem
         ...d.inward.map((r) => ['Inward', pctOf(r.id.rate), KIND_LABEL[r.id.kind] ?? r.id.kind, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
         [], ['HSN', 'Rate %', 'Qty', 'Taxable', 'Tax'],
         ...d.hsn.map((h) => [h.id.hsn || '(none)', pctOf(h.id.rate), milliQty(h.qtyMilli), rupees(h.taxable), rupees(h.tax)]),
-        [], ['Output tax', rupees(d.outputTaxMinor)], ['Input tax credit', rupees(d.inputTaxMinor)], ['Net payable', rupees(d.netPayableMinor)],
+        [], ['Output tax', rupees(d.outputTaxMinor)], ['Input tax credit', rupees(d.inputTaxMinor)], ['Net payable', rupees(d.netPayableMinor)], ['GST on expenses (not claimed; ask your accountant what qualifies)', rupees(d.expenseTaxMinor)],
       ];
     }
   }

@@ -202,7 +202,9 @@ async function masterData(h: H) {
   for (const a of accounts.items) h.accounts.set(a.code, a.id);
 
   const cats = new Map<string, string>();
-  for (const c of spec.categories) cats.set(c, (await owner.post<Doc>('/categories', { name: c })).id);
+  // A business starts with the usual groups of its trade: use those where the names match.
+  for (const c of (await owner.get<{ items: { id: string; name: string }[] }>('/categories')).items) cats.set(c.name, c.id);
+  for (const c of spec.categories.filter((x) => !cats.has(x))) cats.set(c, (await owner.post<Doc>('/categories', { name: c })).id);
 
   for (const p of spec.products) {
     const body: Record<string, unknown> = {
@@ -492,7 +494,14 @@ function scheduleCounter(h: H, branchId: string) {
       const inv = await h.owner.get<{ invoice: { lines: { qtyMilli: number }[]; customerId?: string } }>(`/sales/${candidate.id}`);
       const i = inv.invoice.lines.findIndex((l) => l.qtyMilli >= 1000);
       if (i < 0) return;
+      // Cash is given back from the drawer that is open at the counter, so the owner takes a drawer of their own for it.
+      const cash = !inv.invoice.customerId;
+      const drawer = cash ? await h.owner.post<Doc>('/registers/open', { branchId, register: 'Counter 2', openingFloatMinor: rs(5000) }) : null;
       await h.owner.post(`/sales/${candidate.id}/return`, { lines: [{ index: i, qtyMilli: 1000 }], refundMethod: inv.invoice.customerId ? 'store_credit' : 'cash', reason: d === -21 ? 'Customer changed mind — unopened, returned within 3 days' : 'Size/variant exchange requested by customer' });
+      if (drawer) {
+        const v = await h.owner.get<{ expectedCashMinor: number }>(`/registers/${drawer.id}`);
+        await h.owner.post(`/registers/${drawer.id}/close`, { countedCashMinor: v.expectedCashMinor });
+      }
     });
   }
   h.at(dayAt(-14, s.open[0] + 4, 30), 'void', async () => {

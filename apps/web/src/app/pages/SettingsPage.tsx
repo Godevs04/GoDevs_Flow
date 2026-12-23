@@ -1,15 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router';
 import { type z } from 'zod';
 import { organizationUpdateSchema } from '@godevsflow/shared/schemas';
 import { refresh, tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';
 import { date, INDUSTRY_LABEL } from '../../lib/format';
-import { useCan } from '../../lib/session';
+import { useCan, useIsOwner } from '../../lib/session';
 import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, toast } from '../../ui';
 import type { Organization } from '../types';
+import { SetupDialog } from './IndustryPage';
 import { BillingSettingsPanel, LogoPanel } from './settings-billing';
 import { NumberingPanel } from './settings-numbering';
 
@@ -19,6 +21,8 @@ const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/Londo
 export function SettingsPage() {
   const can = useCan();
   const qc = useQueryClient();
+  const isOwner = useIsOwner();
+  const [reviewing, setReviewing] = useState(false);
   const editable = can('core.organization.configure');
   const org = useQuery({ queryKey: ['organization'], queryFn: () => tenantApi.get<Organization>('/organization') });
   const { register, handleSubmit, formState, reset, setError } = useForm<FormValues>({ resolver: zodResolver(organizationUpdateSchema) });
@@ -97,6 +101,11 @@ export function SettingsPage() {
               ]}
             />
           ) : <Skeleton className="h-20 w-full" />}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {isOwner && <Link to="/app/settings/industry" className="inline-flex h-8 items-center rounded-control border border-line-strong px-3 text-[13px] font-medium hover:bg-sunken">Change industry</Link>}
+            {can('core.module.configure') && <Button size="sm" onClick={() => setReviewing(true)}>Review setup</Button>}
+          </div>
+          {reviewing && <SetupDialog onClose={() => setReviewing(false)} />}
         </Panel>
         </div>
       </div>
