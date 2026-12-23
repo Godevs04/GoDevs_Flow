@@ -65,7 +65,7 @@ export function ProjectSelect({ value, onChange, kind, id, all, invalid, require
 /** Budget vs actual bar: the track is the budget, the fill is spend (turns amber near and red over budget). */
 export function BudgetBar({ label, budgetMinor, actualMinor, detail, compact }: { label?: ReactNode; budgetMinor: number; actualMinor: number; detail?: string; compact?: boolean }) {
   const ratio = budgetMinor > 0 ? actualMinor / budgetMinor : actualMinor > 0 ? 1.01 : 0;
-  const tone = ratio > 1 ? 'bg-danger' : ratio > 0.85 ? 'bg-warning' : 'bg-gradient-to-r from-[#007f4c] to-[#0ea5a0]';
+  const tone = ratio > 1 ? 'bg-danger' : ratio > 0.85 ? 'bg-warning' : 'bg-brand';
   return (
     <div className={cn(compact ? 'space-y-1' : 'space-y-1.5')}>
       {label !== undefined && (
@@ -85,7 +85,7 @@ export function BudgetBar({ label, budgetMinor, actualMinor, detail, compact }: 
 export function Progress({ value, className, label }: { value: number; className?: string; label?: string }) {
   return (
     <div className={cn('h-1.5 overflow-hidden rounded-full bg-sunken', className)} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? 'Progress'}>
-      <motion.div className="h-full rounded-full bg-gradient-to-r from-[#0ea5a0] to-[#22c55e]" initial={{ width: 0 }} animate={{ width: `${Math.max(0, Math.min(100, value))}%` }} transition={{ duration: 0.6 }} />
+      <motion.div className="h-full rounded-full bg-brand" initial={{ width: 0 }} animate={{ width: `${Math.max(0, Math.min(100, value))}%` }} transition={{ duration: 0.6 }} />
     </div>
   );
 }
@@ -99,9 +99,9 @@ export function useCostAccess() {
 export function Figure({ label, value, tone, sub }: { label: string; value: ReactNode; tone?: 'positive' | 'danger' | 'warning'; sub?: ReactNode }) {
   return (
     <div className="min-w-0">
-      <p className="text-[11.5px] font-medium tracking-[0.02em] text-ink-3 uppercase">{label}</p>
+      <p className="text-2xs font-medium tracking-[0.02em] text-ink-3 uppercase">{label}</p>
       <p className={cn('text-[17px] leading-tight font-semibold tabular whitespace-nowrap', tone === 'positive' && 'text-positive', tone === 'danger' && 'text-danger', tone === 'warning' && 'text-warning')}>{value}</p>
-      {sub && <p className="text-[11.5px] text-ink-3">{sub}</p>}
+      {sub && <p className="text-2xs text-ink-3">{sub}</p>}
     </div>
   );
 }

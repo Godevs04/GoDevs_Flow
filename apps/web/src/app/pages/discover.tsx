@@ -49,7 +49,7 @@ export function DiscoverModules() {
         <h2 id="discover-title" className="flex items-center gap-2 text-[14px] font-semibold"><Sparkles className="size-4 text-brand" /> Recommended for your business</h2>
         <Link to="/app/modules" className="text-[12.5px] font-medium text-brand hover:underline">All modules</Link>
       </div>
-      <ul className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
+      <ul className="grid grid-cols-1 divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
         {offers.map((o, i) => (
           <motion.li key={o.moduleId} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="flex flex-col p-4">
             <div className="flex flex-wrap items-center gap-1.5">

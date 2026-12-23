@@ -35,7 +35,7 @@ export function FolioPage() {
     if (params.get('checkout') && s.status === 'checked_in') setOpen('checkout');
     if (params.get('checkin') || params.get('checkout')) setParams({}, { replace: true });
   }, [s, params, setParams]);
-  if (q.isLoading) return <div className="space-y-4"><Skeleton className="h-16 rounded-panel" /><div className="grid gap-4 lg:grid-cols-[1fr_340px]"><Skeleton className="h-96 rounded-panel" /><Skeleton className="h-96 rounded-panel" /></div></div>;
+  if (q.isLoading) return <div className="space-y-4"><Skeleton className="h-16 rounded-panel" /><div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px]"><Skeleton className="h-96 rounded-panel" /><Skeleton className="h-96 rounded-panel" /></div></div>;
   if (q.isError) return <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>;
   const d = q.data!;
   const r = d.reservation;
@@ -57,7 +57,7 @@ export function FolioPage() {
           {r.status !== 'cancelled' && <Link to={`/app/stays/${r.id}/registration-card`}><Button icon={<Printer className="size-4" />}>Registration card</Button></Link>}
           {r.invoiceId && can('pos.sale.view') && <Link to={`/app/sales/${r.invoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Invoice</Button></Link>}
         </div>} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel flush title="Guest folio" actions={r.status === 'checked_in' && can('hotel.folio.create') && <div className="flex gap-2">
           {restaurantOn && <Button size="sm" icon={<UtensilsCrossed className="size-3.5" />} onClick={() => setOpen('restaurant')}>Restaurant order</Button>}
           <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setOpen('charge')}>Post charge</Button>
@@ -93,7 +93,7 @@ export function FolioPage() {
               ['ID proof', r.idProof ? <span className="inline-flex items-center gap-1"><IdCard className="size-3.5 text-ink-3" />{ID_TYPES.find(([k]) => k === r.idProof!.type)?.[1]} {r.idProof.number}</span> : '—'],
               ['Source', r.source.replace('_', ' ')],
             ]} />
-            {r.note && <p className="mt-2 rounded-[10px] bg-sunken/70 px-3 py-2 text-[12.5px] text-ink-2">{r.note}</p>}
+            {r.note && <p className="mt-2 rounded-control bg-sunken/70 px-3 py-2 text-[12.5px] text-ink-2">{r.note}</p>}
           </Panel>
           <Panel title="Stay">
             <Meta items={[
@@ -206,7 +206,7 @@ function CheckInDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
         <Field label="Extra beds" error={errors.extraBeds} hint={d.roomType?.extraBedRateMinor ? `${money(d.roomType.extraBedRateMinor)} per bed per night` : undefined}>{(p) => (
           <Select {...p} value={extraBeds} onChange={(e) => setExtraBeds(Number(e.target.value))}>{Array.from({ length: (d.roomType?.maxExtraBeds ?? 0) + 1 }, (_, i) => <option key={i} value={i}>{i}</option>)}</Select>
         )}</Field>
-        <div className={cn('self-end rounded-[10px] px-3 py-2 text-[12.5px]', adults + children > cap ? 'bg-danger-soft text-danger' : 'bg-sunken/70 text-ink-3')}>{adults + children} of {cap} beds</div>
+        <div className={cn('self-end rounded-control px-3 py-2 text-[12.5px]', adults + children > cap ? 'bg-danger-soft text-danger' : 'bg-sunken/70 text-ink-3')}>{adults + children} of {cap} beds</div>
       </div>
     </Dialog>
   );
@@ -247,9 +247,9 @@ function CheckOutDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
         </div>
       ) : (
         <div className="space-y-3">
-          {early && <p className="rounded-[10px] bg-warning-soft px-3 py-2 text-[12.5px] text-warning">Leaving {nightsBetween(d.today, r.checkOut)} night(s) early: only nights stayed are billed and the rest are released for sale.</p>}
+          {early && <p className="rounded-control bg-warning-soft px-3 py-2 text-[12.5px] text-warning">Leaving {nightsBetween(d.today, r.checkOut)} night(s) early: only nights stayed are billed and the rest are released for sale.</p>}
           {quote.isError ? <ErrorState error={quote.error} onRetry={() => quote.refetch()} /> : (
-            <div className="rounded-[12px] bg-sunken/70 p-3">
+            <div className="rounded-control bg-sunken/70 p-3">
               <QuoteBreakup q={q} label="Invoice total" />
               {q && q.applyMinor > 0 && <div className="mt-1 flex justify-between text-[13px]"><span className="text-ink-3">Advance adjusted</span><span className="tabular">−{money(q.applyMinor)}</span></div>}
               {q && <div className="mt-1 flex justify-between border-t border-line pt-1 text-[15px] font-semibold"><span>To collect</span><span className="tabular">{money(due)}</span></div>}
@@ -316,7 +316,7 @@ function RestaurantDialog({ stay, onClose }: { stay: Stay; onClose: () => void }
     <Dialog open onClose={onClose} title={`Restaurant order → room ${stay.roomNumber}`} wide footer={<Button onClick={onClose}>Close</Button>}>
       <p className="mb-2 text-[12.5px] text-ink-3">The order closes on the restaurant side and is invoiced with the stay at check-out.</p>
       {orders.isLoading ? <Skeleton className="h-32" /> : orders.isError ? <ErrorState error={orders.error} /> : !orders.data!.items.length ? <EmptyState title="No open restaurant orders" /> : (
-        <ul className="divide-y divide-line rounded-[12px] border border-line">
+        <ul className="divide-y divide-line rounded-control border border-line">
           {orders.data!.items.map((o) => (
             <li key={o.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
               <span className="min-w-0 flex-1"><span className="font-medium">{o.tableName ? `Table ${o.tableName}` : o.customer?.name || o.type}</span> <span className="font-mono text-2xs text-ink-3">{o.number}</span><span className="block text-2xs text-ink-3">{o.itemCount} items{o.unsent ? ` · ${o.unsent} not sent to kitchen` : ''}</span></span>
@@ -430,7 +430,7 @@ function CancelDialog({ d, onClose }: { d: Detail; onClose: () => void }) {
         <Field label="Outcome">{(p) => <Select {...p} value={outcome} onChange={(e) => setOutcome(e.target.value as typeof outcome)}><option value="cancelled">Cancelled by guest</option><option value="no_show" disabled={d.today < r.checkIn}>No-show</option></Select>}</Field>
         <Field label="Reason">{(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Plans changed, did not arrive…" />}</Field>
         {can('pos.sale.create') && <Field label="Retention charge (before GST)" optional hint="Billed as a GST invoice and settled from the advance">{(p) => <MoneyInput {...p} value={charge} onChange={setCharge} />}</Field>}
-        <div className="rounded-[12px] bg-sunken/70 p-3 text-[13px]">
+        <div className="rounded-control bg-sunken/70 p-3 text-[13px]">
           <div className="flex justify-between"><span className="text-ink-3">Advance held</span><span className="tabular">{money(d.folio.depositLeftMinor)}</span></div>
           {!!charge && q && <><div className="flex justify-between"><span className="text-ink-3">Charge incl. GST</span><span className="tabular">{money(q.totalMinor)}</span></div><div className="flex justify-between"><span className="text-ink-3">From advance</span><span className="tabular">−{money(q.applyMinor)}</span></div></>}
           <div className="flex justify-between font-semibold"><span>Advance left</span><span className="tabular">{money(q?.excessDepositMinor ?? d.folio.depositLeftMinor)}</span></div>

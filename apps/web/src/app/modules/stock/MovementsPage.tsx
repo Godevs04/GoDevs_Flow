@@ -43,7 +43,7 @@ export function MovementsPage() {
     <>
       <PageHeader title="Stock ledger" description="Every unit in and out, in the order it happened. Entries are never edited — corrections appear as new lines." />
       <Panel flush>
-        <div className="grid gap-2 border-b border-line px-4 py-3 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.4fr)_1fr_1fr_150px_150px]">
+        <div className="grid grid-cols-1 gap-2 border-b border-line px-4 py-3 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.4fr)_1fr_1fr_150px_150px]">
           <ProductPicker value={product} onChange={(p) => (setProduct(p), reset())} placeholder="Any item" />
           <WarehouseSelect value={warehouseId} onChange={(v) => (setWarehouseId(v), reset())} allLabel="All locations" />
           <Select aria-label="Movement type" value={type} onChange={(e) => (setType(e.target.value), reset())}>

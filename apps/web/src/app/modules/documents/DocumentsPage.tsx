@@ -47,7 +47,7 @@ export function DocumentsPage() {
             <Button variant="primary" icon={<Upload className="size-4" />} loading={upload.isPending} onClick={() => fileInput.current?.click()}>Upload</Button>
           </>
         )} />
-      <div className="grid gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
         <nav aria-label="Folders" className="glass h-fit rounded-panel p-2">
           {folders.isLoading ? <div className="space-y-1.5 p-1">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8" />)}</div>
             : folders.isError ? <ErrorState error={folders.error} onRetry={() => folders.refetch()} />
@@ -86,7 +86,7 @@ export function DocumentsPage() {
                       <tr key={d.id} tabIndex={0} onClick={() => setOpen(d)} onKeyDown={(e) => e.key === 'Enter' && setOpen(d)} className="cursor-pointer hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                         <Td>
                           <span className="flex items-center gap-2.5">
-                            <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand"><FileIcon mime={v?.mime} /></span>
+                            <span className="grid size-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand"><FileIcon mime={v?.mime} /></span>
                             <span className="min-w-0"><span className="block truncate font-medium">{d.title}</span><span className="block truncate text-2xs text-ink-3">{v?.originalName}</span></span>
                           </span>
                         </Td>
@@ -115,7 +115,7 @@ export function DocumentsPage() {
 function FolderRow({ active, onClick, icon, label, count }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; count: number }) {
   return (
     <li>
-      <button onClick={onClick} aria-current={active || undefined} className={cn('flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-left transition', active ? 'bg-solid font-semibold text-ink shadow-sm' : 'text-ink-2 hover:bg-solid')}>
+      <button onClick={onClick} aria-current={active || undefined} className={cn('flex w-full items-center gap-2 rounded-control px-2.5 py-1.5 text-left transition', active ? 'bg-solid font-semibold text-ink' : 'text-ink-2 hover:bg-solid')}>
         {icon}<span className="min-w-0 flex-1 truncate">{label}</span><span className="text-2xs text-ink-3 tabular">{count}</span>
       </button>
     </li>
@@ -156,7 +156,7 @@ function DocumentDrawer({ doc, folders, onClose }: { doc: StoredDoc; folders: Fo
         <Field label="Title">{(f) => <Input {...f} value={title} disabled={!editable} onChange={(e) => setTitle(e.target.value)} />}</Field>
         <Field label="Folder">{(f) => <Select {...f} value={folderId} disabled={!editable} onChange={(e) => setFolderId(e.target.value)}><option value="">Unfiled</option>{folders.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
         <Field label="Note" optional>{(f) => <Input {...f} value={note} disabled={!editable} onChange={(e) => setNote(e.target.value)} placeholder="Valid till, reference number…" />}</Field>
-        <div className="rounded-[12px] border border-line bg-solid p-3">
+        <div className="rounded-control border border-line bg-solid p-3">
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-semibold">Versions <Badge tone="violet">{d.versions.length}</Badge></p>
             <div className="flex gap-1.5">
@@ -199,7 +199,7 @@ function NewFolderDialog({ open, onClose }: { open: boolean; onClose: () => void
           <legend className="mb-1 text-[13px] font-medium text-ink-2">Colour</legend>
           <div className="flex gap-2">
             {Object.keys(FOLDER_TONE).map((c) => (
-              <button key={c} type="button" aria-label={c} aria-pressed={color === c} onClick={() => setColor(c)} className={cn('grid size-8 place-items-center rounded-[9px] border', color === c ? 'border-brand bg-brand-soft' : 'border-line bg-solid')}>
+              <button key={c} type="button" aria-label={c} aria-pressed={color === c} onClick={() => setColor(c)} className={cn('grid size-8 place-items-center rounded-control border', color === c ? 'border-brand bg-brand-soft' : 'border-line bg-solid')}>
                 <FolderIcon className={cn('size-4', FOLDER_TONE[c])} />
               </button>
             ))}

@@ -71,7 +71,7 @@ function EntityFields({ entity, label, saved, catalog }: { entity: CustomEntity;
           ) : (
             <ul data-reorder-list className="flex-1 space-y-0.5 overflow-y-auto p-1.5" aria-label={`${label} fields, in form order`}>
               {fields.map((d, i) => (
-                <li key={i} {...(editable ? reorder.rowProps(i) : {})} className={clsx('group flex items-center gap-1 rounded-[9px] pr-2 data-[dragging]:opacity-40 data-[over]:ring-2 data-[over]:ring-brand/40', sel === i ? 'bg-brand-soft' : 'hover:bg-sunken', errorAt(errors, `fields.${i}`) && 'ring-1 ring-danger/50')}>
+                <li key={i} {...(editable ? reorder.rowProps(i) : {})} className={clsx('group flex items-center gap-1 rounded-control pr-2 data-[dragging]:opacity-40 data-[over]:ring-2 data-[over]:ring-brand/40', sel === i ? 'bg-brand-soft' : 'hover:bg-sunken', errorAt(errors, `fields.${i}`) && 'ring-1 ring-danger/50')}>
                   {editable ? reorder.grip(i, d.label) : <span className="w-2" />}
                   <button onClick={() => setSel(i)} aria-current={sel === i || undefined} className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left">
                     <span className="min-w-0 flex-1">
@@ -87,7 +87,7 @@ function EntityFields({ entity, label, saved, catalog }: { entity: CustomEntity;
           )}
           {fields.length > 0 && (
             <div className="border-t border-line bg-sunken/40 p-3">
-              <p className="mb-2 text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">Live preview</p>
+              <p className="mb-2 text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">Live preview</p>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
                 {fields.map((d, i) => <ConfiguredField key={i} def={d} className={d.type === 'multiselect' ? 'col-span-2' : undefined} value={preview[d.key]} onChange={(v) => setPreview((p) => ({ ...p, [d.key]: v }))} />)}
               </div>

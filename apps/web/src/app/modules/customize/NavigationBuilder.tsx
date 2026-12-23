@@ -80,8 +80,8 @@ function Group({ name, items, hidden, editable, onToggle, onReorder }: { name: s
   const reorder = useReorder(items, onReorder);
   return (
     <section>
-      <h3 className="mb-1.5 text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">{name}</h3>
-      <ul data-reorder-list className="divide-y divide-line rounded-[12px] border border-line bg-solid/70" aria-label={`${name} menu items`}>
+      <h3 className="mb-1.5 text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">{name}</h3>
+      <ul data-reorder-list className="divide-y divide-line rounded-control border border-line bg-solid/70" aria-label={`${name} menu items`}>
         {items.map((it, i) => {
           const off = hidden.has(it.path);
           return (

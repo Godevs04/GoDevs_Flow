@@ -43,7 +43,7 @@ export const ATT: Record<AttStatus, { short: string; label: string; cls: string 
   absent: { short: 'A', label: 'Absent', cls: 'bg-danger-soft text-danger border-danger/25' },
   half_day: { short: '½', label: 'Half day', cls: 'bg-warning-soft text-warning border-warning/25' },
   leave: { short: 'L', label: 'Leave', cls: 'bg-info-soft text-info border-info/25' },
-  holiday: { short: 'H', label: 'Holiday', cls: 'bg-[#efe9ff] text-violet border-violet/25' },
+  holiday: { short: 'H', label: 'Holiday', cls: 'bg-[#f0ebff] text-violet border-violet/25' },
   week_off: { short: 'WO', label: 'Week off', cls: 'bg-sunken text-ink-3 border-line-strong' },
 };
 export const ATT_CYCLE: AttStatus[] = ['present', 'absent', 'half_day', 'leave', 'week_off'];
@@ -51,7 +51,7 @@ export const ATT_CYCLE: AttStatus[] = ['present', 'absent', 'half_day', 'leave',
 export function AttChip({ status, className }: { status: AttStatus | null | undefined; className?: string }) {
   if (!status) return <span className={cn('inline-flex size-7 items-center justify-center rounded-[7px] border border-dashed border-line-strong text-2xs text-ink-3', className)}>·</span>;
   const a = ATT[status];
-  return <span title={a.label} className={cn('inline-flex size-7 items-center justify-center rounded-[7px] border text-[11px] font-bold', a.cls, className)}>{a.short}</span>;
+  return <span title={a.label} className={cn('inline-flex size-7 items-center justify-center rounded-[7px] border text-2xs font-bold', a.cls, className)}>{a.short}</span>;
 }
 
 export const LEAVE_LABEL: Record<string, string> = { casual: 'Casual', sick: 'Sick', earned: 'Earned', unpaid: 'Unpaid', comp_off: 'Comp-off' };

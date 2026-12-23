@@ -38,7 +38,7 @@ export function OverviewPage() {
       {ov.isError ? (
         <Panel><ErrorState error={ov.error} onRetry={() => ov.refetch()} /></Panel>
       ) : (
-        <div className="grid grid-cols-2 divide-x divide-line rounded-panel border border-line bg-panel md:grid-cols-5 [&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-t-0">
+        <div className="grid grid-cols-2 divide-x divide-line rounded-panel border border-line bg-panel md:grid-cols-5 [&>*]:border-line [&>*:nth-child(n+3)]:border-t md:[&>*:nth-child(n+3)]:border-t-0">
           {!d ? (
             Array.from({ length: 5 }).map((_, i) => <div key={i} className="px-5 py-4"><Skeleton className="h-3 w-20" /><Skeleton className="mt-3 h-6 w-16" /></div>)
           ) : (
@@ -53,7 +53,7 @@ export function OverviewPage() {
         </div>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel flush title="Newest tenants" actions={<Link to="/platform-admin/tenants" className="text-[12px] font-medium text-brand hover:underline">All tenants</Link>}>
           {recent.isLoading ? (
             <div className="space-y-3 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-4 w-full" />)}</div>

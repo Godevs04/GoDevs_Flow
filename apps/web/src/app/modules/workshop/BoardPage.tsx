@@ -18,11 +18,11 @@ interface Card {
 }
 
 const COLUMNS: { key: string; label: string; hint: string; tone: string }[] = [
-  { key: 'open', label: 'Received', hint: 'Inspect & estimate', tone: 'from-sky-400/15' },
-  { key: 'diagnosed', label: 'Estimate', hint: 'With the customer', tone: 'from-amber-400/20' },
-  { key: 'awaiting_parts', label: 'Awaiting parts', hint: 'Ordered', tone: 'from-rose-400/15' },
-  { key: 'in_progress', label: 'In repair', hint: 'On the bay', tone: 'from-violet-400/15' },
-  { key: 'ready', label: 'Ready', hint: 'Call for pickup', tone: 'from-emerald-400/20' },
+  { key: 'open', label: 'Received', hint: 'Inspect & estimate', tone: 'bg-sky-400/10' },
+  { key: 'diagnosed', label: 'Estimate', hint: 'With the customer', tone: 'bg-amber-400/10' },
+  { key: 'awaiting_parts', label: 'Awaiting parts', hint: 'Ordered', tone: 'bg-rose-400/10' },
+  { key: 'in_progress', label: 'In repair', hint: 'On the bay', tone: 'bg-violet-400/10' },
+  { key: 'ready', label: 'Ready', hint: 'Call for pickup', tone: 'bg-emerald-400/10' },
 ];
 const PRIORITY_TONE: Record<string, 'neutral' | 'info' | 'warning' | 'danger'> = { low: 'neutral', normal: 'info', high: 'warning', urgent: 'danger' };
 
@@ -62,17 +62,17 @@ export function WorkshopBoardPage() {
           </div>
         )}
       </div>
-      {board.isLoading ? <div className="grid gap-3 lg:grid-cols-5">{COLUMNS.map((c) => <Skeleton key={c.key} className="h-96 rounded-panel" />)}</div>
+      {board.isLoading ? <div className="grid grid-cols-1 gap-3 lg:grid-cols-5">{COLUMNS.map((c) => <Skeleton key={c.key} className="h-96 rounded-panel" />)}</div>
         : board.isError ? <Panel><ErrorState error={board.error} onRetry={() => board.refetch()} /></Panel>
         : !items.length && !dq ? (
           <Panel><EmptyState icon={<SquareKanban className="size-6" />} title="No vehicles in the workshop" body="Open a job card when a vehicle comes in. Pick it from the vehicle register or add it there first."
             action={can('automobile.job.create') && <Button variant="primary" onClick={() => setParams({ new: '1' })}>New job card</Button>} /></Panel>
         ) : (
-          <div className="grid gap-3 overflow-x-auto pb-2 lg:grid-cols-[repeat(5,minmax(200px,1fr))]">
+          <div className="grid grid-cols-1 gap-3 overflow-x-auto pb-2 lg:grid-cols-[repeat(5,minmax(200px,1fr))]">
             {COLUMNS.map((c) => {
               const col = items.filter((j) => j.status === c.key);
               return (
-                <section key={c.key} aria-label={c.label} className={cn('glass flex min-h-[420px] min-w-[200px] flex-col rounded-panel bg-gradient-to-b to-transparent', c.tone)}>
+                <section key={c.key} aria-label={c.label} className={cn('glass flex min-h-[420px] min-w-[200px] flex-col rounded-panel', c.tone)}>
                   <header className="flex items-center justify-between px-3 pt-2.5 pb-2">
                     <div><h2 className="text-[12.5px] font-semibold">{c.label}</h2><p className="text-2xs text-ink-3">{c.hint}</p></div>
                     <Badge>{col.length}</Badge>
@@ -81,7 +81,7 @@ export function WorkshopBoardPage() {
                     <AnimatePresence>
                       {col.map((j) => (
                         <motion.div key={j.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                          <Link to={`/app/workshop/jobs/${j.id}`} className={cn('block rounded-[12px] border bg-solid p-2.5 shadow-sm transition hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none', j.overdue ? 'border-danger/50' : 'border-white')}>
+                          <Link to={`/app/workshop/jobs/${j.id}`} className={cn('block rounded-control border bg-solid p-2.5 transition hover:border-ink-3/60 focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none', j.overdue ? 'border-danger/50' : 'border-white')}>
                             <div className="flex items-center justify-between gap-1">
                               <Plate reg={j.asset.registrationNo} />
                               <span className="font-mono text-2xs text-ink-3">{j.number.split('/').pop()}</span>
@@ -131,7 +131,7 @@ export function InspectionRow({ item, result, note, onChange, disabled }: { item
       <div role="radiogroup" aria-label={item} className="flex rounded-[8px] bg-sunken p-0.5">
         {RESULTS.map((r) => (
           <button key={r.v} type="button" role="radio" aria-checked={result === r.v} disabled={disabled} onClick={() => onChange(r.v, note)}
-            className={cn('h-6 rounded-[6px] px-1.5 text-[11px] font-semibold transition', result === r.v ? r.cls : 'text-ink-3 hover:text-ink')}>{r.label}</button>
+            className={cn('h-6 rounded-[6px] px-1.5 text-2xs font-semibold transition', result === r.v ? r.cls : 'text-ink-3 hover:text-ink')}>{r.label}</button>
         ))}
       </div>
     </li>
@@ -184,7 +184,7 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
             render={(v) => <span className="flex w-full items-center gap-2"><Plate reg={v.registrationNo} /><span className="truncate">{v.make} {v.model}</span><span className="ml-auto truncate text-ink-3">{v.customer.name}</span></span>} />}
         </Field>
         {vehicle && (
-          <div className="flex flex-wrap items-center gap-2 rounded-[12px] bg-sunken/70 px-3 py-2 text-[12.5px]">
+          <div className="flex flex-wrap items-center gap-2 rounded-control bg-sunken/70 px-3 py-2 text-[12.5px]">
             <Car className="size-4 text-ink-3" /><b>{vehicle.make} {vehicle.model} {vehicle.variant}</b><span className="text-ink-3">{vehicle.fuel} · {vehicle.year}</span>
             <span className="ml-auto text-ink-3">Last reading {km(vehicle.odometerKm)}</span>
             {vehicle.openJob && <Badge tone="danger">Open job {vehicle.openJob.number}</Badge>}
@@ -211,7 +211,7 @@ function NewWorkshopJob({ open, vehicleId, onClose }: { open: boolean; vehicleId
         </section>
         <section>
           <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><Gauge className="size-4 text-ink-3" />Inspection checklist</h3>
-          <ul className="grid gap-x-5 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
             {inspection.map((r, i) => <InspectionRow key={r.item} item={r.item} result={r.result} note={r.note} onChange={(result, note) => setInspection(inspection.map((x, k) => (k === i ? { ...x, result, note } : x)))} />)}
           </ul>
         </section>

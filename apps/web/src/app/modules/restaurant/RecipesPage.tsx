@@ -35,7 +35,7 @@ export function RecipesPage() {
       <div className="mb-4"><Tabs value={view} onChange={setView} items={[{ value: 'dishes', label: 'Dishes' }, { value: 'variance', label: 'Usage variance' }]} /></div>
       {view === 'variance' ? <Variance /> : <>
       {fc.data && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile label="Dishes with a recipe" value={`${withRecipe.length} of ${fc.data.items.length}`} tone="brand" icon={<CookingPot className="size-4" />} sub={missing ? `${missing} still deduct nothing from stock` : 'All dishes mapped'} />
           <StatTile label="Average food cost" value={avg === null ? '—' : `${(avg * 100).toFixed(1)}%`} tone={avg !== null && avg > 0.35 ? 'warning' : 'accent'} sub="Of menu price before GST" />
           <StatTile label="Dishes above 35%" value={String(withRecipe.filter((r) => (r.foodCostPct ?? 0) > 35).length)} tone="danger" sub="Review portion or price" />
@@ -106,7 +106,7 @@ function RecipeDrawer({ row, onClose, editable }: { row: Row | null; onClose: ()
       footer={editable ? <><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={invalid} loading={save.isPending} onClick={() => save.mutate()}>Save recipe</Button></> : <Button onClick={onClose}>Close</Button>}>
       {row && (
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-2 rounded-[14px] bg-gradient-to-br from-brand-soft to-accent-soft p-3 text-center">
+          <div className="grid grid-cols-3 gap-2 rounded-panel bg-brand-soft p-3 text-center">
             <div><p className="text-2xs text-ink-3">Net price</p><p className="text-[16px] font-semibold tabular">{money(row.netPriceMinor)}</p></div>
             <div><p className="text-2xs text-ink-3">Portion cost</p><p className="text-[16px] font-semibold tabular">{money(cost)}</p></div>
             <div><p className="text-2xs text-ink-3">Food cost</p><p className={cn('text-[16px] font-semibold tabular', pctTone(pct))}>{pct === null ? '—' : `${pct.toFixed(1)}%`}</p></div>
@@ -155,7 +155,7 @@ function Variance() {
   return (
     <>
       {q.data && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile label="Theoretical usage" value={money(q.data.totals.theoreticalMinor)} tone="brand" icon={<CookingPot className="size-4" />} sub="What recipes say the dishes sold should use" />
           <StatTile label="Actual usage" value={money(q.data.totals.actualMinor)} tone="accent" icon={<Scale className="size-4" />} sub="Including wastage entries and count differences" />
           <StatTile label="Variance" value={money(q.data.totals.varianceMinor)} tone={q.data.totals.varianceMinor > 0 ? 'danger' : 'neutral'} sub={q.data.totals.variancePct === null ? 'No sales in this period' : `${q.data.totals.variancePct}% over theoretical`} />

@@ -41,13 +41,13 @@ export function ProgressPage() {
                       <span className="ml-auto text-2xs text-ink-3">by {d.by?.name}</span>
                       {editable && <Button size="sm" variant="ghost" onClick={() => setEditing(d)}>Edit</Button>}
                     </header>
-                    <div className="mt-3 grid gap-4 md:grid-cols-[1fr_1fr]">
+                    <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-[1fr_1fr]">
                       <ul className="space-y-2">{d.activities.map((a) => (
                         <li key={a.name} className="text-[12.5px]"><div className="flex justify-between gap-2"><span>{a.name}{a.note && <span className="text-ink-3"> · {a.note}</span>}</span><span className={cn('tabular', a.percent === 100 && 'font-semibold text-positive')}>{a.percent}%</span></div><Progress value={a.percent} label={a.name} /></li>
                       ))}</ul>
                       <div className="space-y-2 text-[13px]">
                         {d.notes && <p className="whitespace-pre-line">{d.notes}</p>}
-                        {d.hindrances && <p className="rounded-[10px] bg-warning-soft px-2.5 py-1.5 text-warning">Hindrance: {d.hindrances}</p>}
+                        {d.hindrances && <p className="rounded-control bg-warning-soft px-2.5 py-1.5 text-warning">Hindrance: {d.hindrances}</p>}
                       </div>
                     </div>
                   </article>

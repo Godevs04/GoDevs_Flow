@@ -47,7 +47,7 @@ export function HomeDashboard({ pulse }: { pulse: ReactNode }) {
     onError: (e) => toast.error(e),
   });
   if (!enabled) return can('pos.sale.view') ? <>{pulse}</> : null;
-  if (q.isLoading) return <div className="grid gap-4 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40 rounded-panel" />)}</div>;
+  if (q.isLoading) return <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40 rounded-panel" />)}</div>;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const data = q.data!;
   const widgets = editing ?? data.layout.widgets;
@@ -68,7 +68,7 @@ export function HomeDashboard({ pulse }: { pulse: ReactNode }) {
       </div>
       {editing ? <LayoutEditor widgets={editing} onChange={setEditing} renderPulse={() => pulse} live /> : (
         widgets.length ? (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {widgets.map((w) => <div key={w.id} className={clsx('min-w-0', SPAN[w.size ?? WIDGET_CATALOG[w.type].size])}>{w.type === 'business_pulse' ? pulse : <WidgetCard widget={w} />}</div>)}
           </div>
         ) : <p className="rounded-panel border border-dashed border-line-strong px-5 py-6 text-center text-[13px] text-ink-3">Your dashboard is empty. Use Customise to add widgets.</p>
@@ -89,7 +89,7 @@ export function LayoutEditor({ widgets, onChange, renderPulse, live, available }
   const set = (i: number, p: Partial<Widget>) => onChange(widgets.map((w, j) => (j === i ? { ...w, ...p } : w)));
   return (
     <div className="space-y-3">
-      <ul data-reorder-list className={clsx(live ? 'grid gap-4 lg:grid-cols-3' : 'space-y-1.5')} aria-label="Widgets, in order">
+      <ul data-reorder-list className={clsx(live ? 'grid grid-cols-1 gap-4 lg:grid-cols-3' : 'space-y-1.5')} aria-label="Widgets, in order">
         {widgets.map((w, i) => {
           const meta = WIDGET_CATALOG[w.type];
           return (
@@ -124,7 +124,7 @@ export function LayoutEditor({ widgets, onChange, renderPulse, live, available }
         })}
       </ul>
       <div className="rounded-panel border border-line bg-sunken/50 p-3">
-        <p className="mb-2 text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">Add a widget</p>
+        <p className="mb-2 text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">Add a widget</p>
         <div className="flex flex-wrap gap-1.5">
           {options.map((t) => {
             const used = widgets.some((w) => w.type === t);

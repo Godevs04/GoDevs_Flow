@@ -107,7 +107,7 @@ export function StorefrontPage() {
   const [cartOpen, setCartOpen] = useState(false);
   useEffect(() => { if (info.data) document.title = info.data.name; }, [info.data]);
 
-  if (info.isLoading) return <Shell><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-72 rounded-panel" />)}</div></Shell>;
+  if (info.isLoading) return <Shell><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-72 rounded-panel" />)}</div></Shell>;
   if (info.isError) return <Shell><div className="glass rounded-panel"><EmptyState icon={<Store className="size-6" />} title="This store is not available" body={(info.error as ApiError).status === 404 ? 'The link may be mistyped, or the store is closed right now.' : (info.error as Error).message} /></div></Shell>;
   const s = info.data!;
   return (
@@ -129,11 +129,11 @@ export function StorefrontPage() {
           ))}
         </div>
       </div>
-      {items.isLoading ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-72 rounded-panel" />)}</div>
+      {items.isLoading ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-72 rounded-panel" />)}</div>
         : items.isError ? <div className="glass rounded-panel"><ErrorState error={items.error} onRetry={() => items.refetch()} /></div>
         : !items.data?.items.length ? <div className="glass rounded-panel"><EmptyState icon={<Search className="size-6" />} title="Nothing found" body="Try another word or category." /></div>
         : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {items.data.items.map((it) => (
               <li key={it.id}>
                 <button onClick={() => setOpen(it)} className="group glass flex h-full w-full flex-col overflow-hidden rounded-[18px] text-left transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] focus-visible:ring-4 focus-visible:ring-[var(--store)]/30 focus-visible:outline-none">
@@ -166,7 +166,7 @@ function ItemDialog({ item, onClose, onAdd }: { item: Item; onClose: () => void;
   return (
     <Dialog open onClose={onClose} wide title={item.title}
       footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" disabled={v.available < 1} icon={<ShoppingBag className="size-4" />} onClick={() => onAdd(key, qty)}>{v.available < 1 ? 'Sold out' : `Add to cart · ${money(v.priceMinor * qty)}`}</Button></>}>
-      <div className="grid gap-4 sm:grid-cols-[1fr_1.1fr]">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_1.1fr]">
         <div>
           {item.images[img] ? <img src={item.images[img]} alt={item.title} referrerPolicy="no-referrer" className="aspect-[4/5] w-full rounded-[14px] object-cover" /> : <Placeholder title={item.title} className="aspect-[4/5] w-full rounded-[14px]" />}
           {item.images.length > 1 && <div className="mt-2 flex gap-1.5">{item.images.map((src, i) => <button key={src} onClick={() => setImg(i)} aria-label={`Photo ${i + 1}`} className={cn('size-12 overflow-hidden rounded-[8px] border-2', i === img ? 'border-[var(--store)]' : 'border-transparent')}><img src={src} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /></button>)}</div>}

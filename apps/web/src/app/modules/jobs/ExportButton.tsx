@@ -87,7 +87,7 @@ function RunCard({ run, highlight }: { run: JobRun; highlight?: boolean }) {
   const s = STATUS[run.status];
   const canDownload = run.status === 'succeeded' && run.file && !run.file.expired;
   return (
-    <div className={`rounded-[12px] border px-3.5 py-3 ${highlight ? 'border-brand/30 bg-brand-soft/30' : 'border-line bg-solid/70'}`}>
+    <div className={`rounded-control border px-3.5 py-3 ${highlight ? 'border-brand/30 bg-brand-soft/30' : 'border-line bg-solid/70'}`}>
       <div className="flex items-start gap-2">
         <span className="mt-0.5" aria-hidden>
           {isActive(run) ? <Loader2 className="size-4 animate-spin text-info" /> : run.status === 'succeeded' ? <CheckCircle2 className="size-4 text-positive" /> : <AlertTriangle className="size-4 text-danger" />}

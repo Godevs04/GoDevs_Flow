@@ -42,15 +42,15 @@ export function SiteDashboardPage() {
       <PageHeader title="Site dashboard" description="Each construction project with its site store, progress from daily reports, and cost to date against budget and contract value."
         meta={<Badge tone="brand">{live.length} live site{live.length === 1 ? '' : 's'}</Badge>}
         actions={can('projects.project.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New construction project</Button>} />
-      {res.isLoading ? <div className="grid gap-4 xl:grid-cols-2"><Skeleton className="h-80 rounded-panel" /><Skeleton className="h-80 rounded-panel" /></div>
+      {res.isLoading ? <div className="grid grid-cols-1 gap-4 xl:grid-cols-2"><Skeleton className="h-80 rounded-panel" /><Skeleton className="h-80 rounded-panel" /></div>
         : res.isError ? <Panel><ErrorState error={res.error} onRetry={() => res.refetch()} /></Panel>
         : !items.length ? <Panel><EmptyState icon={<HardHat className="size-6" />} title="No construction projects yet" body="Create a construction project, then set up its site store to receive and issue materials." action={can('projects.project.create') && <Button variant="primary" onClick={() => setCreating(true)}>New construction project</Button>} /></Panel>
         : (
           <>
-            <div className="grid gap-4 xl:grid-cols-2">{live.map((p) => <SiteCard key={p.id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">{live.map((p) => <SiteCard key={p.id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
             {!!done.length && <>
               <h2 className="mt-8 mb-3 text-[13px] font-semibold text-ink-2">Completed and closed</h2>
-              <div className="grid gap-4 xl:grid-cols-2">{done.map((p) => <SiteCard key={p.id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">{done.map((p) => <SiteCard key={p.id} p={p} onSetup={() => setSiteFor(p)} />)}</div>
             </>}
           </>
         )}
@@ -76,8 +76,8 @@ function SiteCard({ p, onSetup }: { p: SiteRow; onSetup: () => void }) {
         </div>
         <Badge tone={PROJECT_STATUS[p.status]?.tone}>{PROJECT_STATUS[p.status]?.label}</Badge>
       </header>
-      <div className="mt-4 grid gap-4 sm:grid-cols-[150px_1fr]">
-        <div className="flex flex-col items-center justify-center rounded-[14px] bg-solid p-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[150px_1fr]">
+        <div className="flex flex-col items-center justify-center rounded-panel bg-solid p-3">
           <Ring value={p.progress} />
           <p className="mt-1 text-2xs text-ink-3">{p.progress == null ? 'No progress reported' : 'Average of reported activities'}</p>
         </div>
@@ -89,7 +89,7 @@ function SiteCard({ p, onSetup }: { p: SiteRow; onSetup: () => void }) {
               <Figure label="Billed" value={rupees(m.billedMinor)} />
               <Figure label="Margin on contract" value={rupees(margin)} tone={margin >= 0 ? 'positive' : 'danger'} sub={m.contractValueMinor ? `${Math.round((margin / m.contractValueMinor) * 100)}% of contract` : undefined} />
             </div>
-            <div className="grid grid-cols-4 gap-1 text-[11.5px] text-ink-2">
+            <div className="grid grid-cols-4 gap-1 text-2xs text-ink-2">
               {[['Material', m.materialMinor], ['Labour', m.labourMinor + m.siteLabourMinor], ['Subcontract', m.subcontractMinor], ['Other', m.expenseMinor]].map(([l, v]) => <div key={l as string} className="rounded-[8px] bg-sunken/60 px-2 py-1"><p className="text-ink-3">{l}</p><p className="font-medium tabular">{rupees(v as number)}</p></div>)}
             </div>
           </> : <p className="text-[12.5px] text-ink-3">Costs are visible to project managers and accounts.</p>}
@@ -102,14 +102,14 @@ function SiteCard({ p, onSetup }: { p: SiteRow; onSetup: () => void }) {
         </div>
       </div>
       {p.lastReport && (
-        <footer className="mt-3 rounded-[12px] border border-line bg-solid p-2.5 text-[12.5px]">
+        <footer className="mt-3 rounded-control border border-line bg-solid p-2.5 text-[12.5px]">
           <p className="flex items-center gap-1.5 text-2xs text-ink-3">Last report {date(p.lastReport.date)} · {WEATHER[p.lastReport.weather]?.icon}{WEATHER[p.lastReport.weather]?.label}</p>
           {p.lastReport.notes && <p className="mt-0.5 line-clamp-2">{p.lastReport.notes}</p>}
           {p.lastReport.hindrances && <p className="mt-0.5 text-warning">Hindrance: {p.lastReport.hindrances}</p>}
         </footer>
       )}
       {!!p.activities.length && (
-        <ul className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">{p.activities.slice(0, 8).map((a) => (
+        <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">{p.activities.slice(0, 8).map((a) => (
           <li key={a.name} className="text-[12px]"><div className="flex justify-between"><span className="truncate">{a.name}</span><span className="tabular text-ink-3">{a.percent}%</span></div><Progress value={a.percent} label={a.name} /></li>
         ))}</ul>
       )}

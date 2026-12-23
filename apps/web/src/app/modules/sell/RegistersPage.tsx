@@ -75,7 +75,6 @@ function OpenShift() {
   if (!can('pos.register.view')) return null;
   return (
     <div className="glass relative overflow-hidden rounded-panel p-5">
-      <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-gradient-to-br from-[#007f4c]/20 to-[#0ea5a0]/10 blur-2xl" aria-hidden />
       <div className="relative flex flex-wrap items-end gap-4">
         <div className="mr-auto">
           <p className="flex items-center gap-2 text-[15px] font-semibold"><PlayCircle className="size-5 text-brand" /> Start your shift</p>
@@ -101,7 +100,7 @@ function MyShift({ shiftId }: { shiftId: string }) {
   const io = (shift.cashMovements ?? []).reduce((a, m) => a + (m.kind === 'in' ? m.amountMinor : -m.amountMinor), 0);
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <StatTile className="md:col-span-2" tone="brand" label={`${shift.register} · open ${relative(shift.openedAt)}`} value={money(expectedCashMinor)} icon={<Wallet className="size-4" />}
           sub={<>Cash that should be in the drawer · float {money(shift.openingFloatMinor)}{io ? ` · cash in/out ${money(io)}` : ''}</>}>
           <div className="flex flex-wrap gap-2">

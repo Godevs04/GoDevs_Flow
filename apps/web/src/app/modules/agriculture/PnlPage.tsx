@@ -36,7 +36,7 @@ export function PnlPage() {
               <Figure label="Unsold produce at cost" value={rupees(t.unsoldValueMinor ?? 0)} sub="Not counted in profit" />
             </div>
           )}
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {items.map((r) => {
               const unsold = r.unsoldMilli ?? Math.max(0, r.harvestedMilli - r.soldMilli);
               const margin = r.revenueMinor ? Math.round((r.profitMinor / r.revenueMinor) * 100) : null;
@@ -56,9 +56,9 @@ export function PnlPage() {
                     <Figure label="Profit" value={rupees(r.profitMinor)} tone={r.profitMinor >= 0 ? 'positive' : 'danger'} sub={margin != null ? `${margin}% of sales` : undefined} />
                   </div>
                   <div className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
-                    <div className="rounded-[10px] bg-solid p-2"><p className="text-ink-3">Harvested</p><p className="font-semibold tabular">{qty(r.harvestedMilli, r.produce?.unit)}</p>{!!r.expectedYieldMilli && <p className="text-2xs text-ink-3">of ~{qty(r.expectedYieldMilli, r.produce?.unit)} expected</p>}</div>
-                    <div className="rounded-[10px] bg-solid p-2"><p className="text-ink-3">Yield per acre</p><p className="font-semibold tabular">{qty(r.yieldPerAcreMilli, r.produce?.unit)}</p></div>
-                    <div className={cn('rounded-[10px] p-2', unsold ? 'bg-warning-soft/60' : 'bg-solid')}><p className="text-ink-3">Not yet sold</p><p className="font-semibold tabular">{qty(unsold, r.produce?.unit)}</p>{!!unsold && <p className="text-2xs text-ink-3">{money(r.unsoldValueMinor ?? 0)} at cost{r.avgPriceMinor != null ? ` · ~${money(Math.round((unsold * r.avgPriceMinor) / 1000))} at avg price` : ''}</p>}</div>
+                    <div className="rounded-control bg-solid p-2"><p className="text-ink-3">Harvested</p><p className="font-semibold tabular">{qty(r.harvestedMilli, r.produce?.unit)}</p>{!!r.expectedYieldMilli && <p className="text-2xs text-ink-3">of ~{qty(r.expectedYieldMilli, r.produce?.unit)} expected</p>}</div>
+                    <div className="rounded-control bg-solid p-2"><p className="text-ink-3">Yield per acre</p><p className="font-semibold tabular">{qty(r.yieldPerAcreMilli, r.produce?.unit)}</p></div>
+                    <div className={cn('rounded-control p-2', unsold ? 'bg-warning-soft/60' : 'bg-solid')}><p className="text-ink-3">Not yet sold</p><p className="font-semibold tabular">{qty(unsold, r.produce?.unit)}</p>{!!unsold && <p className="text-2xs text-ink-3">{money(r.unsoldValueMinor ?? 0)} at cost{r.avgPriceMinor != null ? ` · ~${money(Math.round((unsold * r.avgPriceMinor) / 1000))} at avg price` : ''}</p>}</div>
                   </div>
                   <div className="mt-3"><ShareBar parts={parts.filter((p) => p.value > 0)} /></div>
                 </article>

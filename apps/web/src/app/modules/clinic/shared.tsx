@@ -23,7 +23,7 @@ export const VISIT: Record<VisitStatus, { label: string; tone: 'info' | 'warning
   in_consultation: { label: 'With doctor', tone: 'violet', cls: 'bg-[#f0ebff] text-[#5b34c7] border-[#c3b2f5]' },
   completed: { label: 'Seen', tone: 'positive', cls: 'bg-[#e7f6ee] text-[#05663f] border-[#9ad9b8]' },
   no_show: { label: 'No-show', tone: 'danger', cls: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
-  cancelled: { label: 'Cancelled', tone: 'neutral', cls: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
+  cancelled: { label: 'Cancelled', tone: 'neutral', cls: 'bg-sunken text-ink-3 border-line-strong' },
 };
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -52,7 +52,7 @@ export function NotEmrNote({ className = '' }: { className?: string }) {
 export function AllergyBadge({ allergies }: { allergies?: string[] }) {
   if (!allergies?.length) return null;
   return (
-    <span className="inline-flex h-[22px] items-center gap-1 rounded-full bg-danger-soft px-2 text-[11.5px] font-semibold text-danger" title="Allergies">
+    <span className="inline-flex h-[22px] items-center gap-1 rounded-full bg-danger-soft px-2 text-2xs font-semibold text-danger" title="Allergies">
       <AlertTriangle className="size-3" aria-hidden />Allergic: {allergies.join(', ')}
     </span>
   );

@@ -24,12 +24,12 @@ export function useDebounced<T>(value: T, ms = 250) {
 export function Tabs<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[]; className?: string }) {
   const id = useId();
   return (
-    <div role="tablist" className={cn('inline-flex items-center gap-0.5 rounded-[11px] border border-line bg-sunken p-1', className)}>
+    <div role="tablist" className={cn('inline-flex items-center max-w-full gap-0.5 overflow-x-auto rounded-control border border-line bg-sunken p-0.5', className)}>
       {items.map((t) => {
         const active = t.value === value;
         return (
-          <button key={t.value} role="tab" aria-selected={active} onClick={() => onChange(t.value)} className={cn('relative h-7 rounded-[8px] px-3 text-[13px] font-medium whitespace-nowrap transition-colors', active ? 'text-ink' : 'text-ink-3 hover:text-ink-2')}>
-            {active && <motion.span layoutId={`tab-${id}`} className="absolute inset-0 rounded-[8px] bg-solid shadow-[0_1px_2px_rgb(16_24_40/0.1)]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+          <button key={t.value} role="tab" aria-selected={active} onClick={() => onChange(t.value)} className={cn('relative h-8 shrink-0 rounded-[6px] px-3 text-[13px] font-medium pointer-coarse:min-h-10 whitespace-nowrap transition-colors', active ? 'text-brand-strong' : 'text-ink-2 hover:text-ink')}>
+            {active && <motion.span layoutId={`tab-${id}`} className="absolute inset-0 rounded-[6px] border border-line-strong bg-solid" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
             <span className="relative flex items-center gap-1.5">
               {t.label}
               {t.count !== undefined && <span className={cn('rounded-full px-1.5 text-2xs tabular', active ? 'bg-brand-soft text-brand' : 'bg-line text-ink-3')}>{t.count}</span>}
@@ -55,72 +55,74 @@ export function CountUp({ value, format = (n: number) => money(Math.round(n)) }:
 }
 
 const tileTones = {
-  brand: 'text-brand',
-  accent: 'text-accent',
-  warning: 'text-warning',
-  danger: 'text-danger',
-  neutral: 'text-ink-2',
+  brand: 'bg-brand-soft text-brand',
+  accent: 'bg-accent-soft text-accent',
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft text-danger',
+  neutral: 'bg-sunken text-ink-2',
 };
 
-/** KPI tile: soft grey card, small icon + label, large figure, a tinted change pill. Linked tiles show ↗. */
+/** KPI tile: white card, tinted icon square, large figure, a change pill. Linked tiles show ↗. */
 export function StatTile({ label, value, sub, icon, tone = 'brand', trend, children, className, to }: {
   label: string; value: ReactNode; sub?: ReactNode; icon?: ReactNode; tone?: keyof typeof tileTones; trend?: number | null; children?: ReactNode; className?: string; to?: string;
 }) {
   const body = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-ink-2">
-          {icon && <span className={cn('flex size-4 shrink-0 items-center justify-center [&>svg]:size-4', tileTones[tone])}>{icon}</span>}
-          <span className="truncate">{label}</span>
-        </p>
-        {to && <ArrowUpRight className="size-4 shrink-0 text-ink-3 transition group-hover:text-ink" aria-hidden />}
+      <div className="flex min-h-8 items-center gap-2.5">
+        {icon && <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-control [&>svg]:size-[18px]', tileTones[tone])} aria-hidden>{icon}</span>}
+        <p className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink-2">{label}</p>
+        {to && <ArrowUpRight className="size-4 shrink-0 text-ink-3 transition-colors group-hover:text-brand" aria-hidden />}
       </div>
-      <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <p className="text-[26px] leading-8 font-semibold tracking-[-0.03em] text-ink tabular">{value}</p>
-        <div className="flex items-center gap-1.5 text-[12px] text-ink-3">
+      <p className="mt-3 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-ink tabular">{value}</p>
+      {(sub || (trend !== undefined && trend !== null)) && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-3">
           {trend !== undefined && trend !== null && (
-            <span className={cn('inline-flex items-center gap-0.5 rounded-[6px] px-1.5 py-px font-semibold tabular', trend >= 0 ? 'bg-positive-soft text-positive' : 'bg-danger-soft text-danger')}>
-              {trend >= 0 ? <TrendingUp className="size-3" aria-hidden /> : <TrendingDown className="size-3" aria-hidden />} {Math.abs(trend).toFixed(1)}%
+            <span className={cn('inline-flex items-center gap-1 rounded-[5px] px-1.5 py-px font-semibold tabular', trend >= 0 ? 'bg-positive-soft text-positive' : 'bg-danger-soft text-danger')}>
+              {trend >= 0 ? <TrendingUp className="size-3.5" aria-hidden /> : <TrendingDown className="size-3.5" aria-hidden />}
+              <span className="sr-only">{trend >= 0 ? 'Up' : 'Down'}</span> {Math.abs(trend).toFixed(1)}%
             </span>
           )}
           {sub}
         </div>
-      </div>
+      )}
       {children && <div className="mt-3">{children}</div>}
     </>
   );
-  const cls = cn('anim-rise group relative block rounded-panel border border-line bg-sunken p-4', to && 'transition hover:border-line-strong hover:bg-[#f0f1f3]', className);
+  const cls = cn('anim-rise group relative block rounded-panel border border-line bg-solid p-4', to && 'transition-colors hover:border-brand', className);
   return to ? <Link to={to} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
 // ---------------------------------------------------------------- charts (SVG, no dependency)
 
-export function BarChart({ data, height = 140, format = money, accent = '#0f9f6e', label }: { data: { key: string; label: string; value: number; sub?: string }[]; height?: number; format?: (n: number) => string; accent?: string; label: string }) {
+export function BarChart({ data, height = 140, format = money, accent = '#007f4c', label }: { data: { key: string; label: string; value: number; sub?: string }[]; height?: number; format?: (n: number) => string; accent?: string; label: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.value));
-    return (
+  return (
     <figure aria-label={label} className="relative">
       <svg viewBox={`0 0 ${data.length * 24} ${height}`} preserveAspectRatio="none" className="h-[var(--h)] w-full overflow-visible" style={{ ['--h' as string]: `${height}px` }} role="img" aria-hidden>
+        {[0.25, 0.5, 0.75].map((g) => <line key={g} x1={0} x2={data.length * 24} y1={height * g} y2={height * g} stroke="#e2e8f0" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />)}
+        <line x1={0} x2={data.length * 24} y1={height} y2={height} stroke="#cbd5e1" vectorEffect="non-scaling-stroke" />
         {data.map((d, i) => {
           const h = Math.max(d.value > 0 ? 4 : 0, (d.value / max) * (height - 4));
           const last = i === data.length - 1;
           return (
             <g key={d.key} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-              <rect x={i * 24 + 3} width="18" y={0} height={height} rx="5" fill="#eef0f2" />
-              <motion.rect x={i * 24 + 3} width="18" rx="5" fill={hover === i || last ? accent : `${accent}99`}
+              {/* Full-height hover target; tinted while hovered. */}
+              <rect x={i * 24} width="24" y={0} height={height} fill={hover === i ? '#f1f5f9' : 'transparent'} />
+              <motion.rect x={i * 24 + 4} width="16" rx="1.5" fill={hover === i || last ? accent : `${accent}80`}
                 initial={{ y: height, height: 0 }} animate={{ y: height - h, height: h }} transition={{ delay: i * 0.025, type: 'spring', stiffness: 220, damping: 26 }} />
             </g>
           );
         })}
       </svg>
-      <div className="mt-1.5 flex justify-between text-2xs text-ink-3">
+      <div className="mt-2 flex justify-between text-2xs text-ink-3">
         <span>{data[0]?.label}</span>
         <span>{data[data.length - 1]?.label}</span>
       </div>
       {hover !== null && data[hover] && (
-        <div className="pointer-events-none absolute -top-2 rounded-[8px] bg-ink px-2 py-1 text-[11.5px] text-white shadow-lg" style={{ left: `calc(${((hover + 0.5) / data.length) * 100}% - 50px)`, minWidth: 100 }}>
+        <div className="pointer-events-none absolute -top-2 rounded-[6px] bg-ink px-2.5 py-1.5 text-[12.5px] text-white" style={{ left: `calc(${((hover + 0.5) / data.length) * 100}% - 50px)`, minWidth: 100 }}>
           <p className="font-semibold tabular">{format(data[hover].value)}</p>
-          <p className="text-white/60">{data[hover].label}{data[hover].sub ? ` · ${data[hover].sub}` : ''}</p>
+          <p className="text-white/75">{data[hover].label}{data[hover].sub ? ` · ${data[hover].sub}` : ''}</p>
         </div>
       )}
       <figcaption className="sr-only">{label}: {data.map((d) => `${d.label} ${format(d.value)}`).join(', ')}</figcaption>
@@ -128,7 +130,7 @@ export function BarChart({ data, height = 140, format = money, accent = '#0f9f6e
   );
 }
 
-const MIX_COLORS = ['#0f9f6e', '#2e6be6', '#f38744', '#7a4fe0', '#e0447c', '#0ea5a0', '#64748b'];
+const MIX_COLORS = ['#007f4c', '#2563eb', '#f97316', '#6d3fd4', '#db2777', '#0ea5a0', '#64748b'];
 
 /** Horizontal stacked share bar with legend — for payment mix and similar parts-of-whole. */
 export function ShareBar({ parts, format = money }: { parts: { label: string; value: number }[]; format?: (n: number) => string }) {
@@ -136,7 +138,7 @@ export function ShareBar({ parts, format = money }: { parts: { label: string; va
   if (!total) return <p className="text-[13px] text-ink-3">Nothing yet.</p>;
   return (
     <div>
-      <div className="flex h-2.5 overflow-hidden rounded-full bg-sunken">
+      <div className="flex h-3 gap-px overflow-hidden rounded-[4px] bg-sunken">
         {parts.map((p, i) => (
           <motion.div key={p.label} initial={{ width: 0 }} animate={{ width: `${(Math.max(0, p.value) / total) * 100}%` }} transition={{ duration: 0.6, delay: i * 0.05 }} style={{ background: MIX_COLORS[i % MIX_COLORS.length] }} />
         ))}
@@ -144,7 +146,7 @@ export function ShareBar({ parts, format = money }: { parts: { label: string; va
       <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px]">
         {parts.map((p, i) => (
           <li key={p.label} className="flex items-center gap-2">
-            <span className="size-2 rounded-full" style={{ background: MIX_COLORS[i % MIX_COLORS.length] }} />
+            <span className="size-2.5 rounded-[3px]" style={{ background: MIX_COLORS[i % MIX_COLORS.length] }} />
             <span className="text-ink-2 capitalize">{p.label.replace('_', ' ')}</span>
             <span className="ml-auto font-medium tabular">{format(p.value)}</span>
           </li>
@@ -156,7 +158,7 @@ export function ShareBar({ parts, format = money }: { parts: { label: string; va
 
 // ---------------------------------------------------------------- inputs
 
-const inputBase = 'h-9 w-full rounded-control border border-line-strong bg-solid px-3 text-ink shadow-[0_1px_2px_rgb(16_24_40/0.04)] placeholder:text-ink-3 transition-[border-color,box-shadow] focus:border-brand focus:ring-4 focus:ring-brand/12 focus:outline-none disabled:bg-sunken';
+const inputBase = 'h-9 w-full rounded-control border border-line-strong bg-solid px-3 text-ink placeholder:text-ink-3 transition-[border-color,box-shadow] focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none pointer-coarse:min-h-11 disabled:bg-sunken';
 
 /** Rupee input that stores integer paise; parses text exactly (no floating point). */
 export const MoneyInput = forwardRef<HTMLInputElement, { value: number | null | undefined; onChange: (minor: number | null) => void; invalid?: boolean; className?: string; placeholder?: string; id?: string; disabled?: boolean; autoFocus?: boolean; 'aria-label'?: string; 'aria-describedby'?: string; onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> }>(
@@ -227,7 +229,7 @@ export function SearchInput({ value, onChange, placeholder = 'Search…', classN
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-3" />
       <input ref={inputRef} autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className={cn(inputBase, 'pr-8 pl-9')} />
       {value && (
-        <button type="button" aria-label="Clear search" onClick={() => onChange('')} className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-ink-3 hover:text-ink">
+        <button type="button" aria-label="Clear search" onClick={() => onChange('')} className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded text-ink-3 hover:text-ink">
           <X className="size-3.5" />
         </button>
       )}
@@ -242,8 +244,8 @@ export function Pager({ page, total, limit, onPage }: { page: number; total: num
     <div className="flex items-center justify-between border-t border-line px-4 py-2 text-[12.5px] text-ink-3">
       <span className="tabular">{((page - 1) * limit + 1).toLocaleString('en-IN')}–{Math.min(page * limit, total).toLocaleString('en-IN')} of {total.toLocaleString('en-IN')}</span>
       <div className="flex gap-1">
-        <button disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page" className="rounded-[7px] p-1 hover:bg-sunken disabled:opacity-40"><ChevronLeft className="size-4" /></button>
-        <button disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page" className="rounded-[7px] p-1 hover:bg-sunken disabled:opacity-40"><ChevronRight className="size-4" /></button>
+        <button disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page" className="flex size-8 items-center justify-center rounded-control border border-line text-ink-2 transition-colors hover:bg-sunken disabled:opacity-40 pointer-coarse:size-11"><ChevronLeft className="size-4" /></button>
+        <button disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page" className="flex size-8 items-center justify-center rounded-control border border-line text-ink-2 transition-colors hover:bg-sunken disabled:opacity-40 pointer-coarse:size-11"><ChevronRight className="size-4" /></button>
       </div>
     </div>
   );
@@ -303,7 +305,7 @@ export function EntityPicker<T extends { id: string }>({ path, value, onChange, 
           className={cn(inputBase, invalid && 'border-danger')} />
       )}
       {open && (
-        <div className="anim-pop absolute z-30 mt-1 max-h-72 w-full min-w-[260px] overflow-y-auto rounded-[12px] border border-line bg-solid p-1 shadow-[var(--shadow-lift)]" role="listbox">
+        <div className="anim-pop absolute z-30 mt-1 max-h-72 w-full min-w-[260px] overflow-y-auto rounded-control border border-line bg-solid p-1 shadow-[var(--shadow-lift)]" role="listbox">
           {list.isLoading && <p className="px-3 py-3 text-[13px] text-ink-3">Searching…</p>}
           {!list.isLoading && !items.length && <p className="px-3 py-3 text-[13px] text-ink-3">No match{q ? ` for “${q}”` : ''}.</p>}
           {items.map((it, i) => (

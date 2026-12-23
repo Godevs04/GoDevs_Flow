@@ -59,13 +59,13 @@ export function TimesheetsPage() {
       </div>
       <div className="mb-4 grid grid-cols-7 gap-2">
         {days.map((d, i) => (
-          <div key={i} className={cn('glass rounded-[14px] p-2.5 text-center', isoDay(d) === isoDay() && 'ring-2 ring-brand/40')}>
+          <div key={i} className={cn('glass rounded-panel p-2.5 text-center', isoDay(d) === isoDay() && 'ring-2 ring-brand/40')}>
             <p className="text-2xs text-ink-3">{dayLabel(d)}</p>
             <p className={cn('text-[17px] font-semibold tabular', !perDay[i] && 'text-ink-3')}>{qty(perDay[i], 'h')}</p>
           </div>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
         <Panel flush title="Entries">
           {list.isLoading ? <TableSkeleton rows={6} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !items.length ? (
             <EmptyState icon={<Timer className="size-6" />} title="No time booked this week" body={can('projects.timesheet.create') ? 'Book hours above; they show up here and in each project’s labour cost.' : 'Nothing booked for this week.'} />
@@ -95,7 +95,7 @@ export function TimesheetsPage() {
             <ul className="space-y-2.5">{list.data.byPerson.map((b) => (
               <li key={b.personId} className="text-[13px]">
                 <div className="flex justify-between"><span className="font-medium">{b.name}</span><span className="tabular">{qty(b.hoursMilli, 'h')}</span></div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-gradient-to-r from-[#007f4c] to-[#0ea5a0]" style={{ width: `${Math.min(100, (b.hoursMilli / 48_000) * 100)}%` }} /></div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (b.hoursMilli / 48_000) * 100)}%` }} /></div>
                 {b.costMinor !== undefined && <p className="mt-0.5 text-2xs text-ink-3">{money(b.costMinor)}</p>}
               </li>
             ))}</ul>
@@ -155,12 +155,12 @@ function Entry({ defaultPerson, initialProject, canCost }: { defaultPerson: stri
   return (
     <Panel title="Book time">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <Field label="Project" error={errors.projectId}>{(p) => <ProjectSelect id={p.id} value={f.projectId} onChange={(id) => setF({ ...f, projectId: id, taskId: '' })} />}</Field>
           <Field label="Task" optional>{(p) => <Select {...p} value={f.taskId} disabled={!f.projectId} onChange={(e) => setF({ ...f, taskId: e.target.value })}><option value="">General project work</option>{tasks.data?.items.filter((t) => t.status !== 'done' || t.id === f.taskId).map((t) => <option key={t.id} value={t.id}>{t.number} · {t.title}</option>)}</Select>}</Field>
           <Field label="Person" error={errors.person}>{(p) => <PersonSelect id={p.id} value={person} allowEmpty={!person} placeholder="Choose" onChange={(k) => setF({ ...f, person: k })} />}</Field>
         </div>
-        <div className={canCost ? 'grid items-start gap-3 md:grid-cols-[160px_120px_160px_1fr_auto]' : 'grid items-start gap-3 md:grid-cols-[160px_120px_1fr_auto]'}>
+        <div className={canCost ? 'grid grid-cols-1 items-start gap-3 md:grid-cols-[160px_120px_160px_1fr_auto]' : 'grid grid-cols-1 items-start gap-3 md:grid-cols-[160px_120px_1fr_auto]'}>
           <Field label="Date" error={errors.date}>{(p) => <Input {...p} type="date" max={isoDay()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
           <Field label="Hours" error={errors.hoursMilli}>{(p) => <QtyInput {...p} unit="h" value={f.hours} onChange={(v) => setF({ ...f, hours: v })} />}</Field>
           {canCost && <Field label="Rate per hour" optional>{(p) => <MoneyInput {...p} placeholder="From CTC" value={f.rate} onChange={(v) => setF({ ...f, rate: v })} />}</Field>}

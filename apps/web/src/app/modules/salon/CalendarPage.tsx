@@ -19,7 +19,7 @@ const STATUS: Record<Appt['status'], { label: string; cls: string }> = {
   confirmed: { label: 'Confirmed', cls: 'bg-[#f0ebff] text-[#5b34c7] border-[#c3b2f5]' },
   arrived: { label: 'In chair', cls: 'bg-[#fdebf3] text-[#be185d] border-[#f3b0cd]' },
   completed: { label: 'Billed', cls: 'bg-[#e7f6ee] text-[#05663f] border-[#9ad9b8]' },
-  cancelled: { label: 'Cancelled', cls: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
+  cancelled: { label: 'Cancelled', cls: 'bg-sunken text-ink-3 border-line-strong' },
   no_show: { label: 'No-show', cls: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
 };
 
@@ -90,7 +90,7 @@ export function SalonCalendarPage() {
                       const width = Math.max(44, ((+en - +st) / 3_600_000) * HOUR_W - 4);
                       return (
                         <motion.button key={a.id} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} onClick={() => setOpen(a)} style={{ left: left + 2, width }}
-                          className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-[10px] border border-l-[3px] px-2 py-1 text-left transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)]', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
+                          className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-control border border-l-[3px] px-2 py-1 text-left transition hover:brightness-[0.97]', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
                           <p className="truncate text-[12.5px] font-semibold">{a.customer.name}</p>
                           <p className="truncate text-2xs opacity-80">{hhmm(a.start)} · {a.services.map((x) => x.name).join(', ')}</p>
                         </motion.button>
@@ -178,7 +178,7 @@ function ApptDialog({ appt, onClose, onCheckout }: { appt: Appt; onClose: () => 
       </>}>
       <div className="space-y-3 text-[13px]">
         <div className="flex flex-wrap gap-1.5"><Badge tone="brand">{STATUS[appt.status].label}</Badge>{appt.staffName && <Badge>{appt.staffName}</Badge>}{appt.customer.phone && <Badge>{appt.customer.phone}</Badge>}</div>
-        <ul className="divide-y divide-line rounded-[12px] bg-sunken/50">
+        <ul className="divide-y divide-line rounded-control bg-sunken/50">
           {appt.services.map((s) => <li key={s.productId} className="flex justify-between px-3 py-2"><span>{s.name} <span className="text-ink-3">· {s.minutes} min</span></span><span className="tabular">{money(s.priceMinor)}</span></li>)}
         </ul>
         {appt.note && <p className="text-ink-3">{appt.note}</p>}
@@ -267,7 +267,7 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
               <ul className="space-y-1.5">{svc.map((s) => {
                 const options = pkgsFor(s.productId);
                 return (
-                  <li key={s.key} className="grid grid-cols-[1fr_140px_190px_24px] items-center gap-2 rounded-[10px] bg-sunken/50 px-2.5 py-1.5">
+                  <li key={s.key} className="grid grid-cols-[1fr_140px_190px_24px] items-center gap-2 rounded-control bg-sunken/50 px-2.5 py-1.5">
                     <span className="truncate font-medium">{name(s.productId)}</span>
                     <Select aria-label="Stylist" className="h-8" value={s.staffId} onChange={(e) => setSvc(svc.map((x) => (x.key === s.key ? { ...x, staffId: e.target.value } : x)))}><option value="">No stylist</option>{staff.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</Select>
                     <Select aria-label="Pay with" className="h-8" value={s.packageId} onChange={(e) => setSvc(svc.map((x) => (x.key === s.key ? { ...x, packageId: e.target.value } : x)))}>
@@ -285,7 +285,7 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
             </div>
             {!prods.length ? <p className="text-ink-3">None. Products sold here come out of stock.</p> : (
               <ul className="space-y-1.5">{prods.map((p) => (
-                <li key={p.key} className="grid grid-cols-[1fr_100px_150px_24px] items-center gap-2 rounded-[10px] bg-sunken/50 px-2.5 py-1.5">
+                <li key={p.key} className="grid grid-cols-[1fr_100px_150px_24px] items-center gap-2 rounded-control bg-sunken/50 px-2.5 py-1.5">
                   <span className="truncate font-medium">{p.name}</span>
                   <QtyInput aria-label="Quantity" value={p.qtyMilli} onChange={(v) => setProds(prods.map((x) => (x.key === p.key ? { ...x, qtyMilli: v ?? 1000 } : x)))} />
                   <Select aria-label="Sold by" className="h-8" value={p.staffId} onChange={(e) => setProds(prods.map((x) => (x.key === p.key ? { ...x, staffId: e.target.value } : x)))}><option value="">No stylist</option>{staff.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</Select>
@@ -294,7 +294,7 @@ export function CheckoutDrawer({ state, onClose, staff, branchId }: { state: { a
               ))}</ul>
             )}
           </section>
-          <div className="rounded-[12px] bg-sunken/70 p-3">{quote.isError ? <ErrorState error={quote.error} /> : <QuoteBreakup q={q} />}{q?.discountMinor ? <p className="mt-1 text-2xs text-ink-3">Includes discount of {money(q.discountMinor)}{q.membership ? ` (${q.membership.name} membership)` : ''}.</p> : null}</div>
+          <div className="rounded-control bg-sunken/70 p-3">{quote.isError ? <ErrorState error={quote.error} /> : <QuoteBreakup q={q} />}{q?.discountMinor ? <p className="mt-1 text-2xs text-ink-3">Includes discount of {money(q.discountMinor)}{q.membership ? ` (${q.membership.name} membership)` : ''}.</p> : null}</div>
           <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />
         </div>
       )}

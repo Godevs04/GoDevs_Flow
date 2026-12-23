@@ -101,12 +101,12 @@ function Collections() {
       </div>
       {q.isLoading ? <TableSkeleton rows={6} cols={4} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : d && (
         <>
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
             <StatTile label="Collected" value={money(d.totalMinor)} sub={`${d.count} receipts`} tone="accent" />
             <StatTile label="GST in collections" value={money(d.taxMinor)} sub="output tax on taxable courses" tone="neutral" />
             <StatTile label="Average receipt" value={money(d.count ? Math.round(d.totalMinor / d.count) : 0)} tone="brand" />
           </div>
-          <div className="grid items-start gap-4 lg:grid-cols-[1fr_380px]">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_380px]">
             <Panel title="Collections by day">{d.byDay.length ? <BarChart label="Fee collections by day" data={d.byDay.map((x) => ({ key: x.day, label: date(x.day), value: x.amountMinor }))} /> : <p className="text-[13px] text-ink-3">No collections in this period.</p>}</Panel>
             <div className="space-y-4">
               <Panel title="By course">

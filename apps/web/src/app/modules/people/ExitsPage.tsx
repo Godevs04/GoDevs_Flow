@@ -194,7 +194,7 @@ function Statement({ exit: x, company }: { exit: Exit; company: Company }) {
   const rows = Math.max(earn.length, ded.length);
   const svc = x.service;
   return (
-    <article className="fnf mx-auto mt-4 max-w-[820px] rounded-[16px] border border-line bg-solid p-8 shadow-[var(--shadow-glass)] print:mt-0 print:p-0">
+    <article className="fnf mx-auto mt-4 max-w-[820px] rounded-panel border border-line bg-solid p-8 shadow-[var(--shadow-glass)] print:mt-0 print:p-0">
       <header className="flex items-start justify-between border-b-2 border-ink/80 pb-4">
         <div>
           <h1 className="text-[20px] font-bold">{company.name}</h1>
@@ -229,7 +229,7 @@ function Statement({ exit: x, company }: { exit: Exit; company: Company }) {
         <p className="mt-3 text-[13px]"><span className="font-medium">Expense claims settled: </span>{x.reimbursements.map((r) => `${r.name} ${money(r.amountMinor)}`).join(' · ')}</p>
       )}
       {x.gratuity && !x.gratuity.eligible && x.gratuity.reason && <p className="mt-2 text-[12px] text-ink-3">Gratuity: {x.gratuity.reason}</p>}
-      <div className="mt-4 flex items-center justify-between rounded-[12px] bg-brand-soft/60 px-4 py-3 print:border print:border-ink/40 print:bg-transparent">
+      <div className="mt-4 flex items-center justify-between rounded-control bg-brand-soft/60 px-4 py-3 print:border print:border-ink/40 print:bg-transparent">
         <div><p className="text-[12px] font-semibold tracking-[0.06em] text-ink-3 uppercase">Net settlement</p><p className="text-[13px] text-ink-2">{amountInWords(x.netMinor ?? 0)}</p></div>
         <p className="text-[24px] font-bold tabular">{money(x.netMinor ?? 0)}</p>
       </div>
@@ -314,7 +314,7 @@ function PolicyEditor() {
           These rules drive every settlement. The starting values follow common Indian practice (Payment of Gratuity Act: 15 days per year on a 26-day month after 5 years, ₹20 lakh cap; earned leave encashed on basic). Check them against your appointment letters, standing orders and current law before relying on them.
           {!q.data?.saved && ' Not saved yet: these are the defaults.'}</p>
       </Panel>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel title="Leave encashment">
           <div className="space-y-3">
             <Checkbox disabled={!editable} checked={p.leaveEncashment.enabled} onChange={(e) => up('leaveEncashment', { enabled: e.target.checked })} label="Encash leave balance at exit" />

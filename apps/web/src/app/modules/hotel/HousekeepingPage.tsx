@@ -42,7 +42,7 @@ export function HousekeepingPage() {
         : board.isError ? <Panel><ErrorState error={board.error} onRetry={() => board.refetch()} /></Panel>
         : !b!.rooms.length ? <Panel><EmptyState icon={<BedDouble className="size-6" />} title="No rooms yet" body="Rooms appear here once they are added under Rooms & rates." /></Panel>
         : (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="space-y-4">
               {!rooms.length && <Panel><EmptyState icon={<CheckCircle2 className="size-6" />} title="Nothing here" body={filter === 'vacant_dirty' ? 'Every vacant room is clean.' : 'No rooms match this filter.'} /></Panel>}
               {floors.map((fl) => (
@@ -54,13 +54,13 @@ export function HousekeepingPage() {
                       return (
                         <motion.button key={r.id} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 16) * 0.015 }} whileHover={{ y: -2 }}
                           onClick={() => setOpen(r)} aria-label={`Room ${r.number}, ${s.label}`}
-                          className={cn('glass relative flex min-h-[112px] flex-col rounded-[14px] border-2 bg-gradient-to-br p-3 text-left', s.tile, priority(r) && 'ring-2 ring-danger/60')}>
+                          className={cn('glass relative flex min-h-[112px] flex-col rounded-panel border-2 p-3 text-left', s.tile, priority(r) && 'ring-2 ring-danger/60')}>
                           <div className="flex items-start justify-between">
                             <span className="text-[19px] font-semibold tracking-tight">{r.number}</span>
                             <span className="text-2xs font-semibold text-ink-3">{r.typeCode}</span>
                           </div>
-                          <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-2"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}</span>
-                          <div className="mt-auto space-y-0.5 text-[11px]">
+                          <span className="flex items-center gap-1.5 text-2xs font-medium text-ink-2"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}</span>
+                          <div className="mt-auto space-y-0.5 text-2xs">
                             {r.guest && <p className="flex items-center gap-1 truncate text-ink-2">{r.guest.departing ? <LogOut className="size-3 text-violet-600" /> : <BedDouble className="size-3" />}{r.guest.name}{r.guest.departing ? ' · leaving' : ` · till ${fmtDay(r.guest.checkOut)}`}</p>}
                             {r.arrivalToday && <p className="flex items-center gap-1 truncate font-medium text-sky-700"><LogIn className="size-3" />Arrival: {r.arrivalToday}</p>}
                             {r.hk?.assigneeName && <p className="flex items-center gap-1 truncate text-ink-3"><UserRound className="size-3" />{r.hk.assigneeName}</p>}

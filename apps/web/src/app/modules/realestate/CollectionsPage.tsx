@@ -59,7 +59,7 @@ function CollectionsReport({ tab }: { tab: 'collections' | 'overdue' }) {
       </div>
       {tab === 'collections' ? (
         <>
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Panel title="By project" flush>
               <Table>
                 <thead><tr><Th>Project</Th><Th align="right">Collected</Th><Th align="right">Demanded (all time)</Th><Th align="right">Outstanding</Th><Th align="right">Overdue</Th></tr></thead>
@@ -135,7 +135,7 @@ function Commissions() {
   return (
     <div className="space-y-4">
       <p className="text-[13px] text-ink-3">Commission is fixed on the agreement value at the rate set on the employee or channel partner when the booking is made, and is earned as the buyer pays (in proportion to what has been received against the agreement value). Approve and pay it from the booking; channel partners have TDS u/s 194H deducted at your configured rate. Cancelled bookings reverse what is unpaid.</p>
-      <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_1fr]">
         <Panel flush title="Earned and unpaid, by person">
           {!byParty.length ? <p className="p-4 text-[13px] text-ink-3">No commission payable.</p> : (
             <ul className="divide-y divide-line text-[13px]">{byParty.map((p) => <li key={p.party + p.name} className="flex items-center justify-between px-4 py-2"><span><span className="font-medium">{p.name}</span><span className="block text-2xs text-ink-3">{p.party.replace('_', ' ')} · {p.bookings} booking{p.bookings === 1 ? '' : 's'}</span></span><span className="text-right"><span className="block font-semibold tabular">{money(p.accruedMinor - p.paidMinor)}</span><span className="block text-2xs text-ink-3">earned {money(p.accruedMinor)} of {money(p.amountMinor)} · paid {money(p.paidMinor)}</span></span></li>)}</ul>

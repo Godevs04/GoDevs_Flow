@@ -29,7 +29,7 @@ export function FreightBillingPage() {
         meta={<>{s && <Badge tone="violet">{s.reverseCharge ? 'Reverse charge — tax 0% on invoice' : `GST ${s.freightTaxRate / 100}% · SAC ${s.sac}`}</Badge>}{payers.data && <Badge tone="brand">{money(items.reduce((a, p) => a + p.freightMinor, 0))} unbilled</Badge>}</>}
         actions={can('logistics.freight.configure') && <Button icon={<Settings2 className="size-4" />} onClick={() => setSettingsOpen(true)}>Tax settings</Button>} />
       {payers.isError ? <Panel><ErrorState error={payers.error} onRetry={() => payers.refetch()} /></Panel> : (
-        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <Panel title="Unbilled by paying party" flush>
             {payers.isLoading ? <div className="space-y-2 p-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}</div> : !items.length ? (
               <EmptyState icon={<ReceiptText className="size-6" />} title="Everything is billed" body="Shipments appear here until their freight is invoiced." />
@@ -107,7 +107,7 @@ function PayerShipments({ payer }: { payer: Payer }) {
       <Dialog open={Boolean(quote)} onClose={() => setQuote(null)} wide title={`Invoice ${payer.name}`} footer={<><Button onClick={() => setQuote(null)}>Cancel</Button><Button variant="primary" loading={bill.isPending} onClick={() => bill.mutate()}>Create GST invoice</Button></>}>
         {quote && (
           <div className="space-y-3">
-            <div className="rounded-[12px] bg-sunken/70 p-3"><QuoteBreakup q={quote} label="Invoice total" /></div>
+            <div className="rounded-control bg-sunken/70 p-3"><QuoteBreakup q={quote} label="Invoice total" /></div>
             <PaymentsEditor rows={rows} onChange={setRows} dueMinor={quote.totalMinor} />
             <p className="text-2xs text-ink-3">Leave the amount at zero to put the whole invoice on {payer.name}'s account (needs a credit limit or approval). One line per LR is printed on the invoice.</p>
           </div>

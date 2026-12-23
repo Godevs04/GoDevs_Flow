@@ -27,7 +27,7 @@ const FLOW: Record<string, string[]> = {
   in_progress: ['awaiting_parts', 'ready', 'cancelled'], ready: ['in_progress', 'cancelled'], delivered: [], cancelled: [],
 };
 const LABEL: Record<string, string> = { open: 'Received', diagnosed: 'Diagnosed', awaiting_parts: 'Awaiting parts', in_progress: 'In repair', ready: 'Ready', delivered: 'Delivered', cancelled: 'Cancelled' };
-const COL_TONE: Record<string, string> = { open: 'from-sky-400/15', diagnosed: 'from-indigo-400/15', awaiting_parts: 'from-amber-400/20', in_progress: 'from-violet-400/15', ready: 'from-emerald-400/20' };
+const COL_TONE: Record<string, string> = { open: 'bg-sky-400/10', diagnosed: 'bg-indigo-400/10', awaiting_parts: 'bg-amber-400/10', in_progress: 'bg-violet-400/10', ready: 'bg-emerald-400/10' };
 const PRIORITY: Record<string, 'neutral' | 'info' | 'warning' | 'danger'> = { low: 'neutral', normal: 'info', high: 'warning', urgent: 'danger' };
 const BOARD = ['open', 'diagnosed', 'awaiting_parts', 'in_progress', 'ready'];
 
@@ -59,7 +59,7 @@ export function JobsPage() {
         <Tabs value={view} onChange={setView} items={[{ value: 'board', label: 'Workshop', count: BOARD.reduce((a, s) => a + (counts[s] ?? 0), 0) }, { value: 'closed', label: 'Delivered & cancelled', count: (counts.delivered ?? 0) + (counts.cancelled ?? 0) }]} />
         <SearchInput value={q} onChange={setQ} placeholder="Job, customer, phone, serial, reg. no." />
       </div>
-      {list.isLoading ? <div className="grid gap-3 lg:grid-cols-5">{BOARD.map((s) => <Skeleton key={s} className="h-80 rounded-panel" />)}</div>
+      {list.isLoading ? <div className="grid grid-cols-1 gap-3 lg:grid-cols-5">{BOARD.map((s) => <Skeleton key={s} className="h-80 rounded-panel" />)}</div>
         : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel>
         : view === 'closed' ? (
           <Panel flush>
@@ -75,18 +75,18 @@ export function JobsPage() {
         ) : !items.length && !q ? (
           <Panel><EmptyState icon={<Wrench className="size-6" />} title="Workshop is clear" body="Open a job card when a customer drops off a device or vehicle." action={can('services.job.create') && <Button variant="primary" onClick={() => setCreating(true)}>New job card</Button>} /></Panel>
         ) : (
-          <div className="grid gap-3 overflow-x-auto pb-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 overflow-x-auto pb-2 lg:grid-cols-5">
             {BOARD.map((s) => {
               const col = items.filter((j) => j.status === s);
               return (
-                <section key={s} className={cn('glass flex min-h-[340px] min-w-[220px] flex-col rounded-panel bg-gradient-to-b to-transparent', COL_TONE[s])}>
+                <section key={s} className={cn('glass flex min-h-[340px] min-w-[220px] flex-col rounded-panel', COL_TONE[s])}>
                   <h2 className="flex items-center justify-between px-3 py-2.5 text-[12.5px] font-semibold">{LABEL[s]}<Badge>{col.length}</Badge></h2>
                   <div className="flex-1 space-y-2 px-2 pb-2">
                     <AnimatePresence>
                       {col.map((j) => (
                         <motion.button key={j.id} layout layoutId={j.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpenId(j.id)}
-                          className={cn('w-full rounded-[12px] border bg-solid p-2.5 text-left shadow-sm transition hover:shadow-md', j.overdue ? 'border-danger/50' : 'border-white')}>
-                          <div className="flex items-center justify-between gap-1">
+                          className={cn('w-full rounded-control border bg-solid p-2.5 text-left transition hover:border-ink-3/60', j.overdue ? 'border-danger/50' : 'border-white')}>
+                          <div className="flex flex-wrap items-center justify-between gap-1">
                             <span className="font-mono text-2xs text-ink-3">{j.number}</span>
                             <span className="flex gap-1">{j.warranty && <Badge tone="positive"><ShieldCheck className="size-3" />warranty</Badge>}{j.priority !== 'normal' && <Badge tone={PRIORITY[j.priority]}>{j.priority}</Badge>}</span>
                           </div>
@@ -230,8 +230,8 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
             {j.cancelReason && <Badge tone="danger">Cancelled: {j.cancelReason}</Badge>}
           </div>
           <AdvanceSummary item={j} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-[12px] bg-sunken/60 p-3 text-[13px]"><p className="text-2xs font-semibold text-ink-3 uppercase">Complaint</p><p>{j.complaint}</p>{j.asset.notes && <p className="mt-1 text-[12px] text-ink-3">Condition: {j.asset.notes}</p>}</div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-control bg-sunken/60 p-3 text-[13px]"><p className="text-2xs font-semibold text-ink-3 uppercase">Complaint</p><p>{j.complaint}</p>{j.asset.notes && <p className="mt-1 text-[12px] text-ink-3">Condition: {j.asset.notes}</p>}</div>
             <div className="grid gap-2">
               <Field label="Diagnosis">{(p) => <Input {...p} disabled={!editable} value={diagnosis} onChange={(e) => (setDiagnosis(e.target.value), setDirty(true))} placeholder="What's wrong" />}</Field>
               <Field label="Technician">{(p) => <><Input {...p} disabled={!editable} list="techs-d" value={technician} onChange={(e) => (setTechnician(e.target.value), setDirty(true))} /><datalist id="techs-d">{techs.data?.items.map((t) => <option key={t.id} value={t.name} />)}</datalist></>}</Field>
@@ -270,7 +270,7 @@ function JobDrawer({ id, onClose }: { id: string | null; onClose: () => void }) 
             {editable && <Button className="mt-2" size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setLabour([...labour, { name: '', hoursMilli: 1000, unitPriceMinor: null }])}>Add labour</Button>}
             <p className="mt-3 flex justify-end gap-3 text-[14px]">Estimate (before GST) <b className="tabular">{money(total)}</b></p>
           </section>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Panel title="Timeline">
               <ol className="space-y-2">{j.history.map((h, i) => <li key={i} className="flex gap-2 text-[12.5px]"><span className="mt-1 size-2 shrink-0 rounded-full bg-brand" /><span><b className="font-medium">{LABEL[h.status] ?? h.status}</b> <span className="text-ink-3">· {h.by} · {dateTime(h.at)}</span>{h.note && <span className="block text-ink-3">{h.note}</span>}</span></li>)}</ol>
             </Panel>
@@ -317,7 +317,7 @@ function DeliverDialog({ job, totalMinor, onClose, onDone }: { job: Job; totalMi
     <Dialog open onClose={onClose} wide title={`Deliver ${job.number}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={deliver.isPending} onClick={() => deliver.mutate()}>Deliver & create invoice</Button></>}>
       <div className="space-y-3">
-        <div className="rounded-[12px] bg-sunken/70 p-3 text-[13px]">
+        <div className="rounded-control bg-sunken/70 p-3 text-[13px]">
           <div className="flex justify-between"><span className="text-ink-3">Parts{job.warranty ? ' (warranty — zero)' : ''}</span><span className="tabular">{money(job.warranty ? 0 : partsValue)}</span></div>
           <div className="flex justify-between"><span className="text-ink-3">Labour</span><span className="tabular">{money(totalMinor - partsValue)}</span></div>
           <div className="mt-1 border-t border-line pt-1"><QuoteBreakup q={quote.data} /></div>

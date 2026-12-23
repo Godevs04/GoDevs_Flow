@@ -16,9 +16,9 @@ interface KitchenData { tickets: Ticket[]; stations: string[]; serverTime: strin
 
 type Col = 'new' | 'cooking' | 'ready';
 const COLS: { id: Col; label: string; accent: string; glow: string }[] = [
-  { id: 'new', label: 'New', accent: 'text-sky-300', glow: 'from-sky-400/25' },
-  { id: 'cooking', label: 'Cooking', accent: 'text-amber-300', glow: 'from-amber-400/25' },
-  { id: 'ready', label: 'Ready to serve', accent: 'text-emerald-300', glow: 'from-emerald-400/25' },
+  { id: 'new', label: 'New', accent: 'text-sky-300', glow: 'bg-sky-400/25' },
+  { id: 'cooking', label: 'Cooking', accent: 'text-amber-300', glow: 'bg-amber-400/25' },
+  { id: 'ready', label: 'Ready to serve', accent: 'text-emerald-300', glow: 'bg-emerald-400/25' },
 ];
 
 function columnOf(t: Ticket): Col {
@@ -73,23 +73,22 @@ export function KitchenPage() {
   const tickets = k.data?.tickets ?? [];
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#0c0f24] text-white">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(50rem_30rem_at_10%_-10%,rgb(0_184_107/0.25),transparent_60%),radial-gradient(40rem_30rem_at_100%_110%,rgb(14_165_160/0.18),transparent_60%)]" aria-hidden />
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-night text-white">
       <header className="relative flex flex-wrap items-center gap-3 border-b border-white/10 px-4 py-3">
-        <Link to="/app" aria-label="Leave kitchen display" className="flex size-9 items-center justify-center rounded-[10px] border border-white/10 bg-white/5 hover:bg-white/10"><ArrowLeft className="size-4" /></Link>
+        <Link to="/app" aria-label="Leave kitchen display" className="flex size-9 items-center justify-center rounded-control border border-white/10 bg-white/5 hover:bg-white/10"><ArrowLeft className="size-4" /></Link>
         <ChefHat className="size-5 text-brand-mint" />
         <h1 className="text-[18px] font-semibold tracking-tight">Kitchen display</h1>
-        <div className="ml-2 flex gap-1 overflow-x-auto rounded-[12px] bg-white/5 p-1">
+        <div className="ml-2 flex gap-1 overflow-x-auto rounded-control bg-white/5 p-1">
           {['', ...(k.data?.stations ?? [])].map((s) => (
             <button key={s || 'all'} onClick={() => (setStation(s), localStorage.setItem(STATION_KEY, s))}
-              className={cn('h-8 shrink-0 rounded-[9px] px-3 text-[13px] font-medium transition', station === s ? 'bg-white text-[#14163a]' : 'text-white/60 hover:text-white')}>{s || 'All stations'}</button>
+              className={cn('h-8 shrink-0 rounded-control px-3 text-[13px] font-medium transition', station === s ? 'bg-white text-night' : 'text-white/60 hover:text-white')}>{s || 'All stations'}</button>
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2 text-[12.5px]">
           {COLS.map((c) => <span key={c.id} className={cn('rounded-full bg-white/5 px-2.5 py-1 font-semibold tabular', c.accent)}>{c.label} {tickets.filter((t) => columnOf(t) === c.id).length}</span>)}
           <span className={cn('flex items-center gap-1 rounded-full px-2.5 py-1', live ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/5 text-white/50')}><Radio className="size-3" />{live ? 'Live' : 'Polling'}</span>
-          <button onClick={() => setSound(!sound)} aria-label={sound ? 'Mute new-ticket chime' : 'Turn on new-ticket chime'} className="rounded-[9px] p-2 text-white/60 hover:bg-white/10 hover:text-white">{sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</button>
-          <button onClick={() => document.documentElement.requestFullscreen?.()} aria-label="Full screen" className="rounded-[9px] p-2 text-white/60 hover:bg-white/10 hover:text-white"><Maximize2 className="size-4" /></button>
+          <button onClick={() => setSound(!sound)} aria-label={sound ? 'Mute new-ticket chime' : 'Turn on new-ticket chime'} className="rounded-control p-2 text-white/60 hover:bg-white/10 hover:text-white">{sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}</button>
+          <button onClick={() => document.documentElement.requestFullscreen?.()} aria-label="Full screen" className="rounded-control p-2 text-white/60 hover:bg-white/10 hover:text-white"><Maximize2 className="size-4" /></button>
         </div>
       </header>
 
@@ -102,8 +101,8 @@ export function KitchenPage() {
               {COLS.map((c) => {
                 const list = tickets.filter((t) => columnOf(t) === c.id);
                 return (
-                  <section key={c.id} className="flex min-h-0 flex-col rounded-[18px] border border-white/10 bg-white/[0.03]">
-                    <h2 className={cn('flex items-center justify-between rounded-t-[18px] bg-gradient-to-b to-transparent px-4 py-2.5 text-[13px] font-semibold tracking-[0.08em] uppercase', c.glow, c.accent)}>{c.label}<span className="tabular">{list.length}</span></h2>
+                  <section key={c.id} className="flex min-h-0 flex-col rounded-panel border border-white/10 bg-white/[0.03]">
+                    <h2 className={cn('flex items-center justify-between rounded-t-[18px] px-4 py-2.5 text-[13px] font-semibold tracking-[0.08em] uppercase', c.glow, c.accent)}>{c.label}<span className="tabular">{list.length}</span></h2>
                     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
                       {!list.length && <p className="py-10 text-center text-[13px] text-white/35">{c.id === 'new' ? 'No new tickets. New KOTs appear here instantly.' : c.id === 'cooking' ? 'Nothing on the stove.' : 'Nothing waiting at the pass.'}</p>}
                       <AnimatePresence>
@@ -113,7 +112,7 @@ export function KitchenPage() {
                           const warn = c.id !== 'ready' && mins >= 10;
                           return (
                             <motion.article key={t.kotNo} layout layoutId={t.kotNo} initial={{ opacity: 0, y: -10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                              className={cn('overflow-hidden rounded-[14px] border bg-gradient-to-b from-white/[0.10] to-white/[0.04] backdrop-blur', late ? 'pulse-alert border-rose-400/70' : warn ? 'border-amber-400/60' : 'border-white/10')}>
+                              className={cn('overflow-hidden rounded-panel border bg-white/[0.10]', late ? 'pulse-alert border-rose-400/70' : warn ? 'border-amber-400/60' : 'border-white/10')}>
                               <header className="flex items-start justify-between gap-2 px-3 pt-2.5">
                                 <div>
                                   <p className="text-[18px] leading-6 font-bold">{t.table ? `Table ${t.table}` : `${t.type === 'delivery' ? 'Delivery' : 'Takeaway'} #${t.token ?? '—'}`}</p>
@@ -164,7 +163,7 @@ export function KitchenPage() {
 
 function KButton({ children, onClick, icon, primary }: { children: React.ReactNode; onClick: () => void; icon: React.ReactNode; primary?: boolean }) {
   return (
-    <button onClick={onClick} className={cn('flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-semibold transition active:scale-[0.98]', primary ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-[0_6px_16px_-6px_rgb(16_185_129/0.7)] hover:brightness-110' : 'bg-white/10 text-white/85 hover:bg-white/15')}>
+    <button onClick={onClick} className={cn('flex h-10 flex-1 items-center justify-center gap-1.5 rounded-control text-[13px] font-semibold transition active:scale-[0.98]', primary ? 'bg-emerald-500 text-white hover:brightness-110' : 'bg-white/10 text-white/85 hover:bg-white/15')}>
       {icon}{children}
     </button>
   );

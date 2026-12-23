@@ -37,7 +37,7 @@ export function LeavePage() {
         ]} />
       </div>
       {tab === 'holidays' ? <Holidays /> : (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
           <Panel flush>
             {list.isLoading ? <TableSkeleton cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data?.items.length ? (
               <EmptyState icon={<CalendarOff className="size-6" />} title={tab === 'pending' ? 'Nothing waiting for you' : 'No requests here'} body={tab === 'pending' ? 'New leave requests appear here for approval.' : undefined}
@@ -169,14 +169,14 @@ function Holidays() {
       {q.isLoading ? <TableSkeleton cols={3} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !q.data?.items.length ? (
         <EmptyState icon={<PartyPopper className="size-6" />} title={`No holidays set for ${year}`} body="Holidays are pre-filled on the attendance register." action={can('hrm.holiday.manage') && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add holiday</Button>} />
       ) : (
-        <ul className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
           {q.data.items.map((h, i) => {
             const dt = new Date(`${h.date}T12:00:00`);
             const past = h.date < today;
             return (
               <motion.li key={h.id} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}
-                className={`flex items-center gap-3 rounded-[12px] border border-line bg-solid/70 p-3 ${past ? 'opacity-60' : ''}`}>
-                <span className="flex size-12 flex-col items-center justify-center rounded-[11px] bg-[#efe9ff] text-violet">
+                className={`flex items-center gap-3 rounded-control border border-line bg-solid/70 p-3 ${past ? 'opacity-60' : ''}`}>
+                <span className="flex size-12 flex-col items-center justify-center rounded-control bg-[#f0ebff] text-violet">
                   <span className="text-[17px] leading-5 font-bold tabular">{dt.getDate()}</span>
                   <span className="text-2xs font-semibold uppercase">{dt.toLocaleDateString('en-IN', { month: 'short' })}</span>
                 </span>

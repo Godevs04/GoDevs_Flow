@@ -57,14 +57,14 @@ export function NotificationBell() {
   return (
     <div className="relative">
       <button ref={btn} onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-        className="relative flex size-9 items-center justify-center rounded-[10px] border border-line text-ink-2 hover:bg-sunken hover:text-ink">
+        className="relative flex size-9 items-center justify-center rounded-control border border-line text-ink-2 transition-colors hover:bg-sunken hover:text-ink pointer-coarse:size-11">
         <Bell className="size-[18px]" />
-        {unread > 0 && <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white tabular">{unread > 99 ? '99+' : unread}</span>}
+        {unread > 0 && <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-2xs font-bold text-white tabular">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
-          <div role="dialog" aria-label="Notifications" className="anim-pop absolute right-0 z-40 mt-1 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[14px] border border-line bg-solid shadow-[var(--shadow-lift)]">
+          <div role="dialog" aria-label="Notifications" className="anim-pop absolute right-0 z-40 mt-1 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-panel border border-line bg-solid shadow-[var(--shadow-lift)]">
             <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
               <p className="text-[13.5px] font-semibold">Notifications {unread > 0 && <span className="font-normal text-ink-3">· {unread} unread</span>}</p>
               <button onClick={() => readAll.mutate()} disabled={!unread || readAll.isPending} className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[12px] font-medium text-brand hover:bg-brand-soft disabled:text-ink-3 disabled:hover:bg-transparent">

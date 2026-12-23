@@ -64,7 +64,7 @@ export function TransfersPage() {
                   <span className="flex items-center gap-2 text-[13px]">
                     <span className="rounded-full bg-sunken px-2.5 py-0.5 font-medium">{whName.get(t.fromWarehouseId) ?? '…'}</span>
                     <span className="relative flex w-14 items-center">
-                      <span className="h-px w-full bg-gradient-to-r from-brand/30 to-accent/60" />
+                      <span className="h-px w-full bg-brand/30" />
                       {t.status === 'in_transit' && <motion.span className="absolute size-1.5 rounded-full bg-brand" animate={{ left: ['0%', '95%'] }} transition={{ repeat: Infinity, duration: 1.6, ease: 'easeInOut' }} />}
                       <ArrowRight className="absolute -right-1 size-3.5 text-accent" />
                     </span>
@@ -136,7 +136,7 @@ function TransferDrawer({ open, onClose }: { open: boolean; onClose: () => void 
       </div>
       <div className="mt-4 space-y-2">
         {lines.map((l, i) => (
-          <div key={l.key} className="rounded-[12px] border border-line bg-solid/70 p-2.5">
+          <div key={l.key} className="rounded-control border border-line bg-solid/70 p-2.5">
             <div className="flex gap-2">
               <ProductPicker className="flex-1" value={l.product} onChange={(p) => upd(l.key, { product: p, batchId: '', serialNos: [], qtyMilli: p?.tracking === 'serial' ? null : l.qtyMilli })} />
               <QtyInput className="w-32" aria-label={l.product?.tracking === 'serial' ? 'Quantity (from serial numbers)' : 'Quantity'} unit={l.product?.unit} value={l.qtyMilli} onChange={(v) => { if (l.product?.tracking !== 'serial') upd(l.key, { qtyMilli: v }); }}

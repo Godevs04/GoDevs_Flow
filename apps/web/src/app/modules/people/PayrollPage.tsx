@@ -62,7 +62,6 @@ function Runs() {
     <div className="space-y-4">
       {can('payroll.run.create') && (
         <div className="glass relative overflow-hidden rounded-panel p-5">
-          <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-[#8b5cf6]/15 blur-3xl" aria-hidden />
           <div className="relative flex flex-wrap items-end gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-semibold">Prepare a pay run</p>
@@ -76,7 +75,7 @@ function Runs() {
         </div>
       )}
       {last && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile label={`Net pay · ${monthLabel(last.period)}`} value={money(last.netMinor)} tone="brand" icon={<BadgeIndianRupee className="size-4" />} sub={`${last.employeeCount} employees`} />
           <StatTile label="Gross earnings" value={money(last.grossMinor)} tone="accent" sub={`${money(last.deductionsMinor)} deducted`} />
           <StatTile label="Employer contributions" value={money(last.employerMinor)} tone="warning" sub="PF and ESI on top of gross" />
@@ -144,12 +143,12 @@ export function PayrollRunPage() {
       <ol className="mb-4 flex items-center gap-2 text-[12.5px]">
         {steps.map((s, i) => (
           <li key={s} className="flex items-center gap-2">
-            <span className={cn('flex h-7 items-center gap-1.5 rounded-full px-3 font-semibold capitalize', i <= at ? 'brand-gradient text-white shadow-sm' : 'bg-sunken text-ink-3')}>{i < at && <CheckCircle2 className="size-3.5" />}{s === 'draft' ? 'Review' : s}</span>
+            <span className={cn('flex h-7 items-center gap-1.5 rounded-full px-3 font-semibold capitalize', i <= at ? 'brand-gradient text-white' : 'bg-sunken text-ink-3')}>{i < at && <CheckCircle2 className="size-3.5" />}{s === 'draft' ? 'Review' : s}</span>
             {i < steps.length - 1 && <span className={cn('h-0.5 w-10 rounded-full', i < at ? 'bg-brand' : 'bg-line-strong')} />}
           </li>
         ))}
       </ol>
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
         <StatTile label="Gross" value={money(run.grossMinor)} tone="accent" />
         <StatTile label="Deductions" value={money(run.deductionsMinor)} tone="danger" />
         <StatTile label="Net pay" value={money(run.netMinor)} tone="brand" icon={<BadgeIndianRupee className="size-4" />} sub={hasRmb ? `includes ${money(sum((p) => p.reimbursementMinor ?? 0))} reimbursed (not taxed)` : undefined} />
@@ -219,7 +218,7 @@ export function PayslipPage() {
         <Link to={`/app/payroll/runs/${p.runId}`} className="inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> {monthLabel(p.period)} payroll</Link>
         {can('payroll.payslip.print') && <Button variant="primary" icon={<Printer className="size-4" />} onClick={() => window.print()}>Print / save PDF</Button>}
       </div>
-      <article className="payslip mx-auto max-w-[800px] rounded-[16px] border border-line bg-solid p-8 shadow-[var(--shadow-glass)] print:p-0">
+      <article className="payslip mx-auto max-w-[800px] rounded-panel border border-line bg-solid p-8 shadow-[var(--shadow-glass)] print:p-0">
         <header className="flex items-start justify-between border-b-2 border-ink/80 pb-4">
           <div>
             <h1 className="text-[20px] font-bold">{org}</h1>
@@ -257,7 +256,7 @@ export function PayslipPage() {
             </tbody>
           </table>
         )}
-        <div className="mt-4 flex items-center justify-between rounded-[12px] bg-brand-soft/60 px-4 py-3 print:bg-transparent print:border print:border-ink/40">
+        <div className="mt-4 flex items-center justify-between rounded-control bg-brand-soft/60 px-4 py-3 print:bg-transparent print:border print:border-ink/40">
           <div><p className="text-[12px] font-semibold tracking-[0.06em] text-ink-3 uppercase">Net pay</p><p className="text-[13px] text-ink-2">{amountInWords(p.netMinor)}</p></div>
           <p className="text-[24px] font-bold tabular">{money(p.netMinor)}</p>
         </div>
@@ -391,7 +390,7 @@ function Rules() {
           ))}</tbody>
         </Table>
       </Panel>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel title={<Checkbox disabled={dis} checked={st.pf.enabled} onChange={(e) => setSt({ pf: { ...st.pf, enabled: e.target.checked } })} label="Provident fund" />}>
           <div className={cn('grid grid-cols-2 gap-3', !st.pf.enabled && 'opacity-50')}>
             <Field label="Employee %">{(f) => dis ? <p id={f.id}>{st.pf.employeeRate / 100}%</p> : <RateInput id={f.id} value={st.pf.employeeRate} onChange={(v) => setSt({ pf: { ...st.pf, employeeRate: v } })} />}</Field>

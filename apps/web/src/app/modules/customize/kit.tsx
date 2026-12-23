@@ -135,7 +135,7 @@ export function HistoryDrawer<T>({ kind, configKey, open, onClose, describe, tit
             {q.data.items.map((v) => (
               <li key={v.version}>
                 <button onClick={() => setSelected(v.version)} aria-current={sel?.version === v.version || undefined}
-                  className={clsx('w-full rounded-[10px] border px-3 py-2 text-left text-[12.5px] transition-colors', sel?.version === v.version ? 'border-brand/40 bg-brand-soft/60' : 'border-transparent hover:bg-sunken')}>
+                  className={clsx('w-full rounded-control border px-3 py-2 text-left text-[12.5px] transition-colors', sel?.version === v.version ? 'border-brand/40 bg-brand-soft/60' : 'border-transparent hover:bg-sunken')}>
                   <span className="flex items-center gap-1.5 font-semibold">v{v.version} {v.version === current && <Badge tone="positive">Live</Badge>}</span>
                   <span className="block text-ink-2">{label[v.action]}{v.fromVersion ? ` from v${v.fromVersion}` : ''} · {v.summary}</span>
                   <span className="block text-2xs text-ink-3">{v.createdByName ?? 'System'} · {dateTime(v.createdAt)}</span>
@@ -144,7 +144,7 @@ export function HistoryDrawer<T>({ kind, configKey, open, onClose, describe, tit
               </li>
             ))}
           </ol>
-          <div className="min-w-0 rounded-[12px] border border-line bg-sunken/40 p-3">
+          <div className="min-w-0 rounded-control border border-line bg-sunken/40 p-3">
             {sel && (
               <>
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -168,7 +168,7 @@ export function ListPane({ title, action, children }: { title: string; action?: 
   return (
     <aside className="flex min-h-0 flex-col border-r border-line">
       <div className="flex h-11 items-center justify-between gap-2 border-b border-line px-3">
-        <h2 className="text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">{title}</h2>
+        <h2 className="text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">{title}</h2>
         {action}
       </div>
       <ul className="flex-1 space-y-0.5 overflow-y-auto p-1.5">{children}</ul>
@@ -180,7 +180,7 @@ export function ListItem({ active, onClick, title, meta, badge }: { active: bool
   return (
     <li>
       <button onClick={onClick} aria-current={active || undefined}
-        className={clsx('flex w-full items-start gap-2 rounded-[9px] px-2.5 py-2 text-left transition-colors', active ? 'bg-brand-soft text-brand-strong' : 'hover:bg-sunken')}>
+        className={clsx('flex w-full items-start gap-2 rounded-control px-2.5 py-2 text-left transition-colors', active ? 'bg-brand-soft text-brand-strong' : 'hover:bg-sunken')}>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium">{title}</span>
           {meta && <span className="block truncate text-2xs text-ink-3">{meta}</span>}
@@ -196,7 +196,7 @@ export function Section({ title, children, aside }: { title: string; children: R
   return (
     <section className="border-b border-line px-4 py-3 last:border-b-0">
       <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">{title}</h3>
+        <h3 className="text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">{title}</h3>
         {aside}
       </div>
       <div className="space-y-3">{children}</div>

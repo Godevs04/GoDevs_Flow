@@ -29,13 +29,13 @@ export function ClinicReportsPage() {
       </div>
       {r.isLoading ? <Skeleton className="h-96 rounded-panel" /> : r.isError ? <Panel><ErrorState error={r.error} onRetry={() => r.refetch()} /></Panel> : !d!.doctors.length ? <Panel><EmptyState icon={<BarChart3 className="size-6" />} title="No doctors yet" /></Panel> : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <StatTile label="Visits" value={total('visits').toLocaleString('en-IN')} sub={`${total('completed')} consulted`} />
             <StatTile label="No-shows" tone="danger" value={total('noShow').toLocaleString('en-IN')} sub={total('visits') ? `${Math.round((total('noShow') * 100) / total('visits'))}% of visits` : undefined} />
             <StatTile label="Billed" tone="accent" value={money(total('revenueMinor'))} sub="incl. GST" />
             <StatTile label="Avg. bill" tone="brand" value={money(d!.doctors.reduce((a, x) => a + x.invoices, 0) ? Math.round(total('revenueMinor') / d!.doctors.reduce((a, x) => a + x.invoices, 0)) : 0)} />
           </div>
-          <div className="grid items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.4fr_1fr]">
             <Panel title="Per doctor" flush>
               <Table>
                 <thead><tr><Th>Doctor</Th><Th align="right">Appts</Th><Th align="right">Walk-ins</Th><Th align="right">Seen</Th><Th align="right">No-show</Th><Th align="right">Bills</Th><Th align="right">Revenue</Th></tr></thead>

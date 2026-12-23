@@ -97,9 +97,9 @@ function VehicleDrawer({ id, onClose, onEdit }: { id: string | null; onClose: ()
             ]} />
           </div>
           {!!d.warranties.length && (
-            <section className="rounded-[12px] bg-positive-soft/60 p-3">
+            <section className="rounded-control bg-positive-soft/60 p-3">
               <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-positive"><ShieldCheck className="size-4" />Warranty running</h3>
-              <ul className="grid gap-1 text-[12.5px] sm:grid-cols-2">{d.warranties.map((w, i) => <li key={i}>{w.item} <span className="text-ink-3">· {[w.until ? `to ${date(w.until)}` : '', w.untilKm ? km(w.untilKm) : ''].filter(Boolean).join(' / ')} · {w.jobNumber}</span></li>)}</ul>
+              <ul className="grid grid-cols-1 gap-1 text-[12.5px] sm:grid-cols-2">{d.warranties.map((w, i) => <li key={i}>{w.item} <span className="text-ink-3">· {[w.until ? `to ${date(w.until)}` : '', w.untilKm ? km(w.untilKm) : ''].filter(Boolean).join(' / ')} · {w.jobNumber}</span></li>)}</ul>
             </section>
           )}
           <section>
@@ -116,7 +116,7 @@ function VehicleDrawer({ id, onClose, onEdit }: { id: string | null; onClose: ()
                     <p className="text-[12.5px] text-ink-2">{j.complaints?.map((c) => c.text).join(' · ') || j.complaint}</p>
                     {j.diagnosis && <p className="text-[12px] text-ink-3">Found: {j.diagnosis}</p>}
                     {(!!j.parts.length || !!j.labour.length) && (
-                      <ul className="mt-1 grid gap-x-4 text-[12px] text-ink-2 sm:grid-cols-2">
+                      <ul className="mt-1 grid grid-cols-1 gap-x-4 text-[12px] text-ink-2 sm:grid-cols-2">
                         {j.parts.map((p, i) => <li key={`p${i}`}>• {p.name} × {qty(p.qtyMilli)}{p.warrantyCovered ? ' (warranty)' : ''}</li>)}
                         {j.labour.map((l, i) => <li key={`l${i}`}>• {l.name} · {qty(l.hoursMilli)} h{l.technician ? ` · ${l.technician}` : ''}</li>)}
                       </ul>

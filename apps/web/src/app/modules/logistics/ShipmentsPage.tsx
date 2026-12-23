@@ -81,7 +81,7 @@ export function ShipmentsPage() {
 
 function PartyFields({ label, party, setParty, f, set, error }: { label: string; party: PartyLite | null; setParty: (p: PartyLite | null) => void; f: { name: string; phone: string; city: string; address: string; gstin: string }; set: (p: Partial<typeof f>) => void; error?: string }) {
   return (
-    <fieldset className="rounded-[12px] border border-line p-3">
+    <fieldset className="rounded-control border border-line p-3">
       <legend className="px-1 text-[12px] font-semibold tracking-wide text-ink-3 uppercase">{label}</legend>
       <Field label="Existing party" optional error={error}>{(p) => <PartyPicker kind="customers" id={p.id} value={party} onChange={setParty} placeholder="Search name or phone" />}</Field>
       {!party && (
@@ -124,7 +124,7 @@ function BookShipment({ onClose, onBooked }: { onClose: () => void; onBooked: (i
     <Drawer open onClose={onClose} width={720} title="Book shipment" subtitle="The LR number is issued when you save."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!branchId} loading={book.isPending} onClick={() => book.mutate()}>Book & issue LR</Button></>}>
       <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <PartyFields label="Consignor" party={cnor} setParty={setCnor} f={a} set={(p) => setA({ ...a, ...p })} error={errors.consignor} />
           <PartyFields label="Consignee" party={cnee} setParty={setCnee} f={b} set={(p) => setB({ ...b, ...p })} error={errors.consignee} />
         </div>
@@ -141,10 +141,10 @@ function BookShipment({ onClose, onBooked }: { onClose: () => void; onBooked: (i
           <Field label="Party invoice no." optional>{(p) => <Input {...p} value={f.invoiceRef} onChange={(e) => set({ invoiceRef: e.target.value })} />}</Field>
           <Field label="E-way bill no." optional>{(p) => <Input {...p} inputMode="numeric" value={f.ewayBillNo} onChange={(e) => set({ ewayBillNo: e.target.value })} />}</Field>
         </div>
-        <fieldset className="rounded-[12px] border border-line p-3">
+        <fieldset className="rounded-control border border-line p-3">
           <legend className="px-1 text-[12px] font-semibold tracking-wide text-ink-3 uppercase">Freight</legend>
-          <div className="mb-3 flex rounded-[10px] bg-sunken p-0.5 text-[13px]" role="radiogroup" aria-label="Freight terms">
-            {(['paid', 'to_pay', 'billed'] as const).map((t) => <button key={t} type="button" role="radio" aria-checked={f.terms === t} onClick={() => set({ terms: t })} className={`h-8 flex-1 rounded-[8px] font-medium ${f.terms === t ? 'bg-solid text-brand shadow-sm' : 'text-ink-3'}`}>{TERMS_LABEL[t]}</button>)}
+          <div className="mb-3 flex rounded-control bg-sunken p-0.5 text-[13px]" role="radiogroup" aria-label="Freight terms">
+            {(['paid', 'to_pay', 'billed'] as const).map((t) => <button key={t} type="button" role="radio" aria-checked={f.terms === t} onClick={() => set({ terms: t })} className={`h-8 flex-1 rounded-[8px] font-medium ${f.terms === t ? 'bg-solid text-brand' : 'text-ink-3'}`}>{TERMS_LABEL[t]}</button>)}
           </div>
           <p className="mb-2 text-[12px] text-ink-3">{f.terms === 'paid' ? 'The consignor pays at booking.' : f.terms === 'to_pay' ? 'The consignee pays on delivery.' : 'Billed to the account later, usually on a monthly consolidated invoice.'}</p>
           <div className="grid grid-cols-3 gap-3">
@@ -182,10 +182,10 @@ function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: () => voi
       {res.isLoading ? <TableSkeleton rows={6} cols={2} /> : res.isError ? <ErrorState error={res.error} onRetry={() => res.refetch()} /> : s && (
         <div className="space-y-5">
           <div className="flex flex-wrap gap-1.5"><Badge tone={SHIP_TONE[s.status]}>{SHIP_LABEL[s.status]}</Badge><Badge tone="violet">{TERMS_LABEL[s.freightTerms]}</Badge>{res.data!.trip && <Link to={`/app/logistics/trips/${res.data!.trip.id}`}><Badge tone="brand">Trip {res.data!.trip.number} · {res.data!.trip.vehicleNo}</Badge></Link>}</div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {[['Consignor', s.consignor], ['Consignee', s.consignee]].map(([l, p]) => {
               const x = p as Shipment['consignor'];
-              return <div key={l as string} className="rounded-[12px] bg-sunken/60 p-3 text-[13px]"><p className="text-2xs font-semibold text-ink-3 uppercase">{l as string}</p><p className="font-medium">{x.name}</p><p className="text-ink-3">{[x.phone, x.gstin, x.address, x.city].filter(Boolean).join(' · ')}</p></div>;
+              return <div key={l as string} className="rounded-control bg-sunken/60 p-3 text-[13px]"><p className="text-2xs font-semibold text-ink-3 uppercase">{l as string}</p><p className="font-medium">{x.name}</p><p className="text-ink-3">{[x.phone, x.gstin, x.address, x.city].filter(Boolean).join(' · ')}</p></div>;
             })}
           </div>
           <Meta items={[
@@ -194,13 +194,13 @@ function ShipmentDrawer({ id, onClose }: { id: string | null; onClose: () => voi
             ['Freight', `${money(s.freightMinor)}${s.otherChargesMinor ? ` + ${money(s.otherChargesMinor)} other` : ''} before GST`], ['Paid by', s.billToName ?? '—'],
           ]} />
           {s.pod && (
-            <section className="rounded-[12px] bg-positive-soft/60 p-3 text-[13px]">
+            <section className="rounded-control bg-positive-soft/60 p-3 text-[13px]">
               <h3 className="flex items-center gap-1.5 font-semibold text-positive"><Signature className="size-4" />Proof of delivery</h3>
               <p>Received by <b>{s.pod.receiverName}</b>{s.pod.receiverPhone ? ` (${s.pod.receiverPhone})` : ''} on {dateTime(s.pod.at)}{s.pod.packagesReceived != null ? ` · ${s.pod.packagesReceived} of ${s.packages} packages` : ''}</p>
               {s.pod.remarks && <p className="text-ink-3">{s.pod.remarks}</p>}<p className="text-2xs text-ink-3">Recorded by {s.pod.recordedBy}</p>
             </section>
           )}
-          {s.failReason && s.status !== 'delivered' && <p className="rounded-[12px] bg-danger-soft/60 p-3 text-[13px] text-danger">Delivery failed: {s.failReason}</p>}
+          {s.failReason && s.status !== 'delivered' && <p className="rounded-control bg-danger-soft/60 p-3 text-[13px] text-danger">Delivery failed: {s.failReason}</p>}
           <section>
             <h3 className="mb-2 text-[13px] font-semibold">Tracking</h3>
             <ol className="space-y-2">{[...s.history].reverse().map((h, i) => <li key={i} className="flex gap-2 text-[12.5px]"><span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand" /><span><b className="font-medium">{SHIP_LABEL[h.status] ?? h.status}</b> <span className="text-ink-3">· {h.by} · {dateTime(h.at)}</span>{h.note && <span className="block text-ink-3">{h.note}</span>}</span></li>)}</ol>
@@ -228,7 +228,7 @@ function InvoiceDialog({ shipment, onClose }: { shipment: Shipment; onClose: () 
     <Dialog open onClose={onClose} wide title={`Freight invoice · ${shipment.number}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!quote.data} loading={save.isPending} onClick={() => save.mutate()}>Create GST invoice</Button></>}>
       <div className="space-y-3">
         <p className="text-[13px]">Billed to <b>{shipment.billToName}</b> ({(TERMS_LABEL[shipment.freightTerms] ?? '').toLowerCase()}).</p>
-        <div className="rounded-[12px] bg-sunken/70 p-3"><QuoteBreakup q={quote.data} label="Invoice total" /></div>
+        <div className="rounded-control bg-sunken/70 p-3"><QuoteBreakup q={quote.data} label="Invoice total" /></div>
         <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />
         <p className="text-2xs text-ink-3">GST rate and SAC come from Freight billing settings. Anything not collected goes on the party's account (within their credit limit).</p>
       </div>

@@ -101,7 +101,7 @@ export function BankReconciliationPage() {
       {ws.isLoading ? <Skeleton className="h-48" /> : ws.isError ? <ErrorState error={ws.error} onRetry={() => ws.refetch()} /> : ws.data && s && (
         <>
           <Panel className="mb-4" title="Reconciliation statement">
-            <div className="grid gap-x-8 gap-y-1 text-[13.5px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-1 text-[13.5px] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5">
                 <dt>Balance as per books</dt><dd className="text-right"><Amt v={s.bookBalanceMinor} strong /></dd>
                 <dt className="text-ink-2">Less: deposits not yet in the bank</dt><dd className="text-right"><Amt v={-s.unclearedDepositsMinor} /></dd>
@@ -125,7 +125,7 @@ export function BankReconciliationPage() {
             </div>
           </Panel>
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
             <Panel flush title="Bank statement" actions={<Tabs value={view} onChange={setView} items={[{ value: 'open', label: 'To match' }, { value: 'all', label: 'All lines' }]} />}>
               {!ws.data.statement.length ? (
                 <EmptyState icon={<ScanLine className="size-6" />} title="No statement imported" body="Download the statement from net banking as CSV and paste it in. Re-importing the same lines is safe; duplicates are skipped."
@@ -357,7 +357,7 @@ export function FixedAssetsPage() {
           {can('accounting.asset.manage') && <Button icon={<ScanLine className="size-4" />} onClick={() => setRunning(true)}>Run depreciation</Button>}
           {can('accounting.asset.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add asset</Button>}
         </div>} />
-      <div className="mb-4 grid gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-4">
         <StatTile label="Cost of assets in use" icon={<Building2 className="size-4" />} value={t ? money(t.costMinor) : '…'} />
         <StatTile label="Depreciated so far" tone="warning" value={t ? money(t.accumulatedMinor) : '…'} />
         <StatTile label="Book value" tone="accent" value={t ? money(t.bookValueMinor) : '…'} />
@@ -387,7 +387,7 @@ export function FixedAssetsPage() {
                     <Td>
                       {a.status === 'disposed' ? <Badge tone={(a.disposal?.gainLossMinor ?? 0) >= 0 ? 'positive' : 'danger'}>Sold {a.disposal ? date(a.disposal.date) : ''}</Badge> : (
                         <div className="flex items-center gap-2" title={`${used}% of depreciable value used`}>
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken"><motion.div className="h-full rounded-full bg-gradient-to-r from-brand to-violet" initial={{ width: 0 }} animate={{ width: `${used}%` }} transition={{ duration: 0.6 }} /></div>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken"><motion.div className="h-full rounded-full bg-brand" initial={{ width: 0 }} animate={{ width: `${used}%` }} transition={{ duration: 0.6 }} /></div>
                           <span className="tabular text-2xs text-ink-3">{used}%</span>
                         </div>
                       )}
@@ -581,7 +581,7 @@ export function PeriodsPage() {
     <>
       <PageHeader title="Year end & locks" description="Lock periods that have been filed or audited, and close the financial year into retained earnings." />
       {q.isLoading ? <Skeleton className="h-48" /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.data && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <Panel title="Books lock">
             <div className="flex items-start gap-4">
               <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className={cn('grid size-12 shrink-0 place-items-center rounded-2xl', current ? 'bg-brand-soft text-brand' : 'bg-sunken text-ink-3')}>

@@ -87,7 +87,7 @@ function SetupChecklist() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className={clsx('block font-medium', s.done && 'text-ink-3 line-through decoration-ink-3/40')}>{s.title}</span>
-                <span className="block text-[13px] text-ink-3">{s.detail}</span>
+                <span className="block text-[13.5px] text-ink-3">{s.detail}</span>
               </span>
               <ArrowRight className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
             </Link>
@@ -107,11 +107,11 @@ function RecentActivity() {
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : q.data!.items.length === 0 ? (
-        <p className="px-4 py-8 text-center text-[13px] text-ink-3">No activity yet.</p>
+        <p className="px-4 py-8 text-center text-[13.5px] text-ink-3">No activity yet.</p>
       ) : (
         <ul className="divide-y divide-line">
           {q.data!.items.map((e) => (
-            <li key={e.id} className="flex gap-3 px-4 py-2.5 text-[13px]">
+            <li key={e.id} className="flex gap-3 px-4 py-2.5 text-[13.5px]">
               <span className="w-16 shrink-0 text-ink-3 tabular">{relative(e.at)}</span>
               <span className="min-w-0">
                 <span className="font-medium">{e.actorName ?? 'System'}</span> <span className="text-ink-2">{e.summary ?? e.action}</span>
@@ -135,7 +135,7 @@ function SubscriptionPanel() {
         <p className="text-[16px] font-semibold capitalize">{sub.planCode}</p>
         <Badge tone={tone}>{sub.status === 'suspended' ? 'Suspended' : sub.standing === 'lapsed' ? 'Lapsed' : sub.status === 'trialing' ? 'Trial' : sub.status === 'past_due' ? 'Past due' : 'Active'}</Badge>
       </div>
-      <p className="mt-1 text-[13px] text-ink-3">
+      <p className="mt-1 text-[13.5px] text-ink-3">
         {sub.status === 'trialing'
           ? trialDays !== null && trialDays >= 0
             ? `Trial ends ${date(sub.trialEndsAt)} (${trialDays} day${trialDays === 1 ? '' : 's'} left)`
@@ -159,15 +159,15 @@ interface Dashboard {
   openShifts: { id: string; register: string; openedByName: string; openedAt: string }[];
 }
 
-const QUICK_ACTIONS: { to: string; label: string; detail: string; permission: string; icon: typeof ScanBarcode; tone: string }[] = [
-  { to: '/app/pos', label: 'New bill', detail: 'Scan and collect', permission: 'pos.sale.create', icon: ScanBarcode, tone: 'from-[#007f4c] to-[#16C784]' },
-  { to: '/app/restaurant', label: 'Floor & orders', detail: 'Tables, KOTs, bills', permission: 'restaurant.order.view', icon: LayoutGrid, tone: 'from-[#f59e0b] to-[#ef4444]' },
-  { to: '/app/kitchen', label: 'Kitchen display', detail: 'Live tickets', permission: 'restaurant.kitchen.view', icon: ChefHat, tone: 'from-[#ef4444] to-[#ec4899]' },
-  { to: '/app/jobs', label: 'Job cards', detail: 'Repairs & service', permission: 'services.job.view', icon: Wrench, tone: 'from-[#0ea5a0] to-[#2f6fdc]' },
-  { to: '/app/work-orders', label: 'Work orders', detail: 'Production floor', permission: 'manufacturing.workorder.view', icon: Factory, tone: 'from-[#64748b] to-[#334155]' },
-  { to: '/app/purchases/new', label: 'Receive goods', detail: 'Supplier bill + stock', permission: 'purchasing.receipt.create', icon: PackageCheck, tone: 'from-[#0ea5a0] to-[#22c55e]' },
-  { to: '/app/expiry', label: 'Expiry watch', detail: 'Batches to clear', permission: 'pharmacy.batch.view', icon: Pill, tone: 'from-[#ec4899] to-[#8b5cf6]' },
-  { to: '/app/attendance', label: 'Attendance', detail: "Mark today's roll", permission: 'hrm.attendance.view', icon: CalendarCheck, tone: 'from-[#2f6fdc] to-[#0b7d74]' },
+const QUICK_ACTIONS: { to: string; label: string; detail: string; permission: string; icon: typeof ScanBarcode }[] = [
+  { to: '/app/pos', label: 'New bill', detail: 'Scan and collect', permission: 'pos.sale.create', icon: ScanBarcode },
+  { to: '/app/restaurant', label: 'Floor & orders', detail: 'Tables, KOTs, bills', permission: 'restaurant.order.view', icon: LayoutGrid },
+  { to: '/app/kitchen', label: 'Kitchen display', detail: 'Live tickets', permission: 'restaurant.kitchen.view', icon: ChefHat },
+  { to: '/app/jobs', label: 'Job cards', detail: 'Repairs & service', permission: 'services.job.view', icon: Wrench },
+  { to: '/app/work-orders', label: 'Work orders', detail: 'Production floor', permission: 'manufacturing.workorder.view', icon: Factory },
+  { to: '/app/purchases/new', label: 'Receive goods', detail: 'Supplier bill + stock', permission: 'purchasing.receipt.create', icon: PackageCheck },
+  { to: '/app/expiry', label: 'Expiry watch', detail: 'Batches to clear', permission: 'pharmacy.batch.view', icon: Pill },
+  { to: '/app/attendance', label: 'Attendance', detail: "Mark today's roll", permission: 'hrm.attendance.view', icon: CalendarCheck },
 ];
 
 function greeting() {
@@ -188,8 +188,8 @@ function BusinessPulse() {
   ) : null;
   if (q.isLoading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => <div key={i} className="h-[108px] rounded-panel border border-line bg-sunken p-4"><Skeleton className="h-3 w-20" /><Skeleton className="mt-4 h-7 w-32" /></div>)}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="h-[142px] rounded-panel border border-line bg-solid p-4"><Skeleton className="h-3 w-20" /><Skeleton className="mt-4 h-7 w-32" /></div>)}
       </div>
     );
   }
@@ -202,13 +202,13 @@ function BusinessPulse() {
   return (
     <div className="space-y-4">
       {scopeTabs}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile to={can('pos.sale.view') ? '/app/sales' : undefined} label="Sales today" tone="brand" icon={<IndianRupee className="size-4" />} value={<CountUp value={d.today.salesMinor} />} trend={trend} sub="vs yesterday" />
         <StatTile label="Bills today" tone="accent" icon={<Receipt className="size-4" />} value={<CountUp value={d.today.bills} format={(n) => Math.round(n).toLocaleString('en-IN')} />} sub={d.today.bills ? `avg ${money(avg)} per bill` : 'no bills yet'} />
         <StatTile to={can('crm.customer.view') ? '/app/customers' : undefined} label="To collect" tone="warning" icon={<HandCoins className="size-4" />} value={<CountUp value={d.receivable.total} />} sub={`${d.receivable.n} customer${d.receivable.n === 1 ? '' : 's'} owe you`} />
         <StatTile to={can('purchasing.supplier.view') ? '/app/suppliers' : undefined} label="To pay suppliers" tone="danger" icon={<Truck className="size-4" />} value={<CountUp value={d.payable.total} />} sub={d.payable.overdue ? <span className="font-medium text-danger">{money(d.payable.overdue)} overdue</span> : 'nothing overdue'} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Panel title="Last 14 days" actions={<span className="text-[12px] text-ink-3 tabular">{money(fortnight)} total{showMargin ? ` · ${money(d.days.reduce((a, x) => a + x.marginMinor, 0))} gross margin` : ''}</span>}>
           <BarChart label="Daily sales, last 14 days" height={170} data={d.days.map((x) => ({ key: x.date, label: new Date(x.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: x.salesMinor, sub: `${x.bills} bills` }))} />
         </Panel>
@@ -218,21 +218,21 @@ function BusinessPulse() {
             <div className="mt-4 border-t border-line pt-3">
               <p className="mb-1.5 text-[12px] font-semibold text-ink-3">Open counters</p>
               {d.openShifts.map((s) => (
-                <p key={s.id} className="flex items-center gap-2 text-[13px]"><StatusDot tone="positive" /> {s.register} · {s.openedByName} <span className="ml-auto text-ink-3">{relative(s.openedAt)}</span></p>
+                <p key={s.id} className="flex items-center gap-2 text-[13.5px]"><StatusDot tone="positive" /> {s.register} · {s.openedByName} <span className="ml-auto text-ink-3">{relative(s.openedAt)}</span></p>
               ))}
             </div>
           )}
         </Panel>
       </div>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel flush title="Best sellers today">
-          {!d.topItems.length ? <p className="px-4 py-8 text-center text-[13px] text-ink-3">The first bill of the day will show here.</p> : (
+          {!d.topItems.length ? <p className="px-4 py-8 text-center text-[13.5px] text-ink-3">The first bill of the day will show here.</p> : (
             <ol className="divide-y divide-line">
               {d.topItems.map((t, i) => {
                 const max = d.topItems[0]!.amount || 1;
                 return (
-                  <li key={t.id} className="relative px-4 py-2.5 text-[13px]">
-                    <motion.span className="absolute inset-y-1 left-0 rounded-[8px] bg-brand-soft" initial={{ width: 0 }} animate={{ width: `${(t.amount / max) * 100}%` }} transition={{ delay: i * 0.05, duration: 0.5 }} aria-hidden />
+                  <li key={t.id} className="relative px-4 py-2.5 text-[13.5px]">
+                    <motion.span className="absolute inset-y-0 left-0 bg-brand-soft/70" initial={{ width: 0 }} animate={{ width: `${(t.amount / max) * 100}%` }} transition={{ delay: i * 0.05, duration: 0.5 }} aria-hidden />
                     <span className="relative flex items-center gap-2">
                       <span className="w-4 text-ink-3 tabular">{i + 1}</span>
                       <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
@@ -246,10 +246,10 @@ function BusinessPulse() {
           )}
         </Panel>
         <Panel flush title="Running low" actions={can('inventory.stock.view') && <Link to="/app/stock" className="text-[12px] font-medium text-brand hover:underline">All stock</Link>}>
-          {!d.lowStock.length ? <p className="flex items-center justify-center gap-2 px-4 py-8 text-[13px] text-positive"><Check className="size-4" /> Everything is above its reorder level.</p> : (
+          {!d.lowStock.length ? <p className="flex items-center justify-center gap-2 px-4 py-8 text-[13.5px] text-positive"><Check className="size-4" /> Everything is above its reorder level.</p> : (
             <ul className="divide-y divide-line">
               {d.lowStock.map((p) => (
-                <li key={p.id} className="flex items-center gap-2 px-4 py-2.5 text-[13px]">
+                <li key={p.id} className="flex items-center gap-2 px-4 py-2.5 text-[13.5px]">
                   <StatusDot tone={p.qtyMilli <= 0 ? 'danger' : 'warning'} />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   <span className={clsx('font-semibold tabular', p.qtyMilli <= 0 ? 'text-danger' : 'text-warning')}>{(p.qtyMilli / 1000).toLocaleString('en-IN')} {p.unit}</span>
@@ -260,11 +260,11 @@ function BusinessPulse() {
           )}
         </Panel>
         <Panel flush title="Latest bills" actions={<Link to="/app/sales" className="text-[12px] font-medium text-brand hover:underline">All sales</Link>}>
-          {!d.recent.length ? <p className="px-4 py-8 text-center text-[13px] text-ink-3">No bills yet.</p> : (
+          {!d.recent.length ? <p className="px-4 py-8 text-center text-[13.5px] text-ink-3">No bills yet.</p> : (
             <ul className="divide-y divide-line">
               {d.recent.map((r) => (
                 <li key={r.id}>
-                  <Link to={`/app/sales/${r.id}`} className="flex items-center gap-2 rounded-[10px] px-2 py-2.5 text-[13px] hover:bg-sunken">
+                  <Link to={`/app/sales/${r.id}`} className="flex items-center gap-2 px-4 py-2.5 text-[13.5px] transition-colors hover:bg-sunken">
                     <span className="min-w-0 flex-1">
                       <span className="block font-mono text-[12px]">{r.number}</span>
                       <span className="block truncate text-2xs text-ink-3">{r.customer?.name ?? 'Walk-in'} · {relative(r.date)}</span>
@@ -293,17 +293,17 @@ export function HomePage() {
     <div className="space-y-5">
       <motion.section initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[22px] leading-8 font-semibold tracking-[-0.025em]">{greeting()}, {firstName}</h1>
-          <p className="mt-0.5 text-[13px] text-ink-3">{today} · {INDUSTRY_LABEL[session.organization.industry] ?? session.organization.industry} · {session.organization.name}{session.branches.length > 1 ? ` · ${session.branches.length} branches` : ''}</p>
+          <h1 className="text-[24px] leading-8 font-semibold tracking-[-0.015em]">{greeting()}, {firstName}</h1>
+          <p className="mt-1 text-[14px] text-ink-3">{today} · {INDUSTRY_LABEL[session.organization.industry] ?? session.organization.industry} · {session.organization.name}{session.branches.length > 1 ? ` · ${session.branches.length} branches` : ''}</p>
         </div>
         {actions.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {actions.slice(1, 4).map((a) => (
-              <Link key={a.to} to={a.to} title={a.detail} className="inline-flex h-9 items-center gap-2 rounded-control border border-line-strong bg-solid px-3 text-[13px] font-medium text-ink shadow-[0_1px_2px_rgb(16_24_40/0.04)] transition hover:bg-sunken">
+              <Link key={a.to} to={a.to} title={a.detail} className="inline-flex h-9 items-center gap-2 rounded-control border border-line-strong bg-solid px-3 text-[14px] font-medium text-ink transition-colors hover:border-ink-3/50 hover:bg-sunken pointer-coarse:min-h-11">
                 <a.icon className="size-4 text-ink-3" /> {a.label}
               </Link>
             ))}
-            <Link to={actions[0]!.to} title={actions[0]!.detail} className="inline-flex h-9 items-center gap-2 rounded-control border border-brand-strong/40 bg-brand px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgb(16_24_40/0.08)] transition hover:bg-brand-strong">
+            <Link to={actions[0]!.to} title={actions[0]!.detail} className="inline-flex h-9 items-center gap-2 rounded-control border border-brand bg-brand px-4 text-[14px] font-semibold text-white transition-colors hover:bg-brand-strong pointer-coarse:min-h-11">
               <Plus className="size-4" /> {actions[0]!.label}
             </Link>
           </div>
@@ -312,12 +312,12 @@ export function HomePage() {
 
       <HomeDashboard pulse={can('pos.sale.view') && session.activeModules.includes('pos') ? <BusinessPulse /> : null} />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">
           <SetupChecklist />
           <DiscoverModules />
           {session.activeModules.length <= 1 && (
-            <div className="rounded-panel border border-dashed border-line-strong px-5 py-4 text-[13px] text-ink-2">
+            <div className="rounded-panel border border-dashed border-line-strong px-5 py-4 text-[13.5px] text-ink-2">
               Billing, inventory, accounts and the other business modules appear here once they are activated for your organisation.
               {can('core.module.view') && (
                 <>

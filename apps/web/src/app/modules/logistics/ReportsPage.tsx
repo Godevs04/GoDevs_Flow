@@ -33,15 +33,15 @@ export function LogisticsReportsPage() {
           <Field label="From">{(p) => <Input {...p} type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-8" />}</Field>
           <Field label="To">{(p) => <Input {...p} type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-8" />}</Field>
         </div>} />
-      {r.isError ? <Panel><ErrorState error={r.error} onRetry={() => r.refetch()} /></Panel> : r.isLoading || !d ? <div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}<Skeleton className="col-span-full h-64" /></div> : (
+      {r.isError ? <Panel><ErrorState error={r.error} onRetry={() => r.refetch()} /></Panel> : r.isLoading || !d ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}<Skeleton className="col-span-full h-64" /></div> : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile label="Shipments booked" value={shipTotal.toLocaleString('en-IN')} sub={tonnes(d.byStatus.reduce((a, s) => a + s.weightGrams, 0))} tone="brand" />
             <StatTile label="Freight on trips" value={money(d.totals.freightMinor)} sub={`${d.trips.length} trips · before GST`} tone="accent" />
             <StatTile label="Trip expenses" value={money(d.totals.expenseMinor)} sub={d.totals.km ? `${money(Math.round(d.totals.expenseMinor / d.totals.km))} per km` : 'fuel, tolls, bata…'} tone="warning" />
             <StatTile label="Trip profit" value={money(d.totals.profitMinor)} sub={d.totals.freightMinor ? `${Math.round((d.totals.profitMinor / d.totals.freightMinor) * 100)}% margin · ${d.totals.km.toLocaleString('en-IN')} km` : '—'} tone={d.totals.profitMinor >= 0 ? 'accent' : 'danger'} />
           </div>
-          <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
             <Panel title="Vehicle utilisation" flush actions={<span className="text-[12px] text-ink-3">{d.days} days</span>}>
               {!d.vehicles.length ? <EmptyState icon={<ChartNoAxesColumn className="size-6" />} title="No vehicles" body="Add vehicles under Fleet." /> : (
                 <Table>

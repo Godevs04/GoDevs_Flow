@@ -173,10 +173,10 @@ export function NewPurchasePage() {
       <Link to={orderId ? `/app/purchase-orders/${orderId}` : '/app/purchases'} className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> {orderId ? order.data?.number : 'Goods receipts'}</Link>
       <PageHeader title={orderId ? `Receive against ${order.data?.number ?? ''}` : 'Receive goods'} description="Copy the supplier's bill line by line. Quantities you leave out stay pending on the order."
         actions={<Button variant="primary" size="lg" icon={<PackageCheck className="size-4" />} disabled={!supplier || !ready || !warehouseId} loading={save.isPending} onClick={() => save.mutate()}>Post receipt</Button>} />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <Panel>
-            <div className="grid gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <Field label="Supplier" error={errors.supplierId} className="sm:col-span-2">{(f) => (
                 <PartyPicker id={f.id} invalid={f.invalid} kind="suppliers" value={supplier} onChange={setSupplier}
                   footer={can('purchasing.supplier.create') && !orderId ? (_q, close) => <Button size="sm" variant="ghost" className="w-full justify-start" icon={<UserPlus className="size-3.5" />} onClick={() => (close(), setNewSupplier(true))}>New supplier</Button> : undefined} />
@@ -244,7 +244,7 @@ export function PurchaseDetailPage() {
           {!isReturn && r.balanceMinor > 0 && can('purchasing.payment.create') && can('purchasing.supplier.view') && <Button icon={<Wallet className="size-4" />} onClick={() => navigate(`/app/suppliers/${r.supplierId}`)}>Pay supplier</Button>}
           {returnable && can('purchasing.return.create') && <Button variant="danger" icon={<Undo2 className="size-4" />} onClick={() => setReturning(true)}>Return to supplier</Button>}
         </>} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Panel title={isReturn ? 'Items returned' : 'Items received'} flush>
           <Table>
             <thead><tr><Th>Item</Th><Th>Batch / serial</Th><Th align="right">Qty</Th><Th align="right">Rate</Th><Th align="right">GST</Th><Th align="right">Amount</Th></tr></thead>
@@ -267,10 +267,10 @@ export function PurchaseDetailPage() {
           </Table>
           {!!r.taxSummary?.length && (
             <div className="border-t border-line px-4 py-3">
-              <p className="mb-1.5 text-[11.5px] font-semibold tracking-[0.04em] text-ink-3 uppercase">Input tax by rate</p>
+              <p className="mb-1.5 text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">Input tax by rate</p>
               <div className="flex flex-wrap gap-2">
                 {r.taxSummary.map((t) => (
-                  <span key={t.taxRate} className="rounded-[9px] bg-sunken px-2.5 py-1 text-[12px] tabular">
+                  <span key={t.taxRate} className="rounded-control bg-sunken px-2.5 py-1 text-[12px] tabular">
                     <b>{pct(t.taxRate)}</b> on {money(t.taxableMinor)} → {r.interState ? `IGST ${money(t.igstMinor)}` : `CGST ${money(t.cgstMinor)} + SGST ${money(t.sgstMinor)}`}
                   </span>
                 ))}
@@ -338,7 +338,7 @@ function ReturnDialog({ open, onClose, receipt }: { open: boolean; onClose: () =
     <Dialog open={open} onClose={onClose} title={`Return goods from ${receipt.number}`} wide tone="danger"
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={!chosen.length || reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Post debit note</Button></>}>
       <p className="mb-3 text-[13px]">Stock leaves the shelf now and the supplier's bill is reduced. Input GST is reversed on the debit note.</p>
-      <ul className="divide-y divide-line rounded-[12px] border border-line">
+      <ul className="divide-y divide-line rounded-control border border-line">
         {receipt.lines.map((l, i) => {
           const left = l.qtyMilli - (l.returnedQtyMilli ?? 0);
           if (left <= 0) return null;

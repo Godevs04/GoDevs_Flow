@@ -88,9 +88,9 @@ function ProjectInventory({ project }: { project: Project }) {
                           return (
                             <td key={u.id}>
                               <button onClick={() => setSelected(u)} aria-label={`${unitLabel(u)}, ${u.type}, ${UNIT_STATUS[u.status].label}${u.customerName ? `, ${u.customerName}` : ''}`}
-                                className={cn('flex h-14 w-20 flex-col items-center justify-center rounded-[10px] border text-center transition focus-visible:ring-4 focus-visible:ring-brand/25 focus-visible:outline-none', UNIT_STATUS[u.status].cell, dim && 'opacity-25', current?.id === u.id && 'ring-2 ring-brand')}>
+                                className={cn('flex h-14 w-20 flex-col items-center justify-center rounded-control border text-center transition focus-visible:ring-4 focus-visible:ring-brand/25 focus-visible:outline-none', UNIT_STATUS[u.status].cell, dim && 'opacity-25', current?.id === u.id && 'ring-2 ring-brand')}>
                                 <span className="text-[13px] font-semibold">{u.number}</span>
-                                <span className="text-[10.5px] opacity-80">{u.type}</span>
+                                <span className="text-2xs opacity-80">{u.type}</span>
                               </button>
                             </td>
                           );

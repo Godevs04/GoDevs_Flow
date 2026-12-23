@@ -42,7 +42,7 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
     <div>
       <div className="overflow-x-auto">
         <div className="min-w-[860px]">
-          <div className={`grid ${cols} gap-2 border-b border-line px-1 pb-1.5 text-[11.5px] font-semibold tracking-[0.02em] text-ink-3 uppercase`}>
+          <div className={`grid ${cols} gap-2 border-b border-line px-1 pb-1.5 text-2xs font-semibold tracking-[0.02em] text-ink-3 uppercase`}>
             <span>Item</span><span className="text-right">Qty</span>{receipt && <span className="text-right">Free</span>}<span className="text-right">Rate (pre-GST)</span><span className="text-right">Disc %</span><span>GST</span><span className="text-right">Amount</span><span />
           </div>
           <AnimatePresence initial={false}>
@@ -80,7 +80,7 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                   {needBatch && (
                     <div className="mt-2 grid grid-cols-4 gap-2 pl-1 sm:max-w-[720px]">
                       <Input aria-label="Batch number" placeholder="Batch no." className="font-mono" invalid={Boolean(err('batchNo'))} value={l.batchNo} onChange={(e) => upd(l.key, { batchNo: e.target.value })} />
-                      <label className="relative"><span className="pointer-events-none absolute -top-1.5 left-2 bg-solid px-1 text-[10px] text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
+                      <label className="relative"><span className="pointer-events-none absolute -top-1.5 left-2 bg-solid px-1 text-2xs text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
                       <MoneyInput aria-label="MRP" placeholder="MRP" value={l.mrpMinor} onChange={(v) => upd(l.key, { mrpMinor: v })} />
                       <MoneyInput aria-label="Selling price" placeholder="Sell price" value={l.salePriceMinor} onChange={(v) => upd(l.key, { salePriceMinor: v })} />
                     </div>
@@ -116,8 +116,8 @@ export function EstimateBox({ lines, extra }: { lines: PLine[]; extra?: React.Re
     return calculateDocument(ready.map((l) => ({ qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate, taxRate: l.taxRate, priceIncludesTax: false })));
   }, [lines]);
   return (
-    <div className="rounded-[14px] border border-line bg-gradient-to-br from-brand-soft/70 to-accent-soft/50 p-4">
-      <p className="text-[11.5px] font-semibold tracking-[0.04em] text-ink-3 uppercase">Estimate</p>
+    <div className="rounded-panel border border-line bg-brand-soft/70 p-4">
+      <p className="text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">Estimate</p>
       <dl className="mt-2 space-y-1 text-[13px]">
         <div className="flex justify-between"><dt className="text-ink-2">Before tax</dt><dd className="tabular">{money(calc?.taxableMinor ?? 0)}</dd></div>
         {!!calc?.discountMinor && <div className="flex justify-between"><dt className="text-ink-2">Discount</dt><dd className="tabular text-positive">− {money(calc.discountMinor)}</dd></div>}
@@ -128,7 +128,7 @@ export function EstimateBox({ lines, extra }: { lines: PLine[]; extra?: React.Re
         <span className="text-[13px] font-medium">Total</span>
         <span className="text-[22px] font-semibold tracking-[-0.02em] tabular">{money(calc?.totalMinor ?? 0)}</span>
       </div>
-      <p className="mt-1 text-[11.5px] text-ink-3">Final figures, including the IGST / CGST + SGST split, are calculated by the server when you save.</p>
+      <p className="mt-1 text-2xs text-ink-3">Final figures, including the IGST / CGST + SGST split, are calculated by the server when you save.</p>
       {extra}
     </div>
   );

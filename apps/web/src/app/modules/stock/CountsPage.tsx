@@ -129,7 +129,7 @@ export function CountDetailPage() {
           <Button icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>Save progress</Button>
           {can('inventory.count.approve') && <Button variant="primary" icon={<CheckCheck className="size-4" />} disabled={!countedN} onClick={() => setConfirm(true)}>Post count</Button>}
         </>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatTile label="Counted" tone="brand" value={`${countedN} / ${lines.length}`}>
           <div className="h-1.5 overflow-hidden rounded-full bg-solid"><motion.div className="h-full rounded-full bg-brand" animate={{ width: `${lines.length ? (countedN / lines.length) * 100 : 0}%` }} /></div>
         </StatTile>

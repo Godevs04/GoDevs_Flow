@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Building2, MapPin, Pencil, Plus, Warehouse as WarehouseIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { type z } from 'zod';
 import { branchSchema, warehouseSchema, WAREHOUSE_TYPES } from '@godevsflow/shared/schemas';
@@ -20,7 +20,8 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
   const qc = useQueryClient();
   const form = useForm<BranchForm>({ resolver: zodResolver(branchSchema) });
   const { register, handleSubmit, formState, reset, setError } = form;
-  useEffect(() => {
+  // Layout effect: the reset re-registers the fields, so it must finish before the drawer accepts input.
+  useLayoutEffect(() => {
     if (open)
       reset({
         name: branch?.name ?? '',
@@ -85,9 +86,10 @@ type WarehouseForm = z.input<typeof warehouseSchema>;
 function WarehouseDrawer({ open, onClose, branch }: { open: boolean; onClose: () => void; branch: Branch }) {
   const qc = useQueryClient();
   const { register, handleSubmit, formState, reset, setError } = useForm<WarehouseForm>({ resolver: zodResolver(warehouseSchema) });
-  useEffect(() => {
-    if (open) reset({ name: '', code: `${branch.code}-`, branchId: branch.id, type: 'store' });
-  }, [open, branch, reset]);
+  const { id: forBranch, code: branchCode } = branch;
+  useLayoutEffect(() => {
+    if (open) reset({ name: '', code: `${branchCode}-`, branchId: forBranch, type: 'store' });
+  }, [open, forBranch, branchCode, reset]);
   const save = handleSubmit(async (v) => {
     try {
       await tenantApi.post('/warehouses', v);
@@ -164,7 +166,7 @@ export function BranchesPage() {
       {branches.isError ? (
         <Panel><ErrorState error={branches.error} onRetry={() => branches.refetch()} /></Panel>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]">
           <Panel flush className="self-start">
             {branches.isLoading ? (
               <div className="space-y-4 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</div>

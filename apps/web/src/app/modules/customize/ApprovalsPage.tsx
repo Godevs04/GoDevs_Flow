@@ -91,13 +91,13 @@ function Detail({ task, onDone }: { task: WorkflowTask & { payload?: Record<stri
       <div className="space-y-3 border-b border-line p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">{task.kind === 'approval' ? 'Approval' : 'Task'} · {trig?.label ?? task.trigger}</p>
+            <p className="text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">{task.kind === 'approval' ? 'Approval' : 'Task'} · {trig?.label ?? task.trigger}</p>
             <h2 className="text-[16px] font-semibold">{task.entityLabel}</h2>
           </div>
           <Badge tone={STATUS[task.status][1]}>{STATUS[task.status][0]}</Badge>
         </div>
         {task.link && can(ENTITY_VIEW[task.entity] ?? 'core.approval.view') && <Link to={task.link} className="inline-flex items-center gap-1 text-[13px] font-medium text-brand hover:underline">Open record <ExternalLink className="size-3.5" /></Link>}
-        {task.note && <p className="rounded-[10px] bg-info-soft/70 px-3 py-2 text-[13px] text-info">{task.note}</p>}
+        {task.note && <p className="rounded-control bg-info-soft/70 px-3 py-2 text-[13px] text-info">{task.note}</p>}
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {facts.length > 0 && <Meta items={facts} />}

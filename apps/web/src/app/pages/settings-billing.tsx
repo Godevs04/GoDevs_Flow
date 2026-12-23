@@ -78,7 +78,7 @@ export function BillingSettingsPanel() {
   return (
     <Panel title="Billing & invoices" className="mt-4" actions={editable && <Button size="sm" variant="primary" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>Save billing settings</Button>}>
       {!d ? <Skeleton className="h-40 w-full" /> : (
-        <fieldset disabled={!editable} className="grid gap-x-5 gap-y-4 md:grid-cols-3">
+        <fieldset disabled={!editable} className="grid grid-cols-1 gap-x-5 gap-y-4 md:grid-cols-3">
           <Field label="UPI ID for payment QR" optional error={errors.upiId} hint="Printed as a scan-to-pay QR on invoices">{(f) => <Input {...f} value={d.upiId ?? ''} onChange={(e) => set({ upiId: e.target.value.trim() })} placeholder="shopname@okbank" />}</Field>
           <Field label="Financial year starts in" hint="Numbers with {FY} restart each year, e.g. INV/MAIN/26-27/00001">{(f) => <Select {...f} value={d.fyStartMonth} onChange={(e) => set({ fyStartMonth: Number(e.target.value) })}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select>}</Field>
           <Field label="Selling without stock">{(f) => <Select {...f} value={d.negativeStock} onChange={(e) => set({ negativeStock: e.target.value as BusinessSettings['negativeStock'] })}><option value="block">Block the bill</option><option value="allow">Allow (stock goes negative)</option></Select>}</Field>

@@ -79,7 +79,7 @@ export function LeadsPage() {
                   <ol className="flex max-h-[calc(100vh-260px)] min-h-24 flex-col gap-2 overflow-y-auto p-2">
                     {col.map((l) => (
                       <li key={l.id} draggable={editable && l.stage !== 'booked'} onDragStart={(e) => { setDragging(l.id); e.dataTransfer.effectAllowed = 'move'; }} onDragEnd={() => (setDragging(null), setOver(null))}
-                        className={cn('rounded-[12px] border border-line bg-solid/95 p-2.5 shadow-sm', dragging === l.id && 'opacity-50', editable && l.stage !== 'booked' && 'cursor-grab')}>
+                        className={cn('rounded-control border border-line bg-solid/95 p-2.5', dragging === l.id && 'opacity-50', editable && l.stage !== 'booked' && 'cursor-grab')}>
                         <button className="block w-full text-left" onClick={() => setOpen(l.id)}>
                           <span className="flex items-start justify-between gap-1"><span className="font-medium">{l.name}</span>{l.followUpDue && <AlarmClock className="size-3.5 shrink-0 text-danger" aria-label="Follow-up due" />}</span>
                           <span className="block text-2xs text-ink-3">{SOURCE_LABEL[l.source] ?? l.source}{l.assignedName ? ` · ${l.assignedName}` : ''}</span>
@@ -195,7 +195,7 @@ function LeadDrawer({ lead, onClose, data, projects }: { lead: Lead | null; onCl
             {lead.visits.length ? (
               <ul className="space-y-2">
                 {[...lead.visits].reverse().map((v) => (
-                  <li key={v.id} className="rounded-[12px] border border-line bg-solid p-2.5 text-[13px]">
+                  <li key={v.id} className="rounded-control border border-line bg-solid p-2.5 text-[13px]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium">{dateTime(v.scheduledAt)}{v.withName ? <span className="font-normal text-ink-3"> · with {v.withName}</span> : null}</span>
                       <Badge tone={v.status === 'done' ? 'positive' : v.status === 'scheduled' ? 'info' : 'neutral'}>{v.status.replace('_', ' ')}</Badge>

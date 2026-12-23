@@ -15,9 +15,9 @@ interface AltItem { garment: string; work: string; measurements?: Record<string,
 interface Alteration extends AdvanceFields { id: string; number: string; customer: { name: string; phone?: string }; kind: 'alteration' | 'stitching'; items: AltItem[]; tailor?: string; dueDate: string; status: string; chargeMinor: number; note?: string; overdue: boolean; invoiceNumber?: string; history: { status: string; at: string; by: string }[] }
 
 const COLS = [
-  { id: 'received', label: 'Received', tone: 'from-sky-400/15', next: [{ s: 'in_progress', label: 'Start work' }] },
-  { id: 'in_progress', label: 'With tailor', tone: 'from-violet-400/15', next: [{ s: 'ready', label: 'Mark ready' }] },
-  { id: 'ready', label: 'Ready for pickup', tone: 'from-emerald-400/15', next: [{ s: 'delivered', label: 'Deliver & bill' }, { s: 'in_progress', label: 'Rework' }] },
+  { id: 'received', label: 'Received', tone: 'bg-sky-400/10', next: [{ s: 'in_progress', label: 'Start work' }] },
+  { id: 'in_progress', label: 'With tailor', tone: 'bg-violet-400/10', next: [{ s: 'ready', label: 'Mark ready' }] },
+  { id: 'ready', label: 'Ready for pickup', tone: 'bg-emerald-400/10', next: [{ s: 'delivered', label: 'Deliver & bill' }, { s: 'in_progress', label: 'Rework' }] },
 ] as const;
 
 export function AlterationsPage() {
@@ -51,7 +51,7 @@ export function AlterationsPage() {
         <SearchInput value={q} onChange={setQ} placeholder="Number, customer or phone" />
         {!!items.filter((a) => a.overdue).length && <Badge tone="danger">{items.filter((a) => a.overdue).length} overdue</Badge>}
       </div>
-      {list.isLoading ? <div className="grid gap-3 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-72 rounded-panel" />)}</div>
+      {list.isLoading ? <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-72 rounded-panel" />)}</div>
         : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel>
         : view === 'done' ? (
           <Panel flush>
@@ -60,17 +60,17 @@ export function AlterationsPage() {
         ) : !items.length && !q ? (
           <Panel><EmptyState icon={<Scissors className="size-6" />} title="No garments in the workshop" body="Book an alteration or stitching job when a customer hands over a garment." action={can('retail.alteration.create') && <Button variant="primary" onClick={() => setCreating(true)}>New job</Button>} /></Panel>
         ) : (
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {COLS.map((c) => {
               const col = items.filter((a) => a.status === c.id);
               return (
-                <section key={c.id} className={cn('glass flex min-h-[300px] flex-col rounded-panel bg-gradient-to-b to-transparent', c.tone)}>
+                <section key={c.id} className={cn('glass flex min-h-[300px] flex-col rounded-panel', c.tone)}>
                   <h2 className="flex items-center justify-between px-4 py-3 text-[13px] font-semibold">{c.label}<Badge>{col.length}</Badge></h2>
                   <div className="flex-1 space-y-2 px-3 pb-3">
                     <AnimatePresence>
                       {col.map((a) => (
                         <motion.article key={a.id} layout layoutId={a.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                          className={cn('rounded-[12px] border bg-solid p-3 shadow-sm', a.overdue ? 'border-danger/50' : 'border-white')}>
+                          className={cn('rounded-control border bg-solid p-3', a.overdue ? 'border-danger/50' : 'border-white')}>
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <p className="text-[13.5px] font-semibold">{a.customer.name}</p>
@@ -168,7 +168,7 @@ function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: ()
           {can('pos.sale.create') && !!advance && <Field label="Advance paid by">{(f) => <Select {...f} value={advMethod} onChange={(e) => setAdvMethod(e.target.value as AdvanceMethod)}>{ADVANCE_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select>}</Field>}
         </div>
         {items.map((it, i) => (
-          <div key={i} className="rounded-[14px] border border-line bg-solid p-3">
+          <div key={i} className="rounded-panel border border-line bg-solid p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_1.4fr_120px_28px] items-end gap-2">
               <Field label="Garment">{(f) => <Input {...f} value={it.garment} onChange={(e) => setItem(i, { garment: e.target.value })} placeholder="Blouse, kurta, trouser" />}</Field>
               <Field label="Work">{(f) => <Input {...f} value={it.work} onChange={(e) => setItem(i, { work: e.target.value })} placeholder="Shorten sleeves by 1 inch" />}</Field>
@@ -224,7 +224,7 @@ function DeliverAlteration({ alt, onClose, onDone }: { alt: Alteration; onClose:
     <Dialog open onClose={onClose} wide title={`Deliver ${alt.number} to ${alt.customer.name}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={deliver.isPending} disabled={quote.isLoading} onClick={() => deliver.mutate()}>{billed ? 'Deliver & create invoice' : 'Deliver'}</Button></>}>
       <div className="space-y-3">
-        <div className="rounded-[12px] bg-sunken/70 p-3 text-[13px]">
+        <div className="rounded-control bg-sunken/70 p-3 text-[13px]">
           <ul className="mb-1 space-y-0.5">{alt.items.map((i, k) => <li key={k} className="flex justify-between gap-3"><span><b className="font-medium">{i.garment}</b> — <span className="text-ink-2">{i.work}</span></span><span className="tabular">{money(i.chargeMinor)}</span></li>)}</ul>
           {!!billed && <div className="mt-1 border-t border-line pt-1"><QuoteBreakup q={quote.data} /></div>}
           {!!q?.applyMinor && <p className="mt-1 flex justify-between text-accent"><span>Advance adjusted</span><span className="tabular">− {money(q.applyMinor)}</span></p>}

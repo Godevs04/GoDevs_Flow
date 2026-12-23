@@ -40,8 +40,8 @@ export function RoomChartPage() {
     return (
       <motion.button key={s.id} initial={{ opacity: 0, scaleX: 0.9 }} animate={{ opacity: 1, scaleX: 1 }} style={{ left: left + 1, width, top: 5 + lane * 0, originX: 0 }} onClick={() => navigate(`/app/stays/${s.id}`)}
         aria-label={`${s.guest.name}, ${STAY_STATUS[s.status].label}, ${fmtDay(s.checkIn)} to ${fmtDay(s.checkOut)}`}
-        className={cn('absolute z-[1] flex h-[36px] items-center overflow-hidden rounded-[10px] border border-l-[3px] px-2 text-left transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)] focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', STAY_STATUS[s.status].bar, clippedLeft && 'rounded-l-none', s.checkOut > days.at(-1)! && 'rounded-r-none')}>
-        <span className="min-w-0"><span className="block truncate text-[12px] font-semibold leading-4">{s.guest.name}</span><span className="block truncate text-[10.5px] opacity-80">{s.adults + s.children} pax · {s.number.split('/').pop()}</span></span>
+        className={cn('absolute z-[1] flex h-[36px] items-center overflow-hidden rounded-control border border-l-[3px] px-2 text-left transition hover:brightness-[0.97] focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', STAY_STATUS[s.status].bar, clippedLeft && 'rounded-l-none', s.checkOut > days.at(-1)! && 'rounded-r-none')}>
+        <span className="min-w-0"><span className="block truncate text-[12px] font-semibold leading-4">{s.guest.name}</span><span className="block truncate text-2xs opacity-80">{s.adults + s.children} pax · {s.number.split('/').pop()}</span></span>
       </motion.button>
     );
   };
@@ -62,7 +62,7 @@ export function RoomChartPage() {
       ) : (
         <Panel flush className={cn(chart.isFetching && 'opacity-90')}>
           <div className="flex">
-            <div className="w-52 shrink-0 border-r border-line">
+            <div className="w-60 shrink-0 max-md:w-36 border-r border-line">
               <div className="flex h-12 items-end border-b border-line px-3 pb-1.5 text-2xs font-semibold tracking-wide text-ink-3 uppercase">Room</div>
               {groups.map((g) => (
                 <Fragment key={g.type.id}>
@@ -93,7 +93,7 @@ export function RoomChartPage() {
                     <div className="flex h-8 border-b border-line bg-sunken/70">
                       {days.map((d) => {
                         const free = g.type.free[d] ?? 0;
-                        return <div key={d} style={{ width: COL }} className={cn('flex items-center justify-center border-l border-line text-[11.5px] font-semibold tabular', free <= 0 ? 'text-danger' : free <= 1 ? 'text-warning' : 'text-positive')} title={`${free} ${g.type.name} free on ${fmtDay(d)}`}>{free <= 0 ? 'Full' : `${free} free`}</div>;
+                        return <div key={d} style={{ width: COL }} className={cn('flex items-center justify-center border-l border-line text-2xs font-semibold tabular', free <= 0 ? 'text-danger' : free <= 1 ? 'text-warning' : 'text-positive')} title={`${free} ${g.type.name} free on ${fmtDay(d)}`}>{free <= 0 ? 'Full' : `${free} free`}</div>;
                       })}
                     </div>
                     {g.rooms.map((r) => {

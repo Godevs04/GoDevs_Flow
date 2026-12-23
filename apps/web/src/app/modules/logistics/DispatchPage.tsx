@@ -42,8 +42,8 @@ export function DispatchPage() {
         meta={<><Badge tone="info">{all.length} waiting · {tonnes(all.reduce((a, s) => a + s.chargedWeightGrams, 0))}</Badge><Badge tone="brand">{planned.length} loading</Badge><Badge tone="positive">{onRoad.length} on the road</Badge></>}
         actions={can('logistics.trip.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setPlanning(true)}>{picked.length ? `Plan trip with ${picked.length}` : 'Plan trip'}</Button>} />
       {waiting.isError || trips.isError ? <Panel><ErrorState error={waiting.error ?? trips.error} onRetry={() => (waiting.refetch(), trips.refetch())} /></Panel> : (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
-          <section aria-label="Waiting for dispatch" className="glass rounded-panel bg-gradient-to-b from-sky-400/10 to-transparent">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+          <section aria-label="Waiting for dispatch" className="glass rounded-panel bg-sky-400/10">
             <header className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <h2 className="text-[13px] font-semibold">Waiting for dispatch</h2>
               {!!picked.length && <span className="text-[12px] text-ink-2">{picked.length} selected · {kg(selWeight)} <button className="ml-1 text-ink-3 hover:text-ink" onClick={() => setPicked([])} aria-label="Clear selection"><X className="inline size-3.5" /></button></span>}
@@ -61,10 +61,10 @@ export function DispatchPage() {
                     <ul className="space-y-1.5">
                       {list.map((s) => (
                         <li key={s.id}>
-                          <label className={cn('flex cursor-pointer items-start gap-2 rounded-[10px] border bg-solid p-2 text-[12.5px] transition', picked.includes(s.id) ? 'border-brand ring-2 ring-brand/15' : 'border-white hover:border-line-strong')}>
+                          <label className={cn('flex cursor-pointer items-start gap-2 rounded-control border bg-solid p-2 text-[12.5px] transition', picked.includes(s.id) ? 'border-brand ring-2 ring-brand/15' : 'border-white hover:border-line-strong')}>
                             <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} aria-label={`Select LR ${s.number}`} />
                             <span className="min-w-0 flex-1">
-                              <span className="flex justify-between gap-2"><b className="font-mono text-[11.5px]">{s.number}</b><span className="tabular text-ink-2">{s.packages} pkg · {kg(s.chargedWeightGrams)}</span></span>
+                              <span className="flex justify-between gap-2"><b className="font-mono text-2xs">{s.number}</b><span className="tabular text-ink-2">{s.packages} pkg · {kg(s.chargedWeightGrams)}</span></span>
                               <span className="block truncate text-ink-2">{s.consignor.name} → {s.consignee.name}</span>
                               <span className="text-2xs text-ink-3">{s.origin} · {money(s.freightMinor + s.otherChargesMinor)}</span>
                             </span>
@@ -78,7 +78,7 @@ export function DispatchPage() {
             )}
           </section>
 
-          <section aria-label="Trips loading" className="glass rounded-panel bg-gradient-to-b from-violet-400/10 to-transparent">
+          <section aria-label="Trips loading" className="glass rounded-panel bg-violet-400/10">
             <header className="border-b border-line px-4 py-2.5"><h2 className="text-[13px] font-semibold">Loading</h2></header>
             {trips.isLoading ? <div className="p-3"><Skeleton className="h-32" /></div> : !planned.length ? <p className="px-4 py-8 text-center text-[12.5px] text-ink-3">No trip being loaded. Select shipments and plan a trip.</p> : (
               <div className="space-y-3 p-3">
@@ -86,7 +86,7 @@ export function DispatchPage() {
                   const capKg = cap.get(t.vehicleId) ?? 0;
                   const pct = capKg ? Math.round((t.load!.weight / 1000 / capKg) * 100) : null;
                   return (
-                    <article key={t.id} className="rounded-[12px] border border-white bg-solid p-3 shadow-sm">
+                    <article key={t.id} className="rounded-control border border-white bg-solid p-3 ">
                       <div className="flex items-start justify-between gap-2">
                         <div><Link to={`/app/logistics/trips/${t.id}`} className="font-mono text-[12px] font-semibold hover:text-brand">{t.number}</Link><p className="flex items-center gap-1 text-[13px] font-semibold">{t.origin}<ArrowRight className="size-3" />{t.destination}</p><p className="text-[12px] text-ink-3"><Truck className="mr-1 inline size-3.5" />{t.vehicleNo} · {t.driverName}</p></div>
                         <Badge tone="info">{t.load!.n} LR</Badge>
@@ -111,13 +111,13 @@ export function DispatchPage() {
             )}
           </section>
 
-          <section aria-label="On the road" className="glass rounded-panel bg-gradient-to-b from-emerald-400/10 to-transparent">
+          <section aria-label="On the road" className="glass rounded-panel bg-emerald-400/10">
             <header className="border-b border-line px-4 py-2.5"><h2 className="text-[13px] font-semibold">On the road</h2></header>
             {trips.isLoading ? <div className="p-3"><Skeleton className="h-32" /></div> : !onRoad.length ? <p className="px-4 py-8 text-center text-[12.5px] text-ink-3">No truck on the road.</p> : (
               <ul className="space-y-2 p-3">
                 {onRoad.map((t) => (
                   <li key={t.id}>
-                    <Link to={`/app/logistics/trips/${t.id}`} className="block rounded-[12px] border border-white bg-solid p-3 shadow-sm transition hover:shadow-md">
+                    <Link to={`/app/logistics/trips/${t.id}`} className="block rounded-control border border-white bg-solid p-3 transition hover:border-ink-3/60">
                       <p className="flex items-center justify-between text-[13px] font-semibold"><span className="flex items-center gap-1">{t.origin}<ArrowRight className="size-3" />{t.destination}</span><span className="font-mono text-2xs text-ink-3">{t.number.split('/').pop()}</span></p>
                       <p className="text-[12px] text-ink-3">{t.vehicleNo} · {t.driverName} · left {dateTime(t.startedAt)}</p>
                       <div className="mt-1.5 h-1.5 rounded-full bg-sunken"><div className="h-1.5 rounded-full bg-positive" style={{ width: `${t.load!.n ? (t.load!.delivered / t.load!.n) * 100 : 0}%` }} /></div>
@@ -196,7 +196,7 @@ export function DispatchDialog({ trip, onClose }: { trip: Trip; onClose: () => v
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant={issues.length ? 'danger' : 'primary'} disabled={blocked || view.isLoading} loading={save.isPending} onClick={() => save.mutate()}>{issues.length ? 'Dispatch with override' : 'Dispatch now'}</Button></>}>
       <p className="mb-3 text-[13px]">{trip.load?.n ?? trip.shipmentIds.length} shipment(s) go in transit with {trip.driverName}.</p>
       {issues.length > 0 && (
-        <div className="mb-3 rounded-[12px] border border-danger/30 bg-danger-soft/60 p-3 text-[12.5px] text-danger" role="alert">
+        <div className="mb-3 rounded-control border border-danger/30 bg-danger-soft/60 p-3 text-[12.5px] text-danger" role="alert">
           <p className="mb-1 flex items-center gap-1.5 font-semibold"><AlertTriangle className="size-4" />This trip should not leave</p>
           <ul className="list-disc space-y-0.5 pl-5">{issues.map((x) => <li key={x}>{x}</li>)}</ul>
           {!mayOverride && <p className="mt-1.5 text-ink-2">Renew the documents or reduce the load, or ask a manager who can override dispatch.</p>}

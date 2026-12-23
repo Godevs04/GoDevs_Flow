@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, UserRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { emailSchema, passwordSchema } from '@godevsflow/shared/schemas';
@@ -32,7 +32,8 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
   const qc = useQueryClient();
   const me = useTenant((s) => s.session!.user.id);
   const { register, handleSubmit, formState, reset, setError, watch } = useForm<FormValues>({ resolver: zodResolver(user ? (editSchema as unknown as typeof createSchema) : createSchema) });
-  useEffect(() => {
+  // Layout effect: the reset re-registers the fields, so it must finish before the drawer accepts input.
+  useLayoutEffect(() => {
     if (open)
       reset({
         name: user?.name ?? '', email: user?.email ?? '', phone: user?.phone ?? '', password: '',
@@ -89,7 +90,7 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
 
         <fieldset>
           <legend className="text-[13px] font-medium text-ink-2">Roles</legend>
-          <div className="mt-2 grid gap-2 rounded-control border border-line p-3 sm:grid-cols-2">
+          <div className="mt-2 grid grid-cols-1 gap-2 rounded-control border border-line p-3 sm:grid-cols-2">
             {roles.filter((r) => r.key !== 'owner').map((r) => (
               <Checkbox key={r.id} value={r.id} {...register('roleIds')} label={r.name} description={r.system ? undefined : 'Custom role'} />
             ))}
@@ -102,7 +103,7 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
           <div className="mt-2 rounded-control border border-line p-3">
             <Checkbox {...register('allBranches')} label="All branches" description="Including branches added later" />
             {!allBranches && (
-              <div className="anim-fade mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-2">
+              <div className="anim-fade mt-3 grid grid-cols-1 gap-2 border-t border-line pt-3 sm:grid-cols-2">
                 {branches.map((b) => <Checkbox key={b.id} value={b.id} {...register('branchIds')} label={`${b.name}`} description={b.code} />)}
               </div>
             )}
@@ -188,7 +189,7 @@ export function UsersPage() {
                 <Tr key={u.id} onClick={can('core.user.edit') && roles.data && branches.data ? () => setEditing(u) : undefined}>
                   <Td>
                     <span className="flex items-center gap-2.5">
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sunken text-[11px] font-semibold text-ink-2">{initials(u.name)}</span>
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sunken text-2xs font-semibold text-ink-2">{initials(u.name)}</span>
                       <span className="min-w-0">
                         <span className="block font-medium">{u.name}</span>
                         <span className="block text-[12px] text-ink-3">{u.email}</span>

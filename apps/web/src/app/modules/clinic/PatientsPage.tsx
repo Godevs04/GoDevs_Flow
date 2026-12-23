@@ -134,7 +134,7 @@ export function PatientProfilePage() {
       <PageHeader title={p.name} description={`${p.mrn} · registered ${date(p.createdAt)}`}
         meta={<><AllergyBadge allergies={p.allergies} />{p.bloodGroup && <Badge tone="danger">{p.bloodGroup}</Badge>}<Badge>{visits.length} visits</Badge>{!!r.data!.customer?.balanceMinor && <Badge tone="warning">{money(r.data!.customer.balanceMinor)} due</Badge>}</>}
         actions={can('healthcare.patient.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit details</Button>} />
-      <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         <Panel title="Details">
           <Meta items={[
             ['Age / sex', [age(p.dob) != null ? `${age(p.dob)} years` : null, p.gender].filter(Boolean).join(' · ') || '—'], ['Date of birth', date(p.dob)], ['Mobile', p.phone ?? '—'],

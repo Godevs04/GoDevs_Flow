@@ -42,7 +42,7 @@ export function EmployeesPage() {
       <PageHeader title="Employees" description="Your team's records, statutory details and pay — pay and bank details are visible only to payroll."
         actions={can('hrm.employee.create') && <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setEditing('new')}>Add employee</Button>} />
       {list.data && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile label={status === 'exited' ? 'Exited' : 'Headcount'} value={list.data.total.toLocaleString('en-IN')} tone="brand" icon={<IdCard className="size-4" />} sub={department || 'All departments'} />
           <StatTile label="Departments" value={list.data.departments.length} tone="accent" sub={list.data.departments.slice(0, 3).join(', ') || 'None set yet'} />
           {canPay && <StatTile label="Monthly CTC (this page)" value={money(payroll)} tone="warning" sub="Before attendance and deductions" />}
@@ -70,7 +70,7 @@ export function EmployeesPage() {
                   className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td>
                     <span className="flex items-center gap-3">
-                      <span className="money-gradient flex size-8 shrink-0 items-center justify-center rounded-full text-[11.5px] font-semibold text-white">{initials(e.name)}</span>
+                      <span className="money-gradient flex size-8 shrink-0 items-center justify-center rounded-full text-2xs font-semibold text-white">{initials(e.name)}</span>
                       <span><span className="block font-medium">{e.name}</span><span className="block font-mono text-2xs text-ink-3">{e.code}{e.phone ? ` · ${e.phone}` : ''}</span></span>
                     </span>
                   </Td>
@@ -264,9 +264,9 @@ export function EmployeeDetailPage() {
     <>
       <Link to="/app/employees" className="mb-2 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-brand"><ArrowLeft className="size-3.5" /> Employees</Link>
       <div className="glass anim-rise relative mb-4 overflow-hidden rounded-panel p-5">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#00B86B]/10 via-[#65E6B0]/8 to-[#0ea5a0]/10" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 bg-brand/10" aria-hidden />
         <div className="relative flex flex-wrap items-center gap-4">
-          <span className="brand-gradient flex size-14 items-center justify-center rounded-[16px] text-[18px] font-bold text-white shadow-[0_10px_24px_-10px_rgb(0_127_76/0.8)]">{initials(e.name)}</span>
+          <span className="brand-gradient flex size-14 items-center justify-center rounded-panel text-[18px] font-bold text-white">{initials(e.name)}</span>
           <div className="min-w-0 flex-1">
             <h1 className="text-[22px] leading-8 font-semibold tracking-[-0.02em]">{e.name}</h1>
             <p className="text-[13px] text-ink-3">{[e.designation, e.department, EMP_TYPE[e.employmentType]].filter(Boolean).join(' · ')} · <span className="font-mono">{e.code}</span></p>
@@ -285,7 +285,7 @@ export function EmployeeDetailPage() {
           </div>
         </div>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <Panel title={`Attendance this month · ${attendance.length} marked`}>
             {!attendance.length ? <p className="text-[13px] text-ink-3">Nothing marked this month yet. Unmarked days count as present in payroll.</p> : (
@@ -315,7 +315,7 @@ export function EmployeeDetailPage() {
               <ul className="divide-y divide-line">
                 {e.documents.map((doc, i) => (
                   <li key={i} className="flex items-center gap-3 py-2.5">
-                    <span className="flex size-8 items-center justify-center rounded-[9px] bg-info-soft text-info"><FileText className="size-4" /></span>
+                    <span className="flex size-8 items-center justify-center rounded-control bg-info-soft text-info"><FileText className="size-4" /></span>
                     <span className="flex-1"><span className="block font-medium">{doc.name}</span><span className="block text-2xs text-ink-3">{doc.kind.replace('_', ' ')}{doc.note ? ` · ${doc.note}` : ''}</span></span>
                     <span className="text-2xs text-ink-3">{date(doc.addedAt)}</span>
                   </li>
@@ -329,7 +329,7 @@ export function EmployeeDetailPage() {
           <Panel title="Leave balance">
             <div className="grid grid-cols-3 gap-2">
               {['casual', 'sick', 'earned'].map((t) => (
-                <div key={t} className="rounded-[11px] border border-line bg-solid/70 p-2.5 text-center">
+                <div key={t} className="rounded-control border border-line bg-solid/70 p-2.5 text-center">
                   <p className="text-[20px] font-semibold tabular">{days(e.leaveBalance?.[t] ?? 0)}</p>
                   <p className="text-2xs text-ink-3">{LEAVE_LABEL[t]}</p>
                 </div>

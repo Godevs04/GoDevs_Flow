@@ -49,12 +49,12 @@ export function SettingsPage() {
   return (
     <div>
       <PageHeader title="Organisation" description="These details print on invoices and statutory documents." />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <form onSubmit={save} noValidate>
           <fieldset disabled={!editable || org.isLoading} className="flex flex-col gap-4">
             <Panel title="Identity">
               {org.isLoading ? <Skeleton className="h-24 w-full" /> : (
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Trading name" error={e.name?.message}>{(p) => <Input {...p} {...register('name')} />}</Field>
                   <Field label="Legal name" optional error={e.legalName?.message} hint="As registered for GST">{(p) => <Input {...p} {...register('legalName')} />}</Field>
                   <Field label="GSTIN" optional error={e.gstin?.message}>{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
@@ -63,7 +63,7 @@ export function SettingsPage() {
               )}
             </Panel>
             <Panel title="Contact & address">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Phone" optional error={e.phone?.message}>{(p) => <Input {...p} {...register('phone')} type="tel" />}</Field>
                 <Field label="Email" optional error={e.email?.message}>{(p) => <Input {...p} {...register('email')} type="email" />}</Field>
                 <Field label="Address line 1" optional className="sm:col-span-2">{(p) => <Input {...p} {...register('address.line1')} />}</Field>

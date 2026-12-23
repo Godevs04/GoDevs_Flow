@@ -73,7 +73,7 @@ export function NumberingPanel() {
           ) : rules.map((r, i) => {
             const err = errors[`numberRules.${i}.pattern`] ?? problem(r.pattern) ?? undefined;
             return (
-              <div key={i} className="grid items-start gap-3 rounded-[12px] border border-line p-3 md:grid-cols-[140px_180px_minmax(0,1fr)_90px_minmax(0,1fr)_36px]">
+              <div key={i} className="grid grid-cols-1 items-start gap-3 rounded-control border border-line p-3 md:grid-cols-[140px_180px_minmax(0,1fr)_90px_minmax(0,1fr)_36px]">
                 <Field label="For">{(f) => <Select {...f} value={r.series} onChange={(e) => upd(i, { series: e.target.value as Series, pattern: r.pattern === DEFAULT(r.series) ? DEFAULT(e.target.value as Series) : r.pattern })}>{(['INV', 'CN'] as const).map((s) => <option key={s} value={s}>{SERIES_LABEL[s]}</option>)}</Select>}</Field>
                 <Field label="Branch" error={errors[`numberRules.${i}.branchId`]}>{(f) => (
                   <Select {...f} value={r.branchId ?? ''} onChange={(e) => upd(i, { branchId: e.target.value || null })}>

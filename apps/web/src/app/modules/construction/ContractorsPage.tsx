@@ -91,14 +91,14 @@ function ContractCard({ c }: { c: Contract }) {
           {can('construction.payment.create') && c.outstandingMinor > 0 && <Button size="sm" variant="primary" icon={<Wallet className="size-3.5" />} onClick={() => setPaying('payment')}>Pay {money(c.outstandingMinor)}</Button>}
         </div>
       </header>
-      <div className="grid gap-3 px-4 pb-3 sm:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 px-4 pb-3 sm:grid-cols-5">
         <Figure label="Order value" value={rupees(c.valueMinor)} />
         <Figure label="Work billed" value={rupees(c.billedMinor)} sub={`${Math.round(billedPct)}%`} />
         <Figure label="Paid" value={rupees(c.paidMinor)} sub={c.tdsMinor ? `TDS deducted ${money(c.tdsMinor)}` : undefined} />
         <Figure label="Payable" value={rupees(c.outstandingMinor)} tone={c.outstandingMinor ? 'warning' : undefined} />
         <Figure label="Retention held" value={rupees(c.retentionBalanceMinor)} sub={c.retentionReleasedMinor ? `${money(c.retentionReleasedMinor)} released` : undefined} />
       </div>
-      <div className="mx-4 mb-3 h-1.5 overflow-hidden rounded-full bg-sunken" role="meter" aria-label="Work billed against the order" aria-valuenow={Math.round(billedPct)} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ef4444]" style={{ width: `${billedPct}%` }} /></div>
+      <div className="mx-4 mb-3 h-1.5 overflow-hidden rounded-full bg-sunken" role="meter" aria-label="Work billed against the order" aria-valuenow={Math.round(billedPct)} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[#f59e0b] " style={{ width: `${billedPct}%` }} /></div>
       {!!c.bills.length && (
         <div className="border-t border-line">
           <Table>
@@ -172,7 +172,7 @@ function RaBillDialog({ c, onClose }: { c: Contract; onClose: () => void }) {
         <Field label="Value of work done" error={errors.workDoneMinor} hint={`${money(left)} left on the order`}>{(p) => <MoneyInput {...p} value={f.work} onChange={(v) => setF({ ...f, work: v })} />}</Field>
         <Field label="Work covered" optional className="col-span-2">{(p) => <Input {...p} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Ground floor slab shuttering, 1,850 sq ft" />}</Field>
       </div>
-      <div className="mt-3 space-y-1 rounded-[12px] bg-sunken/70 p-3 text-[13px]">
+      <div className="mt-3 space-y-1 rounded-control bg-sunken/70 p-3 text-[13px]">
         <div className="flex justify-between"><span className="text-ink-3">Work done</span><span className="tabular">{money(work)}</span></div>
         <div className="flex justify-between"><span className="text-ink-3">GST {pct(c.taxRate)} (worked out on submission)</span><span className="text-ink-3">—</span></div>
         <div className="flex justify-between"><span className="text-ink-3">Retention {pct(c.retentionRate)} held back</span><span className="tabular">−{money(retention)}</span></div>

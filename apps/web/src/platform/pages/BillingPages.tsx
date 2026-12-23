@@ -92,7 +92,7 @@ function InvoicesTab() {
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatTile label="Due (not yet overdue)" value={money(s?.due?.totalMinor ?? 0)} sub={invoices(s?.due?.count ?? 0)} tone="warning" />
         <StatTile label="Overdue" value={money(s?.overdue?.totalMinor ?? 0)} sub={invoices(s?.overdue?.count ?? 0)} tone="danger" />
         <StatTile label="Collected" value={money(s?.paid?.totalMinor ?? 0)} sub={invoices(s?.paid?.count ?? 0)} tone="accent" />
@@ -227,7 +227,7 @@ function SettingsTab() {
   const setAddr = (k: keyof NonNullable<BillingSettings['address']>) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, address: { ...d.address, [k]: e.target.value } });
   return (
     <Panel title="TeamGoDevs as the seller" actions={editable ? <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save settings</Button> : <span className="text-[12px] text-ink-3">Only super admins can edit</span>}>
-      <fieldset disabled={!editable} className="grid gap-4 md:grid-cols-2">
+      <fieldset disabled={!editable} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Legal name" error={errors.legalName}>{(p) => <Input {...p} value={d.legalName} onChange={set('legalName')} />}</Field>
         <Field label="Registered state" hint="Same-state tenants get CGST + SGST; others get IGST." error={errors.state}>{(p) => <Input {...p} value={d.state} onChange={set('state')} />}</Field>
         <Field label="GSTIN" optional error={errors.gstin}>{(p) => <Input {...p} value={d.gstin ?? ''} onChange={set('gstin')} className="font-mono" />}</Field>

@@ -108,7 +108,7 @@ function ProfitLoss({ from, to }: { from: string; to: string }) {
       const margin = d.revenueMinor ? Number((BigInt(d.netProfitMinor) * 10000n) / BigInt(d.revenueMinor)) : null;
       return (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile label="Revenue" value={money(d.revenueMinor)} tone="accent" icon={<ArrowUpRight className="size-4" />} sub={`${date(d.from)} – ${date(d.to)}`} />
             <StatTile label="Gross profit" value={<Amt v={d.grossProfitMinor} />} tone="brand" sub={`after ${money(cogs)} cost of sales`} />
             <StatTile label="Net profit" value={<Amt v={d.netProfitMinor} />} tone={d.netProfitMinor >= 0 ? 'accent' : 'danger'} icon={d.netProfitMinor >= 0 ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />} sub={margin !== null ? `${pct(margin)} net margin` : 'No revenue yet'} />
@@ -144,7 +144,7 @@ function BalanceSheet({ to }: { to: string }) {
       return (
         <>
           <div className="mb-3"><BalancedSeal balanced={d.balanced} label={`Balanced as at ${date(d.asOf)}`} diff={d.totalAssetsMinor - d.totalLiabilitiesEquityMinor} /></div>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Panel flush title="Assets">
               <Table><tbody><Lines rows={d.assets} />{!d.assets.length && <tr><td className="px-4 py-6 text-center text-ink-3" colSpan={2}>No assets recorded</td></tr>}<TotalRow label="Total assets" value={d.totalAssetsMinor} double tone="brand" /></tbody></Table>
             </Panel>
@@ -176,7 +176,7 @@ function CashFlow({ from, to }: { from: string; to: string }) {
       const d = q.data!;
       return (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile label="Opening cash & bank" value={<Amt v={d.openingMinor} />} tone="neutral" sub={date(d.from)} />
             <StatTile label="Net change" value={<Amt v={d.netMinor} />} tone={d.netMinor >= 0 ? 'accent' : 'danger'} icon={d.netMinor >= 0 ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />} />
             <StatTile label="Closing cash & bank" value={<Amt v={d.closingMinor} />} tone="brand" sub={date(d.to)} />
@@ -239,7 +239,7 @@ function GstSummary({ from, to }: { from: string; to: string }) {
       const d = q.data!;
       return (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile label="Output tax (on sales)" value={money(d.outputTaxMinor)} tone="warning" icon={<ArrowUpRight className="size-4" />} />
             <StatTile label="Input tax credit (on purchases)" value={money(d.inputTaxMinor)} tone="accent" icon={<ArrowDownRight className="size-4" />} />
             <StatTile label={d.netPayableMinor >= 0 ? 'Net GST payable' : 'Credit carried forward'} value={money(Math.abs(d.netPayableMinor))} tone={d.netPayableMinor > 0 ? 'danger' : 'brand'} sub="Before expense GST credit and any reversals; verify before filing" />

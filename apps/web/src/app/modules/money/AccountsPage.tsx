@@ -33,7 +33,7 @@ export function AccountsPage() {
         actions={can('accounting.account.manage') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New account</Button>} />
       {list.isLoading ? <Panel><TableSkeleton cols={4} /></Panel> : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile label="Assets" value={<Amt v={total('asset')} />} tone="accent" icon={<Landmark className="size-4" />} sub="What the business owns" />
             <StatTile label="Liabilities" value={<Amt v={total('liability')} />} tone="warning" sub="What it owes" />
             <StatTile label="Equity" value={<Amt v={total('equity')} />} tone="brand" sub="Owner's capital" />
@@ -67,7 +67,7 @@ function GroupRows({ type, rows, onOpen }: { type: Account['type']; rows: Accoun
     <>
       <tr>
         <td colSpan={5} className="border-b border-line bg-sunken/50 px-4 pt-4 pb-1.5">
-          <span className="flex items-center gap-2 text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">
+          <span className="flex items-center gap-2 text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">
             <Badge tone={TYPE_TONE[type]}>{TYPE_LABEL[type]}</Badge>
             <span className="ml-auto normal-case tracking-normal"><Amt v={sumMinor(rows.map((r) => r.balanceMinor))} strong /></span>
           </span>

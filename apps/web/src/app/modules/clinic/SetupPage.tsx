@@ -146,7 +146,7 @@ function Services({ canAdd }: { canAdd: boolean }) {
   });
   const TYPE: Record<string, string> = { lab: 'Lab test', procedure: 'Procedure', other: 'Other' };
   return (
-    <div className="grid items-start gap-3 lg:grid-cols-[1fr_340px]">
+    <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[1fr_340px]">
       <Panel flush>
         {list.isLoading ? <TableSkeleton cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data!.items.length ? <EmptyState icon={<FlaskConical className="size-6" />} title="No tests or procedures yet" body="Add what the clinic bills besides the consultation." /> : (
           <Table>
@@ -187,7 +187,7 @@ function Billing({ canEdit }: { canEdit: boolean }) {
   if (r.isError) return <Panel><ErrorState error={r.error} onRetry={() => r.refetch()} /></Panel>;
   return (
     <Panel className="max-w-2xl" title={<span className="inline-flex items-center gap-1.5"><Settings2 className="size-4" />Consultation billing</span>}>
-      <div className="mb-4 rounded-[12px] bg-info-soft/60 p-3 text-[12.5px] text-ink-2">
+      <div className="mb-4 rounded-control bg-info-soft/60 p-3 text-[12.5px] text-ink-2">
         The GST treatment of consultations and clinic services depends on the service and on who provides it. Many clinics treat consultations as exempt,
         but confirm the rate and SAC with your tax adviser before you start billing. Bills issued earlier keep the rate they were issued with.
       </div>

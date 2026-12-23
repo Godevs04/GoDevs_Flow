@@ -10,11 +10,11 @@ export interface Cycle {
 export interface Overview { plots: Plot[]; cycles: Cycle[]; warehouses: { id: string; name: string; code: string; branchId: string }[]; expenseHeads: { key: string; label: string }[] }
 
 export const CYCLE_STATUS: Record<Cycle['status'], { label: string; tone: Tone; bar: string; soft: string }> = {
-  planned: { label: 'Planned', tone: 'info', bar: 'from-sky-300 to-sky-400', soft: 'bg-[#eaf2ff] text-[#1d4ed8] border-[#a9c4f6]' },
-  growing: { label: 'Growing', tone: 'positive', bar: 'from-emerald-400 to-lime-400', soft: 'bg-[#e7f6ee] text-[#05663f] border-[#9ad9b8]' },
-  harvesting: { label: 'Harvesting', tone: 'warning', bar: 'from-amber-400 to-orange-400', soft: 'bg-[#fff2e6] text-[#b54708] border-[#f6c18f]' },
-  closed: { label: 'Closed', tone: 'neutral', bar: 'from-slate-300 to-slate-400', soft: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
-  failed: { label: 'Failed', tone: 'danger', bar: 'from-rose-300 to-rose-400', soft: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
+  planned: { label: 'Planned', tone: 'info', bar: 'bg-sky-300', soft: 'bg-[#eaf2ff] text-[#1d4ed8] border-[#a9c4f6]' },
+  growing: { label: 'Growing', tone: 'positive', bar: 'bg-emerald-400', soft: 'bg-[#e7f6ee] text-[#05663f] border-[#9ad9b8]' },
+  harvesting: { label: 'Harvesting', tone: 'warning', bar: 'bg-amber-400', soft: 'bg-[#fff2e6] text-[#b54708] border-[#f6c18f]' },
+  closed: { label: 'Closed', tone: 'neutral', bar: 'bg-slate-300', soft: 'bg-sunken text-ink-3 border-line-strong' },
+  failed: { label: 'Failed', tone: 'danger', bar: 'bg-rose-300', soft: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
 };
 
 export function useFarm() {

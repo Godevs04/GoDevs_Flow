@@ -146,7 +146,7 @@ export function ExportBar({ onCsv, canExport, children }: { onCsv?: () => void; 
 export function SectionRow({ label, cols = 2 }: { label: ReactNode; cols?: number }) {
   return (
     <tr>
-      <td colSpan={cols} className="border-b border-line bg-sunken/50 px-4 pt-4 pb-1.5 text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">{label}</td>
+      <td colSpan={cols} className="border-b border-line bg-sunken/50 px-4 pt-4 pb-1.5 text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">{label}</td>
     </tr>
   );
 }

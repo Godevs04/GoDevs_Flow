@@ -40,7 +40,7 @@ export function HotelReportsPage() {
               <StatTile label="RevPAR" value={money(r!.totals.revparMinor)} sub="room revenue ÷ nights available" icon={<IndianRupee className="size-4" />} tone="accent" />
               <StatTile label="Room revenue" value={money(r!.totals.revenueMinor)} sub={`${fmtDay(r!.from)} – ${fmtDay(r!.to)}, before GST`} icon={<BedDouble className="size-4" />} tone="warning" />
             </div>
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
               <Panel title="Occupancy by night">
                 {!r!.totals.sold ? <EmptyState title="No room nights posted in this period" /> : (
                   <BarChart label="Occupancy by night" format={(n) => pct(n)} data={r!.days.map((d) => ({ key: d.night, label: fmtDay(d.night), value: d.occupancyRate, sub: `${d.sold}/${d.available} · ADR ${money(d.adrMinor)}` }))} height={170} />
@@ -62,7 +62,7 @@ export function HotelReportsPage() {
                       <div key={d.night} className="bg-solid px-2 py-2 text-center">
                         <p className="text-2xs text-ink-3">{weekday(d.night)} {fmtDay(d.night, { day: 'numeric' })}</p>
                         <p className="text-[15px] font-semibold tabular">{d.onBooks ?? 0}<span className="text-2xs font-normal text-ink-3">/{d.available}</span></p>
-                        <div className="mx-auto mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sunken" aria-hidden><div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{ width: `${share}%` }} /></div>
+                        <div className="mx-auto mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sunken" aria-hidden><div className="h-full rounded-full bg-indigo-500" style={{ width: `${share}%` }} /></div>
                       </div>
                     );
                   })}

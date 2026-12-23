@@ -23,17 +23,17 @@ export interface Stay {
 }
 
 export const ROOM_STATUS: Record<RoomStatus, { label: string; tone: Tone; tile: string; dot: string }> = {
-  vacant_clean: { label: 'Vacant · clean', tone: 'positive', tile: 'from-emerald-400/20 to-teal-300/5 border-emerald-400/50', dot: 'bg-emerald-500' },
-  vacant_dirty: { label: 'Vacant · dirty', tone: 'warning', tile: 'from-amber-400/25 to-orange-300/5 border-amber-400/60', dot: 'bg-amber-500' },
-  occupied: { label: 'Occupied', tone: 'brand', tile: 'from-indigo-400/20 to-violet-300/5 border-indigo-400/50', dot: 'bg-indigo-500' },
-  out_of_order: { label: 'Out of order', tone: 'danger', tile: 'from-rose-400/20 to-rose-300/5 border-rose-400/50', dot: 'bg-rose-500' },
+  vacant_clean: { label: 'Vacant · clean', tone: 'positive', tile: 'bg-emerald-400/20 border-emerald-400/50', dot: 'bg-emerald-500' },
+  vacant_dirty: { label: 'Vacant · dirty', tone: 'warning', tile: 'bg-amber-400/25 border-amber-400/60', dot: 'bg-amber-500' },
+  occupied: { label: 'Occupied', tone: 'brand', tile: 'bg-indigo-400/20 border-indigo-400/50', dot: 'bg-indigo-500' },
+  out_of_order: { label: 'Out of order', tone: 'danger', tile: 'bg-rose-400/20 border-rose-400/50', dot: 'bg-rose-500' },
 };
 
 export const STAY_STATUS: Record<StayStatus, { label: string; tone: Tone; bar: string }> = {
   booked: { label: 'Booked', tone: 'info', bar: 'bg-[#eaf2ff] text-[#1d4ed8] border-[#a9c4f6]' },
   checked_in: { label: 'In house', tone: 'brand', bar: 'bg-[#f0ebff] text-[#5b34c7] border-[#c3b2f5]' },
-  checked_out: { label: 'Checked out', tone: 'neutral', bar: 'bg-[#f1f2f4] text-[#4a5059] border-[#d5d8de]' },
-  cancelled: { label: 'Cancelled', tone: 'neutral', bar: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
+  checked_out: { label: 'Checked out', tone: 'neutral', bar: 'bg-sunken text-ink-2 border-line-strong' },
+  cancelled: { label: 'Cancelled', tone: 'neutral', bar: 'bg-sunken text-ink-3 border-line-strong' },
   no_show: { label: 'No-show', tone: 'danger', bar: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
 };
 
@@ -157,7 +157,7 @@ export function BookingDrawer({ preset, onClose }: { preset: BookingPreset | nul
           <Field label="Source">{(p) => <Select {...p} value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>{SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>}</Field>
           <Field label="Note" optional className="col-span-2">{(p) => <Input {...p} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Late arrival, extra pillow, airport pickup…" />}</Field>
           {can('hotel.folio.create') && (
-            <div className="col-span-2 grid grid-cols-[1fr_auto_1fr] items-end gap-2 rounded-[12px] bg-sunken/60 p-3">
+            <div className="col-span-2 grid grid-cols-[1fr_auto_1fr] items-end gap-2 rounded-control bg-sunken/60 p-3">
               <Field label="Advance received" optional hint="Recorded as a customer receipt">{(p) => <MoneyInput {...p} value={deposit} onChange={setDeposit} />}</Field>
               <Field label="Mode">{(p) => <Select {...p} value={depMethod} onChange={(e) => setDepMethod(e.target.value)}><option value="upi">UPI</option><option value="cash">Cash</option><option value="card">Card</option><option value="bank">Bank</option></Select>}</Field>
               <Field label="Reference" optional>{(p) => <Input {...p} value={depRef} onChange={(e) => setDepRef(e.target.value)} placeholder="UTR / auth code" />}</Field>

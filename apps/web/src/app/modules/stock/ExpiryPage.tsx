@@ -38,7 +38,7 @@ export function ExpiryPage() {
     <>
       <PageHeader title="Batches & expiry" description="Sell first what expires first. Billing already picks the earliest batch (FEFO); this screen is for pulling stock off the shelf in time."
         actions={can('inventory.adjustment.create') && expired.length > 0 && <Button variant="danger" icon={<PackageMinus className="size-4" />} onClick={() => navigate('/app/stock/adjustments?new=1&reason=expiry')}>Write off expired</Button>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatTile label="Expired, still in stock" tone="danger" icon={<CalendarX2 className="size-4" />} value={expired.length} sub={showValue ? `${money(sum(expired))} at cost` : 'batches'} />
         <StatTile label="Expiring within 30 days" tone="warning" icon={<AlarmClock className="size-4" />} value={soon.length} sub={showValue ? `${money(sum(soon))} at cost` : 'batches'} />
         <StatTile label={horizon === 'all' ? 'Batches in stock' : `Batches expiring in ${horizon} days`} tone="accent" icon={<Pill className="size-4" />} value={rows.length} sub={showValue ? `${money(sum(rows))} at cost` : undefined} />

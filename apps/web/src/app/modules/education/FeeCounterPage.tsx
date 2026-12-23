@@ -20,7 +20,7 @@ export function FeeCounterPage() {
   return (
     <>
       <PageHeader title="Fee counter" description="Each collection is a paid tax invoice in the payer's name, posted to the books as it is saved." />
-      <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_1fr]">
         <StudentFinder selected={studentId} onPick={(id) => setParams(id ? { student: id } : {})} />
         {studentId ? <Collect key={studentId} studentId={studentId} /> : <Panel><EmptyState icon={<IndianRupee className="size-6" />} title="Find a student" body="Search by name, admission number or the guardian's phone. Students with dues are listed first." /></Panel>}
       </div>
@@ -154,7 +154,7 @@ function Collect({ studentId }: { studentId: string }) {
       {!enrolment ? (
         <Panel><EmptyState icon={<CheckCircle2 className="size-6 text-positive" />} title="Nothing due" body={`${s.name} has no unpaid fee.`} /></Panel>
       ) : (
-        <div className="grid items-start gap-4 xl:grid-cols-[1fr_440px]">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_440px]">
           <Panel flush title={`${enrolment.batchName} · instalments`}>
             <ul className="divide-y divide-line">
               {enrolment.instalments.map((i) => {

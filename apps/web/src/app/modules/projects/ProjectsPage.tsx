@@ -104,7 +104,7 @@ export function NewProject({ open, onClose, branchId, onCreated, construction }:
         <div />
         <Field label="Start date" optional>{(p) => <Input {...p} type="date" value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} />}</Field>
         <Field label="Target end date" optional error={errors.endDate}>{(p) => <Input {...p} type="date" value={f.endDate} onChange={(e) => set({ endDate: e.target.value })} />}</Field>
-        <fieldset className="col-span-2 grid grid-cols-2 gap-3 rounded-[12px] border border-line p-3">
+        <fieldset className="col-span-2 grid grid-cols-2 gap-3 rounded-control border border-line p-3">
           <legend className="px-1 text-[12px] font-semibold text-ink-2">Budget (before GST)</legend>
           <Field label="Labour">{(p) => <MoneyInput {...p} value={f.labour} onChange={(v) => set({ labour: v })} />}</Field>
           <Field label="Materials">{(p) => <MoneyInput {...p} value={f.material} onChange={(v) => set({ material: v })} />}</Field>

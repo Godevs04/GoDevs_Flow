@@ -38,7 +38,7 @@ export function WarrantyPage() {
       <PageHeader title="Warranty lookup" description="Scan or type a serial / IMEI to see who bought it, when, and whether it is still covered." />
       <Panel className="mb-4 overflow-hidden">
         <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => (e.preventDefault(), setSerial(text.trim().toUpperCase()))}>
-          <span className="brand-gradient flex size-11 items-center justify-center rounded-[13px] text-white shadow-[0_8px_20px_-8px_rgb(0_127_76/0.8)]"><ScanLine className="size-5" /></span>
+          <span className="brand-gradient flex size-11 items-center justify-center rounded-control text-white"><ScanLine className="size-5" /></span>
           <Input ref={inputRef} autoFocus aria-label="Serial or IMEI" value={text} onChange={(e) => setText(e.target.value)} placeholder="Serial number or IMEI" className="h-11 max-w-md flex-1 font-mono text-[15px] tracking-wide uppercase" />
           <Button type="submit" size="lg" variant="primary" disabled={!text.trim()} loading={res.isFetching}>Look up</Button>
         </form>
@@ -54,7 +54,7 @@ export function WarrantyPage() {
         <ErrorState error={res.error} onRetry={() => res.refetch()} />
       ) : d && (
         <AnimatePresence mode="wait">
-          <motion.div key={serial} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+          <motion.div key={serial} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
             <div className={`relative overflow-hidden rounded-panel border p-5 ${d.warranty.active ? 'border-positive/25 bg-positive-soft' : 'border-line bg-sunken'}`}>
               <div className={`flex items-center gap-2 text-[13px] font-medium ${d.warranty.active ? 'text-positive' : 'text-ink-2'}`}>
                 {d.warranty.active ? <ShieldCheck className="size-4" /> : <ShieldAlert className="size-4" />}

@@ -33,7 +33,7 @@ export function LabourPage() {
         <div className="w-72"><ProjectSelect kind="construction" value={projectId} onChange={(id) => setProjectId(id)} all="All construction projects" /></div>
         <Select aria-label="Period" className="w-40" value={range} onChange={(e) => setRange(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></Select>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
         <Panel flush title="Sheets">
           {list.isLoading ? <TableSkeleton rows={6} cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !all.length ? <EmptyState icon={<Hammer className="size-6" />} title="No labour recorded" body="Record each day's masons, helpers and other trades at site." /> : (
             <Table>
@@ -57,7 +57,7 @@ export function LabourPage() {
             <ul className="space-y-2.5">{list.data.byTrade.map((t) => (
               <li key={t.trade} className="text-[13px]">
                 <div className="flex justify-between capitalize"><span>{trade(t.trade)}</span><span className="tabular">{t.manDays}{t.amountMinor !== undefined && <span className="ml-2 text-ink-3">{money(t.amountMinor)}</span>}</span></div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-gradient-to-r from-[#0b7d74] to-[#16C784]" style={{ width: `${(t.manDays / maxTrade) * 100}%` }} /></div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-brand" style={{ width: `${(t.manDays / maxTrade) * 100}%` }} /></div>
               </li>
             ))}</ul>
           )}

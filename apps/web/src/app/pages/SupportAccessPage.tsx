@@ -56,7 +56,7 @@ export function SupportAccessPage() {
   return (
     <div>
       <PageHeader title="Support access" description="TeamGoDevs cannot see your business records unless you allow it. Access is read-only, time-limited and every look is recorded in your audit log." />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-4">
           {d.active ? (
             <Panel title="Access is open" actions={<Badge tone="info">Until {dateTime(d.active.expiresAt)}</Badge>}>

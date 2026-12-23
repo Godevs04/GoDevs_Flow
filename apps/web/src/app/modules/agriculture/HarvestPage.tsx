@@ -181,7 +181,7 @@ function SellDialog({ initialCycle, onClose }: { initialCycle: string; onClose: 
         <Field label="Quantity">{(p) => <QtyInput {...p} unit={product?.unit} value={q} onChange={setQ} />}</Field>
         <Field label={`Rate per ${product?.unit ?? 'unit'} (before GST)`}>{(p) => <MoneyInput {...p} value={price} onChange={setPrice} />}</Field>
       </div>
-      <div className="mt-3 rounded-[12px] bg-sunken/70 p-3">{quote.isError ? <p className="text-[13px] text-danger">{(quote.error as Error).message}</p> : <QuoteBreakup q={quote.data} />}</div>
+      <div className="mt-3 rounded-control bg-sunken/70 p-3">{quote.isError ? <p className="text-[13px] text-danger">{(quote.error as Error).message}</p> : <QuoteBreakup q={quote.data} />}</div>
       <p className="mt-1 text-2xs text-ink-3">GST is worked out from the produce item's tax rate. Many fresh agricultural products are exempt — confirm the rate for your item with your tax adviser.</p>
       <div className="mt-3"><PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} /></div>
     </Dialog>

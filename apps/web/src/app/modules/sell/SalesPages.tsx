@@ -46,7 +46,7 @@ export function SalesPage() {
     <>
       <PageHeader title="Sales" description="Every bill and credit note from this branch — search, reprint, take returns or collect dues."
         actions={can('pos.sale.create') && <Button variant="primary" icon={<ScanBarcode className="size-4" />} onClick={() => navigate('/app/pos')}>New bill</Button>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label="Billed in period" tone="brand" icon={<Receipt className="size-4" />} value={list.data ? money(sums.gross) : '—'} sub={`${sums.bills.toLocaleString('en-IN')} bills`} />
         <StatTile label="Returns (credit notes)" tone="danger" icon={<RotateCcw className="size-4" />} value={list.data ? money(sums.returns) : '—'} />
         <StatTile label="Net sales" tone="accent" icon={<IndianRupee className="size-4" />} value={list.data ? money(sums.gross - sums.returns) : '—'} sub="Void bills excluded" />
@@ -135,7 +135,7 @@ export function SaleDetailPage() {
         </div>
       )}
       {inv.status === 'void' && <div role="status" className="glass mb-4 rounded-panel border-l-4 border-l-danger px-4 py-3 text-[13px]"><b>Voided</b> {dateTime(inv.voidedAt)} — {inv.voidReason}. Stock and accounts were reversed; the number stays in the series.</div>}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <Panel flush title={`${inv.lines.length} item${inv.lines.length === 1 ? '' : 's'}`}>
             <Table>
@@ -194,7 +194,7 @@ export function SaleDetailPage() {
                 {!!inv.changeMinor && <li className="flex justify-between text-ink-3"><span>Change returned</span><span className="tabular">{money(inv.changeMinor)}</span></li>}
               </ul>
             )}
-            {inv.balanceMinor > 0 && <p className={`mt-3 rounded-control px-3 py-2 text-[13px] font-medium ${isCn ? 'bg-[#efe9ff] text-violet' : 'bg-warning-soft text-warning'}`}>{isCn ? `Store credit available: ${money(inv.balanceMinor)}` : `Balance due: ${money(inv.balanceMinor)}`}</p>}
+            {inv.balanceMinor > 0 && <p className={`mt-3 rounded-control px-3 py-2 text-[13px] font-medium ${isCn ? 'bg-[#f0ebff] text-violet' : 'bg-warning-soft text-warning'}`}>{isCn ? `Store credit available: ${money(inv.balanceMinor)}` : `Balance due: ${money(inv.balanceMinor)}`}</p>}
           </Panel>
           <Panel title="Customer">
             {inv.customer?.name ? (
@@ -262,7 +262,7 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
         </table>
       </div>
       {errors.lines && <p className="mt-1 text-[12px] text-danger">{errors.lines}</p>}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Refund as" error={errors.refundMethod}>{(f) => (
           <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>
             {['cash', 'upi', 'card', 'bank'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
@@ -315,7 +315,7 @@ export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor,
     <Dialog open onClose={onClose} title={`Receive payment from ${customerName}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!amount} loading={save.isPending} onClick={() => save.mutate()}>Save receipt</Button></>}>
       <p className="mb-3 text-[13px]">The amount settles this customer's oldest unpaid bills first.</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Amount" error={errors.amountMinor}>{(f) => <MoneyInput {...f} autoFocus value={amount} onChange={setAmount} />}</Field>
         <Field label="Method" error={errors.method}>{(f) => <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>{['cash', 'upi', 'card', 'bank', 'other'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</Select>}</Field>
         <Field label="Reference" optional className="sm:col-span-2" error={errors.reference}>{(f) => <Input {...f} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="UTR, cheque or card slip no." />}</Field>

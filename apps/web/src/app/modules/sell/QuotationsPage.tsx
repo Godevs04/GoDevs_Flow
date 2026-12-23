@@ -53,7 +53,7 @@ export function QuotationsPage() {
     <>
       <PageHeader title="Quotations" description="Price a job or a bulk order, send it, and turn the accepted quote into a GST invoice without retyping."
         actions={can('pos.quotation.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>New quotation</Button>} />
-      <div className="mb-4 grid gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-4">
         <StatTile label="Open and valid" icon={<FileText className="size-4" />} value={list.data ? money(list.data.openPipelineMinor) : '…'} sub={list.data ? `${list.data.openCount} quote(s) sent or accepted` : undefined} />
         <StatTile label="Accepted, not invoiced" tone="accent" value={c.accepted ? money(c.accepted.valueMinor) : money(0)} sub={`${c.accepted?.n ?? 0} waiting`} />
         <StatTile label="Won" tone="neutral" value={String(won)} sub={c.converted ? `${money(c.converted.valueMinor)} invoiced` : 'none yet'} />
@@ -139,7 +139,7 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
           <Field label="Valid until" error={errors.validUntil}>{(f) => <Input {...f} type="date" min={inDays(0)} value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />}</Field>
         </div>
         <div className="rounded-panel border border-line">
-          <div className="grid grid-cols-[minmax(0,1fr)_110px_130px_90px_130px_32px] gap-2 border-b border-line bg-sunken/50 px-3 py-2 text-[11.5px] font-semibold tracking-wide text-ink-3 uppercase">
+          <div className="grid grid-cols-[minmax(0,1fr)_110px_130px_90px_130px_32px] gap-2 border-b border-line bg-sunken/50 px-3 py-2 text-2xs font-semibold tracking-wide text-ink-3 uppercase">
             <span>Item</span><span>Qty</span><span>Rate</span><span>Disc %</span><span className="text-right">Amount</span><span />
           </div>
           <AnimatePresence initial={false}>

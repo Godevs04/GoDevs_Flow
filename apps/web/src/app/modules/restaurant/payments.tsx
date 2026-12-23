@@ -24,10 +24,10 @@ export function PaymentsEditor({ rows, onChange, dueMinor }: { rows: PayRow[]; o
     <div className="space-y-2">
       {rows.map((r, i) => (
         <div key={i} className="flex items-center gap-2">
-          <div className="flex rounded-[10px] bg-sunken p-0.5">
+          <div className="flex rounded-control bg-sunken p-0.5">
             {METHODS.map((m) => (
               <button key={m.id} type="button" onClick={() => set(i, { method: m.id })} aria-pressed={r.method === m.id}
-                className={cn('flex h-8 items-center gap-1 rounded-[8px] px-2 text-[12.5px] font-medium transition', r.method === m.id ? 'bg-solid text-brand shadow-sm' : 'text-ink-3 hover:text-ink')}>
+                className={cn('flex h-8 items-center gap-1 rounded-[8px] px-2 text-[12.5px] font-medium transition', r.method === m.id ? 'bg-solid text-brand' : 'text-ink-3 hover:text-ink')}>
                 <m.icon className="size-3.5" />{m.label}
               </button>
             ))}

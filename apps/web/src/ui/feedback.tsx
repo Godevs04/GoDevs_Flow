@@ -32,10 +32,10 @@ export function Toaster() {
   return (
     <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2">
       {items.map((t) => (
-        <div key={t.id} role="status" className="anim-toast pointer-events-auto flex items-start gap-2.5 rounded-[12px] bg-ink px-3.5 py-3 text-[13px] text-white shadow-[var(--shadow-lift)]">
+        <div key={t.id} role="status" className="anim-toast pointer-events-auto flex items-start gap-2.5 rounded-control bg-ink px-3.5 py-3 text-[13px] text-white shadow-[var(--shadow-lift)]">
           {t.tone === 'success' ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-300" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-300" />}
           <span className="flex-1">{t.message}</span>
-          <button aria-label="Dismiss" onClick={() => dismiss(t.id)} className="text-white/60 hover:text-white">
+          <button aria-label="Dismiss" onClick={() => dismiss(t.id)} className="-m-1 rounded p-1 text-white/70 hover:text-white">
             <X className="size-4" />
           </button>
         </div>
@@ -67,7 +67,7 @@ export function TableSkeleton({ rows = 6, cols = 4 }: { rows?: number; cols?: nu
 export function EmptyState({ title, body, action, icon }: { title: string; body?: string; action?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-      {icon && <div className="mb-1 text-ink-3">{icon}</div>}
+      {icon && <div className="mb-1 flex size-12 items-center justify-center rounded-panel bg-sunken text-ink-3">{icon}</div>}
       <p className="font-medium text-ink">{title}</p>
       {body && <p className="max-w-sm text-[13px] text-ink-3">{body}</p>}
       {action && <div className="mt-2">{action}</div>}
@@ -116,7 +116,7 @@ export function Denied({ error, permission }: { error?: ApiError; permission?: s
 const tones = {
   neutral: 'bg-sunken text-ink-2 border-line-strong',
   accent: 'bg-accent-soft text-accent border-accent/25',
-  violet: 'bg-[#f4f0ff] text-violet border-violet/25',
+  violet: 'bg-[#f3eeff] text-violet border-violet/25',
   positive: 'bg-positive-soft text-positive border-positive/25',
   warning: 'bg-warning-soft text-warning border-warning/25',
   danger: 'bg-danger-soft text-danger border-danger/25',
@@ -126,7 +126,7 @@ const tones = {
 export type Tone = keyof typeof tones;
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={clsx('inline-flex h-[22px] items-center gap-1 rounded-[6px] border px-1.5 text-[11.5px] font-medium whitespace-nowrap', tones[tone], className)}>{children}</span>;
+  return <span className={clsx('inline-flex h-[22px] items-center gap-1 rounded-[5px] border px-2 text-[12px] font-medium whitespace-nowrap', tones[tone], className)}>{children}</span>;
 }
 
 export function StatusDot({ tone }: { tone: Tone }) {

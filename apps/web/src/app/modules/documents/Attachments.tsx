@@ -68,7 +68,7 @@ export function Attachments({ entityType, entityId, title = 'Attachments' }: { e
               const v = d.versions.find((x) => x.version === d.currentVersion) ?? d.versions.at(-1);
               return (
                 <li key={d.id} className="flex items-center gap-2.5 px-1 py-2 text-[13px]">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand"><FileIcon mime={v?.mime} /></span>
+                  <span className="grid size-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand"><FileIcon mime={v?.mime} /></span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{d.title}</p>
                     <p className="truncate text-2xs text-ink-3">{v?.originalName} · {fileSize(v?.sizeBytes)} · {v?.uploadedByName} · {dateTime(v?.at)}</p>
@@ -96,7 +96,7 @@ export function VersionHistory({ doc, onClose }: { doc: StoredDoc; onClose: () =
     <Dialog open onClose={onClose} title={`${doc.title} — versions`} footer={<Button onClick={onClose}>Close</Button>}>
       <ol className="space-y-1.5">
         {[...doc.versions].reverse().map((v) => (
-          <li key={v.version} className="flex items-center gap-2 rounded-[10px] bg-sunken/70 px-3 py-2 text-[13px]">
+          <li key={v.version} className="flex items-center gap-2 rounded-control bg-sunken/70 px-3 py-2 text-[13px]">
             <Badge tone={v.version === doc.currentVersion ? 'positive' : 'neutral'}>v{v.version}</Badge>
             <span className="min-w-0 flex-1"><span className="block truncate">{v.originalName}</span><span className="text-2xs text-ink-3">{fileSize(v.sizeBytes)} · {v.uploadedByName} · {dateTime(v.at)}</span></span>
             <Button size="sm" variant="ghost" aria-label={`Download version ${v.version}`} icon={<Download className="size-3.5" />} onClick={() => downloadDoc(doc.id, v.version).catch(toast.error)} />

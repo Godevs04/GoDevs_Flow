@@ -79,8 +79,8 @@ export function CustomFieldsEditor({ entity, value, onChange, errors = {}, class
   if (!defs.data?.length) return null;
   const v = value ?? {};
   return (
-    <fieldset className={clsx('col-span-2 grid grid-cols-2 gap-x-4 gap-y-3.5 rounded-[12px] border border-dashed border-line-strong p-3', className)}>
-      <legend className="px-1 text-[11.5px] font-semibold tracking-[0.04em] text-ink-3 uppercase">More details</legend>
+    <fieldset className={clsx('col-span-2 grid grid-cols-2 gap-x-4 gap-y-3.5 rounded-control border border-dashed border-line-strong p-3', className)}>
+      <legend className="px-1 text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">More details</legend>
       {defs.data.map((d) => (
         <ConfiguredField key={d.key} def={d} className={d.type === 'multiselect' ? 'col-span-2' : undefined} value={v[d.key]} error={errors[`custom.${d.key}`] ?? errors[d.key]}
           onChange={(x) => onChange({ ...v, [d.key]: x })} />

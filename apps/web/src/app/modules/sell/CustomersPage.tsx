@@ -63,7 +63,7 @@ export function CustomersPage() {
                   className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
                   <Td>
                     <div className="flex items-center gap-2.5">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#007f4c]/15 to-[#0ea5a0]/15 text-[11.5px] font-semibold text-brand">{initials(c.name)}</span>
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand/15 text-2xs font-semibold text-brand">{initials(c.name)}</span>
                       <span><span className="block font-medium">{c.name}</span><span className="block text-2xs text-ink-3">{[c.phone, c.address?.city].filter(Boolean).join(' · ') || '—'}</span></span>
                     </div>
                   </Td>
@@ -179,7 +179,7 @@ export function CustomerDetailPage() {
     onSuccess: () => (toast.success('Customer archived'), qc.invalidateQueries({ queryKey: ['customers'] }), navigate('/app/customers')),
     onError: (e) => (toast.error(e), setArchiving(false)),
   });
-  if (detail.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><div className="grid gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-panel" />)}</div></div>;
+  if (detail.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-panel" />)}</div></div>;
   if (detail.isError) return <><PageHeader title="Customer" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
   const { customer: c, invoices, receipts, stats, creditNotes } = detail.data!;
   const measurements = Object.entries(c.measurements ?? {});
@@ -193,7 +193,7 @@ export function CustomerDetailPage() {
           {can('crm.customer.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
           {can('crm.customer.delete') && <Button variant="danger" icon={<Archive className="size-4" />} onClick={() => setArchiving(true)}>Archive</Button>}
         </>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile tone="brand" icon={<ShoppingBag className="size-4" />} label="Lifetime purchases" value={money(stats.spent)} sub={`${stats.visits.toLocaleString('en-IN')} bills`} />
         <StatTile tone="accent" label="Last visit" value={stats.last ? relative(stats.last) : 'Never'} sub={stats.last ? date(stats.last) : undefined} />
         <StatTile tone={c.balanceMinor > 0 ? 'warning' : 'neutral'} icon={<Wallet className="size-4" />} label="Owes you" value={money(Math.max(0, c.balanceMinor))} sub={c.creditLimitMinor ? `of ${money(c.creditLimitMinor)} limit` : 'No credit limit — cash only'}>
@@ -201,7 +201,7 @@ export function CustomerDetailPage() {
         </StatTile>
         <StatTile tone="neutral" label="Loyalty & store credit" value={`${c.loyaltyPoints.toLocaleString('en-IN')} pts`} sub={creditNotes.length ? `${money(creditNotes.reduce((a, n) => a + n.balanceMinor, 0))} store credit` : 'No store credit'} />
       </div>
-      <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <CustomFieldsPanel entity="customer" values={c.custom} />
         <Attachments entityType="customer" entityId={c.id} title="Files (KYC, agreements, GST certificate)" />
       </div>

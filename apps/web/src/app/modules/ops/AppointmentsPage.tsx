@@ -21,7 +21,7 @@ const STATUS: Record<Appt['status'], { label: string; cls: string }> = {
   confirmed: { label: 'Confirmed', cls: 'bg-[#f0ebff] text-[#5b34c7] border-[#c3b2f5]' },
   arrived: { label: 'In chair', cls: 'bg-[#fff2e6] text-[#b54708] border-[#f6c18f]' },
   completed: { label: 'Done', cls: 'bg-[#e7f6ee] text-[#05663f] border-[#9ad9b8]' },
-  cancelled: { label: 'Cancelled', cls: 'bg-[#f5f6f7] text-[#6b727c] border-[#e0e3e7]' },
+  cancelled: { label: 'Cancelled', cls: 'bg-sunken text-ink-3 border-line-strong' },
   no_show: { label: 'No-show', cls: 'bg-[#fef0ec] text-[#c4320a] border-[#f5bfae]' },
 };
 const isoDay = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
@@ -93,7 +93,7 @@ export function AppointmentsPage() {
                       const width = Math.max(40, ((e.getTime() - s.getTime()) / 3600_000) * HOUR_W - 4);
                       return (
                         <motion.button key={a.id} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={() => setOpen(a)} style={{ left: left + 2, width }}
-                          className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-[10px] border border-l-[3px] px-2 py-1 text-left transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)]', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
+                          className={cn('absolute top-2 bottom-2 z-[1] overflow-hidden rounded-control border border-l-[3px] px-2 py-1 text-left transition hover:brightness-[0.97]', STATUS[a.status].cls, ['cancelled', 'no_show'].includes(a.status) && 'opacity-60')}>
                           <p className="truncate text-[12.5px] font-semibold">{a.customer.name}</p>
                           <p className="truncate text-2xs opacity-80">{time(a.start)} · {a.services.map((x) => x.name).join(', ')}</p>
                         </motion.button>
@@ -210,12 +210,12 @@ function ApptDialog({ appt, onClose }: { appt: Appt; onClose: () => void }) {
       {inv ? <div className="text-center"><p className="text-[13px] text-ink-3">{inv.number}</p><p className="text-[30px] font-semibold tabular">{money(inv.totalMinor)}</p></div> : (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5"><Badge tone="brand">{STATUS[appt.status].label}</Badge>{appt.staffName && <Badge>{appt.staffName}</Badge>}{appt.customer.phone && <Badge>{appt.customer.phone}</Badge>}</div>
-          <ul className="divide-y divide-line rounded-[12px] bg-sunken/50 text-[13px]">
+          <ul className="divide-y divide-line rounded-control bg-sunken/50 text-[13px]">
             {appt.services.map((s) => <li key={String(s.productId)} className="flex justify-between px-3 py-2"><span>{s.name} <span className="text-ink-3">· {s.minutes} min</span></span><span className="tabular">{money(s.priceMinor)}</span></li>)}
           </ul>
           {appt.note && <p className="text-[12.5px] text-ink-3">{appt.note}</p>}
           {billing && <>
-            <div className="rounded-[12px] bg-sunken/70 p-3"><QuoteBreakup q={quote.data} /></div>
+            <div className="rounded-control bg-sunken/70 p-3"><QuoteBreakup q={quote.data} /></div>
             {appt.staffName && <p className="text-[12.5px] text-ink-3">Sales are credited to {appt.staffName} for commission.</p>}
             <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />
           </>}

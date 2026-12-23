@@ -37,7 +37,7 @@ function PermissionMatrix({ catalog, grants, onChange, readOnly }: { catalog: Ca
           <tr>
             <th scope="col" className="sticky left-0 z-10 h-9 min-w-[200px] border-b border-line bg-canvas px-4 text-left text-[12px] font-medium text-ink-3">Resource</th>
             {columns.map((a) => (
-              <th key={a} scope="col" className="h-9 border-b border-line bg-canvas px-1 text-center text-[11px] font-medium text-ink-3">{ACTION_LABEL[a]}</th>
+              <th key={a} scope="col" className="h-9 border-b border-line bg-canvas px-1 text-center text-2xs font-medium text-ink-3">{ACTION_LABEL[a]}</th>
             ))}
           </tr>
         </thead>
@@ -178,7 +178,7 @@ export function RolesPage() {
       {error ? (
         <Panel><ErrorState error={error} onRetry={() => (roles.refetch(), catalog.refetch())} /></Panel>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[260px_1fr]">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[260px_1fr]">
           <Panel flush className="self-start">
             {roles.isLoading ? (
               <div className="space-y-4 p-4">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-4 w-full" />)}</div>

@@ -17,7 +17,7 @@ export function AttendancePage() {
       <PageHeader title="Attendance" description="Mark the day in one pass; payroll reads absences and unpaid leave from here. Unmarked days count as present."
         actions={<Tabs value={view} onChange={setView} items={[{ value: 'day', label: 'Daily register' }, { value: 'month', label: 'Month grid' }]} />} />
       <div className="mb-3 flex flex-wrap gap-3 text-[12px] text-ink-3">
-        {(Object.keys(ATT) as AttStatus[]).map((s) => <span key={s} className="inline-flex items-center gap-1.5"><AttChip status={s} className="size-5 text-[9.5px]" />{ATT[s].label}</span>)}
+        {(Object.keys(ATT) as AttStatus[]).map((s) => <span key={s} className="inline-flex items-center gap-1.5"><AttChip status={s} className="size-5 text-2xs" />{ATT[s].label}</span>)}
       </div>
       {view === 'day' ? <DayView /> : <MonthGrid />}
     </>
@@ -94,7 +94,7 @@ function DayView() {
                         const on = cur.status === s;
                         return (
                           <button key={s} role="radio" aria-checked={on} disabled={!canWrite || future} title={ATT[s].label} onClick={() => setEntry(r.employee.id, { status: s }, r)}
-                            className={cn('h-7 min-w-8 rounded-[7px] border px-1.5 text-[11px] font-bold transition', on ? `${ATT[s].cls} shadow-sm ring-2 ring-current/20` : 'border-line bg-solid/70 text-ink-3 hover:border-line-strong disabled:opacity-50', !on && r.suggested === s && 'border-dashed border-brand/50 text-brand')}>
+                            className={cn('h-7 min-w-8 rounded-[7px] border px-1.5 text-2xs font-bold transition', on ? `${ATT[s].cls} ring-2 ring-current/20` : 'border-line bg-solid/70 text-ink-3 hover:border-line-strong disabled:opacity-50', !on && r.suggested === s && 'border-dashed border-brand/50 text-brand')}>
                             {ATT[s].short}
                           </button>
                         );
@@ -174,17 +174,17 @@ function MonthGrid() {
           <table className="border-separate border-spacing-0 text-[12px]">
             <thead>
               <tr>
-                <th className="sticky left-0 z-[2] min-w-[190px] border-b border-line bg-sunken px-4 py-2 text-left text-[11.5px] font-semibold text-ink-3 uppercase">Employee</th>
+                <th className="sticky left-0 z-[2] min-w-[190px] border-b border-line bg-sunken px-4 py-2 text-left text-2xs font-semibold text-ink-3 uppercase">Employee</th>
                 {dates.map((d) => {
                   const dow = new Date(`${d}T12:00:00`).getDay();
                   return (
-                    <th key={d} title={holidays.get(d)} className={cn('border-b border-line px-0.5 py-1.5 text-center font-medium', dow === 0 ? 'bg-sunken/80 text-ink-3' : 'bg-sunken text-ink-2', holidays.has(d) && 'bg-[#efe9ff] text-violet', d === today && 'text-brand')}>
+                    <th key={d} title={holidays.get(d)} className={cn('border-b border-line px-0.5 py-1.5 text-center font-medium', dow === 0 ? 'bg-sunken/80 text-ink-3' : 'bg-sunken text-ink-2', holidays.has(d) && 'bg-[#f0ebff] text-violet', d === today && 'text-brand')}>
                       <span className="block text-2xs">{DOW[dow]![0]}</span>
                       <span className={cn('tabular', d === today && 'rounded-full bg-brand px-1 text-white')}>{Number(d.slice(8))}</span>
                     </th>
                   );
                 })}
-                <th className="border-b border-line bg-sunken px-3 text-right text-[11.5px] font-semibold text-ink-3 uppercase">P / A</th>
+                <th className="border-b border-line bg-sunken px-3 text-right text-2xs font-semibold text-ink-3 uppercase">P / A</th>
               </tr>
             </thead>
             <tbody>
@@ -200,10 +200,10 @@ function MonthGrid() {
                     {dates.map((d) => {
                       const s = row[d];
                       return (
-                        <td key={d} className={cn('border-b border-line px-0.5 py-1 text-center', holidays.has(d) && 'bg-[#efe9ff]/40')}>
+                        <td key={d} className={cn('border-b border-line px-0.5 py-1 text-center', holidays.has(d) && 'bg-[#f0ebff]/40')}>
                           <button aria-label={`${e.name} ${d}: ${s ? ATT[s].label : 'not marked'}`} disabled={d > today} onClick={() => cycle(e.id, d, s)}
                             className="rounded-[7px] transition hover:scale-110 focus-visible:outline-2 disabled:cursor-default disabled:opacity-30">
-                            <AttChip status={s} className="size-6 text-[10px]" />
+                            <AttChip status={s} className="size-6 text-2xs" />
                           </button>
                         </td>
                       );

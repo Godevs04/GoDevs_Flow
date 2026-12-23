@@ -123,7 +123,7 @@ export function ReportsPage() {
 function Highlights({ reportKey, data }: { reportKey: string; data: ReportData }) {
   if (reportKey === 'sales-register' && data.totals) {
     return (
-      <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 border-b border-line p-4 sm:grid-cols-3">
         <StatTile tone="brand" label="Taxable value" value={money(data.totals.taxable)} />
         <StatTile tone="warning" label="GST collected" value={money(data.totals.tax)} />
         <StatTile tone="accent" label="Invoice value" value={money(data.totals.total)} sub="Credit notes deducted, voids excluded" />

@@ -102,7 +102,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
       <Dialog open={open} onClose={() => setOpen(false)} title="Change plan with an invoice" wide
         footer={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!quote.data} loading={apply.isPending} onClick={() => apply.mutate()}>Apply change</Button></>}>
         <p className="mb-3">Upgrades are charged pro rata for the rest of the period; downgrades become credit for the next invoice. For a manual override without an invoice, use the Subscription panel above.</p>
-        <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px]">
           <Field label="Plan">{(p) => <Select {...p} value={planId} onChange={(e) => setPlanId(e.target.value)}>{(plans ?? []).filter((x) => x.status === 'active').map((x) => <option key={x.id} value={x.id}>{x.name} — {money(x.priceMonthlyMinor)}/mo</option>)}</Select>}</Field>
           <Field label="Billing">{(p) => <Select {...p} value={interval} onChange={(e) => setBillingInterval(e.target.value as 'monthly' | 'annual')}><option value="monthly">Monthly</option><option value="annual">Annual</option></Select>}</Field>
         </div>

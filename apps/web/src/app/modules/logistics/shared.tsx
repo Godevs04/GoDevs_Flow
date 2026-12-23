@@ -45,8 +45,8 @@ export function PodDialog({ shipment, onClose, onDone }: { shipment: Shipment; o
   return (
     <Dialog open onClose={onClose} title={`Delivery · ${shipment.number}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant={mode === 'delivered' ? 'primary' : 'danger'} loading={save.isPending} onClick={() => save.mutate()}>{mode === 'delivered' ? 'Record proof of delivery' : 'Record failed delivery'}</Button></>}>
-      <div className="mb-3 flex rounded-[10px] bg-sunken p-0.5 text-[13px]" role="radiogroup" aria-label="Outcome">
-        {(['delivered', 'failed'] as const).map((m) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`h-8 flex-1 rounded-[8px] font-medium ${mode === m ? 'bg-solid text-brand shadow-sm' : 'text-ink-3'}`}>{m === 'delivered' ? 'Delivered' : 'Could not deliver'}</button>)}
+      <div className="mb-3 flex rounded-control bg-sunken p-0.5 text-[13px]" role="radiogroup" aria-label="Outcome">
+        {(['delivered', 'failed'] as const).map((m) => <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`h-8 flex-1 rounded-[8px] font-medium ${mode === m ? 'bg-solid text-brand' : 'text-ink-3'}`}>{m === 'delivered' ? 'Delivered' : 'Could not deliver'}</button>)}
       </div>
       {mode === 'delivered' ? (
         <div className="grid grid-cols-2 gap-3">

@@ -27,7 +27,7 @@ export function WorkshopJobPage() {
   const move = useMutation({ mutationFn: (status: string) => tenantApi.post(`/jobs/${id}/status`, { status }), onSuccess: (_d, s) => (toast.success(`Moved to ${STATUS_LABEL[s]}`), refresh()), onError: toast.error });
   const [deliver, setDeliver] = useState(false);
   const [dialog, setDialog] = useState<'advance' | 'cancel' | null>(null);
-  if (res.isLoading) return <div className="space-y-3"><Skeleton className="h-16" /><div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]"><Skeleton className="h-[520px]" /><Skeleton className="h-[520px]" /></div></div>;
+  if (res.isLoading) return <div className="space-y-3"><Skeleton className="h-16" /><div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]"><Skeleton className="h-[520px]" /><Skeleton className="h-[520px]" /></div></div>;
   if (res.isError) return <Panel><ErrorState error={res.error} onRetry={() => res.refetch()} /></Panel>;
   const { job: j, vehicle: v, settings, stock, warranties } = res.data!;
   const closed = ['delivered', 'cancelled'].includes(j.status);
@@ -49,7 +49,7 @@ export function WorkshopJobPage() {
           {j.status === 'ready' && can('pos.sale.create') && <Button variant="primary" icon={<Truck className="size-4" />} onClick={() => setDeliver(true)}>Deliver & bill</Button>}
           {j.invoiceId && <Link to={`/app/sales/${j.invoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Invoice {j.invoiceNumber}</Button></Link>}
         </>} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-4">
           <EstimatePanel job={j} stock={stock} editable={editable} quote={quote.data} settings={settings} onChange={refresh} />
           <ApprovalPanel job={j} vehicle={v} quote={quote.data} onChange={refresh} />
@@ -145,7 +145,7 @@ function EstimatePanel({ job: j, stock, editable, quote, settings, onChange }: {
       {!labour.length && <p className="py-1 text-[12.5px] text-ink-3">No labour on the estimate.</p>}
       <ul className="space-y-2">
         {labour.map((l, i) => (
-          <li key={i} className="rounded-[12px] border border-line bg-solid p-2">
+          <li key={i} className="rounded-control border border-line bg-solid p-2">
             <div className="grid grid-cols-[minmax(0,1fr)_150px_80px_110px_90px_24px] items-center gap-2">
               <Input aria-label="Labour description" disabled={!editable} value={l.name} placeholder="Brake overhaul, wheel alignment…" onChange={(e) => set(i, { name: e.target.value })} />
               <Select aria-label="Technician" disabled={!editable} value={l.technicianId ?? ''} onChange={(e) => set(i, { technicianId: e.target.value || undefined })}>
@@ -170,7 +170,7 @@ function EstimatePanel({ job: j, stock, editable, quote, settings, onChange }: {
           {dirty && <Button size="sm" variant="primary" loading={saveLabour.isPending} onClick={() => saveLabour.mutate()}>Save labour</Button>}
         </div>
       )}
-      <div className="mt-4 grid gap-4 border-t border-line pt-3 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 border-t border-line pt-3 sm:grid-cols-2">
         <div className="text-[12.5px] text-ink-3">
           <p>Labour hours: <b className="text-ink">{qty(j.labour.reduce((a, l) => a + l.hoursMilli, 0))} h</b></p>
           <p>Parts issued: <b className="text-ink">{j.parts.filter((p) => p.issuedAt).length} of {j.parts.length}</b></p>
@@ -313,7 +313,7 @@ function DeliverDialog({ job, onClose, onDone }: { job: WorkshopJob; onClose: ()
     <Dialog open onClose={onClose} wide title={`Deliver ${job.asset.registrationNo} · ${job.number}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!quote.data} loading={deliver.isPending} onClick={() => deliver.mutate()}>Deliver & create GST invoice</Button></>}>
       <div className="space-y-3">
-        <div className="rounded-[12px] bg-sunken/70 p-3">
+        <div className="rounded-control bg-sunken/70 p-3">
           <QuoteBreakup q={quote.data} />
           {!!q?.applyMinor && <p className="mt-1 flex justify-between text-[13px] text-accent"><span>Advance adjusted ({(job.advances ?? []).map((a) => a.number).join(', ')})</span><span className="tabular">− {money(q.applyMinor)}</span></p>}
           {!!q?.applyMinor && <p className="flex justify-between text-[14px] font-semibold"><span>Balance to collect</span><span className="tabular">{money(due)}</span></p>}

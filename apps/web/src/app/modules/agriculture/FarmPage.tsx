@@ -80,9 +80,9 @@ export function FarmPage() {
                           const pctYield = c.expectedYieldMilli ? Math.min(100, (c.harvestedMilli / c.expectedYieldMilli) * 100) : 0;
                           return (
                             <button key={c.id} onClick={() => setOpen(c)} title={`${c.crop} ${c.number}`}
-                              className={cn('absolute h-[26px] overflow-hidden rounded-full border text-left text-[11.5px] font-medium transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)] focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', CYCLE_STATUS[c.status].soft)}
+                              className={cn('absolute h-[26px] overflow-hidden rounded-full border text-left text-2xs font-medium transition hover:brightness-[0.97] focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', CYCLE_STATUS[c.status].soft)}
                               style={{ left, width, top: 8 + (i % 2) * 30 }}>
-                              {!!pctYield && <span className="absolute inset-y-0 left-0 bg-black/15" style={{ width: `${pctYield}%` }} aria-hidden />}
+                              {!!pctYield && <span className="absolute inset-y-0 left-0 bg-current/20" style={{ width: `${pctYield}%` }} aria-hidden />}
                               <span className="relative truncate px-2.5 leading-[26px] whitespace-nowrap">{c.crop}{c.variety ? ` · ${c.variety}` : ''} · {acres(c.areaMilliAcres)}</span>
                             </button>
                           );
@@ -97,7 +97,7 @@ export function FarmPage() {
           </Panel>
         )}
       {!!cycles.length && (
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {cycles.filter((c) => ['planned', 'growing', 'harvesting'].includes(c.status)).map((c) => <CycleCard key={c.id} c={c} plot={plots.find((p) => p.id === c.plotId)} onOpen={() => setOpen(c)} />)}
         </div>
       )}
@@ -112,13 +112,13 @@ function CycleCard({ c, plot, onOpen }: { c: Cycle; plot?: Plot; onOpen: () => v
   const age = daysBetween(c.sowingDate, new Date());
   const span = c.expectedHarvestDate ? daysBetween(c.sowingDate, c.expectedHarvestDate) : null;
   return (
-    <button onClick={onOpen} className="glass rounded-panel p-4 text-left transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none">
+    <button onClick={onOpen} className="glass rounded-panel p-4 text-left transition hover:border-ink-3/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none">
       <div className="flex items-start justify-between gap-2">
         <div><p className="text-[14px] font-semibold">{c.crop}{c.variety ? <span className="font-normal text-ink-2"> · {c.variety}</span> : ''}</p><p className="text-2xs text-ink-3">{plot?.code} {plot?.name} · {acres(c.areaMilliAcres)} · {c.season}</p></div>
         <Badge tone={CYCLE_STATUS[c.status].tone}>{CYCLE_STATUS[c.status].label}</Badge>
       </div>
       <div className="mt-3 flex items-baseline justify-between text-[12px] text-ink-2"><span>Day {Math.max(0, age)}{span ? ` of ~${span}` : ''}</span><span>{c.expectedHarvestDate ? `Harvest ~${date(c.expectedHarvestDate)}` : 'Harvest date not set'}</span></div>
-      {span && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className={cn('h-full rounded-full bg-gradient-to-r', CYCLE_STATUS[c.status].bar)} style={{ width: `${Math.max(0, Math.min(100, (age / span) * 100))}%` }} /></div>}
+      {span && <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sunken"><div className={cn('h-full rounded-full', CYCLE_STATUS[c.status].bar)} style={{ width: `${Math.max(0, Math.min(100, (age / span) * 100))}%` }} /></div>}
       {!!c.harvestedMilli && <p className="mt-2 text-[12px]">Harvested <b className="tabular">{qty(c.harvestedMilli, c.produce?.unit)}</b>{c.expectedYieldMilli ? <span className="text-ink-3"> of ~{qty(c.expectedYieldMilli, c.produce?.unit)} expected</span> : ''}</p>}
     </button>
   );

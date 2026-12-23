@@ -152,10 +152,10 @@ export function PurchaseOrderEditorPage() {
           <Button disabled={!supplier || !ready} loading={save.isPending && save.variables === false} onClick={() => save.mutate(false)}>Save draft</Button>
           <Button variant="primary" icon={<Send className="size-4" />} disabled={!supplier || !ready} loading={save.isPending && save.variables === true} onClick={() => save.mutate(true)}>Submit for approval</Button>
         </>} />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <Panel>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Field label="Supplier" error={errors.supplierId}>{(f) => <PartyPicker id={f.id} invalid={f.invalid} kind="suppliers" value={supplier} onChange={setSupplier} />}</Field>
               <Field label="Deliver to" error={errors.warehouseId ?? errors.branchId}>{(f) => <WarehouseSelect id={f.id} invalid={f.invalid} value={warehouseId} onChange={setWarehouseId} />}</Field>
               <Field label="Expected by" optional>{(f) => <Input {...f} type="date" min={isoDay()} value={expectedDate} onChange={(e) => setExpectedDate(e.target.value)} />}</Field>
@@ -221,7 +221,7 @@ export function PurchaseOrderDetailPage() {
           <ol className="flex items-center gap-2 text-[12.5px]">
             {['Draft', 'Approval', 'Approved', 'Part received', 'Received'].map((label, i) => (
               <li key={label} className="flex flex-1 items-center gap-2">
-                <motion.span initial={false} animate={{ scale: i === stepAt ? 1.1 : 1 }} className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${i <= stepAt ? 'brand-gradient text-white' : 'bg-sunken text-ink-3'}`}>{i < stepAt ? <Check className="size-3.5" /> : i + 1}</motion.span>
+                <motion.span initial={false} animate={{ scale: i === stepAt ? 1.1 : 1 }} className={`flex size-6 shrink-0 items-center justify-center rounded-full text-2xs font-semibold ${i <= stepAt ? 'brand-gradient text-white' : 'bg-sunken text-ink-3'}`}>{i < stepAt ? <Check className="size-3.5" /> : i + 1}</motion.span>
                 <span className={i <= stepAt ? 'font-medium text-ink' : 'text-ink-3'}>{label}</span>
                 {i < 4 && <span className={`h-px flex-1 ${i < stepAt ? 'bg-brand/60' : 'bg-line'}`} />}
               </li>
@@ -231,7 +231,7 @@ export function PurchaseOrderDetailPage() {
         </Panel>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Panel title="Items" flush>
           <Table>
             <thead><tr><Th>Item</Th><Th align="right">Ordered</Th><Th align="right">Received</Th><Th align="right">Rate</Th><Th align="right">GST</Th><Th align="right">Amount</Th></tr></thead>

@@ -42,20 +42,20 @@ export function TripPage() {
           {t.status === 'dispatched' && edit && <Button variant="primary" icon={<CircleCheck className="size-4" />} onClick={() => setClosing(true)}>Close trip</Button>}
         </>} />
       {checks.length > 0 && (
-        <div className="mb-3 rounded-[12px] border border-danger/30 bg-danger-soft/60 px-4 py-2.5 text-[12.5px] text-danger" role="alert">
+        <div className="mb-3 rounded-control border border-danger/30 bg-danger-soft/60 px-4 py-2.5 text-[12.5px] text-danger" role="alert">
           <p className="flex items-center gap-1.5 font-semibold"><AlertTriangle className="size-4" />Dispatch will be refused</p>
           <ul className="list-disc pl-5">{checks.map((x) => <li key={x}>{x}</li>)}</ul>
         </div>
       )}
-      {t.dispatchOverride && <p className="mb-3 rounded-[12px] bg-warning-soft px-4 py-2 text-[12.5px] text-warning">Dispatched by {t.dispatchOverride.by} despite: {t.dispatchOverride.issues.join('; ')}. Reason: {t.dispatchOverride.reason}</p>}
-      {t.bata && <p className="mb-3 rounded-[12px] bg-accent-soft/60 px-4 py-2 text-[12.5px]">Driver bata posted at close: {t.bata.days} day(s) × {money(t.bata.ratePerDayMinor)} = <b>{money(t.bata.amountMinor)}</b></p>}
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {t.dispatchOverride && <p className="mb-3 rounded-control bg-warning-soft px-4 py-2 text-[12.5px] text-warning">Dispatched by {t.dispatchOverride.by} despite: {t.dispatchOverride.issues.join('; ')}. Reason: {t.dispatchOverride.reason}</p>}
+      {t.bata && <p className="mb-3 rounded-control bg-accent-soft/60 px-4 py-2 text-[12.5px]">Driver bata posted at close: {t.bata.days} day(s) × {money(t.bata.ratePerDayMinor)} = <b>{money(t.bata.amountMinor)}</b></p>}
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Freight on this trip" value={money(totals.freightMinor)} sub={`${shipments.length} consignments · before GST`} tone="brand" />
         <StatTile label="Trip expenses" value={money(totals.expenseMinor)} sub={`${t.expenses.filter((e) => e.status === 'posted').length} posted to the ledger`} tone="warning" />
         <StatTile label="Trip profit" value={money(totals.profitMinor)} sub={totals.freightMinor ? `${Math.round((totals.profitMinor / totals.freightMinor) * 100)}% of freight` : '—'} tone={totals.profitMinor >= 0 ? 'accent' : 'danger'} />
         <StatTile label="Load & distance" value={kg(totals.weightGrams)} sub={[totals.loadPct != null ? `${totals.loadPct}% of capacity` : '', totals.km != null ? `${totals.km.toLocaleString('en-IN')} km run` : ''].filter(Boolean).join(' · ') || 'not dispatched'} tone="neutral" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel title="Consignments" flush>
           {!shipments.length ? <p className="p-6 text-center text-[13px] text-ink-3">No shipments on this trip. Load them from the dispatch board.</p> : (
             <Table>

@@ -26,7 +26,7 @@ export const advanceLeft = (x: AdvanceFields) => x.advanceLeftMinor ?? Math.max(
 export function AdvanceSummary({ item }: { item: AdvanceFields }) {
   if (!item.advanceMinor) return null;
   return (
-    <div className="rounded-[12px] border border-accent/20 bg-accent-soft/40 p-3 text-[12.5px]">
+    <div className="rounded-control border border-accent/20 bg-accent-soft/40 p-3 text-[12.5px]">
       <p className="mb-1 flex items-center gap-1.5 font-semibold"><ReceiptIndianRupee className="size-4 text-accent" />Advance received {money(item.advanceMinor)}</p>
       <ul className="space-y-0.5 text-ink-2">
         {(item.advances ?? []).map((a) => <li key={a.number}>{a.number} · {money(a.amountMinor)} by {a.method.toUpperCase()}{a.reference ? ` (${a.reference})` : ''} · {date(a.at)}</li>)}

@@ -31,7 +31,7 @@ export function BatchesPage() {
           {can('education.batch.manage') && <Button icon={<Layers className="size-4" />} onClick={() => setCourses(true)}>Courses & fees</Button>}
           {can('education.batch.manage') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New batch</Button>}
         </>} />
-      <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         <Panel flush title={<Tabs value={status} onChange={setStatus} items={[{ value: 'upcoming,running', label: 'Running' }, { value: 'completed,cancelled', label: 'Past' }]} />}>
           {batches.isLoading ? <TableSkeleton rows={6} cols={1} />
             : batches.isError ? <ErrorState error={batches.error} onRetry={() => batches.refetch()} />
@@ -145,10 +145,10 @@ function MarkAttendance({ batch }: { batch: Batch }) {
         <Button variant="primary" icon={<Save className="size-4" />} disabled={!canSave} loading={save.isPending} onClick={() => save.mutate()}>{q.data?.session ? 'Update' : 'Save'} <Kbd>Ctrl S</Kbd></Button>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-[12.5px] text-ink-3">
-        {(Object.keys(MARK_TONE) as Mark[]).map((m) => <span key={m} className="inline-flex items-center gap-1.5"><span className={cn('inline-flex size-5 items-center justify-center rounded-[5px] text-[10.5px] font-semibold', MARK_TONE[m]!.cls)}>{MARK_TONE[m]!.short}</span>{MARK_TONE[m]!.label} <b className="text-ink tabular">{counts[m]}</b></span>)}
+        {(Object.keys(MARK_TONE) as Mark[]).map((m) => <span key={m} className="inline-flex items-center gap-1.5"><span className={cn('inline-flex size-5 items-center justify-center rounded-[5px] text-2xs font-semibold', MARK_TONE[m]!.cls)}>{MARK_TONE[m]!.short}</span>{MARK_TONE[m]!.label} <b className="text-ink tabular">{counts[m]}</b></span>)}
         <span className="ml-auto">{q.data?.session ? `Marked by ${q.data.session.takenByName} · ${dateTime(q.data.session.takenAt)}` : 'Not marked yet'}{!isClassDay && ' · not a scheduled class day'}</span>
       </div>
-      {locked && <p role="status" className="mx-4 mb-2 rounded-[10px] bg-warning-soft/70 px-3 py-2 text-[12.5px]">Attendance older than {q.data?.editWindowDays} day{q.data?.editWindowDays === 1 ? '' : 's'} is locked. Someone who can manage attendance (a branch manager) can still correct it.</p>}
+      {locked && <p role="status" className="mx-4 mb-2 rounded-control bg-warning-soft/70 px-3 py-2 text-[12.5px]">Attendance older than {q.data?.editWindowDays} day{q.data?.editWindowDays === 1 ? '' : 's'} is locked. Someone who can manage attendance (a branch manager) can still correct it.</p>}
       <p className="px-4 pb-2 text-2xs text-ink-3">Keys: <Kbd>P</Kbd> present · <Kbd>A</Kbd> absent · <Kbd>L</Kbd> late · <Kbd>E</Kbd> excused (moves to next) · <Kbd>↑</Kbd><Kbd>↓</Kbd> move · <Kbd>Space</Kbd> toggle</p>
       {q.isLoading ? <TableSkeleton rows={8} cols={3} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !students.length ? (
         <EmptyState title="No students on this date" body="Students enrolled after this date are not on its roll." />
@@ -201,7 +201,7 @@ function Register({ batch }: { batch: Batch }) {
             <thead>
               <tr>
                 <th scope="col" className="sticky top-0 left-0 z-[2] min-w-[190px] border-b border-line bg-sunken px-3 py-2 text-left font-semibold text-ink-3">Student</th>
-                {q.data.dates.map((d, i) => <th key={d} scope="col" title={q.data!.topics[i] ?? undefined} className="sticky top-0 z-[1] border-b border-line bg-sunken px-0.5 py-2 text-center font-medium text-ink-3"><span className="block text-[10px]">{WEEKDAYS[new Date(`${d}T12:00:00`).getDay()]![0]}</span>{Number(d.slice(8))}</th>)}
+                {q.data.dates.map((d, i) => <th key={d} scope="col" title={q.data!.topics[i] ?? undefined} className="sticky top-0 z-[1] border-b border-line bg-sunken px-0.5 py-2 text-center font-medium text-ink-3"><span className="block text-2xs">{WEEKDAYS[new Date(`${d}T12:00:00`).getDay()]![0]}</span>{Number(d.slice(8))}</th>)}
                 <th scope="col" className="sticky top-0 z-[1] border-b border-line bg-sunken px-3 py-2 text-right font-semibold text-ink-3">%</th>
               </tr>
             </thead>
@@ -211,7 +211,7 @@ function Register({ batch }: { batch: Batch }) {
                   <th scope="row" className="sticky left-0 z-[1] border-b border-line bg-solid px-3 py-1 text-left font-medium"><Link to={`/app/students/${r.studentId}`} className="hover:text-brand">{r.name}</Link></th>
                   {r.marks.map((m, i) => (
                     <td key={i} className="border-b border-line px-0.5 py-1 text-center">
-                      {m ? <span className={cn('inline-flex size-5 items-center justify-center rounded-[4px] text-[10px] font-semibold', MARK_TONE[m]!.cls)} title={MARK_TONE[m]!.label}>{MARK_TONE[m]!.short}</span> : <span className="text-ink-3">·</span>}
+                      {m ? <span className={cn('inline-flex size-5 items-center justify-center rounded-[4px] text-2xs font-semibold', MARK_TONE[m]!.cls)} title={MARK_TONE[m]!.label}>{MARK_TONE[m]!.short}</span> : <span className="text-ink-3">·</span>}
                     </td>
                   ))}
                   <td className={cn('border-b border-line px-3 py-1 text-right font-semibold tabular', r.rate != null && r.rate < 7500 && 'text-danger')}>{pctText(r.rate)}</td>
@@ -343,7 +343,7 @@ function CoursesDrawer({ open, onClose }: { open: boolean; onClose: () => void }
         courses.isLoading ? <Skeleton className="h-40" /> : courses.isError ? <ErrorState error={courses.error} onRetry={() => courses.refetch()} /> : !courses.data?.items.length ? <EmptyState title="No courses yet" body="Add a course with its fee and instalment plan." /> : (
           <ul className="space-y-2">
             {courses.data.items.map((c) => (
-              <li key={c.id} className={cn('rounded-[14px] border border-line bg-solid p-3', c.status !== 'active' && 'opacity-60')}>
+              <li key={c.id} className={cn('rounded-panel border border-line bg-solid p-3', c.status !== 'active' && 'opacity-60')}>
                 <div className="flex items-start justify-between gap-2">
                   <div><p className="font-medium">{c.name} <span className="font-mono text-2xs text-ink-3">{c.code}</span></p><p className="text-2xs text-ink-3">{c.durationMonths ? `${c.durationMonths} months · ` : ''}{c.activeStudents ?? 0} studying · {c.gst.mode === 'exempt' ? 'GST exempt' : `GST ${c.gst.rate / 100}% inclusive`}{c.gst.sac ? ` · SAC ${c.gst.sac}` : ''}</p></div>
                   <span className="font-semibold tabular">{money(c.feeMinor)}</span>

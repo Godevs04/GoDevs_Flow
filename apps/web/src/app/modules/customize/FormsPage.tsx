@@ -17,7 +17,7 @@ export function FormsPage() {
   return (
     <div>
       <PageHeader title="Forms" description="Forms your organisation has set up. Fill one in, or review the answers." actions={can('core.customization.view') && <Link to="/app/customization?tab=forms" className="text-[13px] font-medium text-brand hover:underline">Design forms</Link>} />
-      {q.isLoading ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-panel" />)}</div>
+      {q.isLoading ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-panel" />)}</div>
         : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !q.data!.items.length ? <Panel><EmptyState icon={<ClipboardPen className="size-5" />} title="No forms yet" body={can('core.customization.configure') ? 'Create one under Customisation → Forms: a site inspection, a customer feedback slip, a delivery checklist.' : 'Your admin has not set up any forms.'} /></Panel>
         : (
@@ -25,7 +25,7 @@ export function FormsPage() {
             {q.data!.items.map((f) => (
               <li key={f.key}>
                 <Link to={`/app/forms/${f.key}`} className="flex items-center gap-4 px-4 py-3 hover:bg-brand-soft/40">
-                  <span className="flex size-9 items-center justify-center rounded-[10px] bg-brand-soft text-brand"><ClipboardPen className="size-4" /></span>
+                  <span className="flex size-9 items-center justify-center rounded-control bg-brand-soft text-brand"><ClipboardPen className="size-4" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-medium">{f.name}</span>
                     <span className="block truncate text-[12.5px] text-ink-3">{f.description ?? `${f.fieldCount} questions`}</span>

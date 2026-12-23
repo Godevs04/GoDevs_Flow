@@ -51,7 +51,7 @@ export function StudentProfilePage() {
         <StatTile label="Balance" value={money(net - paid)} tone={overdue > 0 ? 'danger' : 'neutral'} sub={overdue > 0 ? `${money(overdue)} overdue` : 'nothing overdue'} />
         <StatTile label="Attendance" value={pctText(sessions ? Math.round((present * 10_000) / sessions) : null)} tone="warning" sub={`${present} of ${sessions} sessions`} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           {enrolments.length === 0 && <Panel><EmptyState title="Not enrolled in a batch" body="Enrol the student to set up the fee plan." /></Panel>}
           {enrolments.map((e) => (
@@ -78,7 +78,7 @@ export function StudentProfilePage() {
                   })}
                 </tbody>
               </Table>
-              <div className="grid gap-4 p-4 text-[13px] md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 p-4 text-[13px] md:grid-cols-2">
                 <div>
                   <p className="mb-1.5 text-[12px] font-semibold text-ink-3 uppercase">Receipts</p>
                   {e.receipts.length ? (
@@ -112,7 +112,7 @@ export function StudentProfilePage() {
                     <ol className="flex flex-wrap gap-1" aria-label={`Recent attendance in ${a.batchName}`}>
                       {[...a.recent].reverse().map((r) => (
                         <li key={r.date} title={`${date(r.date)} · ${MARK_TONE[r.status]?.label ?? r.status}${r.topic ? ` · ${r.topic}` : ''}`}
-                          className={cn('flex size-6 items-center justify-center rounded-[6px] text-[10.5px] font-semibold', MARK_TONE[r.status]?.cls ?? 'bg-sunken')}>
+                          className={cn('flex size-6 items-center justify-center rounded-[6px] text-2xs font-semibold', MARK_TONE[r.status]?.cls ?? 'bg-sunken')}>
                           {MARK_TONE[r.status]?.short ?? '?'}
                           <span className="sr-only">{date(r.date)} {MARK_TONE[r.status]?.label}</span>
                         </li>
@@ -304,7 +304,7 @@ function TransferDialog({ enrolment: e, student, onClose }: { enrolment: Enrolme
           </Select>
         )}</Field>
         {batchId && (quote.isLoading ? <Skeleton className="h-20" /> : quote.isError ? <ErrorState error={quote.error} /> : q && (
-          <div className="space-y-0.5 rounded-[12px] bg-sunken/70 p-3">
+          <div className="space-y-0.5 rounded-control bg-sunken/70 p-3">
             <div className="flex justify-between"><span className="text-ink-3">Fee for {q.toBatch}</span><span className="tabular">{money(q.newFeeMinor)}</span></div>
             {!!q.concessionCarriedMinor && <div className="flex justify-between"><span className="text-ink-3">Concession carried over</span><span className="tabular">−{money(q.concessionCarriedMinor)}</span></div>}
             <div className="flex justify-between"><span className="text-ink-3">Already paid in {q.fromBatch}</span><span className="tabular">−{money(Math.min(q.paidMinor, q.newNetFeeMinor))}</span></div>

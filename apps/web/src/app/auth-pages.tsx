@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { ArrowRight, Boxes, Building2, Landmark, LayoutGrid, ScanBarcode, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -15,42 +15,38 @@ import { BrandLogo } from '../ui/brand';
 
 export function AuthFrame({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[minmax(420px,540px)_1fr]">
-      <div className="aurora" aria-hidden />
-      <main className="relative flex flex-col px-8 py-8 sm:px-14">
+    <div className="grid grid-cols-1 min-h-screen bg-solid lg:grid-cols-[minmax(460px,1fr)_1.1fr]">
+      <main className="flex flex-col px-6 py-6 sm:px-12 sm:py-8">
         <Link to="/" className="self-start" aria-label="GoDevsFlow home"><BrandLogo className="h-[54px] w-auto" /></Link>
-        <div className="flex flex-1 items-center">
-          <div className="glass anim-pop w-full max-w-[380px] rounded-[20px] p-7">{children}</div>
+        <div className="flex flex-1 items-center justify-center py-10">
+          <div className="anim-fade w-full max-w-[400px]">{children}</div>
         </div>
-        <p className="text-[12px] text-ink-3">© {new Date().getFullYear()} TeamGoDevs · teamgodevs.in</p>
+        <p className="text-[13px] text-ink-3">© {new Date().getFullYear()} TeamGoDevs · teamgodevs.in</p>
       </main>
-      <aside className="glass-dark relative hidden overflow-hidden text-white lg:block">{aside ?? <LedgerAside />}</aside>
+      <aside className="glass-dark hidden text-white lg:block">{aside ?? <LedgerAside />}</aside>
     </div>
   );
 }
 
 /** Product panel: what the platform does — no stock imagery, no invented metrics. */
 function LedgerAside() {
-  const rows: [string, string, string][] = [
-    ['Billing & POS', 'Keyboard-first counters, GST invoices, thermal & A4 printing', 'from-[#007f4c] to-[#16C784]'],
-    ['Inventory', 'Batches, expiry, serials, transfers and audited movements', 'from-[#0ea5a0] to-[#2f6fdc]'],
-    ['Accounts', 'Double-entry books, GST summary, P&L and balance sheet', 'from-[#f59e0b] to-[#ef4444]'],
-    ['People', 'Attendance, leave and payroll with PF, ESI and PT', 'from-[#ec4899] to-[#8b5cf6]'],
-    ['Industry packs', 'Restaurant KOT & kitchen display, pharmacy, manufacturing, service desk', 'from-[#22c55e] to-[#0ea5a0]'],
+  const rows: [string, string, LucideIcon][] = [
+    ['Billing & POS', 'Keyboard-first counters, GST invoices, thermal & A4 printing', ScanBarcode],
+    ['Inventory', 'Batches, expiry, serials, transfers and audited movements', Boxes],
+    ['Accounts', 'Double-entry books, GST summary, P&L and balance sheet', Landmark],
+    ['People', 'Attendance, leave and payroll with PF, ESI and PT', Users],
+    ['Industry packs', 'Restaurant KOT & kitchen display, pharmacy, manufacturing, service desk', LayoutGrid],
   ];
   return (
-    <div className="relative flex h-full flex-col justify-center px-16">
-      <div className="pointer-events-none absolute -top-40 -right-20 size-[520px] rounded-full bg-[#00B86B]/35 blur-3xl" aria-hidden />
-      <div className="pointer-events-none absolute -bottom-40 -left-20 size-[460px] rounded-full bg-[#0ea5a0]/30 blur-3xl" aria-hidden />
-      <p className="relative text-[12px] font-semibold tracking-[0.14em] text-white/50 uppercase">One platform · switched on by module</p>
-      <h2 className="relative mt-3 max-w-lg text-[32px] leading-[1.15] font-semibold tracking-[-0.025em]">Run billing, stock, accounts and people from <span className="bg-gradient-to-r from-[#65E6B0] via-[#16C784] to-[#5eead4] bg-clip-text text-transparent">the same books.</span></h2>
-      <ul className="relative mt-10 max-w-lg space-y-2.5">
-        {rows.map(([k, v, tone], i) => (
-          <li key={k} className="anim-rise flex items-center gap-4 rounded-[14px] border border-white/10 bg-white/[0.05] p-3 backdrop-blur" style={{ animationDelay: `${120 + i * 70}ms` }}>
-            <span className={`size-9 shrink-0 rounded-[10px] bg-gradient-to-br ${tone} shadow-lg`} aria-hidden />
+    <div className="flex h-full flex-col justify-center px-12 xl:px-20">
+      <h2 className="max-w-lg text-[38px] leading-[1.15] font-semibold tracking-[-0.02em]">Run billing, stock, accounts and people from <span className="text-brand-mint">the same books.</span></h2>
+      <ul className="mt-10 max-w-lg divide-y divide-rail-line border-y border-rail-line">
+        {rows.map(([k, v, Icon]) => (
+          <li key={k} className="flex items-start gap-4 py-4">
+            <Icon className="mt-0.5 size-5 shrink-0 text-brand-mint" strokeWidth={1.75} aria-hidden />
             <span>
-              <span className="block text-[14px] font-semibold">{k}</span>
-              <span className="block text-[12.5px] text-white/55">{v}</span>
+              <span className="block text-[15px] font-semibold">{k}</span>
+              <span className="mt-0.5 block text-[14px] text-rail-ink-2">{v}</span>
             </span>
           </li>
         ))}
@@ -88,7 +84,7 @@ export function LoginPage() {
 
   return (
     <AuthFrame>
-      <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Sign in</h1>
+      <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.015em]">Sign in</h1>
       <p className="mt-1 text-ink-3">Use the email your organisation admin registered for you.</p>
       <form onSubmit={onSubmit} className="mt-7 flex flex-col gap-4" noValidate>
         <Field label="Work email" error={formState.errors.email?.message}>
@@ -190,13 +186,13 @@ export function RegisterPage() {
   return (
     <AuthFrame>
       <p className="text-[12px] font-medium text-ink-3">Step {step} of 2</p>
-      <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.01em]">{step === 1 ? 'Your business' : 'Your owner account'}</h1>
+      <h1 className="mt-1 text-[28px] leading-9 font-semibold tracking-[-0.015em]">{step === 1 ? 'Your business' : 'Your owner account'}</h1>
       <p className="mt-1 text-ink-3">{step === 1 ? 'A main branch and store are created for you. You can add more later.' : 'You will be the Owner, with full control of the organisation.'}</p>
       {plans && plans.length > 1 && (
-        <label className="mt-4 flex items-center justify-between gap-3 rounded-[12px] bg-brand-soft/70 px-3 py-2 text-[13px]">
+        <label className="mt-4 flex items-center justify-between gap-3 rounded-control bg-brand-soft px-3 py-2 text-[13px]">
           <span className="text-ink-2">Free trial of</span>
           <select
-            className="rounded-[8px] border border-line bg-white px-2 py-1 font-medium text-ink"
+            className="rounded-[6px] border border-line-strong bg-white px-2 py-1 font-medium text-ink"
             value={chosen?.code ?? ''}
             onChange={(e) => setPlanCode(e.target.value || null)}
             aria-label="Plan for the free trial"

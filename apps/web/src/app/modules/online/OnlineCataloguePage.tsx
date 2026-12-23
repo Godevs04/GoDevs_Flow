@@ -61,7 +61,7 @@ export function OnlineCataloguePage() {
                     <tr key={r.product.id} className="hover:bg-brand-soft/30">
                       <Td>
                         <span className="flex items-center gap-2.5">
-                          {r.listing?.images?.[0] ? <img src={r.listing.images[0]} alt="" className="size-10 rounded-[9px] object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <span className="grid size-10 place-items-center rounded-[9px] bg-sunken text-ink-3"><ImagePlus className="size-4" /></span>}
+                          {r.listing?.images?.[0] ? <img src={r.listing.images[0]} alt="" className="size-10 rounded-control object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <span className="grid size-10 place-items-center rounded-control bg-sunken text-ink-3"><ImagePlus className="size-4" /></span>}
                           <span className="min-w-0"><span className="block truncate font-medium">{r.listing?.title ?? r.product.name}</span><span className="block text-2xs text-ink-3">{r.product.sku}{r.product.category ? ` · ${r.product.category}` : ''}</span></span>
                         </span>
                       </Td>
@@ -178,7 +178,7 @@ function StorefrontDrawer({ onClose }: { onClose: () => void }) {
             <Field label="Invoicing branch" error={errors.branchId}>{(p) => <Select {...p} value={f.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value, warehouseId: undefined })}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}</Field>
             <Field label="Online stock location" error={errors.warehouseId} hint="Keep a dedicated location so counter sales do not sell reserved stock.">{(p) => <Select {...p} value={f.warehouseId ?? ''} onChange={(e) => set({ warehouseId: e.target.value })}><option value="">Choose…</option>{branchWhs.map((w) => <option key={w.id} value={w.id}>{w.name} ({w.code})</option>)}</Select>}</Field>
           </div>
-          <fieldset className="space-y-2 rounded-[12px] border border-line p-3">
+          <fieldset className="space-y-2 rounded-control border border-line p-3">
             <legend className="px-1 text-[13px] font-medium text-ink-2">Payment</legend>
             <Checkbox checked={f.codEnabled ?? true} onChange={(e) => set({ codEnabled: e.target.checked })} label="Cash on delivery" />
             {f.codEnabled && <Field label="COD limit per order" optional hint="Leave empty for no limit.">{(p) => <MoneyInput {...p} value={f.codMaxMinor || null} onChange={(v) => set({ codMaxMinor: v ?? 0 })} className="w-40" />}</Field>}

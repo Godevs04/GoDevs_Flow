@@ -44,7 +44,7 @@ export function FrontDeskPage() {
             <StatTile label="Vacant · dirty" value={d!.rooms.vacant_dirty ?? 0} sub="with housekeeping" icon={<Sparkles className="size-4" />} tone="warning" />
             <StatTile label="Out of order" value={d!.rooms.out_of_order ?? 0} sub="not sellable" icon={<BedDouble className="size-4" />} tone="danger" />
           </div>
-          <div className="grid gap-4 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <Lane title="Arrivals" icon={<LogIn className="size-4 text-sky-600" />} empty="No more arrivals today" rows={d!.arrivals} action={(s) => can('hotel.reservation.edit') && <QuickLink to={`/app/stays/${s.id}?checkin=1`} label="Check in" />} />
             <Lane title="Departures" icon={<LogOut className="size-4 text-violet-600" />} empty="No departures pending" rows={d!.departures} action={(s) => can('pos.sale.create') && <QuickLink to={`/app/stays/${s.id}?checkout=1`} label="Check out" />} />
             <Lane title="In house" icon={<BedDouble className="size-4 text-indigo-600" />} empty="Nobody is staying tonight" rows={d!.inHouse} />
@@ -72,9 +72,9 @@ function Lane({ title, icon, rows, empty, action }: { title: string; icon: React
             <motion.li key={s.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * 0.02 }}>
               <div role="button" tabIndex={0} onClick={() => navigate(`/app/stays/${s.id}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/stays/${s.id}`)}
                 className="flex cursor-pointer items-center gap-3 px-4 py-2.5 outline-none hover:bg-sunken focus-visible:bg-sunken">
-                <span className={cn('flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-[10px] border', STAY_STATUS[s.status].bar)}>
+                <span className={cn('flex h-10 w-12 shrink-0 flex-col items-center justify-center rounded-control border', STAY_STATUS[s.status].bar)}>
                   <span className="text-[14px] font-bold leading-4">{s.roomNumber ?? '—'}</span>
-                  <span className="text-[9.5px] font-medium uppercase tracking-wide opacity-75">{s.roomNumber ? 'room' : 'no room'}</span>
+                  <span className="text-2xs font-medium uppercase tracking-wide opacity-75">{s.roomNumber ? 'room' : 'no room'}</span>
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 truncate text-[13px] font-medium">{s.guest.name}{s.overdue && <Badge tone="danger">Overdue</Badge>}</span>
@@ -169,7 +169,7 @@ function AutoAudit({ branchId }: { branchId: string }) {
   });
   const runs = (q.data?.runs ?? []).filter((r) => r.branchId === branchId).slice(0, 4);
   return (
-    <section aria-label="Automatic night audit" className="mt-4 rounded-[12px] border border-line bg-sunken/40 p-3.5">
+    <section aria-label="Automatic night audit" className="mt-4 rounded-control border border-line bg-sunken/40 p-3.5">
       <h3 className="mb-2 text-[13px] font-semibold">Automatic night audit</h3>
       {q.isLoading ? <Skeleton className="h-16 w-full" /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : value && (
         <>

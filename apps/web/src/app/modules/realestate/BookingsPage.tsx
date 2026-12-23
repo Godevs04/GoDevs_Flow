@@ -133,7 +133,7 @@ export function BookingDetailPage() {
         <StatTile label="Outstanding" value={money(b.outstandingMinor)} tone={b.overdueMinor ? 'danger' : 'warning'} sub={b.overdueMinor ? `${money(b.overdueMinor)} overdue` : 'nothing overdue'} />
         <StatTile label="Yet to demand" value={money(b.notDemandedMinor)} tone="brand" sub="before GST" />
       </div>
-      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-4">
           <Panel flush title="Payment schedule & demand notes">
             <Table>
@@ -192,7 +192,7 @@ export function BookingDetailPage() {
             )}
           </Panel>
         </div>
-        <div className="grid content-start gap-4 lg:grid-cols-3 2xl:grid-cols-1">
+        <div className="grid grid-cols-1 content-start gap-4 lg:grid-cols-3 2xl:grid-cols-1">
           <Panel title="Buyer & unit">
             <Meta items={[
               ['Buyer', payer ? <Link key="c" to={`/app/customers/${payer.id}`} className="text-brand hover:underline">{payer.name}</Link> : b.customer.name],

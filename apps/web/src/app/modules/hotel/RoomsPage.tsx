@@ -26,7 +26,7 @@ export function RoomsPage() {
           <Button icon={<Plus className="size-4" />} disabled={!types.data?.items.length} onClick={() => setRoomEdit('new')}>Add room</Button>
           <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setTypeEdit('new')}>Add room type</Button>
         </>} />
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Panel flush title="Room types">
           {types.isLoading ? <TableSkeleton cols={6} /> : types.isError ? <ErrorState error={types.error} onRetry={() => types.refetch()} /> : !types.data!.items.length ? (
             <EmptyState icon={<BedDouble className="size-6" />} title="No room types yet" body="Start with your categories, e.g. Standard, Deluxe, Suite." action={manage && <Button variant="primary" onClick={() => setTypeEdit('new')}>Add room type</Button>} />
@@ -146,7 +146,7 @@ function GstSlabsPanel({ manage }: { manage: boolean }) {
           {!settings.data!.gstSlabs.length ? <p className="text-[13px] text-ink-3">No slab table: each room type's GST rate applies.</p> : (
             <ul className="flex flex-wrap gap-2">
               {settings.data!.gstSlabs.map((x, i, all) => (
-                <li key={i} className="rounded-[12px] border border-line bg-solid px-3 py-2 text-[13px]">
+                <li key={i} className="rounded-control border border-line bg-solid px-3 py-2 text-[13px]">
                   <span className="text-ink-3">{x.upToMinor === null ? `Above ${money(all[i - 1]?.upToMinor ?? 0)}` : `Up to ${money(x.upToMinor)}`} / night</span> <b className="ml-1">{pct(x.taxRate)}</b>
                 </li>
               ))}

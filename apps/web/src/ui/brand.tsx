@@ -14,7 +14,7 @@ export function Wordmark({ className, inverted = false, tagline = false }: { cla
         <span className={`text-[17px] font-extrabold tracking-[-0.02em] ${inverted ? 'text-white' : 'text-night'}`}>
           GoDevs<span className={inverted ? 'text-brand-mint' : 'text-brand-bright'}>Flow</span>
         </span>
-        {tagline && <span className={`mt-1 text-[9.5px] font-medium tracking-[0.16em] uppercase ${inverted ? 'text-white/50' : 'text-ink-3'}`}>Run · Manage · Grow</span>}
+        {tagline && <span className={`mt-1 text-2xs font-medium tracking-[0.16em] uppercase ${inverted ? 'text-white/50' : 'text-ink-3'}`}>Run · Manage · Grow</span>}
       </span>
     </span>
   );

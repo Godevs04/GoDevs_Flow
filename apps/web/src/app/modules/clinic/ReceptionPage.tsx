@@ -47,17 +47,17 @@ export function ReceptionPage() {
         {day !== today && <Button size="sm" onClick={() => setDay(today)}>Today</Button>}
         <span className="ml-2 text-[13px] text-ink-3">{new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       </div>
-      {r.isLoading ? <div className="grid gap-3 lg:grid-cols-[1fr_320px]"><Skeleton className="h-[520px] rounded-panel" /><Skeleton className="h-[520px] rounded-panel" /></div>
+      {r.isLoading ? <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_320px]"><Skeleton className="h-[520px] rounded-panel" /><Skeleton className="h-[520px] rounded-panel" /></div>
         : r.isError ? <Panel><ErrorState error={r.error} onRetry={() => r.refetch()} /></Panel>
         : !r.data!.lanes.length ? <Panel><EmptyState icon={<Stethoscope className="size-6" />} title="No doctors set up at this branch" body="Add doctors with their weekly schedule and fee under Doctors & fees." action={can('healthcare.doctor.manage') && <Link to="/app/clinic/setup"><Button variant="primary">Set up doctors</Button></Link>} /></Panel>
         : (
-          <div className="grid items-start gap-3 lg:grid-cols-[1fr_320px]">
+          <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[1fr_320px]">
             <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.min(r.data!.lanes.length, 3)}, minmax(0, 1fr))` }}>
               {r.data!.lanes.map((lane) => {
                 const walkIns = visits.filter((v) => v.doctorId === lane.doctor.id && v.kind === 'walk_in');
                 return (
                   <Panel key={lane.doctor.id} flush className="overflow-hidden">
-                    <header className="border-b border-line bg-gradient-to-r from-brand-soft/70 to-transparent px-4 py-3">
+                    <header className="border-b border-line bg-brand-soft/70 px-4 py-3">
                       <p className="font-semibold">{lane.doctor.name}</p>
                       <p className="text-2xs text-ink-3">{lane.doctor.specialty ?? 'Doctor'} · {money(lane.doctor.consultationFeeMinor)} · {lane.doctor.slotMinutes}-min slots</p>
                       <p className="mt-1 text-2xs text-ink-2">{lane.sessions.length ? lane.sessions.map((s) => `${s.start}–${s.end}`).join(' · ') : `Not in on ${WEEKDAYS[new Date(`${day}T12:00:00`).getDay()]}`}</p>
@@ -71,8 +71,8 @@ export function ReceptionPage() {
                           if (v) return (
                             <li key={s.start}>
                               <motion.button initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} onClick={() => setOpen(v.id)}
-                                className={cn('flex w-full items-center gap-2 rounded-[10px] border border-l-[3px] px-2.5 py-1.5 text-left transition hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)]', VISIT[v.status].cls)}>
-                                <span className="w-11 shrink-0 text-2xs font-semibold tabular">{hhmm(s.start)}</span>
+                                className={cn('flex w-full items-center gap-2 rounded-control border border-l-[3px] px-2.5 py-1.5 text-left transition hover:brightness-[0.97]', VISIT[v.status].cls)}>
+                                <span className="w-14 shrink-0 text-2xs font-semibold whitespace-nowrap tabular">{hhmm(s.start)}</span>
                                 <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{v.patient.name}</span>
                                 {v.token && <span className="rounded bg-white/80 px-1 text-2xs font-semibold">T{v.token}</span>}
                                 {!!v.patient.allergies?.length && <span className="rounded bg-white/80 px-1 text-2xs font-semibold" title={`Allergic: ${v.patient.allergies.join(', ')}`}>!</span>}
@@ -82,8 +82,8 @@ export function ReceptionPage() {
                           return (
                             <li key={s.start}>
                               <button disabled={past || !can('healthcare.appointment.create')} onClick={() => setBooking({ doctor: lane.doctor, start: s.start })} aria-label={`Book ${lane.doctor.name} at ${hhmm(s.start)}`}
-                                className="flex w-full items-center gap-2 rounded-[10px] border border-dashed border-line-strong px-2.5 py-1.5 text-left text-[12.5px] text-ink-3 transition hover:border-brand hover:bg-brand-soft/50 hover:text-brand disabled:cursor-default disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:bg-transparent disabled:hover:text-ink-3">
-                                <span className="w-11 shrink-0 text-2xs font-semibold tabular">{hhmm(s.start)}</span>{past ? 'Past' : 'Free'}
+                                className="flex w-full items-center gap-2 rounded-control border border-dashed border-line-strong px-2.5 py-1.5 text-left text-[12.5px] text-ink-3 transition hover:border-brand hover:bg-brand-soft/50 hover:text-brand disabled:cursor-default disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:bg-transparent disabled:hover:text-ink-3">
+                                <span className="w-14 shrink-0 text-2xs font-semibold whitespace-nowrap tabular">{hhmm(s.start)}</span>{past ? 'Past' : 'Free'}
                               </button>
                             </li>
                           );
@@ -93,7 +93,7 @@ export function ReceptionPage() {
                         <div className="mt-2 border-t border-line pt-2">
                           <p className="px-1 pb-1 text-2xs font-semibold text-ink-3 uppercase">Walk-ins</p>
                           <ul className="grid gap-1">{walkIns.map((v) => (
-                            <li key={v.id}><button onClick={() => setOpen(v.id)} className={cn('flex w-full items-center gap-2 rounded-[10px] border border-l-[3px] px-2.5 py-1.5 text-left hover:shadow-[0_4px_12px_-4px_rgb(16_24_40/0.18)]', VISIT[v.status].cls)}>
+                            <li key={v.id}><button onClick={() => setOpen(v.id)} className={cn('flex w-full items-center gap-2 rounded-control border border-l-[3px] px-2.5 py-1.5 text-left hover:brightness-[0.97]', VISIT[v.status].cls)}>
                               <span className="w-11 shrink-0 text-2xs font-semibold">T{v.token}</span><span className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{v.patient.name}</span>
                             </button></li>
                           ))}</ul>
@@ -109,7 +109,7 @@ export function ReceptionPage() {
                 {!waiting.length ? <p className="px-4 py-5 text-[13px] text-ink-3">Nobody waiting.</p> : (
                   <ul className="divide-y divide-line">{waiting.map((v) => (
                     <li key={v.id}><button onClick={() => setOpen(v.id)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-brand-soft/40">
-                      <span className={cn('flex size-8 items-center justify-center rounded-[10px] border text-[13px] font-bold', VISIT[v.status].cls)}>{v.token}</span>
+                      <span className={cn('flex size-8 items-center justify-center rounded-control border text-[13px] font-bold', VISIT[v.status].cls)}>{v.token}</span>
                       <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{v.patient.name}</span><span className="block text-2xs text-ink-3">{v.doctorName} · {VISIT[v.status].label}</span></span>
                     </button></li>
                   ))}</ul>
@@ -251,7 +251,7 @@ function VisitDialog({ visit: v, onClose }: { visit: Visit; onClose: () => void 
           <Link to={`/app/clinic/patients/${v.patientId}`} className="inline-flex items-center gap-1 text-brand hover:underline">Patient profile & visit history<ExternalLink className="size-3" /></Link>
           {billing && (
             <>
-              <ul className="divide-y divide-line rounded-[12px] bg-sunken/50">
+              <ul className="divide-y divide-line rounded-control bg-sunken/50">
                 <li className="flex items-center justify-between px-3 py-2">
                   <span>{q?.followUp ? 'Follow-up consultation' : 'Consultation'} — {v.doctorName}</span>
                   <span className="flex items-center gap-2"><span className={cn('tabular', waive && 'line-through text-ink-3')}>{money(q?.feeMinor)}</span>
@@ -266,7 +266,7 @@ function VisitDialog({ visit: v, onClose }: { visit: Visit; onClose: () => void 
                   {(services.data?.items ?? []).filter((s) => !extra.includes(s.id) && !v.orders.some((o) => o.productId === s.id)).map((s) => <option key={s.id} value={s.id}>{s.name} · {money(s.salePriceMinor)}</option>)}
                 </Select>
               )}</Field>
-              <div className="rounded-[12px] bg-sunken/70 p-3">{quote.isError ? <ErrorState error={quote.error} /> : <QuoteBreakup q={q} />}</div>
+              <div className="rounded-control bg-sunken/70 p-3">{quote.isError ? <ErrorState error={quote.error} /> : <QuoteBreakup q={q} />}</div>
               <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />
             </>
           )}

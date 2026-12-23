@@ -51,7 +51,7 @@ function SoldPackages() {
                   <Td>{p.customer.name}<p className="text-2xs text-ink-3">{p.customer.phone}</p></Td>
                   <Td>
                     <div className="flex items-center gap-2">
-                      <div className="flex gap-0.5" aria-label={`${used} of ${total} sessions used`}>{Array.from({ length: total }).map((_, k) => <span key={k} className={cn('h-2.5 w-3 rounded-[3px]', k < used ? 'bg-gradient-to-r from-fuchsia-500 to-pink-500' : 'bg-sunken ring-1 ring-line-strong')} />)}</div>
+                      <div className="flex gap-0.5" aria-label={`${used} of ${total} sessions used`}>{Array.from({ length: total }).map((_, k) => <span key={k} className={cn('h-2.5 w-3 rounded-[3px]', k < used ? 'bg-fuchsia-500' : 'bg-sunken ring-1 ring-line-strong')} />)}</div>
                       <span className="whitespace-nowrap text-2xs text-ink-3">{total - used} left</span>
                     </div>
                   </Td>
@@ -118,7 +118,7 @@ function Plans() {
   });
   const listValue = (p: PkgPlan) => p.items.reduce((a, i) => a + i.sessions * (services.data?.items.find((s) => s.id === i.serviceId)?.salePriceMinor ?? 0), 0);
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <Panel title="Session packages" flush>
         {pk.isLoading ? <TableSkeleton cols={3} /> : pk.isError ? <ErrorState error={pk.error} /> : !pk.data!.items.length ? <EmptyState title="No package plans" /> : (
           <ul className="divide-y divide-line">{pk.data!.items.map((p) => {
@@ -156,7 +156,7 @@ function Plans() {
         {mp.isLoading ? <TableSkeleton cols={3} /> : mp.isError ? <ErrorState error={mp.error} /> : !mp.data!.items.length ? <EmptyState title="No membership plans" /> : (
           <ul className="divide-y divide-line">{mp.data!.items.map((m) => (
             <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="flex size-9 items-center justify-center rounded-[10px] bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white"><Crown className="size-4" /></span>
+              <span className="flex size-9 items-center justify-center rounded-control bg-violet-500 text-white"><Crown className="size-4" /></span>
               <div className="min-w-0 flex-1"><p className="font-medium">{m.name}</p><p className="text-2xs text-ink-3">{pct(m.discountRate)} off {m.appliesTo === 'all' ? 'services and products' : 'services'} · {m.validityDays} days</p></div>
               <p className="font-semibold tabular">{money(m.feeMinor)}</p>
             </li>
@@ -212,7 +212,7 @@ function SellDialog({ kind, onClose }: { kind: 'package' | 'membership' | null; 
               {(plans.data?.items ?? []).filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name} · {money('priceMinor' in x ? x.priceMinor : x.feeMinor)}</option>)}
             </Select>
           )}</Field>
-          <div className="rounded-[12px] bg-sunken/70 p-3">{quote.isError ? <ErrorState error={quote.error} /> : planId && customer ? <QuoteBreakup q={quote.data} /> : <p className="text-[12.5px] text-ink-3">Choose the client and the plan.</p>}</div>
+          <div className="rounded-control bg-sunken/70 p-3">{quote.isError ? <ErrorState error={quote.error} /> : planId && customer ? <QuoteBreakup q={quote.data} /> : <p className="text-[12.5px] text-ink-3">Choose the client and the plan.</p>}</div>
           <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />
         </div>
       )}

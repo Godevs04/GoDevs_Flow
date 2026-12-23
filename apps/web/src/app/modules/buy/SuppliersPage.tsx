@@ -156,7 +156,7 @@ export function SupplierDetailPage() {
           {can('purchasing.receipt.create') && <Button icon={<PackageCheck className="size-4" />} onClick={() => navigate(`/app/purchases/new?supplierId=${s.id}`)}>Receive goods</Button>}
           {can('purchasing.payment.create') && <Button variant="primary" icon={<Wallet className="size-4" />} disabled={(s.balanceMinor ?? 0) <= 0} onClick={() => setPaying(true)}>Pay supplier</Button>}
         </>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatTile label="You owe" tone={(s.balanceMinor ?? 0) > 0 ? 'warning' : 'accent'} icon={<IndianRupee className="size-4" />} value={money(s.balanceMinor ?? 0)} sub={`${open.length} open bill${open.length === 1 ? '' : 's'}`} />
         <StatTile label="Overdue" tone={overdue.length ? 'danger' : 'neutral'} value={money(overdue.reduce((a, r) => a + r.balanceMinor, 0))} sub={overdue.length ? `${overdue.length} past due date` : 'nothing past due'} />
         <StatTile label="Purchased (recent 50 bills)" tone="brand" value={money(purchased)} sub={s.phone ? <a href={`tel:${s.phone}`} className="inline-flex items-center gap-1 hover:text-brand"><Phone className="size-3" />{s.phone}</a> : undefined} />
@@ -274,7 +274,7 @@ function PayDialog({ open, onClose, supplier, openBills }: { open: boolean; onCl
       </div>
       <p className="mt-4 mb-1.5 text-[12px] font-semibold tracking-[0.04em] text-ink-3 uppercase">Settles, oldest first</p>
       {!preview.length ? <p className="text-[13px] text-ink-3">No open bills — this will be recorded as an advance.</p> : (
-        <ul className="divide-y divide-line rounded-[10px] border border-line text-[13px]">
+        <ul className="divide-y divide-line rounded-control border border-line text-[13px]">
           {preview.map((b) => (
             <li key={b.id} className="flex items-center gap-3 px-3 py-1.5">
               <span className="font-mono">{b.number}</span><span className="text-ink-3">{date(b.date)}</span>

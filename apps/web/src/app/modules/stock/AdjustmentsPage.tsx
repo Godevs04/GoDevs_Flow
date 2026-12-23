@@ -158,7 +158,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
             const batch = l.product?.tracking === 'batch';
             const serial = l.product?.tracking === 'serial';
             return (
-              <motion.div key={l.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} className="rounded-[12px] border border-line bg-solid/70 p-2.5">
+              <motion.div key={l.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 20 }} className="rounded-control border border-line bg-solid/70 p-2.5">
                 <div className="flex items-start gap-2">
                   {!inwardOnly && !outward && (
                     <button type="button" aria-label={dir > 0 ? 'Adding; switch to removing' : 'Removing; switch to adding'} onClick={() => upd(l.key, { dir: dir > 0 ? -1 : 1, batchId: '', serialNos: [], qtyMilli: l.product?.tracking === 'serial' ? null : l.qtyMilli })}

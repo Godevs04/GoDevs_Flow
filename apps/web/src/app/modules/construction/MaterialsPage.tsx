@@ -231,7 +231,7 @@ function SiteStock({ projectId, canIssue }: { projectId: string; canIssue: boole
   if (projects.isLoading) return <TableSkeleton rows={5} cols={4} />;
   if (!project) return <Panel><EmptyState icon={<PackageOpen className="size-6" />} title={projectId ? 'This project has no site store yet' : 'No site stores yet'} body="Set up the site store from the Site dashboard first." /></Panel>;
   return (
-    <div className="grid gap-4 lg:grid-cols-[420px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[420px_1fr]">
       <Panel flush title={`Stock at ${project.site?.name ?? project.code}`} actions={canIssue && <Button size="sm" variant="primary" icon={<PackageMinus className="size-3.5" />} onClick={() => setIssuing(true)} disabled={!stock.data?.items.some((x) => x.qtyMilli > 0)}>Record consumption</Button>}>
         {stock.isLoading ? <TableSkeleton rows={5} cols={2} /> : stock.isError ? <ErrorState error={stock.error} onRetry={() => stock.refetch()} /> : !stock.data?.items.length ? <EmptyState title="Nothing at site" body="Stock arrives when a transfer or purchase is received into the site store." /> : (
           <Table>

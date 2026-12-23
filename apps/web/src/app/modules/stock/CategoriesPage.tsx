@@ -51,7 +51,7 @@ export function CategoriesPage() {
   return (
     <>
       <PageHeader title="Categories" description="Group items the way your shelves, menu or departments are arranged. Reports and stock counts can be filtered by category." />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Panel flush>
           <div className="flex items-center gap-2 border-b border-line px-4 py-3">
             <SearchInput value={q} onChange={setQ} placeholder="Find a category" />
@@ -68,7 +68,7 @@ export function CategoriesPage() {
                   return (
                     <motion.li key={c.id} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ delay: Math.min(i, 12) * 0.015 }}
                       className="group flex items-center gap-3 px-4 py-2.5 hover:bg-brand-soft/30">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] text-[12px] font-bold text-white shadow-sm" style={{ background: `linear-gradient(135deg, ${hue}, ${hue}aa)` }}>{c.name.slice(0, 2).toUpperCase()}</span>
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-control text-[12px] font-bold text-white " style={{ background: `linear-gradient(135deg, ${hue}, ${hue}aa)` }}>{c.name.slice(0, 2).toUpperCase()}</span>
                       {isEditing ? (
                         <form className="flex flex-1 items-center gap-2" onSubmit={(e) => (e.preventDefault(), rename.mutate({ id: c.id, name: editing.name }))}>
                           <div className="flex-1">

@@ -29,7 +29,7 @@ export function BomsPage() {
       {list.isLoading ? <Panel><TableSkeleton cols={6} /></Panel> : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel> : !list.data!.items.length ? (
         <Panel><EmptyState icon={<Network className="size-6" />} title="No bills of materials yet" body="Create raw materials and the finished product in Products, then describe how it is made." action={can('manufacturing.bom.manage') && <Button variant="primary" onClick={() => setEditing('new')}>New BOM</Button>} /></Panel>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {list.data!.items.map((b, i) => {
             const margin = b.product?.salePriceMinor ? b.product.salePriceMinor - b.cost.unitCostMinor : null;
             return (
@@ -145,7 +145,7 @@ function BomDrawer({ bom, onClose }: { bom: Bom | 'new' | null; onClose: () => v
           {editable && <Button className="mt-2" size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setOps([...ops, { name: '', workCentre: '', minutes: 0, costMinor: null }])}>Add operation</Button>}
         </section>
         <div className="grid grid-cols-[minmax(0,1fr)_200px] items-end gap-3">
-          <div className="grid grid-cols-3 gap-2 rounded-[14px] bg-gradient-to-br from-brand-soft to-accent-soft p-3 text-center">
+          <div className="grid grid-cols-3 gap-2 rounded-panel bg-brand-soft p-3 text-center">
             <div><p className="text-2xs text-ink-3">Material</p><p className="font-semibold tabular">{money(material)}</p></div>
             <div><p className="text-2xs text-ink-3">Conversion</p><p className="font-semibold tabular">{money(conversion)}</p></div>
             <div><p className="text-2xs text-ink-3">Cost per unit</p><p className="text-[16px] font-semibold text-brand-strong tabular">{money(unit)}</p></div>
@@ -200,7 +200,7 @@ export function WorkOrdersPage() {
                     <Td className="font-medium">{w.productName}</Td>
                     <Td>
                       <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-sunken"><motion.div initial={{ width: 0 }} animate={{ width: `${done * 100}%` }} className="h-full bg-gradient-to-r from-brand to-accent" /></div>
+                        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-sunken"><motion.div initial={{ width: 0 }} animate={{ width: `${done * 100}%` }} className="h-full bg-brand" /></div>
                         <span className="text-[12px] text-ink-2 tabular">{qty(w.producedQtyMilli)} / {qty(w.plannedQtyMilli)}</span>
                       </div>
                     </Td>
@@ -254,7 +254,7 @@ function NewWorkOrder({ open, onClose, onCreated, branchId }: { open: boolean; o
         <Field label="Work centre" optional>{(p) => <Input {...p} value={f.workCentre} onChange={(e) => setF({ ...f, workCentre: e.target.value })} />}</Field>
       </div>
       {bom && !!scale && (
-        <div className="mt-4 rounded-[12px] bg-sunken/60 p-3">
+        <div className="mt-4 rounded-control bg-sunken/60 p-3">
           <p className="mb-1.5 text-[12px] font-semibold text-ink-3 uppercase">Material needed (incl. scrap)</p>
           <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-[12.5px]">
             {bom.cost.lines.map((l) => <li key={String(l.productId)} className="flex justify-between"><span>{l.name}</span><span className="tabular">{qty(Math.round(l.grossQtyMilli * scale), l.unit)}</span></li>)}
@@ -303,7 +303,7 @@ function WorkOrderDrawer({ id, onClose }: { id: string | null; onClose: () => vo
             <ol className="flex items-center gap-1">
               {WO_STEPS.map((s, i) => (
                 <li key={s} className="flex flex-1 items-center gap-1">
-                  <span className={cn('flex size-6 items-center justify-center rounded-full text-[11px] font-bold', i <= step ? 'brand-gradient text-white' : 'bg-sunken text-ink-3')}>{i < step || w.status === 'completed' ? '✓' : i + 1}</span>
+                  <span className={cn('flex size-6 items-center justify-center rounded-full text-2xs font-bold', i <= step ? 'brand-gradient text-white' : 'bg-sunken text-ink-3')}>{i < step || w.status === 'completed' ? '✓' : i + 1}</span>
                   <span className={cn('text-[12px] capitalize', i <= step ? 'font-medium' : 'text-ink-3')}>{s.replace('_', ' ')}</span>
                   {i < WO_STEPS.length - 1 && <span className={cn('h-px flex-1', i < step ? 'bg-brand' : 'bg-line-strong')} />}
                 </li>
@@ -312,7 +312,7 @@ function WorkOrderDrawer({ id, onClose }: { id: string | null; onClose: () => vo
           )}
           <section>
             <h3 className="mb-2 text-[13px] font-semibold">Materials</h3>
-            {w.status === 'released' && shortage.length > 0 && <p className="mb-2 rounded-[10px] bg-warning-soft px-3 py-2 text-[12.5px] text-warning">Short in this warehouse: {shortage.map((m) => m.name).join(', ')}. Issuing will fail for items without enough stock.</p>}
+            {w.status === 'released' && shortage.length > 0 && <p className="mb-2 rounded-control bg-warning-soft px-3 py-2 text-[12.5px] text-warning">Short in this warehouse: {shortage.map((m) => m.name).join(', ')}. Issuing will fail for items without enough stock.</p>}
             <Table>
               <thead><tr><Th>Material</Th><Th align="right">Required</Th><Th align="right">Issued</Th><Th align="right">In stock</Th><Th align="right">Cost</Th></tr></thead>
               <tbody>{w.materials.map((m) => (
@@ -333,7 +333,7 @@ function WorkOrderDrawer({ id, onClose }: { id: string | null; onClose: () => vo
                 {w.operations.map((o, i) => (
                   <li key={i}>
                     <button disabled={!['released', 'in_progress'].includes(w.status) || !can('manufacturing.workorder.edit')} onClick={() => act.mutate({ path: `operations/${i}`, body: { done: !o.done } })}
-                      className="flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left text-[13px] hover:bg-sunken disabled:cursor-default disabled:hover:bg-transparent">
+                      className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-[13px] hover:bg-sunken disabled:cursor-default disabled:hover:bg-transparent">
                       {o.done ? <CheckCircle2 className="size-4 text-positive" /> : <Circle className="size-4 text-ink-3" />}
                       <span className={cn(o.done && 'text-ink-3 line-through')}>{o.name}</span>{o.workCentre && <span className="text-2xs text-ink-3">· {o.workCentre}</span>}
                     </button>
@@ -343,7 +343,7 @@ function WorkOrderDrawer({ id, onClose }: { id: string | null; onClose: () => vo
             </section>
           )}
           {w.status === 'in_progress' && can('manufacturing.workorder.edit') && (
-            <section className="rounded-[14px] border border-brand/20 bg-brand-soft/40 p-3">
+            <section className="rounded-panel border border-brand/20 bg-brand-soft/40 p-3">
               <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold"><ClipboardCheck className="size-4 text-brand" /> Record output after QC</h3>
               <div className="grid grid-cols-3 gap-2">
                 <Field label="Passed QC">{(f) => <QtyInput {...f} value={good} onChange={setGood} />}</Field>
@@ -356,7 +356,7 @@ function WorkOrderDrawer({ id, onClose }: { id: string | null; onClose: () => vo
               </div>
             </section>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Panel title="Cost">
               <Meta items={[
                 ['Material issued', money(w.materialCostMinor)],

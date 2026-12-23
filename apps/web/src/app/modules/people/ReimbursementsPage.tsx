@@ -53,7 +53,7 @@ export function ReimbursementsPage() {
         <Panel className="mb-4"><p className="text-[13px] text-ink-2">Your login is not linked to an employee record, so you cannot claim yet. Ask HR to link it on your employee profile.</p></Panel>
       )}
       {seeAll && list.data && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile label="Awaiting approval" value={money(list.data.summary.awaitingMinor)} tone="warning" icon={<ReceiptText className="size-4" />} />
           <StatTile label="Approved, not yet paid" value={money(list.data.summary.approvedUnpaidMinor)} tone="brand" icon={<HandCoins className="size-4" />} />
           <StatTile label="Paid" value={money(list.data.summary.paidMinor)} tone="accent" icon={<Wallet className="size-4" />} />

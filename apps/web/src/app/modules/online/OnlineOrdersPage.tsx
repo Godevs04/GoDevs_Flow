@@ -13,10 +13,10 @@ import { Attachments } from '../documents/Attachments';
 import { COURIERS, PAYMENT, STATUS, type OnlineOrder, type OrderStatus } from './shared';
 
 const BOARD: { id: OrderStatus; hint: string; tone: string }[] = [
-  { id: 'new', hint: 'Stock is held from checkout; check and confirm', tone: 'from-sky-400/15' },
-  { id: 'confirmed', hint: 'Stock reserved; pick and pack', tone: 'from-violet-400/15' },
-  { id: 'packed', hint: 'Ready for the courier; shipping issues the invoice', tone: 'from-indigo-400/15' },
-  { id: 'shipped', hint: 'With the courier', tone: 'from-teal-400/15' },
+  { id: 'new', hint: 'Stock is held from checkout; check and confirm', tone: 'bg-sky-400/10' },
+  { id: 'confirmed', hint: 'Stock reserved; pick and pack', tone: 'bg-violet-400/10' },
+  { id: 'packed', hint: 'Ready for the courier; shipping issues the invoice', tone: 'bg-indigo-400/10' },
+  { id: 'shipped', hint: 'With the courier', tone: 'bg-teal-400/10' },
 ];
 const CLOSED = 'delivered,cancelled,rto,returned';
 
@@ -51,16 +51,16 @@ export function OnlineOrdersPage() {
         <SearchInput value={q} onChange={setQ} placeholder="Order, customer, phone or AWB" />
         {view === 'board' && pendingPay > 0 && <Badge tone="danger">{pendingPay} awaiting payment confirmation</Badge>}
       </div>
-      {list.isLoading ? (view === 'board' ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">{BOARD.map((b) => <Skeleton key={b.id} className="h-80 rounded-panel" />)}</div> : <Panel flush><TableSkeleton cols={6} /></Panel>)
+      {list.isLoading ? (view === 'board' ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">{BOARD.map((b) => <Skeleton key={b.id} className="h-80 rounded-panel" />)}</div> : <Panel flush><TableSkeleton cols={6} /></Panel>)
         : list.isError ? <Panel><ErrorState error={list.error} onRetry={() => list.refetch()} /></Panel>
         : view === 'closed' ? <ClosedTable items={items} onOpen={setOpen} q={dq} />
         : !items.length && !dq ? <Panel><EmptyState icon={<ShoppingBag className="size-6" />} title="No orders in progress" body="Orders placed on your storefront appear here. Publish items in Online catalogue and share your store link." action={<Link to="/app/online-catalogue"><Button variant="primary">Open online catalogue</Button></Link>} /></Panel>
         : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             {BOARD.map((b) => {
               const col = items.filter((o) => o.status === b.id);
               return (
-                <section key={b.id} aria-label={STATUS[b.id].label} className={cn('glass flex min-h-[320px] flex-col rounded-panel bg-gradient-to-b to-transparent', b.tone)}>
+                <section key={b.id} aria-label={STATUS[b.id].label} className={cn('glass flex min-h-[320px] flex-col rounded-panel', b.tone)}>
                   <header className="px-4 pt-3 pb-2">
                     <h2 className="flex items-center justify-between text-[13px] font-semibold">{STATUS[b.id].label}<Badge>{col.length}</Badge></h2>
                     <p className="text-2xs text-ink-3">{b.hint}</p>
@@ -69,7 +69,7 @@ export function OnlineOrdersPage() {
                     <AnimatePresence>
                       {col.map((o) => (
                         <motion.button key={o.id} layout layoutId={o.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => setOpen(o.id)}
-                          className="block w-full rounded-[12px] border border-white bg-solid p-3 text-left shadow-sm transition hover:border-brand/40 focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none">
+                          className="block w-full rounded-control border border-white bg-solid p-3 text-left transition hover:border-brand/40 focus-visible:ring-4 focus-visible:ring-brand/20 focus-visible:outline-none">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="truncate text-[13.5px] font-semibold">{o.customer.name}</p>
@@ -170,8 +170,8 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {o.interState && <Badge tone="info">IGST (inter-state)</Badge>}
             </div>
             <Stepper status={o.status} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-[12px] border border-line bg-solid p-3 text-[13px]">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-control border border-line bg-solid p-3 text-[13px]">
                 <p className="mb-1 text-2xs font-semibold tracking-wide text-ink-3 uppercase">Deliver to</p>
                 <p className="font-medium">{o.customer.name}</p>
                 <p className="text-ink-2">{o.shipTo.line1}{o.shipTo.line2 ? `, ${o.shipTo.line2}` : ''}</p>
@@ -179,7 +179,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 <p className="text-ink-2">{o.shipTo.city}, {o.shipTo.state} {o.shipTo.postalCode}</p>
                 <p className="mt-1 inline-flex items-center gap-1 text-ink-2"><Phone className="size-3.5 text-ink-3" /><a className="hover:underline" href={`tel:${o.customer.phone}`}>{o.customer.phone}</a>{o.customer.email && ` · ${o.customer.email}`}</p>
               </div>
-              <div className="rounded-[12px] border border-line bg-solid p-3 text-[13px]">
+              <div className="rounded-control border border-line bg-solid p-3 text-[13px]">
                 <p className="mb-1 text-2xs font-semibold tracking-wide text-ink-3 uppercase">Billing & dispatch</p>
                 {d.data?.invoice ? <p>Invoice <Link className="font-mono text-brand hover:underline" to={`/app/sales/${d.data.invoice.id}`}>{d.data.invoice.number}</Link>{d.data.invoice.balanceMinor > 0 && <span className="text-warning"> · {money(d.data.invoice.balanceMinor)} due</span>}</p> : <p className="text-ink-3">Invoice is issued when the parcel ships.</p>}
                 {o.courier?.awb && <p className="mt-1">{o.courier.name} · <span className="font-mono">{o.courier.awb}</span>{o.courier.trackingUrl && <a className="ml-1 inline-flex items-center gap-0.5 text-brand hover:underline" href={o.courier.trackingUrl} target="_blank" rel="noreferrer noopener">Track <ExternalLink className="size-3" /></a>}</p>}
@@ -210,7 +210,7 @@ function OrderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {!!o.roundOffMinor && <Row k="Round off" v={money(o.roundOffMinor)} tone="text-ink-3" />}
               <div className="flex justify-between border-t border-line pt-1 text-[15px] font-semibold"><dt>Total</dt><dd className="tabular">{money(o.totalMinor)}</dd></div>
             </dl>
-            {o.note && <p className="rounded-[10px] bg-warning-soft px-3 py-2 text-[13px]">Customer note: {o.note}</p>}
+            {o.note && <p className="rounded-control bg-warning-soft px-3 py-2 text-[13px]">Customer note: {o.note}</p>}
             <section>
               <h3 className="mb-1.5 text-[13px] font-semibold">Timeline</h3>
               <ol className="space-y-1.5 border-l border-line pl-3 text-[12.5px]">
@@ -332,7 +332,7 @@ function ReturnDialog({ order, onClose, onDone }: { order: OnlineOrder; onClose:
   return (
     <Dialog open onClose={onClose} wide title={`Return from ${order.number}`} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!lines.length || reason.trim().length < 3} loading={go.isPending} onClick={() => go.mutate()}>Issue credit note</Button></>}>
       <div className="space-y-3">
-        <ul className="divide-y divide-line rounded-[12px] border border-line">
+        <ul className="divide-y divide-line rounded-control border border-line">
           {order.lines.map((l, i) => (
             <li key={i} className="flex items-center gap-3 px-3 py-2 text-[13px]">
               <span className="flex-1">{l.name}<span className="block text-2xs text-ink-3">Bought {l.qtyMilli / 1000} · {money(l.totalMinor)}</span></span>
@@ -342,7 +342,7 @@ function ReturnDialog({ order, onClose, onDone }: { order: OnlineOrder; onClose:
             </li>
           ))}
         </ul>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Reason">{(f) => <Input {...f} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Colour different from photo" />}</Field>
           <Field label="Refund by">{(f) => <Select {...f} value={refundMethod} onChange={(e) => setRefund(e.target.value)}><option value="upi">UPI</option><option value="bank">Bank transfer</option><option value="card">Card reversal</option><option value="cash">Cash</option><option value="store_credit">Store credit</option></Select>}</Field>
         </div>

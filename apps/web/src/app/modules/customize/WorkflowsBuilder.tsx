@@ -140,7 +140,7 @@ function WorkflowEditor({ wfKey, saved, initialData, catalog, onSaved }: { wfKey
             </Step>
           </ol>
           {trig.blockable && wf.actions.some((a) => a.type === 'require_approval') && (
-            <p className="mx-4 mb-4 rounded-[10px] border border-info/25 bg-info-soft/60 px-3 py-2 text-[12.5px] text-info">
+            <p className="mx-4 mb-4 rounded-control border border-info/25 bg-info-soft/60 px-3 py-2 text-[12.5px] text-info">
               Records that match are held: the {trig.entity === 'purchaseOrder' ? 'purchase order cannot be approved, sent or received' : 'leave cannot be approved'} until every approver in this workflow says yes. A rejection sends it back with the reason.
             </p>
           )}
@@ -162,7 +162,7 @@ function Step({ icon, title, tone, children, last }: { icon: ReactNode; title: s
       {!last && <span className="absolute top-7 bottom-0 left-[13px] w-px bg-line-strong" aria-hidden />}
       <span className={clsx('relative z-[1] flex size-7 items-center justify-center rounded-full', c)}>{icon}</span>
       <div className="min-w-0 pt-0.5">
-        <p className="mb-2 text-[11.5px] font-semibold tracking-[0.06em] text-ink-3 uppercase">{title}</p>
+        <p className="mb-2 text-2xs font-semibold tracking-[0.06em] text-ink-3 uppercase">{title}</p>
         {children}
       </div>
     </li>
@@ -179,7 +179,7 @@ function ConditionGroup({ cond, fields, path, errors, depth, onChange, onRemove 
   const set = (i: number, c: Condition) => onChange({ ...cond, conditions: cond.conditions.map((x, j) => (j === i ? c : x)) });
   const remove = (i: number) => (cond.conditions.length === 1 ? onRemove() : onChange({ ...cond, conditions: cond.conditions.filter((_, j) => j !== i) }));
   return (
-    <div className={clsx('rounded-[12px] border p-2', depth === 1 ? 'border-violet/25 bg-[#f6f3ff]' : 'border-line-strong bg-solid/70')}>
+    <div className={clsx('rounded-control border p-2', depth === 1 ? 'border-violet/25 bg-[#f6f3ff]' : 'border-line-strong bg-solid/70')}>
       <div className="mb-1.5 flex items-center gap-2 text-[12.5px]">
         <Select aria-label="Match" value={cond.op} onChange={(e) => onChange({ ...cond, op: e.target.value as 'and' | 'or' })} className="h-7 w-auto py-0 text-[12.5px]">
           <option value="and">All of these are true</option>
@@ -280,7 +280,7 @@ function ActionCard({ action, index, catalog, errors, blockable, fields, onChang
   const e = (k: string) => errors[`actions.${index}.${k}`] ?? (k === 'to' || k === 'approver' ? errorAt(errors, `actions.${index}.${k}`) : undefined);
   const wrong = action.type === 'require_approval' && !blockable;
   return (
-    <div className={clsx('rounded-[12px] border bg-solid/80 p-3', errorAt(errors, `actions.${index}`) || wrong ? 'border-danger/40' : 'border-line-strong')}>
+    <div className={clsx('rounded-control border bg-solid/80 p-3', errorAt(errors, `actions.${index}`) || wrong ? 'border-danger/40' : 'border-line-strong')}>
       <div className="mb-2 flex items-center gap-2">
         <M.icon className="size-4 text-accent" />
         <p className="text-[13px] font-semibold">{M.label}</p>
@@ -343,7 +343,7 @@ function ActionCard({ action, index, catalog, errors, blockable, fields, onChang
 }
 
 function describeCond(c: Condition, fields: readonly TriggerField[]): string {
-  if ('conditions' in c) return c.conditions.map((x) => ('conditions' in x ? `(${describeCond(x, fields)})` : describeCond(x, fields))).join(c.op === 'and' ? ' and ' : ' or ');
+  if ('conditions' in c) return c.conditions.map((x) => ('conditions' in x ? `(${describeCond(x, fields)})` : describeCond(x, fields))).join(c.op === 'and' ? ' and' : ' or');
   const f = fields.find((x) => x.path === c.field);
   const v = Array.isArray(c.value) ? c.value.join(', ') : f?.type === 'money' ? money(Number(c.value)) : String(c.value);
   return `${f?.label ?? c.field} ${OP_LABEL[c.op]} ${v}`;

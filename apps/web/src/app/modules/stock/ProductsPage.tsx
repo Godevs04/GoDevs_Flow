@@ -86,7 +86,7 @@ export function ProductsPage() {
                   <motion.tr key={p.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 15) * 0.015 }}
                     onClick={() => navigate(`/app/products/${p.id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && navigate(`/app/products/${p.id}`)}
                     className="cursor-pointer transition-colors hover:bg-brand-soft/40 focus-visible:bg-brand-soft focus-visible:outline-none">
-                    <Td>
+                    <Td className="max-md:min-w-[190px]">
                       <p className="font-medium">{p.name}</p>
                       <p className="font-mono text-2xs text-ink-3">{p.sku}{p.barcode ? ` · ${p.barcode}` : ''}</p>
                     </Td>
@@ -271,7 +271,7 @@ export function ProductDetailPage() {
           {can('catalog.product.edit') && <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
           {can('catalog.product.delete') && <Button variant="danger" icon={<Archive className="size-4" />} onClick={() => setConfirmArchive(true)}>Archive</Button>}
         </>} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           <Panel title="Stock by location" flush>
             {!stock.length ? <EmptyState icon={<PackagePlus className="size-6" />} title="No stock recorded" body="Receive a purchase or post an opening-stock adjustment." /> : (

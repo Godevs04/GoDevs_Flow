@@ -47,7 +47,7 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
       <div className="flex-1 overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead className="sticky top-0 z-[1] bg-solid/90">
-            <tr className="text-left text-[11.5px] tracking-[0.04em] text-ink-3 uppercase">
+            <tr className="text-left text-2xs tracking-[0.04em] text-ink-3 uppercase">
               <th className="px-4 py-2 font-semibold">Event</th>
               {(Object.keys(catalog.channels) as (keyof Catalog['channels'])[]).map((c) => (
                 <th key={c} className="w-24 px-2 py-2 text-center font-semibold">{catalog.channels[c]!.label}{!catalog.channels[c]!.available ? <span className="block text-2xs font-normal normal-case">not available yet</span> : catalog.channels[c]!.configured === false && <span className="block text-2xs font-normal text-warning normal-case">not set up</span>}</th>
@@ -57,7 +57,7 @@ function Matrix({ catalog, saved }: { catalog: Catalog; saved?: { version: numbe
           </thead>
           {sections.map(([title, events]) => (
             <tbody key={title}>
-              <tr><th colSpan={5} className="border-t border-line bg-sunken/60 px-4 py-1.5 text-left text-[11.5px] font-semibold text-ink-2">{title}</th></tr>
+              <tr><th colSpan={5} className="border-t border-line bg-sunken/60 px-4 py-1.5 text-left text-2xs font-semibold text-ink-2">{title}</th></tr>
               {events.map((ev) => {
                 const cur = byEvent.get(ev as Rule['event']);
                 const r = cur?.r;

@@ -123,18 +123,18 @@ export function OrderPage() {
         </div>
         <div className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2">
           {[{ id: '', name: 'All' }, ...usedCats].map((c) => (
-            <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition', cat === c.id ? 'brand-gradient text-white shadow-sm' : 'bg-solid text-ink-2 hover:bg-white')}>{c.name}</button>
+            <button key={c.id || 'all'} onClick={() => setCat(c.id)} className={cn('h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition', cat === c.id ? 'brand-gradient text-white' : 'bg-solid text-ink-2 hover:bg-white')}>{c.name}</button>
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
-          {menu.isLoading ? <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 12 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-[12px]" />)}</div>
+          {menu.isLoading ? <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 12 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-control" />)}</div>
             : menu.isError ? <ErrorState error={menu.error} onRetry={() => menu.refetch()} />
             : !items.length ? <EmptyState title={q ? `No dish matches “${q}”` : 'No menu items yet'} body="Menu items are products of type ‘Menu item’." action={can('catalog.product.create') && <Link to="/app/products" className="text-brand underline">Add menu items</Link>} />
             : (
               <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
                 {items.map((p) => (
                   <motion.button key={p.id} whileTap={{ scale: 0.96 }} disabled={!open || add.isPending} onClick={() => pick(p)}
-                    className="flex min-h-[78px] flex-col rounded-[12px] border border-line bg-solid p-2.5 text-left shadow-[0_1px_2px_rgb(20_24_50/0.05)] transition hover:border-brand/40 hover:bg-white hover:shadow-md disabled:opacity-60">
+                    className="flex min-h-[78px] flex-col rounded-control border border-line bg-solid p-2.5 text-left transition hover:border-brand/40 hover:bg-white hover:border-ink-3/60 disabled:opacity-60">
                     <span className="flex items-start gap-1.5"><FoodDot type={p.menu?.foodType} /><span className="line-clamp-2 text-[13px] leading-4 font-medium">{p.name}</span></span>
                     <span className="mt-auto flex items-center justify-between pt-1.5 text-[12.5px]">
                       <span className="font-semibold text-brand-strong tabular">{money(p.salePriceMinor)}</span>
@@ -168,21 +168,21 @@ export function OrderPage() {
           {!billable.length && !billed.length && <EmptyState icon={<ChefHat className="size-6" />} title="Nothing ordered yet" body="Tap dishes on the left, then send the KOT to the kitchen." />}
           {groups.map((g) => (
             <div key={g.s} className="mb-2">
-              <p className="px-2 pt-1 pb-1 text-[10.5px] font-semibold tracking-[0.1em] text-ink-3 uppercase">{STATUS_TONE[g.s]!.label} · {g.rows.length}</p>
+              <p className="px-2 pt-1 pb-1 text-2xs font-semibold tracking-[0.1em] text-ink-3 uppercase">{STATUS_TONE[g.s]!.label} · {g.rows.length}</p>
               <ul>
                 <AnimatePresence initial={false}>
                   {g.rows.map((i) => (
                     <motion.li key={i.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                      <div className="flex items-start gap-2 rounded-[10px] px-2 py-2 hover:bg-solid">
+                      <div className="flex items-start gap-2 rounded-control px-2 py-2 hover:bg-solid">
                         <span className="pt-0.5"><FoodDot type={i.foodType} /></span>
                         <div className="min-w-0 flex-1">
                           <p className="text-[13.5px] leading-4 font-medium">{i.name}</p>
                           {!!i.modifiers.length && <p className="text-2xs text-ink-3">+ {i.modifiers.map((m) => m.name).join(', ')}</p>}
                           {i.note && <p className="text-2xs text-warning italic">“{i.note}”</p>}
-                          <span className={cn('mt-1 inline-block rounded-full px-1.5 text-[10.5px] font-semibold', STATUS_TONE[i.status]!.cls)}>{STATUS_TONE[i.status]!.label}{i.kotNo ? ` · ${i.kotNo}` : ''}</span>
+                          <span className={cn('mt-1 inline-block rounded-full px-1.5 text-2xs font-semibold', STATUS_TONE[i.status]!.cls)}>{STATUS_TONE[i.status]!.label}{i.kotNo ? ` · ${i.kotNo}` : ''}</span>
                         </div>
                         {i.status === 'new' && open ? (
-                          <div className="flex items-center rounded-[9px] border border-line-strong bg-solid">
+                          <div className="flex items-center rounded-control border border-line-strong bg-solid">
                             <button aria-label={`Decrease ${i.name}`} className="flex size-8 items-center justify-center text-ink-2 hover:text-brand" onClick={() => (i.qtyMilli <= 1000 ? remove.mutate({ itemId: i.id }) : patch.mutate({ itemId: i.id, qtyMilli: i.qtyMilli - 1000 }))}>{i.qtyMilli <= 1000 ? <Trash2 className="size-3.5" /> : <Minus className="size-3.5" />}</button>
                             <span className="w-6 text-center text-[13px] font-semibold tabular">{qty(i.qtyMilli)}</span>
                             <button aria-label={`Increase ${i.name}`} className="flex size-8 items-center justify-center text-ink-2 hover:text-brand" onClick={() => patch.mutate({ itemId: i.id, qtyMilli: i.qtyMilli + 1000 })}><Plus className="size-3.5" /></button>
@@ -303,7 +303,7 @@ function MoveDialog({ mode, onClose, order, onDone }: { mode: 'transfer' | 'merg
       {floor.isLoading ? <Skeleton className="h-9" /> : mode === 'transfer' ? (
         !free.length ? <p>No free tables right now.</p> : (
           <div className="grid grid-cols-4 gap-2">
-            {free.map((t) => <button key={t.id} onClick={() => setTarget(t.id)} className={cn('h-14 rounded-[12px] border text-[15px] font-semibold transition', target === t.id ? 'brand-gradient border-transparent text-white' : 'border-line-strong bg-solid hover:border-brand/40')}>{t.name}<span className="block text-2xs font-normal opacity-70">{t.seats} seats</span></button>)}
+            {free.map((t) => <button key={t.id} onClick={() => setTarget(t.id)} className={cn('h-14 rounded-control border text-[15px] font-semibold transition', target === t.id ? 'brand-gradient border-transparent text-white' : 'border-line-strong bg-solid hover:border-brand/40')}>{t.name}<span className="block text-2xs font-normal opacity-70">{t.seats} seats</span></button>)}
           </div>
         )
       ) : !others.length ? <p>There are no other open orders.</p> : (
@@ -364,7 +364,7 @@ function BillDialog({ order, onClose, onBilled }: { order: Order; onClose: () =>
   return (
     <Dialog open onClose={onClose} wide title={`Bill ${order.tableName ? `table ${order.tableName}` : `token ${order.token ?? ''}`}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" size="lg" disabled={!chosen.length || unsentChosen} loading={bill.isPending} onClick={() => bill.mutate()}>Settle {money(due)}</Button></>}>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div>
           <div className="mb-1.5 flex items-center justify-between">
             <p className="text-[12px] font-semibold text-ink-3 uppercase">Items {split && <Badge tone="violet">split bill</Badge>}</p>
@@ -384,7 +384,7 @@ function BillDialog({ order, onClose, onBilled }: { order: Order; onClose: () =>
         <div className="space-y-3">
           {can('crm.customer.view') && <Field label="Customer" optional hint={order.customer?.phone ? `Order phone ${order.customer.phone} is used if left blank` : 'Needed for credit or loyalty'}>{(f) => <PartyPicker kind="customers" id={f.id} value={customer} onChange={setCustomer} />}</Field>}
           <Field label="Bill discount" optional hint="Above your role's limit needs a manager">{(f) => <MoneyInput {...f} value={discount} onChange={setDiscount} />}</Field>
-          <div className="rounded-[12px] bg-sunken/70 p-3 text-[13px]">
+          <div className="rounded-control bg-sunken/70 p-3 text-[13px]">
             <div className="flex justify-between"><span className="text-ink-3">Menu amount</span><span className="tabular">{money(subtotal)}</span></div>
             {!!discount && <div className="flex justify-between"><span className="text-ink-3">Discount</span><span className="tabular">− {money(discount)}</span></div>}
             <div className="mt-1 border-t border-line pt-1"><QuoteBreakup q={quote.data} /></div>

@@ -64,7 +64,7 @@ export function DispatchPage() {
               {waiting.map((i, k) => (
                 <motion.li key={i.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(k, 10) * 0.02 }}>
                   <button type="button" onClick={() => setInvoiceId(i.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-brand-soft/30">
-                    <span className={cn('grid size-9 shrink-0 place-items-center rounded-[10px] text-[12px] font-semibold tabular', i.ageDays >= 3 ? 'bg-warning/15 text-warning' : 'bg-sunken text-ink-2')} title="Days since invoice">{i.ageDays}d</span>
+                    <span className={cn('grid size-9 shrink-0 place-items-center rounded-control text-[12px] font-semibold tabular', i.ageDays >= 3 ? 'bg-warning/15 text-warning' : 'bg-sunken text-ink-2')} title="Days since invoice">{i.ageDays}d</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium">{i.customer?.name}</span>
                       <span className="block font-mono text-2xs text-ink-3">{i.number} · {i.items} item(s)</span>

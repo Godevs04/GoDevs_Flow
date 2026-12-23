@@ -100,7 +100,7 @@ export function SubscriptionPage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-4">
           {d.outstanding.length > 0 && (
             <Panel flush title="To pay">
@@ -121,7 +121,7 @@ export function SubscriptionPage() {
           )}
 
           <Panel title="Plans" actions={<Tabs value={iv} onChange={setBillingInterval} items={[{ value: 'monthly', label: 'Monthly' }, { value: 'annual', label: 'Annual' }]} />}>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {d.plans.map((p) => {
                 const current = sub?.planId === p.id && (sub?.status === 'trialing' || sub?.interval === iv);
                 const subscribeMode = !paid;
@@ -303,7 +303,7 @@ function PayDialog({ invoiceId, methods, onClose, onDone }: { invoiceId: string;
               <p className="mt-1 text-ink-3">Quote <span className="font-mono">{c.reference}</span> in the remarks.</p>
             </div>
           ) : <p className="text-warning">TeamGoDevs has not published bank details yet. Contact TeamGoDevs billing for them.</p>}
-          <div className="grid gap-3 sm:grid-cols-[150px_1fr_160px]">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[150px_1fr_160px]">
             <Field label="Paid by">{(p) => <Select {...p} value={method} onChange={(e) => setMethod(e.target.value as 'bank_transfer' | 'upi')}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option></Select>}</Field>
             <Field label={method === 'upi' ? 'UPI reference (UTR)' : 'UTR / transaction reference'} error={error}>{(p) => <Input {...p} value={reference} onChange={(e) => (setReference(e.target.value), setError(undefined))} className="font-mono" data-autofocus />}</Field>
             <Field label="Paid on">{(p) => <Input {...p} type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} max={new Date().toISOString().slice(0, 10)} />}</Field>

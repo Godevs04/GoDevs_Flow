@@ -101,7 +101,7 @@ export function ConsultationPage() {
       {!rec ? (
         <Panel><EmptyState icon={<Stethoscope className="size-6" />} title={v.status === 'booked' ? 'The patient has not arrived yet' : v.status === 'arrived' ? 'Start the consultation to open the record' : 'No consultation record for this visit'} body={v.status === 'booked' ? 'Reception marks arrival; the patient then joins your queue.' : undefined} /></Panel>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[1fr_340px]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_340px]">
           <div className="space-y-4">
             <Panel title="Vitals">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -110,7 +110,7 @@ export function ConsultationPage() {
               </div>
             </Panel>
             <Panel title="Assessment">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {TEXT.map((k) => (
                   <Field key={k} label={LABEL[k]} optional={k !== 'diagnosis'} error={errors[k]} className={k === 'notes' ? 'md:col-span-2' : ''}>{(p) => (
                     <textarea id={p.id} aria-describedby={p["aria-describedby"]} disabled={!editable} rows={k === 'notes' ? 4 : 3} value={text[k]} onChange={(e) => setText({ ...text, [k]: e.target.value })}
@@ -124,7 +124,7 @@ export function ConsultationPage() {
               {!rx.length ? <p className="text-[13px] text-ink-3">No medicines prescribed.</p> : (
                 <div className="space-y-2">
                   {rx.map((x, i) => (
-                    <div key={i} className="grid grid-cols-12 items-end gap-2 rounded-[12px] bg-sunken/50 p-2">
+                    <div key={i} className="grid grid-cols-12 items-end gap-2 rounded-control bg-sunken/50 p-2">
                       <Field label={`Medicine ${i + 1}`} className="col-span-12 md:col-span-4" error={errors[`prescription.${i}.drug`]}>{(p) => editable ? (
                         <div className="space-y-1">
                           <Input {...p} value={x.drug} placeholder="Name and strength" onChange={(e) => setRx(rx.map((y, j) => (j === i ? { ...y, drug: e.target.value, productId: null } : y)))} />
@@ -149,7 +149,7 @@ export function ConsultationPage() {
               <p className="mb-2 text-2xs text-ink-3">Ordered items go to reception for billing on this visit. Only their names are shared.</p>
               <ul className="mb-2 space-y-1">
                 {orders.map((oid) => { const s = services.data?.items.find((x) => x.id === oid); return (
-                  <li key={oid} className="flex items-center justify-between rounded-[10px] bg-sunken/60 px-2.5 py-1.5 text-[13px]">{s?.name ?? v.orders.find((o) => o.productId === oid)?.name}{editable && <button aria-label="Remove" onClick={() => setOrders(orders.filter((x) => x !== oid))}><Trash2 className="size-3.5 text-ink-3 hover:text-danger" /></button>}</li>
+                  <li key={oid} className="flex items-center justify-between rounded-control bg-sunken/60 px-2.5 py-1.5 text-[13px]">{s?.name ?? v.orders.find((o) => o.productId === oid)?.name}{editable && <button aria-label="Remove" onClick={() => setOrders(orders.filter((x) => x !== oid))}><Trash2 className="size-3.5 text-ink-3 hover:text-danger" /></button>}</li>
                 ); })}
                 {!orders.length && <li className="text-[13px] text-ink-3">None ordered.</li>}
               </ul>
@@ -164,7 +164,7 @@ export function ConsultationPage() {
             {final && (
               <Panel title="Addenda">
                 <p className="mb-2 text-2xs text-ink-3">Finalised on {dateTime(rec.finalisedAt)}. The record is not edited after that; add a dated note instead.</p>
-                <ul className="mb-3 space-y-2">{rec.addenda.map((a, i) => <li key={i} className="rounded-[10px] bg-sunken/60 p-2 text-[13px]"><p>{a.text}</p><p className="mt-0.5 text-2xs text-ink-3">{a.by} · {dateTime(a.at)}</p></li>)}</ul>
+                <ul className="mb-3 space-y-2">{rec.addenda.map((a, i) => <li key={i} className="rounded-control bg-sunken/60 p-2 text-[13px]"><p>{a.text}</p><p className="mt-0.5 text-2xs text-ink-3">{a.by} · {dateTime(a.at)}</p></li>)}</ul>
                 {can('healthcare.record.edit') && <div className="flex gap-2"><Input aria-label="Addendum" value={addendum} placeholder="e.g. Lab report reviewed — normal" onChange={(e) => setAddendum(e.target.value)} /><Button disabled={addendum.trim().length < 3} loading={addNote.isPending} onClick={() => addNote.mutate()}>Add</Button></div>}
               </Panel>
             )}

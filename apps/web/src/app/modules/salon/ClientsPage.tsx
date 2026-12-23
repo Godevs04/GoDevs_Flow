@@ -43,13 +43,13 @@ function ClientView({ id }: { id: string }) {
         {c.activeMembership && <Badge tone="violet"><Crown className="size-3" />{c.activeMembership.name} until {date(c.activeMembership.endsAt)}</Badge>}
         {c.profile?.sensitivities && <Badge tone="danger">Sensitive: {c.profile.sensitivities}</Badge>}
       </div>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <StatTile label="Visits billed" value={c.visits} icon={<Sparkles className="size-4" />} />
         <StatTile label="Total spent" tone="accent" value={money(c.spentMinor)} />
         <StatTile label="Sessions left" tone="warning" value={activePk.reduce((a, p) => a + p.items.reduce((b, i) => b + i.sessions - i.used, 0), 0)} sub={`${activePk.length} active package(s)`} icon={<Ticket className="size-4" />} />
         <StatTile label="Next visit" tone="neutral" value={upcoming.length ? date(upcoming.at(-1)!.start) : '—'} sub={upcoming.length ? `${hhmm(upcoming.at(-1)!.start)} with ${upcoming.at(-1)!.staffName ?? 'any stylist'}` : 'Nothing booked'} />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_360px]">
         <Panel title="Service history" flush>
           {!c.history.length ? <EmptyState title="No billed visits yet" /> : (
             <Table>

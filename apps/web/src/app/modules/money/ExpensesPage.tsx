@@ -39,7 +39,7 @@ export function ExpensesPage() {
     <>
       <PageHeader title="Expenses" description="Rent, power, transport, repairs — recorded once, posted to the ledger with GST input credit kept aside."
         actions={can('accounting.expense.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Record expense</Button>} />
-      <div className="mb-4 grid gap-3 lg:grid-cols-[280px_1fr]">
+      <div className="mb-4 grid grid-cols-1 gap-3 lg:grid-cols-[280px_1fr]">
         <StatTile label="Spent in period" tone="danger" icon={<ReceiptIndianRupee className="size-4" />} value={list.data ? money(list.data.totalMinor) : '…'} sub={list.data ? `${list.data.total} entries incl. void` : undefined} />
         <div className="glass rounded-panel p-4">
           <p className="mb-3 text-[12px] font-medium text-ink-3">Where it went{list.data && list.data.total > list.data.items.length ? ' (this page)' : ''}</p>

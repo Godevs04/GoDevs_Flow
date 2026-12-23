@@ -17,10 +17,10 @@ interface Takeaway extends OrderSummary { token?: number; type: 'takeaway' | 'de
 export interface FloorData { floors: { id: string; name: string }[]; tables: TableRow[]; takeaway: Takeaway[]; reservations: Reservation[] }
 
 const STATUS_STYLE: Record<string, { ring: string; bg: string; label: string; dot: string }> = {
-  free: { ring: 'border-emerald-300/70', bg: 'from-emerald-50/90 to-white/70', label: 'Free', dot: 'bg-emerald-500' },
-  occupied: { ring: 'border-brand/40', bg: 'from-[#ebeafe] to-white/70', label: 'Occupied', dot: 'bg-brand' },
-  billing: { ring: 'border-amber-300', bg: 'from-amber-50 to-white/70', label: 'Billing', dot: 'bg-amber-500' },
-  reserved: { ring: 'border-sky-300', bg: 'from-sky-50 to-white/70', label: 'Reserved', dot: 'bg-sky-500' },
+  free: { ring: 'border-line-strong', bg: 'bg-solid', label: 'Free', dot: 'bg-emerald-500' },
+  occupied: { ring: 'border-brand/60', bg: 'bg-brand-soft', label: 'Occupied', dot: 'bg-brand' },
+  billing: { ring: 'border-amber-300', bg: 'bg-amber-50', label: 'Billing', dot: 'bg-amber-500' },
+  reserved: { ring: 'border-sky-300', bg: 'bg-sky-50', label: 'Reserved', dot: 'bg-sky-500' },
 };
 
 export function useFloor(branchId: string | null) {
@@ -80,7 +80,7 @@ export function FloorPage() {
           <Panel><EmptyState icon={<UtensilsCrossed className="size-6" />} title="Set up your dining room" body="Add a floor (e.g. Ground, Rooftop) and its tables. Takeaway and delivery work without tables."
             action={can('restaurant.table.manage') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setLayoutOpen(true)}>Add floor & tables</Button>} /></Panel>
         ) : (
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="space-y-4">
               {data!.floors.length > 1 && <Tabs value={activeFloor ?? ''} onChange={setFloorId} items={data!.floors.map((f) => ({ value: f.id, label: f.name, count: data!.tables.filter((t) => t.floorId === f.id && t.status !== 'free').length }))} />}
               {!tables.length ? <Panel><EmptyState title="No tables on this floor" action={can('restaurant.table.manage') && <Button onClick={() => setLayoutOpen(true)}>Add tables</Button>} /></Panel> : (
@@ -91,24 +91,24 @@ export function FloorPage() {
                     return (
                       <motion.button key={t.id} layout initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}
                         onClick={() => openTable(t)} aria-label={`Table ${t.name}, ${s.label}`}
-                        className={cn('glass relative flex min-h-[132px] flex-col rounded-[16px] border-2 bg-gradient-to-br p-3 text-left', s.ring, s.bg, t.shape === 'round' && 'rounded-[28px]')}>
+                        className={cn('glass relative flex min-h-[132px] flex-col rounded-panel border-2 p-3 text-left', s.ring, s.bg, t.shape === 'round' && 'rounded-[28px]')}>
                         <div className="flex items-center justify-between">
                           <span className="text-[20px] font-semibold tracking-tight">{t.name}</span>
-                          <span className="flex items-center gap-1 text-[11.5px] text-ink-3"><Users className="size-3" />{t.order?.covers ?? t.seats}</span>
+                          <span className="flex items-center gap-1 text-2xs text-ink-3"><Users className="size-3" />{t.order?.covers ?? t.seats}</span>
                         </div>
-                        <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] font-medium text-ink-2"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}</span>
+                        <span className="mt-0.5 flex items-center gap-1.5 text-2xs font-medium text-ink-2"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}</span>
                         {t.order ? (
                           <div className="mt-auto space-y-1">
                             <p className="text-[16px] font-semibold tabular">{money(t.order.amountMinor)}</p>
-                            <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                            <div className="flex flex-wrap items-center gap-1 text-2xs">
                               <span className={cn('flex items-center gap-0.5 tabular', (mins ?? 0) > 90 ? 'text-danger' : 'text-ink-3')}><Clock className="size-3" />{mins} m</span>
                               {t.order.unsent > 0 && <span className="rounded-full bg-danger-soft px-1.5 font-semibold text-danger">{t.order.unsent} unsent</span>}
                               {t.order.ready > 0 && <span className="rounded-full bg-positive-soft px-1.5 font-semibold text-positive">{t.order.ready} ready</span>}
                             </div>
                           </div>
                         ) : t.reservation ? (
-                          <p className="mt-auto text-[11.5px] text-sky-700">{t.reservation.name} · {new Date(t.reservation.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</p>
-                        ) : <p className="mt-auto text-[11.5px] text-ink-3">{t.seats} seats</p>}
+                          <p className="mt-auto text-2xs text-sky-700">{t.reservation.name} · {new Date(t.reservation.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</p>
+                        ) : <p className="mt-auto text-2xs text-ink-3">{t.seats} seats</p>}
                       </motion.button>
                     );
                   })}
@@ -123,7 +123,7 @@ export function FloorPage() {
                       {data!.takeaway.map((o) => (
                         <motion.li key={o.id} layout initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
                           <button onClick={() => navigate(`/app/restaurant/order/${o.id}`)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-brand-soft/40">
-                            <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-[12px] text-[15px] font-bold text-white', o.type === 'delivery' ? 'money-gradient' : 'brand-gradient')}>{o.token ?? '—'}</span>
+                            <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-control text-[15px] font-bold text-white', o.type === 'delivery' ? 'money-gradient' : 'brand-gradient')}>{o.token ?? '—'}</span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[13px] font-medium">{o.customer?.name || (o.type === 'delivery' ? 'Delivery' : 'Takeaway')}</span>
                               <span className="block text-2xs text-ink-3">{o.type === 'delivery' ? 'Delivery' : 'Takeaway'} · {minutesSince(o.openedAt, now)} m · {o.itemCount} items</span>
@@ -214,7 +214,7 @@ function NewOrderDialog({ state, onClose, branchId }: { state: { type: 'dine_in'
           <Field label="Guests">{(f) => (
             <div className="flex flex-wrap gap-1.5">
               {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
-                <button key={n} type="button" onClick={() => setCovers(String(n))} className={cn('size-10 rounded-[10px] border text-[14px] font-semibold transition', covers === String(n) ? 'brand-gradient border-transparent text-white' : 'border-line-strong bg-solid hover:border-brand/50')}>{n}</button>
+                <button key={n} type="button" onClick={() => setCovers(String(n))} className={cn('size-10 rounded-control border text-[14px] font-semibold transition', covers === String(n) ? 'brand-gradient border-transparent text-white' : 'border-line-strong bg-solid hover:border-brand/50')}>{n}</button>
               ))}
               <Input {...f} className="w-20" type="number" min={1} max={60} value={covers} onChange={(e) => setCovers(e.target.value)} />
             </div>

@@ -17,10 +17,10 @@ type Col = 'todo' | 'in_progress' | 'review' | 'done';
 interface Detail { project: ProjectLite; milestones: Milestone[]; taskCounts: Record<string, number>; actuals: Actuals | null }
 
 const COLS: { id: Col; label: string; tone: string }[] = [
-  { id: 'todo', label: 'To do', tone: 'from-sky-400/15' },
-  { id: 'in_progress', label: 'In progress', tone: 'from-violet-400/15' },
-  { id: 'review', label: 'Review', tone: 'from-amber-400/20' },
-  { id: 'done', label: 'Done', tone: 'from-emerald-400/20' },
+  { id: 'todo', label: 'To do', tone: 'bg-sky-400/10' },
+  { id: 'in_progress', label: 'In progress', tone: 'bg-violet-400/10' },
+  { id: 'review', label: 'Review', tone: 'bg-amber-400/10' },
+  { id: 'done', label: 'Done', tone: 'bg-emerald-400/10' },
 ];
 const PRIORITY: Record<Task['priority'], 'neutral' | 'info' | 'warning' | 'danger'> = { low: 'neutral', normal: 'info', high: 'warning', urgent: 'danger' };
 const NEXT_STATUS: Record<string, string[]> = { planning: ['active', 'on_hold', 'cancelled'], active: ['on_hold', 'completed', 'cancelled'], on_hold: ['active', 'cancelled'], completed: ['active'], cancelled: [] };
@@ -137,13 +137,13 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
     });
     return i === -1 ? cards.length : i;
   };
-  if (tasks.isLoading) return <div className="grid gap-3 lg:grid-cols-4">{COLS.map((c) => <Skeleton key={c.id} className="h-80 rounded-panel" />)}</div>;
+  if (tasks.isLoading) return <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">{COLS.map((c) => <Skeleton key={c.id} className="h-80 rounded-panel" />)}</div>;
   if (tasks.isError) return <Panel><ErrorState error={tasks.error} onRetry={() => tasks.refetch()} /></Panel>;
   return (
     <>
       <p className="sr-only" aria-live="polite">{announce}</p>
       {editable && <p className="mb-2 text-[12px] text-ink-3">Drag cards between columns, or focus a card and press <kbd className="font-mono">Shift</kbd> + arrow keys to move it.</p>}
-      <div className="grid gap-3 overflow-x-auto pb-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 overflow-x-auto pb-2 lg:grid-cols-4">
         {COLS.map((c) => {
           const col = byCol(c.id);
           return (
@@ -151,7 +151,7 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
               onDragOver={(e) => { if (dragId && editable) { e.preventDefault(); setOverCol(c.id); } }}
               onDragLeave={() => setOverCol((x) => (x === c.id ? null : x))}
               onDrop={(e) => { e.preventDefault(); if (dragId) moveTo(dragId, c.id, dropIndex(e, c.id)); setDragId(null); setOverCol(null); }}
-              className={cn('glass flex min-h-[360px] min-w-[240px] flex-col rounded-panel bg-gradient-to-b to-transparent transition-shadow', c.tone, overCol === c.id && 'ring-2 ring-brand/40')}>
+              className={cn('glass flex min-h-[360px] min-w-[240px] flex-col rounded-panel transition-shadow', c.tone, overCol === c.id && 'ring-2 ring-brand/40')}>
               <h2 className="flex items-center justify-between px-3 py-2.5 text-[12.5px] font-semibold">{c.label}<Badge>{col.length}</Badge></h2>
               {c.id === 'todo' && can('projects.task.create') && !closed && (
                 <form className="px-2 pb-2" onSubmit={(e) => { e.preventDefault(); if (title.trim().length >= 2) create.mutate(); }}>
@@ -166,7 +166,7 @@ function Board({ project, closed, milestones }: { project: ProjectLite; closed: 
                       draggable={editable} onDragStart={(e) => { const ev = e as unknown as DragEvent; ev.dataTransfer?.setData('text/plain', t.id); setDragId(t.id); }} onDragEnd={() => setDragId(null)}
                       onKeyDown={(e) => onKey(e, t)} onClick={() => setOpenId(t.id)}
                       aria-roledescription="Task card" aria-describedby="board-help"
-                      className={cn('group w-full rounded-[12px] border bg-solid p-2.5 text-left shadow-sm transition hover:shadow-md focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', t.overdue ? 'border-danger/50' : 'border-white', dragId === t.id && 'opacity-50')}>
+                      className={cn('group w-full rounded-control border bg-solid p-2.5 text-left transition hover:border-ink-3/60 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none', t.overdue ? 'border-danger/50' : 'border-white', dragId === t.id && 'opacity-50')}>
                       <div className="flex items-center justify-between gap-1">
                         <span className="flex items-center gap-1 font-mono text-2xs text-ink-3">{editable && <GripVertical className="size-3 opacity-40 group-hover:opacity-100" aria-hidden />}{t.number}</span>
                         {t.priority !== 'normal' && <Badge tone={PRIORITY[t.priority]}>{t.priority}</Badge>}
@@ -334,9 +334,9 @@ function BillDialog({ project, milestone, onClose, onDone }: { project: ProjectL
     <Dialog open onClose={onClose} wide title={`Bill “${milestone.name}” to ${project.customer?.name ?? 'the client'}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={bill.isPending} disabled={!quote.data} onClick={() => bill.mutate()}>Create GST invoice</Button></>}>
       <div className="space-y-3">
-        {!project.customerId && <p role="alert" className="rounded-[10px] bg-danger-soft p-2 text-[13px] text-danger">Set a client on the project before billing.</p>}
+        {!project.customerId && <p role="alert" className="rounded-control bg-danger-soft p-2 text-[13px] text-danger">Set a client on the project before billing.</p>}
         {quote.isError && <p role="alert" className="text-[13px] text-danger">{(quote.error as Error).message}</p>}
-        <div className="rounded-[12px] bg-sunken/70 p-3"><QuoteBreakup q={quote.data} label="Invoice total" /></div>
+        <div className="rounded-control bg-sunken/70 p-3"><QuoteBreakup q={quote.data} label="Invoice total" /></div>
         <p className="text-[12.5px] text-ink-3">Record what the client paid now, if anything. The rest goes to their account (it needs a credit limit in Customers).</p>
         <PaymentsEditor rows={rows} onChange={setRows} dueMinor={due} />
       </div>
@@ -362,7 +362,7 @@ function Costs({ project, closed }: { project: ProjectLite; closed: boolean }) {
   if (res.isError) return <Panel><ErrorState error={res.error} onRetry={() => res.refetch()} /></Panel>;
   const d = res.data!;
   return (
-    <div className="grid gap-4 lg:grid-cols-[380px_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
       <Panel title="Budget vs actual">
         <div className="space-y-4">
           {d.heads.map((h) => <BudgetBar key={h.key} label={h.label} detail={h.detail} budgetMinor={h.budgetMinor} actualMinor={h.actualMinor} />)}

@@ -165,7 +165,7 @@ export function TenantDetailPage() {
       {o.status === 'suspended' && o.suspendedReason && (
         <div className="mb-4 rounded-panel border border-danger/20 bg-danger-soft px-4 py-2.5 text-[13px] text-danger">Suspended: {o.suspendedReason}</div>
       )}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex flex-col gap-4">
           <Panel title="Subscription">
             {!s ? <p className="text-ink-3">No subscription record.</p> : (
@@ -177,7 +177,7 @@ export function TenantDetailPage() {
                   ...(s.trialEndsAt ? [['Trial ends', date(s.trialEndsAt)] as [string, string]] : []),
                 ]} />
                 {canOperate && subForm && plans.data && (
-                  <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-[1.3fr_1fr_1fr_1fr_auto] sm:items-end">
+                  <div className="grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-[1.3fr_1fr_1fr_1fr_auto] sm:items-end">
                     <Field label="Plan">{(p) => <Select {...p} value={subForm.planId} onChange={(e) => setSubForm({ ...subForm, planId: e.target.value })}>{plans.data.items.map((pl) => <option key={pl.id} value={pl.id}>{pl.name}</option>)}</Select>}</Field>
                     <Field label="Status">{(p) => (
                       <Select {...p} value={subForm.status} onChange={(e) => setSubForm({ ...subForm, status: e.target.value })}>
