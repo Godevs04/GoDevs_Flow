@@ -1,10 +1,10 @@
-# PostgreSQL 17 on the same machine as the API. Always used together with docker-compose.prod.yml.
+# PostgreSQL 18 on the same machine as the API. Always used together with docker-compose.prod.yml.
 # In api.env:  DATABASE_URL=postgresql://gdf_app:<GDF_APP_PASSWORD>@postgres:5432/godevsflow
 # In ops.env:  DATABASE_MIGRATE_URL=postgresql://godevsflow:<PG_OWNER_PASSWORD>@postgres:5432/godevsflow
 # No port is published: only the containers of this file reach it.
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_USER: godevsflow
@@ -13,7 +13,8 @@ services:
       GDF_APP_PASSWORD: ${GDF_APP_PASSWORD:?set GDF_APP_PASSWORD (openssl rand -hex 32)}
       TZ: UTC
     volumes:
-      - pg-data:/var/lib/postgresql/data
+      # From version 18 on, the image keeps its data in a folder for each version below this one.
+      - pg-data:/var/lib/postgresql
       # Creates the restricted user gdf_app, once, when the data folder is empty.
       - ./infrastructure/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     shm_size: 256m

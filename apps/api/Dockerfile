@@ -30,11 +30,11 @@ ENV NODE_ENV=production PORT=4000 BUSINESS_TIMEZONE=Asia/Kolkata
 WORKDIR /app
 COPY --from=build /out /app
 
-# Backup and restore: the API's packages plus PostgreSQL 17's own tools, age (encryption) and rclone (copy elsewhere).
+# Backup and restore: the API's packages plus PostgreSQL 18's own tools (they also read 17), age (encryption) and rclone (copy elsewhere).
 FROM runtime AS ops
 RUN apt-get update && apt-get install -y --no-install-recommends age postgresql-common rclone \
  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
- && apt-get install -y --no-install-recommends postgresql-client-17 \
+ && apt-get install -y --no-install-recommends postgresql-client-18 \
  && rm -rf /var/lib/apt/lists/*
 COPY scripts/db-backup.mjs scripts/ops-backup.mjs /app/ops/
 USER node
@@ -45,7 +45,7 @@ CMD ["help"]
 FROM runtime AS api
 USER node
 EXPOSE 4000
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s CMD node -e "fetch('http://127.0.0.1:4000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 # Migrations (run before the API, e.g. the compose `migrate` service or a release job):
 #   node_modules/.bin/prisma migrate deploy && node scripts/apply-rls.mjs
 CMD ["node", "--enable-source-maps", "dist/server.js"]

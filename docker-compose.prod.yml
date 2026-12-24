@@ -2,7 +2,7 @@
 #
 #   docker compose --env-file /etc/godevsflow/compose.env -f docker-compose.prod.yml [-f docker-compose.prod-db.yml] <command>
 #
-# Add docker-compose.prod-db.yml to run PostgreSQL 17 on this machine; leave it out with a managed database.
+# Add docker-compose.prod-db.yml to run PostgreSQL 18 on this machine; leave it out with a managed database.
 # Three files on the server, readable by root only (templates in infrastructure/production/):
 #   compose.env  version and the passwords of the containers here
 #   api.env      settings of the API; it never holds the database owner's address

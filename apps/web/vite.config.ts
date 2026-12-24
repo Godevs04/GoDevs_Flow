@@ -40,8 +40,9 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    // Same-origin API in dev so the SameSite=Strict refresh cookie works.
-    proxy: { '/api': { target: process.env.GDF_API_TARGET ?? 'http://127.0.0.1:4000', changeOrigin: false, ws: true } },
+    // Same-origin API in dev so the SameSite=Strict refresh cookie works. GDF_API_TARGET points it at another API, for
+    // example a hosted one that has no domain yet; hosts find the service by its own name, hence changeOrigin.
+    proxy: { '/api': { target: process.env.GDF_API_TARGET ?? 'http://127.0.0.1:4000', changeOrigin: Boolean(process.env.GDF_API_TARGET), ws: true } },
   },
   // No source maps: they would publish the source code with its comments.
   build: { target: 'es2022' },

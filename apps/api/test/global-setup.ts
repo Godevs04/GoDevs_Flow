@@ -5,6 +5,7 @@
  *
  *   TEST_PG_ADMIN_URL  owner/superuser connection to the cluster (default: current OS user on localhost)
  *   TEST_PG_APP_ROLE   role the app connects as (default gdf_app; created if missing, NOSUPERUSER NOBYPASSRLS)
+ *   TEST_PG_APP_HOST   host the app connects to, if not the admin connection's: a connection pooler, for example
  */
 import { execFileSync } from 'node:child_process';
 import { userInfo } from 'node:os';
@@ -67,6 +68,7 @@ export async function setup({ provide }: { provide: (k: string, v: string) => vo
   const appUrl = new URL(admin);
   appUrl.username = role;
   appUrl.password = password;
+  if (process.env.TEST_PG_APP_HOST) appUrl.hostname = process.env.TEST_PG_APP_HOST;
   provide('pgAdminUrl', admin);
   provide('pgAppUrl', appUrl.toString());
   provide('pgTemplate', TEMPLATE);
