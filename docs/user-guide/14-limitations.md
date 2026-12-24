@@ -32,7 +32,7 @@ People only receive email or WhatsApp messages if their profile has an email add
 
 - **Offers** are not given on quotations, in the online shop or on packs. Items sold together at one price must have the same GST rate.
 - **Trade-in value** for an old appliance on a new bill, finance-company payments and service contracts.
-- On the phone: importing items, adding suppliers, returns to a supplier, and printing labels and warranty cards. Use the website.
+- On the phone: importing items, counting stock, paying a supplier, returns to a supplier, transfers and corrections of items with batches or serial numbers, and printing labels and warranty cards. Use the website.
 - **Product details from a barcode.** Scanning finds your own items. For a new code you type the details in.
 
 - **Silent printing to thermal printers.** The server produces ESC/POS bytes for 58 mm and 80 mm receipts, but

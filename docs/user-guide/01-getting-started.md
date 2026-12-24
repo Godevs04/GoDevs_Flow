@@ -26,7 +26,7 @@ password?** on the sign-in page: you get an email with a link that works once, f
 out on every device.
 
 After registering a business, open the link in the message we send you to confirm your email address. You can work
-meanwhile; a line at the top of the page reminds you and sends the link again.
+meanwhile; a line at the top of the page reminds you and sends the link again. In the mobile app the reminder is under **Profile**.
 
 ![Sign-in screen](screenshots/login.png)
 

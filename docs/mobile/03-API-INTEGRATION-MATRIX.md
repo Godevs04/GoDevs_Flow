@@ -17,9 +17,10 @@ What each mobile screen calls. All paths are under `/api/v1`. The server checks 
 | Stock | `GET /stock`, `/stock/movements`, `/stock/batches` | `inventory.stock.view` | |
 | Adjust stock | `POST /stock/adjustments` | `inventory.adjustment.create` | `Idempotency-Key` |
 | Transfers | `GET/POST /stock/transfers`, `POST …/:id/receive\|cancel` | `inventory.transfer.*` | `Idempotency-Key` on create |
-| Purchase orders | `GET /purchase-orders`, `/:id`, `POST …/approve\|reject\|cancel` | `purchasing.order.*` | |
+| Purchase orders | `GET/POST /purchase-orders`, `GET/PATCH /:id`, `POST …/approve\|reject\|cancel` | `purchasing.order.*` | `Idempotency-Key` on create. A change replaces the whole order |
 | Goods received | `GET /purchases`, `/:id` | `purchasing.receipt.view` | View only |
-| Suppliers | `GET /suppliers`, `/:id` | `purchasing.supplier.view` | |
+| Suppliers | `GET/POST /suppliers`, `GET/PATCH /:id`, `GET /custom-fields/supplier` | `purchasing.supplier.*` | A change sends only the changed fields |
+| Confirm email | `POST /auth/verify-email/send` | signed in | Offered while the session says `confirmEmail` |
 | Customers | `GET/POST /customers`, `GET /customers/:id`, `POST …/receipts` | `crm.customer.*`, `crm.receipt.create` | `Idempotency-Key` on receipts |
 | Expenses | `GET/POST /expenses`, `GET /accounts` | `accounting.expense.*`, `accounting.account.view` | `Idempotency-Key`; posted at once |
 | Financial summary | `GET /financials/profit-loss`, `GET /accounts` | `accounting.report.view` | Whole business |

@@ -23,6 +23,7 @@ ITEM-001 to 018 and GRN-001 to 016 count as one case each.
 | AUTH-005 | Refresh failure | User disabled on the server while signed in | Open a screen | Signed out, data cleared, reason shown | “Your session has ended” | Pass | 18; Jest |
 | AUTH-006 | Logout | Signed in | Profile, Sign out, confirm | Sign-in screen; token revoked | As expected | Pass | Simulator; Jest; API |
 | AUTH-007 | Suspended account | owner@coolcare.demo | Sign in | Reason shown, no access | “This organisation is suspended…” | Pass | 19; Jest |
+| AUTH-020 to 022 | Note to confirm the email: sent, confirmed meanwhile, no mail service, too many | Test doubles for the server | `apps/mobile/test/suppliers.test.tsx` | Shown only while the session asks for it; refusals in the server's words | As expected | Pass (automated) | Jest |
 | AUTH-008 | Biometric unlock | App lock on, simulated Face ID | Reopen; wrong face; right face | Locked until the right face; nothing sent before | 0 requests while locked; opens on a match | Pass (simulated Face ID) | 24, 25; Jest |
 
 ## Business and branch
@@ -79,6 +80,7 @@ ITEM-001 to 018 and GRN-001 to 016 count as one case each.
 | INV-002 | Location choice | Two store locations | Pick a serial-numbered unit | Each unit's location shown | Was missing; fixed | Pass after fix | 26 |
 | INV-003 | Transfer | Two locations | Send and receive | Stock moves | The screen crashed; fixed. Then 1 item sent and received: 8 to 7 and 0 to 1 | Pass after fix | 33; database |
 | INV-004 | Goods receiving | Supplier bill | View receipt | Receipt shown | View only; receiving is done on the web | Partial | — |
+| STK-010 to 015 | Transfers and corrections: send, receive, cancel, refusal, lost reply, sign and reason, roles, items with batches | Test doubles for the server | `apps/mobile/test/stock.test.tsx` | One rule per case, named in the file | As expected | Pass (automated) | Jest |
 | INV-005 | Adjustment permission | Cashier | POST an adjustment | 403 | 403 | Pass | Direct API call |
 | INV-006 | Expired batch | Sanjeevani Pharmacy | Open Batches and expiry | Expired items marked | Cough syrup marked Expired | Pass | 15 |
 
@@ -89,6 +91,8 @@ ITEM-001 to 018 and GRN-001 to 016 count as one case each.
 | PUR-001 | Order details | PO/GDN/26-27/00004 | Open it | Lines, totals, status | As expected | Pass | 34 |
 | PUR-002 | Approve | Order above the limit, workflow through the accountant | Approve as owner, then as accountant | Owner told who must approve; accountant approves | As expected; database shows approved | Pass | 35, 36 |
 | PUR-003 | Reject | Pending order | Reject with a reason | Returns to draft | Not run in the app | Pass (API only) | API suite |
+| PUR-010 to 025 | Write and change orders: packs, amounts, field errors, lost reply, offline, change by someone else, roles, unfinished order, filling from What to reorder | Test doubles for the server | `apps/mobile/test/orders.test.tsx` | One rule per case, named in the file | As expected. Not run on a simulator or a phone | Pass (automated) | Jest; API suite for the repeat key |
+| SUP-001 to 005 | Add and edit suppliers | Test doubles for the server | `apps/mobile/test/suppliers.test.tsx` | One rule per case, named in the file | As expected. Not run on a simulator or a phone | Pass (automated) | Jest |
 
 ## Money
 
@@ -101,6 +105,8 @@ ITEM-001 to 018 and GRN-001 to 016 count as one case each.
 | SHIFT-001 | Open a cash shift | Owner, electronics demo | Counter 2, float ₹1,000, Open shift | Shift open, ₹1,000 expected | As expected | Pass | Simulator (Expo Go); Jest |
 | SHIFT-002 | Counter in use | Colleague has Counter 1 open | Open Counter 1 | Refused | “Counter 1 is already open” | Pass | Simulator (Expo Go) |
 | SHIFT-003 | Close with a difference | Shift open | Count ₹950 | Reason needed before closing | ₹50 short saved with the reason, checked in the database | Pass | Simulator (Expo Go); Jest |
+| SHIFT-005 to 008 in Jest | Cash in and out, a lost reply, a refused close, a recount | Test doubles for the server | `apps/mobile/test/cash-shift.test.tsx` | One rule per case, named in the file | As expected | Pass (automated) | Jest |
+| REP-010 | Own report dates | Test double for the calendar | `apps/mobile/test/suppliers.test.tsx` | Exact dates sent, never the wrong way round | As expected | Pass (automated) | Jest |
 | PACK-001 | Choose a packet or a case | Owner, supermarket demo, Indiranagar | New sale, search “potato chips”, tap the item | Both sizes offered with their prices | Packet ₹50, case of 20 ₹960 | Pass | Simulator (Expo Go); Jest |
 | PACK-002 | Packets and a case on one bill | As above | 3 packets and 1 case, pay cash | Two lines, ₹1,095 | Saved as INV/IND/26-27/00544 for ₹1,095 | Pass | Simulator (Expo Go); Jest; `e2e/offers.yaml` |
 | OFFER-001 | Offer given by the server | “Any 3 for ₹135” running | Same bill | ₹15 off the packets, nothing off the case | As expected, shown at checkout and on the invoice | Pass | Simulator (Expo Go); Jest |
