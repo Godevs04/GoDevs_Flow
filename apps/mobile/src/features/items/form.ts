@@ -60,10 +60,14 @@ export function readItem(f: ItemForm, defs: readonly Pick<CustomFieldDef, 'key'>
     reorderLevelMilli: number('reorderLevelMilli', f.reorderLevel), reorderQtyMilli: number('reorderQtyMilli', f.reorderQty), isWeighed: !service && f.isWeighed, pluCode: (!service && f.isWeighed && f.pluCode.trim()) || null, warrantyMonths: months, nonReturnable: f.nonReturnable,
     drug: f.generic.trim() || f.schedule || was?.drug ? { ...was?.drug, genericName: f.generic.trim() || undefined, schedule: f.schedule || undefined } : null,
     menu: f.kind === 'menu_item' ? { station: f.station.trim() || undefined, foodType: f.foodType || undefined, modifiers: was?.menu?.modifiers ?? [] } : null,
-    custom: defs.length ? Object.fromEntries(defs.map(({ key }) => { const v = f.custom[key]; return [key, v === undefined || v === '' || (Array.isArray(v) && !v.length) ? null : v]; })) : undefined,
+    custom: customBody(defs, f.custom),
   };
   return { body, errors };
 }
+
+/** The business's own fields as the server takes them; an emptied one is null. */
+export const customBody = (defs: readonly Pick<CustomFieldDef, 'key'>[], values: Record<string, unknown>) =>
+  (defs.length ? Object.fromEntries(defs.map(({ key }) => { const v = values[key]; return [key, v === undefined || v === '' || (Array.isArray(v) && !v.length) ? null : v]; })) : undefined);
 
 /** Only what the person changed, so an edit never writes back an older value of something else. */
 export function changesOf<T extends object>(before: T, after: T): Partial<T> {

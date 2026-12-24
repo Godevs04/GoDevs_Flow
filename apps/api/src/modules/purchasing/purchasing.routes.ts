@@ -9,7 +9,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, inTransaction, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
-import { idemKey, once } from '../../lib/once';
+import { idemKey, idFromKey, once } from '../../lib/once';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, uuid, optDay, optStr, qtyMilli, rate } from '../../lib/z';
 import { requireOwner, requirePermission } from '../../middleware/auth';
@@ -89,7 +89,9 @@ purchasingRouter.patch('/suppliers/:id', requirePermission('purchasing.supplier.
   const stateCode = stateOf({ gstin: 'gstin' in input ? input.gstin : before.gstin, address: 'address' in input ? input.address : before.address });
   const custom = await customFromBody(req, 'supplier', before);
   const { address, ...rest } = input;
-  const s = await db().supplier.update({ where: { id }, data: { ...rest, address: jsonValue(address), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } });
+  // An emptied field parses to undefined, which Prisma would read as "leave it".
+  const emptied = Object.fromEntries((['phone', 'email', 'gstin', 'notes'] as const).filter((k) => k in rest && rest[k] === undefined).map((k) => [k, null]));
+  const s = await db().supplier.update({ where: { id }, data: { ...rest, ...emptied, address: jsonValue(address), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } });
   const changes = diff(before as never, s as never, ['name', 'phone', 'gstin', 'paymentTermsDays']);
   if (Object.keys(changes).length) await audit(req, { action: 'supplier.updated', entity: 'supplier', entityId: id, changes, summary: `Supplier ${s.name} updated` });
   res.json(s);
@@ -163,16 +165,22 @@ purchasingRouter.get('/purchase-orders/:id', requirePermission('purchasing.order
 
 purchasingRouter.post('/purchase-orders', requirePermission('purchasing.order.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(poSchema, req.body);
-  const { head, lines } = await buildPo(req, input);
-  const ctx = await ctxFrom(req);
-  const branch = await db().branch.findUnique({ where: { id: input.branchId }, select: { code: true } });
-  const po = await inTransaction(async (tx) => {
+  let id: string | undefined;
+  const { row: po, replayed } = await once(req, async (key) => {
+    id = await idFromKey('purchaseOrder', req.auth!.organizationId, key);
+    return (await db().purchaseOrder.findUnique({ where: { id }, select: { id: true } })) && loadPo(id);
+  }, async () => {
+    const { head, lines } = await buildPo(req, input);
+    const ctx = await ctxFrom(req);
+    const branch = await db().branch.findUnique({ where: { id: input.branchId }, select: { code: true } });
     const number = await nextNumber('PO', { scope: branch?.code, fyStartMonth: ctx.settings.fyStartMonth });
-    const x = await tx.purchaseOrder.create({ data: { ...head, number, status: input.submit ? 'pending_approval' : 'draft', createdBy: req.auth!.userId, lines: { create: lines } }, select: { id: true } });
+    const x = await db().purchaseOrder.create({ data: { id, ...head, number, status: input.submit ? 'pending_approval' : 'draft', createdBy: req.auth!.userId, lines: { create: lines } }, select: { id: true } });
     return loadPo(x.id);
   });
-  await audit(req, { action: 'purchase_order.created', entity: 'purchaseOrder', entityId: po.id, summary: `Purchase order ${po.number} for ₹${(head.totalMinor / 100).toFixed(2)}` });
-  await onPurchaseOrderSaved(req, po, { created: true, submitted: input.submit });
+  if (!replayed) {
+    await audit(req, { action: 'purchase_order.created', entity: 'purchaseOrder', entityId: po.id, summary: `Purchase order ${po.number} for ₹${(po.totalMinor / 100).toFixed(2)}` });
+    await onPurchaseOrderSaved(req, po, { created: true, submitted: input.submit });
+  }
   res.status(201).json(po);
 });
 

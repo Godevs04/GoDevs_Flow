@@ -6,8 +6,9 @@ import { DatePicker, SelectField, TextInput } from '@/ui/inputs';
 import { Toggle } from '@/ui/Toggle';
 import { color, space } from '@/ui/theme';
 
-/** Extra item details this business set up on the website. */
+/** Extra details this business set up on the website. */
 export const useItemFields = () => useApi<{ fields: CustomFieldDef[] }>('/custom-fields/product');
+export const useSupplierFields = () => useApi<{ fields: CustomFieldDef[] }>('/custom-fields/supplier');
 
 export function CustomFields({ defs, value, onChange, errors }: { defs: CustomFieldDef[]; value: Record<string, unknown>; onChange: (v: Record<string, unknown>) => void; errors: Record<string, string> }) {
   return defs.map((d) => {

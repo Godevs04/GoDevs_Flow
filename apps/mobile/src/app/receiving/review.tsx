@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client';
 import { useApi, useDebounced, useWrite } from '@/api/hooks';
 import type { Page, PurchaseDoc } from '@/api/types';
 import { againstOrder, estimate, isEmpty, isOpen, lineErrors, receiptBody, serverLineErrors, setPay, useDraft, type OpenDraft, type Pay } from '@/features/receiving/draft';
+import { Estimate } from '@/features/receiving/Estimate';
 import { LineSheet } from '@/features/receiving/LineSheet';
 import { lookAlikes, SameDelivery, type SeparateFrom } from '@/features/receiving/SameDelivery';
 import { showReceipt } from '@/features/receiving/saved';
@@ -83,7 +84,7 @@ function Review({ d }: { d: OpenDraft }) {
         {places.length > 1 ? <SelectField label="Put the goods in" value={place} onChange={(warehouseId) => set({ warehouseId })} placeholder="The branch's store" options={places.map((w) => ({ value: w.id, label: w.name }))} error={fields.warehouseId} /> : <Field label="Received at" value={places[0]?.name ?? branches.find((b) => b.id === d.branchId)?.name ?? '—'} />}
         <TextInput label="Note (optional)" hint="Damage, e-way bill, vehicle, who received it" value={d.note} onChangeText={(note) => set({ note })} maxLength={400} multiline error={fields.note} />
       </View></Panel>
-      {total ? <Panel title="Estimate"><View style={s.pad}><Field label="Before GST" value={money(total.taxableMinor)} />{total.discountMinor ? <Field label="Discount" value={money(-total.discountMinor)} /> : null}<Field label="GST" value={money(total.taxMinor)} />{total.roundOffMinor ? <Field label="Round-off" value={money(total.roundOffMinor)} /> : null}<Field label="Total" value={money(total.totalMinor)} strong /></View></Panel> : null}
+      <Estimate total={total} />
       {mayPay ? (
         <Panel title="Payment"><View style={s.form}>
           <Toggle label="Paid at delivery" hint="Otherwise the bill is added to what you owe them" value={d.pay.on} onChange={(on) => setPay({ on, ...(on && !d.pay.amount && total ? { amount: String(total.totalMinor / 100) } : {}) })} />

@@ -1,13 +1,15 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Pencil } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api } from '@/api/client';
 import { useApi, useWrite } from '@/api/hooks';
 import type { PurchaseDoc, PurchaseLine } from '@/api/types';
+import { fillChange, useOpenOrder } from '@/features/orders/open';
 import { lineText } from '@/features/sales/offers';
 import { date, money, qty } from '@/lib/format';
 import { errorText, useCan } from '@/session/store';
-import { Button, Field, ListItem, Notice, Panel, StatusBadge, Txt } from '@/ui/base';
+import { Button, Field, IconButton, ListItem, Notice, Panel, StatusBadge, Txt } from '@/ui/base';
 import { QueryScreen } from '@/ui/screen';
 import { ConfirmationDialog, toast } from '@/ui/sheet';
 import { statusBadge } from '@/ui/status';
@@ -26,7 +28,12 @@ export default function PurchaseOrder() {
   const q = useApi<PurchaseDoc & { lines: PurchaseLine[] }>(`/purchase-orders/${id}`);
   const [ask, setAsk] = useState<Action | null>(null);
   const act = useWrite((a: Action) => api.post(`/purchase-orders/${id}/${a}`), (_o, a) => { setAsk(null); toast(COPY[a].done); });
+  const { open, busy, dialog } = useOpenOrder();
+  const edit = !!q.data && ['draft', 'pending_approval'].includes(q.data.status) && can('purchasing.order.edit');
   return (
+    <>
+    <Stack.Screen options={{ headerRight: edit ? () => <IconButton icon={Pencil} label="Change this order" tint={color.brand} disabled={busy} onPress={() => open(() => fillChange(id), id)} /> : undefined }} />
+    {dialog}
     <QueryScreen query={q} footer={(o) => {
       const waiting = ['draft', 'pending_approval'].includes(o.status);
       const approve = waiting && can('purchasing.order.approve');
@@ -48,6 +55,7 @@ export default function PurchaseOrder() {
         </>
       )}
     </QueryScreen>
+    </>
   );
 }
 const s = StyleSheet.create({ actions: { flexDirection: 'row', gap: space.md }, flex: { flex: 1 }, head: { gap: space.sm }, pad: { paddingVertical: space.sm } });

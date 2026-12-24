@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Write and change purchase orders: supplier, items by scan or search, packs, rates, expected date and note, saved as a draft or sent for approval. An unfinished order stays on the phone, and after a lost reply the same order is finished, never made twice
+- What to reorder fills an order for each supplier, with the suggested quantities
+- Add and edit suppliers, also while choosing one for an order or a delivery
+- Reports for your own from and to dates
+- A note on Profile while your email is not confirmed, with a button to send the link again
 - Add and edit items, with barcode, photo, variants, packs and your own fields. Filters for category, brand and low stock
 - Receive goods with or without a purchase order: part deliveries, batches, expiry, serial numbers, free goods, and payment at delivery
 - Photos of the supplier's bill on a goods receipt, on every plan with receiving

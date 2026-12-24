@@ -9,6 +9,9 @@ orders, receipts, payments and the balance you owe.
 
 ![Supplier detail](screenshots/supermarket-supplier-detail.png)
 
+On the phone, **Work → Suppliers → Add a supplier** asks for the same details. Open a supplier and tap the pencil to change it. You can
+also add one while choosing the supplier of an order or a delivery. Paying a supplier is done on the website.
+
 ## Purchase orders
 
 **Buy → Purchase orders** — raise an order, send it, and track what has been received against it. When the supplier
@@ -22,6 +25,21 @@ order no longer waits. Cancelling one of its receipts opens it again.
 Orders print in the purchase-order layout from the invoice designer. A submitted order waits for approval by
 someone with the purchase-approval permission before goods can be received against it.
 
+### Order on the phone
+
+**Work → Purchase orders → New order** in the mobile app makes an order for the chosen branch.
+
+1. Choose the supplier. Scan the items, or press **Find item**. Every scan counts one more.
+2. Tap an item to set how many, in single units or in a pack you buy, and the rate before GST, discount and GST rate.
+3. Add the date you expect the goods and a note if you need them. The estimate shows before-tax, GST and total.
+4. Press **Save draft** to go on later, or **Send for approval**.
+
+Until it is approved, open the order and tap the pencil to change it. Changing an order that waits for approval means it is approved as it
+is then. If someone saved or approved it while you were changing it, the app says so and does not save over it.
+
+An order you have not saved stays on your phone, under **Not finished**. If the connection drops while saving, do not enter it again: press
+**Check and finish this order**. It is saved once, however often you check.
+
 On the **Starter** plan you keep suppliers, receive goods, pay suppliers and send goods back. Purchase orders come with
 **Growth**.
 
@@ -30,6 +48,9 @@ On the **Starter** plan you keep suppliers, receive goods, pay suppliers and sen
 **Stock → What to reorder** lists items at or below their reorder level in this branch, grouped by the supplier you last
 bought from, with a suggested quantity less what is already on order. Change the quantities, then press **Receive goods**,
 or **Make an order** on a plan with purchase orders. Items without a reorder level are not watched.
+
+On the phone, open **Stock**, choose **Low** and press **See what to order**, or open the report **What to reorder**. Under **Make an order**,
+tap a supplier: an order opens with the suggested quantities at the price you last paid. Check it before you send it.
 
 ## Receiving goods
 

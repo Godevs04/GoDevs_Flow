@@ -5,6 +5,7 @@ import type { ApprovalPage, Dashboard } from '@/api/types';
 import { SalesChart } from '@/features/home/SalesChart';
 import { SetupGuide, TradeInsights, useEntryLabel, useTrade } from '@/features/home/Trade';
 import { GROUPS } from '@/features/modules';
+import { usePendingOrder } from '@/features/orders/submit';
 import { usePendingReceipt } from '@/features/receiving/submit';
 import { usePending } from '@/features/sales/submit';
 import { dateTime, humanize, money, moneyShort, qty } from '@/lib/format';
@@ -28,6 +29,7 @@ export default function Home() {
   const branchId = useSession((s) => s.branchId);
   const pending = usePending((s) => s.pending);
   const receipt = usePendingReceipt((s) => s.pending);
+  const order = usePendingOrder((s) => s.pending);
   const sales = can('pos.sale.view');
   const dash = useApi<Dashboard>('/dashboard', { branchId }, { enabled: sales });
   const approvals = useApi<ApprovalPage>('/approvals', { box: 'mine', limit: 50 }, { enabled: can('core.approval.view') });
@@ -44,6 +46,7 @@ export default function Home() {
       </View>
       {pending ? <Notice tone="danger" action={<Button kind="secondary" label="Check this sale" onPress={() => router.push('/pos/checkout')} />}>A sale of {money(pending.totalMinor)} from {dateTime(pending.at)} was not confirmed.</Notice> : null}
       {receipt ? <Notice tone="danger" action={<Button kind="secondary" label="Check this receipt" onPress={() => router.push('/receiving')} />}>A goods receipt of {money(receipt.totalMinor)} from {dateTime(receipt.at)} was not confirmed.</Notice> : null}
+      {order ? <Notice tone="danger" action={<Button kind="secondary" label="Check this order" onPress={() => router.push('/purchase-orders/edit')} />}>A purchase order of {money(order.totalMinor)} from {dateTime(order.at)} was not confirmed.</Notice> : null}
       {standing === 'lapsed' ? <Notice tone="danger">The subscription has ended. Your records are safe, but they cannot be opened until it is active again. The owner of the business can see to this.</Notice> : standing === 'grace' ? <Notice tone="warning">The subscription payment is overdue. The owner of the business can see to this.</Notice> : null}
       {waiting ? <Notice tone="info" action={<Button kind="secondary" label="Review" onPress={() => router.push('/approvals')} />}>{waiting === 1 ? 'One request is waiting for your decision.' : `${waiting} requests are waiting for your decision.`}</Notice> : null}
       {quick.length ? (

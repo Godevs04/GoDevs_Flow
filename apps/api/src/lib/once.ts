@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { Request } from 'express';
-import { inTransaction } from '../db/client';
+import { inTransaction, Prisma, rawQuery } from '../db/client';
 
 export const idemKey = (req: Request) => req.get('idempotency-key')?.slice(0, 80) || undefined;
 
@@ -14,4 +15,16 @@ export async function once<T>(req: Request, find: (key: string) => Promise<T | n
     const found = key ? await find(key) : null;
     return found ? { row: found, replayed: true } : { row: await create(key), replayed: false };
   });
+}
+
+/**
+ * For records without an `idempotencyKey` column: the record's id is made from the key, so a repeat finds the first
+ * record by its id. Call it inside `once`; simultaneous repeats wait here, as they do in the lookup by key.
+ */
+export async function idFromKey(model: string, organizationId: string, key: string): Promise<string> {
+  const name = `${model}:${organizationId}:${key}`;
+  await rawQuery(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${name}, 0))::text`);
+  const h = createHash('sha256').update(name).digest('hex');
+  // A version 8 UUID, the form set aside for ids a program derives itself.
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }

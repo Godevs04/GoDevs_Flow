@@ -9,7 +9,8 @@ import type { Pack, Product, PurchaseDoc, PurchaseLine } from '@/api/types';
 import { keepOnPhone } from '@/lib/kept';
 import { qty, toMilli, toMinor } from '@/lib/format';
 
-type Item = Pick<Product, 'id' | 'name' | 'sku' | 'unit' | 'kind' | 'tracking' | 'taxRate'> & { packs: Pick<Pack, 'id' | 'name' | 'sizeMilli'>[] };
+/** The part of an item a purchase line needs, with the packs it is bought in. */
+export type Item = Pick<Product, 'id' | 'name' | 'sku' | 'unit' | 'kind' | 'tracking' | 'taxRate'> & { packs: Pick<Pack, 'id' | 'name' | 'sizeMilli'>[] };
 export interface RLine {
   key: string; item: Item;
   /** Bought in this pack: quantity, free quantity and rate are then in packs. */
@@ -31,12 +32,12 @@ export const useDraft = create<Draft>(() => blank);
 export const loadDraft = keepOnPhone('receiving', useDraft, blank, (d) => !d.supplier);
 export const clearDraft = () => useDraft.setState(blank, true);
 
-const itemOf = (p: Product): Item => ({ id: p.id, name: p.name, sku: p.sku, unit: p.unit, kind: p.kind, tracking: p.tracking, taxRate: p.taxRate, packs: (p.packs ?? []).filter((x) => x.forPurchase).map(({ id, name, sizeMilli }) => ({ id, name, sizeMilli })) });
-const rupees = (v: number | null | undefined) => (v == null ? '' : String(v / 100));
+export const itemOf = (p: Product): Item => ({ id: p.id, name: p.name, sku: p.sku, unit: p.unit, kind: p.kind, tracking: p.tracking, taxRate: p.taxRate, packs: (p.packs ?? []).filter((x) => x.forPurchase).map(({ id, name, sizeMilli }) => ({ id, name, sizeMilli })) });
+export const rupees = (v: number | null | undefined) => (v == null ? '' : String(v / 100));
 const emptyLine = (item: Item): RLine => ({ key: Crypto.randomUUID(), item, packId: null, qty: '', free: '', rate: '', discount: '', taxRate: item.taxRate, batchNo: '', expiry: '', mrp: '', price: '', serials: [] });
 
-export const packOf = (l: RLine) => l.item.packs.find((x) => x.id === l.packId) ?? null;
-export const unitOf = (l: RLine) => packOf(l)?.name ?? l.item.unit;
+export const packOf = (l: Pick<RLine, 'item' | 'packId'>) => l.item.packs.find((x) => x.id === l.packId) ?? null;
+export const unitOf = (l: Pick<RLine, 'item' | 'packId'>) => packOf(l)?.name ?? l.item.unit;
 const amount = (text: string) => (text.trim() ? toMilli(text) ?? 0 : 0);
 /** In the unit chosen on the line. Items with serial numbers are counted by their numbers. */
 const qtyOf = (l: RLine) => (l.item.tracking === 'serial' ? Math.max(0, l.serials.length * 1000 - amount(l.free)) : amount(l.qty));
@@ -192,7 +193,10 @@ export type ReceiptBody = ReturnType<typeof receiptBody>;
 
 /** Turns "lines.2.batchNo" from the server into the line it means, counting only the lines that were sent. */
 export function serverLineErrors(fields: Record<string, string> | undefined, lines: RLine[]) {
-  const sent = lines.filter((l) => !isEmpty(l));
+  return lineFields(fields, lines.filter((l) => !isEmpty(l)));
+}
+/** The same for lines that were all sent. */
+export function lineFields(fields: Record<string, string> | undefined, sent: { key: string }[]) {
   const out: Record<string, Record<string, string>> = {};
   for (const [k, text] of Object.entries(fields ?? {})) {
     const m = /^lines\.(\d+)\.(\w+)$/.exec(k);
