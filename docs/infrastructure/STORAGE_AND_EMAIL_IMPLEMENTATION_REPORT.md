@@ -1,13 +1,13 @@
 # Files (Sevalla R2) and email (Brevo): what was done
 
-For the owner of GoDevsFlow and whoever operates it. State: 24 December 2026, branch `phase-6/launch`. Nothing described here is deployed.
+For the owner of GoDevsFlow and whoever operates it. State: 24 December 2026. The website is online with this version; the API is not deployed yet.
 
 ## In short
 
-- Both connections are built and tested against stand-ins on a development computer. **Neither has been tried with the real Sevalla bucket or the real Brevo account.**
-- **No email will arrive until `godevsflow.com` is authenticated in Brevo.** The domain tells other mail servers to reject everything that is not signed for it, and Brevo's signature is not in the DNS yet.
+- **Files:** the real Sevalla bucket was tried on 24 December 2026: one small file saved, read and deleted. Without a key the bucket is closed.
+- **Email:** Brevo's records for `godevsflow.com` are in the DNS and answer correctly, with `mail.godevsflow.com` for the links. **No real email has been sent yet.**
 - An independent review found two serious ways to misuse our mail. Both are repaired, and so are most of the smaller findings.
-- The database needs one new table before the new version of the API may run.
+- The database has its new table since 24 December 2026, 23:08.
 
 ## Completed
 
@@ -36,7 +36,16 @@ Migration `20261229090000_system_mails` adds one table and one type. It changes 
 | 3. Then the API | The new version must not start before step 2: it writes to the table with every mail |
 | Way back | Start the old version again. It does not know the table and is not disturbed by it. Leave the table where it is |
 
-**Neon has not been migrated.** This needs the owner's approval.
+**Done on Neon on 24 December 2026, with the owner's approval:**
+
+| | |
+|---|---|
+| Backup | 23:05, `~/GoDevsFlow-backups/neondb-2026-12-24T17-35-04-871Z` on the owner's computer (encrypted disk, readable by the owner only), 6 MB |
+| Check of the backup | Restored into an empty local database: all 280 tables, 18 businesses, 265 access rules, 3,782 constraints and 1,128 indexes as on Neon |
+| Change | First on that copy, then on Neon, finished 23:08 |
+| Afterwards | All 280 tables that existed before still match the backup in rows and contents. The API's restricted user can use the new table |
+
+**Found on the way:** a backup from Neon could not be restored anywhere else, because Neon adds two internal things to it that other PostgreSQL servers refuse. `scripts/db-backup.mjs` now leaves out exactly those two. This also matters for the move to AWS.
 
 ## What only the owner can do
 
@@ -44,12 +53,10 @@ In this order:
 
 | # | Step | Why |
 |---|---|---|
-| 1 | Brevo: add the domain, copy its code and DKIM records to Cloudflare, press Authenticate. [Steps](BREVO_EMAIL_AUDIT.md#domain-steps-for-the-owner) | Without it, every mail is rejected |
+| 1 | Brevo → Domains: press **Authenticate**, if it is not green yet. Senders: add GoDevsFlow, `hi@godevsflow.com`, and confirm it. [Steps](BREVO_EMAIL_AUDIT.md#domain-steps-for-the-owner) | The DNS records are there; Brevo has to see them |
 | 2 | Brevo → Security: switch off the blocking of unknown IP addresses for API keys. [Why](BREVO_API_SECURITY_AND_IP_ALLOWLIST.md) | It can switch itself on after 30 days. Render's addresses are shared and can change |
-| 3 | In `apps/api/.env.prod`, fill in `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and add `MAIL_DAILY_LIMIT=300` | The API does not start in production without the storage settings |
-| 4 | Approve the database change above | See there |
-| 5 | Set up the service on Render and import the settings. [Guide](RENDER_BACKEND_DEPLOYMENT.md) | |
-| 6 | Staff console → Email → **Send me a test** | The first real mail |
+| 3 | Set up the service on Render and import `apps/api/.env.prod`. [Guide](RENDER_BACKEND_DEPLOYMENT.md) | The database, the bucket and the settings are ready |
+| 4 | Staff console → Email → **Send me a test** | The first real mail |
 
 ## Decisions for the owner
 

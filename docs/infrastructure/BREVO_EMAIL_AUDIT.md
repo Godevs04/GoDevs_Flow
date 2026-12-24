@@ -4,7 +4,7 @@ For the owner and the developers of GoDevsFlow. Checked on 24 December 2026 in t
 
 ## The most important point first
 
-**Until Brevo's DKIM records are in the domain, mail sent through Brevo will be refused by its receivers.** `godevsflow.com` publishes the rule `v=DMARC1; p=reject`: "refuse mail in our name that is not signed for us". No Brevo signature key was found in the domain on 24 December 2026. Do [the domain steps](#domain-steps-for-the-owner) before the first real email.
+**Brevo's records are in the domain since 24 December 2026:** the Brevo code, both DKIM keys, and `mail.godevsflow.com` for the links. They are necessary, because `godevsflow.com` publishes the rule `v=DMARC1; p=reject`: "refuse mail in our name that is not signed for us". Do not remove them. That Brevo itself shows the domain and the sender as confirmed can only be seen in the account.
 
 ## How it works now
 

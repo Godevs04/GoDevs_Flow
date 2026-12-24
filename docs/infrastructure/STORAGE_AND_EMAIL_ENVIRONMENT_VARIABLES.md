@@ -24,8 +24,8 @@ Leave out when Brevo's API is used: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP
 | `S3_BUCKET` | no | The bucket's full name in Sevalla, `godevsflow-storage-6qgmr` |
 | `S3_REGION` | no | `auto` |
 | `S3_ENDPOINT` | no | Sevalla → Object storage → your bucket → Settings. Begins with `https://` |
-| `S3_ACCESS_KEY_ID` | treat as secret | The same page |
-| `S3_SECRET_ACCESS_KEY` | **yes** | The same page |
+| `S3_ACCESS_KEY_ID` | treat as secret | The same page. The **shorter** one, 32 characters |
+| `S3_SECRET_ACCESS_KEY` | **yes** | The same page. The **longer** one, 64 characters. Exchanged by mistake, the bucket answers "should be 32" |
 
 ## Names from the request, and ours
 
@@ -47,8 +47,8 @@ Checked by name only, on 24 December 2026. The file is ignored by git.
 | `BREVO_API_KEY` | Filled in, and it is an API key |
 | `SMTP_FROM` | Filled in |
 | `S3_BUCKET`, `S3_REGION` | Filled in |
-| `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **Still placeholders** |
-| `MAIL_DAILY_LIMIT` | Missing: add `MAIL_DAILY_LIMIT=300` |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Filled in and tried with the real bucket |
+| `MAIL_DAILY_LIMIT` | `300` |
 
 ## After changing a value
 
