@@ -28,6 +28,9 @@ export async function eraseUser(userId: string) {
     await tx.notification.deleteMany({ where: { userId } });
     await tx.employee.updateMany({ where: { userId }, data: { userId: null } });
     await tx.doctor.updateMany({ where: { userId }, data: { userId: null } });
+    // What they asked support stays with the business; planned calls end and their number goes.
+    await tx.supportCall.updateMany({ where: { userId, status: { in: ['requested', 'confirmed'] } }, data: { status: 'cancelled', cancelledBy: 'system' } });
+    await tx.supportCall.updateMany({ where: { userId }, data: { phone: null } });
     // Sessions hold the IP address and device; removing them also signs the person out everywhere.
     await tx.session.deleteMany({ where: { subjectType: 'user', subjectId: userId } });
     const now = new Date();
