@@ -9,7 +9,7 @@ test('the homepage compares the plans without unapproved prices, keeps every lin
 
   await page.getByRole('button', { name: 'Pricing' }).click();
   await expect(page.getByRole('heading', { name: 'Choose the plan that grows with your business.' })).toBeVisible();
-  for (const name of ['Starter', 'Growth', 'Professional', 'Enterprise']) await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
+  for (const name of ['Starter', 'Growth', 'Enterprise']) await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
   // The owner has not approved prices and limits: none is on the page, also not for a module.
   await expect(page.getByText('Pricing available soon').first()).toBeVisible();
   for (const id of ['#pricing', '#products', '#faq']) {
@@ -20,17 +20,15 @@ test('the homepage compares the plans without unapproved prices, keeps every lin
   await shot(page, '30-landing-pricing');
 
   const hrefs = await page.$$eval('a[href]', (as) => as.map((a) => a.getAttribute('href') ?? ''));
-  expect(hrefs.filter((h) => !h.startsWith('/') && !h.startsWith('mailto:hi@godevsflow.com'))).toEqual([]);
+  expect(hrefs.filter((h) => !h.startsWith('/'))).toEqual([]);
 
-  // Only what can be bought leads to registration: Professional and Enterprise start with an email.
+  // Only what can be bought leads to registration: Enterprise starts with the enquiry form.
   const { plans } = (await (await page.request.get('/api/v1/public/catalog')).json()) as { plans: { code: string }[] };
   expect(plans.map((p) => p.code).filter((c) => !c.startsWith('e2e-'))).toEqual(['starter', 'growth']);
   expect([...new Set(hrefs.filter((h) => h.startsWith('/register')))].sort()).toEqual(['/register', '/register?plan=growth', '/register?plan=starter']);
-  for (const name of ['Ask about Professional', 'Contact sales']) await expect(page.getByRole('link', { name }).first()).toHaveAttribute('href', /^mailto:/);
-  const professional = page.getByRole('table').getByRole('columnheader', { name: /Professional/ });
-  await expect(professional).toContainText('Coming soon');
+  await expect(page.getByRole('link', { name: 'Contact sales' }).first()).toHaveAttribute('href', '/contact?about=enterprise');
+  await expect(page.getByRole('table').getByRole('columnheader')).toHaveText([/Feature/, /Starter/, /Growth/, /Enterprise/]);
   await expect(page.getByText(/every industry pack|one sitting|one working day/)).toHaveCount(0);
-  await expect(page.getByText('They are not on sale yet.')).toBeVisible();
 
   // Industry picker → registration with trade and plan carried over → Home recommends that trade's pack.
   await page.getByRole('link', { name: 'Start free trial of Starter' }).first().click();
@@ -68,11 +66,11 @@ test('on a phone the plans are compared one at a time, by touch or keyboard', as
   await tabs.getByRole('tab', { name: /Growth/ }).click();
   const panel = page.getByRole('tabpanel');
   await expect(panel).toContainText('Mobile app');
-  await expect(panel).toContainText('Email support');
+  await expect(panel).toContainText('Standard support');
   await expect(page.getByText('only the part that is named')).toBeVisible();
   await page.keyboard.press('ArrowRight');
-  await expect(tabs.getByRole('tab', { name: /Professional/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(panel).toContainText('Planned');
+  await expect(tabs.getByRole('tab', { name: /Enterprise/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel).toContainText('Dedicated database');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -94,6 +92,7 @@ test('a plan list that never answers leaves a way to write instead of an empty p
   await page.route('**/api/v1/public/catalog', () => {});
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Ask about Starter' }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('The list of products could not be loaded just now.')).toBeVisible();
   await expect(page.locator('a[href^="/register?plan="]')).toHaveCount(0);
 });
 
@@ -113,4 +112,13 @@ test('tabbing backwards never leaves the focused control behind the sticky heade
     if (behind) hidden.push(behind.trim());
   }
   expect(hidden).toEqual([]);
+});
+
+test('a link to a part of the homepage opens there, and a phone has the same links under its header', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/#pricing');
+  await expect(page.getByRole('heading', { name: 'Choose the plan that grows with your business.' })).toBeInViewport();
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Why GoDevsFlow' }).click();
+  await expect(page.getByRole('heading', { name: /The parts you never see/ })).toBeInViewport();
 });
