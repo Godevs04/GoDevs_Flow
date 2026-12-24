@@ -1,6 +1,6 @@
 # Plans on the homepage: implementation report
 
-24 December 2026. On the branch `phase-5/sprint-1` at the owner's request. **Not merged into `main` and not published.** Server rules, billing and plans in the database were not changed.
+24 December 2026. On the branch `phase-5/sprint-1` at the owner's request. **Not published.** It was refined on the same day, see [the final report](PRICING_PAGE_FINAL_REPORT.md). Server rules, billing and plans in the database were not changed.
 
 ## Result
 

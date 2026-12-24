@@ -37,18 +37,20 @@ const MARK: Record<CellKind, { icon?: LucideIcon; big?: boolean; className: stri
   no: { icon: Minus, className: 'text-ink-3' },
 };
 
-export function KindMark({ kind }: { kind: CellKind }) {
-  const { icon: Icon, big, className } = MARK[kind];
+/** `soon`: part of a plan that nobody can have yet, so the tick is only outlined. */
+export function KindMark({ kind, soon }: { kind: CellKind; soon?: boolean }) {
+  const { icon: Icon, big, className: usual } = MARK[kind];
+  const className = kind === 'yes' && soon ? 'border border-brand bg-white text-brand' : usual;
   return <span aria-hidden className={clsx('flex size-[20px] shrink-0 items-center justify-center rounded-full', className)}>{Icon && <Icon className={big ? 'size-[18px]' : 'size-[12px]'} strokeWidth={big ? 2 : 2.5} />}</span>;
 }
 
 /** What a plan has of one capability. The kind is always said in words too, never by the mark alone. */
-export function CellValue({ cell, note }: { cell: Cell; note?: string }) {
+export function CellValue({ cell, note, soon }: { cell: Cell; note?: string; soon?: boolean }) {
   const detail = cell.detail ?? (cell.kind === 'yes' ? note : undefined);
   const { label } = KIND[cell.kind];
   return (
     <span className="flex items-start gap-2 text-[13.5px] leading-[20px]">
-      <KindMark kind={cell.kind} />
+      <KindMark kind={cell.kind} soon={soon} />
       <span className="min-w-0">
         {cell.text && <span className="sr-only">{label}: </span>}
         <span className={cell.kind === 'no' ? 'text-ink-3' : 'font-medium text-ink'}>{cell.text ?? label}</span>

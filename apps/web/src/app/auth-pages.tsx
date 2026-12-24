@@ -166,6 +166,9 @@ export function RegisterPage() {
   const wanted = params.get('plan');
   const [planCode, setPlanCode] = useState<string | null>(null);
   const chosen = plans?.find((p) => p.code === (planCode ?? wanted)) ?? null;
+  // Without a list to check against, send the plan of the link: the server refuses one that is not on sale. Leaving it
+  // out would start another plan than the one that was clicked.
+  const code = chosen?.code ?? (plans?.length ? null : wanted);
   const industryParam = params.get('industry');
   const startIndustry = (INDUSTRIES as readonly string[]).includes(industryParam ?? '') ? (industryParam as (typeof INDUSTRIES)[number]) : 'retail';
   const bForm = useForm<z.input<typeof businessStep>>({ resolver: zodResolver(businessStep), defaultValues: { name: '', industry: startIndustry, gstin: '', city: '', state: '' } });
@@ -173,7 +176,7 @@ export function RegisterPage() {
 
   const submitOwner = oForm.handleSubmit(async (owner) => {
     try {
-      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { ...(chosen ? { planCode: chosen.code } : {}), organization: business, owner });
+      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { ...(code ? { planCode: code } : {}), organization: business, owner });
       setSession(res.accessToken, res.session);
       void navigate('/app', { replace: true });
     } catch (e) {

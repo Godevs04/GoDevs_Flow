@@ -66,7 +66,7 @@ export function InfoTip({ about, children }: { about: string; children: string }
         onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setOpen((o) => o || 'passing'); }}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((o) => (o === 'kept' ? false : 'kept'))}
-        className="relative inline-flex size-[24px] scroll-mt-[136px] scroll-mb-4 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors before:absolute before:-inset-[10px] before:content-[''] hover:text-brand md:before:inset-0"
+        className="relative inline-flex size-[24px] scroll-mt-[136px] scroll-mb-4 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors before:absolute before:-inset-[10px] before:content-[''] hover:text-brand md:pointer-fine:before:inset-0"
       >
         <Info className="size-[15px]" aria-hidden />
       </button>

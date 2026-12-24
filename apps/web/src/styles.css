@@ -69,6 +69,8 @@
   code, kbd, .font-mono { font-variant-ligatures: none; }
   button:not(:disabled), [role='button'], [role='tab'], [role='option'], summary, select:not(:disabled), label:has(> input:not(:disabled)) { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  /* Tabbing backwards must not leave the focused control behind the homepage's sticky header. */
+  .under-header :where(a, button, summary) { scroll-margin-top: 72px; }
   /* One dropdown look everywhere: outlined control with a quiet chevron (native select for accessibility). */
   select:not([multiple]) {
     appearance: none; -webkit-appearance: none;

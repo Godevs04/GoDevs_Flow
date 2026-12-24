@@ -17,7 +17,7 @@ export function PlanFAQ({ trialDays }: { trialDays?: number }) {
           </details>
         ))}
       </div>
-      <p className="mt-5 text-[14.5px] text-ink-2">{TEXT.faqMore} <a href={mailTo(TEXT.finalSubject)} className="font-semibold text-brand underline-offset-4 hover:underline">Write to {SUPPORT_EMAIL}</a></p>
+      <p className="mt-2 text-[14.5px] text-ink-2">{TEXT.faqMore} <a href={mailTo(TEXT.finalSubject)} className="inline-block py-[13px] font-semibold text-brand underline underline-offset-4 hover:text-brand-strong">Write to {SUPPORT_EMAIL}</a></p>
     </section>
   );
 }

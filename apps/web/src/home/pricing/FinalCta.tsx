@@ -13,7 +13,7 @@ export function FinalCta({ trialDays }: { trialDays?: number }) {
           <Link to="/register" className={buttonClass('onDark')}>{TEXT.finalPrimary(trialDays)} <ArrowRight className="size-4" aria-hidden /></Link>
           <a href={mailTo(TEXT.finalSubject)} className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-white/30 px-5 text-[14.5px] font-semibold transition-colors hover:bg-white/10">{TEXT.finalSecondary}</a>
         </div>
-        <p className="mt-6 text-[14px] text-white/75">Already with us? <Link to="/login" className="inline-flex min-h-[24px] items-center font-semibold text-white underline underline-offset-4 hover:text-brand-mint">Sign in</Link></p>
+        <p className="mt-3 text-[14px] text-white/75">Already with us? <Link to="/login" className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-4 hover:text-brand-mint">Sign in</Link></p>
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 # Commit plan
 
-Approved by the owner on 24 December 2026. The commits go to the branch `phase-5/sprint-1`, **not to `main`**. The repository is private; `main` stays at `979ddf4` until the owner approves the merge.
+Approved by the owner on 24 December 2026. The commits go to the branch `phase-5/sprint-1`, **not straight to `main`**. The repository is private. The owner approved the merge into `main` on the same day, for when the checks on GitHub pass.
 
 The branch name matters: GitHub runs the checks by itself for `main` and for branches that start with `phase-`.
 

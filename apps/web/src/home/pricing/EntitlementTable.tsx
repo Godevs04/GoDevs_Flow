@@ -5,6 +5,9 @@ import { COMPARISON, PLAN_IDS, PLANS, TEXT } from './content';
 import { CapabilityName, CellValue } from './parts';
 import { PlanAction } from './PlanAction';
 
+/** A quiet line down both sides of the plan most businesses compare against. */
+const GROWTH = 'border-x border-x-brand/25';
+
 /**
  * The comparison for tablets and wider. The plan names stay under the page header while the table scrolls, so no
  * parent may clip or scroll it (`overflow-x: clip` on the page is fine).
@@ -19,7 +22,7 @@ export function EntitlementTable(state: CatalogState) {
           <tr>
             <th scope="col" className="sticky top-16 z-10 rounded-tl-[11px] border-b border-line-strong bg-white px-4 py-4 align-bottom text-[13px] font-medium text-ink-3 lg:px-6">Feature</th>
             {PLAN_IDS.map((p, i) => (
-              <th key={p} scope="col" className={clsx('sticky top-16 z-10 border-b border-line-strong px-3 py-4 align-bottom lg:px-5', p === 'growth' ? 'bg-brand-soft' : 'bg-white', i === 3 && 'rounded-tr-[11px]')}>
+              <th key={p} scope="col" className={clsx('sticky top-16 z-10 border-b border-line-strong px-3 py-4 align-bottom [overflow-wrap:anywhere] lg:px-5', p === 'growth' ? ['bg-brand-soft shadow-[inset_0_2px_0_var(--color-brand)]', GROWTH] : 'bg-white', i === 3 && 'rounded-tr-[11px]')}>
                 <span className="block text-[15.5px] leading-[20px] font-semibold">{PLANS[p].name}</span>
                 <span className="flex items-center gap-1 text-[12.5px] leading-[17px] font-normal text-ink-2">{PLANS[p].sale === 'soon' && <Clock className="size-[13px] shrink-0" aria-hidden />}{PLANS[p].tag}</span>
               </th>
@@ -35,7 +38,7 @@ export function EntitlementTable(state: CatalogState) {
                   <CapabilityName row={r} />
                 </th>
                 {PLAN_IDS.map((p) => (
-                  <td key={p} className={clsx('border-b border-line px-3 py-3.5 align-top lg:px-5', p === 'growth' && 'bg-brand-soft/50')}><CellValue cell={r.cells[p]} note={r.detail} /></td>
+                  <td key={p} className={clsx('border-b border-line px-3 py-3.5 align-top [overflow-wrap:anywhere] lg:px-5', p === 'growth' && ['bg-brand-soft/50', GROWTH])}><CellValue cell={r.cells[p]} note={r.detail} soon={PLANS[p].sale === 'soon'} /></td>
                 ))}
               </tr>
             ))}
@@ -45,7 +48,7 @@ export function EntitlementTable(state: CatalogState) {
           <tr>
             <td className="px-4 py-5 align-middle text-[13px] leading-[18px] text-ink-3 lg:px-6">{TEXT.compareFootnote}</td>
             {PLAN_IDS.map((p) => (
-              <td key={p} className={clsx('px-2 py-5 align-middle lg:px-4', p === 'growth' && 'bg-brand-soft/50')}>
+              <td key={p} className={clsx('px-2 py-5 align-middle lg:px-4', p === 'growth' && ['bg-brand-soft/50', GROWTH])}>
                 <PlanAction id={p} offer={offerFor(p, state)} tone={p === 'growth' ? 'solid' : 'outline'} small />
               </td>
             ))}

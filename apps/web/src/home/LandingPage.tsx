@@ -27,11 +27,13 @@ function useCatalog() {
   return useQuery({
     queryKey: ['public-catalog'],
     queryFn: async () => {
-      const r = await fetch(`${API_ORIGIN}/api/v1/public/catalog`, { headers: { accept: 'application/json' } });
+      const r = await fetch(`${API_ORIGIN}/api/v1/public/catalog`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
       if (!r.ok) throw new Error(`catalogue ${r.status}`);
       return (await r.json()) as Catalog;
     },
     staleTime: 5 * 60_000,
+    // A visitor should not look at an empty place for long: after about ten seconds the plans offer an email instead.
+    retry: 1,
   });
 }
 
@@ -61,7 +63,7 @@ export function LandingPage() {
       <Canonical />
       <div className="aurora" aria-hidden />
       <Header />
-      <main>
+      <main className="under-header">
         <Hero trialDays={trialDays} />
         <Suite catalog={catalog.data} loading={catalog.isLoading} />
         <Industries />

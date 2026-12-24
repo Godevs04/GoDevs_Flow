@@ -23,7 +23,7 @@ export function UpgradePath() {
                 <p className="text-[13.5px] font-semibold text-brand">{PLANS[p].name}{soon && <span className="font-normal text-ink-3"> · {PLANS[p].tag}</span>}</p>
                 <h4 className="mt-0.5 text-[18px] leading-snug font-semibold tracking-[-0.01em]">{PATH[p].value}</h4>
                 <p className="mt-1.5 max-w-[420px] text-[14.5px] leading-[21px] text-ink-2">{PATH[p].text}</p>
-                <p className="mt-2.5 text-[13px] leading-[18px] text-ink-3"><span className="font-semibold text-ink-2">{PATH[p].label}:</span> {PATH[p].adds}</p>
+                <p className="mt-2.5 text-[13px] leading-[18px] text-ink-3"><span className="font-semibold text-ink-2">{PATH[p].label}:</span> {PATH[p].when}</p>
               </div>
             </li>
           );

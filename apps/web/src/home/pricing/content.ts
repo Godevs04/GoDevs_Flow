@@ -4,7 +4,7 @@ import { SUPPORT_EMAIL } from '@godevsflow/shared/site';
 /**
  * Every word and every claim of the pricing part of the homepage. Correct a claim here and nowhere else.
  *
- * The claims follow table (a) of docs/website/PLAN_ENTITLEMENT_AUDIT.md.
+ * Each claim was checked against the code: docs/website/PRICING_ENTITLEMENT_DISCREPANCIES.md.
  */
 
 // ---- switches ------------------------------------------------------------------------------------------------
@@ -48,12 +48,12 @@ export interface PlanContent {
 export const PLANS: Record<PlanId, PlanContent> = {
   starter: {
     name: 'Starter', sale: 'trial', tag: 'Essentials',
-    audience: 'For businesses getting started and getting organised.',
+    audience: 'For a business that wants bills, stock and dues in one place.',
     listTitle: 'What you get',
     points: [
       { text: 'Works in the web browser, on a computer or phone' },
-      { text: 'GST billing, returns and quotations' },
-      { text: 'Stock, customers and suppliers' },
+      { text: 'GST billing, quotations and sales returns' },
+      { text: 'Stock, customers, suppliers and purchases' },
       { text: 'Money in and out, expenses and dues' },
       { text: 'Alerts and tasks' },
       { text: 'Ready-made setup for your kind of shop', note: 'In preparation', later: true },
@@ -63,7 +63,7 @@ export const PLANS: Record<PlanId, PlanContent> = {
   },
   growth: {
     name: 'Growth', sale: 'trial', tag: 'For teams',
-    audience: 'For growing businesses with a team and busy days.',
+    audience: 'For a business that also needs accounts, purchase orders and staff records.',
     listTitle: 'Everything in Starter, plus',
     points: [
       { text: 'Purchase orders' },
@@ -77,7 +77,7 @@ export const PLANS: Record<PlanId, PlanContent> = {
   },
   professional: {
     name: 'Professional', sale: 'soon', tag: 'Coming soon',
-    audience: 'For businesses ready to connect and automate.',
+    audience: 'For businesses that want their other software connected.',
     listTitle: 'Everything in Growth. Also planned:',
     points: [
       { text: 'A connection for your website or other software (public API)', later: true },
@@ -115,15 +115,15 @@ export const KIND: Record<CellKind, { label: string; meaning: string }> = {
   yes: { label: 'Included', meaning: 'part of the plan' },
   limited: { label: 'Limited', meaning: 'only the part that is named' },
   addon: { label: 'Add-on', meaning: 'can be bought separately' },
-  agreement: { label: 'Talk to us', meaning: 'only by agreement, not a standard feature' },
+  agreement: { label: 'By agreement', meaning: 'not standard; we discuss it and agree it with you first' },
   planned: { label: 'Planned', meaning: 'not available today' },
   no: { label: 'Not included', meaning: 'not part of the plan' },
 };
 
 const yes = (text?: string, detail?: string): Cell => ({ kind: 'yes', text, detail });
-const no = (text?: string): Cell => ({ kind: 'no', text });
+const no = (): Cell => ({ kind: 'no' });
 const limited = (text: string, detail?: string): Cell => ({ kind: 'limited', text, detail });
-const agreement = (text?: string): Cell => ({ kind: 'agreement', text });
+const agreement = (): Cell => ({ kind: 'agreement' });
 const planned = (text?: string, detail?: string): Cell => ({ kind: 'planned', text, detail });
 /** Part of the plan, but not a tick before it can be installed. */
 const app = APP_IN_STORES ? yes() : planned('When released', 'Included from that day');
@@ -157,31 +157,35 @@ export const COMPARISON: readonly { group: string; rows: readonly Capability[] }
     rows: [
       {
         id: 'erp', name: 'Core ERP', summary: 'The daily work of the business',
-        tip: 'Basic covers billing, stock, customers, suppliers and purchases, with money in and out, expenses, dues and GST totals. Full adds purchase orders, accounts with financial statements, staff records and documents. Payroll and projects are not part of it.',
+        tip: 'ERP means one system for the daily work of a business. Basic: billing, stock, customers, suppliers, purchases, expenses, dues and GST totals. Full: Basic plus purchase orders, accounts, staff records and documents. Payroll and projects are in neither.',
         cells: {
-          starter: limited('Basic', 'Billing, stock, customers and purchases'), growth: yes('Full', 'Everything in Basic and the four below'),
+          starter: limited('Basic', 'Billing, stock, customers and purchases'), growth: yes('Full', 'Basic plus the next four rows'),
           professional: yes('Full', 'As in Growth'), enterprise: yes('Full', 'Agreed with you'),
         },
       },
-      { id: 'orders', name: 'Purchase orders', summary: 'Order from suppliers, then receive against the order', cells: feature('purchasing.orders', 'available', fromGrowth) },
-      { id: 'accounts', name: 'Accounts', summary: 'Journals, profit and loss, balance sheet', cells: fromGrowth },
+      {
+        id: 'orders', name: 'Purchase orders', summary: 'Order in writing, then receive against it',
+        tip: "The order you send a supplier before the goods arrive. Without it you still record the goods and the supplier's bill when they come, as in Starter.",
+        cells: feature('purchasing.orders', 'available', fromGrowth),
+      },
+      { id: 'accounts', name: 'Accounts', summary: 'Profit and loss, balance sheet, journals, GST summary by HSN code', cells: fromGrowth },
       { id: 'staff', name: 'Staff records', summary: 'Attendance and leave', cells: fromGrowth },
       { id: 'documents', name: 'Documents', summary: 'Files kept with your business records', cells: fromGrowth },
       {
         id: 'industry', name: 'Industry pack', summary: 'Setup for your kind of shop',
         tip: 'A pack prepares GoDevsFlow for one trade, with its own words, item groups and reports. The first packs are in preparation; see Industries on this page.',
-        cells: { starter: planned('One kind of shop', 'In preparation'), growth: planned('One kind of shop', 'In preparation'), professional: planned(undefined, 'More than one trade'), enterprise: agreement() },
+        cells: { starter: planned('One kind of shop', 'In preparation'), growth: planned('One kind of shop', 'In preparation'), professional: planned(undefined, 'More than one kind of shop'), enterprise: agreement() },
       },
       {
-        id: 'reports', name: 'Advanced reports', summary: 'Reports and dashboards you build yourself',
+        id: 'reports', name: 'Reports', summary: 'Sales, stock and dues',
         cells: feature('analytics.advanced', 'planned', {
-          starter: limited('Standard reports'), growth: limited('Standard reports', 'And financial statements'), professional: planned(), enterprise: planned(),
+          starter: yes('Standard reports'), growth: yes('Standard reports', 'And financial statements'), professional: planned('Advanced reports', 'Ones you build yourself'), enterprise: planned('Advanced reports'),
         }),
       },
       {
         id: 'automation', name: 'Automation', summary: 'Steps that run by themselves',
         cells: feature('automation.advanced', 'planned', {
-          starter: limited('Alerts and tasks'), growth: limited('Alerts, tasks, approvals', 'Approvals for purchase orders and leave'), professional: planned(), enterprise: agreement(),
+          starter: limited('Alerts and tasks'), growth: limited('Alerts, tasks, approvals', 'Approvals for purchase orders and leave'), professional: planned('Advanced automation'), enterprise: agreement(),
         }),
       },
     ],
@@ -200,30 +204,31 @@ export const COMPARISON: readonly { group: string; rows: readonly Capability[] }
         cells: feature('api.webhooks', 'preview', { starter: no(), growth: no(), professional: planned(), enterprise: agreement() }),
       },
       { id: 'portals', name: 'Customer and supplier portals', summary: 'A sign-in for the people you trade with', cells: feature('portal.customer', 'planned', { starter: no(), growth: no(), professional: planned(), enterprise: planned() }) },
-      { id: 'integrations', name: 'Custom integrations', summary: 'Built for a system you already use', cells: { starter: no(), growth: no(), professional: planned(), enterprise: agreement() } },
+      { id: 'integrations', name: 'Custom integrations', summary: 'Built for a system you already use', cells: { starter: no(), growth: no(), professional: no(), enterprise: agreement() } },
     ],
   },
   {
     group: 'Intelligence, hosting and support',
     rows: [
-      { id: 'ai', name: 'AI intelligence', summary: 'Questions answered from your own data', cells: feature('ai.assistant', 'planned', { starter: no('Not available yet'), growth: no('Not available yet'), professional: planned(), enterprise: planned() }) },
+      { id: 'ai', name: 'AI intelligence', summary: 'Questions answered from your own data', cells: feature('ai.assistant', 'planned', { starter: no(), growth: no(), professional: planned(), enterprise: planned() }) },
       {
         id: 'database', name: 'Dedicated database', summary: 'Kept apart from other customers',
         tip: 'Every business is already separated from the others inside a shared database. A dedicated one would be an installation for you alone, set up by our team after we agree on it.',
-        cells: feature('infrastructure.dedicated', 'planned', { starter: no(), growth: no(), professional: no(), enterprise: agreement('Can be discussed') }),
+        cells: feature('infrastructure.dedicated', 'planned', { starter: no(), growth: no(), professional: no(), enterprise: agreement() }),
       },
-      { id: 'support', name: 'Priority support', summary: 'More than help by email', cells: feature('support.priority', 'planned', { starter: limited('Email support'), growth: limited('Email support'), professional: planned(), enterprise: agreement() }) },
+      { id: 'support', name: 'Support', summary: 'Help when you have a question', cells: feature('support.priority', 'planned', { starter: yes('Email support'), growth: yes('Email support'), professional: planned('Priority support'), enterprise: agreement() }) },
     ],
   },
 ];
 
 // ---- upgrade path --------------------------------------------------------------------------------------------
 
-export const PATH: Record<PlanId, { value: string; text: string; label: string; adds: string }> = {
-  starter: { value: 'Get organised', text: 'Bills, stock and dues in one place instead of notebooks and spreadsheets.', label: 'Begins with', adds: 'billing, stock, customers, purchases' },
-  growth: { value: 'Work as a team', text: 'Purchase orders wait for the right person, and staff and accounts are in the same system as your bills.', label: 'Adds', adds: `purchase orders, approvals, accounts, staff, documents, phone app${APP_IN_STORES ? '' : ' when released'}` },
-  professional: { value: 'Connect your tools', text: 'For businesses whose website or other software should read from GoDevsFlow instead of someone copying by hand.', label: 'Planned', adds: 'public API, webhooks' },
-  enterprise: { value: 'Shape it around you', text: 'Infrastructure and integrations are talked through with you and agreed before you start.', label: 'Can be discussed', adds: 'dedicated database, custom integrations' },
+/** What each step is worth and when it makes sense. The features themselves are in the comparison. */
+export const PATH: Record<PlanId, { value: string; text: string; label: string; when: string }> = {
+  starter: { value: 'Get organised', text: 'See what you sold, what is in stock and who owes you, without searching through notebooks.', label: 'Fits when', when: 'you want the daily work off paper' },
+  growth: { value: 'Work as a team', text: 'Your bills feed your profit and loss, and a purchase order can wait for your approval before it goes ahead.', label: 'Fits when', when: 'others buy, do the accounts or work alongside you' },
+  professional: { value: 'Connect your tools', text: 'Planned so that your website or other software can read from GoDevsFlow, instead of someone copying by hand.', label: 'Will fit when', when: 'you type the same details into two systems' },
+  enterprise: { value: 'Shape it around you', text: 'A database of your own, links to your systems and support are discussed and agreed before you start.', label: 'Fits when', when: 'a standard plan does not cover your needs' },
 };
 
 // ---- texts ---------------------------------------------------------------------------------------------------
@@ -238,7 +243,7 @@ export const TEXT = {
   trialNote: (n?: number) => days(n, (d) => `${d} days free, no card needed`, 'Free trial, no card needed'),
 
   pricePending: 'Pricing available soon',
-  pricePendingNote: 'Nothing to pay to start the trial.',
+  pricePendingNote: 'You see it before you order.',
   priceAgreed: 'Priced for your needs',
   priceAgreedNote: 'We work it out with you.',
   priceSoon: 'Not on sale yet',
@@ -251,12 +256,12 @@ export const TEXT = {
 
   compareButton: 'Compare all features',
   compareTitle: 'Compare the plans',
-  compareIntro: 'What each plan includes today, and what is still to come.',
+  compareIntro: 'What each plan includes, and what is still to come. Professional is not on sale yet.',
   compareCaption: 'Features of the Starter, Growth, Professional and Enterprise plans. Professional is not on sale yet.',
-  compareFootnote: 'Standard reports for sales, stock and dues come with every plan.',
+  compareFootnote: 'Not sure? Start with Starter. You can try Growth during the same trial.',
 
   pathTitle: 'Move up when the business asks for it',
-  pathIntro: 'Each step keeps what you had before. Your records stay where they are.',
+  pathIntro: 'Moving from Starter to Growth keeps your records and everything you already use.',
 
   faqEyebrow: 'Questions',
   faqTitle: 'Before you start',
@@ -274,15 +279,15 @@ export const TEXT = {
 const free = (n?: number) => days(n, (d) => `${d} days`, 'a free period');
 
 export const faq = (trialDays?: number): readonly { q: string; a: string }[] => [
-  { q: 'Can I start with Starter and upgrade later?', a: 'Yes. Choose Growth under Subscription & billing. You see the exact amount first and pay only the difference for the days left in your period. Growth starts once we have confirmed the payment, and your records stay where they are.' },
+  { q: 'Can I start with Starter and upgrade later?', a: 'Yes. Choose Growth under Subscription & billing. During the trial you can switch at once and free of charge, and the trial still ends on the same day. On a paid plan you see the exact amount first and pay only the difference for the days left in your period; Growth then starts once we have confirmed the payment. Your records stay where they are.' },
   { q: 'Can I use GoDevsFlow on my phone?', a: APP_IN_STORES
     ? 'Yes. The Android and iPhone app is part of Growth. Starter works in the web browser, on a phone too, and does not include the app.'
     : 'Every plan works in the web browser, on a phone too. The Android and iPhone app is part of Growth from the day it is released; it cannot be installed yet. Starter does not include the app.' },
-  { q: 'What happens when I reach a limit of my plan?', a: 'Each plan covers a number of users, branches and stock locations. At the limit, one more cannot be added. Everyone and everything you already have keeps working, and you can move to a larger plan.' },
-  { q: 'Can I buy additional modules?', a: 'Yes. Modules that are on sale can be ordered inside the app. You see the exact cost before you order, and the module starts once we have confirmed the payment. Switching a module off hides it but never deletes its records.' },
+  { q: 'What happens when I reach a limit of my plan?', a: 'Each plan covers a number of users, branches and stock locations. At the limit, one more cannot be added. Everyone and everything you already have keeps working. You can move from Starter to Growth, or write to us.' },
+  { q: 'Can I buy additional modules?', a: 'Some, yes. The modules on sale are listed inside the app, and what is left to add depends on your plan. You see the exact cost before you order, and the module starts once we have confirmed the payment. It renews with your plan until you remove it under Subscription & billing; switching it off only hides it. Its records are never deleted.' },
   { q: 'What is in the free trial?', a: `You get ${free(trialDays)} with exactly what the plan you choose includes, Starter or Growth, and no card is needed. Everything you enter stays when you subscribe. If the trial ends first, your records are kept but cannot be opened until your subscription starts.` },
   { q: 'How do I pay?', a: 'Inside the app, under Subscription & billing. Each order becomes an invoice, which you pay by UPI or bank transfer. TeamGoDevs checks each payment by hand, and your plan starts once it is confirmed. Your trial continues meanwhile, until its last day. If it ends before we confirm, access pauses until we do, so pay a few days early.' },
-  { q: 'Can I cancel?', a: 'Yes, under Subscription & billing. Your plan runs until the end of the period you have paid for, and you can change your mind until then.' },
+  { q: 'Can I cancel?', a: 'Yes, under Subscription & billing. Until you cancel, your plan renews by itself and each new period brings an invoice. After you cancel, it runs until the end of the period you have paid for, and you can change your mind until then. After that your records are kept, but cannot be opened until you subscribe again.' },
   { q: 'Do you support more than one branch?', a: 'Yes. Each branch has its own stock, invoice series and staff access, and the books come together for the whole business. How many branches each plan covers will be published with the prices. If you have more than one branch today, write to us before you choose.' },
   { q: 'Can I connect other applications?', a: 'Not directly today. You can bring in your item list and take out your reports as CSV files, which open in Excel. Growth can also import bank statements. A public API and webhooks are planned for Professional, which is not on sale yet.' },
   { q: 'Can we have a dedicated installation?', a: `It can be discussed as part of an Enterprise agreement. It is not a standard option. Write to ${SUPPORT_EMAIL} and tell us what you need.` },
