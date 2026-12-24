@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer as createTcpServer, type AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import { HeadObjectCommand, PutObjectCommand, type GetObjectCommand } from '@aws-sdk/client-s3';
 import { SMTPServer } from 'smtp-server';
@@ -120,6 +120,28 @@ describe('email over SMTP', () => {
     const a = smtpAdapter();
     await expect(a.send('bounce@nowhere.test', { title: 'Hello' })).rejects.toBeInstanceOf(PermanentDeliveryError);
     expect(inbox).toHaveLength(0);
+  });
+
+  it('never gives the password to a server that offers no encryption', async () => {
+    const heard: string[] = [];
+    const plain = createTcpServer((s) => {
+      s.on('error', () => undefined);
+      s.write('220 plain.test ESMTP\r\n');
+      s.on('data', (d: Buffer) => {
+        const line = d.toString('utf8');
+        heard.push(line);
+        s.write(line.startsWith('EHLO') ? '250-plain.test\r\n250 AUTH PLAIN LOGIN\r\n' : line.startsWith('STARTTLS') ? '502 Not implemented\r\n' : '250 OK\r\n');
+      });
+    });
+    await new Promise<void>((resolve) => plain.listen(0, '127.0.0.1', () => resolve()));
+    const o = { host: '127.0.0.1', port: (plain.address() as AddressInfo).port, from: 'GoDevsFlow <alerts@godevs.test>' };
+    try {
+      await expect(createSmtpAdapter({ ...o, user: 'mailer', pass: 'not-for-everyone' }).send('ravi@shop.test', { title: 'Hello' })).rejects.toThrow();
+      expect(heard.some((l) => l.startsWith('EHLO'))).toBe(true);
+      expect(heard.some((l) => /^(AUTH|MAIL|RCPT)/.test(l))).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => plain.close(() => resolve()));
+    }
   });
 
   it('retries transient failures with backoff, then gives up and says so', async () => {

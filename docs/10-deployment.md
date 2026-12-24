@@ -1,8 +1,9 @@
 # Deployment and Environment Configuration
 
 > **Verification status:** the API production bundle (`pnpm --filter @godevsflow/api build`) and the web build were built and
-> started locally. The Dockerfiles, `docker-compose.yml` and the CI workflow are written but **have not been executed**:
-> Docker is not available on the development machine and the repository has not been pushed to CI yet.
+> started locally. On 24 December 2026 the steps of the API image were repeated on a Mac without Docker: install, build, package,
+> migrate twice, start in production mode, encrypted backup and restore all passed. **The images themselves have not been built
+> yet**, because Docker is not available there. CI does it in the job `image` (`infrastructure/production/smoke-test.sh`).
 
 ## Topologies
 | Mode | Description | `DEPLOYMENT_MODE` |
@@ -15,12 +16,37 @@ Both run the same versioned images. Nothing in business logic depends on a cloud
 ## Images
 ```bash
 docker build -f apps/api/Dockerfile -t godevsflow-api:<version> .
+docker build -f apps/api/Dockerfile --target ops -t godevsflow-ops:<version> .   # backup and restore tools
 docker build -f apps/web/Dockerfile -t godevsflow-web:<version> .
 ```
 The web image is Nginx serving the SPA and proxying `/api` and `/socket.io` to the API on the same origin, which keeps
 refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_PROXY` to the number of proxies.
 
+## Production on one server
+`docker-compose.prod.yml` runs the API and Redis; `docker-compose.prod-db.yml` adds PostgreSQL 17, and is left out with a managed
+database. Neither has a default password. Needs Docker Compose 2.20 or later.
+
+1. Copy the repository at the released commit to `/opt/godevsflow`. Copy the three templates from `infrastructure/production/` to
+   `/etc/godevsflow/` as `compose.env`, `api.env` and `ops.env` (owner root, mode 600) and fill them in.
+2. For short: `gdf="docker compose --env-file /etc/godevsflow/compose.env -f docker-compose.prod.yml -f docker-compose.prod-db.yml"`
+
+| Task | Command |
+|---|---|
+| Build | `$gdf --profile tools build api ops` |
+| Start database and Redis | `$gdf up -d --wait postgres redis` |
+| Migrate, before every new version | `$gdf run --rm migrate` |
+| Start or replace the API | `$gdf up -d --wait api` |
+| First setup | `$gdf run --rm -v "$PWD/catalogue.json:/tmp/catalogue.json:ro" api node dist/setup.js --catalogue /tmp/catalogue.json` |
+| Backup now, list | `$gdf run --rm ops backup`, `$gdf run --rm ops list` |
+| Closed businesses: list, erase one | `$gdf run --rm purge-closed`, `$gdf run --rm purge-closed --confirm <reference>` |
+| Go back | Put the previous `GDF_VERSION` in `compose.env`, then start the API |
+
+The API is reachable on `127.0.0.1:4000` only; Nginx stands in front of it. Logs are limited to 200 MB for each container.
+`infrastructure/production/godevsflow.cron` is an example for the nightly backup and the weekly list of closed businesses.
+
 ## Environment
+In production the API names every missing setting marked "yes" and does not start.
+
 | Variable | Required in prod | Notes |
 |---|---|---|
 | `NODE_ENV` | yes | `production` disables dev secret fallbacks and the seed script |
@@ -29,9 +55,10 @@ refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_P
 | `DB_APP_ROLE` | no | Role that `apply-rls.mjs` grants to, default `gdf_app` |
 | `DATABASE_POOL_MAX` | no | Connections per API process, default 20. Keep instances × pool under the server's `max_connections` (or use PgBouncer in transaction mode) |
 | `JWT_SECRET`, `PLATFORM_JWT_SECRET` | yes | ≥ 32 chars each, different values (`openssl rand -base64 48`). The API refuses to start without them in production |
-| `MFA_ENCRYPTION_KEY` | yes | Encrypts the authenticator secrets of TeamGoDevs staff. A separate secret of its own; the API refuses to start in production without it. Keep it with the backups' secrets: if it is lost or changed, every staff member must set up their authenticator again (`mfa-reset`) |
-| `CORS_ORIGINS` | yes | Comma-separated exact origins |
-| `TRUST_PROXY` | yes behind a proxy | Number of hops; drives client IP for rate limits and audit |
+| `MFA_ENCRYPTION_KEY` | yes | Encrypts the authenticator secrets of TeamGoDevs staff and the signing secrets of customers' webhooks. A separate secret of its own; the API refuses to start in production without it. Keep it with the backups' secrets: if it is lost or changed, every staff member must set up their authenticator again (`mfa-reset`), and customers must make new webhook secrets |
+| `CORS_ORIGINS` | yes | Comma-separated exact origins, `https` only in production |
+| `APP_PUBLIC_URL` | yes | Address of the website, `https` in production. Links in messages start with it |
+| `TRUST_PROXY` | yes | Number of proxies, `0` for none; drives client IP for rate limits and audit |
 | `ACCESS_TOKEN_TTL_SECONDS` / `REFRESH_TOKEN_TTL_DAYS` | no | 900 / 14 |
 | `AUTH_RATE_LIMIT` | no | Credential attempts per IP per 15 min, default 30 |
 | `API_RATE_LIMIT` | no | Requests per minute per client IP across the API, default 600 (min 60) |
@@ -104,7 +131,7 @@ instance (screens still refresh on their polling fallback).
 | Variable | Notes |
 |---|---|
 | `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Unset `SMTP_HOST` = email shown as "not set up"; deliveries are recorded as not sent |
-| `SMTP_SECURE` | `1` for implicit TLS (port 465); otherwise STARTTLS is used when the server offers it |
+| `SMTP_SECURE` | `1` for implicit TLS (port 465); otherwise STARTTLS. With `SMTP_USER` set, a server that offers no encryption is refused |
 
 ### WhatsApp (Meta WhatsApp Cloud API)
 | Variable | Notes |
@@ -119,6 +146,7 @@ instance (screens still refresh on their polling fallback).
 | Variable | Notes |
 |---|---|
 | `DOCUMENT_STORAGE` | `local` (default, server disk) or `s3` |
+| `DOCUMENT_STORAGE_DIR` | Folder for `local`. Required in production, on a disk that is kept and backed up |
 | `S3_BUCKET`, `S3_REGION` (default `ap-south-1`) | Required for `s3` |
 | `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE=1` | For S3-compatible stores (MinIO, Cloudflare R2, DigitalOcean Spaces) |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Leave both empty to use the instance / task role |
@@ -156,9 +184,17 @@ from the API.
 
 ## Backups and restore
 - Managed PostgreSQL: enable continuous backup with point-in-time recovery (WAL archiving).
-- Self-hosted: `node scripts/db-backup.mjs backup "$OWNER_URL" /backups` daily (a `pg_dump` custom-format snapshot plus a
-  manifest of per-table row counts and content checksums), kept 30 days off-host. Add WAL archiving (e.g. pgBackRest) for
-  point-in-time recovery.
+- Self-hosted: `ops backup` every night (`scripts/ops-backup.mjs`, in the `ops` image). It takes a snapshot with `db-backup.mjs`
+  (a `pg_dump` file plus a manifest of row counts and checksums), adds the uploaded files when they are on this server, encrypts
+  everything with [age](https://age-encryption.org), copies it with [rclone](https://rclone.org) to the place in `BACKUP_REMOTE`,
+  reads the copy back, and only then deletes copies older than `BACKUP_KEEP_DAYS`. No provider is chosen; all settings are in
+  `infrastructure/production/ops.env.example`. The key that opens the backups must not be on the server. With `s3` storage the
+  bucket needs its own versioning or copy. Add WAL archiving (e.g. pgBackRest) for point-in-time recovery.
+- Getting one back: create the role `gdf_app`, an empty database, and an empty folder for files. Then, with the secret key mounted:
+  `$gdf run --rm -v /safe/key.txt:/key.txt:ro -v /srv/restored:/restored -e BACKUP_AGE_IDENTITY_FILE=/key.txt
+  -e RESTORE_DATABASE_URL=… -e RESTORE_FILES_DIR=/restored -e GDF_ALLOW_REMOTE_RESTORE=yes ops restore <name>`. The user of the
+  image (id 1000) must be able to read the key and write the folder. It refuses a database or folder that is not empty and
+  compares every table at the end.
 - Restore drill (before go-live and quarterly): `createdb scratch`, then
   `node scripts/db-backup.mjs restore <dir> postgresql://owner@host/scratch` and
   `node scripts/db-backup.mjs verify <dir> postgresql://owner@host/scratch` (every table's count and checksum must match);

@@ -1,7 +1,7 @@
 # Local full-stack environment (development / evaluation only).
 #   docker compose up --build
 #   docker compose run --rm api node dist/seed.js --reset     # demo data (dev only)
-# Production uses the same images with real secrets and a managed PostgreSQL 17 (see docs/10-deployment.md).
+# Production: docker-compose.prod.yml, never this file (it has default passwords). See docs/10-deployment.md.
 name: godevsflow
 
 x-db-env: &db-env
@@ -49,11 +49,14 @@ services:
       CORS_ORIGINS: http://localhost:8080
       TRUST_PROXY: 1
       SEED_ALLOW_HOSTS: postgres
+      DOCUMENT_STORAGE_DIR: /var/lib/godevsflow/documents
       # Set real values (openssl rand -base64 48) for anything beyond local evaluation.
       JWT_SECRET: ${JWT_SECRET:-}
       PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:-}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       SEED_PASSWORD: ${SEED_PASSWORD:-}
+    volumes:
+      - documents:/var/lib/godevsflow/documents
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -64,4 +67,5 @@ services:
     depends_on: [api]
 
 volumes:
+  documents:
   pg-data:

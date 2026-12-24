@@ -3,6 +3,8 @@ packages:
   - packages/*
 onlyBuiltDependencies:
   - esbuild
+  # Fetches the program that runs migrations. The API image cannot fetch it later: its user may not write there.
+  - '@prisma/engines'
 # Prisma's CLI pins these transitively at versions with high advisories (GHSA-7589-6fvf-x4pw, GHSA-f763-mv98-7rv9).
 # Same major, patched releases; remove once a stable Prisma ships them.
 overrides:

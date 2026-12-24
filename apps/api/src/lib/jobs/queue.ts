@@ -9,7 +9,7 @@
  * Job data must be plain JSON (ids as strings). Handlers never inherit the tenant of the request that
  * queued them: tenant-owned work re-enters its organisation explicitly with `runWithTenant`.
  */
-import { Queue, Worker, type Job } from 'bullmq';
+import { Queue, Worker, type Job, type KeepJobs } from 'bullmq';
 import { pino } from 'pino';
 import { config } from '../../config';
 import { outsideContext } from '../tenant-context';
@@ -27,10 +27,20 @@ export interface JobContext {
 
 export type JobHandler<T> = (data: T, ctx: JobContext) => Promise<unknown>;
 
-interface JobDef {
+/** What Redis keeps of a finished job, its data included: how many, for how long, or `true` to remove it at once. */
+export type JobRemoval = boolean | number | KeepJobs;
+
+export interface JobOptions {
+  attempts?: number;
+  backoffMs?: number;
+  /** After success. Default: the last 500 stay. Use `true` when the data is confidential. */
+  removeOnComplete?: JobRemoval;
+  /** After the last failed attempt. Default: the last 1,000 stay. */
+  removeOnFail?: JobRemoval;
+}
+
+interface JobDef extends Required<JobOptions> {
   handler: JobHandler<never>;
-  attempts: number;
-  backoffMs: number;
 }
 
 interface ScheduleDef {
@@ -54,9 +64,9 @@ let backoffScale = 1;
 const inflight = new Set<Promise<unknown>>();
 
 /** Registers a job type. Re-registering replaces the handler (handy in tests). */
-export function defineJob<T>(name: string, handler: JobHandler<T>, opts: { attempts?: number; backoffMs?: number } = {}) {
+export function defineJob<T>(name: string, handler: JobHandler<T>, opts: JobOptions = {}) {
   if (name.startsWith(SCHEDULE_PREFIX)) throw new Error(`Job names cannot start with "${SCHEDULE_PREFIX}"`);
-  defs.set(name, { handler: handler as JobHandler<never>, attempts: Math.max(1, opts.attempts ?? 1), backoffMs: opts.backoffMs ?? 30_000 });
+  defs.set(name, { handler: handler as JobHandler<never>, attempts: Math.max(1, opts.attempts ?? 1), backoffMs: opts.backoffMs ?? 30_000, removeOnComplete: opts.removeOnComplete ?? 500, removeOnFail: opts.removeOnFail ?? 1_000 });
 }
 
 /**
@@ -124,8 +134,8 @@ export async function enqueue<T>(name: string, data: T, opts: { jobId?: string; 
       backoff: { type: 'exponential', delay: Math.max(1, Math.round(def.backoffMs * backoffScale)) },
       jobId: opts.jobId,
       delay: opts.delayMs,
-      removeOnComplete: 500,
-      removeOnFail: 1_000,
+      removeOnComplete: def.removeOnComplete,
+      removeOnFail: def.removeOnFail,
     });
     return;
   }

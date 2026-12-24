@@ -35,11 +35,11 @@ Both addresses must stay under `godevsflow.com`. The sign-in cookie is not sent 
 | `APP_PUBLIC_URL` | `https://godevsflow.com` |
 | `TRUST_PROXY` | `1` |
 | `REDIS_URL` | Your Redis address |
-| `DOCUMENT_STORAGE` | `s3` with a private bucket, or `local` with a backed-up disk |
+| `DOCUMENT_STORAGE` | `s3` with a private bucket, or `local` with `DOCUMENT_STORAGE_DIR` on a backed-up disk |
 
 6. Back up the database every day to another place, and test restoring it once.
 
-Do not run `docker-compose.yml` as it is: it is for development and has default passwords. Do not load demo data.
+Use `docker-compose.prod.yml` ([doc 10](../10-deployment.md)). Do not run `docker-compose.yml`: it is for development and has default passwords. Do not load demo data.
 
 ## 3. Website on Vercel
 

@@ -114,11 +114,12 @@ let adapter: StorageAdapter | null = null;
 /**
  * The configured adapter. `DOCUMENT_STORAGE=s3` selects S3; otherwise local disk, where
  * `DOCUMENT_STORAGE_DIR` overrides the default `<repo>/.data/documents` (git-ignored, never served statically).
+ * Production does not start without one of the two (see config.ts).
  */
 export function storage(): StorageAdapter {
   if (!adapter) {
     if (config.DOCUMENT_STORAGE === 's3') adapter = s3FromEnv();
-    else adapter = new LocalDiskStorage(resolve(process.env.DOCUMENT_STORAGE_DIR || join(process.cwd(), '..', '..', '.data', 'documents')));
+    else adapter = new LocalDiskStorage(resolve(config.DOCUMENT_STORAGE_DIR || join(process.cwd(), '..', '..', '.data', 'documents')));
   }
   return adapter;
 }
