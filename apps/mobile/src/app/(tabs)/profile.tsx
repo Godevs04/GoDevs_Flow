@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { usePendingReceipt } from '@/features/receiving/submit';
 import { usePending } from '@/features/sales/submit';
+import { HelpEntry } from '@/features/support/HelpEntry';
 import { APP_ENV, APP_VERSION, SITE } from '@/lib/env';
 import { date, humanize } from '@/lib/format';
 import { setBiometric, signOut, useCan, useSession } from '@/session/store';
@@ -46,6 +47,7 @@ export default function Profile() {
           <Switch accessibilityLabel="App lock" value={biometric} onValueChange={(v) => void toggle(v)} trackColor={{ true: color.brand, false: color.lineStrong }} />
         </View>
       </Panel>
+      <HelpEntry />
       <Panel title="About">
         <ListItem first title="Privacy policy" chevron onPress={() => void Linking.openURL(`${SITE}/privacy`)} />
         <ListItem title="Terms and conditions" chevron onPress={() => void Linking.openURL(`${SITE}/terms`)} />

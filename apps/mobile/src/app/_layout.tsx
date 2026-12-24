@@ -72,6 +72,11 @@ function Root() {
         <Stack.Protected guard={inside && !closed}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
           <Stack.Screen name="plan" options={{ title: 'Plan and use' }} />
+          <Stack.Screen name="help/index" options={{ title: 'Help & support' }} />
+          <Stack.Screen name="help/[id]" options={{ title: 'Request' }} />
+          <Stack.Screen name="help/new" options={{ title: 'New request' }} />
+          <Stack.Screen name="help/chat" options={{ title: 'Chat with support' }} />
+          <Stack.Screen name="help/call" options={{ title: 'Book a call' }} />
           <Stack.Screen name="sales/index" options={{ title: 'Sales' }} />
           <Stack.Screen name="sales/[id]" options={{ title: 'Invoice' }} />
           <Stack.Screen name="sales/return/[id]" options={{ title: 'Return items' }} />

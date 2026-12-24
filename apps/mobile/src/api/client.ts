@@ -92,7 +92,7 @@ async function parseError(res: Response, write: boolean): Promise<ApiError> {
 
 /** A file as the request body. */
 export interface Upload { bytes: Uint8Array; type: string; name: string }
-type Init = { method?: string; body?: unknown; file?: Upload; headers?: Record<string, string>; signal?: AbortSignal; auth?: boolean; /** Survives sign-out. */ detached?: boolean };
+type Init = { method?: string; body?: unknown; file?: Upload; headers?: Record<string, string>; signal?: AbortSignal; auth?: boolean; /** Survives sign-out. */ detached?: boolean; /** The reply is a file. */ bytes?: boolean };
 
 async function send(path: string, init: Init): Promise<Response> {
   const method = init.method ?? 'GET';
@@ -195,7 +195,7 @@ export async function request<T>(path: string, init: Init = {}): Promise<T> {
   if (res.status === 204) return undefined as T;
   let body: T;
   try {
-    body = (await res.json()) as T;
+    body = (init.bytes ? new Uint8Array(await res.arrayBuffer()) : await res.json()) as T;
   } catch {
     throw new ApiError(res.status, 'NETWORK', 'The reply was cut off.', undefined, undefined, write);
   }
@@ -230,5 +230,6 @@ export const api = {
   post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>) => request<T>(path, { method: 'POST', body, headers }),
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: 'PATCH', body }),
   del: (path: string) => request<undefined>(path, { method: 'DELETE' }),
+  download: (path: string) => request<Uint8Array>(path, { bytes: true }),
   upload: <T>(method: 'PUT' | 'POST', path: string, file: Upload, q?: Query) => request<T>(withQuery(path, q), { method, file }),
 };

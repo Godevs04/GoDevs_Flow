@@ -9,11 +9,12 @@ const DETAIL: [RegExp, (id: string) => Href][] = [
   [new RegExp(`^/app/customers/(${ID})$`), (id) => ({ pathname: '/customers/[id]', params: { id } })],
   [new RegExp(`^/app/suppliers/(${ID})$`), (id) => ({ pathname: '/suppliers/[id]', params: { id } })],
   [new RegExp(`^/app/employees/(${ID})$`), (id) => ({ pathname: '/employees/[id]', params: { id } })],
+  [new RegExp(`^/app/help/(${ID})$`), (id) => ({ pathname: '/help/[id]', params: { id } })],
 ];
 const PAGES: Record<string, Href> = {
   '/app': '/', '/app/sales': '/sales', '/app/products': '/products', '/app/stock': '/stock', '/app/purchase-orders': '/purchase-orders', '/app/purchases': '/purchases',
   '/app/customers': '/customers', '/app/suppliers': '/suppliers', '/app/expenses': '/expenses', '/app/employees': '/employees', '/app/attendance': '/attendance',
-  '/app/leave': '/leave', '/app/holidays': '/holidays', '/app/reimbursements': '/claims', '/app/reports': '/reports', '/app/approvals': '/approvals',
+  '/app/leave': '/leave', '/app/holidays': '/holidays', '/app/reimbursements': '/claims', '/app/reports': '/reports', '/app/approvals': '/approvals', '/app/help': '/help',
 };
 
 /**

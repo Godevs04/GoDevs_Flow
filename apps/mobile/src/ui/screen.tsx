@@ -1,5 +1,5 @@
 import type { UseInfiniteQueryResult, UseQueryResult } from '@tanstack/react-query';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactElement, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Page } from '@/api/types';
@@ -13,12 +13,16 @@ function usePull(refetch: () => Promise<unknown>) {
   return <RefreshControl refreshing={on} tintColor={color.brand} colors={[color.brand]} onRefresh={() => { setOn(true); void refetch().finally(() => setOn(false)); }} />;
 }
 
-export function Screen({ children, footer, refetch }: { children: ReactNode; footer?: ReactNode; refetch?: () => Promise<unknown> }) {
+/** `end` is for conversations: when it changes, or the keyboard takes room, the screen moves to its last line. */
+export function Screen({ children, footer, refetch, end }: { children: ReactNode; footer?: ReactNode; refetch?: () => Promise<unknown>; end?: string }) {
   const { bottom } = useSafeAreaInsets();
   const pull = usePull(refetch ?? (() => Promise.resolve()));
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const reached = useRef<string>(undefined);
+  const toEnd = () => scroll.current?.scrollToEnd({ animated: false });
   return (
     <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}>
-      <ScrollView refreshControl={refetch ? pull : undefined} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={[s.content, { paddingBottom: footer ? space.xl : bottom + space.xl }]}>
+      <ScrollView ref={scroll} onContentSizeChange={() => { if (end && reached.current !== end) { reached.current = end; toEnd(); } }} onLayout={end ? toEnd : undefined} refreshControl={refetch ? pull : undefined} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={[s.content, { paddingBottom: footer ? space.xl : bottom + space.xl }]}>
         <View style={s.column}>{children}</View>
       </ScrollView>
       {footer ? <View style={[s.footer, { paddingBottom: bottom + space.md }]}><View style={s.column}>{footer}</View></View> : null}

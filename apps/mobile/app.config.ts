@@ -19,9 +19,9 @@ const name = { development: 'GoDevsFlow Dev', staging: 'GoDevsFlow Staging', pro
 
 const FACE_ID = 'Use Face ID to unlock GoDevsFlow on this phone.';
 
-const CAMERA = 'The camera scans barcodes, and takes pictures of items and supplier bills when you ask it to.';
+const CAMERA = 'The camera scans barcodes, and takes pictures of items, supplier bills and for help requests when you ask it to.';
 
-const COLLECTED = ['Name', 'EmailAddress', 'PhoneNumber', 'PhysicalAddress', 'OtherUserContactInfo', 'Health', 'PaymentInfo', 'OtherFinancialInfo', 'PurchaseHistory', 'UserID', 'PhotosorVideos', 'OtherUserContent', 'OtherDataTypes'];
+const COLLECTED = ['Name', 'EmailAddress', 'PhoneNumber', 'PhysicalAddress', 'OtherUserContactInfo', 'Health', 'PaymentInfo', 'OtherFinancialInfo', 'PurchaseHistory', 'UserID', 'PhotosorVideos', 'CustomerSupport', 'OtherUserContent', 'OtherDataTypes'];
 /** Union of the reasons declared by React Native and the Expo modules in use; Apple does not always read those from static pods. */
 const REQUIRED_REASONS = { UserDefaults: ['CA92.1'], FileTimestamp: ['C617.1', '0A2A.1', '3B52.1'], DiskSpace: ['E174.1', '85F4.1'], SystemBootTime: ['35F9.1'] };
 
@@ -77,7 +77,7 @@ const config: ExpoConfig = {
     ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: FACE_ID }],
     ['expo-local-authentication', { faceIDPermission: FACE_ID }],
     ['expo-camera', { cameraPermission: CAMERA, microphonePermission: false, recordAudioAndroid: false }],
-    ['expo-image-picker', { cameraPermission: CAMERA, photosPermission: 'Choose a picture for an item or of a supplier bill.', microphonePermission: false }],
+    ['expo-image-picker', { cameraPermission: CAMERA, photosPermission: 'Choose a picture for an item, of a supplier bill or for a help request.', microphonePermission: false }],
   ],
   experiments: { typedRoutes: true, reactCompiler: true },
   extra: { env, apiUrl: apiUrl() },
