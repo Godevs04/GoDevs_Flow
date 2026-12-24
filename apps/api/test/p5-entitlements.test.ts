@@ -6,9 +6,11 @@ import { db, type Prisma } from '../src/db/client';
 import { recordUsage, usagePeriod } from '../src/lib/entitlements';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { runRenewals } from '../src/modules/platform/billing.service';
+import { payLater, payOnline as pay, razorpay, tell, useFakeRazorpay } from './fake-razorpay';
 import { api, auth, createPlatformUser, PASSWORD, useDatabase } from './helpers';
 
 useDatabase();
+useFakeRazorpay();
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const V = '/api/v1';
 const phone = { 'x-gdf-client': 'mobile' };
@@ -43,7 +45,7 @@ const signIn = (s: Shop, headers: Record<string, string>) => api().post(`${V}/au
 /** Asks for a plan and pays what it costs, so that it starts. */
 async function start(s: Shop, path: string, body: { planId: string; interval: string }) {
   const r = await good(call('post', path, s.t, body));
-  if (r.waiting) await good(pay(r.invoice.id));
+  if (r.waiting) await pay(r.invoice.id);
 }
 /** A customer that pays: the trial is over. */
 async function paying(planCode: string) {
@@ -58,7 +60,6 @@ async function onSale(over: object = {}) {
   await good(call('post', `/platform/addons/${a.id}/publish`, staff, { confirmName: a.name }));
   return a.id as string;
 }
-const pay = (invoiceId: string) => call('post', `/platform/billing/invoices/${invoiceId}/confirm-payment`, staff, { method: 'upi', reference: `UTR${randomUUID().slice(0, 8)}` });
 
 describe('the phone app', () => {
   it('is refused on Starter by the server, for every business request, and signing in explains why', async () => {
@@ -196,8 +197,9 @@ describe('add-ons', () => {
     const o = await good(call('post', '/billing/addon-orders', s.t, { addonId, quantity: 2 }, headers));
     expect((await good(call('post', '/billing/addon-orders', s.t, { addonId, quantity: 2 }, headers))).order.id).toBe(o.order.id);
     expect(await users()).toBe(2);
-    await good(pay(o.invoice.id));
-    await pay(o.invoice.id);
+    const { paymentId } = await pay(o.invoice.id);
+    await tell('order.paid', paymentId);
+    expect((await good(call('post', `/billing/invoices/${o.invoice.id}/checkout`, s.t))).state).toBe('paid');
     expect(await users()).toBe(12);
     expect(await as(s, () => db().addonSubscription.count())).toBe(1);
     // Two of three are taken.
@@ -208,10 +210,10 @@ describe('add-ons', () => {
     const s = await paying('starter');
     const addonId = await onSale();
     const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
-    await good(pay(o.invoice.id));
+    await pay(o.invoice.id);
     // Pays everything, then lets the period end.
     const later = async () => {
-      for (const i of await as(s, () => db().saasInvoice.findMany({ where: { status: 'due' } }))) await good(pay(i.id));
+      for (const i of await as(s, () => db().saasInvoice.findMany({ where: { status: 'due' } }))) await pay(i.id);
       const end = await as(s, async () => (await db().subscription.findFirstOrThrow()).currentPeriodEnd);
       await runRenewals(new Date(end.getTime() + 1000));
     };
@@ -241,7 +243,7 @@ describe('add-ons', () => {
     const s = await paying('starter');
     const addonId = await onSale({ kind: 'feature', name: 'Purchase orders', grants: { 'purchasing.orders': true }, maxQuantity: 1 });
     const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
-    await good(pay(o.invoice.id));
+    await pay(o.invoice.id);
     expect((await good(call('get', '/auth/me', s.t))).heldBack).toEqual([]);
     await start(s, '/billing/change-plan', { planId: growthId, interval: 'monthly' });
     expect(await as(s, () => db().addonSubscription.count({ where: { endsAt: null } }))).toBe(0);
@@ -260,7 +262,7 @@ describe('add-ons', () => {
 });
 
 /** Everything asked for is paid. */
-const settle = async (s: Shop) => { for (const i of await as(s, () => db().saasInvoice.findMany({ where: { status: 'due' } }))) await good(pay(i.id)); };
+const settle = async (s: Shop) => { for (const i of await as(s, () => db().saasInvoice.findMany({ where: { status: 'due' } }))) await pay(i.id); };
 const change = (s: Shop, planId: string, interval = 'monthly') => start(s, '/billing/change-plan', { planId, interval });
 const credit = (s: Shop) => as(s, async () => Number((await db().saasBillingAccount.findFirst())?.creditMinor ?? 0));
 const extras = (s: Shop) => as(s, () => db().addonSubscription.findMany({ orderBy: { id: 'asc' } }));
@@ -273,7 +275,7 @@ async function withAddon(over: object = ORDERS) {
   await settle(s);
   const addonId = await onSale(over);
   const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
-  await good(pay(o.invoice.id));
+  await pay(o.invoice.id);
   return { s, addonId };
 }
 
@@ -313,12 +315,12 @@ describe('add-ons when the plan changes', () => {
     expect((await extras(s))[0]!.endsAt).not.toBeNull();
   });
 
-  it('are not started or billed when the plan brought them before the payment was confirmed', async () => {
+  it('are not started or billed when the plan brought them before the payment arrived', async () => {
     const s = await paying('starter');
     await settle(s);
     const order = async () => good(call('post', '/billing/addon-orders', s.t, { addonId: await onSale({ ...ORDERS, name: `Orders ${randomUUID().slice(0, 4)}` }) }));
     const [open, sent] = [await order(), await order()];
-    await good(call('post', `/billing/invoices/${sent.invoice.id}/payments`, s.t, { method: 'upi', reference: 'UTR-SENT' }));
+    const paymentId = await payLater(sent.invoice.id);
     await change(s, growthId);
     const orders = await as(s, () => db().marketplaceOrder.findMany());
     // Nobody has paid the first: it is called off with its invoice. The second waits for the money, which may be on its way.
@@ -326,7 +328,8 @@ describe('add-ons when the plan changes', () => {
     expect((await as(s, () => db().saasInvoice.findUniqueOrThrow({ where: { id: open.invoice.id } }))).status).toBe('void');
     expect(orders.find((o) => o.id === sent.order.id)!.status).toBe('payment_submitted');
     const had = await credit(s);
-    await good(pay(sent.invoice.id));
+    razorpay.set(paymentId, 'captured');
+    await tell('payment.captured', paymentId);
     expect(await extras(s)).toEqual([]);
     const paid = (await addonLines(s)).find((l) => l.invoiceId === sent.invoice.id)!;
     expect((await credit(s)) - had).toBe(Number(paid.amountMinor));
@@ -388,7 +391,7 @@ describe('add-ons and money', () => {
     const first = Number((await addonLines(s))[0]!.amountMinor);
     expect(first).toBeLessThan(2000);
     await runRenewals(new Date(Date.now() + 2 * hour));
-    await good(pay(o.invoice.id));
+    await pay(o.invoice.id);
     // It starts when the rest is paid, and is never a debt of the subscription.
     expect(await extras(s)).toHaveLength(0);
     const lines = await addonLines(s);
@@ -398,7 +401,7 @@ describe('add-ons and money', () => {
     const inv = await as(s, () => db().saasInvoice.findUniqueOrThrow({ where: { id: lines[1]!.invoiceId } }));
     expect([inv.status, inv.affectsStanding, Number(inv.creditAppliedMinor)]).toEqual(['due', false, first]);
     expect(await as(s, () => db().marketplaceOrder.findFirstOrThrow())).toMatchObject({ status: 'awaiting_payment', invoiceId: inv.id });
-    await good(pay(inv.id));
+    await pay(inv.id);
     expect(await extras(s)).toHaveLength(1);
   });
 
@@ -409,7 +412,7 @@ describe('add-ons and money', () => {
     const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
     expect((await call('patch', `/platform/addons/${addonId}`, staff, { billing: 'one_time', priceOnceMinor: 100 })).status).toBe(409);
     await good(call('patch', `/platform/addons/${addonId}`, staff, { grants: { users: 1 } }));
-    await good(pay(o.invoice.id));
+    await pay(o.invoice.id);
     expect((await extras(s))[0]!.grants).toEqual({ users: 5 });
   });
 

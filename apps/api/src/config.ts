@@ -69,9 +69,14 @@ export const envSchema = z.object({
   // ---- SaaS billing (platform work package) ----
   /** Minutes between in-process subscription renewal runs; 0 turns the timer off (always off in tests). */
   SAAS_RENEWAL_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(60),
-  /** Razorpay keys for tenant self-checkout. Until both are set the Razorpay adapter refuses clearly. */
+  /** Razorpay, for subscription payments. Until all three are set, paying is refused clearly (see payment-adapters.ts). */
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** 1 lets a production build work with a test key. For a staging server only: plans would start without real money. */
+  RAZORPAY_ALLOW_TEST_KEY: z.enum(['0', '1']).default('0'),
+  /** Changed only by automatic tests, which use a stand-in for Razorpay. */
+  RAZORPAY_API_BASE: z.url().default('https://api.razorpay.com'),
 
   /** Swagger UI at /api/docs. On by default outside production; in production only when set to true. */
   API_DOCS: z.enum(['true', 'false']).optional(),

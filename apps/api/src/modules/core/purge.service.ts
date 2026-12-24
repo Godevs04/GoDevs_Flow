@@ -6,7 +6,7 @@ import type { StorageAdapter } from '../documents/storage';
  * deletion request itself. Everything else that carries the organisation's id is deleted.
  */
 export const KEPT_TABLES = [
-  'account_deletion_requests', 'saas_billing_accounts', 'saas_addons', 'saas_invoices', 'saas_invoice_lines', 'saas_payments', 'marketplace_orders',
+  'account_deletion_requests', 'saas_billing_accounts', 'saas_addons', 'saas_invoices', 'saas_invoice_lines', 'saas_payments', 'saas_online_orders', 'saas_payment_refunds', 'marketplace_orders',
   'dedicated_deployments', 'platform_audit_logs',
 ];
 

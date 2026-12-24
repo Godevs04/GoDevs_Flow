@@ -11,7 +11,7 @@ import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import {
   addInterval, addonCharges, addonQuote, callOffChange, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, invoiceInclude, jsonValue, keptPlan, marketplaceQuote, priceCharges, priceFor,
-  quotePlanChange, setAddonRemoval, setExtraRemoval, setCancelAtPeriodEnd, spendableCredit, submitPayment, waitingChange, withLimits, type Actor, type Charge,
+  quotePlanChange, setAddonRemoval, setExtraRemoval, setCancelAtPeriodEnd, spendableCredit, waitingChange, withLimits, type Actor, type Charge,
 } from './billing.service';
 import { isFeature } from '@godevsflow/shared/entitlements';
 import { noteSignal } from '../../lib/entitlements';
@@ -19,7 +19,8 @@ import { idemKey } from '../../lib/once';
 import { refreshLiveAccess } from '../../realtime';
 import { entitlementOverview, offerNote, recommendations } from './entitlements.service';
 import { isForSale } from './plans';
-import { PAYMENT_ADAPTERS, paymentMethods } from './payment-adapters';
+import { startCheckout, verifyCheckout } from './online-payments.service';
+import { onlinePayment } from './payment-adapters';
 import { activeGrant, MAX_SUPPORT_HOURS } from './support-access';
 
 /**
@@ -31,6 +32,7 @@ export const tenantBillingRouter = Router();
 
 const actorOf = (req: Request): Actor => ({ kind: 'tenant', id: req.auth!.userId, name: req.auth!.userName });
 const orgOf = (req: Request) => req.auth!.organizationId;
+const canPay = () => { const { ready, test } = onlinePayment(); return { ready, test }; };
 
 // ---- subscription overview ----------------------------------------------------------
 
@@ -75,12 +77,12 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
     openOrders: orders,
     outstanding: invoices.filter((i) => i.status === 'due').map((i) => ({ id: i.id, number: i.number, totalMinor: i.totalMinor, dueDate: i.dueDate, overdue: i.affectsStanding && i.dueDate < now })),
     waitingChange: waiting && {
-      invoiceId: waiting.id, number: waiting.number, totalMinor: waiting.totalMinor, interval: waiting.interval, paymentReported: waiting.payments.some((p) => p.status === 'submitted'),
+      invoiceId: waiting.id, number: waiting.number, totalMinor: waiting.totalMinor, interval: waiting.interval, paymentOnItsWay: waiting.payments.some((p) => p.status === 'submitted'),
       planName: (await db().subscriptionPlan.findFirst({ where: { code: waiting.planCode! }, select: { name: true } }))?.name ?? waiting.planCode,
     },
     nextRenewal,
     graceDays: settings.graceDays,
-    paymentMethods: paymentMethods(),
+    onlinePayment: canPay(),
   });
 });
 
@@ -101,24 +103,20 @@ tenantBillingRouter.get('/billing/invoices/:id', requirePermission('core.subscri
   res.json(await ownInvoice(req));
 });
 
-const paymentSchema = z.object({
-  method: z.enum(['bank_transfer', 'upi']),
-  reference: z.string().trim().min(6, 'Enter the full UTR / UPI reference').max(40).regex(/^[A-Za-z0-9/-]+$/, 'Letters, digits, / and - only'),
-  paidOn: z.coerce.date().optional(),
-});
-
-tenantBillingRouter.post('/billing/invoices/:id/payments', requirePermission('core.subscription.manage'), async (req, res) => {
-  const input = parse(paymentSchema, req.body);
-  if (input.paidOn && input.paidOn.getTime() > Date.now() + 86_400_000) throw new AppError('VALIDATION_FAILED', 'Payment date cannot be in the future', { fields: { paidOn: 'In the future' } });
-  res.status(201).json(await submitPayment(orgOf(req), idParam(req, 'id', 'Invoice'), input, actorOf(req)));
-});
-
-/** Starts a checkout with a payment adapter. Manual returns bank/UPI instructions; Razorpay refuses until configured. */
+/** Opens the online payment of an invoice. The amount is the server's; nothing is paid or started by this. */
 tenantBillingRouter.post('/billing/invoices/:id/checkout', requirePermission('core.subscription.manage'), async (req, res) => {
-  const { provider } = parse(z.object({ provider: z.enum(['manual', 'razorpay']) }), req.body);
-  const inv = await ownInvoice(req);
-  if (inv.status !== 'due') throw new AppError('INVALID_STATE', `Invoice is ${inv.status}`);
-  res.json(await PAYMENT_ADAPTERS[provider].startCheckout({ number: inv.number, totalMinor: inv.totalMinor, amountPaidMinor: inv.amountPaidMinor, bank: inv.bank as never }));
+  const r = await startCheckout(orgOf(req), idParam(req, 'id', 'Invoice'), actorOf(req));
+  res.json(r.state === 'open' ? { ...r, prefill: { name: req.auth!.userName, email: req.auth!.email } } : r);
+});
+
+const checkoutAnswer = z.object({ razorpay_order_id: z.string().max(60), razorpay_payment_id: z.string().max(60), razorpay_signature: z.string().max(200) });
+
+/** The browser is back from Razorpay. The plan starts only if Razorpay, asked by the server, has the money. */
+tenantBillingRouter.post('/billing/invoices/:id/checkout/verify', requirePermission('core.subscription.manage'), async (req, res) => {
+  const a = parse(checkoutAnswer, req.body);
+  const id = idParam(req, 'id', 'Invoice');
+  const r = await verifyCheckout(orgOf(req), id, { orderId: a.razorpay_order_id, paymentId: a.razorpay_payment_id, signature: a.razorpay_signature });
+  res.json(r);
 });
 
 // ---- plan changes, conversion and cancellation -------------------------------------
@@ -138,7 +136,7 @@ tenantBillingRouter.post('/billing/quote', requirePermission('core.subscription.
   res.json(quote);
 });
 
-/** Asks for a paid subscription (from a trial, or after cancellation). It starts when the payment is confirmed. */
+/** Asks for a paid subscription (from a trial, or after cancellation). It starts when the payment has arrived. */
 tenantBillingRouter.post('/billing/subscribe', requirePermission('core.subscription.manage'), async (req, res) => {
   const input = parse(planChangeSchema, req.body);
   await assertPlanForSale(input.planId);
@@ -285,7 +283,7 @@ tenantBillingRouter.get('/marketplace', requirePermission('core.module.view'), a
       quote, unavailableReason, openOrder: open ? { id: open.id, number: open.number, status: open.status, invoiceId: open.invoiceId } : null,
     });
   }
-  res.json({ interval, items, paymentMethods: paymentMethods() });
+  res.json({ interval, items, onlinePayment: canPay() });
 });
 
 tenantBillingRouter.get('/marketplace/orders', requirePermission('core.module.view'), async (_req, res) => {

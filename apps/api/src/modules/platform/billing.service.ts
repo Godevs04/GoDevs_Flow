@@ -95,13 +95,13 @@ export async function lockSubscription(organizationId: string) {
   await rawQuery(Prisma.sql`SELECT id FROM subscriptions WHERE "organizationId" = ${organizationId}::uuid FOR UPDATE`);
 }
 
-async function lockInvoice(organizationId: string, invoiceId: string) {
+export async function lockInvoice(organizationId: string, invoiceId: string) {
   const rows = await rawQuery<{ id: string }>(Prisma.sql`SELECT id FROM saas_invoices WHERE id = ${invoiceId}::uuid AND "organizationId" = ${organizationId}::uuid FOR UPDATE`);
   if (!rows.length) throw notFound('Invoice');
 }
 
 /** Which tenant an invoice / order belongs to (platform console actions name only the record). */
-async function ownerOfInvoice(invoiceId: string) {
+export async function ownerOfInvoice(invoiceId: string) {
   const inv = await withoutTenant('platform billing: resolve the tenant of a SaaS invoice', () => db().saasInvoice.findUnique({ where: { id: invoiceId }, select: { organizationId: true } }));
   if (!inv) throw notFound('Invoice');
   return inv.organizationId;
@@ -109,7 +109,7 @@ async function ownerOfInvoice(invoiceId: string) {
 
 export const invoiceInclude = {
   lines: { orderBy: { lineNo: 'asc' } },
-  payments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+  payments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: { refunds: { orderBy: { startedAt: 'asc' } } } },
 } satisfies Prisma.SaasInvoiceInclude;
 
 const accountInclude = { addons: { orderBy: { lineNo: 'asc' } } } satisfies Prisma.SaasBillingAccountInclude;
@@ -227,7 +227,7 @@ export async function priceCharges(organizationId: string, charges: Charge[], cr
 
 export type SaasInvoiceRow = NonNullable<Awaited<ReturnType<typeof loadInvoice>>>;
 
-function loadInvoice(id: string) {
+export function loadInvoice(id: string) {
   return db().saasInvoice.findFirst({ where: { id }, include: invoiceInclude });
 }
 
@@ -602,7 +602,7 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
 /** The plan change that waits for its payment, if any. There is one at a time. Runs as the tenant. */
 export const waitingChange = () => db().saasInvoice.findFirst({ where: { status: 'due', planChange: { not: Prisma.DbNull } }, include: invoiceInclude });
 
-/** Ends a request that nobody has paid. When a payment was reported, it must be confirmed or rejected first. */
+/** Ends a request that nobody has paid. While a payment is on its way, it cannot be ended. */
 export async function callOffChange(organizationId: string, actor: Actor, reason: string) {
   return inOrgTx(organizationId, async () => {
     await lockSubscription(organizationId);
@@ -610,7 +610,7 @@ export async function callOffChange(organizationId: string, actor: Actor, reason
     if (!open) return false;
     await lockInvoice(organizationId, open.id);
     const inv = (await loadInvoice(open.id))!;
-    if (inv.payments.some((p) => p.status === 'submitted')) throw conflict(`Your payment for ${inv.number} is being checked. The plan can be changed after that.`);
+    if (inv.payments.some((p) => p.status === 'submitted')) throw conflict(`Your payment for ${inv.number} is on its way. The plan can be changed once it has arrived or failed.`);
     await makeVoid(inv, reason);
     await tenantAudit(organizationId, actor, { action: 'subscription.change_withdrawn', entity: 'saasInvoice', entityId: inv.id, summary: `${inv.number} is no longer needed: ${reason}` });
     await platformEvent(actor, { action: 'billing.change_withdrawn', entity: 'saasInvoice', entityId: inv.id, organizationId, summary: `${inv.number}: ${reason}` });
@@ -755,7 +755,7 @@ async function unpaidRenewal(organizationId: string) {
   await lockInvoice(organizationId, found.id);
   const renewal = (await loadInvoice(found.id))!;
   if (renewal.status !== 'due') return null;
-  if (renewal.payments.some((p) => p.status === 'submitted')) throw conflict(`First confirm or reject the payment for ${renewal.number}: it is for the period that this change replaces.`);
+  if (renewal.payments.some((p) => p.status === 'submitted')) throw conflict(`The payment for ${renewal.number} is still on its way. It is for the period that this change replaces, so it has to be settled first.`);
   return renewal;
 }
 
@@ -1005,7 +1005,7 @@ async function deliverOrder(organizationId: string, order: Prisma.MarketplaceOrd
   return { status: 'paid' as const, activated, text: `${activated.length ? `activated (${activated.map((m) => getModule(m)?.name ?? m).join(', ')})` : 'available to activate'}${credited}` };
 }
 
-/** Orders an add-on. It starts when TeamGoDevs has confirmed the payment, or at once when there is nothing to pay. */
+/** Orders an add-on. It starts when its payment has arrived, or at once when there is nothing to pay. */
 export async function createAddonOrder(organizationId: string, input: { addonId: string; quantity: number }, actor: Actor, idempotencyKey?: string) {
   return inOrgTx(organizationId, async () => {
     await lockSubscription(organizationId);
@@ -1053,12 +1053,14 @@ export async function cancelMarketplaceOrder(orderId: string, actor: Actor, reas
   const orgId = organizationId ?? (await withoutTenant('platform billing: resolve the tenant of a marketplace order', () => db().marketplaceOrder.findUnique({ where: { id: orderId }, select: { organizationId: true } })))?.organizationId;
   if (!orgId) throw notFound('Order');
   return inOrgTx(orgId, async () => {
+    // The same order of locks as a payment: either the order is cancelled first, or the money is.
+    await lockSubscription(orgId);
     const locked = await rawQuery<{ id: string }>(Prisma.sql`SELECT id FROM marketplace_orders WHERE id = ${orderId}::uuid AND "organizationId" = ${orgId}::uuid FOR UPDATE`);
     if (!locked.length) throw notFound('Order');
     const order = await db().marketplaceOrder.findFirstOrThrow({ where: { id: orderId } });
     if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') throw new AppError('INVALID_STATE', `Order is ${order.status.replace('_', ' ')} and cannot be cancelled`);
     // The money may have arrived already.
-    if (order.status === 'payment_submitted') throw conflict(`The payment for order ${order.number} is being checked. ${actor.kind === 'platform' ? 'Confirm or reject it first.' : 'If it is not found, the order can be cancelled.'}`);
+    if (order.status === 'payment_submitted') throw conflict(`The payment for order ${order.number} is on its way. The order can be cancelled if it fails.`);
     const updated = await db().marketplaceOrder.update({ where: { id: order.id }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason } });
     if (order.invoiceId) {
       const inv = await db().saasInvoice.findFirst({ where: { id: order.invoiceId }, select: { creditAppliedMinor: true } });
@@ -1074,33 +1076,7 @@ export async function cancelMarketplaceOrder(orderId: string, actor: Actor, reas
 
 // ---------------------------------------------------------------- payments
 
-export interface PaymentInput {
-  method: 'bank_transfer' | 'upi' | 'other';
-  reference: string;
-  paidOn?: Date;
-}
-
-/** Tenant reports a bank transfer / UPI payment; a platform admin confirms it against the bank statement. */
-export async function submitPayment(organizationId: string, invoiceId: string, input: PaymentInput, actor: Actor) {
-  return inOrgTx(organizationId, async () => {
-    await lockInvoice(organizationId, invoiceId);
-    const inv = (await loadInvoice(invoiceId))!;
-    if (inv.status !== 'due') throw new AppError('INVALID_STATE', `Invoice is ${inv.status}`);
-    const same = inv.payments.find((p) => p.status === 'submitted' && p.reference === input.reference);
-    if (same) return inv; // idempotent resubmission
-    if (inv.payments.some((p) => p.status === 'submitted')) throw conflict('A payment for this invoice is already waiting for confirmation');
-    await db().saasPayment.create({
-      data: {
-        organizationId, invoiceId, method: input.method, reference: input.reference, amountMinor: inv.totalMinor - inv.amountPaidMinor, paidOn: input.paidOn ?? new Date(),
-        submittedBy: jsonValue({ kind: 'tenant', id: actor.id, name: actor.name }), submittedAt: new Date(), status: 'submitted',
-      },
-    });
-    if (inv.orderId) await db().marketplaceOrder.updateMany({ where: { id: inv.orderId, status: 'awaiting_payment' }, data: { status: 'payment_submitted' } });
-    await tenantAudit(organizationId, actor, { action: 'billing.payment_submitted', entity: 'saasInvoice', entityId: inv.id, summary: `Payment reference ${input.reference} submitted for ${inv.number}` });
-    await platformEvent(actor, { action: 'billing.payment_submitted', entity: 'saasInvoice', entityId: inv.id, organizationId, summary: `${inv.number}: ${input.method} ${input.reference}` });
-    return (await loadInvoice(invoiceId))!;
-  });
-}
+const METHOD = { bank_transfer: 'bank transfer', upi: 'UPI', razorpay: 'Razorpay', other: 'other' } as const;
 
 /** Restores a past-due or suspended subscription once no standing invoice is overdue. Runs as the tenant, in its transaction. */
 async function reactivateIfSettled(organizationId: string, actor: Actor, now: Date) {
@@ -1117,33 +1093,22 @@ async function reactivateIfSettled(organizationId: string, actor: Actor, now: Da
   return true;
 }
 
-export async function confirmPayment(invoiceId: string, input: { paymentId?: string } & Partial<PaymentInput>, actor: Actor) {
-  const organizationId = await ownerOfInvoice(invoiceId);
+/**
+ * The only place where a payment starts something. It takes a recorded payment (`submitted`) whose money has arrived; the
+ * caller has verified that (online-payments.service.ts). Doing it again changes nothing. Joins the caller's transaction.
+ */
+export async function confirmPayment(organizationId: string, invoiceId: string, paymentId: string, actor: Actor) {
   return inOrgTx(organizationId, async () => {
     await lockSubscription(organizationId);
     await lockInvoice(organizationId, invoiceId);
     const inv = (await loadInvoice(invoiceId))!;
-    if (inv.status === 'paid' && input.paymentId && inv.payments.some((p) => p.id === input.paymentId && p.status === 'confirmed')) {
-      return { invoice: inv, activated: [] as string[], replayed: true };
-    }
+    const payment = inv.payments.find((p) => p.id === paymentId);
+    if (inv.status === 'paid' && payment?.status === 'confirmed') return { invoice: inv, activated: [] as string[], replayed: true };
     if (inv.status !== 'due') throw new AppError('INVALID_STATE', `Invoice is ${inv.status}`);
+    if (payment?.status !== 'submitted') throw notFound('Payment');
+    if (payment.amountMinor !== inv.totalMinor - inv.amountPaidMinor) throw new AppError('INVALID_STATE', 'The payment is not for the amount of the invoice');
     const now = new Date();
-    const by = jsonValue({ id: actor.id, name: actor.name });
-    if (input.paymentId) {
-      const p = inv.payments.find((x) => x.id === input.paymentId);
-      if (!p || p.status !== 'submitted') throw notFound('Submitted payment');
-      await db().saasPayment.update({ where: { id: p.id }, data: { status: 'confirmed', confirmedBy: by, confirmedAt: now } });
-    } else {
-      if (!input.method || !input.reference) throw new AppError('VALIDATION_FAILED', 'Enter the payment method and reference', { fields: { reference: 'Required' } });
-      // A direct record supersedes any reference still waiting.
-      await db().saasPayment.updateMany({ where: { invoiceId, status: 'submitted' }, data: { status: 'rejected', rejectReason: 'Superseded by a payment recorded by TeamGoDevs' } });
-      await db().saasPayment.create({
-        data: {
-          organizationId, invoiceId, method: input.method, reference: input.reference, amountMinor: inv.totalMinor - inv.amountPaidMinor, paidOn: input.paidOn ?? now,
-          submittedBy: jsonValue({ kind: 'platform', id: actor.id, name: actor.name }), submittedAt: now, status: 'confirmed', confirmedBy: by, confirmedAt: now,
-        },
-      });
-    }
+    await db().saasPayment.update({ where: { id: paymentId }, data: { status: 'confirmed', confirmedBy: jsonValue({ id: actor.id, name: actor.name }), confirmedAt: now } });
     await db().saasInvoice.update({ where: { id: invoiceId }, data: { status: 'paid', amountPaidMinor: inv.totalMinor, paidAt: now } });
 
     let activated: string[] = [];
@@ -1157,7 +1122,7 @@ export async function confirmPayment(invoiceId: string, input: { paymentId?: str
         await tenantAudit(organizationId, actor, { action: 'marketplace.order_paid', entity: 'marketplaceOrder', entityId: order.id, summary: `${order.number} paid; ${names} ${done.text}` });
       }
     }
-    await tenantAudit(organizationId, actor, { action: 'billing.payment_confirmed', entity: 'saasInvoice', entityId: inv.id, summary: `Payment for ${inv.number} confirmed by TeamGoDevs` });
+    await tenantAudit(organizationId, actor, { action: 'billing.payment_confirmed', entity: 'saasInvoice', entityId: inv.id, summary: `Payment for ${inv.number} received (${METHOD[payment.method]} ${payment.reference})` });
     await platformEvent(actor, { action: 'billing.payment_confirmed', entity: 'saasInvoice', entityId: inv.id, organizationId, summary: `${inv.number} paid (₹${(inv.totalMinor / 100).toFixed(2)})` });
     if (inv.affectsStanding) await reactivateIfSettled(organizationId, actor, now);
     if (inv.planChange) await startPaidChange(organizationId, inv, actor, now);
@@ -1165,13 +1130,14 @@ export async function confirmPayment(invoiceId: string, input: { paymentId?: str
   });
 }
 
+/** Closes a bank transfer that a customer reported while that was possible. Online payments are settled by Razorpay's answer. */
 export async function rejectPayment(invoiceId: string, paymentId: string, reason: string, actor: Actor) {
   const organizationId = await ownerOfInvoice(invoiceId);
   return inOrgTx(organizationId, async () => {
     await lockInvoice(organizationId, invoiceId);
     const inv = (await loadInvoice(invoiceId))!;
     const p = inv.payments.find((x) => x.id === paymentId);
-    if (!p || p.status !== 'submitted') throw notFound('Submitted payment');
+    if (!p || p.status !== 'submitted' || p.gatewayPaymentId) throw notFound('Reported bank transfer');
     await db().saasPayment.update({ where: { id: p.id }, data: { status: 'rejected', rejectReason: reason, confirmedBy: jsonValue({ id: actor.id, name: actor.name }), confirmedAt: new Date() } });
     if (inv.orderId) await db().marketplaceOrder.updateMany({ where: { id: inv.orderId, status: 'payment_submitted' }, data: { status: 'awaiting_payment' } });
     await tenantAudit(organizationId, actor, { action: 'billing.payment_rejected', entity: 'saasInvoice', entityId: inv.id, summary: `Payment reference ${p.reference} for ${inv.number} was not found: ${reason}` });
@@ -1187,7 +1153,7 @@ export async function voidInvoice(invoiceId: string, reason: string, actor: Acto
     await lockInvoice(organizationId, invoiceId);
     const inv = (await loadInvoice(invoiceId))!;
     if (inv.status !== 'due') throw new AppError('INVALID_STATE', 'Only unpaid invoices can be voided');
-    if (inv.payments.some((p) => p.status === 'submitted')) throw conflict('A payment was reported for this invoice. Confirm or reject it first.');
+    if (inv.payments.some((p) => p.status === 'submitted')) throw conflict('A payment for this invoice is on its way. The invoice can be voided if it fails.');
     await makeVoid(inv, reason);
     if (inv.orderId) await db().marketplaceOrder.updateMany({ where: { id: inv.orderId, status: { in: ['awaiting_payment', 'payment_submitted'] } }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: `Invoice voided: ${reason}` } });
     await tenantAudit(organizationId, actor, { action: 'billing.invoice_voided', entity: 'saasInvoice', entityId: inv.id, summary: `Invoice ${inv.number} voided by TeamGoDevs: ${reason}` });
