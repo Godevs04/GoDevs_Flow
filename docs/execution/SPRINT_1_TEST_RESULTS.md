@@ -38,6 +38,8 @@ All of them ran against the corrected server. When the test server was restarted
 | Browser tests | Old values in a form after saving; four blank pages |
 | Independent review, then 15 new tests that failed first | The 14 faults of plans and add-ons in [the report](SPRINT_1_IMPLEMENTATION_REPORT.md) |
 | Independent review of "paid plans start after the payment", then 15 new or changed tests that failed first | 13 faults with money, among them: a plan could start with credit from a bill nobody had paid; a customer could lose the credit for a removed add-on; a late payment gave a used month back. One of them, a payment reported at the same moment as a confirmation, is corrected but has no test of its own |
+| Checks on GitHub | Older receipts with a bill number in an Indian script got another key on Linux than the program gives, so the same bill entered again would not have been noticed. Corrected by a new migration. The test now starts from the wrong Linux value too |
+| Simulator | The sale flow stopped because the simulator used the computer's keyboard and had none to hide. Only the script was wrong |
 | Browser tests | The test of compulsory orders left the page while the session was being renewed, and was signed out. The test now waits. The cause is open, see below |
 
 **Open: a quick reload can sign a user out.** If a page is left or reloaded in the instant its session is renewed, or two tabs start at the same moment, the server takes the second use of the key for theft and ends the session. Nothing is lost and signing in again works. This is older than this sprint. Loosening it is a security decision, so it was not changed.

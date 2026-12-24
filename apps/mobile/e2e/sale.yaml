@@ -8,7 +8,9 @@ appId: com.godevsflow.app.dev
     commands: [{ tapOn: "T Nagar.*" }]
 - tapOn: "Search name, SKU or barcode"
 - inputText: "Soft silk"
-- hideKeyboard
+# With a computer keyboard attached, the simulator shows none to hide.
+- hideKeyboard:
+    optional: true
 - tapOn: "Soft silk saree.*"
 - takeScreenshot: pos-search
 - tapOn: "Cart, 1 item"

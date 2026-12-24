@@ -87,7 +87,10 @@ The texts are assigned to the present sections in [the mapping](../website-conte
 | `20261227090000_plan_states`, `20261227091000_entitlements` | Already in `979ddf4`. Additions only |
 | `20261227092000_addon_order_terms` | **New.** One empty column on orders |
 | `20261227093000_plan_change_after_payment` | **New.** One empty column on GoDevsFlow's own invoices |
+| `20261227094000_bill_key_on_every_system` | **New.** No change to the schema. Corrects the first migration in this table for bill numbers in Indian scripts |
 
 No row is deleted and no amount is changed by any of them.
+
+**Found by the checks on GitHub.** Two rows of the same bill are recognised by a key made from the bill number. For receipts older than the first migration, that key came out differently on Linux than in the program when the number was written in an Indian script, such as `பில் 9`. Such a bill, entered a second time, would not have been noticed. On a Mac the two agree, so the tests here had passed. No receipt in the local database was affected, and no server exists yet.
 
 **Two mistakes on the local database, without loss.** A backup command was called without its address and wrote nothing, so one migration ran without a fresh backup. The counts of all tables were compared with the backup taken before and matched. Earlier, a test copy was loaded into the empty maintenance database `postgres`; it was removed again. The correct command is in [next steps](SPRINT_1_NEXT_STEPS.md).

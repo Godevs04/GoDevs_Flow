@@ -228,19 +228,35 @@ describe('the migration', () => {
     for (const supplierInvoiceNo of numbers) saved.push(await made(o.buy(o.token, { supplierInvoiceNo, supplierInvoiceDate: '2026-03-31', lines: [{ productId: o.lamp.id, qtyMilli: (n += 1000), unitPriceMinor: 100 }] })));
     const april = await made(o.buy(o.token, { supplierInvoiceNo: 'inv 42', supplierInvoiceDate: '2026-04-01', ...separate([saved[0]]) }));
     await made(o.buy(o.token, { supplierInvoiceNo: 'INV42', supplierInvoiceDate: '2026-03-30', ...separate([saved[0], april]) }));
-    const sql = readFileSync(new URL('../prisma/migrations/20261226090000_one_receipt_per_delivery/migration.sql', import.meta.url), 'utf8');
+    // The same number again, so that a corrected receipt has to come after the one already there.
+    const tamil = saved[numbers.indexOf('பில் 9')];
+    await made(o.buy(o.token, { supplierInvoiceNo: 'பில்-9', supplierInvoiceDate: '2026-03-31', ...separate([tamil]) }));
+    const migration = (name: string) => readFileSync(new URL(`../prisma/migrations/${name}/migration.sql`, import.meta.url), 'utf8');
+    const sql = migration('20261226090000_one_receipt_per_delivery');
     const fill = sql.slice(sql.indexOf('WITH keyed'), sql.indexOf('-- CreateIndex'));
+    const correct = migration('20261227094000_bill_key_on_every_system');
     const c = new pg.Client({ connectionString: testDb.adminUrl() });
     await c.connect();
     try {
       const rows = async () => (await c.query('SELECT * FROM purchase_receipts WHERE "organizationId" = $1 ORDER BY id', [o.orgId])).rows;
       const before = await rows();
       expect(before.filter((r) => r.billKey === null)).toHaveLength(2);
-      expect(before.map((r) => r.billPart).filter((x) => x === 2)).toHaveLength(1);
+      expect(before.map((r) => r.billPart).filter((x) => x === 2)).toHaveLength(2);
       await c.query('UPDATE purchase_receipts SET "billKey" = NULL, "billYear" = NULL, "billPart" = 1');
       await c.query(fill);
+      await c.query(correct);
       const unkeyed = (r: Json) => (r.billKey === null ? { ...r, billYear: null } : r);
       expect(await rows()).toEqual(before.map(unkeyed));
+      // What the first migration gives on Linux, for both receipts and for the later one alone.
+      const later = (await c.query(`SELECT max(id::text) AS id FROM purchase_receipts WHERE "organizationId" = $1 AND "billKey" = 'பல9'`, [o.orgId])).rows[0].id;
+      for (const only of [null, later]) {
+        const spoilt = await c.query(`UPDATE purchase_receipts SET "billKey" = 'பில9', "billPart" = CASE WHEN $2::text IS NULL THEN "billPart" ELSE 1 END WHERE "organizationId" = $1 AND "billKey" = 'பல9' AND ($2::text IS NULL OR id::text = $2)`, [o.orgId, only]);
+        expect(spoilt.rowCount).toBe(only ? 1 : 2);
+        await c.query(correct);
+        expect(await rows()).toEqual(before.map(unkeyed));
+      }
+      // Running it again finds nothing to do.
+      expect((await c.query(correct)).rowCount).toBe(0);
     } finally { await c.end(); }
   });
 });

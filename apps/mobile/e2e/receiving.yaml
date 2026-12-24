@@ -38,4 +38,6 @@ appId: com.godevsflow.app.dev
 - tapOn: "Save receipt.*"
 - extendedWaitUntil: { visible: "GRN.*", timeout: 20000 }
 - waitForAnimationToEnd
+# Run twice on one day, the second is only asked about.
+- assertNotVisible: "Is this the same delivery.*"
 - takeScreenshot: receive-saved
