@@ -60,6 +60,9 @@ import { tenantBillingRouter } from './modules/platform/tenant-billing.routes';
 import { publicRouter } from './modules/platform/public.routes';
 import { integrationsRouter } from './modules/integrations/integrations.routes';
 import { publicApiRouter } from './modules/integrations/public-api.routes';
+// ---- customer support ----
+import { supportRouter } from './modules/support/support.routes';
+import { publicSupportRouter } from './modules/support/public-support.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -115,6 +118,8 @@ export function createApp() {
   v1.use(storefrontRouter, documentFilesRouter, photoFilesRouter);
   // Public homepage: plans and modules on sale (read-only, no session).
   v1.use(publicRouter);
+  // How to reach support, and enquiries from the website (no session).
+  v1.use(publicSupportRouter);
   // --- jobs package: signed export downloads (session-less, before `authenticate`) ---
   v1.use(jobFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
@@ -138,6 +143,8 @@ export function createApp() {
   v1.use(tenantBillingRouter);
   // API keys and webhooks of the business; the API they are for is mounted separately below.
   v1.use(integrationsRouter);
+  // Help & support: for every signed-in person, whatever the plan or its state.
+  v1.use(supportRouter);
   app.use('/api/v1', v1);
   app.use('/api/public/v1', publicApiRouter);
 

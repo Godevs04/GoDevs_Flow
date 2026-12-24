@@ -21,7 +21,7 @@ export class ApiError extends Error {
  */
 export const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN ?? '').replace(/\/+$/, '');
 
-type Realm = 'tenant' | 'platform';
+export type Realm = 'tenant' | 'platform';
 
 /** `unreachable`: no answer, so nothing is known about the session. Only `refused` means it has ended. */
 type RefreshOutcome = 'ok' | 'refused' | 'unreachable';
@@ -161,12 +161,12 @@ export const forgetOnceKeys = () => onceKeys.clear();
  * reopened form) reuses the key, so the server returns the record it already saved. Changed details, or the
  * same details after a clear answer, are a new request.
  */
-export async function postOnce<T>(path: string, body: unknown): Promise<T> {
-  const id = JSON.stringify([path, body]);
+export async function postOnce<T>(path: string, body: unknown, realm: Realm = 'tenant'): Promise<T> {
+  const id = JSON.stringify([realm, path, body]);
   const key = onceKeys.get(id) ?? newKey();
   onceKeys.set(id, key);
   try {
-    const out = await request<T>('tenant', path, { method: 'POST', body, headers: { 'idempotency-key': key } });
+    const out = await request<T>(realm, path, { method: 'POST', body, headers: { 'idempotency-key': key } });
     onceKeys.delete(id);
     return out;
   } catch (e) {

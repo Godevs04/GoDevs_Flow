@@ -34,6 +34,14 @@ model PlatformUser {
   createdAt         DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
 
+  // support.prisma
+  supportConversations SupportConversation[]
+  supportMessages      SupportMessage[]
+  supportCalls         SupportCall[]
+  supportEntries       SupportInternalEntry[]
+  supportEnquiries     SupportEnquiry[]
+  supportEnquiryNotes  SupportEnquiryNote[]
+
   @@map("platform_users")
 }
 
@@ -238,6 +246,8 @@ model Organization {
   apiRequests          ApiRequest[]
   webhookEndpoints     WebhookEndpoint[]
   webhookDeliveries    WebhookDelivery[]
+  supportConversations SupportConversation[]
+  supportCalls         SupportCall[]
 
   @@index([status])
   @@map("organizations")
@@ -489,6 +499,11 @@ model User {
   documentsCreated     StoredDocument[]        @relation("DocumentCreator")
   documentsDeleted     StoredDocument[]        @relation("DocumentDeleter")
   documentVersions     StoredDocumentVersion[] @relation("DocumentUploader")
+
+  // support
+  supportConversations SupportConversation[]
+  supportMessages      SupportMessage[]
+  supportCalls         SupportCall[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])

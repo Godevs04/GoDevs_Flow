@@ -22,6 +22,7 @@ import { refreshLiveAccess } from '../../realtime';
 import { addedTo, copyOfPlan } from './plans';
 import { catalogueRouter } from './catalogue.routes';
 import { platformOpsRouter } from './platform-ops.routes';
+import { helpdeskRouter } from '../support/helpdesk.routes';
 import { beginSetup, checkCode, checkPassword, finishSetup, renewRecoveryCodes } from './staff-mfa.service';
 
 export const platformRouter = Router();
@@ -469,3 +470,5 @@ platformRouter.get('/audit-logs', requirePlatformRole('super_admin'), async (req
 platformRouter.use(platformOpsRouter);
 // ---- add-ons, exceptions, usage and upgrade figures --------------------------------
 platformRouter.use(catalogueRouter);
+// ---- customer support: conversations, calls, enquiries -----------------------------
+platformRouter.use(helpdeskRouter);

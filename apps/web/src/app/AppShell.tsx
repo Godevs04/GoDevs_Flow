@@ -19,7 +19,7 @@ import { useTenant, type NavEntry } from '../lib/session';
 import { Button, Kbd, SkipLink } from '../ui';
 import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
 import { NotificationBell } from './modules/customize/NotificationBell';
-import { CreditCard, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
+import { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
 import { Wordmark } from '../ui/brand';
 import { ConfirmEmailBar } from './account-links-pages';
 import { BadgePercent, DoorOpen, Star } from 'lucide-react';
@@ -38,7 +38,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
 };
 Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
 // ---- SaaS billing & support access (platform work package) ----
-Object.assign(NAV_ICONS, { CreditCard, LifeBuoy, Undo2, ShoppingCart, BadgePercent });
+Object.assign(NAV_ICONS, { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, BadgePercent });
 
 export function NavIcon({ name, className }: { name: string; className?: string }) {
   const Icon = NAV_ICONS[name] ?? Circle;
@@ -104,7 +104,7 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => {
-    const all = [{ path: '/app', label: 'Home', icon: 'Home', permission: '', moduleId: 'core' }, ...items];
+    const all = [{ path: '/app', label: 'Home', icon: 'Home', permission: '', moduleId: 'core' }, ...items, { path: '/app/help', label: 'Help & support', icon: 'Headset', permission: '', moduleId: 'core' }];
     const s = q.trim().toLowerCase();
     return s ? all.filter((i) => i.label.toLowerCase().includes(s)) : all;
   }, [q, items]);
@@ -248,12 +248,11 @@ export function AppShell() {
       </div>
 
       <SidebarCard />
-      {(has('/app/support-access') || has('/app/settings')) && (
-        <div className="shrink-0 space-y-0.5 border-t border-rail-line p-3">
-          {has('/app/support-access') && <FooterLink to="/app/support-access" icon={<LifeBuoy className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Support" />}
-          {has('/app/settings') && <FooterLink to="/app/settings" icon={<Settings className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Settings" />}
-        </div>
-      )}
+      <div className="shrink-0 space-y-0.5 border-t border-rail-line p-3">
+        <FooterLink to="/app/help" icon={<Headset className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Help & support" />
+        {has('/app/support-access') && <FooterLink to="/app/support-access" icon={<LifeBuoy className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Support access" />}
+        {has('/app/settings') && <FooterLink to="/app/settings" icon={<Settings className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Settings" />}
+      </div>
     </nav>
   );
 

@@ -35,6 +35,7 @@ import { UsersPage } from './pages/UsersPage';
 // ---- SaaS billing & support access (platform work package) ----
 import { SubscriptionPage, TenantInvoicePage } from './pages/SubscriptionPage';
 import { SupportAccessPage } from './pages/SupportAccessPage';
+import { HelpConversationPage, HelpPage } from './pages/HelpPage';
 
 function RequireTenant() {
   const status = useRestoreSession();
@@ -66,6 +67,9 @@ export const tenantRoutes: RouteObject[] = [
       { path: 'subscription', element: <Gate permission="core.subscription.view"><SubscriptionPage /></Gate> },
       { path: 'subscription/invoices/:id', element: <Gate permission="core.subscription.view"><TenantInvoicePage /></Gate> },
       { path: 'support-access', element: <Gate permission="core.support.view"><SupportAccessPage /></Gate> },
+      // For everyone, also after the subscription has ended: no gate.
+      { path: 'help', element: <HelpPage /> },
+      { path: 'help/:id', element: <HelpConversationPage /> },
       ...posRoutes,
       ...sellRoutes,
       ...stockRoutes,

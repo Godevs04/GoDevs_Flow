@@ -10,6 +10,8 @@ import { OverviewPage } from './pages/OverviewPage';
 import { TenantDetailPage, TenantsPage } from './pages/TenantsPage';
 import { BillingPage, InvoiceDetailPage } from './pages/BillingPages';
 import { DeploymentsPage, SupportGrantsPage, SupportViewPage } from './pages/OpsPages';
+import { HelpdeskCallsPage, HelpdeskConversationPage, HelpdeskEnquiriesPage, HelpdeskInboxPage } from './pages/HelpdeskPages';
+import { HelpdeskReportPage, HelpdeskSettingsPage } from './pages/HelpdeskSettings';
 
 function useRestore() {
   const status = usePlatform((s) => s.status);
@@ -50,6 +52,12 @@ export const platformRoutes: RouteObject[] = [
       { path: 'billing/invoices/:id', element: <InvoiceDetailPage /> },
       { path: 'support', element: <SupportGrantsPage /> },
       { path: 'tenants/:id/support', element: <SupportViewPage /> },
+      { path: 'helpdesk', element: <HelpdeskInboxPage /> },
+      { path: 'helpdesk/calls', element: <HelpdeskCallsPage /> },
+      { path: 'helpdesk/enquiries', element: <HelpdeskEnquiriesPage /> },
+      { path: 'helpdesk/report', element: <HelpdeskReportPage /> },
+      { path: 'helpdesk/settings', element: <HelpdeskSettingsPage /> },
+      { path: 'helpdesk/:id', element: <HelpdeskConversationPage /> },
       { path: 'deployments', element: <DeploymentsPage /> },
     ],
   },

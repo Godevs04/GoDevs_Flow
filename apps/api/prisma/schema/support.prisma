@@ -1,0 +1,271 @@
+// Customer support: conversations (tickets and in-app chat), booked calls, and enquiries from people without an account.
+// Conversations and calls belong to a business and are row-level secured like any tenant table; TeamGoDevs reads them across
+// tenants through withoutTenant(...). What staff write for each other (notes, history) is in a table that a tenant's session
+// cannot read at all (prisma/constraints/support.sql). Settings and enquiries are platform scope.
+
+enum SupportChannel {
+  ticket
+  chat
+}
+
+enum SupportCategory {
+  billing
+  account
+  how_to
+  problem
+  data
+  idea
+  other
+}
+
+enum SupportPriority {
+  low
+  normal
+  high
+  urgent
+}
+
+enum SupportStatus {
+  /// Nobody has answered yet.
+  open
+  waiting_customer
+  waiting_support
+  /// Opens again when the customer writes.
+  resolved
+  /// Final for the customer.
+  closed
+}
+
+/// One row, key 'default'. Without it everything is off.
+model SupportSettings {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  key            String   @unique @default("default")
+  emailEnabled   Boolean  @default(false)
+  ticketsEnabled Boolean  @default(false)
+  chatEnabled    Boolean  @default(false)
+  phoneEnabled   Boolean  @default(false)
+  supportEmail   String?
+  timezone       String   @default("Asia/Kolkata")
+  /// { "1": { from: "10:00", to: "18:00" } }: 1 is Monday, 7 is Sunday. A day that is missing is closed.
+  hours          Json     @default("{}")
+  /// [{ date: "2027-01-26", name }]
+  holidays       Json     @default("[]")
+  slotMinutes    Int      @default(30)
+  /// Calls that can take place at the same time.
+  slotCapacity   Int      @default(1)
+  bookAheadDays  Int      @default(14)
+  /// How long before a call it can still be booked.
+  noticeMinutes  Int      @default(120)
+  /// Hours to an answer by priority, for the team only. Never shown to customers.
+  targets        Json     @default("{}")
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("support_settings")
+}
+
+model SupportConversation {
+  id                 String           @id @default(uuid(7)) @db.Uuid
+  organizationId     String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  number             String           @unique
+  channel            SupportChannel
+  subject            String
+  category           SupportCategory
+  /// What the customer said.
+  urgency            SupportPriority  @default(normal)
+  /// What the team decided; empty until then.
+  priority           SupportPriority?
+  status             SupportStatus    @default(open)
+  createdById        String           @db.Uuid
+  assigneeId         String?          @db.Uuid
+  /// Since when the customer waits for the team; empty when it is not the team's turn.
+  waitingSince       DateTime?        @db.Timestamptz(3)
+  lastMessageAt      DateTime         @db.Timestamptz(3)
+  lastStaffAt        DateTime?        @db.Timestamptz(3)
+  firstAnsweredAt    DateTime?        @db.Timestamptz(3)
+  resolvedAt         DateTime?        @db.Timestamptz(3)
+  reopenedCount      Int              @default(0)
+  customerReadAt     DateTime?        @db.Timestamptz(3)
+  /// The last mail about an answer. One is enough until the customer has read it.
+  customerNotifiedAt DateTime?        @db.Timestamptz(3)
+  staffReadAt        DateTime?        @db.Timestamptz(3)
+  idempotencyKey     String?
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User                   @relation(fields: [organizationId, createdById], references: [organizationId, id], onDelete: Restrict)
+  assignee     PlatformUser?          @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  messages     SupportMessage[]
+  internal     SupportInternalEntry[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdById, lastMessageAt(sort: Desc)])
+  @@index([status, waitingSince])
+  @@index([assigneeId, status])
+  @@map("support_conversations")
+}
+
+/// Written once: the app role may not change or delete a message.
+model SupportMessage {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  conversationId String   @db.Uuid
+  /// Exactly one of the two authors is set.
+  userId         String?  @db.Uuid
+  staffId        String?  @db.Uuid
+  body           String
+  idempotencyKey String?
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  conversation SupportConversation @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
+  user         User?               @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Restrict)
+  staff        PlatformUser?       @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  files        SupportFile[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, conversationId, at])
+  @@map("support_messages")
+}
+
+/// A picture or PDF sent with a message. The file itself is in document storage.
+model SupportFile {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  messageId      String   @db.Uuid
+  storageKey     String   @unique
+  name           String
+  mime           String
+  sizeBytes      Int
+  sha256         String
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  message SupportMessage @relation(fields: [organizationId, messageId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([messageId, sha256])
+  @@index([organizationId, messageId])
+  @@map("support_files")
+}
+
+enum SupportCallStatus {
+  requested
+  confirmed
+  completed
+  cancelled
+}
+
+model SupportCall {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  userId         String            @db.Uuid
+  /// Removed when the person deletes their account.
+  phone          String?
+  topic          String
+  startsAt       DateTime          @db.Timestamptz(3)
+  endsAt         DateTime          @db.Timestamptz(3)
+  status         SupportCallStatus @default(requested)
+  assigneeId     String?           @db.Uuid
+  /// Shown to both sides.
+  cancelReason   String?
+  cancelledBy    ActorType?
+  completedAt    DateTime?         @db.Timestamptz(3)
+  idempotencyKey String?
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User                   @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Restrict)
+  assignee     PlatformUser?          @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  internal     SupportInternalEntry[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, userId, startsAt(sort: Desc)])
+  @@index([startsAt, status])
+  @@map("support_calls")
+}
+
+enum SupportEntryKind {
+  note
+  status
+  priority
+  category
+  assignee
+  time
+}
+
+/// The team's notes and the history of changes, for a conversation or a call. A tenant's session can add to the history but never
+/// read it (row-level security), so no mistake in a customer route can show it. Append-only.
+model SupportInternalEntry {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  conversationId String?          @db.Uuid
+  callId         String?          @db.Uuid
+  kind           SupportEntryKind
+  /// Empty when the customer did it.
+  staffId        String?          @db.Uuid
+  body           String?
+  from           String?
+  to             String?
+  idempotencyKey String?
+  at             DateTime         @default(now()) @db.Timestamptz(3)
+
+  conversation SupportConversation? @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
+  call         SupportCall?         @relation(fields: [organizationId, callId], references: [organizationId, id], onDelete: Cascade)
+  staff        PlatformUser?        @relation(fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, conversationId, at])
+  @@index([organizationId, callId, at])
+  @@map("support_internal_entries")
+}
+
+enum SupportEnquiryKind {
+  enterprise
+  general
+}
+
+enum SupportEnquiryStatus {
+  new
+  contacted
+  closed
+}
+
+/// Somebody without an account wrote through the website. Platform scope: it belongs to no tenant.
+model SupportEnquiry {
+  id         String               @id @default(uuid(7)) @db.Uuid
+  reference  String               @unique
+  kind       SupportEnquiryKind
+  name       String
+  business   String?
+  email      String
+  phone      String?
+  message    String
+  status     SupportEnquiryStatus @default(new)
+  assigneeId String?              @db.Uuid
+  createdAt  DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime             @updatedAt @db.Timestamptz(3)
+
+  assignee PlatformUser?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  notes    SupportEnquiryNote[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([email, createdAt])
+  @@map("support_enquiries")
+}
+
+model SupportEnquiryNote {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  enquiryId String   @db.Uuid
+  staffId   String   @db.Uuid
+  body      String
+  at        DateTime @default(now()) @db.Timestamptz(3)
+
+  enquiry SupportEnquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  staff   PlatformUser   @relation(fields: [staffId], references: [id], onDelete: Restrict)
+
+  @@index([enquiryId, at])
+  @@map("support_enquiry_notes")
+}

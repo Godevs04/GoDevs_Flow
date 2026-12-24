@@ -15,6 +15,7 @@
     "./industry": "./src/industry/index.ts",
     "./customization": "./src/customization/index.ts",
     "./site": "./src/site.ts",
+    "./support": "./src/support.ts",
     "./entitlements": "./src/entitlements/index.ts"
   },
   "scripts": {
