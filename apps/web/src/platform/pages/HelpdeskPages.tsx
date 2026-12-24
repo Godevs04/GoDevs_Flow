@@ -85,7 +85,8 @@ export function HelpdeskInboxPage() {
   const set = (patch: Record<string, string>) => setParams({ ...Object.fromEntries(params), page: '1', ...patch }, { replace: true });
   const [q, setQ] = useState(f.q ?? '');
   const search = useDebounced(q);
-  useEffect(() => { if (search !== (params.get('q') ?? '')) set({ q: search }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [search]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (search !== (params.get('q') ?? '')) set({ q: search }); }, [search]);
   const query = { ...f, status: f.status === 'all' ? '' : f.status, limit: 25 };
   const list = useQuery({ queryKey: ['p', 'helpdesk', 'inbox', query], queryFn: () => platformApi.get<{ items: Row[]; total: number }>('/helpdesk/conversations', query), placeholderData: keepPreviousData, refetchInterval: 15_000 });
   return (
