@@ -21,6 +21,7 @@ import { AppError, notFound } from '../../lib/errors';
 import { idParam, parse } from '../../lib/http';
 import { isUuid } from '../../lib/list';
 import { runWithTenant } from '../../lib/tenant-context';
+import { downloadTurn, sendStream } from '../documents/download';
 import { storage } from '../documents/storage';
 import { exportInputSchema } from './exports';
 import { publicRun, startTrackedJob } from './runs.service';
@@ -105,8 +106,9 @@ jobFilesRouter.get('/job-files/:token', async (req, res) => {
     ]);
     if (!run?.fileStorageKey || !user || user.status !== 'active') throw gone();
     if (run.expiresAt && run.expiresAt.getTime() < Date.now()) throw gone();
+    await downloadTurn(req, res);
     const stream = await storage().open(run.fileStorageKey);
-    await db().auditLog.create({ data: { actorType: 'user', actorId: user.id, actorName: user.name, action: 'export.downloaded', entity: 'jobRun', entityId: run.id, summary: `${run.label} downloaded`, ip: clientIp(req), requestId: req.id as string | undefined } });
+    await db().auditLog.create({ data: { actorType: 'user', actorId: user.id, actorName: user.name, action: 'export.downloaded', entity: 'jobRun', entityId: run.id, summary: `${run.label} downloaded`, ip: clientIp(req), requestId: req.id as string | undefined } }).catch((e: unknown) => { stream.destroy(); throw e; });
     const name = run.fileName ?? 'export.csv';
     res.setHeader('Content-Type', run.fileContentType ?? 'application/octet-stream');
     if (run.fileSizeBytes) res.setHeader('Content-Length', String(run.fileSizeBytes));
@@ -114,11 +116,6 @@ jobFilesRouter.get('/job-files/:token', async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    await new Promise<void>((resolveP, reject) => {
-      stream.on('error', reject);
-      res.on('finish', () => resolveP());
-      res.on('close', () => resolveP());
-      stream.pipe(res);
-    });
+    await sendStream(res, stream);
   });
 });

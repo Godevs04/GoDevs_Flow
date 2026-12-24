@@ -86,7 +86,7 @@ async function orgWithOwner(phone = '98400 12345') {
   const o = await registerOrg();
   const organizationId = o.orgId;
   const userId = String(o.session.user.id);
-  await runWithTenant({ organizationId }, () => db().user.update({ where: { id: userId }, data: { phone } }));
+  await runWithTenant({ organizationId }, () => db().user.update({ where: { id: userId }, data: { phone, emailVerifiedAt: new Date() } }));
   const send = (channels: ('in_app' | 'email' | 'whatsapp')[], title = 'Big bill ₹29,500.00 for Karthik') =>
     runWithTenant({ organizationId }, () => deliver([{ kind: 'user', id: userId }], { event: 'sale.created', title, body: 'Invoice INV/26-27/0042', link: '/app/sales/42' }, channels));
   const notifications = () => runWithTenant({ organizationId }, () => db().notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, include: notificationInclude }));

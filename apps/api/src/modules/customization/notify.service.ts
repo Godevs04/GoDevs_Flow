@@ -11,6 +11,7 @@ import { recordUsage } from '../../lib/entitlements';
 import { emitToUser } from '../../realtime';
 import { getConfig } from './config.service';
 import { absoluteLink, deliveryAdapter, PermanentDeliveryError } from './delivery.adapters';
+import { mailsLastDay } from '../platform/system-mail';
 
 export const logger = pino({ name: 'customization', level: config.isTest ? 'silent' : config.LOG_LEVEL });
 
@@ -39,7 +40,7 @@ export async function resolveRecipients(recipients: readonly RecipientRef[]) {
   if (!userIds.length && !roleIds.length) return [];
   return db().user.findMany({
     where: { status: 'active', OR: [{ id: { in: userIds } }, { roles: { some: { roleId: { in: roleIds } } } }] },
-    select: { id: true, name: true, email: true, phone: true },
+    select: { id: true, name: true, email: true, emailVerifiedAt: true, phone: true },
   });
 }
 
@@ -54,11 +55,16 @@ export async function recipientNames(recipients: readonly Recipient[]) {
 
 type DeliveryPlan = { channel: NotificationChannel; status: NotificationDeliveryStatus; to?: string; detail?: string; log: { status: NotificationDeliveryStatus; detail?: string }[] };
 
+/** Why an alert was not mailed; the person is then asked in the app to confirm the address. */
+export const UNCONFIRMED = 'address not confirmed';
+
 /** The initial delivery entry for an outside channel: queued when it can be sent, otherwise an honest skip. */
-function plan(channel: External, to: string | null | undefined): DeliveryPlan {
+function plan(channel: External, to: string | null | undefined, confirmed = true): DeliveryPlan {
   const skip = (detail: string): DeliveryPlan => ({ channel, status: 'skipped', to: to ?? undefined, detail, log: [{ status: 'skipped', detail }] });
   if (!to) return skip(channel === 'email' ? 'no email address' : 'no mobile number on the user');
   if (!deliveryAdapter(channel).configured) return skip('not configured');
+  // The text is the business's own, and anybody can add a "colleague" with a stranger's address.
+  if (!confirmed) return skip(UNCONFIRMED);
   return { channel, status: 'queued', to, log: [{ status: 'queued' }] };
 }
 
@@ -83,7 +89,7 @@ export async function deliver(recipients: readonly RecipientRef[], msg: Message,
     for (const u of users) {
       const plans: DeliveryPlan[] = [];
       if (channels.includes('in_app')) plans.push({ channel: 'in_app', status: 'delivered', log: [] });
-      if (channels.includes('email')) plans.push(plan('email', u.email));
+      if (channels.includes('email')) plans.push(plan('email', u.email, Boolean(u.emailVerifiedAt)));
       if (channels.includes('whatsapp')) plans.push(plan('whatsapp', u.phone));
       const n = await db().notification.create({
         data: {
@@ -112,6 +118,15 @@ export async function deliver(recipients: readonly RecipientRef[], msg: Message,
 interface DeliverJob { organizationId: string; notificationId: string; channel: External }
 
 /** Sends one queued email/WhatsApp delivery. Transient failures are retried with exponential backoff (5 attempts). */
+/** All businesses share one mail account. Their alerts leave a third of its day for sign-in and payment mails, and one business gets a sixth at most. Runs as the tenant. */
+async function alertsUsedUp() {
+  if (!config.MAIL_DAILY_LIMIT) return false;
+  const { own, alerts } = await mailsLastDay();
+  if (own + alerts >= Math.floor((config.MAIL_DAILY_LIMIT * 2) / 3)) return true;
+  const here = await db().notificationDelivery.count({ where: { channel: 'email', status: 'sent', updatedAt: { gte: new Date(Date.now() - 86_400_000) } } });
+  return here >= Math.ceil(config.MAIL_DAILY_LIMIT / 6);
+}
+
 defineJob<DeliverJob>('notify.deliver', async (data, ctx) => {
   await runWithTenant({ organizationId: data.organizationId }, async () => {
     const d = await db().notificationDelivery.findUnique({
@@ -129,9 +144,13 @@ defineJob<DeliverJob>('notify.deliver', async (data, ctx) => {
       await record('skipped', 'not configured');
       return;
     }
+    if (data.channel === 'email' && (await alertsUsedUp())) {
+      await record('skipped', 'The daily mail allowance is used up');
+      return;
+    }
     const n = d.notification;
     try {
-      const r = await adapter.send(d.to, { title: n.title, body: n.body ?? undefined, link: absoluteLink(n.link ?? undefined) });
+      const r = await adapter.send(d.to, { id: d.id, title: n.title, body: n.body ?? undefined, link: absoluteLink(n.link ?? undefined) });
       await record('sent', undefined, r.id ?? 'accepted');
     } catch (err) {
       const detail = (err instanceof Error ? err.message : String(err)).slice(0, 300);

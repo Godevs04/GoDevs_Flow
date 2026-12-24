@@ -6,6 +6,8 @@ import { clearRefreshCookie, verifyPassword } from '../../lib/auth-tokens';
 import { AppError, forbidden } from '../../lib/errors';
 import { parse } from '../../lib/http';
 import { authLimiter, isMobileClient } from '../../middleware/security';
+import { closureCancelledMail, closureScheduledMail, type SystemMail } from '../platform/mail-templates';
+import { sendSystemMail } from '../platform/system-mail';
 import { cancelClosure, CLOSURE_DAYS, DELETED_NAME, eraseUser, openClosure, scheduleClosure } from './account.service';
 
 /** The signed-in person's own account. No permission is needed: everyone may delete their own login. */
@@ -25,6 +27,12 @@ const closureOut = (r: { reference: string; dueAt: Date; createdAt: Date } | nul
 accountRouter.get('/account/deletion', async (req, res) => {
   res.json({ isOwner: await isOwner(req), organizationName: req.auth!.organizationName, closureDays: CLOSURE_DAYS, closure: closureOut(await openClosure()) });
 });
+
+/** Only at an address they have confirmed. The app shows the same. */
+async function tellOwner(req: Request, mail: SystemMail) {
+  const u = await db().user.findUnique({ where: { id: req.auth!.userId }, select: { email: true, emailVerifiedAt: true } });
+  if (u?.emailVerifiedAt) sendSystemMail(u.email, { ...mail, userId: req.auth!.userId });
+}
 
 const password = z.string().min(1, 'Enter your password').max(128);
 
@@ -47,6 +55,7 @@ accountRouter.post('/account/business-closure', authLimiter, async (req, res) =>
   await confirmPassword(req, input.password);
   const { request, created } = await scheduleClosure(req.auth!.organizationId, req.auth!.userId);
   if (created) await audit(req, { action: 'organization.closure_scheduled', entity: 'organization', entityId: req.auth!.organizationId, summary: `Business closure ${request.reference} requested; data is erased after ${request.dueAt.toISOString().slice(0, 10)}` });
+  if (created) await tellOwner(req, closureScheduledMail(req.auth!.organizationId, request.reference, request.dueAt));
   res.status(created ? 201 : 200).json(closureOut(request));
 });
 
@@ -54,5 +63,6 @@ accountRouter.post('/account/business-closure/cancel', async (req, res) => {
   if (!(await isOwner(req))) throw forbidden('Only the owner can do this');
   await cancelClosure();
   await audit(req, { action: 'organization.closure_cancelled', entity: 'organization', entityId: req.auth!.organizationId, summary: 'Business closure cancelled' });
+  await tellOwner(req, closureCancelledMail(req.auth!.organizationId));
   res.status(204).end();
 });

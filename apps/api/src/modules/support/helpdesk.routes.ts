@@ -19,6 +19,7 @@ import { requirePlatformRole } from '../../middleware/auth';
 import { deliver } from '../customization/notify.service';
 import { rawUpload } from '../documents/upload';
 import { tenantAudit, type Actor } from '../platform/billing.service';
+import { supportAnsweredMail, supportCallMail } from '../platform/mail-templates';
 import { mailConfigured, sendSystemMail } from '../platform/system-mail';
 import { isTimezone } from './hours';
 import { addFile, addHistory, assertRoomForMessage, channelsOf, fileFields, finished, freeSlots, line, lockConversation, openState, sendFile, supportSettings, takeSlot, text, type Settings } from './support.service';
@@ -172,7 +173,7 @@ async function tellCustomer(id: string): Promise<'sent' | 'not_needed' | 'not_co
   const read = c.customerReadAt?.getTime() ?? 0;
   if (c.customerNotifiedAt && c.customerNotifiedAt.getTime() > read) return 'not_needed';
   if (c.channel === 'chat' && Date.now() - Math.max(read, last?.at.getTime() ?? 0) < 300_000) return 'not_needed';
-  for (const u of people) sendSystemMail(u.email, { title: `GoDevsFlow support answered ${c.number}`, body: `There is an answer to your request ${c.number}. Sign in to read it. Please do not reply to this message.`, link });
+  for (const u of people) sendSystemMail(u.email, { ...supportAnsweredMail(c.number, link), organizationId: c.organizationId, userId: u.id });
   await db().supportConversation.update({ where: { id }, data: { customerNotifiedAt: new Date() } });
   return 'sent';
 }
@@ -365,7 +366,7 @@ async function tellAboutCall(req: Request, c: Prisma.SupportCallGetPayload<{ inc
     await tenantAudit(c.organizationId, actorOf(req), { action: 'support.call_changed', entity: 'supportCall', entityId: c.id, summary: `Call with GoDevsFlow support ${what}` });
     if (c.status === 'completed' || c.user.status !== 'active') return false;
     await deliver([{ kind: 'user', id: c.user.id }], { event: 'support.call', title: `Your call with support ${what}`, body: c.status === 'cancelled' ? undefined : when, link: '/app/help' });
-    return sendSystemMail(c.user.email, { title: `Your call with GoDevsFlow support ${what}`, body: c.status === 'cancelled' ? 'Sign in to see the reason or to book another time.' : `Time: ${when} (${s.timezone}).`, link: '/app/help' });
+    return sendSystemMail(c.user.email, { ...supportCallMail(what, c.status === 'cancelled' ? 'Sign in to see the reason or to book another time.' : `Time: ${when} (${s.timezone}).`), userId: c.user.id });
   });
 }
 

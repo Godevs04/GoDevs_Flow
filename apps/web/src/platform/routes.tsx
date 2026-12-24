@@ -7,6 +7,7 @@ import { PlatformLoginPage } from './PlatformLogin';
 import { PlatformShell } from './PlatformShell';
 import { ModuleCatalogPage, PlansPage, PlatformAuditPage } from './pages/CatalogPages';
 import { AddonsPage, InsightsPage } from './pages/EntitlementPages';
+import { EmailPage } from './pages/EmailPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { TenantDetailPage, TenantsPage } from './pages/TenantsPage';
 import { BillingPage, InvoiceDetailPage } from './pages/BillingPages';
@@ -64,6 +65,7 @@ export const platformRoutes: RouteObject[] = [
       { path: 'helpdesk/report', element: <HelpdeskReportPage /> },
       { path: 'helpdesk/settings', element: <HelpdeskSettingsPage /> },
       { path: 'helpdesk/:id', element: <HelpdeskConversationPage /> },
+      { path: 'email', element: <EmailPage /> },
       { path: 'deployments', element: <DeploymentsPage /> },
     ],
   },

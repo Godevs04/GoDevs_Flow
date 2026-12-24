@@ -14006,65 +14006,6 @@
       "tenantSession": []
      }
     ],
-    "parameters": [
-     {
-      "name": "entityType",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "default": "general",
-       "type": "string",
-       "enum": [
-        "general",
-        "invoice",
-        "supplier",
-        "employee",
-        "product",
-        "customer",
-        "project",
-        "online_order",
-        "reimbursement",
-        "purchase_receipt"
-       ]
-      }
-     },
-     {
-      "name": "entityId",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "type": "string",
-       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-      }
-     },
-     {
-      "name": "folderId",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "type": "string",
-       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-      }
-     },
-     {
-      "name": "title",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "type": "string",
-       "maxLength": 140
-      }
-     },
-     {
-      "name": "note",
-      "in": "query",
-      "required": false,
-      "schema": {
-       "type": "string",
-       "maxLength": 500
-      }
-     }
-    ],
     "responses": {
      "200": {
       "description": "OK",
@@ -14084,9 +14025,6 @@
       "$ref": "#/components/responses/Error"
      },
      "404": {
-      "$ref": "#/components/responses/Error"
-     },
-     "422": {
       "$ref": "#/components/responses/Error"
      }
     },
@@ -29778,6 +29716,83 @@
         "required": [
          "version"
         ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/email": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformEmail",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/email/test": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformEmailTest",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
        }
       }
      }

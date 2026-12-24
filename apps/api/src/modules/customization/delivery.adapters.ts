@@ -1,16 +1,22 @@
 /**
- * Notification delivery adapters: email over SMTP (nodemailer) and WhatsApp through the Meta Cloud
- * API (approved template messages). Each adapter says whether it is configured; when it is not,
+ * Delivery adapters: email through Brevo's API (BREVO_API_KEY) or any SMTP server (nodemailer), and WhatsApp through the
+ * Meta Cloud API (approved template messages). Nothing outside this file knows which mail service is used. Each adapter says whether it is configured; when it is not,
  * deliveries are recorded as "skipped: not configured" instead of pretending to send.
  *
  * Adapters throw on failure; the delivery job retries with backoff and records every attempt.
  */
 import nodemailer from 'nodemailer';
 import { config } from '../../config';
+import { mailHtml, mailText } from './mail-layout';
 
 export interface OutgoingMessage {
+  /** Our own id of this message, a UUID. The same id again is the same message, so the mail service does not send it twice. */
+  id?: string;
   title: string;
+  /** Plain text. An empty line starts a new paragraph. */
   body?: string;
+  /** What the button that opens `link` says. */
+  button?: string;
   /** Absolute URL when APP_PUBLIC_URL is set, otherwise the in-app path. */
   link?: string;
 }
@@ -23,22 +29,106 @@ export interface DeliveryAdapter {
   send(to: string, msg: OutgoingMessage): Promise<{ id?: string }>;
 }
 
-/** Thrown for failures that retrying cannot fix (bad address, rejected template…). */
-export class PermanentDeliveryError extends Error {}
+/** Why a message did not go out. Never holds an address or any text of the message, so it may be stored and logged. */
+export type FailureKind = 'address' | 'refused' | 'login' | 'sender' | 'limit' | 'busy' | 'timeout' | 'unreachable' | 'unknown';
+
+export class DeliveryError extends Error {
+  constructor(message: string, readonly kind: FailureKind = 'unknown') { super(message); }
+}
+
+/** Thrown for failures that retrying at once cannot fix (bad address, rejected template, wrong key…). */
+export class PermanentDeliveryError extends DeliveryError {
+  constructor(message: string, kind: FailureKind = 'refused') { super(message, kind); }
+}
+
+export const failureKind = (err: unknown): FailureKind => (err instanceof DeliveryError ? err.kind : 'unknown');
+
+// ------------------------------------------------------------------ email
+
+/** `GoDevsFlow <hi@godevsflow.com>` or only the address. */
+export function parseSender(from: string): { name: string; email: string } {
+  const m = /^\s*"?([^"<]*?)"?\s*<([^<>\s]+)>\s*$/.exec(from);
+  return { name: m?.[1] || 'GoDevsFlow', email: m?.[2] ?? from.trim() };
+}
+
+interface MailOptions {
+  from: string;
+  /** Where answers go. Unset: to the sender's address. */
+  replyTo?: string;
+  website?: string;
+  /** Refuse addresses that cannot exist, see `isInvented`. */
+  refuseInvented?: boolean;
+}
+
+/** One line, so that no text can add a header of its own. */
+const subjectOf = (msg: OutgoingMessage) => msg.title.replace(/\s+/g, ' ').trim().slice(0, 200);
+const refuseIfInvented = (o: MailOptions, to: string) => {
+  if (o.refuseInvented && isInvented(to)) throw new PermanentDeliveryError('Not sent: this address is a made-up one', 'address');
+};
+
+// ------------------------------------------------------------------ email (Brevo API)
+
+export interface BrevoOptions extends MailOptions { apiKey: string; apiBase?: string; fetchImpl?: typeof fetch; timeoutMs?: number }
+
+/**
+ * https://developers.brevo.com/reference/send-transac-email. HTTPS only, so it also works where a host blocks the mail
+ * ports. Brevo's own words are left out of the errors: they may name an address, or the server's IP address.
+ */
+export function createBrevoAdapter(o: BrevoOptions): DeliveryAdapter {
+  const doFetch = o.fetchImpl ?? fetch;
+  const sender = parseSender(o.from);
+  const replyTo = o.replyTo ?? sender.email;
+  const footer = { replyTo, website: o.website };
+  const plain = (s: string) => s.replace(/\{(?=[{%])/g, '{ ');
+  return {
+    channel: 'email', name: 'brevo', configured: true,
+    async send(to, msg) {
+      refuseIfInvented(o, to);
+      let res: Response;
+      try {
+        res = await doFetch(`${(o.apiBase ?? 'https://api.brevo.com/v3').replace(/\/$/, '')}/smtp/email`, {
+          method: 'POST',
+          headers: { 'api-key': o.apiKey, 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({
+            sender, to: [{ email: to }], replyTo: { email: replyTo }, subject: plain(subjectOf(msg)),
+            // Brevo fills in {{ … }} and {% … %} itself. A business may have typed them; here they are only text.
+            htmlContent: mailHtml(msg, footer).replace(/\{(?=[{%])/g, '&#123;'), textContent: plain(mailText(msg, footer)),
+            ...(msg.id ? { headers: { idempotencyKey: msg.id } } : {}),
+          }),
+          // The key must not follow a redirect to another server.
+          redirect: 'error',
+          signal: AbortSignal.timeout(o.timeoutMs ?? 15_000),
+        });
+      } catch (err) {
+        const late = (err as Error).name === 'TimeoutError';
+        throw new DeliveryError(late ? 'Brevo did not answer in time' : 'Brevo could not be reached', late ? 'timeout' : 'unreachable');
+      }
+      const answer = (await res.json().catch(() => ({}))) as { messageId?: string; code?: string };
+      if (res.ok) return { id: answer.messageId };
+      const code = typeof answer.code === 'string' && /^[\w -]{1,60}$/.test(answer.code) ? answer.code : '';
+      // An earlier try of this very message got through, only its answer was lost. Brevo remembers it for 30 minutes.
+      if (msg.id && res.status === 400 && /^(duplicate_parameter|duplicate_request|Request already processed)$/.test(code)) return { id: undefined };
+      const what = `Brevo answered ${res.status}${code ? ` (${code})` : ''}`;
+      if (res.status === 429) throw new DeliveryError(what, 'busy');
+      if (res.status >= 500 || res.status === 408) throw new DeliveryError(what, 'unreachable');
+      if (res.status === 402 || /credits/i.test(code)) throw new PermanentDeliveryError(what, 'limit');
+      if (res.status === 401 || res.status === 403 || /unauthorized|permission_denied|api-key|authentication failed|under_validation/i.test(code)) throw new PermanentDeliveryError(what, 'login');
+      if (/domain|dns|dmarc|sender/i.test(code)) throw new PermanentDeliveryError(what, 'sender');
+      throw new PermanentDeliveryError(what, 'refused');
+    },
+  };
+}
 
 // ------------------------------------------------------------------ email (SMTP)
 
-export interface SmtpOptions {
+export interface SmtpOptions extends MailOptions {
   host: string;
   port: number;
   secure?: boolean;
   user?: string;
   pass?: string;
-  from: string;
   /** Tests against a local server without a certificate. */
   ignoreTls?: boolean;
-  /** Refuse addresses that cannot exist, see `isInvented`. */
-  refuseInvented?: boolean;
 }
 
 /**
@@ -46,6 +136,18 @@ export interface SmtpOptions {
  * providers block senders for that.
  */
 export const isInvented = (address: string) => /(\.(demo|test|example|invalid|localhost)|[@.]example\.(com|net|org))>?\s*$/i.test(address);
+
+/** From the codes nodemailer and the server give, never from their text: that often repeats the address. */
+function smtpFailure(err: unknown): DeliveryError {
+  if (err instanceof DeliveryError) return err;
+  const { code, responseCode: reply, command } = err as { code?: string; responseCode?: number; command?: string };
+  const what = `The mail server ${reply ? `answered ${reply}` : `could not be used (${code ?? 'no answer'})`}`;
+  if (code === 'EAUTH') return new PermanentDeliveryError(what, 'login');
+  // 5xx replies are permanent (bad mailbox, policy); 4xx and network errors are worth retrying.
+  if (reply && reply >= 500) return new PermanentDeliveryError(what, command === 'RCPT TO' ? 'address' : command === 'MAIL FROM' ? 'sender' : 'refused');
+  if (reply) return new DeliveryError(what, 'busy');
+  return new DeliveryError(what, code === 'ETIMEDOUT' ? 'timeout' : 'unreachable');
+}
 
 export function createSmtpAdapter(o: SmtpOptions): DeliveryAdapter {
   const transport = nodemailer.createTransport({
@@ -55,20 +157,23 @@ export function createSmtpAdapter(o: SmtpOptions): DeliveryAdapter {
     requireTLS: Boolean(o.user) && !o.secure && !o.ignoreTls,
     ignoreTLS: o.ignoreTls, connectionTimeout: 15_000, greetingTimeout: 10_000, socketTimeout: 30_000,
   });
+  const sender = parseSender(o.from);
+  const replyTo = o.replyTo ?? sender.email;
+  const footer = { replyTo, website: o.website };
   return {
     channel: 'email', name: 'smtp', configured: true,
     async send(to, msg) {
-      if (o.refuseInvented && isInvented(to)) throw new PermanentDeliveryError('Not sent: this address is a made-up one');
-      const text = [msg.body, msg.link ? `Open: ${msg.link}` : ''].filter(Boolean).join('\n\n') || msg.title;
+      refuseIfInvented(o, to);
       try {
-        const info = await transport.sendMail({ from: o.from, to, subject: msg.title.slice(0, 200), text });
-        if (info.rejected?.length) throw new PermanentDeliveryError(`Recipient rejected: ${info.rejected.map(String).join(', ')}`);
+        const info = await transport.sendMail({
+          from: { name: sender.name, address: sender.email }, to: { name: '', address: to }, replyTo, subject: subjectOf(msg), text: mailText(msg, footer), html: mailHtml(msg, footer),
+          // The same on every try, so that a mail program shows it once.
+          ...(msg.id ? { messageId: `<${msg.id}@${sender.email.split('@')[1]}>` } : {}),
+        });
+        if (info.rejected?.length) throw new PermanentDeliveryError('Recipient rejected', 'address');
         return { id: info.messageId };
       } catch (err) {
-        const code = (err as { responseCode?: number }).responseCode;
-        // 5xx SMTP replies are permanent (bad mailbox, policy); 4xx and network errors are worth retrying.
-        if (code && code >= 500 && code < 600) throw new PermanentDeliveryError((err as Error).message);
-        throw err;
+        throw smtpFailure(err);
       }
     },
   };
@@ -101,7 +206,7 @@ export function createWhatsAppAdapter(o: WhatsAppOptions): DeliveryAdapter {
     channel: 'whatsapp', name: 'meta-cloud', configured: true,
     async send(to, msg) {
       const phone = normalisePhone(to);
-      if (!phone) throw new PermanentDeliveryError('Not a valid mobile number');
+      if (!phone) throw new PermanentDeliveryError('Not a valid mobile number', 'address');
       const details = [msg.body, msg.link].filter(Boolean).join(' · ') || '-';
       const res = await doFetch(`${o.apiBase.replace(/\/$/, '')}/${encodeURIComponent(o.phoneNumberId)}/messages`, {
         method: 'POST',
@@ -141,8 +246,11 @@ const notConfigured = (channel: 'email' | 'whatsapp'): DeliveryAdapter => ({
 
 function fromEnv(channel: 'email' | 'whatsapp'): DeliveryAdapter {
   if (channel === 'email') {
-    if (!config.SMTP_HOST || !config.SMTP_FROM) return notConfigured('email');
-    return createSmtpAdapter({ host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_SECURE === '1', user: config.SMTP_USER, pass: config.SMTP_PASS, from: config.SMTP_FROM, refuseInvented: config.isProd });
+    if (!config.SMTP_FROM) return notConfigured('email');
+    const mail: MailOptions = { from: config.SMTP_FROM, replyTo: config.SMTP_REPLY_TO, website: config.APP_PUBLIC_URL, refuseInvented: config.isProd };
+    if (config.BREVO_API_KEY) return createBrevoAdapter({ ...mail, apiKey: config.BREVO_API_KEY });
+    if (!config.SMTP_HOST) return notConfigured('email');
+    return createSmtpAdapter({ ...mail, host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_SECURE === '1', user: config.SMTP_USER, pass: config.SMTP_PASS });
   }
   if (!config.WHATSAPP_TOKEN || !config.WHATSAPP_PHONE_NUMBER_ID) return notConfigured('whatsapp');
   return createWhatsAppAdapter({ token: config.WHATSAPP_TOKEN, phoneNumberId: config.WHATSAPP_PHONE_NUMBER_ID, template: config.WHATSAPP_TEMPLATE, language: config.WHATSAPP_TEMPLATE_LANG, apiBase: config.WHATSAPP_API_BASE });

@@ -12,6 +12,9 @@ import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/auth';
 import { isMobileClient, requireClientHeader } from '../../middleware/security';
 import { db } from '../../db/client';
+import { accountLockedMail } from '../platform/mail-templates';
+import { sendSystemMail } from '../platform/system-mail';
+import { UNCONFIRMED } from '../customization/notify.service';
 import { linksReady, requestPasswordReset, resetPassword, sendVerification, verifyEmail } from './account-links.service';
 import { navigationFor } from './navigation';
 import { registerOrganization } from './onboarding.service';
@@ -55,10 +58,14 @@ export async function sessionPayload(auth: TenantAuth) {
     }),
     db().businessSettings.findFirst({ select: { requirePurchaseOrder: true } }),
   ]);
+  const unconfirmed = !me?.emailVerifiedAt && linksReady();
   return {
     user: { id: auth.userId, name: auth.userName, email: auth.email },
-    /** Asked of those who run the business: we write to them about it. Staff may sign in with an address that gets no mail. */
-    confirmEmail: !me?.emailVerifiedAt && auth.grants.includes('*') && linksReady(),
+    /**
+     * Asked of those who run the business, because we write to them about it, and of staff once an alert was held back for
+     * want of it. Other staff may sign in with an address that gets no mail.
+     */
+    confirmEmail: unconfirmed && (auth.grants.includes('*') || Boolean(await db().notificationDelivery.findFirst({ where: { channel: 'email', detail: UNCONFIRMED, notification: { userId: auth.userId } }, select: { id: true } }))),
     organization: { id: org!.id, name: org!.name, slug: org!.slug, industry: org!.industry, currency: org!.currency, status: org!.status },
     subscription: sub ? { planCode: sub.planCode, status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd, standing: auth.standing } : null,
     grants: auth.grants,
@@ -113,19 +120,23 @@ authRouter.post('/login', async (req, res) => {
   }
 
   const matches: typeof candidates = [];
+  const wrong: typeof candidates = [];
   for (const u of candidates) {
     if (u.lockedUntil && u.lockedUntil > new Date()) continue;
-    if (await verifyPassword(u.passwordHash, input.password)) matches.push(u);
-    else {
-      await runWithTenant({ organizationId: u.organizationId }, async () => {
-        const failed = (u.failedLoginCount ?? 0) + 1;
-        await db().user.update({
-          where: { id: u.id },
-          data: { failedLoginCount: failed >= MAX_FAILED ? 0 : failed, ...(failed >= MAX_FAILED ? { lockedUntil: new Date(Date.now() + LOCK_MS) } : {}) },
-        });
-        await audit(req, { action: 'auth.login_failed', entity: 'user', entityId: u.id, summary: failed >= MAX_FAILED ? 'Account locked for 15 minutes' : 'Wrong password' });
+    (await verifyPassword(u.passwordHash, input.password) ? matches : wrong).push(u);
+  }
+  // Somebody with two businesses and two passwords has made no mistake when one of them fits.
+  for (const u of matches.length ? [] : wrong) {
+    await runWithTenant({ organizationId: u.organizationId }, async () => {
+      const failed = (u.failedLoginCount ?? 0) + 1;
+      await db().user.update({
+        where: { id: u.id },
+        data: { failedLoginCount: failed >= MAX_FAILED ? 0 : failed, ...(failed >= MAX_FAILED ? { lockedUntil: new Date(Date.now() + LOCK_MS) } : {}) },
       });
-    }
+      await audit(req, { action: 'auth.login_failed', entity: 'user', entityId: u.id, summary: failed >= MAX_FAILED ? 'Account locked for 15 minutes' : 'Wrong password' });
+      // Once a day at most, and only to a confirmed address: guessing must not become a way to fill a mailbox.
+      if (failed >= MAX_FAILED && u.emailVerifiedAt) sendSystemMail(u.email, { ...accountLockedMail(u.id), userId: u.id });
+    });
   }
   if (!matches.length) {
     if (candidates.every((u) => u.lockedUntil && u.lockedUntil > new Date())) {

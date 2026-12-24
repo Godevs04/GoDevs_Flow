@@ -5,15 +5,16 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { config } from '../../config';
-import { db, inTransaction } from '../../db/client';
+import { db, inTransaction, Prisma, rawQuery, type DbClient } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam } from '../../lib/http';
-import { runWithTenant } from '../../lib/tenant-context';
+import { requireTenant, runWithTenant } from '../../lib/tenant-context';
 import { UUID_RE } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { assertRoomForFile } from '../documents/room';
-import { newStorageKey, storage } from '../documents/storage';
+import { downloadTurn, sendStream } from '../documents/download';
+import { discard, newStorageKey, storage } from '../documents/storage';
 import { fileFromRequest, rawUpload } from '../documents/upload';
 
 const signingKey = createHmac('sha256', config.jwtSecret).update('godevsflow:item-photo:v1').digest();
@@ -44,14 +45,22 @@ photoFilesRouter.get('/images/:token', async (req, res) => {
   await runWithTenant({ organizationId: t.org }, async () => {
     const org = await db().organization.findUnique({ where: { id: t.org }, select: { status: true } });
     const p = org?.status === 'active' ? await db().product.findUnique({ where: { id: t.id }, select: { imageKey: true, imageMime: true } }) : null;
-    if (!p?.imageKey || mark(p.imageKey) !== t.photo || !(await storage().exists(p.imageKey))) throw notFound('Photo');
+    if (!p?.imageKey || mark(p.imageKey) !== t.photo) throw notFound('Photo');
+    await downloadTurn(req, res);
     const file = await storage().open(p.imageKey);
     res.set({ 'Content-Type': p.imageMime ?? 'application/octet-stream', 'Cache-Control': 'private, max-age=43200, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox" });
-    await new Promise<void>((done, fail) => { file.on('error', fail); res.on('close', done); file.pipe(res); });
+    await sendStream(res, file);
   });
 });
 
 export const photoRouter = Router();
+
+/** The photo an item has now. The item is held until the transaction ends: of two changes at once, the second must see, and delete, the photo of the first. */
+async function photoToReplace(tx: DbClient, id: string) {
+  await rawQuery(Prisma.sql`SELECT id FROM products WHERE id = ${id}::uuid AND "organizationId" = ${requireTenant().organizationId}::uuid FOR UPDATE`);
+  return tx.product.findUniqueOrThrow({ where: { id }, select: { imageKey: true, imageBytes: true } });
+}
+
 /** The picture is the request body. An earlier one is replaced and deleted. */
 photoRouter.put('/products/:id/photo', requirePermission('catalog.product.edit'), rawUpload, async (req, res) => {
   const file = fileFromRequest(req);
@@ -64,27 +73,32 @@ photoRouter.put('/products/:id/photo', requirePermission('catalog.product.edit')
   let old: string | null;
   try {
     old = await inTransaction(async (tx) => {
-      const now = await tx.product.findUniqueOrThrow({ where: { id }, select: { imageKey: true, imageBytes: true } });
+      const now = await photoToReplace(tx, id);
       await assertRoomForFile(file.data.length - (now.imageBytes ?? 0), req.auth!.userId);
       await tx.product.update({ where: { id }, data: { imageKey, imageMime: file.mime, imageBytes: file.data.length } });
       return now.imageKey;
     });
   } catch (e) {
-    await storage().remove(imageKey);
+    await discard(imageKey);
     throw e;
   }
-  if (old) await storage().remove(old);
+  // The new photo is saved: that the old one could not be deleted is no reason to report a failure.
+  if (old) await discard(old);
   await audit(req, { action: 'product.photo_changed', entity: 'product', entityId: id, summary: `Photo of ${before.name} ${before.imageKey ? 'replaced' : 'added'}` });
   res.json({ imageUrl: photoUrl({ organizationId: req.auth!.organizationId, id, imageKey }) });
 });
 
 photoRouter.delete('/products/:id/photo', requirePermission('catalog.product.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Product');
-  const before = await db().product.findUnique({ where: { id }, select: { imageKey: true, name: true } });
+  const before = await db().product.findUnique({ where: { id }, select: { name: true } });
   if (!before) throw notFound('Product');
-  if (before.imageKey) {
-    await db().product.update({ where: { id }, data: { imageKey: null, imageMime: null, imageBytes: null } });
-    await storage().remove(before.imageKey);
+  const old = await inTransaction(async (tx) => {
+    const { imageKey } = await photoToReplace(tx, id);
+    if (imageKey) await tx.product.update({ where: { id }, data: { imageKey: null, imageMime: null, imageBytes: null } });
+    return imageKey;
+  });
+  if (old) {
+    await discard(old);
     await audit(req, { action: 'product.photo_removed', entity: 'product', entityId: id, summary: `Photo of ${before.name} removed` });
   }
   res.status(204).end();

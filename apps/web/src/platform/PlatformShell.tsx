@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Blocks, Building2, CreditCard, Gauge, Headset, LifeBuoy, LogOut, Menu, PackagePlus, ReceiptIndianRupee, ScrollText, Server, ShieldCheck, TrendingUp } from 'lucide-react';
+import { Blocks, Building2, CreditCard, Gauge, Headset, LifeBuoy, LogOut, Mail, Menu, PackagePlus, ReceiptIndianRupee, ScrollText, Server, ShieldCheck, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { platformApi } from '../lib/api';
@@ -19,6 +19,7 @@ const NAV = [
   { to: '/platform-admin/insights', label: 'Upgrades', icon: TrendingUp, roles: ['super_admin', 'operator'] },
   { to: '/platform-admin/helpdesk', label: 'Customer support', icon: Headset },
   { to: '/platform-admin/support', label: 'Support access', icon: LifeBuoy },
+  { to: '/platform-admin/email', label: 'Email', icon: Mail },
   { to: '/platform-admin/deployments', label: 'Deployments', icon: Server },
   { to: '/platform-admin/audit', label: 'Platform audit', icon: ScrollText, roles: ['super_admin'] },
 ];

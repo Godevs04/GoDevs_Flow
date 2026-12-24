@@ -162,7 +162,7 @@ export function VerifyEmailPage() {
   );
 }
 
-/** Asks an owner to confirm their address. Nothing is blocked meanwhile. */
+/** Asks an owner to confirm their address, and staff once an alert could not be mailed to them. Nothing is blocked meanwhile. */
 export function ConfirmEmailBar() {
   const session = useTenant((s) => s.session);
   const [busy, setBusy] = useState(false);
@@ -190,10 +190,12 @@ export function ConfirmEmailBar() {
       setBusy(false);
     }
   };
+  // An owner got the link when registering. Staff were added by somebody else and have had none.
+  const owner = session.grants.includes('*');
   return (
     <div role="status" className="border-b border-line bg-sunken px-5 py-1.5 text-[13px] text-ink-2">
-      Please confirm your email: open the link we sent to <span className="font-medium break-all">{session.user.email}</span>.{' '}
-      <button type="button" disabled={busy} onClick={() => void send()} className="font-semibold underline disabled:opacity-60">Send the link again</button>
+      {owner ? 'Please confirm your email: open the link we sent to ' : 'To get alerts by email, confirm your address '}<span className="font-medium break-all">{session.user.email}</span>.{' '}
+      <button type="button" disabled={busy} onClick={() => void send()} className="font-semibold underline disabled:opacity-60">{owner ? 'Send the link again' : 'Send me a link'}</button>
     </div>
   );
 }

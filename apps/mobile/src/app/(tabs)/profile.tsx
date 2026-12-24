@@ -36,7 +36,7 @@ export default function Profile() {
   return (
     <Screen>
       <View style={s.who}><Avatar name={user.name} size={56} /><View style={s.flex}><Txt v="heading">{user.name}</Txt><Txt v="small" c={color.ink3}>{user.email}</Txt></View></View>
-      {session.confirmEmail ? <ConfirmEmail email={user.email} /> : null}
+      {session.confirmEmail ? <ConfirmEmail email={user.email} owner={session.grants.includes('*')} /> : null}
       <Panel title="Business">
         <View style={s.pad}>
           <Field label="Name" value={org.name} />
@@ -75,12 +75,13 @@ export default function Profile() {
 }
 
 /** Shown until the address is confirmed. Everything works without it. */
-function ConfirmEmail({ email }: { email: string }) {
+/** An owner got the link when registering. Staff are asked once an alert could not be mailed to them, and have had none. */
+function ConfirmEmail({ email, owner }: { email: string; owner: boolean }) {
   const send = useWrite(() => api.post<{ status: 'sent' | 'confirmed' }>('/auth/verify-email/send'), (r) => { if (r.status === 'confirmed') { toast('Your email is confirmed already'); void refresh(); } });
   const sent = send.data?.status === 'sent';
   return (
-    <Notice tone={send.isError ? 'warning' : 'info'} action={sent ? undefined : <TextLink label={send.isPending ? 'Sending…' : 'Send the link again'} onPress={() => { if (!send.isPending) send.mutate(undefined); }} />}>
-      {sent ? `A new link is on its way to ${email}. Open it to confirm the address.` : send.isError ? errorText(send.error) : `Please confirm your email. Open the link we sent to ${email}.`}
+    <Notice tone={send.isError ? 'warning' : 'info'} action={sent ? undefined : <TextLink label={send.isPending ? 'Sending…' : owner ? 'Send the link again' : 'Send me a link'} onPress={() => { if (!send.isPending) send.mutate(undefined); }} />}>
+      {sent ? `${owner ? 'A new' : 'A'} link is on its way to ${email}. Open it to confirm the address.` : send.isError ? errorText(send.error) : owner ? `Please confirm your email. Open the link we sent to ${email}.` : `To get alerts by email, confirm your address ${email}.`}
     </Notice>
   );
 }

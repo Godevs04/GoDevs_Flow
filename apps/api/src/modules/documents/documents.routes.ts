@@ -20,9 +20,10 @@ import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { page, searchText, uid } from '../../lib/list';
 import { runWithTenant } from '../../lib/tenant-context';
 import { uuid, optStr, UUID_RE } from '../../lib/z';
-import { requirePermission } from '../../middleware/auth';
+import { loadTenantAuth, requirePermission } from '../../middleware/auth';
 import { assertRoomForFile } from './room';
-import { newStorageKey, sha256, storage } from './storage';
+import { downloadTurn, sendStream, setDownloadHeaders } from './download';
+import { discard, newStorageKey, sha256, storage } from './storage';
 import { fileFromRequest, rawUpload } from './upload';
 
 export const documentsRouter = Router();
@@ -208,7 +209,7 @@ async function keepOnlyIfSaved<T>(key: string, save: () => Promise<T>): Promise<
   try {
     return await save();
   } catch (e) {
-    await storage().remove(key).catch(() => undefined);
+    await discard(key);
     throw e;
   }
 }
@@ -325,24 +326,18 @@ documentFilesRouter.get('/files/:token', async (req, res) => {
     // Organisations are row-level secured too: inside the link's tenant only that organisation is visible.
     const org = await db().organization.findUnique({ where: { id: c.o }, select: { status: true } });
     if (!org || org.status !== 'active') throw fail();
-    const d = await db().storedDocument.findFirst({ where: { id: c.d, deletedAt: null }, select: { id: true, title: true, versions: { where: { version: c.v } } } });
+    const d = await db().storedDocument.findFirst({ where: { id: c.d, deletedAt: null }, select: { id: true, title: true, entityType: true, entityId: true, branchId: true, versions: { where: { version: c.v } } } });
     const v = d?.versions[0];
-    const user = await db().user.findUnique({ where: { id: c.u }, select: { id: true, name: true, status: true } });
-    if (!d || !v || !user || user.status !== 'active') throw fail();
+    if (!d || !v) throw fail();
+    // The right to see it may have been taken away since the link was made.
+    req.auth = await loadTenantAuth(c.u, c.o).catch(() => { throw fail(); });
+    if (!canEntity(req, d.entityType) || !branchOk(req, d.branchId)) throw fail();
+    if (d.entityType !== 'general' && d.entityId) await parentAccess(req, d.entityType, d.entityId).catch(() => { throw fail(); });
+    const user = { id: req.auth.userId, name: req.auth.userName };
+    await downloadTurn(req, res);
     const stream = await storage().open(v.storageKey);
-    await db().auditLog.create({ data: { actorType: 'user', actorId: user.id, actorName: user.name, action: 'document.downloaded', entity: 'document', entityId: d.id, summary: `${d.title} v${v.version} downloaded`, ip: clientIp(req), requestId: req.id as string | undefined } });
-    const safeName = (v.originalName ?? 'document').replace(/[^\w.\- ]+/g, '_');
-    res.setHeader('Content-Type', v.mime ?? 'application/octet-stream');
-    res.setHeader('Content-Length', String(v.sizeBytes ?? ''));
-    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(v.originalName ?? 'document')}`);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    await new Promise<void>((resolveP, reject) => {
-      stream.on('error', reject);
-      res.on('finish', () => resolveP());
-      res.on('close', () => resolveP());
-      stream.pipe(res);
-    });
+    await db().auditLog.create({ data: { actorType: 'user', actorId: user.id, actorName: user.name, action: 'document.downloaded', entity: 'document', entityId: d.id, summary: `${d.title} v${v.version} downloaded`, ip: clientIp(req), requestId: req.id as string | undefined } }).catch((e: unknown) => { stream.destroy(); throw e; });
+    setDownloadHeaders(res, { name: v.originalName ?? 'document', mime: v.mime, sizeBytes: v.sizeBytes });
+    await sendStream(res, stream);
   });
 });

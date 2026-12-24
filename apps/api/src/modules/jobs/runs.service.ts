@@ -128,7 +128,8 @@ defineJob<RunData>('job.run', async (data, ctx) => {
       });
     } catch (err) {
       jobsLogger.warn({ err, runId, type: run.type, attempt: ctx.attempt }, 'job run failed');
-      if (ctx.isFinal || err instanceof AppError) return fail(safeError(err));
+      // A refusal stays one; a store that did not answer may do so next time.
+      if (ctx.isFinal || (err instanceof AppError && err.status < 500)) return fail(safeError(err));
       await db().jobRun.update({ where: { id: runId }, data: { status: 'queued', error: safeError(err) } });
       throw err; // retried with backoff
     }

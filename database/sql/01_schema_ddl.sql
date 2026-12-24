@@ -10512,6 +10512,47 @@ ALTER TYPE "PurchaseOrderStatus" ADD VALUE 'closed';
 ALTER TABLE products ADD COLUMN     "imageBytes" INTEGER;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261229090000_system_mails
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive: what became of each email that GoDevsFlow itself sends. Neither the address (only a keyed fingerprint) nor any text is kept.
+-- CreateEnum
+CREATE TYPE "SystemMailStatus" AS ENUM ('queued', 'sent', 'failed', 'refused');
+
+-- CreateTable
+CREATE TABLE system_mails (
+    id UUID NOT NULL,
+    template TEXT NOT NULL,
+    "organizationId" UUID,
+    "userId" UUID,
+    "addressHash" TEXT,
+    unconfirmed BOOLEAN NOT NULL DEFAULT false,
+    "dedupeKey" TEXT,
+    status "SystemMailStatus" NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    failure TEXT,
+    detail TEXT,
+    service TEXT,
+    "providerId" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+    "sentAt" TIMESTAMPTZ(3),
+
+    CONSTRAINT system_mails_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "system_mails_dedupeKey_key" ON system_mails("dedupeKey");
+
+-- CreateIndex
+CREATE INDEX "system_mails_createdAt_idx" ON system_mails("createdAt");
+
+-- CreateIndex
+CREATE INDEX "system_mails_status_updatedAt_idx" ON system_mails(status, "updatedAt");
+
+-- CreateIndex
+CREATE INDEX "system_mails_addressHash_createdAt_idx" ON system_mails("addressHash", "createdAt");
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -10566,6 +10607,13 @@ END $$;
 ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON public.organizations;
 CREATE POLICY tenant_isolation ON public.organizations USING (public.gdf_tenant_visible(id)) WITH CHECK (public.gdf_tenant_visible(id));
+
+-- Our own mail belongs to the platform, also when it is about a business. Work done for a business sees and writes only its own rows.
+ALTER TABLE public.system_mails ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS platform_or_own ON public.system_mails;
+CREATE POLICY platform_or_own ON public.system_mails
+  USING (nullif(current_setting('app.org_id', true), '') IS NULL OR public.gdf_tenant_visible("organizationId"))
+  WITH CHECK (nullif(current_setting('app.org_id', true), '') IS NULL OR public.gdf_tenant_visible("organizationId"));
 
 -- Configuration history and the notification delivery log are append-only for the application.
 REVOKE UPDATE, DELETE ON TABLE public.custom_config_versions, public.notification_delivery_log FROM gdf_app;
@@ -11967,5 +12015,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '5e7fa71a727f18e393c7705ed8af63c615bc092a745e2d78264d3a9bf102c528', now(), '20261228093000_order_closed_and_photo_size', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228093000_order_closed_and_photo_size');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, 'c5c2831bbf25940f4e6f9e6fc37f0f2fd900abbfe2d4c21b32079deeb31c3012', now(), '20261229090000_system_mails', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261229090000_system_mails');
 
 COMMIT;

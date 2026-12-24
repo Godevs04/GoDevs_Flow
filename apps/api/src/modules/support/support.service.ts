@@ -8,8 +8,10 @@ import { SUPPORT_FILE_TYPES, SUPPORT_LIMITS, type SupportChannelId, type Support
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { requireTenant } from '../../lib/tenant-context';
-import { newStorageKey, sha256, storage } from '../documents/storage';
+import { downloadTurn, sendStream, setDownloadHeaders } from '../documents/download';
+import { discard, newStorageKey, sha256, storage } from '../documents/storage';
 import { fileFromRequest } from '../documents/upload';
+import { staffMail } from '../platform/mail-templates';
 import { mailConfigured, sendSystemMail } from '../platform/system-mail';
 import { isOpen, opensAt, possibleSlots, type CallRules, type Hours } from './hours';
 
@@ -69,7 +71,7 @@ export const openState = (s: Settings, now = new Date()) => ({ openNow: isOpen(s
 
 /** Tells the support mailbox that something new is in the console. Nothing a customer typed goes into the mail. */
 export function mailSupport(s: Settings, title: string, body: string, link: string) {
-  return s.supportEmail ? sendSystemMail(s.supportEmail, { title, body, link }) : false;
+  return s.supportEmail ? sendSystemMail(s.supportEmail, staffMail(title, body, link)) : false;
 }
 
 // ---- conversations ---------------------------------------------------------------------
@@ -113,39 +115,45 @@ export async function addFile(req: Request, conversationId: string, messageId: s
   if (file.data.length > SUPPORT_LIMITS.fileBytes) throw new AppError('VALIDATION_FAILED', `A file can be at most ${SUPPORT_LIMITS.fileBytes / MB} MB`);
   const org = requireTenant().organizationId;
   const hash = sha256(file.data);
+  /** The same file if it is already there; refuses what may not be added. */
+  const check = async () => {
+    const m = await db().supportMessage.findFirst({ where: { id: messageId, conversationId, ...author }, include: { files: { select: { ...fileFields, sha256: true } } } });
+    if (!m) throw notFound('Message');
+    const same = m.files.find((f) => f.sha256 === hash);
+    if (same) return { id: same.id, name: same.name, mime: same.mime, sizeBytes: same.sizeBytes };
+    if (Date.now() - m.at.getTime() > 3_600_000) throw new AppError('INVALID_STATE', 'Files can be added within an hour of the message. Send a new message for this one.');
+    if (m.files.length >= SUPPORT_LIMITS.filesPerMessage) throw new AppError('LIMIT_REACHED', `A message can have ${SUPPORT_LIMITS.filesPerMessage} files`, { kind: 'supportFiles', limit: SUPPORT_LIMITS.filesPerMessage });
+    const used = (await db().supportFile.aggregate({ _sum: { sizeBytes: true } }))._sum.sizeBytes ?? 0;
+    if (used + file.data.length > SUPPORT_LIMITS.fileBytesPerBusiness) throw new AppError('LIMIT_REACHED', 'There is no more room for files sent to support. The message itself was sent.', { kind: 'supportFiles' });
+  };
+  const there = await check();
+  if (there) return there;
+  // Before the transaction: a slow bucket must not keep a database connection, and with it everybody else, waiting.
   const key = newStorageKey(org);
-  let stored = false;
+  await storage().put(key, file.data);
+  let kept = false;
   try {
-    return await inTransaction(async (tx) => {
+    const r = await inTransaction(async (tx) => {
       // One file at a time for each business, so that several sent together cannot pass a limit.
       await rawQuery(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`support-files:${org}`}, 0))::text`);
-      const m = await tx.supportMessage.findFirst({ where: { id: messageId, conversationId, ...author }, include: { files: { select: { ...fileFields, sha256: true } } } });
-      if (!m) throw notFound('Message');
-      const same = m.files.find((f) => f.sha256 === hash);
-      if (same) return { id: same.id, name: same.name, mime: same.mime, sizeBytes: same.sizeBytes };
-      if (Date.now() - m.at.getTime() > 3_600_000) throw new AppError('INVALID_STATE', 'Files can be added within an hour of the message. Send a new message for this one.');
-      if (m.files.length >= SUPPORT_LIMITS.filesPerMessage) throw new AppError('LIMIT_REACHED', `A message can have ${SUPPORT_LIMITS.filesPerMessage} files`, { kind: 'supportFiles', limit: SUPPORT_LIMITS.filesPerMessage });
-      const used = (await tx.supportFile.aggregate({ _sum: { sizeBytes: true } }))._sum.sizeBytes ?? 0;
-      if (used + file.data.length > SUPPORT_LIMITS.fileBytesPerBusiness) throw new AppError('LIMIT_REACHED', 'There is no more room for files sent to support. The message itself was sent.', { kind: 'supportFiles' });
-      stored = true;
-      await storage().put(key, file.data);
-      return tx.supportFile.create({ data: { messageId, storageKey: key, name: file.name, mime: file.mime, sizeBytes: file.data.length, sha256: hash }, select: fileFields });
+      const same = await check();
+      if (same) return { file: same, added: false };
+      const saved = await tx.supportFile.create({ data: { messageId, storageKey: key, name: file.name, mime: file.mime, sizeBytes: file.data.length, sha256: hash }, select: fileFields });
+      return { file: saved, added: true };
     });
-  } catch (e) {
-    if (stored) await storage().remove(key);
-    throw e;
+    // Only once it is committed.
+    kept = r.added;
+    return r.file;
+  } finally {
+    if (!kept) await discard(key);
   }
 }
 
-/** Always a download, never shown by the browser itself: a PDF from a stranger must not run on our address. */
 export async function sendFile(res: Response, f: { storageKey: string; name: string; mime: string; sizeBytes: number }) {
-  if (!(await storage().exists(f.storageKey))) throw notFound('File');
+  await downloadTurn(res.req as Request, res);
   const file = await storage().open(f.storageKey);
-  res.set({
-    'Content-Type': f.mime, 'Content-Length': String(f.sizeBytes), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox",
-    'Content-Disposition': `attachment; filename="${f.name.replace(/[^\w.\- ]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
-  });
-  await new Promise<void>((done, fail) => { file.on('error', fail); res.on('close', done); file.pipe(res); });
+  setDownloadHeaders(res, f);
+  await sendStream(res, file);
 }
 
 // ---- calls -----------------------------------------------------------------------------

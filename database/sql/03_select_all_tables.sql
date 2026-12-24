@@ -237,7 +237,7 @@ SELECT * FROM work_order_materials LIMIT 100;
 SELECT * FROM work_order_operations LIMIT 100;
 SELECT * FROM work_order_qc LIMIT 100;
 
--- ---- platform (15 tables) --------------------------------------------------------------------------------
+-- ---- platform (16 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_billing_settings LIMIT 100;
 SELECT * FROM platform_sequences LIMIT 100;
 SELECT * FROM saas_billing_accounts LIMIT 100;
@@ -253,6 +253,7 @@ SELECT * FROM support_grants LIMIT 100;
 SELECT * FROM platform_releases LIMIT 100;
 SELECT * FROM dedicated_deployments LIMIT 100;
 SELECT * FROM deployment_versions LIMIT 100;
+SELECT * FROM system_mails LIMIT 100;
 
 -- ---- printing (3 tables) --------------------------------------------------------------------------------
 SELECT * FROM document_templates LIMIT 100;

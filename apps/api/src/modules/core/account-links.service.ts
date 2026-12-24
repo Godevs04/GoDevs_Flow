@@ -7,6 +7,7 @@ import { audit } from '../../lib/audit';
 import { hashPassword, revokeAllForSubject } from '../../lib/auth-tokens';
 import { AppError } from '../../lib/errors';
 import { requireTenant, runWithTenant, withoutTenant } from '../../lib/tenant-context';
+import { passwordChangedMail, resetPasswordMail, verifyEmailMail, welcomeMail } from '../platform/mail-templates';
 import { mailConfigured, sendSystemMail } from '../platform/system-mail';
 
 /**
@@ -45,11 +46,7 @@ export async function sendVerification(user: Person): Promise<'sent' | 'too_many
   if (!linksReady()) return 'unavailable';
   const link = await newLink('verify_email', user);
   if (!link) return 'too_many';
-  sendSystemMail(user.email, {
-    title: 'Confirm your email address for GoDevsFlow',
-    body: 'Please confirm that this is your email address, so that we can reach you about your account.\n\nThe link works for 3 days. If you did not register with GoDevsFlow, ignore this message.',
-    link,
-  });
+  sendSystemMail(user.email, { ...verifyEmailMail(link), userId: user.id });
   return 'sent';
 }
 
@@ -61,17 +58,17 @@ export async function requestPasswordReset(email: string) {
   const accounts = await withoutTenant('password reset: find accounts by email across organisations', () =>
     db().user.findMany({
       where: { email, status: 'active', organization: { status: 'active' } },
-      select: { id: true, email: true, name: true, organizationId: true, organization: { select: { name: true } } }, orderBy: { id: 'asc' }, take: 10,
+      select: { id: true, email: true, name: true, emailVerifiedAt: true, organizationId: true, organization: { select: { name: true } } },
+      // Confirmed ones first: registrations a stranger made with this address must not push out the real account.
+      orderBy: [{ emailVerifiedAt: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], take: 10,
     }));
   for (const u of accounts) {
     await runWithTenant({ organizationId: u.organizationId }, async () => {
       const link = await newLink('reset_password', u);
       if (!link) return;
-      sendSystemMail(u.email, {
-        title: 'Choose a new GoDevsFlow password',
-        body: `Someone asked for a new password for your account at ${oneLine(u.organization.name)}.\n\nThe link works once, for 1 hour. If it was not you, ignore this message: your password stays as it is.`,
-        link,
-      });
+      // Anybody can register a business under somebody else's address. Its name could carry a message to that person.
+      const known = Boolean(u.emailVerifiedAt);
+      sendSystemMail(u.email, { ...resetPasswordMail(link, known ? oneLine(u.organization.name) : null), unconfirmed: !known, userId: u.id });
     });
   }
 }
@@ -99,6 +96,11 @@ export async function verifyEmail(req: Request, token: string) {
     }
     await tx.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } });
     await audit(req, { action: 'auth.email_verified', entity: 'user', entityId: row.userId, summary: 'Email address confirmed' });
+    // Only now is it known that the address is theirs, so the welcome does not go to strangers.
+    const org = await tx.organization.findUnique({ where: { id: row.organizationId }, select: { ownerUserId: true, subscription: { select: { status: true, trialEndsAt: true, plan: { select: { name: true } } } } } });
+    if (row.user.emailVerifiedAt || org?.ownerUserId !== row.userId) return;
+    const sub = org.subscription;
+    sendSystemMail(row.email, { ...welcomeMail(row.userId, sub?.status === 'trialing' && sub.trialEndsAt && sub.trialEndsAt > new Date() ? { plan: sub.plan.name, ends: sub.trialEndsAt } : null), userId: row.userId });
   }));
 }
 
@@ -116,10 +118,7 @@ export async function resetPassword(req: Request, token: string, password: strin
     // Whoever was signed in with the old password is signed out, on every device.
     await revokeAllForSubject(row.userId, 'password_reset');
     await audit(req, { action: 'auth.password_reset', entity: 'user', entityId: row.userId, summary: 'New password chosen through a link sent by email' });
-    sendSystemMail(row.email, {
-      title: 'Your GoDevsFlow password was changed',
-      body: 'Your password was just changed and all devices were signed out.\n\nIf it was not you, ask for a new password at once from the sign-in page and tell us.',
-    });
+    sendSystemMail(row.email, { ...passwordChangedMail(), userId: row.userId });
   }));
   return { email: row.email };
 }
