@@ -36,4 +36,13 @@ describe('partial edits', () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ email: null, gstin: null, stateCode: null, phone: '9876500012', paymentTermsDays: 15 });
   });
+
+  it('takes away what was emptied on a customer, and leaves the rest', async () => {
+    const o = await businessOrg();
+    const c = await api().post('/api/v1/customers').set(auth(o.token)).send({ name: 'Ravi', phone: '9876543210', email: 'ravi@example.test', gstin: '33AABCU9603R1ZM', group: 'Wholesale', notes: 'Pays monthly', creditDays: 30 });
+    expect(c.status).toBe(201);
+    const r = await api().patch(`/api/v1/customers/${c.body.id}`).set(auth(o.token)).send({ email: '', gstin: '', group: '', notes: '' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ email: null, gstin: null, stateCode: null, group: null, notes: null, phone: '9876543210', creditDays: 30 });
+  });
 });

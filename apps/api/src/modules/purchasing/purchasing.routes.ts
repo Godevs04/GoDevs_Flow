@@ -6,7 +6,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { audit, diff } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { idParam, inTransaction, parse, parsePatch } from '../../lib/http';
+import { emptied, idParam, inTransaction, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { idemKey, idFromKey, once } from '../../lib/once';
@@ -89,9 +89,7 @@ purchasingRouter.patch('/suppliers/:id', requirePermission('purchasing.supplier.
   const stateCode = stateOf({ gstin: 'gstin' in input ? input.gstin : before.gstin, address: 'address' in input ? input.address : before.address });
   const custom = await customFromBody(req, 'supplier', before);
   const { address, ...rest } = input;
-  // An emptied field parses to undefined, which Prisma would read as "leave it".
-  const emptied = Object.fromEntries((['phone', 'email', 'gstin', 'notes'] as const).filter((k) => k in rest && rest[k] === undefined).map((k) => [k, null]));
-  const s = await db().supplier.update({ where: { id }, data: { ...rest, ...emptied, address: jsonValue(address), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } });
+  const s = await db().supplier.update({ where: { id }, data: { ...rest, ...emptied(rest, ['phone', 'email', 'gstin', 'notes']), address: jsonValue(address), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } });
   const changes = diff(before as never, s as never, ['name', 'phone', 'gstin', 'paymentTermsDays']);
   if (Object.keys(changes).length) await audit(req, { action: 'supplier.updated', entity: 'supplier', entityId: id, changes, summary: `Supplier ${s.name} updated` });
   res.json(s);
