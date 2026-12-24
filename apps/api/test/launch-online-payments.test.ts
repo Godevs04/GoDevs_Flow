@@ -1,5 +1,6 @@
 /** Paying online: whatever is told, in whatever order and however often, money is counted once and never lost. */
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { db, Prisma, rawQuery } from '../src/db/client';
@@ -12,7 +13,7 @@ import { checkOnlinePayments } from '../src/modules/platform/online-payments.ser
 import { onlinePayment } from '../src/modules/platform/payment-adapters';
 import { createOrder } from '../src/modules/platform/razorpay';
 import { openPayment, payLater, payOnline, razorpay, tell, useFakeRazorpay } from './fake-razorpay';
-import { api, auth, createPlatformUser, login, PASSWORD, registerOrg, roleId, useDatabase } from './helpers';
+import { api, auth, createPlatformUser, login, PASSWORD, registerOrg, roleId, testDb, useDatabase } from './helpers';
 
 useDatabase();
 useFakeRazorpay();
@@ -483,6 +484,25 @@ describe('money that does not fit', () => {
     // The invoice can still be paid properly.
     await payOnline(s.id);
     expect((await sub(s)).status).toBe('active');
+  });
+
+  it('because of an error on our side: staff see it, and it is used once that is repaired', async () => {
+    const s = await asking();
+    const p = razorpay.pay(await openPayment(s.id));
+    const c = new pg.Client({ connectionString: testDb.adminUrl() });
+    await c.connect();
+    try {
+      await c.query(`CREATE FUNCTION broken() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'broken for a test'; END $$`);
+      await c.query('CREATE TRIGGER broken BEFORE UPDATE ON saas_invoices FOR EACH ROW EXECUTE FUNCTION broken()');
+      await tell('payment.captured', p);
+      expect((await payments(s))[0]).toMatchObject({ status: 'submitted', capturedAt: expect.any(Date), attention: 'waiting' });
+      expect((await listed(p)).attentionNote).not.toContain('broken');
+      expect((await sub(s)).status).toBe('trialing');
+      await c.query('DROP TRIGGER broken ON saas_invoices');
+    } finally { await c.end(); }
+    await later(10);
+    await paidOnce(s);
+    expect(await listed(p)).toBeUndefined();
   });
 
   it('because it is already going back: it is not used', async () => {

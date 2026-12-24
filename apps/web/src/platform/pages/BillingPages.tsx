@@ -222,7 +222,7 @@ function OnlineTab() {
                   <Td className="tabular text-ink-2">{date(p.submittedAt)}</Td>
                   <Td>{p.organization?.name ?? '—'}</Td>
                   <Td className="font-mono text-[12.5px]">{p.invoice.number}</Td>
-                  <Td>{paidHow(p)}{p.onlineOrder?.testMode ? ' · test' : ''}<span className="block font-mono text-[12px] text-ink-3">{p.reference}</span><Attention p={p} /></Td>
+                  <Td className="py-2">{paidHow(p)}{p.onlineOrder?.testMode ? ' · test' : ''}<span className="block font-mono text-[12px] text-ink-3">{p.reference}</span><Attention p={p} /></Td>
                   <Td align="right">{paymentMoney(p.amountMinor, p.currency)}</Td>
                   <Td align="right">{p.refundedMinor ? paymentMoney(p.refundedMinor, p.currency) : '—'}</Td>
                   <Td><PaymentBadge p={p} /></Td>

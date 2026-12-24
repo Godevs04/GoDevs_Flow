@@ -182,9 +182,10 @@ async function takeIn(order: OnlineOrder, p: GatewayPayment, askRefunds = false)
     try {
       used = await use(order, id);
     } catch (e) {
-      if (!(e instanceof AppError)) throw e;
       // The money stays on record and is tried again. Staff see why it waits.
-      const { count } = await db().saasPayment.updateMany({ where: { id, status: 'submitted', attention: null }, data: { attention: 'waiting', attentionNote: e.message } });
+      const known = e instanceof AppError;
+      const { count } = await db().saasPayment.updateMany({ where: { id, status: 'submitted', attention: null }, data: { attention: 'waiting', attentionNote: known ? e.message : 'An unexpected error. The server log says more.' } });
+      if (!known) throw e;
       if (count) await tellStaff(`A payment waits: ${p.id}`, `The money has arrived, but it cannot be used yet: ${e.message}`);
       log.warn({ invoiceId: order.invoiceId, reason: e.message }, 'a payment cannot be used yet');
     }
