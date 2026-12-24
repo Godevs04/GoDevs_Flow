@@ -1,5 +1,5 @@
 # ITEM-019: a new item with a photo from the library. Starts signed out. EMAIL=owner@nilgirifresh.demo
-appId: in.godevsflow.app.dev
+appId: com.godevsflow.app.dev
 ---
 - runFlow: sign-in.yaml
 - tapOn: "Items"

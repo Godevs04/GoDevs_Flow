@@ -1,5 +1,5 @@
 # SALE-001/003/004/006/008, TEN-003: choose a branch, find an item, bill it for cash, see the invoice.
-appId: in.godevsflow.app.dev
+appId: com.godevsflow.app.dev
 ---
 - runFlow: sign-in.yaml
 - tapOn: "New sale"

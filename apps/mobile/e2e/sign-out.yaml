@@ -1,5 +1,5 @@
 # AUTH-006
-appId: in.godevsflow.app.dev
+appId: com.godevsflow.app.dev
 ---
 - tapOn: "Profile.*"
 - scrollUntilVisible: { element: "Sign out" }

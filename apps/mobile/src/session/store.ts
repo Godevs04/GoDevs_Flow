@@ -49,12 +49,23 @@ configureClient({
     const branchId = prev.branchId && session.branches.some((b) => b.id === prev.branchId) ? prev.branchId : null;
     useSession.setState({ session, branchId });
   },
+  // Changed while the app was open. A half-finished sale stays stored on the phone.
+  onAppClosed: () => {
+    const { session } = useSession.getState();
+    if (!session) return;
+    const e = session.entitlements ?? { switches: [], limits: {} };
+    useSession.setState({ session: { ...session, entitlements: { ...e, switches: e.switches.filter((f) => f !== 'mobile.access') } } });
+  },
   onRejected: (e) => {
     wipe();
     const suspended = e.code === 'TENANT_SUSPENDED' || e.code === 'FORBIDDEN';
     useSession.setState({ status: 'signed-out', session: null, branchId: null, notice: suspended ? e.message : 'Your session has ended. Sign in again.' });
   },
 });
+
+/** True when the plan does not include the phone app. Without word from the server, the server decides on each request. */
+export const appClosed = (s: Session | null) => !!s?.entitlements && !s.entitlements.switches.includes('mobile.access');
+export const useAppClosed = () => useSession((x) => appClosed(x.session));
 
 async function enter() {
   const s = useSession.getState().session;

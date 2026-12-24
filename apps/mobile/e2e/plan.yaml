@@ -1,0 +1,30 @@
+# A business whose plan has no phone app (EMAIL is the owner of a Starter business): the app explains and stays closed.
+appId: com.godevsflow.app.dev
+name: Plan without the phone app
+---
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: "Sign in", timeout: 60000 }
+- tapOn: { text: "Email.*", index: -1 }
+# The email of the last user may be filled in.
+- doubleTapOn: { text: "Email.*", index: -1 }
+- tapOn: { text: "Select All", optional: true }
+- eraseText: 60
+- inputText: ${EMAIL}
+- pressKey: Enter
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil: { visible: "Not Now|The phone app is not part of your plan", timeout: 20000 }
+- tapOn: { text: "Not Now", optional: true }
+- extendedWaitUntil: { visible: "The phone app is not part of your plan", timeout: 20000 }
+- assertVisible: ".*Included in Growth.*"
+- assertNotVisible: ".*₹.*"
+- assertNotVisible: "Work.*"
+- takeScreenshot: not-included
+- tapOn: "Check again"
+- assertVisible: "The phone app is not part of your plan"
+- tapOn: "Delete account"
+- extendedWaitUntil: { visible: "Close .*", timeout: 15000 }
+- takeScreenshot: delete-still-possible
+- tapOn: { id: "BackButton", optional: true }
+- tapOn: "Sign out"
+- extendedWaitUntil: { visible: "Sign in", timeout: 15000 }

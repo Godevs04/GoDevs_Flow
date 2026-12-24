@@ -6,7 +6,7 @@ import { usePendingReceipt } from '@/features/receiving/submit';
 import { usePending } from '@/features/sales/submit';
 import { APP_ENV, APP_VERSION, SITE } from '@/lib/env';
 import { date, humanize } from '@/lib/format';
-import { setBiometric, signOut, useSession } from '@/session/store';
+import { setBiometric, signOut, useCan, useSession } from '@/session/store';
 import { Avatar, Button, Field, ListItem, Panel, Txt } from '@/ui/base';
 import { BranchPicker } from '@/ui/BranchPicker';
 import { Screen } from '@/ui/screen';
@@ -15,6 +15,7 @@ import { color, space } from '@/ui/theme';
 
 export default function Profile() {
   const { session, biometric } = useSession();
+  const can = useCan();
   const sale = usePending((s) => s.pending);
   const receipt = usePendingReceipt((s) => s.pending);
   const unconfirmed = [sale && 'sale', receipt && 'receipt'].filter(Boolean).join(' and ');
@@ -36,6 +37,7 @@ export default function Profile() {
           <Field label="Branches" value={branchAccess.all ? 'All' : session.branches.map((b) => b.name).join(', ') || 'None'} />
           {sub ? <Field label="Plan" value={`${humanize(sub.planCode)}, until ${date(sub.currentPeriodEnd)}`} /> : null}
         </View>
+        {can('core.subscription.view') ? <ListItem title="Plan and use" chevron onPress={() => router.push('/plan')} /> : null}
       </Panel>
       {session.branches.length > 1 ? <View style={s.tight}><Txt v="heading">Active branch</Txt><BranchPicker /></View> : null}
       <Panel title="Security">

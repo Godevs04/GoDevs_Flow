@@ -1,0 +1,57 @@
+# POS-020/021: open a shift, take cash out, close it with a difference and a reason, recount. Starts signed out. EMAIL=owner@nilgirifresh.demo
+appId: com.godevsflow.app.dev
+---
+- runFlow: sign-in.yaml
+- tapOn: "Work.*"
+- scrollUntilVisible: { element: "Cash shift.*", centerElement: true }
+- tapOn: "Cash shift.*"
+- extendedWaitUntil: { visible: "Start your shift", timeout: 15000 }
+- waitForAnimationToEnd
+- tapOn: { text: "Register", index: -1 }
+- eraseText: 40
+- inputText: "Phone counter"
+- pressKey: Enter
+- tapOn: { text: "Opening float.*", index: -1 }
+- inputText: "500"
+- tapOn: "Start your shift"
+- tapOn: "Open shift"
+- extendedWaitUntil: { visible: "Phone counter is open", timeout: 15000 }
+- assertVisible: "₹500.00"
+- tapOn: "Take cash out"
+- extendedWaitUntil: { visible: "Record", timeout: 5000 }
+- waitForAnimationToEnd
+- tapOn: { text: "Amount.*", index: -1 }
+- inputText: "120"
+- tapOn: { text: "Reason", index: -1 }
+- inputText: "Tea and snacks"
+- pressKey: Enter
+- tapOn: "Record"
+- extendedWaitUntil: { visible: "₹380.00", timeout: 15000 }
+- takeScreenshot: shift-open
+- tapOn: "Close shift"
+- extendedWaitUntil: { visible: "Close Phone counter", timeout: 5000 }
+- waitForAnimationToEnd
+- tapOn: { text: "Cash counted.*", index: -1 }
+- inputText: "370"
+- extendedWaitUntil: { visible: "Reason for the difference", timeout: 5000 }
+# A difference without a reason is not accepted.
+- assertVisible: { text: "Close shift", enabled: false }
+- tapOn: { text: "Reason for the difference", index: -1 }
+- inputText: "Coin given twice"
+- pressKey: Enter
+- tapOn: { text: "Close shift", index: -1 }
+- extendedWaitUntil: { visible: "Counted at closing.*", timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: shift-closed
+- tapOn: "Correct the count"
+- extendedWaitUntil: { visible: "Record recount", timeout: 5000 }
+- waitForAnimationToEnd
+- tapOn: { text: "Cash after recount.*", index: -1 }
+- inputText: "380"
+- tapOn: { text: "Reason", index: -1 }
+- inputText: "Coin found under the tray"
+- pressKey: Enter
+- tapOn: "Record recount"
+- extendedWaitUntil: { visible: "Coin found under the tray.*", timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: shift-recount

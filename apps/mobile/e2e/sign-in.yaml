@@ -1,5 +1,5 @@
 # Usage: maestro test -e EMAIL=owner@vastra.demo -e PASSWORD=<seed password> e2e/<flow>.yaml
-appId: in.godevsflow.app.dev
+appId: com.godevsflow.app.dev
 name: Sign in (helper)
 ---
 - extendedWaitUntil: { visible: "Sign in", timeout: 60000 }

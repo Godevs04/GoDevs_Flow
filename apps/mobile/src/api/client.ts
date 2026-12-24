@@ -41,6 +41,8 @@ interface Hooks {
   onSession: (s: Session) => void;
   /** The server ended the session; `reason` is safe to show. */
   onRejected: (reason: ApiError) => void;
+  /** The plan no longer includes the phone app. The sign-in itself stays good. */
+  onAppClosed: () => void;
 }
 
 let hooks: Hooks | null = null;
@@ -185,7 +187,11 @@ export async function request<T>(path: string, init: Init = {}): Promise<T> {
     res = await send(path, init);
     if (mine !== epoch) throw cancelled();
   }
-  if (!res.ok) throw await parseError(res, write);
+  if (!res.ok) {
+    const err = await parseError(res, write);
+    if (err.code === 'PLAN_REQUIRED' && err.details?.feature === 'mobile.access' && mine === epoch) hooks?.onAppClosed();
+    throw err;
+  }
   if (res.status === 204) return undefined as T;
   let body: T;
   try {

@@ -1,5 +1,5 @@
 # Opens the main screens read-only and takes a picture of each.
-appId: in.godevsflow.app.dev
+appId: com.godevsflow.app.dev
 ---
 - runFlow: sign-in.yaml
 - extendedWaitUntil: { visible: "Sales today.*", timeout: 20000 }

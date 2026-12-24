@@ -3,13 +3,13 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { io } from 'socket.io-client';
 import { API_ORIGIN } from '@/lib/env';
-import { useSession } from '@/session/store';
+import { appClosed, useSession } from '@/session/store';
 import { realtimeToken } from './client';
 
 /** Refreshes notifications and approvals the moment the server announces one, while the app is open. */
 export function useRealtime() {
   const qc = useQueryClient();
-  const who = useSession((s) => (s.status === 'signed-in' && s.session ? `${s.session.organization.id}:${s.session.user.id}` : null));
+  const who = useSession((s) => (s.status === 'signed-in' && s.session && !appClosed(s.session) ? `${s.session.organization.id}:${s.session.user.id}` : null));
   useEffect(() => {
     if (!who) return;
     // The token travels in the connection handshake, never in the address.

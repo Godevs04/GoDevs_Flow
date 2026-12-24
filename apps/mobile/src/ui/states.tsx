@@ -27,6 +27,7 @@ export const PermissionDeniedState = ({ body = 'Your role does not include this.
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const retry = onRetry ? { label: 'Try again', onPress: onRetry } : undefined;
   if (error instanceof ApiError) {
+    if (error.code === 'PLAN_REQUIRED') return <EmptyState icon={Lock} title="Not part of your plan" body={error.message} />;
     if (error.status === 403) return <PermissionDeniedState body={error.message} />;
     if (error.status === 404) return <EmptyState title="Not found" body="It may have been removed, or it belongs to a branch you cannot see." />;
     if (error.status === 0) return <EmptyState icon={CloudOff} title={error.code === 'OFFLINE' ? 'You are offline' : 'No connection to the server'} body={error.code === 'OFFLINE' ? 'Connect to the internet to see current data.' : error.message} action={retry} />;

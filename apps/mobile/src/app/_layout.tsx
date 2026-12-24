@@ -14,7 +14,7 @@ import { loadDraft } from '@/features/receiving/draft';
 import { loadPendingReceipt } from '@/features/receiving/submit';
 import { loadCart } from '@/features/sales/cart';
 import { loadPending } from '@/features/sales/submit';
-import { lock, restore, useSession } from '@/session/store';
+import { lock, restore, useAppClosed, useSession } from '@/session/store';
 import { ToastHost } from '@/ui/sheet';
 import { color, font } from '@/ui/theme';
 
@@ -47,6 +47,7 @@ function Root() {
   const lockOn = useSession((s) => s.biometric);
   const org = useSession((s) => s.session?.organization.id);
   const inside = status === 'signed-in';
+  const closed = useAppClosed();
   const away = useRef<number | null>(null);
   const cover = useCover(inside && lockOn);
   useRealtime();
@@ -66,9 +67,11 @@ function Root() {
       <Stack screenOptions={{ headerTintColor: color.brand, headerTitleStyle: { fontFamily: font.semibold, color: color.ink }, headerStyle: { backgroundColor: color.surface }, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.canvas } }}>
         <Stack.Protected guard={status === 'signed-out'}><Stack.Screen name="sign-in" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
         <Stack.Protected guard={status === 'locked' || status === 'restore-failed' || status === 'restoring'}><Stack.Screen name="unlock" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
-        <Stack.Protected guard={inside}>
+        <Stack.Protected guard={inside && closed}><Stack.Screen name="not-included" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
+        <Stack.Protected guard={inside}><Stack.Screen name="delete-account" options={{ title: 'Delete account' }} /></Stack.Protected>
+        <Stack.Protected guard={inside && !closed}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
-          <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
+          <Stack.Screen name="plan" options={{ title: 'Plan and use' }} />
           <Stack.Screen name="sales/index" options={{ title: 'Sales' }} />
           <Stack.Screen name="sales/[id]" options={{ title: 'Invoice' }} />
           <Stack.Screen name="sales/return/[id]" options={{ title: 'Return items' }} />

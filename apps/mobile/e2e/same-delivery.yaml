@@ -1,5 +1,5 @@
 # GRN-025: the delivery of receiving.yaml entered again. Run right after it, still signed in.
-appId: in.godevsflow.app.dev
+appId: com.godevsflow.app.dev
 ---
 - launchApp
 - waitForAnimationToEnd

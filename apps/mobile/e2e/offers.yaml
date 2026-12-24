@@ -1,5 +1,5 @@
 # PACK-002, OFFER-001: an offer on loose packets and a case on one bill, in the demo supermarket. EMAIL=owner@nilgirifresh.demo
-appId: in.godevsflow.app.dev
+appId: com.godevsflow.app.dev
 ---
 - runFlow: sign-in.yaml
 - tapOn: "New sale"

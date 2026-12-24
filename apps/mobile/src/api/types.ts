@@ -1,3 +1,4 @@
+import type { Entitlements } from '@godevsflow/shared/entitlements';
 /** Response shapes of the existing API, limited to the fields the app reads. Money is in paise, quantities in thousandths. */
 export interface NavEntry { path: string; label: string; icon: string; permission: string; moduleId: string }
 export interface Branch { id: string; name: string; code: string; isDefault: boolean }
@@ -9,6 +10,7 @@ export interface Session {
   activeModules: string[];
   branchAccess: { all: boolean; branchIds: string[] };
   heldBack?: string[];
+  entitlements?: Entitlements;
   requirePurchaseOrder?: boolean;
   branches: Branch[];
   navigation: NavEntry[];

@@ -44,7 +44,7 @@ export default function Home() {
       </View>
       {pending ? <Notice tone="danger" action={<Button kind="secondary" label="Check this sale" onPress={() => router.push('/pos/checkout')} />}>A sale of {money(pending.totalMinor)} from {dateTime(pending.at)} was not confirmed.</Notice> : null}
       {receipt ? <Notice tone="danger" action={<Button kind="secondary" label="Check this receipt" onPress={() => router.push('/receiving')} />}>A goods receipt of {money(receipt.totalMinor)} from {dateTime(receipt.at)} was not confirmed.</Notice> : null}
-      {standing === 'lapsed' ? <Notice tone="danger">The subscription has ended. You can view records, but new entries are blocked until it is renewed on the web.</Notice> : standing === 'grace' ? <Notice tone="warning">The subscription payment is overdue. Renew on the web to avoid interruption.</Notice> : null}
+      {standing === 'lapsed' ? <Notice tone="danger">The subscription has ended. Your records are safe, but they cannot be opened until it is active again. The owner of the business can see to this.</Notice> : standing === 'grace' ? <Notice tone="warning">The subscription payment is overdue. The owner of the business can see to this.</Notice> : null}
       {waiting ? <Notice tone="info" action={<Button kind="secondary" label="Review" onPress={() => router.push('/approvals')} />}>{waiting === 1 ? 'One request is waiting for your decision.' : `${waiting} requests are waiting for your decision.`}</Notice> : null}
       {quick.length ? (
         <View style={s.quick}>
