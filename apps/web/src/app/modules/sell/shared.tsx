@@ -1,4 +1,5 @@
 import { API_ORIGIN, ApiError, getAccessToken, refresh } from '../../../lib/api';
+import { indiaDay } from '../../../lib/format';
 import type { Tone } from '../../../ui';
 
 export interface InvoiceLine {
@@ -27,9 +28,9 @@ export const STATUS_TONE: Record<string, Tone> = { paid: 'positive', partial: 'w
 export const STATUS_LABEL: Record<string, string> = { paid: 'Paid', partial: 'Part paid', unpaid: 'Unpaid', void: 'Void', refunded: 'Refunded', store_credit: 'Store credit' };
 export const METHOD_LABEL: Record<string, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer', credit_note: 'Credit note', loyalty: 'Loyalty points', other: 'Other', store_credit: 'Store credit', adjust_balance: 'Adjust against dues' };
 
-export const today = () => new Date().toLocaleDateString('en-CA');
-export const monthStart = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA'); };
-export const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toLocaleDateString('en-CA');
+export const today = () => indiaDay();
+export const monthStart = () => `${today().slice(0, 8)}01`;
+export const daysAgo = (n: number) => indiaDay(new Date(Date.now() - n * 86_400_000));
 
 /** Authenticated download of a non-JSON API response (CSV, binary). Retries once after a token refresh. */
 export async function downloadFile(path: string, query: Record<string, string | undefined>, fallbackName: string) {

@@ -3,7 +3,7 @@ import { ArrowLeft, BadgePercent, CheckCircle2, FilePen, FileText, HandCoins, Pr
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { tenantApi } from '../../../lib/api';
-import { date, dateTime, money } from '../../../lib/format';
+import { date, dateTime, indiaDay, money } from '../../../lib/format';
 import { cn } from '../../../lib/cn';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Panel, SearchInput, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, toast, useDebounced, type Tone } from '../../../ui';
@@ -365,7 +365,7 @@ function ReceiptDialog({ booking, row, onClose, onDone }: { booking: Booking; ro
 }
 
 function AgreementDialog({ booking, open, onClose, onDone }: { booking: Booking; open: boolean; onClose: () => void; onDone: () => void }) {
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [day, setDay] = useState(indiaDay());
   const [note, setNote] = useState('');
   const m = useMutation({ mutationFn: () => tenantApi.post(`/re/bookings/${booking.id}/agreement`, { date: day, note: note || undefined }), onSuccess: () => { toast.success('Unit marked sold'); onDone(); onClose(); }, onError: (e) => toast.error(e) });
   return (

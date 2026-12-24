@@ -6,6 +6,11 @@ const dateFmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short
 const dateTimeFmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export const date = (v?: string | Date | null) => (v ? dateFmt.format(new Date(v)) : '—');
+/**
+ * The day in India, YYYY-MM-DD, whatever the clock of this computer is set to: the server counts days that way.
+ * `toISOString()` would still say yesterday until 5:30 in the morning.
+ */
+export const indiaDay = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 export const dateTime = (v?: string | Date | null) => (v ? dateTimeFmt.format(new Date(v)) : '—');
 
 export function daysUntil(v?: string | null): number | null {

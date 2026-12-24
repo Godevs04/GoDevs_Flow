@@ -3,7 +3,7 @@ import { ArrowLeft, Lock, Plus, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, platformApi } from '../../lib/api';
-import { date, dateTime, money } from '../../lib/format';
+import { date, dateTime, indiaDay, money } from '../../lib/format';
 import { usePlatform } from '../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Table, TableSkeleton, Tabs, Td, Th, toast, Tr, useDebounced,
@@ -173,7 +173,7 @@ export function DeploymentsPage() {
   const [upgrade, setUpgrade] = useState<Deployment | null>(null);
   const [version, setVersion] = useState('');
   const [relOpen, setRelOpen] = useState(false);
-  const [rel, setRel] = useState({ version: '', title: '', notes: '', releasedAt: new Date().toISOString().slice(0, 10) });
+  const [rel, setRel] = useState({ version: '', title: '', notes: '', releasedAt: indiaDay() });
   const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ['p', 'deployments'] }), qc.invalidateQueries({ queryKey: ['p', 'releases'] })]);
   const fieldErrors = (e: unknown) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e));
 
@@ -189,7 +189,7 @@ export function DeploymentsPage() {
   });
   const createRelease = useMutation({
     mutationFn: () => platformApi.post('/releases', { ...rel, notes: rel.notes || undefined }),
-    onSuccess: async () => (setRelOpen(false), setRel({ version: '', title: '', notes: '', releasedAt: new Date().toISOString().slice(0, 10) }), setErrors({}), await invalidate(), toast.success('Release added')),
+    onSuccess: async () => (setRelOpen(false), setRel({ version: '', title: '', notes: '', releasedAt: indiaDay() }), setErrors({}), await invalidate(), toast.success('Release added')),
     onError: fieldErrors,
   });
   const decommission = useMutation({

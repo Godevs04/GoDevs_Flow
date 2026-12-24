@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
-import { date, dateTime, money } from '../../../lib/format';
+import { date, dateTime, indiaDay, money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
 import { Badge, Button, Dialog, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Panel, Select, Skeleton, StatTile, Table, Td, Th, Tr, toast } from '../../../ui';
 import { newKey } from '../restaurant/payments';
@@ -115,7 +115,7 @@ export function TripPage() {
 
 function ExpenseDialog({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ type: 'fuel', amount: null as number | null, tax: null as number | null, method: 'cash', payee: '', reference: '', note: '', date: new Date().toISOString().slice(0, 10) });
+  const [f, setF] = useState({ type: 'fuel', amount: null as number | null, tax: null as number | null, method: 'cash', payee: '', reference: '', note: '', date: indiaDay() });
   const [key] = useState(newKey);
   const save = useMutation({
     mutationFn: () => tenantApi.post(`/logistics/trips/${trip.id}/expenses`, { type: f.type, amountMinor: f.amount ?? 0, taxMinor: f.tax ?? 0, method: f.method, payee: f.payee || undefined, reference: f.reference || undefined, note: f.note || undefined, date: f.date }, { 'idempotency-key': key }),
