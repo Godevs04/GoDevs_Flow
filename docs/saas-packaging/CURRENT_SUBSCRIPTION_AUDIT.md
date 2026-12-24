@@ -1,6 +1,6 @@
 # Subscription system before this phase
 
-Read from the code on 24 December 2026.
+Read from the code on 24 December 2026, before the changes. All nine problems below are now corrected; see the [plan matrix](PLAN_ENTITLEMENT_MATRIX.md).
 
 ## Already there, and kept
 

@@ -34,7 +34,7 @@ All pages were checked on 23 December 2026. Read them again just before submitti
 | Financial features and Health apps declarations, for every app | Yes | Answers in [08](08-GOOGLE-PLAY-SUBMISSION-CHECKLIST.md) | Owner confirms |
 | Payments: an app may let people use a service bought elsewhere, without leading them to other ways to pay | Yes | No purchase links | Keep it so |
 | Icon 512 × 512, feature graphic 1024 × 500, 2 to 8 phone screenshots ([assets](https://support.google.com/googleplay/android-developer/answer/9866151)) | Yes | See [14](14-RELEASE-ARTIFACTS.md) | |
-| A package name can never be used again ([rule](https://support.google.com/googleplay/android-developer/answer/9859152)) | Yes | `in.godevsflow.app` chosen | |
+| A package name can never be used again ([rule](https://support.google.com/googleplay/android-developer/answer/9859152)) | Yes | `com.godevsflow.app` chosen | |
 
 ## Expo
 

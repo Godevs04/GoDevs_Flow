@@ -12,9 +12,9 @@
 | 8 | Camera scanning is poor on real phones | Medium | Medium | Typing always possible. Needs a test on real phones |
 | 9 | Android behaves differently | Medium | High | **Open.** Never built or run |
 | 10 | Migration on production | Low | High | Additions only. Backup, restore, migration and recovery were rehearsed on a copy of the local database; production needs its own backup and rehearsal |
-| 11 | All work since the last push exists on one computer only | Medium | High | **Open.** Needs the owner's permission to commit and push to the private repository |
+| 11 | The work since commit `979ddf4` exists on one computer only, and the checks on GitHub are red until it is pushed | Medium | High | **Open.** Needs the owner's permission to commit and push |
 | 12 | Someone confirms "another delivery" without looking | Medium | High | A reason is required and kept in the audit log with the receipts it was compared with. See decision M8 |
 | 13 | A search in a very large catalogue gets slow with many users | Low | Medium | 50,000 items: about 0.1 s per search on this computer. Row-level security prevents the use of a text index, so each search reads the business's items. Measure on the production server |
-| 14 | A stock count of a warehouse with more than 2,000 items | Medium | Medium | **Open.** The count starts with the first 2,000 only and does not say so |
+| 14 | A stock count of more than 2,000 items | Medium | Medium | **Closed.** The server says how many items there are, and the shop counts by category or in parts |
 | 15 | Packages on a salon client's page | Low | Low | **Open.** They show the bill number of another branch |
 | 16 | TeamGoDevs staff sign-in: after five wrong passwords a real email gets another answer than an unknown one, and stays locked for 15 minutes | Low | Low | **Open.** Limited to 30 tries in 15 minutes per address, and two-step sign-in is required |

@@ -1,6 +1,6 @@
 # Claims, checked against the code
 
-Checked on 24 December 2026 by reading the source. No tests were run for this document. The plan rules are being changed at the same time, so **check the rows marked ◆ again before publishing**. Paths start at the repository root; `api` means `apps/api/src/modules`.
+Checked on 24 December 2026 by reading the source. The rows marked ◆ were checked again after the plan rules changed, the same day; tests are listed in [the packaging tests](../saas-packaging/TEST_STRATEGY.md). Paths start at the repository root; `api` means `apps/api/src/modules`.
 
 ## May be published
 
@@ -14,7 +14,7 @@ Checked on 24 December 2026 by reading the source. No tests were run for this do
 | Suppliers, receiving, returns, payments | `api/purchasing/` | Available now |
 | Warning before the same delivery is saved twice | `api/purchasing/duplicates.ts` | Available now |
 | Photos of supplier bills on Starter | `api/purchasing/receipt-files.routes.ts` | Available now |
-| Purchase orders only from Growth ◆ | `packages/shared/src/billing/plans.ts` (`PLAN_HOLDS_BACK`) | Available on specified plan |
+| Purchase orders only from Growth ◆ | `packages/shared/src/entitlements/index.ts` (`purchasing.orders`) | Available on specified plan |
 | Money view on every plan with billing | `api/accounting/money-summary.ts`, `apps/api/test/p0-starter-accounts.test.ts` | Available now |
 | Full accounts, employees and documents in Growth ◆ | Example plans in `apps/api/src/scripts/seed.ts`; the live plan decides | Available on specified plan |
 | Payroll as an add-on ◆ | `api/payroll/`, `packages/shared/src/modules/catalog.ts` | Available on specified plan |
@@ -30,7 +30,7 @@ Checked on 24 December 2026 by reading the source. No tests were run for this do
 | Trial without a card, length from the plan ◆ | `api/core/onboarding.service.ts` | Available now |
 | After the trial: sign-in works, modules pause, nothing deleted | `apps/api/src/lib/subscription.ts`, `middleware/auth.ts` (`activeModules`) | Available now |
 | Moving up costs the difference; moving down gives credit ◆ | `api/platform/billing.service.ts` (`quotePlanChange`) | Available now |
-| Moving down is refused until usage fits ◆ | same file (`assertPlanFits`) | Available now |
+| Moving down is refused until usage fits ◆ | same file (`planConflicts`) | Available now |
 | Limits stop new users and branches only | `api/core/limits.ts` | Available now |
 | Payment by UPI or bank transfer, confirmed by hand | `api/platform/tenant-billing.routes.ts` | Available now |
 | Closed business: 30 days to restore | `api/core/account.service.ts` (`CLOSURE_DAYS`) | Available now |
@@ -41,7 +41,7 @@ Checked on 24 December 2026 by reading the source. No tests were run for this do
 | Claim | Evidence | What is missing |
 |---|---|---|
 | Android and iPhone app in Growth | `apps/mobile/src/app/` (counter, items, receiving, stock, shift, reports) | Not in any store. Not tested on Android or on a real phone |
-| Starter has no mobile access ◆ | No check existed when this was read | **Starter mobile block enforced** on the server |
+| Starter has no mobile access ◆ | Enforced by the server since 24 December 2026: `apps/api/src/middleware/auth.ts`, `apps/api/test/p5-entitlements.test.ts` | True. Publish it together with the app line above |
 | Three industry setups | `packages/shared/src/industry/index.ts`, `api/retail/`, `api/electronics/` | Real pilot for each |
 | "In every plan: one industry" | `includedModulesFor` in the same file | Same |
 
@@ -49,7 +49,7 @@ Checked on 24 December 2026 by reading the source. No tests were run for this do
 
 | Claim in the brief | Finding | Status |
 |---|---|---|
-| Public API, API keys, webhooks | Not in the code | Planned |
+| Public API, API keys, webhooks | Built and tested (`api/integrations/`), not approved for sale | Not to be published before the owner approves |
 | Advanced automation, advanced analytics as a plan level | No such level. Workflows and reports are the same in every plan | Planned |
 | AI insights, forecasts, anomaly detection, document reading | Not in the code | Planned |
 | Integrations with other services | WhatsApp, email and Razorpay are prepared but not connected | External integration required |

@@ -77,13 +77,24 @@ sends you. These invoices are for your subscription; they are not part of your o
 ![Subscription and billing](screenshots/saas-subscription.png)
 
 - **Plans** — switch between **Monthly** and **Annual** to see each plan's price, users, branches and
-  warehouses. During a trial, **Subscribe** starts a paid period from today and **Try this plan instead**
+  warehouses. During a trial, **Subscribe** makes the invoice for a paid plan and **Try this plan instead**
   switches the trial to another plan. On a paid plan, **Upgrade** or **Switch** opens a preview before you
   confirm.
-- **Upgrading** charges only the difference for the rest of the current period.
-- **Downgrading** turns the unused difference into credit on your next invoice. It is refused if you have more
-  users, branches or warehouses than the smaller plan allows, or if it would drop a module you are using:
-  reduce them, deactivate the module, or buy it as an add-on first.
+- **A plan that costs something starts when TeamGoDevs has confirmed your payment.** Until then your trial or present
+  plan goes on unchanged, and a note at the top says what is waiting. The paid month or year is counted from the day
+  of the confirmation. **Withdraw** ends the request, as long as you have not entered a payment.
+- **Upgrading** charges only the difference for the rest of the current period. Days that pass before the payment is
+  confirmed come back as credit.
+- **Downgrading** happens at once and turns the unused difference into credit on your next invoice. The preview says what you gain,
+  what you lose and what is in the way: too many users, branches or stock locations, open purchase orders,
+  approval workflows still switched on, or a module in use. You clear these yourself; nothing is removed for
+  you, and your records stay.
+- **What you use** — users, branches, stock locations and files against your plan, and this month's workflow
+  runs and messages. What you have goes on working when a limit is full; only adding more stops.
+- **Extra capacity and features** — when TeamGoDevs offers them, add more users or space without changing the
+  plan. An add-on starts once the payment is confirmed. **Remove** ends it with the paid period.
+- **The phone app** needs a plan that includes it, such as Growth. On another plan the app says so after
+  signing in; the website works as before.
 - **Cancel at period end** stops the subscription when the paid period ends. Your data is kept, and you can
   choose **Keep my subscription** before then.
 - **Add-on modules** — **Remove** ends an add-on with the current period; **Keep** undoes that.
@@ -99,6 +110,19 @@ period the subscription is suspended: you can still sign in and your data is saf
 and show a clear "Subscription needs renewal" message. Paying the overdue invoice reactivates them.
 
 Viewing needs *Subscription → View*; changing the plan or paying needs *Subscription → Manage*.
+
+## API and webhooks
+
+Shown only to the owner, and only when the plan includes it. It is not on general sale yet.
+**Settings → API and webhooks** lets your website and other systems read customers, items, stock, bills and
+payments, add customers, and be told when something happens.
+
+- **API keys** — make one for each system, choose what it may do and which branches it sees. The key is shown
+  once. **Replace** gives a new key and leaves the old one working for 24 hours; **Revoke** ends it at once.
+- **Webhooks** — the address of your system and the events it wants. **Messages** shows what was sent, and
+  **Send again** repeats one.
+- **Requests** — what was asked in the last 30 days, and what was refused.
+- **How to use it** — addresses and examples for your developer.
 
 ## Support access
 

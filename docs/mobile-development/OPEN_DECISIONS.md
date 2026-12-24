@@ -4,7 +4,7 @@ None of these stops the current phase. "Today" is what the app does until decide
 
 | # | Decision | Recommendation | Today |
 |---|---|---|---|
-| M1 | Ask GS1 India for DataKart prices, terms and a test account | Yes. Comparison in [Barcode providers](BARCODE_PROVIDERS.md). Asking costs nothing and commits to nothing | No lookup. Details are typed in. Nobody was contacted |
+| M1 | Ask GS1 India for DataKart prices, terms and a test account | Yes. Comparison in [Barcode providers](BARCODE_PROVIDERS.md). **The owner agreed on 24 December to an enquiry only**: the [letter](../execution/GS1_DATAKART_ENQUIRY.md) is ready to send | No lookup. Details are typed in. Nobody was contacted. No purchase without the owner |
 | M3 | Items on a delivery that are not on the order | Keep allowed, clearly marked | Allowed on the same receipt, unless orders are compulsory: then refused |
 | M4 | Recording short, damaged or wrong goods | A reason per line, with a report by supplier | The phone writes shortages into the note. The order stays open for the rest |
 | M5 | A preferred supplier on an item | Add with purchase planning | The last supplier is taken from receipts |

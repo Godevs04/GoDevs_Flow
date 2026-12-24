@@ -9,9 +9,9 @@ Neither is a secret. Anything named `EXPO_PUBLIC_*` can be read from the install
 
 | Environment | Name | Identifier | Link scheme |
 |---|---|---|---|
-| development | GoDevsFlow Dev | `in.godevsflow.app.dev` | `godevsflow-development` |
-| staging | GoDevsFlow Staging | `in.godevsflow.app.staging` | `godevsflow-staging` |
-| production | GoDevsFlow | `in.godevsflow.app` | `godevsflow` |
+| development | GoDevsFlow Dev | `com.godevsflow.app.dev` | `godevsflow-development` |
+| staging | GoDevsFlow Staging | `com.godevsflow.app.staging` | `godevsflow-staging` |
+| production | GoDevsFlow | `com.godevsflow.app` | `godevsflow` |
 
 All three can be installed side by side.
 

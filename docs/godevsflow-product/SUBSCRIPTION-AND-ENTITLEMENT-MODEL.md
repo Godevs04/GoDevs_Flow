@@ -1,5 +1,7 @@
 # Subscription and entitlement model
 
+**Built on 24 December 2026.** What works today, and where it differs from this plan, is in [the packaging documents](../saas-packaging/PLAN_ENTITLEMENT_MATRIX.md). Where the two disagree, those are right.
+
 ## One service decides
 
 Every question of the form "may this organisation do this?" goes to a single entitlement service in the API. Web, mobile, jobs, public API and AI all use its answer.

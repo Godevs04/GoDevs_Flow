@@ -60,7 +60,7 @@ Also needed: hosting server, off-site backup storage, error-monitoring account, 
 | # | Decision | Notes |
 |---|---|---|
 | 13 | Prices of plans, industries and add-ons | The seed prices are examples |
-| 14 | Limits and allowances per plan | Needs AI, message and storage costs |
+| 14 | Limits and allowances per plan | Needs message and storage costs. Details in [packaging decisions](../saas-packaging/OPEN_DECISIONS.md) S1 to S11 |
 | 15 | Refund and cancellation policy | Needed by the gateway and the terms |
 | 17 | Grace period | One value; 7 days today |
 
@@ -87,4 +87,4 @@ Also needed: hosting server, off-site backup storage, error-monitoring account, 
 
 | # | Decision | Notes |
 |---|---|---|
-| 27 | GitHub repository | **Decided: make it private before any push.** Still public on 23 December 2026. Only the account `Godevs04` can change it. The history was searched for secret files and keys; none were found |
+| 27 | GitHub repository | **Done.** Private since 24 December 2026. The history was searched for secret files and keys; none were found |

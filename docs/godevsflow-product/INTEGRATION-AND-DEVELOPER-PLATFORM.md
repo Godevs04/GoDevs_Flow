@@ -16,6 +16,8 @@ None of this exists today, apart from an email adapter, a WhatsApp adapter for s
 
 ## Public API (P2)
 
+**A first version is built and hidden:** see [API rules](../saas-packaging/API_ENTITLEMENT_RULES.md).
+
 - Built on the same services and permission checks as the apps, with a smaller, stable set of operations: customers, products, stock, sales, payments, purchases.
 - A key belongs to an organisation, has chosen permissions and branches, can expire, is shown once, stored as a hash, and never exceeds its creator's rights.
 - Limits per key and plan. Writes need an idempotency key.

@@ -1,29 +1,30 @@
 # Commit plan
 
-Nothing here is done until the owner agrees. Commit `082625f` (320 files) is already made on this computer and not pushed. It has been reviewed again, and the defects found in it are corrected in commit 1 below.
+Approved by the owner on 24 December 2026. The commits go to the branch `phase-5/sprint-1`, **not to `main`**. The repository is private; `main` stays at `979ddf4` until the owner approves the merge.
+
+The branch name matters: GitHub runs the checks by itself for `main` and for branches that start with `phase-`.
 
 | # | Commit | Holds |
 |---|---|---|
-| 1 | API: items, receiving safety and corrections | `apps/api`, `packages/shared`, `.env.example`, both new migrations with their code |
-| 2 | Phone: item management and goods receiving | `apps/mobile`, `pnpm-lock.yaml` |
-| 3 | Web: photos, receiving questions, branch labels, browser tests | `apps/web`, `tests/e2e`, `eslint.config.*` if changed |
-| 4 | Move to godevsflow.com | Files listed in [the migration plan](../domain-migration/DOMAIN_MIGRATION_PLAN.md) |
+| 1 | Checks: enough memory for the style check, and a request limit that fits the browser tests | `.github/workflows/ci.yml` |
+| 2 | API: plans start after payment; plans, add-ons and public API corrected | `packages/shared`, `apps/api`, `database/sql`, two new migrations |
+| 3 | Web: plan pages, console, blank pages and old form values, stock counts in parts | `apps/web`, `tests/e2e` |
+| 4 | Phone: identifier `com.godevsflow.app`, closed screen, plan and use, flows | `apps/mobile` |
 | 5 | Documents | `docs` |
 
-The order matters: the API comes first and keeps older apps working. Files touched by the domain move and by another commit go into the earlier one.
+The API comes first. It keeps older apps working.
 
 ## Before pushing
 
-1. The GitHub repository must be private. Check it, and who has access.
-2. Some files are already staged in their older state. Stage each commit's files again so the final state is taken.
-3. Push, then wait for the checks on GitHub to pass. Pushing does not deploy.
+1. Some files are staged in an older state. Stage each commit's files again, so that the final state is taken.
+2. Push, then wait for the checks on GitHub. They have been red since `979ddf4`, because the style check ran out of memory; commit 1 corrects that. Pushing does not deploy.
 
 ## Before any production database is migrated
 
-1. Make a backup with `scripts/db-backup.mjs`, and restore it into a scratch database.
-2. Verify that copy, migrate it, and compare.
+1. Back up with `node scripts/db-backup.mjs backup <address> <folder>` and check that files were written.
+2. Restore into an empty database, migrate that copy, and compare.
 3. Set `MFA_ENCRYPTION_KEY` on the server, never in Git.
 
 ## Going back
 
-The new columns have defaults and older code ignores them, so going back to older code needs no database change. If the data itself must go back, restore the backup.
+The new columns are empty or have defaults, and older code ignores them. Going back to older code needs no database change. If the data itself must go back, restore the backup.

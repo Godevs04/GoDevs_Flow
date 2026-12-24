@@ -1,6 +1,6 @@
 # Owner's decisions, built
 
-Decisions of 23 December 2026. Everything is on this computer only: nothing is committed, pushed or deployed.
+Decisions of 23 December 2026. In commit `979ddf4`; later corrections are not committed. Nothing is deployed.
 
 | Decision | State |
 |---|---|
@@ -49,17 +49,17 @@ One business with 50,000 items in a database of 150,000, on the development comp
 
 | Request | Before | After |
 |---|---|---|
-| Item list, first page | | 84 |
-| Item list, last page | | 325 |
-| Search, one common word | | 117 |
-| Search, two words | Found nothing | 108 |
+| Item list, first page | | 63 |
+| Item list, last page | | 264 |
+| Search, one common word | | 91 |
+| Search, two words | Found nothing | 87 |
 | Barcode | | 6 |
-| Brands | 79 | 34 |
-| Low stock in the item list | Error | 353 |
-| Items above MRP | Error | 69 |
-| Stock list | Error | 456 |
-| Low stock in the stock list | Error | 503 |
-| Stock value | Error | 573 |
-| Home page figures | | 273 |
+| Brands | 79 | 33 |
+| Low stock in the item list | Error | 247 |
+| Items above MRP | Error | 65 |
+| Stock list | Error | 332 |
+| Low stock in the stock list | Error | 352 |
+| Stock value | Error | 344 |
+| Home page figures | | 145 |
 
 An empty "before" means the request already worked and was not the problem. The errors began at about 32,000 items; a test with 70,000 items now guards against them. A production server will give other times. Repeat with `ITEMS=50000 npx vitest run test/items-speed.test.ts --silent=false` in `apps/api`.

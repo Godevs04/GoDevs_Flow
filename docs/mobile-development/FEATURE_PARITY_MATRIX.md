@@ -44,7 +44,7 @@ The aim is that a person can finish the same job on both, not that the screens l
 | Employee self-service | No | Needs approval | Needs approval | Not on the web either |
 | Customer and supplier portals | No | Needs approval | Needs approval | Not on the web either |
 | Support centre | No | To build | To build | Planned for both |
-| Subscription and modules | Yes | Incomplete | Incomplete | Phone shows status only. No purchase, by decision |
+| Subscription and modules | Yes | Incomplete | Incomplete | Phone shows plan, limits, use and what is missing. No price and no purchase, by decision |
 | Offers | Yes | Incomplete | Incomplete | Making them stays on the web |
 | Restaurant, hotel, clinic and other packs | Yes | To build | To build | Launch industries come first |
 | Platform console, marketing site, drag-and-drop builders | Yes | Web only | Web only | Approved decision |

@@ -88,4 +88,4 @@ Expect little for boutiques: many garments carry codes the shop made itself, whi
 
 ## Needed from the owner
 
-Permission to contact GS1 India on behalf of TeamGoDevs, and who should sign. Nobody has been contacted.
+The owner agreed on 24 December to an enquiry. The [letter](../execution/GS1_DATAKART_ENQUIRY.md) is ready; the owner signs and sends it. Nobody has been contacted.

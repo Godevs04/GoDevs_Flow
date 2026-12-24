@@ -34,4 +34,4 @@ Testers must be real people who use the app. Do not use bought or invented teste
 
 ## 3. Package name
 
-`in.godevsflow.app` has no public listing. That does not prove it is free; only creating the app in Play Console does.
+`com.godevsflow.app` has no public listing. That does not prove it is free; only creating the app in Play Console does.

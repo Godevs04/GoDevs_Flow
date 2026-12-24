@@ -4,11 +4,11 @@
 
 1. **The website and mailbox exist.** `godevsflow.com` was not registered on 24 December 2026, so `hi@godevsflow.com` does not work.
 2. **Real prices and limits are approved** and saved in the platform console. Today's are examples.
-3. **Starter mobile block enforced** on the server, before any text says the app belongs to Growth.
+3. ~~Starter mobile block enforced on the server~~ Done on 24 December 2026.
 4. **The app is in both stores**, after tests on real phones, before any text says it is available.
-5. **The rows marked ◆ in [Claims](FEATURE_CLAIMS_VERIFICATION.md) are checked again** after the plan work.
+5. ~~The rows marked ◆ in Claims are checked again~~ Done on 24 December 2026.
 
-Without 3 and 4 the page can still go live with the texts that leave the app out.
+Without 4 the page can still go live with the texts that leave the app out.
 
 ## Where the brief and earlier decisions differ
 
@@ -16,7 +16,7 @@ Without 3 and 4 the page can still go live with the texts that leave the app out
 |---|---|---|
 | Show three industries with their benefits | No industry is advertised before its pilot (decision 35) | Copy is written and held back. The page says "in preparation" |
 | "One industry experience" in Starter's list | Same | Held back |
-| Section for Professional and integrations | Professional stays hidden; the features are not built | Copy written, not for the page |
+| Section for Professional and integrations | Professional stays hidden; API and webhooks are built, portals and advanced analytics are not | Copy written, not for the page |
 | Section for AI | No AI in the product; not to be advertised yet | Copy written, not for the page |
 | "Enhanced reporting", "enhanced customisation" in Growth | Both are the same in Starter today | Not claimed |
 | New sections, plan comparison, further pages | No new parts of the design without approval | Text ready, listed as "No section" |
@@ -47,5 +47,5 @@ Without 3 and 4 the page can still go live with the texts that leave the app out
 
 ## Found while checking
 
-- The mobile app tells people with an ended subscription that they can still **view** records. The server refuses this. One of them should change.
+- ~~The mobile app tells people with an ended subscription that they can still view records, which the server refuses.~~ Corrected on 24 December 2026: the app now says that they cannot be opened.
 - In the page file each product group has a short description that is never shown.

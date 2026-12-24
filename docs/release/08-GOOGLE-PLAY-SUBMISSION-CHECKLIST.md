@@ -5,7 +5,7 @@ Updated 23 December 2026. **Engineer** is whoever prepares the release.
 | Requirement | Status | Evidence | Responsible | Outstanding |
 |---|---|---|---|---|
 | Developer account type | Blocked | Personal. See [02](02-GOOGLE-PLAY-ELIGIBILITY.md) | Owner | Ask Google whether it is allowed |
-| Package name | In progress | `in.godevsflow.app` in the code | Owner | Create the app in Play Console |
+| Package name | In progress | `com.godevsflow.app` in the code | Owner | Create the app in Play Console |
 | App created in Play Console | Not started | | Owner | |
 | Play App Signing and service account | Blocked | | Owner | Create it; store the key in EAS only |
 | Production API over https | Blocked | Planned in [18](18-HOSTING.md) | Owner | Set up |

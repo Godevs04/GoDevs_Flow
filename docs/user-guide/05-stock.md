@@ -133,6 +133,9 @@ For serial-tracked items, tick the exact units to send under **Units to send**. 
 item (batch by batch for batch items) when the count starts, staff enter what they find, and posting the count
 creates one adjustment for all the differences.
 
+One count holds up to 2,000 items. With more, choose a category, or start one count for each part: the screen offers
+"Part 1 of 2, by name" and so on. Every item is in exactly one part.
+
 ![Stock counts](screenshots/supermarket-counts.png)
 
 ## Negative stock

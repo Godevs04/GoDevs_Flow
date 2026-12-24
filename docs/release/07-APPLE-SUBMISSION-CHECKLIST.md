@@ -6,7 +6,7 @@ Updated 23 December 2026. **Engineer** is whoever prepares the release.
 |---|---|---|---|---|
 | Developer account | Requires owner approval | [03](03-APPLE-ACCOUNT-REVIEW.md) | Owner | Individual or organisation |
 | App record | Blocked | Supplied ID belongs to another app | Owner | Create a new record |
-| Bundle identifier | In progress | `in.godevsflow.app` in the code | Owner | Register it with Apple |
+| Bundle identifier | In progress | `com.godevsflow.app` in the code | Owner | Register it with Apple |
 | Signing | Blocked | None on the computer | Owner | Sign in to Expo and Apple |
 | Expo project | Blocked | Current login lacks access | Owner | Sign in as `teamgodevs` |
 | Production API over https | Blocked | Planned in [18](18-HOSTING.md) | Owner | Set up |

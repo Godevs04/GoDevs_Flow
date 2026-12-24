@@ -7,7 +7,7 @@ Store requirements, checklists and blockers are in [docs/release](../release/REA
 ## Before the first build
 
 1. Join the Apple Developer Program as TeamGoDevs.
-2. Register `in.godevsflow.app` and create the app in App Store Connect.
+2. Register `com.godevsflow.app` and create the app in App Store Connect.
 3. Create TeamGoDevs' Expo account and run `eas init` in `apps/mobile`.
 4. In the Expo project, set `EXPO_PUBLIC_API_URL` for the `preview` environment. Production is already set in `eas.json`. It must start with `https://`.
 

@@ -21,7 +21,7 @@ Searched on 24 December 2026 in all tracked and new files.
 
 | Where | Why |
 |---|---|
-| `in.godevsflow.app` in `apps/mobile/app.config.ts`, the phone test flows and documents about it | App identifier, not a web address. Needs the owner's decision |
+| `in.godevsflow.app` in documents about its replacement | Changed to `com.godevsflow.app` in the code on 24 December 2026 |
 | `docs/release/17-RELEASE-APPROVAL.md` | Records that the new domain replaced the old one |
 | `docs/domain-migration/` | Describes the move |
 | `teamgodevs.in` in `scripts/docs-pdf.mjs` | The parent company's own address, not part of this move |

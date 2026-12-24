@@ -1,18 +1,25 @@
 # App identifier
 
-Today: `in.godevsflow.app` on iPhone and Android, with `.dev` and `.staging` for test builds. **Not changed.** The owner decides.
+**`com.godevsflow.app`** on iPhone and Android, decided by the owner on 24 December 2026. Test builds add `.dev` and `.staging`. Before that it was `in.godevsflow.app`.
 
-## Recommendation
+## Checked before the change, 24 December 2026
 
-**Change to `com.godevsflow.app` before the first upload, or keep `in.godevsflow.app` for good.** Both work. Changing is tidier, and today it costs nothing, because nothing was uploaded or registered. After the first upload it is no longer possible: a new identifier would be a new app.
-
-| | Keep `in.godevsflow.app` | Change to `com.godevsflow.app` now |
+| Check | `com.godevsflow.app` | `in.godevsflow.app` |
 |---|---|---|
-| Technically necessary | No. Stores do not compare the identifier with the website | No |
-| Seen by customers | In the Google Play address only | The same |
-| Fits the new domain | No | Yes |
-| Work | None | One line in the app, the test flows, the documents, a new test build |
-| Risk | None | None before the first upload |
+| App Store, India and US (Apple's public lookup) | No app | No app |
+| Google Play page | No app | No app |
+| Uploaded or registered from this project | No store build was made and no signing key exists | No |
+
+**What this does not prove:** an identifier that somebody has registered without publishing is not visible to others. Only registering it shows that it is free:
+
+1. Apple: Certificates, Identifiers & Profiles → Identifiers → add `com.godevsflow.app`.
+2. Google: creating the app in Play Console and uploading the first build fixes the name for good.
+
+Do both with the TeamGoDevs accounts. The Expo tool on the development computer is signed in as **`taatom`**, not `teamgodevs`. Sign in with the right account before the first build, otherwise the project and its signing keys end up in the other one.
+
+## Effect
+
+One line in `app.config.ts`, the phone test flows and the documents. No customer is affected, because nothing was published. Test phones and simulators keep the old test app beside the new one until it is deleted, and people sign in again. The link scheme `godevsflow://` stays.
 
 ## If the app had already been published
 
@@ -35,7 +42,7 @@ Today: `in.godevsflow.app` on iPhone and Android, with `.dev` and `.staging` for
 
 The app does not claim website links today. The website sends no links that need the app, so nothing is missing. When they are wanted:
 
-1. Decide the identifier.
+1. Register the identifier.
 2. Add `associatedDomains: ['applinks:godevsflow.com']` for iPhone and an `intentFilters` entry with `autoVerify` for Android. Only list paths the app has.
 3. Publish `/.well-known/apple-app-site-association` (needs the Apple team ID) and `/.well-known/assetlinks.json` (needs the SHA-256 fingerprint of Google Play's signing key).
 4. Exclude `/.well-known/` from the rewrite in `vercel.json` if the files are not found.

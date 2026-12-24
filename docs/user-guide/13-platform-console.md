@@ -36,19 +36,42 @@ A tenant's detail page also has:
 - a **Change of industry** panel with earlier changes, and **Allow one more** (with a reason, which is audited). How often a change is
   free, and what happens after that, is set under **Billing → Settings**;
 - a **Billing** panel with the tenant's invoices, credit balance and marketplace orders. **Change plan
-  (invoiced)** moves the tenant to another plan or billing period and raises the invoice for it: upgrades are
-  charged pro rata for the rest of the period, downgrades become credit for the next invoice. Tick **Convert the
-  trial to a paid subscription now** to end a trial; left unticked, it only switches the plan being trialled, with
-  no charge.
+  (invoiced)** moves the tenant to another plan or billing period and raises the invoice for it. When there is something to
+  pay, the plan starts only when you confirm the payment on the invoice (**Confirm received**, after checking the bank
+  statement). Downgrades happen at once and become credit. Tick **Convert the trial to a paid subscription now** for a
+  customer on trial; left unticked, it only switches the plan being trialled, with no charge;
+- for a signed contract, such as Enterprise, a super admin enters the **Contract reference**: the plan starts at once and
+  the invoice is payable on terms. A plan that is not on sale can only be given this way. Setting a plan by hand in the
+  **Subscription** panel makes no invoice and needs a reason. The customer sees both in their audit logs;
 - a **Support access** card showing whether the tenant has an active grant, with **Open read-only support view**
   while it lasts.
 
 ## Plans and pricing
 
-Plans with exact rupee prices per month and per year, the modules each includes, and limits on branches, users
-and stock locations.
+Plans with exact rupee prices per month and per year, the modules and features each includes, and limits. An
+empty limit is unlimited.
+
+A new plan is a **draft**. **Active** lets you give it to a customer. Only **Publish**, where you type the plan's
+name, puts it on the website; **Take off sale** hides it again. A plan with a feature marked "not approved for
+sale" cannot be published. Present customers keep the plan as it was when they chose it; **Give additions** hands
+them what you have added since.
 
 ![Plans](screenshots/platform-plans.png)
+
+## Add-ons
+
+Extra users, branches, storage or a feature on top of a plan, paid with every period, once, or by contract. They
+are created hidden and published like plans.
+
+## Features and use of one customer
+
+On a tenant's page: what is switched on, what is used, and add-ons. **Make an exception** changes one feature or
+limit for this customer, with a reason and an end date if you like. **Give an add-on** is for contracts and makes
+no invoice. **Correct use** adjusts a month's count. The customer sees each in their audit log.
+
+## Upgrades
+
+Totals of trials, moves between plans, and what customers looked for and did not have. No names.
 
 ## Module catalogue
 
