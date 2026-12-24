@@ -37,6 +37,19 @@ export interface SaasPayment {
   confirmedBy?: { name?: string };
   confirmedAt?: string;
   rejectReason?: string;
+  /** Set for online payments. */
+  gatewayPaymentId?: string | null;
+  currency?: string;
+  channel?: string | null;
+  capturedAt?: string | null;
+  refundedMinor?: number;
+  refunds?: { id: string; gatewayRefundId: string; amountMinor: number; status: 'pending' | 'processed' | 'failed'; startedAt: string }[];
+  /** Why a person has to look at it. */
+  attention?: 'invoice_void' | 'invoice_paid' | 'wrong_amount' | 'refunded_unused' | 'waiting' | 'refunded' | null;
+  /** For staff only. */
+  attentionNote?: string | null;
+  attentionDoneAt?: string | null;
+  attentionDoneBy?: { name?: string; note?: string } | null;
 }
 
 interface Party {
@@ -85,7 +98,6 @@ export interface SaasInvoice {
   planChange?: { periodStart?: string; periodEnd?: string } | null;
   orderId?: string;
   voidReason?: string;
-  bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string };
   organization?: { name: string; slug: string } | null;
 }
 
@@ -98,7 +110,7 @@ export const METHOD_LABEL: Record<SaasPayment['method'], string> = { bank_transf
 export function invoiceStatus(inv: Pick<SaasInvoice, 'status' | 'dueDate' | 'payments' | 'affectsStanding'>): { label: string; tone: Tone } {
   if (inv.status === 'void') return { label: 'Void', tone: 'neutral' };
   if (inv.status === 'paid') return { label: 'Paid', tone: 'positive' };
-  if (inv.payments?.some((p) => p.status === 'submitted')) return { label: 'Awaiting confirmation', tone: 'info' };
+  if (inv.payments?.some((p) => p.status === 'submitted')) return { label: 'Payment on its way', tone: 'info' };
   // What waits for a payment to start is not a debt.
   if (inv.affectsStanding && new Date(inv.dueDate).getTime() < Date.now()) return { label: 'Overdue', tone: 'danger' };
   return { label: 'Due', tone: 'warning' };
@@ -187,13 +199,7 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
         </dl>
       </section>
       <p className="mt-2"><span className="font-semibold">In words:</span> {amountInWords(inv.totalMinor)}</p>
-      {inv.status === 'due' && inv.bank && (inv.bank.accountNumber || inv.bank.upiId) && (
-        <section className="mt-4 rounded border border-[#d8dbe8] p-3">
-          <p className="font-semibold">Pay by bank transfer or UPI, quoting {inv.number}</p>
-          {inv.bank.accountNumber && <p>{inv.bank.accountName} · {inv.bank.bankName} · A/c <span className="font-mono">{inv.bank.accountNumber}</span> · IFSC <span className="font-mono">{inv.bank.ifsc}</span></p>}
-          {inv.bank.upiId && <p>UPI <span className="font-mono">{inv.bank.upiId}</span></p>}
-        </section>
-      )}
+      {inv.status === 'due' && <p className="mt-4">Pay online in GoDevsFlow, under Subscription &amp; billing.</p>}
       {inv.status === 'void' && inv.voidReason && <p className="mt-3">Void: {inv.voidReason}</p>}
       <footer className="mt-6 border-t border-[#d8dbe8] pt-3 text-[10.5px] text-[#5a6078]">
         GoDevsFlow subscription services supplied by {s.legalName ?? 'TeamGoDevs'}. This is TeamGoDevs’ invoice to you; it is not recorded in your organisation’s own books.
@@ -242,19 +248,44 @@ export function InvoicePrintView({ query, backTo, actions, aside }: {
   );
 }
 
+const NOT_USED: Record<Exclude<NonNullable<SaasPayment['attention']>, 'refunded'>, string> = {
+  invoice_void: 'Not used: the invoice was cancelled before the money arrived.',
+  invoice_paid: 'Not used: the invoice was already paid.',
+  wrong_amount: 'Not used: it is not the amount of the invoice.',
+  refunded_unused: 'Not used: the money goes back.',
+  waiting: 'The money has arrived and waits to be used.',
+};
+const CHANNEL: Record<string, string> = { upi: 'UPI', card: 'Card', netbanking: 'Netbanking', wallet: 'Wallet', emi: 'EMI', paylater: 'Pay later' };
+export const paidHow = (p: SaasPayment) => (p.method === 'razorpay' ? `Online${p.channel ? ` · ${CHANNEL[p.channel] ?? p.channel}` : ''}` : METHOD_LABEL[p.method]);
+export const paymentMoney = (minor: number, currency = 'INR') => (currency === 'INR' ? money(minor) : `${currency} ${(minor / 100).toFixed(2)}`);
+
+export function PaymentBadge({ p }: { p: SaasPayment }) {
+  const [label, tone]: [string, Tone] =
+    p.status === 'submitted' ? [p.capturedAt ? 'Received · being used' : p.gatewayPaymentId ? 'On its way' : 'Bank transfer reported', 'info']
+      : p.status === 'rejected' ? [p.gatewayPaymentId ? 'Failed' : 'Not found', 'danger']
+        : p.refundedMinor ? [p.refundedMinor >= p.amountMinor ? 'Refunded' : 'Partly refunded', 'neutral']
+          : p.attention && p.attention !== 'refunded' ? ['Received · not used', 'warning'] : ['Received', 'positive'];
+  return <Badge tone={tone}>{label}</Badge>;
+}
+
+const REFUND = { pending: 'Refund started', processed: 'Refunded', failed: 'Refund failed' };
+
 export function PaymentsList({ payments, render }: { payments: SaasPayment[]; render?: (p: SaasPayment) => ReactNode }) {
-  if (!payments.length) return <p className="text-[13px] text-ink-3">No payments recorded yet.</p>;
+  if (!payments.length) return <p className="text-[13px] text-ink-3">No payments yet.</p>;
   return (
     <ul className="flex flex-col gap-3">
       {payments.map((p) => (
         <li key={p.id} className="rounded-control border border-line p-3 text-[13px]">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium">{METHOD_LABEL[p.method]} · <span className="font-mono">{p.reference}</span></span>
-            <Badge tone={p.status === 'confirmed' ? 'positive' : p.status === 'rejected' ? 'danger' : 'info'}>{p.status}</Badge>
+            <span className="font-medium">{paidHow(p)}</span>
+            <PaymentBadge p={p} />
           </div>
-          <p className="text-ink-3">{money(p.amountMinor)} · paid on {date(p.paidOn)} · by {p.submittedBy?.name ?? '—'}</p>
-          {p.status === 'confirmed' && <p className="text-ink-3">Confirmed by {p.confirmedBy?.name ?? 'TeamGoDevs'} on {date(p.confirmedAt)}</p>}
-          {p.status === 'rejected' && <p className="text-danger">Not matched: {p.rejectReason}</p>}
+          <p className="font-mono text-[12px] break-all text-ink-2">{p.reference}</p>
+          <p className="text-ink-3">{paymentMoney(p.amountMinor, p.currency)} · {date(p.paidOn ?? p.submittedAt)}{p.submittedBy?.name ? ` · by ${p.submittedBy.name}` : ''}</p>
+          {p.status === 'confirmed' && !p.gatewayPaymentId && <p className="text-ink-3">Confirmed by {p.confirmedBy?.name ?? 'TeamGoDevs'} on {date(p.confirmedAt)}</p>}
+          {p.attention && p.attention !== 'refunded' && <p className="text-warning">{NOT_USED[p.attention]}</p>}
+          {p.status === 'rejected' && <p className="text-danger">{p.rejectReason}</p>}
+          {p.refunds?.map((r) => <p key={r.id} className={r.status === 'failed' ? 'text-danger' : 'text-ink-2'}>{REFUND[r.status]}: {paymentMoney(r.amountMinor, p.currency)} · {date(r.startedAt)}</p>)}
           {render?.(p)}
         </li>
       ))}

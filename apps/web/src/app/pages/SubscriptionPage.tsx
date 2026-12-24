@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreditCard, ReceiptIndianRupee } from 'lucide-react';
+import { ReceiptIndianRupee } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, refresh, tenantApi } from '../../lib/api';
 import { date, money } from '../../lib/format';
 import { useCan } from '../../lib/session';
-import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, Table, Tabs, Td, Th, toast, Tr } from '../../ui';
+import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Skeleton, Table, Tabs, Td, Th, toast, Tr } from '../../ui';
+import { PaymentNote, useOnlinePayment, type OnlinePayment } from '../online-payment';
 import { ExtrasPanel, PlanNotes, UsagePanel } from './plan-usage';
-import { InvoicePrintView, InvoiceStatusBadge, PaymentsList, REASON_LABEL, type SaasInvoice } from '../../platform/saas-invoice';
+import { InvoicePrintView, InvoiceStatusBadge, paidHow, PaymentBadge, paymentMoney, PaymentsList, REASON_LABEL, type SaasInvoice } from '../../platform/saas-invoice';
 
 type Interval = 'monthly' | 'annual';
 
@@ -22,11 +23,11 @@ interface Overview {
   plans: PlanOption[];
   invoices: SaasInvoice[];
   outstanding: { id: string; number: string; totalMinor: number; dueDate: string; overdue: boolean }[];
-  /** A plan that starts when its payment is confirmed. */
-  waitingChange: { invoiceId: string; number: string; totalMinor: number; interval: Interval; planName: string; paymentReported: boolean } | null;
+  /** A plan that starts when its payment has arrived. */
+  waitingChange: { invoiceId: string; number: string; totalMinor: number; interval: Interval; planName: string; paymentOnItsWay: boolean } | null;
   nextRenewal: { on: string; periodEnd: string; charges: { description: string; amountMinor: number }[]; totalMinor: number; creditAppliedMinor: number } | null;
   graceDays: number;
-  paymentMethods: { id: 'manual' | 'razorpay'; label: string; configured: boolean }[];
+  onlinePayment: OnlinePayment;
 }
 
 interface Quote {
@@ -59,7 +60,6 @@ export function SubscriptionPage() {
   const ov = useQuery({ queryKey: ['billing', 'overview'], queryFn: () => tenantApi.get<Overview>('/billing/overview') });
   const [interval, setBillingInterval] = useState<Interval | null>(null);
   const [change, setChange] = useState<{ plan: PlanOption; convert: boolean } | null>(null);
-  const [pay, setPay] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
 
@@ -67,6 +67,7 @@ export function SubscriptionPage() {
     await qc.invalidateQueries({ queryKey: ['billing'] });
     await refresh('tenant'); // plan, standing and navigation may have changed
   };
+  const online = useOnlinePayment(invalidate);
   const cancel = useMutation({
     mutationFn: (on: boolean) => (on ? tenantApi.post('/billing/cancel', { reason: cancelReason || undefined }) : tenantApi.post('/billing/resume')),
     onSuccess: async (_r, on) => (setCancelOpen(false), await invalidate(), toast.success(on ? 'Your subscription will end with the current period. Your data is kept.' : 'Cancellation withdrawn')),
@@ -102,7 +103,7 @@ export function SubscriptionPage() {
       {sub?.status === 'suspended' && (
         <div role="alert" className="mb-4 rounded-panel border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] text-danger">
           <p className="font-semibold">Your subscription is suspended for non-payment.</p>
-          <p>Paid modules are paused; every record is kept. Pay the overdue invoice below — access returns as soon as TeamGoDevs confirms the payment.</p>
+          <p>Paid modules are paused; every record is kept. Pay the overdue invoice below: access returns as soon as the payment has arrived.</p>
         </div>
       )}
       {sub?.status === 'past_due' && (
@@ -114,13 +115,11 @@ export function SubscriptionPage() {
       {d.waitingChange && (
         <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-solid px-4 py-3 text-[13px]">
           <p className="min-w-60 flex-1">
-            <span className="font-semibold">{d.waitingChange.planName} ({d.waitingChange.interval}) starts when your payment is confirmed.</span>{' '}
-            {d.waitingChange.paymentReported
-              ? `TeamGoDevs is checking your payment for ${d.waitingChange.number}.`
-              : `Pay invoice ${d.waitingChange.number} by bank transfer or UPI and enter the reference.`}{' '}
+            <span className="font-semibold">{d.waitingChange.planName} ({d.waitingChange.interval}) starts when your payment has arrived.</span>{' '}
+            {d.waitingChange.paymentOnItsWay ? `Your payment for ${d.waitingChange.number} is on its way. Please do not pay again.` : `Pay invoice ${d.waitingChange.number} online below.`}{' '}
             {sub?.status === 'trialing' ? 'Until then your free trial goes on unchanged.' : 'Until then your subscription stays as it is.'}
           </p>
-          {manage && !d.waitingChange.paymentReported && <Button size="sm" variant="ghost" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>Withdraw</Button>}
+          {manage && !d.waitingChange.paymentOnItsWay && <Button size="sm" variant="ghost" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>Withdraw</Button>}
         </div>
       )}
 
@@ -138,11 +137,12 @@ export function SubscriptionPage() {
                     <span className={o.overdue ? 'text-[13px] text-danger' : 'text-[13px] text-ink-3'}>{o.overdue ? 'Overdue since' : 'Due'} {date(o.dueDate)}</span>
                     <div className="ml-auto flex gap-2">
                       <Button size="sm" onClick={() => navigate(`/app/subscription/invoices/${o.id}`)}>View</Button>
-                      {manage && <Button size="sm" variant="primary" onClick={() => setPay(o.id)}>Pay</Button>}
+                      {manage && !d.invoices.some((i) => i.id === o.id && i.payments.some((p) => p.status === 'submitted')) && <Button size="sm" variant="primary" disabled={!d.onlinePayment.ready || online.busy} onClick={() => void online.pay(o.id)}>Pay online</Button>}
                     </div>
                   </li>
                 ))}
               </ul>
+              {manage && (!d.onlinePayment.ready || d.onlinePayment.test) && <div className="border-t border-line px-4 py-3"><PaymentNote online={d.onlinePayment} /></div>}
             </Panel>
           )}
 
@@ -194,6 +194,8 @@ export function SubscriptionPage() {
               </Table>
             )}
           </Panel>
+
+          <PaymentHistory invoices={d.invoices} />
         </div>
 
         <div className="flex flex-col gap-4">
@@ -249,7 +251,7 @@ export function SubscriptionPage() {
       </div>
 
       {change && <ChangePlanDialog plan={change.plan} interval={iv} current={paid ? sub.interval : null} convert={change.convert} onClose={() => setChange(null)} onDone={invalidate} />}
-      {pay && <PayDialog invoiceId={pay} methods={d.paymentMethods} onClose={() => setPay(null)} onDone={invalidate} />}
+      {online.view}
       <Dialog open={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel at the end of this period?" tone="danger"
         footer={<><Button onClick={() => setCancelOpen(false)}>Keep subscription</Button><Button variant="danger" loading={cancel.isPending} onClick={() => cancel.mutate(true)}>Schedule cancellation</Button></>}>
         <p className="mb-3">You keep full access until {date(sub?.currentPeriodEnd)}. After that paid modules pause and no renewal invoice is issued. Your data is kept and you can subscribe again at any time.</p>
@@ -267,7 +269,7 @@ function ChangePlanDialog({ plan, interval, current, convert, onClose, onDone }:
     onSuccess: async (r) => {
       onClose();
       await onDone();
-      toast.success(r.waiting && r.invoice ? `Invoice ${r.invoice.number} for ${money(r.invoice.totalMinor)} is ready to pay. ${plan.name} starts when the payment is confirmed.` : `You are now on ${plan.name}.`);
+      toast.success(r.waiting && r.invoice ? `Invoice ${r.invoice.number} for ${money(r.invoice.totalMinor)} is ready to pay. ${plan.name} starts when the payment has arrived.` : `You are now on ${plan.name}.`);
     },
     onError: (e) => toast.error(e),
   });
@@ -289,8 +291,8 @@ function ChangePlanDialog({ plan, interval, current, convert, onClose, onDone }:
           {q.gains.length > 0 && <p className="mb-1">You get: {q.gains.join(', ')}.</p>}
           {q.losses.length > 0 && <p className="mb-3">You will no longer have: {q.losses.join(', ')}. Your records stay and can be seen on the web.</p>}
           {q.mode === 'switch_trial' && <p>Your free trial continues on {plan.name} with its limits and modules. Nothing is charged now.</p>}
-          {q.mode === 'subscribe' && <p>Your paid {interval === 'annual' ? 'year' : 'month'} starts on the day the payment is confirmed. Until then nothing changes. The invoice is payable by bank transfer or UPI.</p>}
-          {q.mode === 'change' && <p>{q.totals.totalMinor === 0 ? 'The change is made at once. An unused difference becomes credit on your next invoice.' : interval === current ? 'You pay only the difference for the rest of the current period. The plan changes when the payment is confirmed.' : 'What is left of your present period is taken off. The new period starts when the payment is confirmed.'}</p>}
+          {q.mode === 'subscribe' && <p>Your paid {interval === 'annual' ? 'year' : 'month'} starts on the day your payment arrives. Until then nothing changes. You pay the invoice online, by UPI, card or netbanking.</p>}
+          {q.mode === 'change' && <p>{q.totals.totalMinor === 0 ? 'The change is made at once. An unused difference becomes credit on your next invoice.' : interval === current ? 'You pay only the difference for the rest of the current period. The plan changes when the payment has arrived.' : 'What is left of your present period is taken off. The new period starts when the payment has arrived.'}</p>}
           {q.charges.length > 0 && (
             <ul className="mt-3 flex flex-col gap-1 rounded-control border border-line p-3">
               {q.charges.map((c, i) => <li key={i} className="flex justify-between gap-4"><span>{q.totals.totalMinor > 0 && interval !== current ? c.description.split(' · ')[0] : c.description}</span><span className="tabular">{money(c.amountMinor)}</span></li>)}
@@ -306,54 +308,28 @@ function ChangePlanDialog({ plan, interval, current, convert, onClose, onDone }:
   );
 }
 
-function PayDialog({ invoiceId, methods, onClose, onDone }: { invoiceId: string; methods: Overview['paymentMethods']; onClose: () => void; onDone: () => Promise<void> }) {
-  const [method, setMethod] = useState<'bank_transfer' | 'upi'>('upi');
-  const [reference, setReference] = useState('');
-  const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
-  const [error, setError] = useState<string | undefined>();
-  const checkout = useQuery({
-    queryKey: ['billing', 'checkout', invoiceId],
-    queryFn: () => tenantApi.post<{ amountMinor: number; reference: string; instructions: string; bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string } | null }>(`/billing/invoices/${invoiceId}/checkout`, { provider: 'manual' }),
-  });
-  const razorpay = methods.find((m) => m.id === 'razorpay');
-  const online = useMutation({
-    mutationFn: () => tenantApi.post(`/billing/invoices/${invoiceId}/checkout`, { provider: 'razorpay' }),
-    onError: (e) => toast.error(e),
-  });
-  const submit = useMutation({
-    mutationFn: () => tenantApi.post(`/billing/invoices/${invoiceId}/payments`, { method, reference: reference.trim(), paidOn }),
-    onSuccess: async () => (onClose(), await onDone(), toast.success('Thank you. TeamGoDevs will confirm the payment against the bank statement.')),
-    onError: (e) => (e instanceof ApiError && e.details?.fields ? setError(e.details.fields.reference ?? e.details.fields.paidOn) : toast.error(e)),
-  });
-  const c = checkout.data;
+/** What was paid, tried and given back, over the invoices shown on this page. */
+function PaymentHistory({ invoices }: { invoices: SaasInvoice[] }) {
+  const rows = invoices.flatMap((inv) => inv.payments.map((p) => ({ inv, p }))).sort((a, b) => (b.p.submittedAt ?? '').localeCompare(a.p.submittedAt ?? ''));
+  if (!rows.length) return null;
   return (
-    <Dialog open onClose={onClose} title="Pay invoice" wide
-      footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" disabled={reference.trim().length < 6} loading={submit.isPending} onClick={() => submit.mutate()}>Submit payment reference</Button></>}>
-      {checkout.isLoading ? <Skeleton className="h-20 w-full" /> : checkout.isError ? <ErrorState error={checkout.error} onRetry={() => checkout.refetch()} /> : c && (
-        <div className="flex flex-col gap-3 text-[13px]">
-          <p className="text-[18px] font-semibold tabular">{money(c.amountMinor)}</p>
-          <p>{c.instructions}</p>
-          {c.bank && (c.bank.accountNumber || c.bank.upiId) ? (
-            <div className="rounded-control border border-line p-3">
-              {c.bank.accountNumber && <p>{c.bank.accountName} · {c.bank.bankName}<br />A/c <span className="font-mono">{c.bank.accountNumber}</span> · IFSC <span className="font-mono">{c.bank.ifsc}</span></p>}
-              {c.bank.upiId && <p className="mt-1">UPI <span className="font-mono">{c.bank.upiId}</span></p>}
-              <p className="mt-1 text-ink-3">Quote <span className="font-mono">{c.reference}</span> in the remarks.</p>
-            </div>
-          ) : <p className="text-warning">TeamGoDevs has not published bank details yet. Contact TeamGoDevs billing for them.</p>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[150px_1fr_160px]">
-            <Field label="Paid by">{(p) => <Select {...p} value={method} onChange={(e) => setMethod(e.target.value as 'bank_transfer' | 'upi')}><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option></Select>}</Field>
-            <Field label={method === 'upi' ? 'UPI reference (UTR)' : 'UTR / transaction reference'} error={error}>{(p) => <Input {...p} value={reference} onChange={(e) => (setReference(e.target.value), setError(undefined))} className="font-mono" data-autofocus />}</Field>
-            <Field label="Paid on">{(p) => <Input {...p} type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} max={new Date().toISOString().slice(0, 10)} />}</Field>
-          </div>
-          {razorpay && (
-            <div className="flex items-center gap-2 border-t border-line pt-3">
-              <Button size="sm" icon={<CreditCard className="size-3.5" />} disabled={!razorpay.configured} loading={online.isPending} onClick={() => online.mutate()}>Pay online</Button>
-              <span className="text-[12px] text-ink-3">{razorpay.configured ? razorpay.label : 'Online payment (Razorpay) is not set up yet.'}</span>
-            </div>
-          )}
-        </div>
-      )}
-    </Dialog>
+    <Panel flush title="Payments">
+      <Table>
+        <thead><tr><Th>Date</Th><Th>Invoice</Th><Th>How</Th><Th align="right">Amount</Th><Th align="right">Refunded</Th><Th>Status</Th></tr></thead>
+        <tbody>
+          {rows.map(({ inv, p }) => (
+            <Tr key={p.id}>
+              <Td className="tabular text-ink-2">{date(p.paidOn ?? p.submittedAt)}</Td>
+              <Td><Link className="font-mono text-[12.5px] underline-offset-2 hover:underline" to={`/app/subscription/invoices/${inv.id}`}>{inv.number}</Link></Td>
+              <Td className="text-ink-2">{paidHow(p)}</Td>
+              <Td align="right">{paymentMoney(p.amountMinor, p.currency)}</Td>
+              <Td align="right">{p.refundedMinor ? paymentMoney(p.refundedMinor, p.currency) : '—'}</Td>
+              <Td><PaymentBadge p={p} /></Td>
+            </Tr>
+          ))}
+        </tbody>
+      </Table>
+    </Panel>
   );
 }
 
@@ -362,18 +338,22 @@ export function TenantInvoicePage() {
   const can = useCan();
   const qc = useQueryClient();
   const inv = useQuery({ queryKey: ['billing', 'invoice', id], queryFn: () => tenantApi.get<SaasInvoice>(`/billing/invoices/${id}`) });
-  const [pay, setPay] = useState(false);
-  const canPay = can('core.subscription.manage') && inv.data?.status === 'due' && !inv.data.payments.some((p) => p.status === 'submitted');
-  const methods = useQuery({ queryKey: ['billing', 'overview'], queryFn: () => tenantApi.get<Overview>('/billing/overview'), enabled: Boolean(canPay) });
+  const payable = can('core.subscription.manage') && inv.data?.status === 'due' && !inv.data.payments.some((p) => p.status === 'submitted');
+  const overview = useQuery({ queryKey: ['billing', 'overview'], queryFn: () => tenantApi.get<Overview>('/billing/overview'), enabled: Boolean(payable) });
+  const online = useOnlinePayment(async () => {
+    await qc.invalidateQueries({ queryKey: ['billing'] });
+    await refresh('tenant'); // plan, standing and navigation may have changed
+  });
+  const ready = overview.data?.onlinePayment;
   return (
     <>
       <InvoicePrintView
         query={inv}
         backTo="/app/subscription"
-        actions={canPay && <Button variant="primary" disabled={!methods.data} onClick={() => setPay(true)}>Pay</Button>}
-        aside={inv.data && <Panel title="Payments"><PaymentsList payments={inv.data.payments} /></Panel>}
+        actions={payable && <Button variant="primary" disabled={!ready?.ready || online.busy} onClick={() => void online.pay(id!)}>Pay online</Button>}
+        aside={inv.data && <Panel title="Payments">{payable && ready && (!ready.ready || ready.test) && <div className="mb-3"><PaymentNote online={ready} /></div>}<PaymentsList payments={inv.data.payments} /></Panel>}
       />
-      {pay && methods.data && <PayDialog invoiceId={id!} methods={methods.data.paymentMethods} onClose={() => setPay(false)} onDone={() => qc.invalidateQueries({ queryKey: ['billing'] })} />}
+      {online.view}
     </>
   );
 }

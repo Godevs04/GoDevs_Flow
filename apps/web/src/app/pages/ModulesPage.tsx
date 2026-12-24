@@ -59,7 +59,7 @@ export function ModulesPage() {
       if (r.order.status === 'paid') {
         await refresh('tenant');
         toast.success(`${b.m.name} is active`);
-      } else toast.success(`Order ${r.order.number} placed. Pay invoice ${r.invoice?.number} from Subscription & billing; ${b.m.name} activates once TeamGoDevs confirms the payment.`);
+      } else toast.success(`Order ${r.order.number} placed. Pay invoice ${r.invoice?.number} from Subscription & billing; ${b.m.name} switches on when the payment has arrived.`);
     },
     onError: (e) => toast.error(e),
   });
@@ -146,7 +146,7 @@ export function ModulesPage() {
           <div className="flex flex-col gap-2 text-[13px]">
             {buy.item.quote.moduleIds.length > 1 && <p>It needs {buy.item.quote.moduleIds.filter((x) => x !== buy.m.moduleId).map((x) => names.get(x) ?? getModule(x)?.name ?? x).join(', ')}, which {buy.item.quote.moduleIds.length > 2 ? 'are' : 'is'} added to the same order.</p>}
             <p>This period (prorated): <span className="font-medium tabular">{money(buy.item.quote.amountMinor)}</span> + GST = <span className="font-semibold tabular">{money(buy.item.quote.totalMinor)}</span>. After that it renews with your subscription.</p>
-            <p className="text-ink-3">You get an invoice to pay by bank transfer or UPI. The module switches on as soon as TeamGoDevs confirms the payment.</p>
+            <p className="text-ink-3">You get an invoice to pay online. The module switches on as soon as the payment has arrived.</p>
           </div>
         )}
       </Dialog>
@@ -176,7 +176,7 @@ function MarketCell({ m, item, interval, canBuy, onBuy }: { m: ModuleRow; item?:
   if (item.openOrder) {
     return (
       <Link to="/app/subscription" className="text-[12px] text-info hover:underline">
-        Order {item.openOrder.number} · {item.openOrder.status === 'payment_submitted' ? 'payment being confirmed' : 'awaiting payment'}
+        Order {item.openOrder.number} · {item.openOrder.status === 'payment_submitted' ? 'payment on its way' : 'awaiting payment'}
       </Link>
     );
   }

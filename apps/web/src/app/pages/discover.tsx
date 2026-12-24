@@ -59,7 +59,7 @@ export function DiscoverModules() {
             <p className="mt-1 line-clamp-2 text-[12.5px] text-ink-3">{o.description}</p>
             <div className="mt-auto flex items-center justify-between gap-2 pt-3">
               {o.openOrder ? (
-                <Badge tone="warning">{o.openOrder.status === 'payment_submitted' ? 'Payment being confirmed' : 'Ordered · awaiting payment'}</Badge>
+                <Badge tone="warning">{o.openOrder.status === 'payment_submitted' ? 'Payment on its way' : 'Ordered · awaiting payment'}</Badge>
               ) : (
                 <span className="text-[13px]"><span className="font-semibold">{money(o.priceMinor)}</span><span className="text-ink-3"> / {per}</span></span>
               )}
