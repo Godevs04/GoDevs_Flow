@@ -25,8 +25,8 @@ const pgCode = (e: unknown) => {
 };
 const asTenant = <T>(orgId: string, fn: () => Promise<T>) => runWithTenant({ organizationId: orgId }, fn);
 
-async function admin<T>(fn: (c: pg.Client) => Promise<T>) {
-  const c = new pg.Client({ connectionString: testDb.adminUrl() });
+async function admin<T>(fn: (c: pg.Client) => Promise<T>, url = testDb.adminUrl()) {
+  const c = new pg.Client({ connectionString: url });
   await c.connect();
   try {
     return await fn(c);
@@ -314,6 +314,9 @@ describe('backup and restore', () => {
     const env = { ...process.env, GDF_ALLOW_REMOTE_RESTORE: '' };
     try {
       await admin((c) => c.query(`CREATE DATABASE ${target}`));
+      // As in a backup from Neon: rights of its internal role, which the target does not know. They must not stop the restore.
+      await admin((c) => c.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cloud_admin') THEN CREATE ROLE cloud_admin; END IF; END $$"));
+      await admin((c) => c.query('ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin IN SCHEMA public GRANT SELECT ON TABLES TO PUBLIC'));
       execFileSync(process.execPath, [script, 'backup', testDb.adminUrl(), dir], { env, stdio: 'pipe' });
       const [sub] = readdirSync(dir);
       if (!sub) throw new Error('no backup written');
@@ -321,10 +324,14 @@ describe('backup and restore', () => {
       execFileSync(process.execPath, [script, 'restore', archive, targetUrl], { env, stdio: 'pipe' });
       const out = execFileSync(process.execPath, [script, 'verify', archive, targetUrl], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
       expect(out).toMatch(/match|ok|verified/i);
+      const left = await admin((c) => c.query('SELECT count(*)::int AS n FROM pg_default_acl'), targetUrl);
+      expect(left.rows[0].n).toBe(0);
       // A restore over a database that already has tables is refused without --drop.
       const again = spawnSync(process.execPath, [script, 'restore', archive, targetUrl], { env, encoding: 'utf8' });
       expect(again.status).not.toBe(0);
     } finally {
+      await admin((c) => c.query('DROP OWNED BY cloud_admin'));
+      await admin((c) => c.query('DROP ROLE cloud_admin'));
       await admin((c) => c.query(`DROP DATABASE IF EXISTS ${target} WITH (FORCE)`));
       rmSync(dir, { recursive: true, force: true });
     }
