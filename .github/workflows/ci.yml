@@ -36,7 +36,10 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
-      - run: pnpm lint
+      - name: Lint (type-aware rules need more memory than Node's default on this machine)
+        run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
       - run: pnpm --filter @godevsflow/api docs:openapi --check
       - name: Plain-SQL scripts (database/sql) match the schema
         run: node apps/api/scripts/export-sql.mjs --check
@@ -86,6 +89,7 @@ jobs:
       DATABASE_URL: postgresql://gdf_app:ci-app-password@localhost:5432/godevsflow
       DATABASE_MIGRATE_URL: postgresql://postgres:postgres@localhost:5432/godevsflow
       AUTH_RATE_LIMIT: 5000
+      API_RATE_LIMIT: 20000
       SEED_PASSWORD: ci-only-demo-password-1
     steps:
       - uses: actions/checkout@v4
