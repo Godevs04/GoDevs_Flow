@@ -148,7 +148,7 @@ export function TermsPage() {
         <List items={[
           'A new business may start with a free trial. No payment details are needed.',
           'Plans are charged monthly or yearly in advance, in Indian rupees, plus GST. Prices are shown before you order.',
-          'Each order and renewal produces an invoice. A subscription continues for the next period once its invoice is paid.',
+          'Each order produces an invoice. Until you cancel, a subscription renews by itself: when a period ends, the next one begins and you receive its invoice, payable by the date shown on it.',
           'If an invoice is not paid, paid modules may pause after a grace period. Your records are kept.',
           'If you move to a smaller plan, unused value is credited to later invoices.',
         ]} />

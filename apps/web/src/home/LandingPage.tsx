@@ -126,8 +126,8 @@ function Hero({ trialDays }: { trialDays?: number }) {
           Your counter, godown and books - <span className="text-gradient">kept in one place.</span>
         </motion.h1>
         <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mt-5 max-w-[540px] text-[17px] leading-relaxed text-ink-2">
-          Every bill you ring up takes the item out of stock and posts to your accounts the moment it is saved. Start with
-          billing, and switch on stock, purchases, accounts and staff records when you need them — no spreadsheets in between.
+          Every bill you ring up takes the item out of stock and records the money the moment it is saved. Billing, stock and
+          purchases come with every plan, accounts and staff records with Growth. No spreadsheets in between.
         </motion.p>
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="mt-8 flex flex-wrap items-center gap-3">
           <Link to="/register" className="brand-gradient inline-flex items-center gap-2 rounded-control px-6 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-brand-strong">
