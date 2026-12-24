@@ -63,7 +63,7 @@ Columns are system roles; a cell lists the actions that role holds on the resour
 | Custom forms & submissions | all | all | all | view, create | view | view, create | view, create | — | — | view, create | view, create | — | view, create | view, create | view | — | — | — | — | — | — | — | — | — | — | — | — |
 | Personal home dashboard | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all |
 | Own notifications | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all | all |
-| TeamGoDevs support access grants ⚠︎ | all | all | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
+| TeamGoDevs support: access grants, and help requests of everyone ⚠︎ | all | all | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — |
 
 ### Product catalogue (`catalog`)
 

@@ -106,6 +106,27 @@ money arrived without a reference from the tenant. **Void** cancels an unpaid in
 whose grace period has passed. The same check also runs automatically on the server, so the button is only needed
 to see the result at once.
 
+## Customer support
+
+**Customer support** is where the team answers customers. Super admins and operators can answer; the role Support can only read.
+
+- **Inbox**: requests and chats of all customers. Filter by status, channel, priority, category or person, or show only yours
+  or those nobody has taken. **Waiting longest** comes first.
+- **A conversation**: write the answer, and tick **Mark as resolved** if it is the last one. Set the status, the priority, the
+  category and who works on it. **Internal notes** are for the team; the customer never sees them.
+- **Calls**: calls that customers asked for. **Confirm**, **Move**, **Call is done** or **Cancel call**. The customer reads the
+  reason you give for cancelling.
+- **Enquiries**: messages from the website form, from people without an account. Answer by mail or phone, then set the status.
+- **Report**: what is open, what came in and was resolved each week, and the median time to the first answer and to the solution.
+  Nights and holidays count as well.
+- **Settings** (super admins): each channel on or off, hours, holidays, booked calls and internal targets. All channels are off at
+  first. Email can be switched on only when this server can send mail; until then the console says that no mail goes out.
+
+Opening a conversation or a file, and every change, is recorded in the platform log. Customers see in their own audit log that
+support answered or changed the state, without the text.
+
+This does not open a customer's records. For that there is Support access, below.
+
 ## Support access
 
 **Support access** lists the tenants that have granted TeamGoDevs time-limited, read-only access, with the reason,
