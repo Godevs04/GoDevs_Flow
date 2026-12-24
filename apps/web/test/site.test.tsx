@@ -18,6 +18,10 @@ import { LandingPage } from '../src/home/LandingPage';
 import { PrivacyPage, RefundsPage, TermsPage } from '../src/home/legal';
 import { openingHours } from '../src/home/support';
 import { SupportPage } from '../src/home/SupportPage';
+import { answered } from '../src/lib/wake';
+
+// The stand-in server is awake; waking up has its own tests in wake.test.tsx.
+answered();
 
 const WEB = resolve(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(WEB, path), 'utf8');

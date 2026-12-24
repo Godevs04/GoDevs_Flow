@@ -2,7 +2,8 @@ import { Navigate, type RouteObject } from 'react-router';
 import { AppShell } from './AppShell';
 import { Gate } from './Gate';
 import { RouteError } from './RouteError';
-import { Splash, useRestoreSession } from './restore-session';
+import { Splash, Unreachable, useRestoreSession } from './restore-session';
+import { useTenant } from '../lib/session';
 import { buyRoutes } from './modules/buy/routes';
 import { customizeRoutes } from './modules/customize/routes';
 import { moneyRoutes } from './modules/money/routes';
@@ -40,6 +41,7 @@ import { HelpConversationPage, HelpPage } from './pages/HelpPage';
 function RequireTenant() {
   const status = useRestoreSession();
   if (status === 'unknown') return <Splash />;
+  if (status === 'unreachable') return <Unreachable onRetry={() => useTenant.setState({ status: 'unknown' })} />;
   if (status === 'signed-out') return <Navigate to="/login" replace />;
   return <AppShell />;
 }

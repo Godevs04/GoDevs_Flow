@@ -9,6 +9,10 @@ import { forgetOnceKeys } from '../src/lib/api';
 import { usePlatform } from '../src/lib/session';
 import { HelpdeskConversationPage } from '../src/platform/pages/HelpdeskPages';
 import { HelpdeskSettingsPage } from '../src/platform/pages/HelpdeskSettings';
+import { answered } from '../src/lib/wake';
+
+// The stand-in server is awake; waking up has its own tests in wake.test.tsx.
+answered();
 
 let calls: { path: string; method: string; body: Record<string, unknown>; key: string | null }[] = [];
 let replies: Record<string, { status?: number; body: unknown } | (() => { status?: number; body: unknown })> = {};

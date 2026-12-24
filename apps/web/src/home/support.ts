@@ -1,6 +1,7 @@
 import { WEEKDAYS, type SupportChannelId } from '@godevsflow/shared/support';
 import { useQuery } from '@tanstack/react-query';
-import { API_ORIGIN } from '../lib/api';
+import { API_ORIGIN } from '../lib/origin';
+import { onceAwake } from '../lib/wake';
 
 /** The ways to reach support that are switched on in the platform console (`GET /api/v1/public/support`). */
 export interface SupportInfo {
@@ -16,8 +17,11 @@ export interface SupportInfo {
 
 export const useSupport = () => useQuery({
   queryKey: ['public-support'],
-  queryFn: async () => {
-    const r = await fetch(`${API_ORIGIN}/api/v1/public/support`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
+  queryFn: async ({ client }) => {
+    const r = await fetch(`${API_ORIGIN}/api/v1/public/support`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) }).catch((e: unknown) => {
+      onceAwake(() => void client.refetchQueries({ queryKey: ['public-support'] }));
+      throw e;
+    });
     if (!r.ok) throw new Error(`support ${r.status}`);
     return (await r.json()) as SupportInfo;
   },

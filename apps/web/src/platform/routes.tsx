@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
-import { refresh } from '../lib/api';
+import { Unreachable } from '../app/restore-session';
+import { refreshOutcome } from '../lib/api';
 import { usePlatform } from '../lib/session';
 import { PlatformLoginPage } from './PlatformLogin';
 import { PlatformShell } from './PlatformShell';
@@ -16,7 +17,11 @@ import { HelpdeskReportPage, HelpdeskSettingsPage } from './pages/HelpdeskSettin
 function useRestore() {
   const status = usePlatform((s) => s.status);
   useEffect(() => {
-    if (status === 'unknown') void refresh('platform').then((ok) => !ok && usePlatform.getState().setUser(null, null));
+    if (status !== 'unknown') return;
+    void refreshOutcome('platform').then((r) => {
+      if (r === 'refused') usePlatform.getState().setUser(null, null);
+      else if (r === 'unreachable' && usePlatform.getState().status === 'unknown') usePlatform.setState({ status: 'unreachable' });
+    });
   }, [status]);
   return status;
 }
@@ -24,6 +29,7 @@ function useRestore() {
 function RequirePlatform() {
   const status = useRestore();
   if (status === 'unknown') return <div className="flex h-screen items-center justify-center bg-canvas text-[13px] text-ink-3">Loading…</div>;
+  if (status === 'unreachable') return <Unreachable onRetry={() => usePlatform.setState({ status: 'unknown' })} />;
   if (status === 'signed-out') return <Navigate to="/platform-admin/login" replace />;
   return <PlatformShell />;
 }

@@ -52,6 +52,8 @@ interface ScheduleDef {
 
 const QUEUE = 'gdf-jobs';
 const SCHEDULE_PREFIX = 'schedule:';
+/** In-process, the first run comes at the latest this long after the start: a server that sleeps or restarts often would never reach an hourly one. */
+const FIRST_RUN_MS = 60_000;
 const defs = new Map<string, JobDef>();
 const schedules = new Map<string, ScheduleDef>();
 
@@ -118,9 +120,14 @@ async function armSchedule(name: string, s: ScheduleDef) {
     await queue.upsertJobScheduler(`${SCHEDULE_PREFIX}${name}`, { every: s.everyMs }, { name: `${SCHEDULE_PREFIX}${name}`, data: {}, opts: { removeOnComplete: 50, removeOnFail: 200 } });
     return;
   }
-  s.timer = setInterval(() => {
+  const tick = () => {
     void outsideContext(() => runScheduleNow(name)).catch((err: unknown) => jobsLogger.error({ err, schedule: name }, 'scheduled job failed'));
-  }, s.everyMs);
+  };
+  s.timer = setTimeout(() => {
+    s.timer = setInterval(tick, s.everyMs);
+    s.timer.unref();
+    tick();
+  }, Math.min(s.everyMs, FIRST_RUN_MS));
   s.timer.unref();
 }
 

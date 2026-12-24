@@ -84,7 +84,7 @@ export function createApp() {
         res.setHeader('x-request-id', id);
         return id;
       },
-      autoLogging: { ignore: (req) => req.url === '/healthz' },
+      autoLogging: { ignore: (req) => req.url === '/healthz' || req.url === '/api/healthz' },
     }),
   );
   app.use(cors({ origin: config.corsOrigins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'x-gdf-client', 'idempotency-key', 'x-request-id', 'x-file-name'], exposedHeaders: ['content-disposition', 'x-request-id'] }));
@@ -93,7 +93,9 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
+  // Under /api as well: the website and the phone app ask it whether a server that was idle has started, also where a
+  // web host passes on only /api. It touches nothing else.
+  app.get(['/healthz', '/api/healthz'], (_req, res) => res.set('Cache-Control', 'no-store').json({ status: 'ok' }));
   app.get('/readyz', async (_req, res) => {
     const ok = await pingDb();
     res.status(ok ? 200 : 503).json({ status: ok ? 'ready' : 'unavailable' });
@@ -109,6 +111,12 @@ export function createApp() {
 
   // Swagger UI for the API (on outside production unless API_DOCS=false; see lib/api-docs.ts).
   if (config.apiDocs) app.use(apiDocsRouter());
+
+  // Answers belong to one person. Without this, a host between the browser and the API may keep a copy. Routes with public or lasting content say so themselves.
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-cache');
+    next();
+  });
 
   const v1 = express.Router();
   v1.use(apiLimiter);

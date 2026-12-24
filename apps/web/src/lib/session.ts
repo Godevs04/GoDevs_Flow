@@ -27,8 +27,11 @@ export interface TenantSession {
   navigation: NavEntry[];
 }
 
+/** `unreachable`: the server gave no answer, so the person may still be signed in. */
+export type SignInStatus = 'unknown' | 'signed-in' | 'signed-out' | 'unreachable';
+
 interface TenantStore {
-  status: 'unknown' | 'signed-in' | 'signed-out';
+  status: SignInStatus;
   session: TenantSession | null;
   branchId: string | null;
   setSession: (token: string | null, session: TenantSession | null) => void;
@@ -95,7 +98,7 @@ export interface PlatformUser {
 }
 
 interface PlatformStore {
-  status: 'unknown' | 'signed-in' | 'signed-out';
+  status: SignInStatus;
   user: PlatformUser | null;
   setUser: (token: string | null, user: PlatformUser | null) => void;
 }

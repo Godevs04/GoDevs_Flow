@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/api/hooks';
+import { useServer } from '@/api/wake';
 import { useRealtime } from '@/api/realtime';
 import { loadOrder } from '@/features/orders/draft';
 import { loadPendingOrder } from '@/features/orders/submit';
@@ -17,6 +18,7 @@ import { loadPendingReceipt } from '@/features/receiving/submit';
 import { loadCart } from '@/features/sales/cart';
 import { loadPending } from '@/features/sales/submit';
 import { lock, restore, useAppClosed, useSession } from '@/session/store';
+import { ServerNotice } from '@/ui/server-notice';
 import { ToastHost } from '@/ui/sheet';
 import { color, font } from '@/ui/theme';
 
@@ -26,7 +28,9 @@ const LOCK_AFTER = 5 * 60_000;
 export default function RootLayout() {
   const [fonts, fontError] = useFonts({ FiraSans_400Regular, FiraSans_500Medium, FiraSans_600SemiBold, FiraCode_500Medium });
   const status = useSession((s) => s.status);
-  const ready = (fonts || !!fontError) && status !== 'restoring';
+  // A server that has to start first takes too long for a splash screen without words.
+  const slow = useServer((s) => s.state === 'starting');
+  const ready = (fonts || !!fontError) && (status !== 'restoring' || slow);
   useEffect(() => { void restore(); }, []);
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   // Once the app has been shown, keep the tree mounted: only the very first restore waits behind the splash screen.
@@ -38,6 +42,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <StatusBar style="dark" />
         <Root />
+        <ServerNotice />
         <ToastHost />
       </QueryClientProvider>
     </SafeAreaProvider>

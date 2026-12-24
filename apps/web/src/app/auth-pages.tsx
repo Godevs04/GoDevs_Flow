@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { emailSchema, loginSchema, passwordSchema, registerSchema } from '@godevsflow/shared/schemas';
 import { API_ORIGIN, ApiError, tenantApi } from '../lib/api';
+import { awake } from '../lib/wake';
 import { applyServerErrors } from '../lib/forms';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { useTenant, type TenantSession } from '../lib/session';
@@ -162,12 +163,16 @@ function usePublicPlans() {
   const [catalog, setCatalog] = useState<{ plans: PublicPlan[] | null; defaultPlan?: string }>({ plans: null });
   useEffect(() => {
     let live = true;
-    fetch(`${API_ORIGIN}/api/v1/public/catalog`, { signal: AbortSignal.timeout(5_000) })
-      .then((r) => (r.ok ? r.json() : null))
+    // The form does not wait longer than this for the plans. They still appear when a server that was asleep has started.
+    const t = setTimeout(() => setCatalog((c) => (c.plans ? c : { plans: [] })), 5_000);
+    void awake()
+      .then((ok) => (ok ? fetch(`${API_ORIGIN}/api/v1/public/catalog`, { signal: AbortSignal.timeout(5_000) }) : null))
+      .then((r) => (r?.ok ? r.json() : null))
       .then((d: { plans: PublicPlan[]; defaultPlan?: string } | null) => live && setCatalog({ plans: d?.plans ?? [], defaultPlan: d?.defaultPlan }))
       .catch(() => live && setCatalog({ plans: [] }));
     return () => {
       live = false;
+      clearTimeout(t);
     };
   }, []);
   return catalog;

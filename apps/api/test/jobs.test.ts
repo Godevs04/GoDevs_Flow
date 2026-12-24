@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Queue } from 'bullmq';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, queueCounts, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
@@ -29,6 +29,29 @@ afterAll(() => {
   useStorage(null);
   setRetryBackoffScale(1);
   rmSync(dir, { recursive: true, force: true });
+});
+
+it('an hourly job also runs on a server that sleeps or restarts within the hour, and then keeps its rhythm', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  try {
+    let runs = 0;
+    registerSchedule('test.hourly', 60 * 60_000, () => Promise.resolve(runs++));
+    await startJobs({ redisUrl: '', schedules: true });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(runs).toBe(0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(runs).toBe(1);
+    await vi.advanceTimersByTimeAsync(59 * 60_000);
+    expect(runs).toBe(1);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(runs).toBe(2);
+    await stopJobs();
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(runs).toBe(2);
+  } finally {
+    vi.useRealTimers();
+    await unregisterSchedule('test.hourly');
+  }
 });
 
 async function addUser(owner: string, key: string) {

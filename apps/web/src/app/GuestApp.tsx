@@ -3,6 +3,8 @@ import { Navigate, useLocation } from 'react-router';
 import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './account-links-pages';
 import { LoginPage, RegisterPage } from './auth-pages';
 import { Splash, useRestoreSession } from './restore-session';
+import { ServerNotice } from './ServerNotice';
+import { useTenant } from '../lib/session';
 
 /** Shows the form without waiting for a slow server. Should a session turn up after all, the person goes on to the app. */
 function GuestOnly({ page: Page }: { page: ComponentType }) {
@@ -26,7 +28,7 @@ const FOR_GUESTS: Record<string, ComponentType> = { '/login': LoginPage, '/regis
 export function GuestApp() {
   const path = useLocation().pathname.toLowerCase().replace(/\/+$/, '');
   // Links from our messages must open whether or not somebody is signed in here.
-  if (path === '/reset-password') return <ResetPasswordPage />;
-  if (path === '/verify-email') return <VerifyEmailPage />;
-  return <GuestOnly key={path} page={FOR_GUESTS[path] ?? LoginPage} />;
+  const page = path === '/reset-password' ? <ResetPasswordPage /> : path === '/verify-email' ? <VerifyEmailPage /> : <GuestOnly key={path} page={FOR_GUESTS[path] ?? LoginPage} />;
+  // Once the server is back, a person who was signed in all along goes on to the app.
+  return <>{page}<ServerNotice onBack={() => useTenant.getState().status === 'unreachable' && useTenant.setState({ status: 'unknown' })} /></>;
 }
