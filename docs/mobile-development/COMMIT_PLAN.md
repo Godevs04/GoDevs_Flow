@@ -15,7 +15,7 @@ The branch name matters: GitHub runs the checks by itself for `main` and for bra
 
 Commit 6 was not in the approved plan. The checks on GitHub found a fault after the push, and it corrects that fault.
 
-The new plan section of the homepage is in none of these commits. It is on the development computer only and waits for the owner.
+After it came the regenerated SQL scripts, and then, at the owner's request, the new plan section of the homepage. See [its report](../website/PRICING_SECTION_IMPLEMENTATION_REPORT.md).
 
 The API comes first. It keeps older apps working.
 

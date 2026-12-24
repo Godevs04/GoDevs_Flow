@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
-  ArrowRight, Boxes, Check, ChevronDown, FileSpreadsheet, IndianRupee,
+  ArrowRight, Boxes, Check, FileSpreadsheet, IndianRupee,
   KeyRound, Landmark, Layers, LayoutGrid, Printer, Receipt, ScrollText, ShieldCheck, Shirt, ShoppingBasket,
   Smartphone, Sparkles, Users, type LucideIcon,
 } from 'lucide-react';
@@ -12,22 +12,16 @@ import { LAUNCH_INDUSTRIES } from '@godevsflow/shared/billing';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { API_ORIGIN } from '../lib/api';
 import { BrandLogo, Wordmark } from '../ui/brand';
-import { SUPPORT_EMAIL } from '@godevsflow/shared/site';
 import { Canonical } from './Canonical';
 import { LegalLinks } from './legal';
+import { rupees, trialDaysOf, type Catalog, type CatalogModule as Mod } from './pricing/catalog';
+import { PRICES_APPROVED } from './pricing/content';
+import { FinalCta } from './pricing/FinalCta';
+import { SectionHead } from './pricing/parts';
+import { PlanFAQ } from './pricing/PlanFAQ';
+import { PricingSection } from './pricing/PricingSection';
 
 // ---- data ----------------------------------------------------------------------------------------------------
-
-interface Plan {
-  code: string; name: string; description: string | null;
-  priceMonthlyMinor: number; priceAnnualMinor: number; setupFeeMinor: number; trialDays: number;
-  usersLimit: number | null; branchesLimit: number | null; warehousesLimit: number | null; includedModules: string[];
-}
-interface Mod {
-  moduleId: string; name: string; description: string | null; category: string | null; industries: string[];
-  dependencies: string[]; priceMonthlyMinor: number; priceAnnualMinor: number;
-}
-interface Catalog { defaultPlan: string; plans: Plan[]; modules: Mod[] }
 
 function useCatalog() {
   return useQuery({
@@ -41,10 +35,6 @@ function useCatalog() {
   });
 }
 
-/** List prices are whole rupees in practice; show paise only when there are any. */
-const rupees = (minor: number) =>
-  `₹${(minor / 100).toLocaleString('en-IN', { minimumFractionDigits: minor % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
-
 const CATEGORY: Record<string, { label: string; blurb: string; icon: LucideIcon }> = {
   foundation: { label: 'Foundation', blurb: 'Products, customers and the records everything else builds on.', icon: Layers },
   operations: { label: 'Operations', blurb: 'The counter, the godown and the purchase desk.', icon: Boxes },
@@ -55,12 +45,14 @@ const CATEGORY: Record<string, { label: string; blurb: string; icon: LucideIcon 
 };
 const CATEGORY_ORDER = ['operations', 'finance', 'people', 'industry', 'foundation', 'platform'];
 
-const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+const glide = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: glide(), block: 'start' });
 
 // ---- page ----------------------------------------------------------------------------------------------------
 
 export function LandingPage() {
   const catalog = useCatalog();
+  const trialDays = trialDaysOf(catalog.data);
   useEffect(() => {
     document.title = 'GoDevsFlow — Run · Manage · Grow';
   }, []);
@@ -70,14 +62,14 @@ export function LandingPage() {
       <div className="aurora" aria-hidden />
       <Header />
       <main>
-        <Hero trialDays={catalog.data?.plans.find((p) => p.code === catalog.data?.defaultPlan)?.trialDays} />
+        <Hero trialDays={trialDays} />
         <Suite catalog={catalog.data} loading={catalog.isLoading} />
         <Industries />
         <HowBuyingWorks />
-        <Pricing catalog={catalog.data} loading={catalog.isLoading} failed={catalog.isError} />
+        <PricingSection catalog={catalog.data} loading={catalog.isLoading} failed={catalog.isError} />
         <Foundations />
-        <Faq trialDays={catalog.data?.plans.find((p) => p.code === catalog.data?.defaultPlan)?.trialDays} />
-        <Closing />
+        <PlanFAQ trialDays={trialDays} />
+        <FinalCta trialDays={trialDays} />
       </main>
       <Footer />
     </div>
@@ -98,7 +90,7 @@ function Header() {
   return (
     <header className={clsx('sticky top-0 z-30 transition-all duration-300', scrolled ? 'border-b border-line bg-white' : 'border-b border-transparent')}>
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-4 px-4 sm:gap-8 sm:px-6">
-        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="GoDevsFlow, back to top">
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: glide() })} aria-label="GoDevsFlow, back to top">
           <Wordmark />
         </button>
         <nav className="hidden items-center gap-1 md:flex" aria-label="Sections">
@@ -140,7 +132,7 @@ function Hero({ trialDays }: { trialDays?: number }) {
             Start your free trial <ArrowRight className="size-4" />
           </Link>
           <button type="button" onClick={() => scrollTo('pricing')} className="inline-flex items-center gap-2 rounded-control border border-line-strong bg-white px-6 py-3 text-[15px] font-medium text-ink transition-colors hover:bg-white">
-            See plans and prices
+            Compare the plans
           </button>
         </motion.div>
         <motion.ul initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }} className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] text-ink-2">
@@ -239,16 +231,6 @@ function FlowIllustration() {
 
 // ---- product suite (master–detail) ---------------------------------------------------------------------------
 
-function SectionHead({ id, eyebrow, title, body }: { id: string; eyebrow: string; title: React.ReactNode; body?: string }) {
-  return (
-    <div id={id} className="scroll-mt-24">
-      <p className="text-[15px] font-semibold text-brand">{eyebrow}</p>
-      <h2 className="mt-2 max-w-[720px] text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[38px]">{title}</h2>
-      {body && <p className="mt-3 max-w-[640px] text-[16px] leading-relaxed text-ink-2">{body}</p>}
-    </div>
-  );
-}
-
 function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
   const groups = useMemo(() => {
     const m = new Map<string, Mod[]>();
@@ -309,6 +291,7 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
               </span>
               <h3 className="mt-5 text-[26px] font-semibold tracking-[-0.02em]">{mod.name}</h3>
               <p className="mt-2 max-w-[560px] text-[15.5px] leading-relaxed text-ink-2">{mod.description}</p>
+              {mod.moduleId === 'purchasing' && <p className="mt-2 max-w-[560px] text-[14.5px] text-ink-2">Purchase orders come with Growth. Starter records what you receive and what you owe.</p>}
               <dl className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
                   <dt className="text-[13px] font-semibold text-ink-3">Included in</dt>
@@ -319,12 +302,12 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
                     {!plans.some((p) => p.includedModules.includes(mod.moduleId)) && <span className="text-[13.5px] text-ink-2">Any plan, as an add-on</span>}
                   </dd>
                 </div>
-                <div>
+                {PRICES_APPROVED && <div>
                   <dt className="text-[13px] font-semibold text-ink-3">On its own</dt>
                   <dd className="mt-1.5 text-[13.5px] text-ink-2">
                     {mod.priceMonthlyMinor > 0 ? <><span className="text-[17px] font-semibold text-ink">{rupees(mod.priceMonthlyMinor)}</span> a month</> : 'Free with every plan'}
                   </dd>
-                </div>
+                </div>}
                 {mod.industries.length > 0 && !mod.industries.includes('*') && (
                   <div className="sm:col-span-2">
                     <dt className="text-[13px] font-semibold text-ink-3">Made for</dt>
@@ -332,11 +315,14 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
                   </div>
                 )}
               </dl>
-              <div className="mt-auto pt-8">
-                <Link to="/register" className="inline-flex items-center gap-2 text-[14px] font-semibold text-brand hover:underline">
-                  Try {mod.name} free <ArrowRight className="size-4" />
-                </Link>
-              </div>
+              {/* A trial holds what its plan includes, so only those modules can be tried. */}
+              {plans.some((p) => p.includedModules.includes(mod.moduleId)) && (
+                <div className="mt-auto pt-8">
+                  <Link to={`/register?plan=${plans.find((p) => p.includedModules.includes(mod.moduleId))!.code}`} className="inline-flex items-center gap-2 text-[14px] font-semibold text-brand hover:underline">
+                    Try {mod.name} free <ArrowRight className="size-4" />
+                  </Link>
+                </div>
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -417,100 +403,6 @@ function HowBuyingWorks() {
   );
 }
 
-// ---- pricing -------------------------------------------------------------------------------------------------
-
-function Pricing({ catalog, loading, failed }: { catalog?: Catalog; loading: boolean; failed: boolean }) {
-  const [annual, setAnnual] = useState(false);
-  const plans = catalog?.plans ?? [];
-  const names = new Map((catalog?.modules ?? []).map((m) => [m.moduleId, m.name]));
-  const inEvery = new Set(plans.length ? plans[0]!.includedModules.filter((m) => plans.every((p) => p.includedModules.includes(m))) : []);
-  const addons = (catalog?.modules ?? []).filter((m) => !inEvery.has(m.moduleId) && m.priceMonthlyMinor > 0);
-  const limit = (n: number | null, one: string, many: string) => (n == null ? `Unlimited ${many}` : `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`);
-
-  return (
-    <section className="mx-auto max-w-[1200px] px-6 py-20">
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <SectionHead id="pricing" eyebrow="Pricing" title="Simple plans. Clear prices." body="All prices are in rupees and exclude GST. Starter and Growth both start with a free trial." />
-        <div className="glass inline-flex rounded-control p-1" role="group" aria-label="Billing period">
-          {[false, true].map((a) => (
-            <button key={String(a)} type="button" onClick={() => setAnnual(a)} aria-pressed={annual === a}
-              className={clsx('rounded-control px-4 py-1.5 text-[13.5px] font-medium transition-colors', annual === a ? 'bg-night text-white' : 'text-ink-2 hover:text-ink')}>
-              {a ? 'Yearly' : 'Monthly'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {failed ? (
-        <p className="mt-10 rounded-[12px] border border-dashed border-line-strong px-6 py-8 text-center text-ink-2">Prices could not be loaded just now. Please refresh the page in a moment.</p>
-      ) : loading ? (
-        <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="glass h-[460px] animate-pulse rounded-[12px]" />)}</div>
-      ) : (
-        <div className={clsx('mt-10 grid gap-5', plans.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
-          {plans.map((p, i) => {
-            const featured = p.code === catalog?.defaultPlan;
-            const price = annual ? p.priceAnnualMinor : p.priceMonthlyMinor;
-            const saving = p.priceMonthlyMinor * 12 - p.priceAnnualMinor;
-            return (
-              <motion.div key={p.code} initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.06 }}
-                className={clsx('relative flex flex-col rounded-[12px] p-7', featured ? 'glass-dark text-white shadow-[var(--shadow-lift)]' : 'glass')}>
-                {featured && <span className="absolute -top-3 left-7 rounded-[5px] bg-brand-mint px-2.5 py-1 text-[12.5px] font-semibold text-night">Recommended</span>}
-                <h3 className="text-[20px] font-semibold">{p.name}</h3>
-                {p.description && <p className={clsx('mt-1 text-[14px]', featured ? 'text-white/75' : 'text-ink-2')}>{p.description}</p>}
-                <p className="mt-6 flex items-baseline gap-1.5">
-                  <span className="tabular text-[38px] font-semibold tracking-[-0.03em]">{rupees(price)}</span>
-                  <span className={clsx('text-[14px]', featured ? 'text-white/75' : 'text-ink-3')}>/ {annual ? 'year' : 'month'}</span>
-                </p>
-                <p className={clsx('mt-1 h-5 text-[12.5px]', featured ? 'text-brand-mint' : 'text-positive')}>{annual && saving > 0 ? `${rupees(saving)} less than paying monthly` : ''}</p>
-                <Link to={`/register?plan=${p.code}`}
-                  className={clsx('mt-5 inline-flex items-center justify-center gap-2 rounded-control px-5 py-2.5 text-[14px] font-semibold transition-colors', featured ? 'bg-white text-night hover:bg-white/90' : 'brand-gradient text-white hover:bg-brand-strong')}>
-                  Start {p.trialDays}-day free trial
-                </Link>
-                <ul className={clsx('mt-7 space-y-2.5 border-t pt-6 text-[14px]', featured ? 'border-white/10 text-white/80' : 'border-line text-ink-2')}>
-                  {[limit(p.usersLimit, 'user', 'users'), limit(p.branchesLimit, 'branch', 'branches'), limit(p.warehousesLimit, 'stock location', 'stock locations')].map((t) => (
-                    <li key={t} className="flex gap-2"><Check className={clsx('mt-0.5 size-4 shrink-0', featured ? 'text-brand-mint' : 'text-positive')} /> {t}</li>
-                  ))}
-                  {p.includedModules.length > 0 && (
-                    <li className="flex gap-2"><Check className={clsx('mt-0.5 size-4 shrink-0', featured ? 'text-brand-mint' : 'text-positive')} />
-                      <span>{p.includedModules.map((m) => names.get(m) ?? m).join(', ')}</span>
-                    </li>
-                  )}
-                  {p.setupFeeMinor > 0 && <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 opacity-50" /> One-time setup {rupees(p.setupFeeMinor)}</li>}
-                </ul>
-              </motion.div>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="glass mt-6 flex flex-wrap items-center justify-between gap-4 rounded-[12px] px-7 py-6">
-        <div>
-          <h3 className="text-[20px] font-semibold">Enterprise</h3>
-          <p className="mt-1 max-w-[620px] text-[14px] text-ink-2">Many branches, your own limits or a server of your own? Tell us what you need and we will work it out with you.</p>
-        </div>
-        <a href={`mailto:${SUPPORT_EMAIL}?subject=Enterprise%20enquiry`} className="inline-flex items-center gap-2 rounded-control border border-line-strong bg-white px-5 py-2.5 text-[14px] font-semibold text-ink transition-colors hover:bg-sunken">Contact us <ArrowRight className="size-4" /></a>
-      </div>
-
-      {addons.length > 0 && (
-        <details className="glass group mt-6 rounded-[12px]">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 font-medium">
-            <span>Add-on modules <span className="ml-1 text-[13px] font-normal text-ink-3">({addons.length}) — add any of these to a plan from inside the app</span></span>
-            <ChevronDown className="size-4 transition-colors group-open:rotate-180" />
-          </summary>
-          <ul className="grid grid-cols-1 gap-x-8 border-t border-line px-6 py-4 sm:grid-cols-2 lg:grid-cols-3">
-            {addons.map((m) => (
-              <li key={m.moduleId} className="flex items-baseline justify-between gap-3 border-b border-line/60 py-2 text-[13.5px] last:border-b-0">
-                <span>{m.name}</span>
-                <span className="tabular shrink-0 font-medium">{rupees(annual ? m.priceAnnualMinor : m.priceMonthlyMinor)}<span className="text-[12px] font-normal text-ink-3"> / {annual ? 'yr' : 'mo'}</span></span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
-  );
-}
-
 // ---- why ----------------------------------------------------------------------------------------------------
 
 function Foundations() {
@@ -519,7 +411,7 @@ function Foundations() {
     [Landmark, 'Books that must balance', 'A journal whose debits and credits differ is refused by the database itself, not just the screen.'],
     [ShieldCheck, 'Your data stays yours', 'Each business is walled off inside the database. Another account cannot read or change it, even by mistake.'],
     [ScrollText, 'A record of every change', 'The audit log shows who changed what and when. Posted entries are reversed, never quietly edited.'],
-    [Receipt, 'GST done properly', 'CGST, SGST and IGST by place of supply, HSN summaries and a continuous invoice series.'],
+    [Receipt, 'GST done properly', 'CGST, SGST and IGST by place of supply, HSN codes and a continuous invoice series.'],
     [Printer, 'Prints like your old bills', 'Thermal and A4 layouts you design yourself, with your logo and your terms.'],
     [Users, 'Right access for each person', 'Roles and permissions for every screen, and the branches each person bills and buys at.'],
     [FileSpreadsheet, 'Take your data with you', 'Download your reports as CSV files and open them in Excel.'],
@@ -535,47 +427,6 @@ function Foundations() {
           </motion.div>
         ))}
       </dl>
-    </section>
-  );
-}
-
-function Faq({ trialDays }: { trialDays?: number }) {
-  const qa: [string, string][] = [
-    ['How does the free trial work?', `You get ${trialDays ? `${trialDays} days` : 'a free trial period'} on the plan you choose, with no card. Everything you enter stays when you subscribe. If the trial ends before you subscribe, your records are kept and paid modules pause until you do.`],
-    ['How do I pay?', 'Inside the app, under Subscription & billing. Each order becomes an invoice; pay it by UPI or bank transfer quoting the invoice number and enter the reference. TeamGoDevs checks each payment by hand and then confirms it.'],
-    ['Can I add or remove modules later?', 'Yes. The Modules screen shows each module’s price and exactly what adding it costs today before you order. Switching a module off hides it but never deletes its records.'],
-    ['Can I cancel?', 'Yes, from Subscription & billing. The cancellation takes effect at the end of the period you have paid for, and you can change your mind until then.'],
-    ['Do you support more than one branch?', 'Yes. Each branch has its own stock, invoice series and staff access, and the books come together for the whole business. Plans differ in how many branches they include.'],
-    ['Can we run it on our own server?', `It can be arranged for larger businesses. Write to ${SUPPORT_EMAIL} and tell us what you need.`],
-  ];
-  return (
-    <section className="mx-auto max-w-[880px] px-6 py-20">
-      <SectionHead id="faq" eyebrow="Questions" title="Before you start" />
-      <div className="mt-8 divide-y divide-line rounded-[12px] border border-line bg-white">
-        {qa.map(([q, a]) => (
-          <details key={q} className="group px-6 py-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px] font-medium">
-              {q} <ChevronDown className="size-4 shrink-0 text-ink-3 transition-colors group-open:rotate-180" />
-            </summary>
-            <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">{a}</p>
-          </details>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Closing() {
-  return (
-    <section className="mx-auto max-w-[1200px] px-6 pb-24">
-      <div className="glass-dark relative overflow-hidden rounded-[12px] px-8 py-14 text-center text-white sm:px-16">
-        <h2 className="relative mx-auto max-w-[640px] text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[38px]">Close the spreadsheet. Open the counter.</h2>
-        <p className="relative mx-auto mt-3 max-w-[520px] text-[16px] text-white/75">Add your items and start billing. Move the rest over when you are ready.</p>
-        <div className="relative mt-8 flex flex-wrap justify-center gap-3">
-          <Link to="/register" className="inline-flex items-center gap-2 rounded-control bg-white px-6 py-3 text-[15px] font-semibold text-night transition-colors hover:bg-white/90">Start free trial <ArrowRight className="size-4" /></Link>
-          <Link to="/login" className="inline-flex items-center gap-2 rounded-control border border-white/25 px-6 py-3 text-[15px] font-medium text-white transition-colors hover:bg-white/10">Sign in</Link>
-        </div>
-      </div>
     </section>
   );
 }
