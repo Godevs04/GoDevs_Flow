@@ -15,7 +15,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { tenantApi } from '../lib/api';
 import { daysUntil, initials } from '../lib/format';
-import { useTenant, type NavEntry } from '../lib/session';
+import { useCan, useTenant, type NavEntry } from '../lib/session';
 import { Button, Kbd, SkipLink } from '../ui';
 import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
 import { NotificationBell } from './modules/customize/NotificationBell';
@@ -71,7 +71,9 @@ const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order
 
 function SubscriptionBar() {
   const sub = useTenant((s) => s.session?.subscription);
+  const canPay = useCan()('core.subscription.manage');
   if (!sub) return null;
+  const choose = (what: string) => (canPay ? <NavLink to="/app/subscription" className="font-semibold underline">{what}</NavLink> : 'The owner can choose a plan.');
   if (sub.status === 'suspended') {
     return (
       <div role="alert" className="border-b border-danger/20 bg-danger-soft px-5 py-1.5 text-[13px] text-danger">
@@ -83,7 +85,7 @@ function SubscriptionBar() {
   if (sub.standing === 'lapsed') {
     return (
       <div role="status" className="border-b border-danger/20 bg-danger-soft px-5 py-1.5 text-[13px] text-danger">
-        Your {sub.status === 'trialing' ? 'trial has ended' : 'subscription has lapsed'}. Paid modules are paused; your data is safe. Contact TeamGoDevs to renew.
+        Your {sub.status === 'trialing' ? 'trial has ended' : 'subscription has lapsed'}. Paid modules are paused; your data is safe. {choose('Choose a plan to go on')}
       </div>
     );
   }
@@ -92,7 +94,7 @@ function SubscriptionBar() {
   }
   if (sub.status === 'trialing') {
     const d = daysUntil(sub.trialEndsAt);
-    if (d !== null && d <= 7) return <div className="border-b border-line bg-sunken px-5 py-1.5 text-[13px] text-ink-2">Trial ends in {d} day{d === 1 ? '' : 's'}.</div>;
+    if (d !== null && d <= 7) return <div className="border-b border-line bg-sunken px-5 py-1.5 text-[13px] text-ink-2">{d <= 0 ? 'The trial ends today.' : `Trial ends in ${d} day${d === 1 ? '' : 's'}.`} {choose('Choose a plan')}</div>;
   }
   return null;
 }
