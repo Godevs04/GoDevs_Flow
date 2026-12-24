@@ -4,6 +4,24 @@ Checked on 24 December 2026 at commit `601b3ed`, **by reading the source code on
 
 It builds on [the check of the pricing page](../website/PRICING_ENTITLEMENT_DISCREPANCIES.md). Points found there are not repeated.
 
+## What has been done since
+
+State on 24 December 2026, on the branch `phase-6/launch`. The tests named here were run.
+
+| Numbers | State |
+|---|---|
+| 1, 6: Professional on the homepage and its features in the app | Fixed. The server answers "not found" for features that are not on sale (test `launch-growth`) |
+| 2, 3: purchase orders | Fixed. The rest of an order can be closed, and open orders do not block Starter after a lapse (test `launch-growth`) |
+| 4: item photos | Fixed. They count as storage and are refused when it is full |
+| 5: storage amounts and the other limits | **Your decision, still open** |
+| 7: industry packs | Fixed. Every page obeys the "packs are not ready" switch. The launch file still contains the three packs, because the trades themselves use them |
+| 8: other trades | Fixed. They start with all modules of their plan |
+| 9: "In preparation" | The box with three named trades is gone. The homepage only says that setups for particular trades are in preparation |
+| 10, 11, 13, 14 | Fixed: the text, the two actions at once, old export files, and the night closing after a lapse (tests `launch-growth`, `jobs`) |
+| 12: sign-up without a plan starts on Growth | Unchanged, and now visible: the form names the plan. **Your decision** |
+| Web: a price for each variant value | Added |
+| Phone: orders, own report dates, suppliers, cash and stock tests | See `docs/mobile/IMPLEMENTATION-STATUS.md` |
+
 ## Result
 
 | Question | Answer |

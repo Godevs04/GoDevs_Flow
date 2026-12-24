@@ -2,6 +2,21 @@
 
 24 December 2026, at commit `601b3ed`. Only looked at and measured; nothing in the product was changed. The plan cards, comparison and questions had their own [review](../website/PRICING_PAGE_REVIEW.md) today and are covered here only for the two new decisions: Professional hidden, online payment only.
 
+## What has been done since
+
+This check describes the website before the launch work. State on 24 December 2026, on the branch `phase-6/launch`:
+
+| Findings | State |
+|---|---|
+| 1, 5, 6: empty page, technical message, endless loading | Fixed. There is a "Page not found" page, a "Reload" message for every page, and the forms appear after 5 seconds at the latest |
+| 2: forgotten password | Fixed. The link needs a working mail account and the public address on the server |
+| 3: Professional | Removed from everything the website shows, and from its files |
+| 4: bank transfer | Removed from the website and from paying for a subscription. The website says "pay online" only once `ONLINE_PAYMENTS_LIVE` in `home/pricing/content.ts` is switched on |
+| 7, 8, 11 to 15: registration, sign-in, source files | Fixed |
+| 9, 10, 16 to 23, 25, 26 | Fixed |
+| 24: small targets on phones | Mostly fixed. Some fields and buttons in the forms are still 39 px high on phones; comfortable is 44 |
+| Not tested: Safari, Firefox, real phones, real mail | Still open |
+
 ## Result
 
 **The website is not ready for visitors yet. The design is sound and can stay.** No page scrolls sideways at any width from 320 to 1920 px, and every link inside the website opens a page. What is missing is small but visible:

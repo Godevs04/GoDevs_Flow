@@ -2,6 +2,8 @@
 
 Checked on 24 December 2026 at commit `601b3ed`, **by reading the source code only**. Nothing was run. Online payment through Razorpay is being built now and was not checked. This paper names no prices and no amounts, because none are approved.
 
+**Since then, on the same day:** item photos are counted as storage (gap 2), and the Modules page obeys the "packs are not ready" switch (gap 3). The other gaps and all decisions are open. Nothing was put on sale.
+
 ## Result
 
 - **The system for add-ons exists.** You can define an add-on, give it a price, sell it, renew it and end it without a programmer.
