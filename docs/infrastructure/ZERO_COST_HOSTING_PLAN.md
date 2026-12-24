@@ -74,6 +74,6 @@ Prices of the paid plans, for that day: [hosting overview](TEMPORARY_HOSTING_ARC
 ## Decisions for the owner
 
 1. **Files:** decided, Sevalla's object storage. Keep its public access off.
-2. **Mail:** decided on 24 December 2026, Brevo's SMTP service on port 2525, which Render Free does not block. Its records for the domain go to Cloudflare, next to those of Zoho, which keeps receiving the mail.
+2. **Mail:** decided on 24 December 2026, Brevo's API over HTTPS, which Render Free does not block. 300 emails a day are free. Its records for the domain go to Cloudflare, next to those of Zoho, which keeps receiving the mail.
 3. **Sentry.** Should it be built in? It would receive error details from our server.
 4. Is Singapore acceptable for customer data later? For invented data it does not matter.

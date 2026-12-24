@@ -9,7 +9,7 @@ For the owner and developers. Prepared on 24 December 2026. **Everything is prep
 - The plan works: website on Vercel, API on Render, database on Neon. **Redis is not needed yet.**
 - For customers, **buy `godevsflow.com` first**. Internal tests [work without it](VERCEL_DEPLOYMENT.md#without-a-domain).
 - Expect about **65 US dollars a month** for the smallest setup that is suitable for customers, plus taxes, the domain, mail and files. **Not approved.**
-- Two things named in the plan are not in the repository: a **Sevalla** integration and **Sentry**.
+- **Sevalla** needs only settings: the API's S3 storage works with it ([audit](SEVALLA_R2_AUDIT.md)). **Sentry**, also named in the plan, is not in the repository.
 
 ## The parts
 
@@ -29,7 +29,7 @@ Razorpay ──────────┘                  ├──► Neon, S
 | API | Render, Singapore | `render.yaml` prepared, no account | [Render](RENDER_BACKEND_DEPLOYMENT.md) |
 | Database | Neon, Singapore | Project exists and is empty. **Tested** | [Neon](NEON_POSTGRESQL_SETUP.md) |
 | Redis | Upstash, only if needed | Not needed with one API instance | [Decision](UPSTASH_REDIS_DECISION.md) |
-| Files | Sevalla | **Not in the repository.** Works by settings only; needs a bucket | [Files](RENDER_BACKEND_DEPLOYMENT.md#files) |
+| Files | Sevalla | Bucket exists. Works by settings only; keys still to be entered | [Files](RENDER_BACKEND_DEPLOYMENT.md#files) |
 | Monitoring | Sentry or what exists | **Neither exists.** For customers, start with an outside check of `/health`; on the free plans none, because it would keep them awake | [Render](RENDER_BACKEND_DEPLOYMENT.md#external-dependencies) |
 | Phone app | Expo EAS | Settings exist; the store builds use `api.godevsflow.com` | [Release guide](../release/README.md) |
 
@@ -114,6 +114,6 @@ Later only the API moves: from Render to one EC2 server. Website, database, file
 
 1. Is Singapore acceptable for customer data?
 2. Paid plans for Neon, Render and Vercel? For now: no. They come up again before the first customer.
-3. Is there a Sevalla bucket somewhere, or should a new one be made?
+3. ~~Is there a Sevalla bucket?~~ Yes, since 24 December 2026.
 4. Who watches the service, and with which tool?
 5. Where do nightly backups go?

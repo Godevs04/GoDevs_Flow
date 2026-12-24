@@ -119,6 +119,19 @@ closed, so that the customer can pay online.
 whose grace period has passed. The same check also runs automatically on the server, so the button is only needed
 to see the result at once.
 
+## Email
+
+What became of the emails GoDevsFlow itself sends: address confirmation, new passwords, trial and payment messages, answers
+from support. Neither addresses nor texts are shown or kept.
+
+- **Handed over** means that the mail service took the email. Whether it arrived is shown in the mail service's own console.
+- **Failed** can pass: the mail service was away, or its key or allowance needs attention. The reason is next to it.
+- **Refused** is final, for example because the address does not exist.
+- **Send me a test** sends one email to your own staff address, once a minute at most.
+
+The first tile counts the last 24 hours, together with the alerts businesses send to their own staff. If the server knows the
+daily allowance, those alerts stop at two thirds of it, so that sign-in and payment emails still go out.
+
 ## Customer support
 
 **Customer support** is where the team answers customers. Super admins and operators can answer; the role Support can only read.

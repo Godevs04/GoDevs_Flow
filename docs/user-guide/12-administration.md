@@ -156,5 +156,6 @@ Notification rules are set under **Customisation → Notifications** (see
 [Customisation](22-customisation.md#notifications)). In-app notifications always work. Email and WhatsApp are
 marked **not set up** until TeamGoDevs configures a provider on the server; until then those deliveries are
 recorded as skipped and nothing is sent. People need an email address or mobile number on their user profile to
-receive them. In the bell, each notification shows whether its email or WhatsApp copy was sent, is sending,
+receive them. Email goes only to people who have confirmed their address: the app asks them as soon as the first
+alert was held back for that reason, on the web at the top of the page and on the phone under Profile. In the bell, each notification shows whether its email or WhatsApp copy was sent, is sending,
 failed or was not sent.
