@@ -52,7 +52,7 @@ Decide this first. See [Database](#database-later).
 
 ### Secrets
 
-`/etc/godevsflow/api.env` and `ops.env`, readable by root only, from the [templates](../../infrastructure/production/). Later perhaps AWS Parameter Store. Take over `MFA_ENCRYPTION_KEY` and both token secrets from Render, otherwise staff are locked out.
+`/etc/godevsflow/api.env` and `ops.env`, readable by root only, from the [templates](../../infrastructure/production/). Later perhaps AWS Parameter Store. Take over `MFA_ENCRYPTION_KEY` from Render, otherwise staff are locked out, and both token secrets.
 
 ### Health, logs and monitoring
 

@@ -1,5 +1,7 @@
 # 18 · Hosting
 
+**Since 24 December 2026 the API starts on Render with a Neon database, and moves to its own server later:** see [temporary hosting](../infrastructure/TEMPORARY_HOSTING_ARCHITECTURE.md). Section 2 below describes that later server.
+
 **Status: planned, nothing is deployed.** Tested on one computer with the website and API on separate addresses: sign-in, reload, live updates and all 24 browser tests pass. The Docker images have never been built.
 
 | Part | Address | Where |
@@ -21,7 +23,7 @@ Both addresses must stay under `godevsflow.com`. The sign-in cookie is not sent 
 
 1. Use a current Linux with Docker. Open only ports 22, 80 and 443.
 2. Build the image with `apps/api/Dockerfile`, and publish it on `127.0.0.1:4000` only.
-3. Use PostgreSQL 17 with its time zone set to UTC. Run the migration step in [doc 10](../10-deployment.md) before starting the API.
+3. Use PostgreSQL 18 with its time zone set to UTC. Run the migration step in [doc 10](../10-deployment.md) before starting the API.
 4. Copy `infrastructure/nginx/api.godevsflow.com.conf` to `/etc/nginx/conf.d/`, then run `sudo certbot --nginx -d api.godevsflow.com`.
 5. Set these values on the machine, never in Git. [Doc 10](../10-deployment.md) lists the rest.
 

@@ -8,7 +8,7 @@
 ## Topologies
 | Mode | Description | `DEPLOYMENT_MODE` |
 |---|---|---|
-| Shared SaaS | One API fleet and one PostgreSQL 17 database; tenants isolated by `organizationId`, enforced in the data layer and again by PostgreSQL row-level security | `shared` |
+| Shared SaaS | One API fleet and one PostgreSQL 18 database; tenants isolated by `organizationId`, enforced in the data layer and again by PostgreSQL row-level security | `shared` |
 | Dedicated | Same images and version, separate API + database for one customer | `dedicated` |
 
 Both run the same versioned images. Nothing in business logic depends on a cloud provider.
@@ -22,8 +22,11 @@ docker build -f apps/web/Dockerfile -t godevsflow-web:<version> .
 The web image is Nginx serving the SPA and proxying `/api` and `/socket.io` to the API on the same origin, which keeps
 refresh cookies `SameSite=Strict`. Terminate TLS in front of it and set `TRUST_PROXY` to the number of proxies.
 
+## Render, Vercel and Neon first
+The first hosting is described in [docs/infrastructure](infrastructure/TEMPORARY_HOSTING_ARCHITECTURE.md). The next section is for the server on AWS that follows.
+
 ## Production on one server
-`docker-compose.prod.yml` runs the API and Redis; `docker-compose.prod-db.yml` adds PostgreSQL 17, and is left out with a managed
+`docker-compose.prod.yml` runs the API and Redis; `docker-compose.prod-db.yml` adds PostgreSQL 18, and is left out with a managed
 database. Neither has a default password. Needs Docker Compose 2.20 or later.
 
 1. Copy the repository at the released commit to `/opt/godevsflow`. Copy the three templates from `infrastructure/production/` to

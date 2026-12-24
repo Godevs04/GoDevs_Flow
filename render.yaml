@@ -14,6 +14,7 @@ services:
     # Next to the Neon project (AWS Singapore).
     region: singapore
     # Not `free`: it sleeps after 15 minutes, which also stops the background jobs, and it blocks sending email.
+    # Enough for a first test. Change to 1c-2g before the first customer: the API needs about 330 MB right after its start.
     plan: 0.5c-512mb
     # Without Redis, jobs and rate limits live inside one process. Read UPSTASH_REDIS_DECISION.md before raising this.
     numInstances: 1

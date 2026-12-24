@@ -78,8 +78,8 @@ Prices from Render's pages on 24 December 2026, in US dollars:
 | Item | Price |
 |---|---|
 | **Free instance** | **Not usable.** It sleeps after 15 minutes and takes about a minute to wake up, which also stops renewals and webhooks. It blocks sending email. Render says not to use it for production |
-| 0.5 CPU, 512 MB (in `render.yaml`) | 7 a month. Enough for a first test |
-| 1 CPU, 2 GB | 25 a month. Recommended before many customers bill at the same time |
+| 0.5 CPU, 512 MB (in `render.yaml`) | 7 a month. **For a first test only:** right after its start the API used about 330 MB on a Mac, which leaves little for exports and pictures |
+| 1 CPU, 2 GB (`1c-2g`) | 25 a month. Choose this before the first customer |
 | Workspace | Free (Hobby) to start. Pro is 25 a month and keeps logs for 14 days instead of 7 |
 
 ## Security concerns
