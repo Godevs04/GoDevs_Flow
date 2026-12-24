@@ -437,7 +437,7 @@ describe('mail', () => {
 
 describe('enquiries from the website', () => {
   const send = (body: object) => api().post(`${V}/public/enquiries`).send({ kind: 'enterprise', name: 'Meena R', business: 'Meena Stores', email: 'Meena@Example.test', phone: '+91 98400 12345', message: 'We have 40 branches.', website: '', ...body });
-  const clear = () => { for (const ip of ['127.0.0.1', '::ffff:127.0.0.1']) enquiryLimiter.resetKey(ip); };
+  const clear = () => { for (const ip of ['127.0.0.1', '::ffff:127.0.0.1']) void enquiryLimiter.resetKey(ip); };
   beforeEach(clear);
 
   it('are kept with or without mail, checked strictly, and answer a program like a person', async () => {
