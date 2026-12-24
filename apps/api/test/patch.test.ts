@@ -27,4 +27,13 @@ describe('partial edits', () => {
     const v = after.product ?? after;
     expect([v.name, v.salePriceMinor, v.taxRate, v.priceIncludesTax, v.reorderLevelMilli]).toEqual(['Basmati rice 25 kg', 285_000, 500, false, 10_000]);
   });
+
+  it('takes away what was emptied on a supplier, and leaves the rest', async () => {
+    const o = await businessOrg();
+    const s = await api().post('/api/v1/suppliers').set(auth(o.token)).send({ name: 'Anbu Traders', phone: '9876500012', email: 'anbu@example.test', gstin: '33AABCU9603R1ZM', paymentTermsDays: 15 });
+    expect(s.status).toBe(201);
+    const r = await api().patch(`/api/v1/suppliers/${s.body.id}`).set(auth(o.token)).send({ email: '', gstin: '' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ email: null, gstin: null, stateCode: null, phone: '9876500012', paymentTermsDays: 15 });
+  });
 });
