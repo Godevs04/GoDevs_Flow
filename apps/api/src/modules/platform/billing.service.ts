@@ -8,6 +8,8 @@ import { loadEntitlements } from '../../lib/entitlements';
 import { featureDef, type AddonGrants, type FeatureId, type FeatureValues } from '@godevsflow/shared/entitlements';
 import { needsApproval } from '../customization/config.service';
 import { copyOfPlan } from './plans';
+import { mailBusiness } from './customer-mail';
+import { invoiceIssuedMail, invoiceOverdueMail, planStartedMail, subscriptionEndedMail, suspendedMail } from './mail-templates';
 
 /**
  * TeamGoDevs' SaaS billing: subscription invoices, lifecycle (trial → paid, renewal, plan changes
@@ -639,6 +641,8 @@ async function startPlan(organizationId: string, { plan, sub: before, quote }: Q
   const summary = `${verb} ${plan.name} (${interval})${note}`;
   await tenantAudit(organizationId, actor, { action: quote.mode === 'subscribe' ? 'subscription.subscribed' : 'subscription.plan_changed', entity: 'subscription', entityId: sub.id, summary, changes: { plan: { from: before.planCode, to: plan.code }, interval: { from: before.interval, to: interval } } });
   await platformEvent(actor, { action: quote.mode === 'subscribe' ? 'billing.subscribed' : 'billing.plan_changed', entity: 'subscription', entityId: sub.id, organizationId, summary });
+  // A trial that moves to another plan has started nothing that is paid for.
+  if (quote.mode !== 'switch_trial') await mailBusiness(organizationId, planStartedMail(`${sub.id}:${now.toISOString()}`, plan.name, sub.currentPeriodEnd));
   return sub;
 }
 
@@ -1216,6 +1220,7 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
         out.cancelled++;
         await tenantAudit(organizationId, JOB, { action: 'subscription.cancelled', entity: 'subscription', entityId: sub.id, summary: 'Subscription ended at the close of the billing period as requested. Your data is kept.' });
         await platformEvent(JOB, { action: 'billing.cancelled', organizationId, summary: 'Cancelled at period end' });
+        await mailBusiness(organizationId, subscriptionEndedMail(`${sub.id}:${sub.currentPeriodEnd.toISOString()}`));
         return;
       }
       // Credit held by a request that nobody has paid belongs to the plan that runs.
@@ -1242,11 +1247,12 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
         out.invoices.push(inv.number);
         await tenantAudit(organizationId, JOB, { action: 'billing.invoice_issued', entity: 'saasInvoice', entityId: inv.id, summary: `Renewal invoice ${inv.number} for ${fmtDate(start)} – ${fmtDate(end)}, due ${fmtDate(inv.dueDate)}` });
         await platformEvent(JOB, { action: 'billing.renewed', entity: 'saasInvoice', entityId: inv.id, organizationId, summary: `${inv.number} issued` });
+        await mailBusiness(organizationId, invoiceIssuedMail(inv, rupees(inv.totalMinor), inv.dueDate));
       }
     }
 
     // 2. Overdue subscription invoices: grace period, then suspension (data is kept).
-    const overdue = await db().saasInvoice.findMany({ where: { status: 'due', affectsStanding: true, dueDate: { lt: now } }, orderBy: { dueDate: 'asc' }, select: { number: true, dueDate: true } });
+    const overdue = await db().saasInvoice.findMany({ where: { status: 'due', affectsStanding: true, dueDate: { lt: now } }, orderBy: { dueDate: 'asc' }, select: { id: true, number: true, dueDate: true } });
     if (!overdue.length) return;
     const graceEnd = new Date(overdue[0]!.dueDate.getTime() + (settings.graceDays ?? 7) * DAY_MS);
     if (graceEnd <= now) {
@@ -1256,10 +1262,12 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
       const summary = `Subscription suspended: invoice ${overdue[0]!.number} unpaid after the grace period. Data is kept; paying restores access.`;
       await tenantAudit(organizationId, JOB, { action: 'subscription.suspended', entity: 'subscription', entityId: sub.id, summary });
       await platformEvent(JOB, { action: 'billing.suspended', organizationId, summary });
+      await mailBusiness(organizationId, suspendedMail(overdue[0]!));
     } else if (sub.status === 'active' || !sub.graceEndsAt) {
       await db().subscription.update({ where: { id: sub.id }, data: { status: 'past_due', graceEndsAt: graceEnd } });
       out.pastDue++;
       await tenantAudit(organizationId, JOB, { action: 'subscription.past_due', entity: 'subscription', entityId: sub.id, summary: `Invoice ${overdue[0]!.number} is overdue. Pay by ${fmtDate(graceEnd)} to avoid suspension.` });
+      await mailBusiness(organizationId, invoiceOverdueMail(overdue[0]!, graceEnd));
     }
   });
 }

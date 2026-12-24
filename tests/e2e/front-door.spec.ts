@@ -13,7 +13,8 @@ test('an address that leads nowhere says so and offers the way on', async ({ pag
 });
 
 test('a page that cannot be loaded says what to do, without technical text', async ({ page }) => {
-  await page.route(/\/assets\/legal-.*\.js$/, (r) => r.abort());
+  // The built website and the development server (used on GitHub) name this file differently.
+  await page.route(/\/assets\/legal-.*\.js$|\/src\/home\/legal\.tsx/, (r) => r.abort());
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { name: 'This page could not be opened' })).toBeVisible();
   await expect(page.getByText('Unexpected Application Error')).toHaveCount(0);

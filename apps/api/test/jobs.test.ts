@@ -394,7 +394,7 @@ describe.runIf(Boolean(process.env.TEST_REDIS_URL))('job queue on Redis (BullMQ)
     defineJob<null>('test.kept', async () => undefined);
     defineJob<null>('test.fails-unkept', async () => { throw new Error('no'); }, { removeOnFail: true });
     try {
-      for (const to of ['ravi@shop.test', 'bad@shop.test']) expect(sendSystemMail(to, { title: 'Choose a new password', link: '/reset-password#token=secret' })).toBe(true);
+      for (const to of ['ravi@shop.test', 'bad@shop.test']) expect(sendSystemMail(to, { template: 'reset_password', title: 'Choose a new password', link: '/reset-password#token=secret' })).toBe(true);
       await expect.poll(() => sent.length).toBe(2);
       await enqueue('test.fails-unkept', null);
       await enqueue('test.kept', null);

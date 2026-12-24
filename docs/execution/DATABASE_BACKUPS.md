@@ -16,6 +16,7 @@ All are of `godevsflow` on this computer (PostgreSQL 17, port 5433). No producti
 | `godevsflow-2026-12-24T07-01-14-545Z` | 07:01:14 | 07:01:18 | Every table matches. 15 migrations | Before the launch work; no change followed |
 | `godevsflow-2026-12-24T08-25-18-235Z` | 08:25:18 | 08:25:21 | Every table matches. 15 migrations | The four launch migrations, up to `20261228093000_order_closed_and_photo_size` |
 | `neondb-2026-12-24T09-27-24-154Z` (**Neon**, empty) | 09:27:24 | Straight after | Every table matches: there were none | Creating `gdf_app` and the tables on Neon |
+| `neondb-2026-12-24T09-59-12-123Z` (**Neon**, tables without data) | 09:59:12 | 10:00:55 at the latest | Every table matches. 19 migrations | Copying the demo data to Neon |
 
 SHA-256 of `database.dump`, in the same order:
 
@@ -30,6 +31,7 @@ d7045aa56bf529b058759fd0c02cddf7e4509dbd3ca79bb49882a68d9279572d
 f31689a26592e3668c89e152f1afb9be9cd3458ed6996f241781153ce18c848e
 14f553b13bf67a2e6dece61ce479cb7397a85536d86cc88be2b83579503d6855
 12e27414bf254e03474eea28abfc0d07a109fdefce2bde14f63a742941a11ba5
+26aec67bca80a0934143e198948fb5a35116947050d758b8b081ee910ab8901e
 ```
 
 **After the migration** the database was compared with the second backup. All tables were equal except `saas_invoices`, which has the same 4 rows and one new, empty column.

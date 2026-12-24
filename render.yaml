@@ -64,18 +64,15 @@ services:
         sync: false
       - key: S3_SECRET_ACCESS_KEY
         sync: false
-      # Without a mail account nobody can confirm an address or choose a new password by themselves. The free plan blocks the
-      # usual ports 25, 465 and 587, so this needs a mail provider with another port, often 2525.
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
+      # Without a mail account nobody can confirm an address or choose a new password by themselves. Brevo's API uses HTTPS,
+      # so it works although the free plan blocks the mail ports 25, 465 and 587.
+      - key: BREVO_API_KEY
         sync: false
       - key: SMTP_FROM
         sync: false
+      # Brevo's free plan sends 300 emails a day.
+      - key: MAIL_DAILY_LIMIT
+        value: "300"
       # Until all three are set, customers read that online payment is not available yet.
       - key: RAZORPAY_KEY_ID
         sync: false

@@ -51,5 +51,12 @@ ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON public.organizations;
 CREATE POLICY tenant_isolation ON public.organizations USING (public.gdf_tenant_visible(id)) WITH CHECK (public.gdf_tenant_visible(id));
 
+-- Our own mail belongs to the platform, also when it is about a business. Work done for a business sees and writes only its own rows.
+ALTER TABLE public.system_mails ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS platform_or_own ON public.system_mails;
+CREATE POLICY platform_or_own ON public.system_mails
+  USING (nullif(current_setting('app.org_id', true), '') IS NULL OR public.gdf_tenant_visible("organizationId"))
+  WITH CHECK (nullif(current_setting('app.org_id', true), '') IS NULL OR public.gdf_tenant_visible("organizationId"));
+
 -- Configuration history and the notification delivery log are append-only for the application.
 REVOKE UPDATE, DELETE ON TABLE public.custom_config_versions, public.notification_delivery_log FROM :"app_role";

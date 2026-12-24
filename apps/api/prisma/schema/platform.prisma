@@ -494,3 +494,46 @@ model DeploymentVersion {
   @@index([deploymentId, at])
   @@map("deployment_versions")
 }
+
+// ------------------------------------------------------------------ email
+
+enum SystemMailStatus {
+  queued
+  sent
+  /// Did not go out, for a reason that may pass: the mail service was away, or its key or allowance needs attention.
+  failed
+  /// Will never go out: the address does not exist, or the message was refused.
+  refused
+}
+
+/// What became of each email that GoDevsFlow itself sends. Neither the address nor any text is kept: a mail can hold a
+/// link that opens an account. Platform scope; `organizationId` and `userId` only say whom it was about. Kept for 90 days.
+model SystemMail {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  template       String
+  organizationId String?          @db.Uuid
+  userId         String?          @db.Uuid
+  /// Fingerprint of the address, made with the server's key: enough to count mails to one address, not to read it.
+  addressHash    String?
+  /// Nobody had confirmed the address when it was sent.
+  unconfirmed    Boolean          @default(false)
+  /// Names the event. A second mail for the same event is not sent.
+  dedupeKey      String?          @unique
+  status         SystemMailStatus @default(queued)
+  attempts       Int              @default(0)
+  /// Kind of the last failure, see FailureKind in delivery.adapters.ts.
+  failure        String?
+  /// Status code of the mail service, without its text.
+  detail         String?
+  service        String?
+  /// The mail service's own id of the message.
+  providerId     String?
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+  sentAt         DateTime?        @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([status, updatedAt])
+  @@index([addressHash, createdAt])
+  @@map("system_mails")
+}

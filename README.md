@@ -39,7 +39,7 @@ Demo sign-ins are listed in `docs/local-dev-credentials.md`, which is created lo
 ```bash
 pnpm -r typecheck
 pnpm -r test                  # shared unit tests + API integration tests (PostgreSQL 17 on localhost; TEST_PG_ADMIN_URL overrides)
-AUTH_RATE_LIMIT=5000 pnpm dev:api   # then, with dev:web running:
+AUTH_RATE_LIMIT=5000 REGISTER_RATE_LIMIT=5000 pnpm dev:api   # then, with dev:web running:
 pnpm db:seed:reset && pnpm test:e2e
 pnpm docs:rbac                # regenerate the RBAC matrix from code
 ```

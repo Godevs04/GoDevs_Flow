@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { drainJobs, setRetryBackoffScale } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
-import { createSmtpAdapter, createWhatsAppAdapter, normalisePhone, PermanentDeliveryError, setDeliveryAdapter, type DeliveryAdapter } from '../src/modules/customization/delivery.adapters';
+import { createSmtpAdapter, createWhatsAppAdapter, isInvented, normalisePhone, PermanentDeliveryError, setDeliveryAdapter, type DeliveryAdapter } from '../src/modules/customization/delivery.adapters';
 import { deliver, notificationInclude } from '../src/modules/customization/notify.service';
 import { newStorageKey, S3Storage, useStorage, type S3Like } from '../src/modules/documents/storage';
 import { api, auth, businessOrg, product, registerOrg, useDatabase } from './helpers';
@@ -86,7 +86,7 @@ async function orgWithOwner(phone = '98400 12345') {
   const o = await registerOrg();
   const organizationId = o.orgId;
   const userId = String(o.session.user.id);
-  await runWithTenant({ organizationId }, () => db().user.update({ where: { id: userId }, data: { phone } }));
+  await runWithTenant({ organizationId }, () => db().user.update({ where: { id: userId }, data: { phone, emailVerifiedAt: new Date() } }));
   const send = (channels: ('in_app' | 'email' | 'whatsapp')[], title = 'Big bill ₹29,500.00 for Karthik') =>
     runWithTenant({ organizationId }, () => deliver([{ kind: 'user', id: userId }], { event: 'sale.created', title, body: 'Invoice INV/26-27/0042', link: '/app/sales/42' }, channels));
   const notifications = () => runWithTenant({ organizationId }, () => db().notification.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, include: notificationInclude }));
@@ -142,6 +142,17 @@ describe('email over SMTP', () => {
     } finally {
       await new Promise<void>((resolve) => plain.close(() => resolve()));
     }
+  });
+
+  it('never mails an address that cannot exist when told so, as production is', async () => {
+    for (const a of ['owner@vastra.demo', 'A <a@shop.TEST>', 'x@example.com', 'x@mail.example.org', 'x@localhost.localhost']) expect(isInvented(a), a).toBe(true);
+    for (const a of ['owner@demo.in', 'demo@vastra.com', 'x@myexample.com', 'x@test.co.in', 'A <hi@godevsflow.com>']) expect(isInvented(a), a).toBe(false);
+    const before = inbox.length;
+    const strict = createSmtpAdapter({ host: '127.0.0.1', port: smtpPort, from: 'alerts@godevs.test', ignoreTls: true, refuseInvented: true });
+    await expect(strict.send('owner@vastra.demo', { title: 'Hello' })).rejects.toThrow(PermanentDeliveryError);
+    expect(inbox.length).toBe(before);
+    await strict.send('ravi@shop.in', { title: 'Hello' });
+    expect(inbox.length).toBe(before + 1);
   });
 
   it('retries transient failures with backoff, then gives up and says so', async () => {

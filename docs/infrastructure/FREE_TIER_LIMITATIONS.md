@@ -43,7 +43,7 @@ For the owner and developers. Read on the providers' own pages on 24 December 20
 
 | Function | Why | Way out |
 |---|---|---|
-| Mail through the ports 25, 465 and 587 | Blocked by Render | A mail provider with another port, often 2525. Not tested |
+| Mail through the ports 25, 465 and 587 | Blocked by Render | Brevo's API, which uses HTTPS |
 | Uploads: photos, documents, exports | Render has no lasting disk, and there is no bucket yet | [Decision about files](ZERO_COST_HOSTING_PLAN.md#decisions-for-the-owner). Until then uploads fail with an error; nothing is half saved |
 | Jobs at a fixed time: renewals, hotel day end, messages to other programs | Nobody is awake | They run one minute after the next start, so later |
 | Razorpay messages while asleep | They probably arrive too late for the first try | The API asks Razorpay itself about open payments after each start. Test keys only |

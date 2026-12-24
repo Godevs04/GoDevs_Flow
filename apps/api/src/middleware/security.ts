@@ -48,6 +48,18 @@ export const authLimiter = rateLimit({
   handler: limiterHandler,
 });
 
+export const registerLimiter = rateLimit({
+  store: limiterStore('register'),
+  passOnStoreError: true,
+  windowMs: 60 * 60_000,
+  limit: config.isTest ? 10_000 : config.REGISTER_RATE_LIMIT,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  // A form that was filled in wrongly has registered nobody.
+  skipFailedRequests: true,
+  handler: limiterHandler,
+});
+
 export const apiLimiter = rateLimit({
   store: limiterStore('api'),
   passOnStoreError: true,

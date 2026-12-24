@@ -61,12 +61,14 @@ async function withClient(url, fn) {
 /**
  * Row count and an order-independent checksum of each table's contents, in one snapshot. With `inTx` the
  * caller's open REPEATABLE READ transaction is used (so the backup's manifest matches its dump exactly).
+ * `timeZone` fixes how times are written: the same moment would otherwise differ between two servers.
  */
-async function digests(c, inTx = false) {
+async function digests(c, inTx = false, timeZone = 'UTC') {
   if (!inTx) await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   try {
     // Bypass row-level security when the connecting role is subject to it (the owner usually is not).
     await c.query("SELECT set_config('app.bypass', 'on', true)");
+    if (timeZone) await c.query("SELECT set_config('TimeZone', $1, true)", [timeZone]);
     const { rows: tables } = await c.query("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations' ORDER BY tablename");
     const out = {};
     for (const { tablename } of tables) {
@@ -97,7 +99,7 @@ async function backup(url, out) {
       await c.query('COMMIT');
     }
   });
-  const manifest = { database: dbName(url), createdAt: new Date().toISOString(), format: 'pg_dump-custom/1', file: 'database.dump', bytes: statSync(file).size, tables };
+  const manifest = { database: dbName(url), createdAt: new Date().toISOString(), format: 'pg_dump-custom/1', timeZone: 'UTC', file: 'database.dump', bytes: statSync(file).size, tables };
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   for (const [t, m] of Object.entries(tables)) console.log(`  ${t.padEnd(32)} ${String(m.count).padStart(8)} rows`);
   console.log(`✓ backup written to ${dir} (${(manifest.bytes / 1024).toFixed(0)} KB)`);
@@ -115,7 +117,8 @@ async function restore(dir, url, drop) {
 
 async function verify(dir, url) {
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
-  const live = await withClient(url, digests);
+  // Backups from before this field used the time zone of their server: compare those as before.
+  const live = await withClient(url, (c) => digests(c, false, manifest.timeZone ?? ''));
   let bad = 0;
   for (const [t, m] of Object.entries(manifest.tables)) {
     const d = live[t];

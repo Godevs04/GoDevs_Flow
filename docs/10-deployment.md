@@ -64,6 +64,7 @@ In production the API names every missing setting marked "yes" and does not star
 | `TRUST_PROXY` | yes | Number of proxies, `0` for none; drives client IP for rate limits and audit |
 | `ACCESS_TOKEN_TTL_SECONDS` / `REFRESH_TOKEN_TTL_DAYS` | no | 900 / 14 |
 | `AUTH_RATE_LIMIT` | no | Credential attempts per IP per 15 min, default 30 |
+| `REGISTER_RATE_LIMIT` | no | New businesses per IP per hour, default 10 |
 | `API_RATE_LIMIT` | no | Requests per minute per client IP across the API, default 600 (min 60) |
 | `PUBLIC_API_RATE_LIMIT` | no | Requests per minute for each key of the public API, default 120 |
 | `LOG_LEVEL` | no | pino level; auth headers, cookies and passwords are redacted |
@@ -130,10 +131,13 @@ Real-time updates (socket.io) are **not yet shared across instances**: running s
 socket.io Redis adapter, which is not built. Until then, live updates reach only clients connected to the same
 instance (screens still refresh on their polling fallback).
 
-### Email (SMTP)
+### Email
 | Variable | Notes |
 |---|---|
-| `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Unset `SMTP_HOST` = email shown as "not set up"; deliveries are recorded as not sent |
+| `BREVO_API_KEY` | Sends through Brevo's API. Used first when `SMTP_HOST` is set too |
+| `SMTP_FROM`, `SMTP_REPLY_TO` | The sender (needed for Brevo too), and where answers go if not to the sender |
+| `MAIL_DAILY_LIMIT` | Emails in 24 hours; alerts of businesses stop at two thirds of it |
+| `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS` | Another mail server. Neither this nor `BREVO_API_KEY` set = email shown as "not set up"; deliveries are recorded as not sent |
 | `SMTP_SECURE` | `1` for implicit TLS (port 465); otherwise STARTTLS. With `SMTP_USER` set, a server that offers no encryption is refused |
 
 ### WhatsApp (Meta WhatsApp Cloud API)

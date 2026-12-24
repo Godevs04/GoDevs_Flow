@@ -18,8 +18,8 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 const ROLE = 'gdf_app';
-/** The platform's own tables. They only mention a business: sessions are looked up before it is known, the others are staff's. */
-const PLATFORM_TABLES = ['sessions', 'platform_audit_logs', 'dedicated_deployments'];
+/** The platform's own tables. They only mention a business: sessions are looked up before it is known, the others are staff's. `system_mails` has a rule of its own in rls.sql. */
+const PLATFORM_TABLES = ['sessions', 'system_mails', 'platform_audit_logs', 'dedicated_deployments'];
 const api = join(dirname(fileURLToPath(import.meta.url)), '../apps/api');
 const [cmd, ...rest] = process.argv.slice(2);
 const option = (name) => { const i = rest.indexOf(name); return i < 0 ? undefined : rest[i + 1]; };

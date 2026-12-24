@@ -10,7 +10,7 @@ import { config } from './config';
 import { AppError } from './lib/errors';
 import { pingDb, TenantIsolationError } from './db/client';
 import { authenticate } from './middleware/auth';
-import { apiLimiter, authLimiter } from './middleware/security';
+import { apiLimiter, authLimiter, registerLimiter } from './middleware/security';
 import { adminRouter } from './modules/core/admin.routes';
 import { accountRouter } from './modules/core/account.routes';
 import { authRouter } from './modules/core/auth.routes';
@@ -84,6 +84,8 @@ export function createApp() {
         res.setHeader('x-request-id', id);
         return id;
       },
+      // The token in the address of a file opens it: it does not belong in the log.
+      serializers: { req: (r: { url?: string }) => ({ ...r, url: r.url?.replace(/(\/(?:files|images)\/)[^/?]+/g, '$1[link]') }) },
       autoLogging: { ignore: (req) => req.url === '/healthz' || req.url === '/api/healthz' },
     }),
   );
@@ -122,7 +124,7 @@ export function createApp() {
   v1.use(apiLimiter);
   v1.use('/platform', platformRouter);
   v1.use('/auth/login', authLimiter);
-  v1.use('/auth/register', authLimiter);
+  v1.use('/auth/register', authLimiter, registerLimiter);
   v1.use(['/auth/forgot-password', '/auth/reset-password', '/auth/verify-email'], authLimiter);
   v1.use('/auth', authRouter);
   // Session-less routes with their own tenant resolution: public storefront (by slug) and signed document links.

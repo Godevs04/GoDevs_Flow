@@ -29,6 +29,8 @@ export const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().default(0),
   /** Credential attempts per IP per 15 minutes. Raise only for local E2E runs. */
   AUTH_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+  /** New businesses per IP per hour. Each sends a mail to an address nobody has confirmed. Raise only for local E2E runs. */
+  REGISTER_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
   /** Requests per minute per client IP across the API (raise for many tills behind one office NAT). */
   API_RATE_LIMIT: z.coerce.number().int().min(60).default(600),
   /** Requests per minute for each key of the public API. */
@@ -39,11 +41,18 @@ export const envSchema = z.object({
   REDIS_URL: z.string().url().optional(),
   /** Set to 0 on API-only replicas that should enqueue but not process jobs or schedules. */
   JOBS_WORKER: z.enum(['0', '1']).default('1'),
+  /** Email through Brevo's API. Comes before SMTP_HOST when both are set. */
+  BREVO_API_KEY: z.string().optional(),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
+  /** The sender of every email, for Brevo too: `GoDevsFlow <hi@godevsflow.com>` or only the address. */
   SMTP_FROM: z.string().optional(),
+  /** Where answers go, if not to the sender. */
+  SMTP_REPLY_TO: z.email().optional(),
+  /** Emails the mail service sends in 24 hours. Set: alerts of businesses stop at two thirds of it, so that sign-in and payment mails still go out. */
+  MAIL_DAILY_LIMIT: z.coerce.number().int().min(1).optional(),
   /** 1 = implicit TLS (port 465); otherwise STARTTLS is used when the server offers it. */
   SMTP_SECURE: z.enum(['0', '1']).default('0'),
   WHATSAPP_TOKEN: z.string().optional(),
@@ -101,8 +110,16 @@ export function productionProblems(raw: Record<string, string | undefined>): str
   if (!origins.length || !origins.every(isHttps)) out.push('CORS_ORIGINS must name the website, with https, for example https://godevsflow.com');
   if (!isHttps(raw.APP_PUBLIC_URL)) out.push('APP_PUBLIC_URL must be the https address of the website; links in emails start with it');
   if (!raw.TRUST_PROXY) out.push('TRUST_PROXY must be set: the number of proxies in front of the API, 1 behind Nginx, 0 for none');
+  if (raw.BREVO_API_KEY?.startsWith('xsmtpsib-')) out.push('BREVO_API_KEY holds an SMTP key. Create an API key in Brevo (SMTP & API → API keys)');
+  if ((raw.BREVO_API_KEY || raw.SMTP_HOST) && !/^[^@]*[^@\s<]+@[^@\s>]+\.[^@\s>]+>?$/.test(raw.SMTP_FROM?.trim() ?? '')) out.push('SMTP_FROM must be the address emails are sent from, for example hi@godevsflow.com');
   if (raw.DOCUMENT_STORAGE === 's3') {
     if (!raw.S3_BUCKET) out.push('S3_BUCKET must be set when DOCUMENT_STORAGE=s3');
+    // On AWS itself neither is needed: the server's own role gives access. Any other store has an address and keys.
+    if (raw.S3_ENDPOINT) {
+      if (!isHttps(raw.S3_ENDPOINT)) out.push('S3_ENDPOINT must be an https address');
+      if (!raw.S3_ACCESS_KEY_ID || !raw.S3_SECRET_ACCESS_KEY) out.push('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together with S3_ENDPOINT');
+      if (raw.S3_ENDPOINT.includes('.r2.cloudflarestorage.com') && raw.S3_REGION !== 'auto') out.push('S3_REGION must be auto for this bucket');
+    }
   } else if (!raw.DOCUMENT_STORAGE_DIR) out.push('DOCUMENT_STORAGE_DIR must name a folder that is kept and backed up, or set DOCUMENT_STORAGE=s3');
   return out;
 }

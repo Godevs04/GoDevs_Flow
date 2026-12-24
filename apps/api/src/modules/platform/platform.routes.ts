@@ -18,6 +18,8 @@ import { authenticatePlatform, requirePlatformRole, type PlatformAuth } from '..
 import { authLimiter, requireClientHeader } from '../../middleware/security';
 import { industryHistory } from '../core/industry-change.service';
 import { applyPlanEntitlements, callOffChange, getAccount, inOrgTx, keptPlan, lockSubscription, planConflicts, refuseConflict, tenantAudit, tenantExists, withLimits } from './billing.service';
+import { testMail } from './mail-templates';
+import { mailConfigured, mailReport, sendSystemMail } from './system-mail';
 import { refreshLiveAccess } from '../../realtime';
 import { addedTo, copyOfPlan } from './plans';
 import { catalogueRouter } from './catalogue.routes';
@@ -112,6 +114,21 @@ platformRouter.post('/security/recovery-codes', authLimiter, async (req, res) =>
   const recoveryCodes = await recorded(req, 'New recovery codes refused', () => renewRecoveryCodes(req.platform!.userId, parse(z.object({ code }), req.body).code));
   await platformAudit(req, { action: 'platform.recovery_codes_renewed', entity: 'platformUser', entityId: req.platform!.userId, summary: 'New recovery codes; the old ones stopped working' });
   res.set('Cache-Control', 'no-store').json({ recoveryCodes });
+});
+
+// ---- email ------------------------------------------------------------------
+
+/** Whether mail is set up and goes out. Holds no address and no text of any mail. */
+platformRouter.get('/email', async (_req, res) => {
+  res.json(await mailReport());
+});
+
+/** To the signed-in person's own address only, and once a minute: this can never write to anybody else. */
+platformRouter.post('/email/test', authLimiter, async (req, res) => {
+  if (!mailConfigured()) throw new AppError('INVALID_STATE', 'This server has no mail account yet, so nothing can be sent.');
+  sendSystemMail(req.platform!.email, { ...testMail(), dedupeKey: `test:${req.platform!.userId}:${Math.floor(Date.now() / 60_000)}` });
+  await platformAudit(req, { action: 'platform.test_mail', entity: 'platformUser', entityId: req.platform!.userId, summary: 'Asked for a test email to their own address' });
+  res.status(202).json({ to: req.platform!.email });
 });
 
 // ---- overview ---------------------------------------------------------------

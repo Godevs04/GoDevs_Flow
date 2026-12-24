@@ -41,7 +41,7 @@ let boss = '';
 let operator = '';
 let reader = '';
 let mails: { to: string; title: string; body?: string; link?: string }[] = [];
-const mailOn = () => setDeliveryAdapter('email', { channel: 'email', name: 'test', configured: true, send: async (to: string, m: OutgoingMessage) => { mails.push({ to, ...m }); return {}; } });
+const mailOn = () => setDeliveryAdapter('email', { channel: 'email', name: 'test', configured: true, send: async (to: string, { id: _id, ...m }: OutgoingMessage) => { mails.push({ to, ...m }); return {}; } });
 
 beforeAll(async () => {
   useStorage(new LocalDiskStorage(dir));
@@ -465,6 +465,7 @@ describe('enquiries from the website', () => {
     clear();
     const lean = await api().post(`${V}/public/enquiries`).send({ kind: 'general', name: 'A\r\nBcc: b@example.test', email: 'a@example.test', message: 'Hello there\u0000' });
     expect(lean.status).toBe(201);
+    await expect.poll(() => mails.length).toBe(1);
     await drainJobs();
     expect(mails).toMatchObject([{ to: 'help@godevs.test', title: `New enquiry ${lean.body.reference}` }]);
     expect(JSON.stringify(mails)).not.toMatch(/Bcc|Hello/);

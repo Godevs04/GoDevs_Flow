@@ -6,11 +6,11 @@ Address: `hi@godevsflow.com`. Sender name: **GoDevsFlow**. **Neither the mailbox
 
 | Message | State |
 |---|---|
-| Notifications chosen in the product (approvals, reminders, alerts) | Built. Sent by email when SMTP is set up |
+| Notifications chosen in the product (approvals, reminders, alerts) | Built. Sent by email when a mail account is set up |
 | Welcome, email verification, password reset, invitation | **Not built** |
 | Subscription notices, payment receipts, support replies | On screen only, no email |
 
-There are no email templates with a footer or an address to change. The sender comes from `SMTP_FROM`; links use `APP_PUBLIC_URL`. There is no separate reply-to address, so replies go to the sender.
+All emails have one look with a common footer. The sender comes from `SMTP_FROM`, links and the website in the footer from `APP_PUBLIC_URL`. Answers go to the sender, or to `SMTP_REPLY_TO` if it is set.
 
 ## Setup, in this order
 
@@ -20,7 +20,7 @@ There are no email templates with a footer or an address to change. The sender c
 4. **SPF:** one TXT record that names every sender, ending in `~all`, later `-all`. Two SPF records make both invalid.
 5. **DKIM:** add the key from each provider and switch signing on.
 6. **DMARC:** start with `v=DMARC1; p=none; rua=mailto:<mailbox for reports>`. After a few weeks of clean reports use `p=quarantine`, then `p=reject`.
-7. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` on the server only.
+7. Set `BREVO_API_KEY` and `SMTP_FROM` on the server only. See [Email through Brevo](../infrastructure/BREVO_EMAIL_AUDIT.md).
 8. Send tests to Gmail, Outlook and Yahoo. Read the headers: SPF, DKIM and DMARC must all pass.
 9. Watch bounces and complaints in the sending service. The product does not process them.
 

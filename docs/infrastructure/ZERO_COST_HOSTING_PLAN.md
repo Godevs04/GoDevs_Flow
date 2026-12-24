@@ -23,9 +23,9 @@ Phone app (test version) ─► the same API     │
 |---|---|---|---|
 | Website | Vercel Hobby | 0 | Online at `godevsflow.com` |
 | API | Render Free | 0 | `render.yaml` is set to `free`, no account |
-| Database | Neon Free | 0 | Tables and restricted user exist, no data |
+| Database | Neon Free | 0 | Tables, restricted user and demo data exist |
 | Redis | None | 0 | [Not needed](UPSTASH_REDIS_DECISION.md) |
-| Files | **Open** | Sevalla: small, but not 0 | No bucket. The code works with any S3-compatible one |
+| Files | Sevalla object storage | 0.02 US dollars for each GB and month, no free allowance | Chosen by the owner on 24 December 2026. The bucket exists; not yet tested with our code |
 | Error tracking | Sentry Developer | 0 | **Not in the code.** An account alone does nothing |
 | Phone test versions | Expo Free | 0 | Settings exist |
 | Checks | GitHub Actions | 0 within the allowance | Running |
@@ -73,7 +73,7 @@ Prices of the paid plans, for that day: [hosting overview](TEMPORARY_HOSTING_ARC
 
 ## Decisions for the owner
 
-1. **Files.** Suggested: start without uploads (item photos, bill photos, documents and exports then fail with an error). For free uploads, Neon offers [5 GB in the same project](https://neon.com/docs/storage/overview), also in Singapore. It has not been tested with our code. Sevalla works by settings but needs a card.
-2. **Mail.** Render Free blocks the usual mail ports. Tests without mail are possible, but nobody can confirm an address or choose a new password.
+1. **Files:** decided, Sevalla's object storage. Keep its public access off.
+2. **Mail:** decided on 24 December 2026, Brevo's API over HTTPS, which Render Free does not block. 300 emails a day are free. Its records for the domain go to Cloudflare, next to those of Zoho, which keeps receiving the mail.
 3. **Sentry.** Should it be built in? It would receive error details from our server.
 4. Is Singapore acceptable for customer data later? For invented data it does not matter.

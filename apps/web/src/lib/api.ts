@@ -82,7 +82,9 @@ export function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
     try {
       // Never given up half-way: see wake.ts.
       if (!(await awake())) return 'unreachable';
-      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) });
+      // `keepalive`: the browser finishes this even when the page is left or reloaded meanwhile, and keeps the new cookie. Otherwise the
+      // next page would come with the used one, which the server takes for a stolen token.
+      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', keepalive: true, credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) });
       if (!res.ok) {
         if (res.status !== 401 && res.status !== 403) return 'unreachable';
         s.token = null;

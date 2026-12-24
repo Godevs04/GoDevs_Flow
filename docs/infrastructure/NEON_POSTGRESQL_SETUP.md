@@ -1,6 +1,6 @@
 # Database on Neon
 
-For the person who sets up the hosting. Tested against Neon on 24 December 2026, on two temporary test branches that were deleted afterwards. **The real branch `production` has had its tables since the same day, and no data.**
+For the person who sets up the hosting. Tested against Neon on 24 December 2026, on two temporary test branches that were deleted afterwards. **The real branch `production` has had its tables and demo data since the same day.**
 
 ## In short
 
@@ -14,7 +14,8 @@ For the person who sets up the hosting. Tested against Neon on 24 December 2026,
 |---|---|
 | Project | Exists: Singapore (`aws-ap-southeast-1`), PostgreSQL 18, one branch `production` |
 | Addresses | Only in `.env.neon` on the owner's computer, which Git ignores |
-| Restricted user `gdf_app` and the tables | Created on 24 December 2026 with the owner's approval: 19 migrations, 281 tables, the separation rule on every table of a business, no businesses. `gdf_app` was checked through the pooled address and may not create tables |
+| Restricted user `gdf_app` and the tables | Created on 24 December 2026 with the owner's approval: 19 migrations, 281 tables, the separation rule on every table of a business. `gdf_app` was checked through the pooled address and may not create tables |
+| Demo data | 18 invented businesses, copied on 24 December 2026 at the owner's request, see [below](#demo-data) |
 
 **Region and version cannot be changed later;** that takes a new project. Neon has no region in India.
 
@@ -43,6 +44,18 @@ node --env-file=.env.neon scripts/hosted-db.mjs check
 4. The last `check` must say that every table of a business has the separation rule.
 
 In Neon's console, also set the largest computer size to 0.25 CU. A larger one uses up the free hours faster.
+
+### Demo data
+
+The seed refuses hosted databases on purpose, and its usual password and sign-in key are printed in the repository. So it ran against a throw-away database on the owner's computer, and the result was copied in one transaction, first to a temporary branch, then to `production`. Every table was compared: number of rows and content are equal.
+
+Different from the usual demo data:
+
+- **A random password for all demo accounts**, only in `.env.demo-login` on the owner's computer. The published one is refused.
+- **Staff have no two-step sign-in yet.** Each sets it up at the first sign-in.
+- **No plan is on sale and module prices are zero**, because the prices are not approved. So the website shows no prices, and nobody can register until a plan is published in the platform console.
+
+The first setup (`platform:setup`) is not needed while the demo data is there. **Before the first customer, start with an empty database**, not with this one.
 
 ### Pooled and direct
 

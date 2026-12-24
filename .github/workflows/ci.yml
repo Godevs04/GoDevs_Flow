@@ -102,6 +102,7 @@ jobs:
       DATABASE_URL: postgresql://gdf_app:ci-app-password@localhost:5432/godevsflow
       DATABASE_MIGRATE_URL: postgresql://postgres:postgres@localhost:5432/godevsflow
       AUTH_RATE_LIMIT: 5000
+      REGISTER_RATE_LIMIT: 5000
       API_RATE_LIMIT: 20000
       SEED_PASSWORD: ci-only-demo-password-1
       # A stand-in for Razorpay on this machine (tests/e2e/fake-razorpay.mjs), with made-up values. No account, no money.

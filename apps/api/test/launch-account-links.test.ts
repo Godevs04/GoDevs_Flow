@@ -103,6 +103,8 @@ describe('a new password', () => {
   it('changes only the business it was sent for when one address belongs to two', async () => {
     const email = `two-${randomUUID().slice(0, 6)}@example.test`;
     const [a] = [await registerOrg({ email, name: 'Shop A' }), await registerOrg({ email, name: 'Shop B' })];
+    // Only a confirmed address is told the names.
+    await withoutTenant('test', () => db().user.updateMany({ where: { email }, data: { emailVerifiedAt: new Date() } }));
     await post('forgot-password', { email });
     await mail(email, RESET, 2);
     const m = to(email, RESET).find((x) => x.body!.includes('Shop A'))!;

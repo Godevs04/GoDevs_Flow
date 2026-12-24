@@ -4,12 +4,15 @@
  * no user input), so a filename can never steer the path, and files live outside any static folder.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client, type S3ClientConfig } from '@aws-sdk/client-s3';
+import pino from 'pino';
 import { config } from '../../config';
+import { AppError, notFound } from '../../lib/errors';
+
+export const log = pino({ name: 'storage', level: config.isTest ? 'silent' : config.LOG_LEVEL });
 
 export interface StorageAdapter {
   readonly kind: string;
@@ -47,7 +50,8 @@ class LocalDiskStorage implements StorageAdapter {
     await writeFile(p, data, { flag: 'wx', mode: 0o600 });
   }
   async open(key: string) {
-    return createReadStream(this.path(key));
+    // Opened here, so that a missing file is known before an answer has begun.
+    return (await open(this.path(key))).createReadStream();
   }
   async exists(key: string) {
     return stat(this.path(key)).then(() => true, () => false);
@@ -59,22 +63,35 @@ class LocalDiskStorage implements StorageAdapter {
 
 /** The part of the S3 client this adapter uses (lets tests pass a fake). */
 export interface S3Like {
-  send(command: PutObjectCommand | GetObjectCommand | HeadObjectCommand | DeleteObjectCommand): Promise<unknown>;
+  send(command: PutObjectCommand | GetObjectCommand | HeadObjectCommand | DeleteObjectCommand, options?: { abortSignal: AbortSignal }): Promise<unknown>;
 }
+
+/** The longest one step may take, retries included. Shorter than a phone waits (20 s), so people read an answer. */
+const STEP_MS = 15_000;
 
 /** S3-compatible storage: private objects under random 128-bit keys, read back as streams (enable default bucket encryption). */
 class S3Storage implements StorageAdapter {
   readonly kind = 's3';
-  constructor(private readonly client: S3Like, private readonly bucket: string, private readonly prefix = '') {}
+  constructor(private readonly client: S3Like, private readonly bucket: string, private readonly prefix = '', private readonly stepMs = STEP_MS, /** Its own connections, so that people who read slowly never stop others from saving. */ private readonly reader: S3Like = client) {}
   private key(key: string) {
     if (!KEY_RE.test(key)) throw new Error('Invalid storage key');
     return `${this.prefix}${key}`;
   }
+  /** The SDK itself waits without end for a bucket that takes the call and never answers. The time stops with the answer: a download may take longer. */
+  private async send(command: Parameters<S3Like['send']>[0], client = this.client) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), this.stepMs);
+    try {
+      return await client.send(command, { abortSignal: stop.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   async put(key: string, data: Buffer) {
-    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: this.key(key), Body: data, ContentLength: data.length, ContentType: 'application/octet-stream' }));
+    await this.send(new PutObjectCommand({ Bucket: this.bucket, Key: this.key(key), Body: data, ContentLength: data.length, ContentType: 'application/octet-stream' }));
   }
   async open(key: string) {
-    const out = (await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.key(key) }))) as { Body?: unknown };
+    const out = (await this.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.key(key) }), this.reader)) as { Body?: unknown };
     const body = out.Body;
     if (body instanceof Readable) return body;
     if (body && typeof (body as { transformToByteArray?: unknown }).transformToByteArray === 'function') {
@@ -84,7 +101,7 @@ class S3Storage implements StorageAdapter {
   }
   async exists(key: string) {
     try {
-      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: this.key(key) }));
+      await this.send(new HeadObjectCommand({ Bucket: this.bucket, Key: this.key(key) }));
       return true;
     } catch (err) {
       const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
@@ -93,20 +110,66 @@ class S3Storage implements StorageAdapter {
     }
   }
   async remove(key: string) {
-    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.key(key) }));
+    await this.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.key(key) }));
   }
 }
 
-function s3FromEnv(): StorageAdapter {
-  if (!config.S3_BUCKET) throw new Error('DOCUMENT_STORAGE=s3 needs S3_BUCKET');
-  const client = new S3Client({
-    region: config.S3_REGION,
-    endpoint: config.S3_ENDPOINT,
-    forcePathStyle: config.S3_FORCE_PATH_STYLE === '1',
+type S3Settings = Pick<typeof config, 'S3_BUCKET' | 'S3_REGION' | 'S3_ENDPOINT' | 'S3_FORCE_PATH_STYLE' | 'S3_ACCESS_KEY_ID' | 'S3_SECRET_ACCESS_KEY'>;
+
+/** `requestHandler` and `stepMs` are for tests. */
+export function s3FromSettings(s: S3Settings, o: { requestHandler?: S3ClientConfig['requestHandler']; stepMs?: number } = {}): StorageAdapter {
+  if (!s.S3_BUCKET) throw new Error('DOCUMENT_STORAGE=s3 needs S3_BUCKET');
+  const client = () => new S3Client({
+    region: s.S3_REGION,
+    endpoint: s.S3_ENDPOINT,
+    forcePathStyle: s.S3_FORCE_PATH_STYLE === '1',
     // Without explicit keys the SDK's default chain applies (instance/task role, env, profile).
-    credentials: config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY ? { accessKeyId: config.S3_ACCESS_KEY_ID, secretAccessKey: config.S3_SECRET_ACCESS_KEY } : undefined,
+    credentials: s.S3_ACCESS_KEY_ID && s.S3_SECRET_ACCESS_KEY ? { accessKeyId: s.S3_ACCESS_KEY_ID, secretAccessKey: s.S3_SECRET_ACCESS_KEY } : undefined,
+    // As Sevalla advises for its buckets: no extra checksums. The signature already covers the file's SHA-256.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+    maxAttempts: 3,
+    // socketTimeout: a download nobody reads any more gives its connection back.
+    requestHandler: o.requestHandler ?? { connectionTimeout: 3_000, socketTimeout: 60_000 },
   });
-  return new S3Storage(client, config.S3_BUCKET);
+  return new S3Storage(client(), s.S3_BUCKET, '', o.stepMs, client());
+}
+
+/** What people read when the bucket or the disk fails. The cause goes to the log. The app answers with this status and message. */
+export class StorageUnavailable extends AppError {
+  override readonly status = 503;
+  constructor() {
+    super('INTERNAL', 'File storage is not answering at the moment. Please try again in a few minutes.');
+  }
+}
+
+/** Turns failures of the store into a clear answer, and logs them without the request, which carries the signature. */
+function guarded(a: StorageAdapter): StorageAdapter {
+  const run = async <T>(step: string, key: string, work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (err) {
+      const e = err as { name?: string; code?: string; message?: string; $metadata?: { httpStatusCode?: number; requestId?: string } };
+      const why = { step, key, name: e.name, code: e.code, reason: e.message, status: e.$metadata?.httpStatusCode, requestId: e.$metadata?.requestId };
+      if (step === 'open' && (e.name === 'NoSuchKey' || e.code === 'ENOENT')) {
+        log.error(why, 'a stored file is missing');
+        throw notFound('File');
+      }
+      log.error(why, 'file storage failed');
+      throw new StorageUnavailable();
+    }
+  };
+  return {
+    kind: a.kind,
+    put: (key, data) => run('put', key, () => a.put(key, data)).catch((e: unknown) => {
+      // An upload that ran out of time may have arrived all the same. Not waited for: the person is waiting.
+      a.remove(key).catch(() => undefined);
+      throw e;
+    }),
+    open: (key) => run('open', key, () => a.open(key)),
+    exists: (key) => run('exists', key, () => a.exists(key)),
+    remove: (key) => run('remove', key, () => a.remove(key)),
+  };
 }
 
 let adapter: StorageAdapter | null = null;
@@ -118,14 +181,17 @@ let adapter: StorageAdapter | null = null;
  */
 export function storage(): StorageAdapter {
   if (!adapter) {
-    if (config.DOCUMENT_STORAGE === 's3') adapter = s3FromEnv();
-    else adapter = new LocalDiskStorage(resolve(config.DOCUMENT_STORAGE_DIR || join(process.cwd(), '..', '..', '.data', 'documents')));
+    if (config.DOCUMENT_STORAGE === 's3') adapter = guarded(s3FromSettings(config));
+    else adapter = guarded(new LocalDiskStorage(resolve(config.DOCUMENT_STORAGE_DIR || join(process.cwd(), '..', '..', '.data', 'documents'))));
   }
   return adapter;
 }
 
+/** Takes out a file that no record names. Failing is logged with the key and changes nothing for the person: what they did is done, or was refused for another reason. */
+export const discard = (key: string) => storage().remove(key).catch(() => undefined);
+
 /** For tests: point storage at a temporary directory. */
 export function useStorage(a: StorageAdapter | null) {
-  adapter = a;
+  adapter = a && guarded(a);
 }
 export { LocalDiskStorage, S3Storage };

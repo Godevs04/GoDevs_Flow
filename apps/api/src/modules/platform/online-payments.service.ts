@@ -12,6 +12,8 @@ import { onlinePayment, requireOnlinePayment } from './payment-adapters';
 import {
   checkoutSigned, createOrder, fetchOrder, fetchOrderPayments, fetchPayment, fetchRefunds, GatewayError, isOrderId, isPaymentId, webhookSigned, type GatewayPayment, type GatewayRefund,
 } from './razorpay';
+import { mailBusiness } from './customer-mail';
+import { billingStaffMail, paymentFailedMail, paymentReceivedMail, paymentUnusedMail, refundMail } from './mail-templates';
 import { sendSystemMail } from './system-mail';
 
 /**
@@ -278,7 +280,7 @@ async function recordRefunds(inv: SaasInvoiceRow, payment: PaymentRow, refunds: 
     },
   });
   if (wasUsed) await tellStaff(`Refund for invoice ${inv.number}`, 'The payment had started something. Decide whether access goes on: nothing was switched off.');
-  await mail(inv, `Refund for invoice ${inv.number}`, `${rupees(finished.reduce((n, r) => n + r.amount, 0), payment.currency)} of your payment for invoice ${inv.number} was refunded. It goes to the account you paid from; your bank may need some days to show it.`);
+  await mailBusiness(inv.organizationId, refundMail(inv, rupees(finished.reduce((n, r) => n + r.amount, 0), payment.currency)));
 }
 
 /** Uses money that has arrived for its invoice, once. True when the invoice was paid with it. Runs as the tenant. */
@@ -300,7 +302,7 @@ function use(order: OnlineOrder, paymentId: string): Promise<boolean> {
     if (!problem) {
       await db().saasPayment.update({ where: { id: paymentId }, data: { attention: null, attentionNote: null } });
       const r = await confirmPayment(organizationId, invoiceId, paymentId, GATEWAY);
-      await mail(r.invoice, `Payment received for invoice ${inv.number}`, `Thank you. We received ${rupees(pay.amountMinor)} for invoice ${inv.number}. The invoice and your present plan are under Subscription & billing.`);
+      await mailBusiness(organizationId, paymentReceivedMail(r.invoice, rupees(pay.amountMinor)));
       return true;
     }
     const now = new Date();
@@ -314,23 +316,16 @@ function use(order: OnlineOrder, paymentId: string): Promise<boolean> {
     await both(organizationId, 'billing.payment_unused', invoiceId, `${rupees(pay.amountMinor, pay.currency)} arrived for ${inv.number} (${pay.reference}) but was not used, because ${why}`);
     if (problem !== 'refunded_unused') {
       await tellStaff(`Unused payment for invoice ${inv.number}`, `${rupees(pay.amountMinor, pay.currency)} (${pay.reference}) arrived but was not used, because ${why}. Refund it in the Razorpay dashboard.`);
-      await mail(inv, `Your payment for invoice ${inv.number}`, `We received ${rupees(pay.amountMinor, pay.currency)} for invoice ${inv.number}, but could not use it, because ${why}. Our team looks at the refund. You need not do anything.`);
+      await mailBusiness(organizationId, paymentUnusedMail(inv, rupees(pay.amountMinor, pay.currency), why, paymentId));
     }
     return false;
   });
 }
 
-/** To the business's billing address, or else its owner. Sent once the transaction has committed. Runs as the tenant. */
-async function mail(inv: Pick<SaasInvoiceRow, 'id' | 'organizationId'>, title: string, body: string) {
-  const org = await db().organization.findUnique({ where: { id: inv.organizationId }, select: { email: true, ownerUserId: true } });
-  const to = org?.email ?? (org?.ownerUserId ? (await db().user.findFirst({ where: { id: org.ownerUserId, status: 'active' }, select: { email: true } }))?.email : null);
-  if (to) sendSystemMail(to, { title, body, link: `/app/subscription/invoices/${inv.id}` });
-}
-
 /** To TeamGoDevs' own billing address, if one is set. The console shows the same under Billing → Online payments. */
 async function tellStaff(title: string, body: string) {
   const { email } = await getBillingSettings();
-  if (email) sendSystemMail(email, { title, body, link: '/platform-admin/billing' });
+  if (email) sendSystemMail(email, billingStaffMail(title, body));
 }
 
 // ---------------------------------------------------------------- asking again
@@ -481,7 +476,7 @@ export async function checkOnlinePayments(now = new Date()) {
       const { count } = await db().saasOnlineOrder.updateMany({ where: { id: o.id, failureMailedAt: null }, data: { failureMailedAt: now } });
       if (!count) return;
       out.mails++;
-      await mail({ id: o.invoiceId, organizationId: o.organizationId }, `Your payment for invoice ${o.invoice.number} did not go through`, `The payment of ${rupees(o.amountMinor)} for invoice ${o.invoice.number} failed, and the invoice is still open. You can pay it again under Subscription & billing. If money has left your account, your bank gives it back by itself; you need not do anything.`);
+      await mailBusiness(o.organizationId, paymentFailedMail({ id: o.invoiceId, number: o.invoice.number }, rupees(o.amountMinor), o.id));
     });
   }
   return out;

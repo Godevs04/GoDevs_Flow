@@ -35,6 +35,16 @@ describe('settings a production server needs', () => {
     for (const DOCUMENT_STORAGE of [undefined, 'local']) expect(problems({ DOCUMENT_STORAGE })[0]).toContain('DOCUMENT_STORAGE_DIR');
   });
 
+  it('wants the address, both keys and the right region of a bucket outside Amazon', () => {
+    const r2 = { S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com', S3_REGION: 'auto', S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'hush-hush' };
+    expect(problems(r2)).toEqual([]);
+    expect(problems({ ...r2, S3_REGION: undefined })[0]).toContain('S3_REGION');
+    expect(problems({ ...r2, S3_ENDPOINT: 'http://account.r2.cloudflarestorage.com' })[0]).toContain('S3_ENDPOINT');
+    const half = problems({ ...r2, S3_ACCESS_KEY_ID: undefined });
+    expect(half).toHaveLength(1);
+    expect(half[0]).not.toContain('hush');
+  });
+
   it('asks nothing of development', () => {
     expect(envSchema.parse({})).toMatchObject({ NODE_ENV: 'development', TRUST_PROXY: 0, DOCUMENT_STORAGE: 'local' });
   });

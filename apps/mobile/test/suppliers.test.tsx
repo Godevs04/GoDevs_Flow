@@ -149,6 +149,14 @@ test('AUTH-020 the email note shows only while the server asks for it, and a new
   expect(screen.queryByText('Send the link again')).toBeNull();
 });
 
+test('AUTH-023 staff, who never got a link, are asked because of their alerts', async () => {
+  await start(mail(ok({ status: 'sent' }, 202)), { confirmEmail: true, grants: ['crm.*'] });
+  await show(<Profile />);
+  expect(await screen.findByText(/To get alerts by email, confirm your address/)).toBeTruthy();
+  await fireEvent.press(screen.getByText('Send me a link'));
+  expect(await screen.findByText(/A link is on its way/)).toBeTruthy();
+});
+
 test('AUTH-021 an address confirmed meanwhile removes the note', async () => {
   await start(mail(ok({ status: 'confirmed' })), { confirmEmail: true });
   await show(<Profile />);

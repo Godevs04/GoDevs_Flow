@@ -7,7 +7,10 @@ test.afterEach(async ({ page }, info) => {
 });
 
 test('platform overview shows live figures', async ({ page, consoleErrors }) => {
+  // The page asks at once whether somebody is signed in. Left before the answer, it would use up the session that `platformLogin` brings along.
+  const asked = page.waitForResponse('**/platform/auth/refresh');
   await page.goto('/platform-admin/login');
+  await asked;
   await shot(page, 'p0-12-staff-sign-in');
   await platformLogin(page);
   await expect(page.getByText('Monthly recurring revenue')).toBeVisible();
@@ -89,4 +92,21 @@ test('tenant session cannot open the platform console', async ({ page, consoleEr
   await page.goto('/platform-admin');
   await page.waitForURL('**/platform-admin/login');
   expect(consoleErrors).toEqual([]);
+});
+
+test('staff see what became of the emails and send themselves a test', async ({ page }) => {
+  await platformLogin(page);
+  await page.getByRole('navigation', { name: 'Platform' }).getByRole('link', { name: 'Email' }).click();
+  await expect(page.getByRole('heading', { name: 'Email', exact: true })).toBeVisible();
+  await expect(page.getByText('Last 24 hours')).toBeVisible();
+  const send = page.getByRole('button', { name: 'Send me a test' });
+  // Without a mail account the page says so and offers nothing that cannot work.
+  if (await page.getByText('This server has no mail account yet').isVisible()) {
+    await expect(send).toBeDisabled();
+    return;
+  }
+  await send.click();
+  await expect(page.getByText(/Test email to .+ is on its way/)).toBeVisible();
+  await expect(page.getByRole('row', { name: /Test/ }).first()).toContainText('Handed over', { timeout: 20_000 });
+  await shot(page, 'platform-email');
 });

@@ -14,7 +14,7 @@ import { branchScope } from '../../lib/list';
 import { requirePermission } from '../../middleware/auth';
 import { documentLink } from '../documents/documents.routes';
 import { assertRoomForFile } from '../documents/room';
-import { newStorageKey, sha256, storage } from '../documents/storage';
+import { discard, newStorageKey, sha256, storage } from '../documents/storage';
 import { fileFromRequest, rawUpload } from '../documents/upload';
 
 export const receiptFilesRouter = Router();
@@ -60,19 +60,24 @@ receiptFilesRouter.post('/purchases/:id/files', requirePermission('purchasing.re
   const file = fileFromRequest(req);
   if (!PICTURES.includes(file.mime)) throw new AppError('VALIDATION_FAILED', 'Choose a picture: JPEG, PNG or WebP');
   if (file.data.length > maxBytes) throw new AppError('VALIDATION_FAILED', `A picture can be at most ${maxBytes / 1024 / 1024} MB`);
+  const assertRoom = async () => {
+    if ((await db().storedDocument.count({ where: { entityType: KIND, entityId: r.id, deletedAt: null } })) >= perReceipt) throw new AppError('LIMIT_REACHED', `A receipt can have ${perReceipt} pictures. Remove one to add another.`, { kind: 'receiptPhotos', limit: perReceipt });
+    if (!may(req, 'documents.document.view') && !req.auth!.activeModules.includes('documents')) {
+      // Removed pictures count too: the file is kept for the audit trail and still takes room.
+      const used = await db().storedDocumentVersion.aggregate({ where: { document: { entityType: KIND } }, _sum: { sizeBytes: true } });
+      if ((used._sum.sizeBytes ?? 0) + file.data.length > totalBytes) throw new AppError('LIMIT_REACHED', 'The room your plan has for bill pictures is full. The receipt itself is saved.', { kind: 'receiptPhotoStorage', limit: totalBytes });
+    }
+    await assertRoomForFile(file.data.length, req.auth!.userId);
+  };
+  await assertRoom();
+  // Before the transaction: a slow bucket must not keep a database connection, and with it everybody else, waiting.
   const key = newStorageKey(org);
+  await storage().put(key, file.data);
   try {
     const d = await inTransaction(async (tx) => {
       // One picture at a time for each organisation, so that several sent together cannot pass a limit.
       await rawQuery(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`receipt-photos:${org}`}, 0))::text`);
-      if ((await tx.storedDocument.count({ where: { entityType: KIND, entityId: r.id, deletedAt: null } })) >= perReceipt) throw new AppError('LIMIT_REACHED', `A receipt can have ${perReceipt} pictures. Remove one to add another.`, { kind: 'receiptPhotos', limit: perReceipt });
-      if (!may(req, 'documents.document.view') && !req.auth!.activeModules.includes('documents')) {
-        // Removed pictures count too: the file is kept for the audit trail and still takes room.
-        const used = await tx.storedDocumentVersion.aggregate({ where: { document: { entityType: KIND } }, _sum: { sizeBytes: true } });
-        if ((used._sum.sizeBytes ?? 0) + file.data.length > totalBytes) throw new AppError('LIMIT_REACHED', 'The room your plan has for bill pictures is full. The receipt itself is saved.', { kind: 'receiptPhotoStorage', limit: totalBytes });
-      }
-      await assertRoomForFile(file.data.length, req.auth!.userId);
-      await storage().put(key, file.data);
+      await assertRoom();
       const doc = await tx.storedDocument.create({
         data: {
           title: file.name.replace(/\.[^.]+$/, ''), entityType: KIND, entityId: r.id, entityLabel: r.number, branchId: r.branchId, currentVersion: 1, createdBy: req.auth!.userId,
@@ -84,7 +89,7 @@ receiptFilesRouter.post('/purchases/:id/files', requirePermission('purchasing.re
     });
     res.status(201).json({ id: d.id, name: file.name });
   } catch (e) {
-    if (await storage().exists(key)) await storage().remove(key);
+    await discard(key);
     throw e;
   }
 });

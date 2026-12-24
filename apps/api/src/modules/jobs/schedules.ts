@@ -10,6 +10,8 @@ import { registerSchedule } from '../../lib/jobs/queue';
 import { clearExpiredFiles } from './runs.service';
 import { checkOnlinePayments } from '../platform/online-payments.service';
 import { runRenewals } from '../platform/billing.service';
+import { remindTrials } from '../platform/customer-mail';
+import { watchSystemMail } from '../platform/system-mail';
 import { releaseExpiredHolds } from '../ecommerce/ecommerce.service';
 import { runEscalations } from '../customization/workflow.service';
 import { clearOldApiRecords, sendDueWebhooks } from '../integrations/webhooks.service';
@@ -32,6 +34,10 @@ export function registerCoreSchedules() {
   registerSchedule('exports.clear-files', 60 * 60_000, () => clearExpiredFiles());
   /** Subscription payments: asks Razorpay about orders still open, in case a message got lost. */
   registerSchedule('saas.online-payments', FIVE_MINUTES, () => checkOnlinePayments());
+  /** Free trials: a mail before the end and at the end, each once. */
+  registerSchedule('saas.trial-reminders', 60 * 60_000, () => remindTrials());
+  /** Our own mail: raises an alarm in the log when it keeps failing, and forgets old records. */
+  registerSchedule('mail.watch', 60 * 60_000, () => watchSystemMail());
   /** SaaS subscriptions: renewal invoices, past-due, suspension after grace (idempotent per period). 0 turns it off. */
   if (config.SAAS_RENEWAL_INTERVAL_MINUTES > 0) registerSchedule('saas.renewals', config.SAAS_RENEWAL_INTERVAL_MINUTES * 60_000, () => runRenewals(new Date()));
 }

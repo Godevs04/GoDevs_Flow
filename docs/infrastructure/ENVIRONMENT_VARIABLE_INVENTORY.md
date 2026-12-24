@@ -23,8 +23,8 @@ To give the backend its own folder as well, move the file once: `mv .env apps/ap
 | Names | Render | Vercel | Expo |
 |---|---|---|---|
 | `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `PLATFORM_JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `CORS_ORIGINS`, `APP_PUBLIC_URL`, `TRUST_PROXY`, `DOCUMENT_STORAGE`, `S3_…` | Yes, **with new values** | No | No |
-| `SMTP_…`, `RAZORPAY_…`, `WHATSAPP_…` | Yes, when the function is used. For tests only test keys | No | No |
-| `BUSINESS_TIMEZONE`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `DEPLOYMENT_MODE`, `LOG_LEVEL`, `AUTH_RATE_LIMIT`, `API_RATE_LIMIT`, `JOBS_WORKER`, `REDIS_URL`, `API_DOCS` | Leave out: the defaults are right (`render.yaml` sets the time zone) | No | No |
+| `BREVO_API_KEY`, `SMTP_…`, `RAZORPAY_…`, `WHATSAPP_…` | Yes, when the function is used. For tests only test keys | No | No |
+| `BUSINESS_TIMEZONE`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `DEPLOYMENT_MODE`, `LOG_LEVEL`, `AUTH_RATE_LIMIT`, `REGISTER_RATE_LIMIT`, `API_RATE_LIMIT`, `JOBS_WORKER`, `REDIS_URL`, `API_DOCS` | Leave out: the defaults are right (`render.yaml` sets the time zone) | No | No |
 | `PORT` | Leave out: Render sets it | No | No |
 | **`DATABASE_MIGRATE_URL`** | **Never:** it opens every customer's data | No | No |
 | `SEED_PASSWORD` | Never: demo accounts only | No | No |
@@ -64,8 +64,10 @@ The names below are complete for the hosted API, the website and the phone app. 
 | `DOCUMENT_STORAGE` | | yes | `s3` |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | | yes | From the file bucket |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **yes** | yes | From the file bucket. For this bucket only |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | | for launch | Mail account for `hi@godevsflow.com`. Without it nobody can confirm an address or choose a new password. Render's free plan blocks the ports 25, 465 and 587 |
-| `SMTP_PASS` | **yes** | for launch | The same |
+| `BREVO_API_KEY` | **yes** | for launch | Sends all emails, over HTTPS. Without it nobody can confirm an address or choose a new password. Details: [settings for files and email](STORAGE_AND_EMAIL_ENVIRONMENT_VARIABLES.md) |
+| `SMTP_FROM` | | for launch | The sender: `GoDevsFlow <hi@godevsflow.com>` |
+| `MAIL_DAILY_LIMIT` | | | `300` on Brevo's free plan |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | `SMTP_PASS` | | Only for another mail server instead of Brevo's API |
 | `RAZORPAY_KEY_ID` | | for paid plans | `rzp_live_…` |
 | `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | **yes** | for paid plans | Razorpay dashboard |
 | `DATABASE_POOL_MAX` | | no | `10` in `render.yaml`; the default is 20 |
