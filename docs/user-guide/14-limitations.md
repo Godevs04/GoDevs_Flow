@@ -19,7 +19,7 @@ plainly ("not set up", "not configured") and nothing pretends to have been sent 
 
 | Integration | State today | What is needed |
 |---|---|---|
-| Razorpay — subscription and module payments | Customers pay by bank transfer or UPI and submit the UTR reference; TeamGoDevs confirms the payment. Razorpay is shown disabled | Razorpay key ID and secret. The Razorpay order and webhook flow itself is not part of this release: even with keys set, the server refuses Razorpay checkout and asks for a bank / UPI payment |
+| Razorpay — subscription and module payments | Built, but not yet tried with a real Razorpay account. Until the keys are set, **Pay online** is disabled and says that it is not available yet; nobody can pay in another way | Razorpay key ID, key secret and webhook secret: see `docs/launch/BILLING_AND_TRIAL_AUDIT.md` |
 | Razorpay — online store payments | Online payments are confirmed by staff against the bank statement (UTR) | Keys, and the store's Razorpay connection, which is not built yet |
 | Email | Shown as "not set up"; deliveries are recorded as not sent | SMTP server details on the server |
 | WhatsApp | Shown as "not set up"; deliveries are recorded as not sent | WhatsApp Cloud API token and phone number ID, and an approved message template `gdf_notification` |

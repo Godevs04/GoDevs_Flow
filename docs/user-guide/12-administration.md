@@ -55,8 +55,8 @@ but keeps all its records.
 A module that is not in your plan shows its add-on price and a **Buy** button. The **Buy** dialog lists any
 modules it depends on (they are added to the same order automatically), the prorated price for the rest of this
 period and the total with GST. **Place order** raises an invoice that you pay from **Subscription & billing**;
-the module switches on once TeamGoDevs confirms the payment. Until then the module shows the order number and
-whether it is *awaiting payment* or *payment being confirmed*.
+the module switches on as soon as your online payment has arrived. Until then the module shows the order number and
+whether it is *awaiting payment* or *payment on its way*.
 
 ![Modules](screenshots/boutique-modules.png)
 
@@ -80,11 +80,11 @@ sends you. These invoices are for your subscription; they are not part of your o
   warehouses. During a trial, **Subscribe** makes the invoice for a paid plan and **Try this plan instead**
   switches the trial to another plan. On a paid plan, **Upgrade** or **Switch** opens a preview before you
   confirm.
-- **A plan that costs something starts when TeamGoDevs has confirmed your payment.** Until then your trial or present
-  plan goes on unchanged, and a note at the top says what is waiting. The paid month or year is counted from the day
-  of the confirmation. **Withdraw** ends the request, as long as you have not entered a payment.
-- **Upgrading** charges only the difference for the rest of the current period. Days that pass before the payment is
-  confirmed come back as credit.
+- **A plan that costs something starts when your payment has arrived.** Until then your trial or present
+  plan goes on unchanged, and a note at the top says what is waiting. The paid month or year is counted from that
+  day. **Withdraw** ends the request, as long as no payment is on its way.
+- **Upgrading** charges only the difference for the rest of the current period. Days that pass before the payment
+  arrives come back as credit.
 - **Downgrading** happens at once and turns the unused difference into credit on your next invoice. The preview says what you gain,
   what you lose and what is in the way: too many users, branches or stock locations, open purchase orders,
   approval workflows still switched on, or a module in use. You clear these yourself; nothing is removed for
@@ -92,18 +92,30 @@ sends you. These invoices are for your subscription; they are not part of your o
 - **What you use** — users, branches, stock locations and files against your plan, and this month's workflow
   runs and messages. What you have goes on working when a limit is full; only adding more stops.
 - **Extra capacity and features** — when TeamGoDevs offers them, add more users or space without changing the
-  plan. An add-on starts once the payment is confirmed. **Remove** ends it with the paid period.
+  plan. An add-on starts once the payment has arrived. **Remove** ends it with the paid period.
 - **The phone app** needs a plan that includes it, such as Growth. On another plan the app says so after
   signing in; the website works as before.
 - **Cancel at period end** stops the subscription when the paid period ends. Your data is kept, and you can
   choose **Keep my subscription** before then.
 - **Add-on modules** — **Remove** ends an add-on with the current period; **Keep** undoes that.
 
-**Paying an invoice.** Invoices waiting for payment are listed under **To pay**. Press **Pay** to see the
-amount and TeamGoDevs' bank account and UPI ID, with a reference to quote in the remarks. Pay by bank transfer or
-UPI, then enter the UTR and the date and press **Submit payment reference**. The plan or module is switched on
-once TeamGoDevs confirms the payment against its bank statement. **Pay online** (Razorpay) is shown but disabled
-until online payment is set up.
+**Paying an invoice.** Invoices waiting for payment are listed under **To pay**. Press **Pay online**: the secure
+window of Razorpay opens, where you pay by UPI, card or netbanking. GoDevsFlow never sees your card. Bank transfers
+are not accepted. Then the page says one of these:
+
+- **Payment received** — the plan, module or add-on is switched on.
+- **Your payment is on its way** — your bank needs longer. Do not pay again. It is marked paid by itself, and you may
+  close the page.
+- **The payment did not go through** — nothing was started. Press **Try again**. If money has left your account, your
+  bank gives it back.
+- **You closed the payment window** — the invoice stays open.
+- **Your payment needs a look** — the money arrived, but the invoice was cancelled or paid already. Our team has been
+  told and looks at the refund.
+
+If **Pay online** cannot be pressed, online payment is not available yet; nothing is charged. **Payments** lists every
+payment and refund. A mail about payments and refunds goes to your business's email address, or else to the owner.
+
+**Renewals** make a new invoice for each period, which you pay the same way. Nothing is taken from your account by itself.
 
 **If payment is late.** A banner at the top says the payment is overdue and asks you to pay within the grace period. After the grace
 period the subscription is suspended: you can still sign in and your data is safe, but paid features are paused

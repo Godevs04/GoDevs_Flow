@@ -56,6 +56,7 @@ import { jobFilesRouter, jobsRouter } from './modules/jobs/jobs.routes';
 import { jobsMode } from './lib/jobs/queue';
 import { redisStatus } from './lib/redis';
 // ---- SaaS billing, marketplace & support access (platform work package) ----
+import { gatewayWebhookRouter } from './modules/platform/gateway-webhook.routes';
 import { tenantBillingRouter } from './modules/platform/tenant-billing.routes';
 import { publicRouter } from './modules/platform/public.routes';
 import { integrationsRouter } from './modules/integrations/integrations.routes';
@@ -87,6 +88,8 @@ export function createApp() {
     }),
   );
   app.use(cors({ origin: config.corsOrigins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'x-gdf-client', 'idempotency-key', 'x-request-id', 'x-file-name'], exposedHeaders: ['content-disposition', 'x-request-id'] }));
+  // Razorpay signs the body as it was sent, so this comes before the JSON parser.
+  app.use(gatewayWebhookRouter);
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 

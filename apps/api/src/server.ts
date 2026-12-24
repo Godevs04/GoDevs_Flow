@@ -6,6 +6,7 @@ import { syncModuleCatalog } from './modules/platform/catalog-sync';
 import { attachRealtime, closeRealtime } from './realtime';
 import { startJobs, stopJobs } from './lib/jobs/queue';
 import { closeRedis } from './lib/redis';
+import { onlinePayment } from './modules/platform/payment-adapters';
 import { registerCoreSchedules } from './modules/jobs/schedules';
 
 async function main() {
@@ -17,6 +18,8 @@ async function main() {
   attachRealtime(server);
   // Background jobs: BullMQ on Redis when REDIS_URL is set, in-process otherwise.
   registerCoreSchedules();
+  const pay = onlinePayment();
+  if (!pay.ready || pay.test) logger.warn({ problem: pay.problem }, pay.ready ? 'online payment runs with a TEST key: no real money' : 'online payment is off');
   await startJobs();
   server.listen(config.PORT, () => logger.info({ port: config.PORT, mode: config.DEPLOYMENT_MODE }, 'GoDevsFlow API listening'));
 

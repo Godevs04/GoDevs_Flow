@@ -162,7 +162,7 @@ test('an exception for one customer works at once and can be ended', async ({ pa
   expect(consoleErrors).toEqual([]);
 });
 
-test('a paid plan starts when TeamGoDevs confirms the payment, not before', async ({ page, consoleErrors }) => {
+test('a paid plan does not start before its payment', async ({ page, consoleErrors }) => {
   await tenantLogin(page, starter);
   await page.goto('/app/subscription');
   await page.getByRole('button', { name: 'Subscribe' }).first().click();
@@ -170,37 +170,13 @@ test('a paid plan starts when TeamGoDevs confirms the payment, not before', asyn
   await expect(d.getByText('Until then nothing changes.', { exact: false })).toBeVisible();
   await shot(page, 'p5-12-subscribe');
   await d.getByRole('button', { name: /^Confirm · ₹/ }).click();
-  const note = page.getByRole('status').filter({ hasText: 'starts when your payment is confirmed' });
+  const note = page.getByRole('status').filter({ hasText: 'starts when your payment has arrived' });
   await expect(note).toContainText('your free trial goes on unchanged');
   await expect(page.getByText('Free trial', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Pay', exact: true }).click();
-  const pay = page.getByRole('alertdialog');
-  await pay.getByLabel(/reference/i).fill(`UTR${stamp}778899`);
-  await pay.getByRole('button', { name: 'Submit payment reference' }).click();
-  await expect(note).toContainText('TeamGoDevs is checking your payment');
-  await expect(note.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pay online' })).toBeVisible();
   await shot(page, 'p5-13-waiting');
-  await page.context().clearCookies();
-
-  await platformLogin(page);
-  await consoleNav(page, 'Tenants');
-  await page.getByLabel('Search tenants').fill(`Starter Shop ${stamp}`);
-  await page.getByRole('cell', { name: new RegExp(`Starter Shop ${stamp}`) }).click();
-  await expect(page.getByText(/^Trial · /).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
-  await shot(page, 'p5-14-console-billing');
-  await page.getByRole('row').filter({ hasText: 'Awaiting confirmation' }).click();
-  await page.getByRole('button', { name: /Confirm/ }).first().click();
-  const sure = page.getByRole('alertdialog');
-  if (await sure.isVisible().catch(() => false)) await sure.getByRole('button', { name: /Confirm/ }).click();
-  await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
-  await keepStaffSession(page);
-  await page.context().clearCookies();
-
-  await tenantLogin(page, starter);
-  await page.goto('/app/subscription');
-  await expect(page.getByText('Active', { exact: true })).toBeVisible();
-  await expect(page.getByText('starts when your payment is confirmed')).toHaveCount(0);
-  await shot(page, 'p5-15-active');
+  // Paying itself is in subscription-payment.spec.ts.
+  await note.getByRole('button', { name: 'Withdraw' }).click();
+  await expect(note).toHaveCount(0);
   expect(consoleErrors).toEqual([]);
 });

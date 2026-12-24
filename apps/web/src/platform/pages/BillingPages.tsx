@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ReceiptIndianRupee, RefreshCw, ShoppingCart } from 'lucide-react';
+import { CreditCard, ReceiptIndianRupee, RefreshCw, ShoppingCart } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { getModule } from '@godevsflow/shared/modules';
@@ -9,7 +9,7 @@ import { usePlatform } from '../../lib/session';
 import {
   Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, toast, Tr, useDebounced, type Tone,
 } from '../../ui';
-import { InvoicePrintView, InvoiceStatusBadge, PaymentsList, REASON_LABEL, type SaasInvoice } from '../saas-invoice';
+import { InvoicePrintView, InvoiceStatusBadge, paidHow, PaymentBadge, paymentMoney, PaymentsList, REASON_LABEL, type SaasInvoice, type SaasPayment } from '../saas-invoice';
 
 interface InvoiceList {
   items: SaasInvoice[];
@@ -40,7 +40,7 @@ export interface MarketplaceOrderRow {
 
 export const ORDER_STATUS: Record<MarketplaceOrderRow['status'], { label: string; tone: Tone }> = {
   awaiting_payment: { label: 'Awaiting payment', tone: 'warning' },
-  payment_submitted: { label: 'Payment to confirm', tone: 'info' },
+  payment_submitted: { label: 'Payment on its way', tone: 'info' },
   paid: { label: 'Paid · activated', tone: 'positive' },
   cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
@@ -49,7 +49,7 @@ export const orderedWhat = (o: MarketplaceOrderRow) =>
   o.addon ? `${o.addonQuantity > 1 ? `${o.addonQuantity} × ` : ''}${o.addon.name}` : o.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ');
 const canOperate = (role?: string) => role === 'super_admin' || role === 'operator';
 
-type Tab = 'invoices' | 'orders' | 'settings';
+type Tab = 'invoices' | 'online' | 'orders' | 'settings';
 
 const invoices = (count: number) => `${count} ${count === 1 ? 'invoice' : 'invoices'}`;
 
@@ -57,6 +57,7 @@ export function BillingPage() {
   const [tab, setTab] = useState<Tab>('invoices');
   const role = usePlatform((s) => s.user?.role);
   const qc = useQueryClient();
+  const online = useQuery({ queryKey: ['p', 'billing', 'online', 'attention', 1], queryFn: () => onlinePayments('attention', 1) });
   const run = useMutation({
     mutationFn: () => platformApi.post<{ checked: number; renewed: number; pastDue: number; suspended: number; cancelled: number; errors: unknown[] }>('/billing/run-renewals'),
     onSuccess: async (r) => {
@@ -72,8 +73,9 @@ export function BillingPage() {
         description="TeamGoDevs’ subscription invoices to tenants. Kept separate from every tenant’s own books."
         actions={canOperate(role) && <Button icon={<RefreshCw className="size-4" />} loading={run.isPending} onClick={() => run.mutate()} title="Renews ended periods, marks overdue invoices and suspends after the grace period. Also runs automatically on the server.">Run renewals now</Button>}
       />
-      <Tabs value={tab} onChange={setTab} className="mb-4" items={[{ value: 'invoices', label: 'Invoices' }, { value: 'orders', label: 'Marketplace orders' }, { value: 'settings', label: 'Seller settings' }]} />
+      <Tabs value={tab} onChange={setTab} className="mb-4" items={[{ value: 'invoices', label: 'Invoices' }, { value: 'online', label: `Online payments${online.data?.attention ? ` (${online.data.attention})` : ''}` }, { value: 'orders', label: 'Marketplace orders' }, { value: 'settings', label: 'Seller settings' }]} />
       {tab === 'invoices' && <InvoicesTab />}
+      {tab === 'online' && <OnlineTab />}
       {tab === 'orders' && <OrdersTab />}
       {tab === 'settings' && <SettingsTab />}
     </div>
@@ -106,7 +108,7 @@ function InvoicesTab() {
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Invoice number or tenant" aria-label="Search invoices" className="w-full max-w-xs" />
           <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-52" aria-label="Status">
             <option value="">All invoices</option>
-            <option value="awaiting_confirmation">Payment to confirm</option>
+            <option value="awaiting_confirmation">Payment on its way</option>
             <option value="overdue">Overdue</option>
             <option value="due">Unpaid</option>
             <option value="paid">Paid</option>
@@ -145,6 +147,102 @@ function InvoicesTab() {
   );
 }
 
+type OnlineRow = SaasPayment & { organizationId: string; organization?: { name: string } | null; invoice: { id: string; number: string; status: SaasInvoice['status']; totalMinor: number }; onlineOrder?: { testMode: boolean } | null };
+interface OnlineList { items: OnlineRow[]; total: number; page: number; pageSize: number; attention: number; stuckEvents: number; gateway: { ready: boolean; test: boolean; problem?: string } }
+type Show = 'attention' | 'refunded' | 'pending' | 'failed' | 'all';
+const onlinePayments = (show: Show, page: number) => platformApi.get<OnlineList>('/billing/online-payments', { show, page, pageSize: 25 });
+
+const TO_DO: Record<NonNullable<SaasPayment['attention']>, string> = {
+  invoice_void: 'The invoice was cancelled before the money arrived. Refund it at Razorpay.',
+  invoice_paid: 'The invoice was already paid. Refund this one at Razorpay.',
+  wrong_amount: 'Not the amount of the invoice, so nothing was started. Refund it at Razorpay.',
+  refunded_unused: 'Refunded before it was used. Nothing was started.',
+  waiting: 'The money has arrived but cannot be used yet. It is tried again by itself.',
+  refunded: 'Refunded after it had started something. Decide whether access goes on: nothing was switched off.',
+};
+const needsPerson = (p: SaasPayment) => Boolean(p.attention) && !p.attentionDoneAt;
+
+/** What staff should do about a payment, and the button that says it is done. */
+function Attention({ p }: { p: SaasPayment }) {
+  const qc = useQueryClient();
+  const role = usePlatform((s) => s.user?.role);
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const settle = useMutation({
+    mutationFn: () => platformApi.post(`/billing/online-payments/${p.id}/settle`, { note: note.trim() }),
+    onSuccess: async () => (setOpen(false), setNote(''), await qc.invalidateQueries({ queryKey: ['p', 'billing'] }), toast.success('Marked as settled')),
+    onError: (e) => toast.error(e),
+  });
+  if (!p.attention) return null;
+  return (
+    <div className="mt-2 text-[12.5px]" onClick={(e) => e.stopPropagation()}>
+      {needsPerson(p) ? <p className="text-warning">{TO_DO[p.attention]}{p.attentionNote ? ` Reason: ${p.attentionNote}` : ''}</p> : <p className="text-ink-3">Settled by {p.attentionDoneBy?.name ?? '—'} on {date(p.attentionDoneAt)}{p.attentionDoneBy?.note ? `: ${p.attentionDoneBy.note}` : ''}</p>}
+      {needsPerson(p) && p.attention !== 'waiting' && canOperate(role) && <Button size="sm" className="mt-2" onClick={() => setOpen(true)}>Mark as settled</Button>}
+      <Dialog open={open} onClose={() => setOpen(false)} title="What was done?"
+        footer={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={note.trim().length < 3} loading={settle.isPending} onClick={() => settle.mutate()}>Mark as settled</Button></>}>
+        <p className="mb-3">This only takes the payment off the list. It moves no money: refunds are made in the Razorpay dashboard and appear here by themselves.</p>
+        <Field label="Note for your team">{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} data-autofocus />}</Field>
+      </Dialog>
+    </div>
+  );
+}
+
+function OnlineTab() {
+  const navigate = useNavigate();
+  const [show, setShow] = useState<Show>('attention');
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [show]);
+  const list = useQuery({ queryKey: ['p', 'billing', 'online', show, page], queryFn: () => onlinePayments(show, page), placeholderData: keepPreviousData });
+  const d = list.data;
+  const pages = d ? Math.max(1, Math.ceil(d.total / d.pageSize)) : 1;
+  return (
+    <div className="flex flex-col gap-4">
+      {d && !d.gateway.ready && <div role="alert" className="rounded-panel border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] text-warning"><p className="font-semibold">Customers cannot pay at the moment.</p><p>{d.gateway.problem}</p></div>}
+      {d?.gateway.ready && d.gateway.test && <div role="status" className="rounded-panel border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] text-warning">Razorpay runs in test mode: payments start plans, but bring no real money.</div>}
+      {d && d.stuckEvents > 0 && <div role="alert" className="rounded-panel border border-danger/25 bg-danger-soft px-4 py-3 text-[13px] text-danger">{d.stuckEvents} {d.stuckEvents === 1 ? 'message' : 'messages'} from Razorpay could not be worked on for more than 15 minutes. They are tried again by themselves; if the number grows, look at the server log.</div>}
+      <Panel flush>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+          <Select value={show} onChange={(e) => setShow(e.target.value as Show)} className="w-56" aria-label="Which payments">
+            <option value="attention">Needs attention</option>
+            <option value="pending">On their way</option>
+            <option value="failed">Failed</option>
+            <option value="refunded">With refunds</option>
+            <option value="all">All online payments</option>
+          </Select>
+          <p className="ml-auto text-[12px] text-ink-3">Refunds are made in the Razorpay dashboard and appear here by themselves.</p>
+        </div>
+        {list.isLoading ? <TableSkeleton cols={6} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : d!.items.length === 0 ? (
+          <EmptyState icon={<CreditCard className="size-5" />} title={show === 'attention' ? 'Nothing needs attention' : 'No payments here'} body={show === 'attention' ? 'Money that could not be used, and refunds, appear here.' : 'Payments appear when customers pay an invoice online.'} />
+        ) : (
+          <Table>
+            <thead><tr><Th>Date</Th><Th>Tenant</Th><Th>Invoice</Th><Th>Payment</Th><Th align="right">Amount</Th><Th align="right">Refunded</Th><Th>Status</Th></tr></thead>
+            <tbody>
+              {d!.items.map((p) => (
+                <Tr key={p.id} onClick={() => navigate(`/platform-admin/billing/invoices/${p.invoice.id}`)}>
+                  <Td className="tabular text-ink-2">{date(p.submittedAt)}</Td>
+                  <Td>{p.organization?.name ?? '—'}</Td>
+                  <Td className="font-mono text-[12.5px]">{p.invoice.number}</Td>
+                  <Td className="py-2">{paidHow(p)}{p.onlineOrder?.testMode ? ' · test' : ''}<span className="block font-mono text-[12px] text-ink-3">{p.reference}</span><Attention p={p} /></Td>
+                  <Td align="right">{paymentMoney(p.amountMinor, p.currency)}</Td>
+                  <Td align="right">{p.refundedMinor ? paymentMoney(p.refundedMinor, p.currency) : '—'}</Td>
+                  <Td><PaymentBadge p={p} /></Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {pages > 1 && (
+          <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2 text-[13px]">
+            <span className="text-ink-3 tabular">Page {page} of {pages}</span>
+            <Button size="sm" disabled={page <= 1} onClick={() => setPage((x) => x - 1)}>Previous</Button>
+            <Button size="sm" disabled={page >= pages} onClick={() => setPage((x) => x + 1)}>Next</Button>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
 function OrdersTab() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -165,7 +263,7 @@ function OrdersTab() {
           <option value="">All orders</option>
           {Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </Select>
-        <p className="ml-auto text-[12px] text-ink-3">Confirm a payment from its invoice; modules activate the moment it is confirmed.</p>
+        <p className="ml-auto text-[12px] text-ink-3">An order is delivered by itself as soon as its online payment has arrived.</p>
       </div>
       {orders.isLoading ? <TableSkeleton cols={6} /> : orders.isError ? <ErrorState error={orders.error} onRetry={() => orders.refetch()} /> : orders.data!.items.length === 0 ? (
         <EmptyState icon={<ShoppingCart className="size-5" />} title="No marketplace orders" body="Orders appear when a tenant buys a module from Administration → Modules." />
@@ -183,7 +281,7 @@ function OrdersTab() {
                 <Td><Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge></Td>
                 <Td align="right">
                   <div className="flex justify-end gap-1.5">
-                    {o.invoiceId && <Button size="sm" onClick={() => navigate(`/platform-admin/billing/invoices/${o.invoiceId}`)}>{o.status === 'payment_submitted' ? 'Review payment' : 'Invoice'}</Button>}
+                    {o.invoiceId && <Button size="sm" onClick={() => navigate(`/platform-admin/billing/invoices/${o.invoiceId}`)}>Invoice</Button>}
                     {canOperate(role) && o.status === 'awaiting_payment' && <Button size="sm" variant="ghost" onClick={() => setCancel(o)}>Cancel</Button>}
                   </div>
                 </Td>
@@ -204,7 +302,7 @@ function OrdersTab() {
 interface BillingSettings {
   legalName: string; gstin?: string; pan?: string; state: string; email?: string; phone?: string; sac: string; gstRate: number; invoicePrefix: string; paymentTermsDays: number; graceDays: number; industryChangeMonths: number; industryChangeExtra: 'never' | 'granted' | 'always';
   address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string };
-  bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string };
+  bank?: object;
 }
 
 function SettingsTab() {
@@ -219,7 +317,7 @@ function SettingsTab() {
   }, [settings.data]);
   const save = useMutation({
     mutationFn: () => {
-      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, address, bank } = d!;
+      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, address, bank } = d!; // Bank details from before online payment are kept, but shown to nobody.
       return platformApi.put('/billing/settings', { legalName, gstin: gstin ?? '', pan: pan ?? '', state, email: email ?? '', phone, sac, gstRate: Number(gstRate), invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), industryChangeMonths: Number(industryChangeMonths), industryChangeExtra, address, bank });
     },
     onSuccess: async () => (setErrors({}), await qc.invalidateQueries({ queryKey: ['p', 'billing', 'settings'] }), toast.success('Billing settings saved. New invoices use them.')),
@@ -227,7 +325,6 @@ function SettingsTab() {
   });
   if (settings.isLoading || !d) return settings.isError ? <Panel><ErrorState error={settings.error} onRetry={() => settings.refetch()} /></Panel> : <Skeleton className="h-64 w-full" />;
   const set = (k: keyof BillingSettings) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
-  const setBank = (k: keyof NonNullable<BillingSettings['bank']>) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, bank: { ...d.bank, [k]: e.target.value } });
   const setAddr = (k: keyof NonNullable<BillingSettings['address']>) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, address: { ...d.address, [k]: e.target.value } });
   return (
     <Panel title="TeamGoDevs as the seller" actions={editable ? <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save settings</Button> : <span className="text-[12px] text-ink-3">Only super admins can edit</span>}>
@@ -238,7 +335,7 @@ function SettingsTab() {
         <Field label="PAN" optional error={errors.pan}>{(p) => <Input {...p} value={d.pan ?? ''} onChange={set('pan')} className="font-mono" />}</Field>
         <Field label="Address line" optional>{(p) => <Input {...p} value={d.address?.line1 ?? ''} onChange={setAddr('line1')} />}</Field>
         <Field label="City" optional>{(p) => <Input {...p} value={d.address?.city ?? ''} onChange={setAddr('city')} />}</Field>
-        <Field label="Billing email" optional error={errors.email}>{(p) => <Input {...p} value={d.email ?? ''} onChange={set('email')} type="email" />}</Field>
+        <Field label="Billing email" optional hint="Also gets a mail when a payment needs a person." error={errors.email}>{(p) => <Input {...p} value={d.email ?? ''} onChange={set('email')} type="email" />}</Field>
         <Field label="Phone" optional>{(p) => <Input {...p} value={d.phone ?? ''} onChange={set('phone')} />}</Field>
         <div className="grid grid-cols-3 gap-3 md:col-span-2">
           <Field label="SAC" error={errors.sac}>{(p) => <Input {...p} value={d.sac} onChange={set('sac')} className="font-mono" />}</Field>
@@ -249,11 +346,6 @@ function SettingsTab() {
         </div>
         <Field label="Free change of industry every (months)" hint="After the trial. During the trial changes are free." error={errors.industryChangeMonths}>{(p) => <Input {...p} value={String(d.industryChangeMonths)} onChange={(e) => setD({ ...d, industryChangeMonths: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
         <Field label="More changes than that">{(p) => <Select {...p} value={d.industryChangeExtra} onChange={(e) => setD({ ...d, industryChangeExtra: e.target.value as BillingSettings['industryChangeExtra'] })}><option value="granted">Only when allowed for the tenant</option><option value="never">Never</option><option value="always">Always</option></Select>}</Field>
-        <Field label="Bank account name" optional>{(p) => <Input {...p} value={d.bank?.accountName ?? ''} onChange={setBank('accountName')} />}</Field>
-        <Field label="Bank" optional>{(p) => <Input {...p} value={d.bank?.bankName ?? ''} onChange={setBank('bankName')} />}</Field>
-        <Field label="Account number" optional error={errors['bank.accountNumber']}>{(p) => <Input {...p} value={d.bank?.accountNumber ?? ''} onChange={setBank('accountNumber')} className="font-mono" />}</Field>
-        <Field label="IFSC" optional error={errors['bank.ifsc']}>{(p) => <Input {...p} value={d.bank?.ifsc ?? ''} onChange={setBank('ifsc')} className="font-mono" />}</Field>
-        <Field label="UPI ID" optional error={errors['bank.upiId']}>{(p) => <Input {...p} value={d.bank?.upiId ?? ''} onChange={setBank('upiId')} className="font-mono" />}</Field>
       </fieldset>
     </Panel>
   );
@@ -267,27 +359,19 @@ export function InvoiceDetailPage() {
   const role = usePlatform((s) => s.user?.role);
   const navigate = useNavigate();
   const inv = useQuery({ queryKey: ['p', 'billing', 'invoice', id], queryFn: () => platformApi.get<SaasInvoice & { order: MarketplaceOrderRow | null }>(`/billing/invoices/${id}`) });
-  const [record, setRecord] = useState(false);
-  const [method, setMethod] = useState<'bank_transfer' | 'upi' | 'other'>('bank_transfer');
-  const [reference, setReference] = useState('');
   const [reject, setReject] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
   const refresh = () => qc.invalidateQueries({ queryKey: ['p', 'billing'] });
 
-  const confirm = useMutation({
-    mutationFn: (body: Record<string, unknown>) => platformApi.post<{ activated: string[] }>(`/billing/invoices/${id}/confirm-payment`, body),
-    onSuccess: async (r) => {
-      setRecord(false);
-      setReference('');
-      await refresh();
-      toast.success(r.activated.length ? `Payment confirmed. Activated ${r.activated.map((m) => getModule(m)?.name ?? m).join(', ')}.` : 'Payment confirmed');
-    },
+  const check = useMutation({
+    mutationFn: () => platformApi.post<{ orders: number }>(`/billing/invoices/${id}/check-online`),
+    onSuccess: async (r) => (await refresh(), toast.success(r.orders ? 'Razorpay was asked. The page shows what it says.' : 'Nobody has opened this invoice for online payment yet')),
     onError: (e) => toast.error(e),
   });
   const doReject = useMutation({
     mutationFn: () => platformApi.post(`/billing/invoices/${id}/reject-payment`, { paymentId: reject, reason }),
-    onSuccess: async () => (setReject(null), setReason(''), await refresh(), toast.success('Payment reference rejected; the tenant can submit another')),
+    onSuccess: async () => (setReject(null), setReason(''), await refresh(), toast.success('Closed. The customer can pay online now.')),
     onError: (e) => toast.error(e),
   });
   const doVoid = useMutation({
@@ -297,14 +381,13 @@ export function InvoiceDetailPage() {
   });
 
   const data = inv.data;
-  const operate = canOperate(role) && data?.status === 'due';
   return (
     <>
       <InvoicePrintView
         query={inv}
         backTo="/platform-admin/billing"
         actions={<>
-          {operate && <Button onClick={() => setRecord(true)}>Record payment</Button>}
+          {canOperate(role) && <Button icon={<RefreshCw className="size-4" />} loading={check.isPending} onClick={() => check.mutate()} title="Asks Razorpay about every payment and refund for this invoice">Check again</Button>}
           {role === 'super_admin' && data?.status === 'due' && <Button variant="danger" onClick={() => setVoiding(true)}>Void</Button>}
         </>}
         aside={data && (
@@ -312,19 +395,19 @@ export function InvoiceDetailPage() {
             <Panel title="Payments">
               <PaymentsList
                 payments={data.payments}
-                render={(p) => operate && p.status === 'submitted' && (
-                  <div className="mt-2 flex gap-2">
-                    <Button size="sm" variant="primary" loading={confirm.isPending} onClick={() => confirm.mutate({ paymentId: p.id })}>Confirm received</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setReject(p.id)}>Not received</Button>
+                render={(p) => (p.gatewayPaymentId ? <Attention p={p} /> : p.status === 'submitted' && canOperate(role) && (
+                  <div className="mt-2 text-[12.5px]">
+                    <p className="text-ink-3">Reported before online payment came. A transfer can no longer start a plan: close it, so that the customer can pay online.</p>
+                    <Button size="sm" className="mt-2" onClick={() => setReject(p.id)}>Close</Button>
                   </div>
-                )}
+                ))}
               />
             </Panel>
             {data.order && (
               <Panel title={`Order ${data.order.number}`}>
                 <p className="text-[13px]">{orderedWhat(data.order)}</p>
                 <Badge className="mt-2" tone={ORDER_STATUS[data.order.status].tone}>{ORDER_STATUS[data.order.status].label}</Badge>
-                <p className="mt-2 text-[12px] text-ink-3">{data.order.addon ? 'Confirming the payment starts this add-on.' : 'Confirming payment activates these modules for the tenant in dependency order.'}</p>
+                <p className="mt-2 text-[12px] text-ink-3">{data.order.addon ? 'The add-on starts when the payment has arrived.' : 'The modules are switched on when the payment has arrived.'}</p>
               </Panel>
             )}
             <Panel title="Tenant">
@@ -333,16 +416,9 @@ export function InvoiceDetailPage() {
           </>
         )}
       />
-      <Dialog open={record} onClose={() => setRecord(false)} title="Record a payment received"
-        footer={<><Button onClick={() => setRecord(false)}>Cancel</Button><Button variant="primary" disabled={reference.trim().length < 4} loading={confirm.isPending} onClick={() => confirm.mutate({ method, reference: reference.trim() })}>Mark paid</Button></>}>
-        <p className="mb-3">Only record money that is in TeamGoDevs’ bank account. The full invoice amount ({money(data?.totalMinor)}) is marked paid.</p>
-        <div className="flex flex-col gap-3">
-          <Field label="Method">{(p) => <Select {...p} value={method} onChange={(e) => setMethod(e.target.value as typeof method)}><option value="bank_transfer">Bank transfer (NEFT/RTGS/IMPS)</option><option value="upi">UPI</option><option value="other">Other</option></Select>}</Field>
-          <Field label="UTR / reference">{(p) => <Input {...p} value={reference} onChange={(e) => setReference(e.target.value)} className="font-mono" data-autofocus />}</Field>
-        </div>
-      </Dialog>
-      <Dialog open={reject !== null} onClose={() => setReject(null)} title="Payment not found in the bank statement?" tone="danger"
-        footer={<><Button onClick={() => setReject(null)}>Back</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={doReject.isPending} onClick={() => doReject.mutate()}>Reject reference</Button></>}>
+      <Dialog open={reject !== null} onClose={() => setReject(null)} title="Close this reported transfer?" tone="danger"
+        footer={<><Button onClick={() => setReject(null)}>Back</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={doReject.isPending} onClick={() => doReject.mutate()}>Close transfer</Button></>}>
+        <p className="mb-3">If the money did reach the bank account, give it back by hand first.</p>
         <Field label="Reason shown to the tenant">{(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} data-autofocus />}</Field>
       </Dialog>
       <Dialog open={voiding} onClose={() => setVoiding(false)} title={`Void ${data?.number}?`} tone="danger"

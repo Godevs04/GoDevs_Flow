@@ -159,7 +159,8 @@ from the API.
 | Variable | Notes |
 |---|---|
 | `SAAS_RENEWAL_INTERVAL_MINUTES` | Minutes between renewal runs (`saas.renewals` schedule), default 60; `0` turns the schedule off |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Tenant self-checkout. Until both are set the Razorpay adapter refuses clearly and the UI shows Razorpay as not configured; customers pay by bank transfer / UPI with a UTR that TeamGoDevs confirms. **Note:** the Razorpay order/webhook flow itself is not part of this release — with keys set the adapter still refuses (`apps/api/src/modules/platform/payment-adapters.ts`), and the online store has no Razorpay adapter yet (`apps/api/src/modules/ecommerce/payment-gateway.ts`) |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Online payment of subscription invoices. Until all three are set, paying is refused in plain words and everything else works. Production accepts only a live key, every other server only a test key. Webhook address: `<API address>/api/v1/webhooks/razorpay`; the proxy must pass the body on unchanged. Steps: `docs/launch/BILLING_AND_TRIAL_AUDIT.md` |
+| `RAZORPAY_ALLOW_TEST_KEY` | `1` only on a staging server that runs in production mode, so that it accepts a test key. Default `0` |
 
 ## Release procedure
 1. CI green on the release commit (typecheck, unit + integration tests, build, audit, E2E).

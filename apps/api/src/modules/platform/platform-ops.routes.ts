@@ -8,10 +8,12 @@ import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { uuid } from '../../lib/z';
 import { requirePlatformRole } from '../../middleware/auth';
 import {
-  cancelMarketplaceOrder, changePlan, confirmPayment, getAccount, getBillingSettings, invoiceInclude, jsonValue, quotePlanChange, rejectPayment, runRenewals,
+  cancelMarketplaceOrder, changePlan, getAccount, getBillingSettings, invoiceInclude, jsonValue, quotePlanChange, rejectPayment, runRenewals,
   tenantExists, voidInvoice, type Actor,
 } from './billing.service';
 import { refreshLiveAccess } from '../../realtime';
+import { checkInvoice, settleAttention } from './online-payments.service';
+import { onlinePayment } from './payment-adapters';
 import { FOR_SALE } from './plans';
 import { activeGrant, readSupportResource, SUPPORT_RESOURCES } from './support-access';
 
@@ -126,21 +128,43 @@ platformOpsRouter.get('/billing/invoices/:id', async (req, res) => {
   res.json({ ...(await withOrgNames([found.inv]))[0], order: found.order });
 });
 
-const confirmSchema = z.union([
-  z.object({ paymentId: uuid }),
-  z.object({ method: z.enum(['bank_transfer', 'upi', 'other']), reference: z.string().trim().min(4).max(60), paidOn: z.coerce.date().optional() }),
-]);
-
-platformOpsRouter.post('/billing/invoices/:id/confirm-payment', operators, async (req, res) => {
-  const input = parse(confirmSchema, req.body);
-  const r = await confirmPayment(idParam(req, 'id', 'Invoice'), input, actorOf(req));
-  await refreshLiveAccess(r.invoice.organizationId);
-  res.json(r);
-});
-
+/** Closes a bank transfer that was reported before online payment replaced it. No transfer can start a plan any more. */
 platformOpsRouter.post('/billing/invoices/:id/reject-payment', operators, async (req, res) => {
   const input = parse(z.object({ paymentId: uuid, reason: z.string().trim().min(3).max(300) }), req.body);
   res.json(await rejectPayment(idParam(req, 'id', 'Invoice'), input.paymentId, input.reason, actorOf(req)));
+});
+
+// ---- online payments ------------------------------------------------------------------
+
+/** What waits for a person: money that could not be used, and refunds after which access is to be decided. */
+const NEEDS_ATTENTION = { attention: { not: null }, attentionDoneAt: null } satisfies Prisma.SaasPaymentWhereInput;
+
+const onlineQuery = z.object({ show: z.enum(['attention', 'refunded', 'pending', 'failed', 'all']).default('all'), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
+
+platformOpsRouter.get('/billing/online-payments', async (req, res) => {
+  const q = parse(onlineQuery, req.query);
+  const where: Prisma.SaasPaymentWhereInput = {
+    gatewayPaymentId: { not: null },
+    ...{ attention: NEEDS_ATTENTION, refunded: { refunds: { some: {} } }, pending: { status: 'submitted' as const }, failed: { status: 'rejected' as const }, all: {} }[q.show],
+  };
+  const [items, total, attention] = await withoutTenant('platform console: online payments across tenants', () => Promise.all([
+    db().saasPayment.findMany({ where, include: { refunds: { orderBy: { startedAt: 'asc' } }, invoice: { select: { id: true, number: true, status: true, totalMinor: true } }, onlineOrder: { select: { testMode: true } } }, orderBy: { id: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+    db().saasPayment.count({ where }),
+    db().saasPayment.count({ where: NEEDS_ATTENTION }),
+  ]));
+  // Messages that could not be worked on for a while mean that something is wrong with the connection.
+  const stuckEvents = await db().gatewayEvent.count({ where: { handledAt: null, receivedAt: { lt: new Date(Date.now() - 15 * 60_000) } } });
+  res.json({ items: await withOrgNames(items), total, page: q.page, pageSize: q.pageSize, attention, stuckEvents, gateway: onlinePayment() });
+});
+
+/** Asks Razorpay again about everything opened for an invoice. */
+platformOpsRouter.post('/billing/invoices/:id/check-online', operators, async (req, res) => {
+  res.json(await checkInvoice(idParam(req, 'id', 'Invoice')));
+});
+
+platformOpsRouter.post('/billing/online-payments/:id/settle', operators, async (req, res) => {
+  const { note } = parse(z.object({ note: z.string().trim().min(3).max(300) }), req.body);
+  res.json(await settleAttention(idParam(req, 'id', 'Payment'), note, actorOf(req)));
 });
 
 platformOpsRouter.post('/billing/invoices/:id/void', requirePlatformRole('super_admin'), async (req, res) => {
@@ -204,7 +228,7 @@ platformOpsRouter.post('/tenants/:id/billing/quote', operators, async (req, res)
 });
 
 /**
- * Operators sell what is on sale, and the plan starts when its payment is confirmed. Any other plan is a contract: a super
+ * Operators sell what is on sale, and the plan starts when its online payment has arrived. Any other plan is a contract: a super
  * admin starts it at once with the reference of the contract.
  */
 platformOpsRouter.post('/tenants/:id/billing/change-plan', operators, async (req, res) => {

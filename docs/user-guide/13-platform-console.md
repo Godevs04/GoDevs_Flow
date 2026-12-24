@@ -37,11 +37,10 @@ A tenant's detail page also has:
   free, and what happens after that, is set under **Billing → Settings**;
 - a **Billing** panel with the tenant's invoices, credit balance and marketplace orders. **Change plan
   (invoiced)** moves the tenant to another plan or billing period and raises the invoice for it. When there is something to
-  pay, the plan starts only when you confirm the payment on the invoice (**Confirm received**, after checking the bank
-  statement). Downgrades happen at once and become credit. Tick **Convert the trial to a paid subscription now** for a
+  pay, the plan starts only when the customer has paid the invoice online. Downgrades happen at once and become credit. Tick **Convert the trial to a paid subscription now** for a
   customer on trial; left unticked, it only switches the plan being trialled, with no charge;
 - for a signed contract, such as Enterprise, a super admin enters the **Contract reference**: the plan starts at once and
-  the invoice is payable on terms. A plan that is not on sale can only be given this way. Setting a plan by hand in the
+  the invoice is payable on terms, also online. A plan that is not on sale can only be given this way. Setting a plan by hand in the
   **Subscription** panel makes no invoice and needs a reason. The customer sees both in their audit logs;
 - a **Support access** card showing whether the tenant has an active grant, with **Open read-only support view**
   while it lasts.
@@ -83,24 +82,38 @@ drafts and cannot be published, so customers never see them as working features.
 ## Billing
 
 **Billing** holds TeamGoDevs' subscription invoices to tenants. They are kept separate from every tenant's own
-books. It has three tabs:
+books. It has four tabs:
 
 ![Platform billing](screenshots/platform-billing.png)
 
-- **Invoices** — every invoice with its tenant, period, due date, total and status; filter by *Payment to
-  confirm*, *Overdue*, *Unpaid*, *Paid* or *Void*. Invoices are numbered by financial year, for example
+- **Invoices** — every invoice with its tenant, period, due date, total and status; filter by *Payment on
+  its way*, *Overdue*, *Unpaid*, *Paid* or *Void*. Invoices are numbered by financial year, for example
   `TGD/26-27/00001`. They carry GST at 18% under SAC 998315: CGST + SGST when the tenant is in TeamGoDevs'
   registered state, IGST otherwise.
-- **Marketplace orders** — modules tenants have bought from their **Modules** page. Confirming the payment on
-  the order's invoice activates the modules, in dependency order. **Cancel** an order with a reason; its invoice
+- **Online payments** — what came in through Razorpay. It opens with the payments that **need attention**; the number
+  stands on the tab. Other lists: *On their way*, *Failed*, *With refunds* and *All*. A note at the top says when
+  customers cannot pay, or when Razorpay runs in test mode.
+- **Marketplace orders** — modules and add-ons tenants have bought. They are switched on by themselves when the
+  payment has arrived. **Cancel** an order with a reason; its invoice
   is voided.
 - **Seller settings** — TeamGoDevs' legal name, registered state, GSTIN, PAN, address, SAC, GST rate, invoice
-  prefix, payment terms, grace period, and the bank account and UPI ID shown to tenants when they pay. Only super
+  prefix, payment terms and grace period. The **Billing email** also gets a mail when a payment needs a person. Only super
   admins can edit these.
 
-On an invoice, a tenant's submitted payment reference appears under **Payments**: check it against the bank
-statement and press **Confirm received** or **Not received**. **Record payment** marks an invoice paid when the
-money arrived without a reference from the tenant. **Void** cancels an unpaid invoice (super admins only).
+Nobody can mark an invoice as paid by hand: only money that Razorpay has counts. On an invoice, **Payments** shows every
+attempt and refund. **Check again** asks Razorpay at once, for example when a customer says they have paid. **Void**
+cancels an unpaid invoice (super admins only). A bank transfer that was reported before online payment came can only be
+closed, so that the customer can pay online.
+
+**Payments that need attention**
+
+| It says | What to do |
+|---|---|
+| The invoice was cancelled, or already paid, or the amount is wrong | Refund it in the Razorpay dashboard. The refund appears by itself and takes a full refund off the list |
+| Refunded after it had started something | Decide whether access goes on; nothing is switched off by itself. Then **Mark as settled** with a note |
+| The money has arrived but cannot be used yet | Read the reason. It is tried again by itself |
+
+**Mark as settled** only takes a payment off the list. It moves no money, and customers do not see the note.
 
 **Run renewals now** renews subscriptions whose period has ended, marks overdue invoices and suspends tenants
 whose grace period has passed. The same check also runs automatically on the server, so the button is only needed

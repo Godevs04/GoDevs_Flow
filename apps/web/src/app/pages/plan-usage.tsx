@@ -124,7 +124,7 @@ function BuyDialog({ addon, onClose, onDone }: { addon: CatalogueAddon; onClose:
   const quote = useQuery({ queryKey: ['billing', 'addon-quote', body], queryFn: () => tenantApi.post<{ charge: { description: string; amountMinor: number }; totals: { taxMinor: number; creditAppliedMinor: number; totalMinor: number } }>('/billing/addon-quote', body), retry: false });
   const buy = useMutation({
     mutationFn: () => postOnce<{ invoice: { number: string; totalMinor: number; status: string } | null }>('/billing/addon-orders', body),
-    onSuccess: async (r) => { onClose(); await onDone(); toast.success(r.invoice && r.invoice.status !== 'paid' ? `Invoice ${r.invoice.number} is ready to pay. ${addon.name} starts when the payment is confirmed.` : `${addon.name} added`); },
+    onSuccess: async (r) => { onClose(); await onDone(); toast.success(r.invoice && r.invoice.status !== 'paid' ? `Invoice ${r.invoice.number} is ready to pay. ${addon.name} starts when the payment has arrived.` : `${addon.name} added`); },
     onError: toast.error,
   });
   const q = quote.data;
