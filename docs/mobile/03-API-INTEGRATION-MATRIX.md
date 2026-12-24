@@ -32,6 +32,7 @@ What each mobile screen calls. All paths are under `/api/v1`. The server checks 
 | Holidays | `GET /holidays` | `hrm.holiday.view` | |
 | Delete account | `GET/POST /account/deletion`, `POST /account/business-closure`, `POST …/cancel` | own account; closing is for the owner | Needs the password |
 | Documents | `GET /documents`, `POST /documents/:id/link` | `documents.document.view` | The link works for 5 minutes |
+| Help and support | `GET /support`, `GET/POST /support/conversations`, `/:id`, `/:id/messages`, `/:id/read`, `/:id/resolve`, `…/messages/:id/files`, `GET /support/files/:id`, `GET/POST /support/calls`, `/slots`, `/:id/cancel` | none; own requests, those of the business with `core.support.manage` | `Idempotency-Key` on new requests, messages and calls |
 
 ## Added to the API for mobile
 

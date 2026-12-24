@@ -25,7 +25,7 @@ export function server(handler: (c: Call) => Reply) {
     const aborted = new Promise<never>((_, no) => init.signal?.addEventListener('abort', () => no(new Error('aborted'))));
     const r = await Promise.race([reply, aborted]);
     if (r === 'network') throw new TypeError('Network request failed');
-    return { ok: r.status < 400, status: r.status, json: async () => r.body } as Response;
+    return { ok: r.status < 400, status: r.status, json: async () => r.body, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } as unknown as Response;
   }) as never;
 }
 export const fail = (status: number, code: string, message = code, details?: unknown) => ({ status, body: { error: { code, message, details, requestId: 'req-1' } } });
