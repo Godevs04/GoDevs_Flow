@@ -16,11 +16,11 @@ export interface MenuIn { station?: string; foodType?: 'veg' | 'non_veg' | 'egg'
 type Flat = 'offerPriceMinor' | 'offerFrom' | 'offerTo' | 'drugGenericName' | 'drugManufacturer' | 'drugSchedule' | 'drugComposition' | 'drugPackSize' | 'menuStation' | 'menuFoodType' | 'menuModifiers';
 
 /** Columns that stay on the server. */
-type Kept = 'imageKey' | 'imageMime' | 'idempotencyKey';
+type Kept = 'imageKey' | 'imageMime' | 'imageBytes' | 'idempotencyKey';
 
 /** The API view of a product row (or of any selection of its columns). */
 export function productOut<T extends Partial<Pick<ProductRow, Flat | Kept | 'id' | 'organizationId'>>>(p: T) {
-  const { offerPriceMinor, offerFrom, offerTo, drugGenericName, drugManufacturer, drugSchedule, drugComposition, drugPackSize, menuStation, menuFoodType, menuModifiers, imageKey, imageMime: _mime, idempotencyKey: _key, ...rest } = p;
+  const { offerPriceMinor, offerFrom, offerTo, drugGenericName, drugManufacturer, drugSchedule, drugComposition, drugPackSize, menuStation, menuFoodType, menuModifiers, imageKey, imageMime: _mime, imageBytes: _bytes, idempotencyKey: _key, ...rest } = p;
   const has = (...v: unknown[]) => v.some((x) => x !== null && x !== undefined);
   return {
     ...rest,

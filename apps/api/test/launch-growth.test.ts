@@ -100,6 +100,11 @@ describe('photos of items', () => {
     expect(await used()).toBe(1);
     const refused = await put(o.token, b.id, png(700_000));
     expect(refused.body.error, JSON.stringify(refused.body)).toMatchObject({ code: 'LIMIT_REACHED' });
+    // Variants start without the photo, so they take no room.
+    await ok(post(o.token, `/products/${a.id}/variants`, { attributes: { Size: ['S', 'L'] }, priceDeltaMinor: { L: 50 } }));
+    const rows = await runWithTenant({ organizationId: o.orgId }, () => db().product.findMany({ where: { attributes: { not: { equals: null as never } } }, select: { imageBytes: true, salePriceMinor: true }, orderBy: { salePriceMinor: 'asc' } }));
+    expect(rows.map((r) => ({ ...r }))).toMatchObject([{ imageBytes: null, salePriceMinor: 100 }, { imageBytes: null, salePriceMinor: 150 }]);
+    expect(JSON.stringify((await get(o.token, '/products')).body)).not.toContain('imageBytes');
     // Replacing counts only the difference.
     const url = (await ok(put(o.token, a.id, png(900_000)))).imageUrl as string;
     expect((await put(o.token, a.id, png(1_200_000))).body.error.code).toBe('LIMIT_REACHED');
