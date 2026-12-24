@@ -42,7 +42,7 @@ services:
         generateValue: true
       - key: MFA_ENCRYPTION_KEY
         generateValue: true
-      # The address of the website, both times the same: https://<project>.vercel.app, later https://godevsflow.com
+      # CORS_ORIGINS: https://godevsflow.com,https://www.godevsflow.com   APP_PUBLIC_URL: https://godevsflow.com
       - key: CORS_ORIGINS
         sync: false
       - key: APP_PUBLIC_URL

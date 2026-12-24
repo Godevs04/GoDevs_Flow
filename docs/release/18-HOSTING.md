@@ -15,7 +15,7 @@ Both addresses must stay under `godevsflow.com`. The sign-in cookie is not sent 
 ## 1. Domain
 
 1. **Register `godevsflow.com` now.** It was still free on 24 December 2026.
-2. Point `godevsflow.com` to Vercel with the records Vercel shows. Add `www` there too; `vercel.json` sends it to the main address.
+2. Point `godevsflow.com` to Vercel with the records Vercel shows. Add `www` there too, and let Vercel redirect it to the main address.
 3. Point `api.godevsflow.com` to the machine's fixed IP address (an A record).
 4. Set up email for `hi@godevsflow.com`.
 

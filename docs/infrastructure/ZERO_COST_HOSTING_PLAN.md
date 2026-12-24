@@ -1,6 +1,6 @@
 # Hosting without spending
 
-For the owner and developers. Decided by the owner on 24 December 2026: **0 US dollars a month for hosting** until the AWS startup credits arrive. Everything is prepared, **nothing is deployed**.
+For the owner and developers. Decided by the owner on 24 December 2026: **0 US dollars a month for hosting** until the AWS startup credits arrive. The website and the database are online, **the API is not yet**.
 
 ## In short
 
@@ -12,18 +12,18 @@ For the owner and developers. Decided by the owner on 24 December 2026: **0 US d
 ## The parts
 
 ```
-Browser ──► <project>.vercel.app ──► Vercel Hobby: website
-                    │ /api
-                    └──────────────► Render Free, Singapore: one API, sleeps after 15 minutes
-Phone app (test version) ───────────►        │
+Browser ──► godevsflow.com ────────► Vercel Hobby: website
+   │
+   └──────► api.godevsflow.com ────► Render Free, Singapore: one API, sleeps after 15 minutes
+Phone app (test version) ─► the same API     │
                                              └──► Neon Free, Singapore: PostgreSQL 18, sleeps after 5 minutes
 ```
 
 | Part | Plan | Cost | Status |
 |---|---|---|---|
-| Website | Vercel Hobby | 0 | Prepared, no account |
+| Website | Vercel Hobby | 0 | Online at `godevsflow.com` |
 | API | Render Free | 0 | `render.yaml` is set to `free`, no account |
-| Database | Neon Free | 0 | Project exists and is empty |
+| Database | Neon Free | 0 | Tables and restricted user exist, no data |
 | Redis | None | 0 | [Not needed](UPSTASH_REDIS_DECISION.md) |
 | Files | **Open** | Sevalla: small, but not 0 | No bucket. The code works with any S3-compatible one |
 | Error tracking | Sentry Developer | 0 | **Not in the code.** An account alone does nothing |
@@ -52,7 +52,7 @@ Every step needs the owner's approval first.
 1. **Merge** to `main` after the checks on GitHub pass.
 2. **Neon:** set the largest computer size to 0.25 CU, then create the restricted user and the tables with [the four commands](NEON_POSTGRESQL_SETUP.md#steps-on-production).
 3. **Render:** sign up without a card, New → Blueprint → this repository. Enter the [values for Render](ENVIRONMENT_VARIABLE_INVENTORY.md#api-render-later-aws).
-4. **Vercel:** sign up with the GitHub account that owns the repository, then follow [without a domain](VERCEL_DEPLOYMENT.md#without-a-domain).
+4. **Domain:** connect `api.godevsflow.com` to Render, and make `godevsflow.com` the main address [in Vercel](VERCEL_DEPLOYMENT.md#domain).
 5. Open the website, wait for the start, register a test business, make a sale.
 6. Measure [`TRUST_PROXY`](RENDER_BACKEND_DEPLOYMENT.md#trust_proxy).
 7. **Phone:** a test version with the Render address. It needs no website.

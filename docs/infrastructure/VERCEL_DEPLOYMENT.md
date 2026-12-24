@@ -1,15 +1,15 @@
 # Website on Vercel
 
-For the person who sets up the hosting. Prepared on 24 December 2026. **Nothing has been deployed.**
+For the person who sets up the hosting. Prepared on 24 December 2026. **The website is online since the same day. It cannot sign anybody in until the API is online too.**
 
 ## Current status
 
 | Part | State |
 |---|---|
-| Settings file `apps/web/vercel.json` | Ready: page addresses, `www` redirect, cache and security headers |
-| Build | Passes on a Mac. Never run on Vercel |
-| Vercel account and project | Do not exist |
-| Domain `godevsflow.com` | Not registered when last checked, on 24 December 2026 |
+| Settings file `apps/web/vercel.json` | Ready: page addresses, cache and security headers. The `www` redirect belongs to Vercel's domain page, see [Domain](#domain) |
+| Build | Passes on Vercel |
+| Vercel account and project | Exist: project `web-go-devs-flow`, connected to the repository. **Every change of `main` is published at once** |
+| Domain `godevsflow.com` | Registered on 24 December 2026 and connected, with `www`. `api.godevsflow.com` does not exist yet |
 
 The website is a set of finished files (Vite). It needs no server of its own. A page that is missing in `vercel.json` shows Vercel's "not found", and a test compares the file with the pages of the website.
 
@@ -40,7 +40,7 @@ Leave `VITE_API_ORIGIN` empty for previews. Keep Vercel's protection of previews
 
 ### Without a domain
 
-For internal tests. The browser talks only to Vercel, and Vercel passes `/api` on to Render. Website and API then share one address, which the sign-in needs.
+**Not needed any more, because the domain is connected.** Kept in case it is wanted for another test address. The browser talks only to Vercel, and Vercel passes `/api` on to Render. Website and API then share one address, which the sign-in needs.
 
 1. Deploy the API first and note its exact address on Render.
 2. In `apps/web/vercel.json`, add as the **first** entry of `rewrites`:
@@ -74,7 +74,10 @@ Rehearsed on this computer with a stand-in for Vercel. **Not stated by Vercel, s
 
 1. Add `godevsflow.com` and `www.godevsflow.com` to the project.
 2. Enter the records that Vercel shows for this project: an A record for the main address and a CNAME for `www`.
-3. Vercel makes and renews the certificates. `vercel.json` sends `www` to the main address.
+3. In Vercel → Domains, make `godevsflow.com` the main address and let `www.godevsflow.com` redirect to it. Vercel suggests the opposite.
+4. Vercel makes and renews the certificates.
+
+**Set the redirect in one place only.** On 24 December 2026 Vercel sent the plain address to `www` while `vercel.json` sent `www` back, and every page except the homepage went round in circles. The redirect was therefore taken out of `vercel.json`.
 
 ## External dependencies
 

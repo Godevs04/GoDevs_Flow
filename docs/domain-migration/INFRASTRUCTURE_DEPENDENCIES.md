@@ -20,7 +20,7 @@ Do not add a record for the database or Redis. They stay private.
 
 ## Certificates and redirects
 
-- **Website:** Vercel issues and renews the certificate and sends HTTP to HTTPS. `vercel.json` sends `www` to the main address with a 301.
+- **Website:** Vercel issues and renews the certificate and sends HTTP to HTTPS. Vercel's domain page sends `www` to the main address.
 - **API:** `infrastructure/nginx/api.godevsflow.com.conf`, then `sudo certbot --nginx -d api.godevsflow.com`. Certbot adds HTTPS, the redirect and renewal. Test renewal with `sudo certbot renew --dry-run`.
 - Open only ports 22, 80 and 443.
 

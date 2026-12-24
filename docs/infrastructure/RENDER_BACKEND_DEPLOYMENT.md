@@ -7,7 +7,8 @@ For the person who sets up the hosting. Prepared on 24 December 2026. **Nothing 
 | Part | State |
 |---|---|
 | `render.yaml` in the repository | Ready, and valid against Render's published format |
-| Image `apps/api/Dockerfile` | Written. Its first real build happens in the CI job `image` |
+| Image `apps/api/Dockerfile` | Built, started and checked by GitHub's `image` job on 24 December 2026 |
+| Database | [Ready on Neon](NEON_POSTGRESQL_SETUP.md): tables, restricted user, no data |
 | Render account | Does not exist |
 
 ## Configuration required
@@ -23,7 +24,7 @@ For the person who sets up the hosting. Prepared on 24 December 2026. **Nothing 
 5. Wait for "Live", then open `https://<service>.onrender.com/health`. It must say `"status":"ok"` and `"database":"up"`.
 6. Measure `TRUST_PROXY` ([below](#trust_proxy)).
 7. First setup from a trusted computer: `pnpm platform:setup --catalogue <file>`, with the API's `DATABASE_URL` set for that one command. The plans stay hidden until they are published.
-8. Once the domain exists: add `api.godevsflow.com` as a custom domain and enter the CNAME that Render shows. Until then the website reaches the API [through Vercel](VERCEL_DEPLOYMENT.md#without-a-domain).
+8. Add `api.godevsflow.com` as a custom domain in Render, and enter the CNAME that Render shows at Cloudflare, where the domain is managed, as "DNS only". The website is already built for this address. Do this before anybody signs in.
 
 **Every later version:** backup → `hosted-db.mjs migrate` → "Manual Deploy" in Render → check `/health` → deploy the website.
 

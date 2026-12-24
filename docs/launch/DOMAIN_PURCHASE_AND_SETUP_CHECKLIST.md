@@ -78,7 +78,7 @@ Optional CAA records allow only named certificate authorities. A wrong one block
 - [ ] **O** Decide how versions go live. By default [every push to the production branch](https://vercel.com/docs/domains/working-with-domains/deploying-and-redirecting) publishes the website at once, even if the API is not ready for it.
 - [ ] **D** Add `godevsflow.com` and `www.godevsflow.com` to the project. **Vercel recommends `www` as the main address. Choose `godevsflow.com`**, because sign-in is set up for it.
 - [ ] **O** or **D** Add the records Vercel shows. Wait until both names are marked as correct. Vercel makes the certificates itself.
-- [ ] **D** Do not set a second redirect in Vercel's domain page. `apps/web/vercel.json` already sends `www` to the main address with a 301.
+- [ ] **D** Set the redirect from `www` only in Vercel's domain page. A second one in `apps/web/vercel.json` sent visitors in circles on 24 December 2026 and was removed.
 
 HSTS, which forces HTTPS, starts by itself on both addresses. Do not add `preload` or `includeSubDomains`. [Why](DOMAIN_AND_PRODUCTION_READINESS.md#hsts).
 
@@ -188,7 +188,7 @@ Names only. The developer creates the secrets on the server with `openssl rand -
 | 4 | `curl https://api.godevsflow.com/health` | `"status":"ok"` |
 | 4 | From another network, try ports 4000, 5432 and 6379 | Closed |
 | 5 | `curl -I http://godevsflow.com` | Leads to HTTPS |
-| 5 | `curl -I https://www.godevsflow.com/privacy` | 301 to `https://godevsflow.com/privacy` |
+| 5 | `curl -I https://www.godevsflow.com/privacy` | Redirect (301 or 308) to `https://godevsflow.com/privacy` |
 | 5 | Privacy, terms, contact and account deletion in a private window | All open |
 | 5 | Sign in, reload, sign out in Chrome, and in Safari on Mac and iPhone | Stays signed in on reload, ends on sign-out |
 | 5 | Upload a file and open it again | Works |

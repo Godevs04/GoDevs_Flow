@@ -30,17 +30,20 @@ To give the backend its own folder as well, move the file once: `mv .env apps/ap
 | `SEED_PASSWORD` | Never: demo accounts only | No | No |
 | `PAYMENT_MAX_AMOUNT_INR` | No. Nothing in the code reads it, so it can be deleted | No | No |
 
-### Values for the free test, without a domain
+### Values for the free test
+
+The domain is connected since 24 December 2026, so the final addresses are used from the start.
 
 | Host | Name | Value |
 |---|---|---|
-| Vercel, Production | `VITE_API_ORIGIN` | `https://<project>.vercel.app` ([why](VERCEL_DEPLOYMENT.md#without-a-domain)) |
+| Vercel, Production | `VITE_API_ORIGIN` | `https://api.godevsflow.com` |
 | Render | `DATABASE_URL` | From `hosted-db.mjs role`, never from `.env.neon` |
-| Render | `CORS_ORIGINS`, `APP_PUBLIC_URL` | `https://<project>.vercel.app` |
+| Render | `CORS_ORIGINS` | `https://godevsflow.com,https://www.godevsflow.com` |
+| Render | `APP_PUBLIC_URL` | `https://godevsflow.com` |
 | Render | `TRUST_PROXY` | `1`, then [measure](RENDER_BACKEND_DEPLOYMENT.md#trust_proxy) |
 | Render | `S3_BUCKET` | `no-bucket-yet` |
 | Render | Everything else it asks for | Leave empty |
-| Expo, environment `preview` | `EXPO_PUBLIC_API_URL` | `https://<service>.onrender.com` |
+| Expo, environment `preview` | `EXPO_PUBLIC_API_URL` | `https://api.godevsflow.com` |
 
 ## Current status
 

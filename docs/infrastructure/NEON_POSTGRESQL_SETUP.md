@@ -1,6 +1,6 @@
 # Database on Neon
 
-For the person who sets up the hosting. Tested against Neon on 24 December 2026, on two temporary test branches that were deleted afterwards. **The real branch `production` is untouched and empty.**
+For the person who sets up the hosting. Tested against Neon on 24 December 2026, on two temporary test branches that were deleted afterwards. **The real branch `production` has had its tables since the same day, and no data.**
 
 ## In short
 
@@ -12,9 +12,9 @@ For the person who sets up the hosting. Tested against Neon on 24 December 2026,
 
 | Part | State |
 |---|---|
-| Project | Exists: Singapore (`aws-ap-southeast-1`), PostgreSQL 18, one branch `production`, no tables |
+| Project | Exists: Singapore (`aws-ap-southeast-1`), PostgreSQL 18, one branch `production` |
 | Addresses | Only in `.env.neon` on the owner's computer, which Git ignores |
-| Restricted user `gdf_app` and the tables | Not created yet on `production` |
+| Restricted user `gdf_app` and the tables | Created on 24 December 2026 with the owner's approval: 19 migrations, 281 tables, the separation rule on every table of a business, no businesses. `gdf_app` was checked through the pooled address and may not create tables |
 
 **Region and version cannot be changed later;** that takes a new project. Neon has no region in India.
 
