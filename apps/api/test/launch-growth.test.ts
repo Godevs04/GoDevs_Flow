@@ -121,6 +121,10 @@ describe('what is not on sale', () => {
     const market = (await get(o.token, '/marketplace')).body.items as Json[];
     expect(market.length).toBeGreaterThan(0);
     expect(market.filter((m) => m.category === 'industry')).toEqual([]);
+    expect((await get(o.token, '/modules')).body.items.filter((m: Json) => m.category === 'industry')).toEqual([]);
+    // A trade's own pack stays visible to that trade.
+    const s = await registerOrg({ industry: 'supermarket' });
+    expect((await get(s.token, '/modules')).body.items.filter((m: Json) => m.category === 'industry').map((m: Json) => m.moduleId)).toEqual(['supermarket']);
     expect((await post(o.token, '/marketplace/orders', { moduleId: 'supermarket' })).status).toBe(409);
   });
 });

@@ -1,3 +1,4 @@
+import { INDUSTRY_PACKS_READY } from '@godevsflow/shared/billing';
 import { activeDependants, getModule, missingDependencies } from '@godevsflow/shared/modules';
 import { db } from '../../db/client';
 import { AppError, conflict, notFound } from '../../lib/errors';
@@ -13,7 +14,8 @@ export async function listModulesForTenant() {
   const byId = new Map(ents.map((e) => [e.moduleId, e]));
   const active = ents.filter((e) => e.status === 'activated').map((e) => e.moduleId);
   return defs
-    .filter((d) => !getModule(d.moduleId)?.alwaysOn)
+    // A pack of another trade is shown only to a business that has it, until packs are sold.
+    .filter((d) => !getModule(d.moduleId)?.alwaysOn && (INDUSTRY_PACKS_READY || d.category !== 'industry' || byId.has(d.moduleId)))
     .map((d) => {
       const e = byId.get(d.moduleId);
       return {

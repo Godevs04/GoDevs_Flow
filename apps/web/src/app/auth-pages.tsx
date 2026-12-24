@@ -56,13 +56,10 @@ function LedgerAside() {
 
 const linkClass = 'inline-block font-medium text-brand hover:underline pointer-coarse:py-2';
 
-/** The page's name in the browser tab. */
+/** The page's name in the browser tab, after home/head.ts has set the general one for the address. */
 export function usePageTitle(title: string) {
   useEffect(() => {
     document.title = `${title} · GoDevsFlow`;
-    return () => {
-      document.title = 'GoDevsFlow';
-    };
   }, [title]);
 }
 

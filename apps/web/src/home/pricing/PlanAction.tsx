@@ -1,13 +1,12 @@
 import clsx from 'clsx';
 import { Link } from 'react-router';
 import type { Offer } from './catalog';
-import { SUPPORT_EMAIL } from '@godevsflow/shared/site';
 import { PLANS, TEXT, type PlanId } from './content';
-import { buttonClass, mailTo } from './parts';
+import { buttonClass } from './parts';
 
 /**
  * The one button of a plan. Registration is offered only for a plan that is on sale and in the published
- * catalogue; in every other case the button starts an email instead of a sign-up that would fail. `small` leaves out the notes.
+ * catalogue; in every other case the button opens the enquiry form instead of a sign-up that would fail. `small` leaves out the notes.
  */
 export function PlanAction({ id, offer, tone, small = false }: { id: PlanId; offer: Offer; tone: 'solid' | 'outline' | 'onDark'; small?: boolean }) {
   const plan = PLANS[id];
@@ -17,9 +16,8 @@ export function PlanAction({ id, offer, tone, small = false }: { id: PlanId; off
   if (plan.sale !== 'trial') {
     return (
       <>
-        <a href={mailTo(plan.subject)} className={cls}>{plan.action}</a>
-        {/* Not everyone has a mail program that opens from a link. */}
-        {!small && <p className={clsx(quiet, tone === 'onDark' && 'text-white/75')}>{SUPPORT_EMAIL}</p>}
+        <Link to={`/contact?about=${id}`} className={cls}>{plan.action}</Link>
+        {!small && <p className={clsx(quiet, tone === 'onDark' && 'text-white/75')}>{TEXT.enquiryNote}</p>}
       </>
     );
   }
@@ -37,7 +35,7 @@ export function PlanAction({ id, offer, tone, small = false }: { id: PlanId; off
   }
   return (
     <>
-      <a href={mailTo(plan.subject)} className={`${buttonClass('outline', small)} w-full`}>Ask about {plan.name}</a>
+      <Link to={`/contact?about=${id}`} className={`${buttonClass('outline', small)} w-full`}>Ask about {plan.name}</Link>
       {!small && <p className={quiet}>{offer.state === 'failed' ? TEXT.failedNote : TEXT.closedNote}</p>}
     </>
   );

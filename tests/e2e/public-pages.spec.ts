@@ -20,20 +20,75 @@ async function business() {
   return { name, owner, staff };
 }
 
-test('privacy, terms, contact and deletion pages open without signing in and link to each other', async ({ page }) => {
+const PAGES = [
+  ['/about', 'Company', 'About', 'About GoDevsFlow'], ['/faq', 'Company', 'Questions', 'Questions and answers'], ['/support', 'Company', 'Support', 'Support'], ['/contact', 'Company', 'Contact', 'Contact'],
+  ['/privacy', 'Legal', 'Privacy', 'Privacy policy'], ['/terms', 'Legal', 'Terms', 'Terms and conditions'], ['/refunds', 'Legal', 'Refunds and cancellation', 'Refunds and cancellation'], ['/delete-account', 'Legal', 'Delete account', 'Delete your GoDevsFlow account'],
+] as const;
+
+test('every public page opens without signing in, links to the others and has its own title', async ({ page, consoleErrors }) => {
   await page.goto('/');
-  await page.getByRole('navigation', { name: 'Legal' }).getByRole('link', { name: 'Privacy' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
-  for (const [link, title] of [['Terms', 'Terms and conditions'], ['Contact', 'Contact'], ['Delete account', 'Delete your GoDevsFlow account']] as const) {
-    await page.getByRole('navigation', { name: 'Legal' }).getByRole('link', { name: link }).click();
+  const titles = new Set([await page.title()]);
+  for (const [path, group, link, title] of PAGES) {
+    await page.getByRole('navigation', { name: group }).getByRole('link', { name: link, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://godevsflow.com${path}`);
+    titles.add(await page.title());
   }
-  await page.setViewportSize({ width: 375, height: 760 });
-  for (const path of ['/privacy', '/terms', '/contact', '/delete-account']) {
-    await page.goto(path);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+  expect(titles.size).toBe(PAGES.length + 1);
+  expect(consoleErrors).toEqual([]);
+});
+
+test('no public page names a hidden plan, a bank transfer, a price or another domain, or scrolls sideways', async ({ page }) => {
+  for (const width of [320, 375, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/', ...PAGES.map((p) => p[0])]) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // The bill in the picture at the top of the homepage has example figures.
+      const text = await page.evaluate(() => { document.querySelector('[aria-label^="Illustration"]')?.remove(); return `${document.head.textContent} ${document.body.textContent}`; });
+      expect(text, `${path} at ${width}`).not.toMatch(/professional|bank transfer|UTR|₹|godexflow/i);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width} scrolls sideways`).toBeLessThanOrEqual(0);
+    }
   }
+});
+
+test('an enquiry about Enterprise survives a lost connection and gets its reference', async ({ page }) => {
+  let sent: Record<string, unknown> | undefined;
+  let lost = true;
+  await page.route('**/api/v1/public/enquiries', (r) => {
+    if (lost) { lost = false; return r.abort(); }
+    sent = r.request().postDataJSON() as typeof sent;
+    return r.fulfill({ status: 201, json: { reference: 'ENQ-TEST-1' } });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Contact sales' }).first().click();
+  await expect(page.getByLabel('What is it about?')).toHaveValue('enterprise');
+  await page.getByRole('button', { name: 'Send enquiry' }).click();
+  await expect(page.getByLabel('Your name')).toBeFocused();
+  await expect(page.getByText('Enter your name')).toBeVisible();
+  await page.getByLabel('Your name').fill('Asha');
+  await page.getByLabel('Email', { exact: true }).fill('asha@example.com');
+  await page.getByLabel('Your message').fill('Twelve branches.');
+  await page.getByRole('button', { name: 'Send enquiry' }).click();
+  await expect(page.getByRole('alert')).toContainText('Your text is still here');
+  await expect(page.getByLabel('Your message')).toHaveValue('Twelve branches.');
+  await page.getByRole('button', { name: 'Send enquiry' }).click();
+  await expect(page.getByRole('heading', { name: 'We have your enquiry' })).toBeFocused();
+  await expect(page.getByText('ENQ-TEST-1')).toBeVisible();
+  expect(sent).toMatchObject({ kind: 'enterprise', name: 'Asha', email: 'asha@example.com', message: 'Twelve branches.', website: '' });
+});
+
+test('the support page shows only the ways that are switched on', async ({ page }) => {
+  const answer = { channels: { email: false, tickets: false, chat: false, phone: false }, hours: [{ day: 1, from: '10:00', to: '18:00' }], timezone: 'Asia/Kolkata', email: 'hi@godevsflow.com' };
+  await page.route('**/api/v1/public/support', (r) => r.fulfill({ json: answer }));
+  await page.goto('/support');
+  await expect(page.getByText('Other ways to reach us are being prepared.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Support hours' })).toHaveCount(0);
+  answer.channels.chat = true;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Phone call' })).toHaveCount(0);
+  await expect(page.getByText('10 am to 6 pm')).toBeVisible();
 });
 
 test('a member of staff deletes their account on the web and can no longer sign in', async ({ page }) => {
@@ -67,12 +122,18 @@ test('an owner schedules closing the business and can keep it', async ({ page })
 test('search engines are given one address for each public page, and nothing of the app', async ({ page }) => {
   const canonical = page.locator('link[rel="canonical"]');
   for (const path of ['/', '/privacy', '/contact']) {
+    // In the HTML itself, because most robots run no JavaScript, and once only after the page has started.
+    expect(await (await page.request.get(path)).text()).toContain(`<link rel="canonical" href="https://godevsflow.com${path}"`);
     await page.goto(`${path}?from=mail`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(canonical).toHaveCount(1);
     await expect(canonical).toHaveAttribute('href', `https://godevsflow.com${path}`);
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   }
-  await page.goto('/login');
+  await page.getByRole('link', { name: 'Sign in' }).click();
   await expect(page.getByLabel('Work email')).toBeVisible();
   await expect(canonical).toHaveCount(0);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   expect(await (await page.request.get('/robots.txt')).text()).toContain('Sitemap: https://godevsflow.com/sitemap.xml');
-  expect((await (await page.request.get('/sitemap.xml')).text()).match(/<loc>/g)).toHaveLength(5);
+  expect((await (await page.request.get('/sitemap.xml')).text()).match(/<loc>/g)).toHaveLength(PAGES.length + 1);
 });

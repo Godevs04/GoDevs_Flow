@@ -3,7 +3,9 @@ import { MotionConfig } from 'motion/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
+import { GUEST_PATHS } from './app/guest-paths';
 import { RouteError } from './app/RouteError';
+import { applyHead } from './home/head';
 import { ApiError, forgetOnceKeys } from './lib/api';
 import { onPersonChange } from './lib/session';
 import { Toaster } from './ui';
@@ -29,16 +31,29 @@ onPersonChange(() => {
 const router = createBrowserRouter([{ errorElement: <RouteError page />, children: [
   // Public homepage: brand, products, industries and live pricing; its own chunk, no session needed.
   { path: '/', lazy: async () => ({ Component: (await import('./home/LandingPage')).LandingPage }) },
-  // Public pages the app stores link to; no session needed.
+  // Public pages; no session needed. The app stores link to privacy, terms, contact and delete-account.
+  { path: '/about', lazy: async () => ({ Component: (await import('./home/AboutPage')).AboutPage }) },
+  { path: '/faq', lazy: async () => ({ Component: (await import('./home/FaqPage')).FaqPage }) },
+  { path: '/support', lazy: async () => ({ Component: (await import('./home/SupportPage')).SupportPage }) },
   { path: '/privacy', lazy: async () => ({ Component: (await import('./home/legal')).PrivacyPage }) },
   { path: '/terms', lazy: async () => ({ Component: (await import('./home/legal')).TermsPage }) },
-  { path: '/contact', lazy: async () => ({ Component: (await import('./home/legal')).ContactPage }) },
+  { path: '/refunds', lazy: async () => ({ Component: (await import('./home/legal')).RefundsPage }) },
+  { path: '/contact', lazy: async () => ({ Component: (await import('./home/ContactPage')).ContactPage }) },
   { path: '/delete-account', lazy: async () => ({ Component: (await import('./home/DeleteAccountPage')).DeleteAccountPage }) },
   { path: '/platform-admin/*', lazy: async () => ({ Component: (await import('./platform/PlatformApp')).PlatformApp }) },
-  // Must list the paths of GuestApp.
-  ...['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'].map((path) => ({ path, lazy: async () => ({ Component: (await import('./app/GuestApp')).GuestApp }) })),
+  ...GUEST_PATHS.map((path) => ({ path, lazy: async () => ({ Component: (await import('./app/GuestApp')).GuestApp }) })),
   { path: '*', lazy: async () => ({ Component: (await import('./app/TenantApp')).TenantApp }) },
 ] }]);
+
+// Every page brings its own head in the HTML. While a visitor moves around, it follows the address.
+let shown = '';
+const headFollows = ({ location: { pathname } }: { location: { pathname: string } }) => {
+  if (pathname === shown) return;
+  shown = pathname;
+  applyHead(pathname);
+};
+headFollows(router.state);
+router.subscribe(headFollows);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

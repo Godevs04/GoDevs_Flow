@@ -21,7 +21,7 @@ const FOR_GUESTS: Record<string, ComponentType> = { '/login': LoginPage, '/regis
 
 /**
  * Sign-in, registration and the pages behind links in our mail. Apart from the app, so that they open fast on a slow
- * phone. main.tsx lists the same addresses.
+ * phone. A new page needs its address in guest-paths.ts and a rewrite in vercel.json.
  */
 export function GuestApp() {
   const path = useLocation().pathname.toLowerCase().replace(/\/+$/, '');

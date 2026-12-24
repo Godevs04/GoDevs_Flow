@@ -1,9 +1,34 @@
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { PAGES, writePage } from './src/home/head.ts';
+
+/**
+ * Gives every public page an HTML file with its own head (about.html, contact.html, ...). Everything else shares
+ * app.html, and shop.html for the online stores of customers. The host answers an unknown address with 404.html, which
+ * still starts the app, so a route that is missing in vercel.json works for people all the same.
+ */
+function pageFiles(): Plugin {
+  return {
+    name: 'page-files',
+    transformIndexHtml: { order: 'post', handler: (html, ctx) => (ctx.server ? writePage(html, new URL(ctx.originalUrl ?? '/', 'http://local').pathname) : html) },
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const index = bundle['index.html'];
+        if (index?.type !== 'asset') throw new Error('page-files: index.html is missing in the build');
+        const html = String(index.source);
+        for (const path of [...Object.keys(PAGES).filter((p) => p !== '/'), '/app', '/shop/', '/404']) {
+          this.emitFile({ type: 'asset', fileName: `${path.split('/')[1]}.html`, source: writePage(html, path) });
+        }
+        index.source = writePage(html, '/');
+      },
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pageFiles()],
   server: {
     // IPv4 explicitly: "localhost" resolves to ::1 on some hosts (GitHub's Ubuntu runners), where the API
     // proxy, Playwright and CI's readiness check all use 127.0.0.1.
@@ -13,5 +38,6 @@ export default defineConfig({
     // Same-origin API in dev so the SameSite=Strict refresh cookie works.
     proxy: { '/api': { target: process.env.GDF_API_TARGET ?? 'http://127.0.0.1:4000', changeOrigin: false, ws: true } },
   },
-  build: { sourcemap: true, target: 'es2022' },
+  // No source maps: they would publish the source code with its comments.
+  build: { target: 'es2022' },
 });

@@ -9,6 +9,7 @@ test('an address that leads nowhere says so and offers the way on', async ({ pag
   await expect(page).toHaveTitle('Sign in · GoDevsFlow');
   await page.getByRole('link', { name: 'Get help' }).click();
   await expect(page).toHaveURL(/\/contact$/);
+  await expect(page).toHaveTitle('Contact · GoDevsFlow');
 });
 
 test('a page that cannot be loaded says what to do, without technical text', async ({ page }) => {
