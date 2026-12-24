@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Help & support on the Profile tab: write a request with pictures or a PDF, chat in the support hours, book and cancel calls, and read the answers. Only what support has switched on is offered
 - Add and edit items, with barcode, photo, variants, packs and your own fields. Filters for category, brand and low stock
 - Receive goods with or without a purchase order: part deliveries, batches, expiry, serial numbers, free goods, and payment at delivery
 - Photos of the supplier's bill on a goods receipt, on every plan with receiving

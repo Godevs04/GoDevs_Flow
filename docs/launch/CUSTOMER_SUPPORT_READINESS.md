@@ -73,7 +73,10 @@ Customers never see internal notes, the priority the team sets, who is assigned,
   Further messages before the next answer bring no mail, so the inbox has to be looked at.
 - Chat refreshes about every five seconds. It is not instant, and nobody is told by sound.
 - A business that GoDevsFlow has suspended as a whole cannot sign in. It can only use the website form or the mailbox.
-- The help screens are in the web app. The phone app has none yet, and on Starter the phone app is not part of the plan.
+- The help screens are in the web app and the phone app. On Starter the phone app is not part of the plan, so its help screens
+  are closed as well; the web has them.
+- On the phone they were tried on an iPhone simulator only, not on a real phone and not on Android. Taking a photo with the camera
+  was not tried. The phone shows an answer while the app is open; it has no push messages.
 - Files: JPEG, PNG, WebP and PDF, up to 5 MB each, five with one message, 200 MB for each business. Files are checked for their
   type. They are not scanned for viruses.
 - One person can have 20 unfinished requests. One business can have three planned calls.
@@ -90,7 +93,8 @@ Customers never see internal notes, the priority the team sets, who is assigned,
 5. Whether the staff role "Support" should be allowed to answer. Today it may not.
 6. How long enquiries from people who are not customers are kept. This belongs in the privacy notice.
 7. Whether files need a virus scan before the public launch.
-8. Whether the phone app gets a help screen, and whether Starter customers may use that one screen.
+8. Whether Starter customers may use the help screens of the phone app, although the rest of the app is not in their plan. Today
+   they may not.
 
 ## Switching on
 

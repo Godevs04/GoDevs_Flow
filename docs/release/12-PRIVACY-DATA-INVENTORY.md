@@ -11,8 +11,9 @@ Based on the code on 23 December 2026. The owner is responsible for the final an
 | Patient, doctor and prescription on a pharmacy bill | Health | Health info | Legal record of the sale | Only pharmacies |
 | Bills, purchases, expenses, balances | Purchase history, other financial info | Financial info | The business's books | No |
 | Staff bank details and pay | Payment info | Financial info | Payroll. Entered on the web; sent to the app only for people with payroll access, and never shown there | Yes |
-| Documents opened in the app | Other user content | Files and docs | Business records | Yes |
-| Pictures of items and supplier bills that a person takes or chooses | Photos or videos | Photos | Shown with the item; kept with the goods receipt | Yes |
+| Documents opened in the app, and PDF files sent to support | Other user content | Files and docs | Business records; answering the request | Yes |
+| Pictures of items, supplier bills and for help requests that a person takes or chooses | Photos or videos | Photos | Shown with the item; kept with the goods receipt or the request | Yes |
+| Requests, chats and call bookings sent to GoDevsFlow support, with the phone number for a call | Customer support | Messages: other in-app messages | Answering the request | Yes |
 | IP address, app type, sign-in time | Other data | Other | Security | No |
 
 **For every row:** linked to the person, used only to run the app, not used for tracking, encrypted in transit.
