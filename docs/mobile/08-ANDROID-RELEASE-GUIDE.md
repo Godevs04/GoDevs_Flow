@@ -8,7 +8,7 @@ Store requirements, checklists and blockers are in [docs/release](../release/REA
 
 1. Install Android Studio, accept the SDK licences, and use Java 17.
 2. Confirm that `com.godevsflow.app` is free in Google Play. It cannot be changed after the first upload.
-3. Sign in to Expo as `teamgodevs` (`eas login`) and run `eas init` in `apps/mobile`. It prints the project id; add it to `extra.eas.projectId` in `app.config.ts`.
+3. Sign in to Expo as `teamgodevs` (`eas login`). The project exists since 25 December 2026; its id is in `app.config.ts`.
 4. The server address is in `eas.json` for `preview` and `production`. Both use `https://api.godevsflow.com`, so test builds work with live data: use a demo business.
 
 ## Build
