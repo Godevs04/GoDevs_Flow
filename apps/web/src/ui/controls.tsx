@@ -1,6 +1,6 @@
 import { cn as clsx } from '../lib/cn';
-import { Loader2 } from 'lucide-react';
-import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { forwardRef, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
@@ -52,6 +52,33 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   ref,
 ) {
   return <input ref={ref} aria-invalid={invalid || undefined} className={clsx(controlBase, 'h-9 px-3 pointer-coarse:min-h-11', invalid ? 'border-danger' : 'border-line-strong', className)} {...rest} />;
+});
+
+/** A password with a button that shows it. The same as in the phone app. */
+export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { invalid?: boolean }>(function PasswordInput(
+  { className, ...rest },
+  ref,
+) {
+  const [shown, setShown] = useState(false);
+  const Icon = shown ? EyeOff : Eye;
+  return (
+    <span className="relative block">
+      {/* Edge has a button of its own; two would sit on top of each other. */}
+      <Input ref={ref} {...rest} type={shown ? 'text' : 'password'} autoCapitalize="none" autoCorrect="off" spellCheck={false} className={clsx('pr-11 [&::-ms-reveal]:hidden', className)} />
+      <button
+        type="button"
+        aria-controls={rest.id}
+        disabled={rest.disabled}
+        // Keeps the cursor in the field.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setShown(!shown)}
+        className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-control text-ink-3 hover:text-ink focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none"
+      >
+        <Icon className="size-[18px]" aria-hidden />
+        <span className="sr-only">{shown ? 'Hide password' : 'Show password'}</span>
+      </button>
+    </span>
+  );
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }>(function Select(

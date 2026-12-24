@@ -103,7 +103,7 @@ export function createBrevoAdapter(o: BrevoOptions): DeliveryAdapter {
         const late = (err as Error).name === 'TimeoutError';
         throw new DeliveryError(late ? 'Brevo did not answer in time' : 'Brevo could not be reached', late ? 'timeout' : 'unreachable');
       }
-      const answer = (await res.json().catch(() => ({}))) as { messageId?: string; code?: string };
+      const answer = (await res.json().catch(() => ({}))) as { messageId?: string; code?: string; message?: string };
       if (res.ok) return { id: answer.messageId };
       const code = typeof answer.code === 'string' && /^[\w -]{1,60}$/.test(answer.code) ? answer.code : '';
       // An earlier try of this very message got through, only its answer was lost. Brevo remembers it for 30 minutes.
@@ -112,7 +112,12 @@ export function createBrevoAdapter(o: BrevoOptions): DeliveryAdapter {
       if (res.status === 429) throw new DeliveryError(what, 'busy');
       if (res.status >= 500 || res.status === 408) throw new DeliveryError(what, 'unreachable');
       if (res.status === 402 || /credits/i.test(code)) throw new PermanentDeliveryError(what, 'limit');
-      if (res.status === 401 || res.status === 403 || /unauthorized|permission_denied|api-key|authentication failed|under_validation/i.test(code)) throw new PermanentDeliveryError(what, 'login');
+      if (res.status === 401 || res.status === 403 || /unauthorized|permission_denied|api-key|authentication failed|under_validation/i.test(code)) {
+        // A wrong key and a server whose address is blocked get the same code. Brevo's own words name the address, so they are read here, not kept.
+        const said = typeof answer.message === 'string' ? answer.message : '';
+        const why = /\bIPs?\b/i.test(said) ? ': it blocks the IP address of this server' : /\bkey\b/i.test(said) ? ': it does not know this key' : /validat|activat|suspend/i.test(said) ? ': the account is not active yet' : '';
+        throw new PermanentDeliveryError(what + why, 'login');
+      }
       if (/domain|dns|dmarc|sender/i.test(code)) throw new PermanentDeliveryError(what, 'sender');
       throw new PermanentDeliveryError(what, 'refused');
     },

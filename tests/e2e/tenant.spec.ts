@@ -10,7 +10,14 @@ test('sign-in errors are shown inline', async ({ page, consoleErrors }) => {
   await shot(page, '01-login');
   // Unknown account: same message as a wrong password (no account enumeration), and no lockout side effects.
   await page.getByLabel('Work email').fill(`nobody.${stamp.toLowerCase()}@vastra.demo`);
-  await page.getByLabel('Password').fill('wrong-password-1');
+  const password = page.getByLabel('Password');
+  await password.fill('wrong-password-1');
+  await expect(password).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(password).toHaveAttribute('type', 'text');
+  await expect(password).toHaveValue('wrong-password-1');
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await expect(password).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect');
   expect(consoleErrors).toEqual([]);

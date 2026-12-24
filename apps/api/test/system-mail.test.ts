@@ -75,6 +75,18 @@ describe('Brevo', () => {
     }
   });
 
+  it('says whether the key or the address of the server is the trouble, without naming the address', async () => {
+    const cases = [
+      ['We have detected you are using an unrecognised IP address 203.0.113.9. Add it at https://app.brevo.com/security/authorised_ips', /blocks the IP address of this server$/],
+      ['Key not found', /does not know this key$/], ['API Key is not enabled', /does not know this key$/], ['Your account is under validation', /not active yet$/], ['No', /\(unauthorized\)$/],
+    ] as const;
+    for (const [message, says] of cases) {
+      const err = await brevo(() => json(401, { code: 'unauthorized', message })).send('ravi@shop.in', { title: 'Hello' }).catch((e: unknown) => e as Error);
+      expect((err as Error).message).toMatch(says);
+      expect((err as Error).message).not.toContain('203.0');
+    }
+  });
+
   it('gives up waiting, and says when Brevo cannot be reached', async () => {
     await expect(brevo(() => new Promise<Response>(() => undefined)).send('ravi@shop.in', { title: 'Hello' })).rejects.toMatchObject({ kind: 'timeout' });
     await expect(brevo(() => { throw new TypeError('fetch failed'); }).send('ravi@shop.in', { title: 'Hello' })).rejects.toMatchObject({ kind: 'unreachable' });
