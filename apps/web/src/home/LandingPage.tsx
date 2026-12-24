@@ -2,40 +2,24 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
   ArrowRight, Boxes, Check, FileSpreadsheet, IndianRupee,
-  KeyRound, Landmark, Layers, LayoutGrid, Printer, Receipt, ScrollText, ShieldCheck, Shirt, ShoppingBasket,
-  Smartphone, Sparkles, Users, type LucideIcon,
+  KeyRound, Landmark, Layers, LayoutGrid, Printer, Receipt, ScrollText, ShieldCheck,
+  Sparkles, Users, type LucideIcon,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { LAUNCH_INDUSTRIES } from '@godevsflow/shared/billing';
+import { Link, useLocation } from 'react-router';
 import { INDUSTRY_LABEL } from '../lib/format';
-import { API_ORIGIN } from '../lib/api';
 import { BrandLogo, Wordmark } from '../ui/brand';
-import { Canonical } from './Canonical';
-import { LegalLinks } from './legal';
+import { catalogQuery } from './catalog-query';
+import { SiteLinks } from './layout';
 import { rupees, trialDaysOf, type Catalog, type CatalogModule as Mod } from './pricing/catalog';
-import { PRICES_APPROVED } from './pricing/content';
+import { PRICES_APPROVED, TEXT } from './pricing/content';
 import { FinalCta } from './pricing/FinalCta';
 import { SectionHead } from './pricing/parts';
 import { PlanFAQ } from './pricing/PlanFAQ';
 import { PricingSection } from './pricing/PricingSection';
 
 // ---- data ----------------------------------------------------------------------------------------------------
-
-function useCatalog() {
-  return useQuery({
-    queryKey: ['public-catalog'],
-    queryFn: async () => {
-      const r = await fetch(`${API_ORIGIN}/api/v1/public/catalog`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
-      if (!r.ok) throw new Error(`catalogue ${r.status}`);
-      return (await r.json()) as Catalog;
-    },
-    staleTime: 5 * 60_000,
-    // A visitor should not look at an empty place for long: after about ten seconds the plans offer an email instead.
-    retry: 1,
-  });
-}
 
 const CATEGORY: Record<string, { label: string; blurb: string; icon: LucideIcon }> = {
   foundation: { label: 'Foundation', blurb: 'Products, customers and the records everything else builds on.', icon: Layers },
@@ -53,16 +37,16 @@ const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ b
 // ---- page ----------------------------------------------------------------------------------------------------
 
 export function LandingPage() {
-  const catalog = useCatalog();
+  const catalog = useQuery(catalogQuery);
   const trialDays = trialDaysOf(catalog.data);
-  useEffect(() => {
-    document.title = 'GoDevsFlow — Run · Manage · Grow';
-  }, []);
+  const { hash } = useLocation();
+  // Other pages link to a section, e.g. /#pricing. The browser looks for it before this page is drawn.
+  useEffect(() => { if (hash) scrollTo(hash.slice(1)); }, [hash]);
   return (
     <div className="relative min-h-screen overflow-x-clip">
-      <Canonical />
       <div className="aurora" aria-hidden />
       <Header />
+      <PhoneSections />
       <main className="under-header">
         <Hero trialDays={trialDays} />
         <Suite catalog={catalog.data} loading={catalog.isLoading} />
@@ -80,6 +64,12 @@ export function LandingPage() {
 
 // ---- header --------------------------------------------------------------------------------------------------
 
+const SECTIONS = [['products', 'Products'], ['industries', 'Industries'], ['pricing', 'Pricing'], ['why', 'Why GoDevsFlow']] as const;
+
+function SectionLinks({ className }: { className: string }) {
+  return SECTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => scrollTo(id)} className={clsx('rounded-control text-[13.5px] whitespace-nowrap text-ink-2 transition-colors hover:bg-sunken hover:text-ink', className)}>{label}</button>);
+}
+
 function Header() {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -88,28 +78,32 @@ function Header() {
     window.addEventListener('scroll', on, { passive: true });
     return () => window.removeEventListener('scroll', on);
   }, []);
-  const nav: [string, string][] = [['products', 'Products'], ['industries', 'Industries'], ['pricing', 'Pricing'], ['why', 'Why GoDevsFlow']];
   return (
     <header className={clsx('sticky top-0 z-30 transition-all duration-300', scrolled ? 'border-b border-line bg-white' : 'border-b border-transparent')}>
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-4 px-4 sm:gap-8 sm:px-6">
-        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: glide() })} aria-label="GoDevsFlow, back to top">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-4 px-4 sm:px-6 lg:gap-8">
+        <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: glide() })} aria-label="GoDevsFlow, back to top" className="min-h-[44px]">
           <Wordmark />
         </button>
         <nav className="hidden items-center gap-1 md:flex" aria-label="Sections">
-          {nav.map(([id, label]) => (
-            <button key={id} type="button" onClick={() => scrollTo(id)} className="rounded-control px-3 py-1.5 text-[13.5px] text-ink-2 transition-colors hover:bg-sunken hover:text-ink">
-              {label}
-            </button>
-          ))}
+          <SectionLinks className="px-2.5 py-1.5 lg:px-3" />
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <Link to="/login" className="rounded-control px-3 py-2 text-[13.5px] font-medium whitespace-nowrap text-ink-2 transition-colors hover:bg-sunken hover:text-ink sm:px-4">Sign in</Link>
-          <Link to="/register" className="brand-gradient inline-flex items-center gap-1.5 rounded-control px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-brand-strong sm:px-4">
+          <Link to="/login" className="rounded-control px-3 py-2 text-[13.5px] font-medium whitespace-nowrap text-ink-2 transition-colors hover:bg-sunken hover:text-ink sm:px-4 pointer-coarse:py-[12px]">Sign in</Link>
+          <Link to="/register" className="brand-gradient inline-flex items-center gap-1.5 rounded-control px-3.5 py-2 text-[13.5px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-brand-strong sm:px-4 pointer-coarse:py-[12px]">
             <span className="sm:hidden">Free trial</span><span className="hidden sm:inline">Start free trial</span> <ArrowRight className="size-3.5" />
           </Link>
         </div>
       </div>
     </header>
+  );
+}
+
+/** On phones, under the header and not part of it: the header stays low while the page scrolls. */
+function PhoneSections() {
+  return (
+    <nav aria-label="Sections" className="flex justify-between border-b border-line px-2 sm:justify-center sm:gap-4 md:hidden">
+      <SectionLinks className="min-h-[44px] px-2" />
+    </nav>
   );
 }
 
@@ -138,7 +132,7 @@ function Hero({ trialDays }: { trialDays?: number }) {
           </button>
         </motion.div>
         <motion.ul initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }} className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] text-ink-2">
-          {[trialDays ? `${trialDays}-day free trial` : 'Free trial', 'No card needed to start', 'Pay by UPI or bank transfer'].map((t) => (
+          {[trialDays ? `${trialDays}-day free trial` : 'Free trial', 'No card needed to start', TEXT.heroFact].map((t) => (
             <li key={t} className="flex items-center gap-1.5"><Check className="size-4 text-positive" /> {t}</li>
           ))}
         </motion.ul>
@@ -236,7 +230,9 @@ function FlowIllustration() {
 function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
   const groups = useMemo(() => {
     const m = new Map<string, Mod[]>();
-    for (const x of catalog?.modules ?? []) m.set(x.category ?? 'platform', [...(m.get(x.category ?? 'platform') ?? []), x]);
+    // Only what a plan on sale includes: anything else cannot be tried, and cannot be had at the start.
+    const modules = (catalog?.modules ?? []).filter((x) => catalog!.plans.some((p) => p.includedModules.includes(x.moduleId)));
+    for (const x of modules) m.set(x.category ?? 'platform', [...(m.get(x.category ?? 'platform') ?? []), x]);
     return CATEGORY_ORDER.filter((c) => m.has(c)).map((c) => [c, m.get(c)!] as const);
   }, [catalog]);
   const [cat, setCat] = useState<string | null>(null);
@@ -254,14 +250,14 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
         title={<>Pick the pieces your business runs on. <span className="text-ink-3">They already talk to each other.</span></>}
         body="Each module works on the same customers, items and accounts, so nothing is typed twice and no export has to be imported somewhere else."
       />
-      <div className="mt-10 flex flex-wrap gap-2" role="tablist" aria-label="Product families">
+      <div className="mt-10 flex min-h-[38px] flex-wrap gap-2" role="group" aria-label="Product families">
         {groups.map(([c, list]) => {
           const meta = CATEGORY[c] ?? CATEGORY.platform!;
           return (
             <button
-              key={c} type="button" role="tab" aria-selected={c === activeCat}
+              key={c} type="button" aria-pressed={c === activeCat}
               onClick={() => { setCat(c); setPicked(null); }}
-              className={clsx('flex items-center gap-2 rounded-control border px-4 py-2 text-[13.5px] font-medium transition-colors', c === activeCat ? 'border-night bg-night text-white' : 'border-line bg-white text-ink-2 hover:bg-white')}
+              className={clsx('flex items-center gap-2 rounded-control border px-4 py-2 text-[13.5px] font-medium transition-colors pointer-coarse:min-h-[44px]', c === activeCat ? 'border-night bg-night text-white' : 'border-line bg-white text-ink-2 hover:bg-white')}
             >
               <meta.icon className="size-4" /> {meta.label} <span className={clsx('text-[12px]', c === activeCat ? 'text-white/70' : 'text-ink-3')}>{list.length}</span>
             </button>
@@ -270,15 +266,17 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
       </div>
 
       {loading ? (
-        <div className="glass mt-6 h-[360px] animate-pulse rounded-[12px]" />
-      ) : !mod ? null : (
+        <div className="glass mt-6 h-[360px] rounded-[12px]" />
+      ) : !mod ? (
+        <p className="mt-6 text-[15px] text-ink-2">The list of products could not be loaded just now. Refresh the page, or <button type="button" onClick={() => scrollTo('pricing')} className="font-medium text-brand underline underline-offset-2">see what each plan includes</button>.</p>
+      ) : (
         <div className="glass mt-6 grid grid-cols-1 overflow-hidden rounded-[12px] lg:grid-cols-[340px_1fr]">
-          <ul className="max-h-[440px] overflow-y-auto border-b border-line p-2 lg:border-r lg:border-b-0" role="listbox" aria-label="Modules">
+          <ul className="max-h-[440px] overflow-y-auto border-b border-line p-2 lg:border-r lg:border-b-0" aria-label="Modules">
             {items.map((m) => (
               <li key={m.moduleId}>
                 <button
-                  type="button" role="option" aria-selected={m.moduleId === mod.moduleId} onClick={() => setPicked(m.moduleId)}
-                  className={clsx('flex w-full items-center justify-between gap-3 rounded-[12px] px-3 py-2.5 text-left transition-colors', m.moduleId === mod.moduleId ? 'bg-brand-soft text-brand-strong' : 'hover:bg-sunken')}
+                  type="button" aria-pressed={m.moduleId === mod.moduleId} onClick={() => setPicked(m.moduleId)}
+                  className={clsx('flex w-full items-center justify-between gap-3 rounded-[12px] px-3 py-2.5 text-left transition-colors pointer-coarse:min-h-[44px]', m.moduleId === mod.moduleId ? 'bg-brand-soft text-brand-strong' : 'hover:bg-sunken')}
                 >
                   <span className="font-medium">{m.name}</span>
                   <ArrowRight className={clsx('size-4 shrink-0 transition-colors', m.moduleId === mod.moduleId ? 'opacity-100' : 'opacity-0')} />
@@ -301,7 +299,6 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
                     {plans.filter((p) => p.includedModules.includes(mod.moduleId)).map((p) => (
                       <span key={p.code} className="rounded-full bg-white border border-line-strong px-2.5 py-0.5 text-[13px] font-medium">{p.name}</span>
                     ))}
-                    {!plans.some((p) => p.includedModules.includes(mod.moduleId)) && <span className="text-[13.5px] text-ink-2">Any plan, as an add-on</span>}
                   </dd>
                 </div>
                 {PRICES_APPROVED && <div>
@@ -317,14 +314,11 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
                   </div>
                 )}
               </dl>
-              {/* A trial holds what its plan includes, so only those modules can be tried. */}
-              {plans.some((p) => p.includedModules.includes(mod.moduleId)) && (
-                <div className="mt-auto pt-8">
-                  <Link to={`/register?plan=${plans.find((p) => p.includedModules.includes(mod.moduleId))!.code}`} className="inline-flex items-center gap-2 text-[14px] font-semibold text-brand hover:underline">
-                    Try {mod.name} free <ArrowRight className="size-4" />
-                  </Link>
-                </div>
-              )}
+              <div className="mt-auto pt-8">
+                <Link to={`/register?plan=${plans.find((p) => p.includedModules.includes(mod.moduleId))!.code}`} className="inline-flex items-center gap-2 text-[14px] font-semibold text-brand hover:underline min-h-[44px]">
+                  Try {mod.name} free <ArrowRight className="size-4" />
+                </Link>
+              </div>
             </motion.div>
           </AnimatePresence>
         </div>
@@ -335,45 +329,25 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
 
 // ---- industries ----------------------------------------------------------------------------------------------
 
-const LAUNCH_ICON: LucideIcon[] = [Shirt, ShoppingBasket, Smartphone];
-
-/** What works for any trade today, and which trades are being prepared. No pack is described before it can be bought. */
+/** What works for any trade today. No trade is named, and no pack described, before real shops have worked with it. */
 function Industries() {
-  const today = ['GST billing at the counter, with returns and quotations', 'Stock by location, with batches, expiry dates and serial numbers', 'Customers, credit and dues', 'Staff logins with a role and branches for each person'];
+  const today = ['GST billing at the counter, with quotations and sales returns', 'Stock by location, with batches, expiry dates and serial numbers', 'Customers, credit and dues', 'Staff logins with a role and branches for each person'];
   return (
-    <section className="glass-dark py-20">
+    <section className="glass-dark on-rail py-20">
       <div className="mx-auto max-w-[1200px] px-6 text-white">
         <div id="industries" className="scroll-mt-24">
           <p className="text-[15px] font-semibold text-brand-mint">Industries</p>
           <h2 className="mt-2 max-w-[720px] text-[30px] leading-[1.15] font-semibold tracking-[-0.02em] sm:text-[38px]">One system for shops of every kind.</h2>
-          <p className="mt-3 max-w-[640px] text-[16px] leading-relaxed text-white/75">Billing, stock and customers work the same way for any trade, and you can start with them now. Packs made for particular trades are on the way.</p>
+          <p className="mt-3 max-w-[640px] text-[16px] leading-relaxed text-white/75">Billing, stock and customers work the same way for any trade, and you can start with them now. Setups made for particular trades are in preparation. We offer each one only after real shops have worked with it.</p>
         </div>
-        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr]">
-          <div className="flex flex-col rounded-[12px] border border-white/10 bg-white/[0.05] p-7">
-            <h3 className="text-[20px] font-semibold">For any business, today</h3>
-            <ul className="mt-4 space-y-2.5">
-              {today.map((e) => <li key={e} className="flex items-start gap-2 text-[14.5px] text-white/80"><Check className="mt-0.5 size-4 shrink-0 text-brand-mint" /> {e}</li>)}
-            </ul>
-            <Link to="/register" className="mt-7 inline-flex items-center justify-center gap-2 self-start rounded-control bg-white px-5 py-2.5 text-[14px] font-semibold text-night transition-colors hover:bg-white/90">
-              Start free trial <ArrowRight className="size-4" />
-            </Link>
-          </div>
-          <div className="rounded-[12px] border border-white/10 bg-white/[0.05] p-7">
-            <h3 className="text-[20px] font-semibold">In preparation</h3>
-            <p className="mt-1 text-[14.5px] text-white/75">Industry packs we are working on first. They are not on sale yet.</p>
-            <ul className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {LAUNCH_INDUSTRIES.map((name, i) => {
-                const I = LAUNCH_ICON[i] ?? LayoutGrid;
-                return (
-                  <li key={name} className="rounded-[12px] border border-white/10 bg-white/[0.04] p-4">
-                    <span className="flex size-10 items-center justify-center rounded-[10px] bg-white/10"><I className="size-5" aria-hidden /></span>
-                    <p className="mt-3 text-[14.5px] leading-snug font-semibold">{name}</p>
-                    <p className="mt-1 text-[13px] text-white/70">Coming later</p>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+        <div className="mt-10 rounded-[12px] border border-white/10 bg-white/[0.05] p-7">
+          <h3 className="text-[20px] font-semibold">For any business, today</h3>
+          <ul className="mt-4 grid grid-cols-1 gap-x-10 gap-y-2.5 md:grid-cols-2">
+            {today.map((e) => <li key={e} className="flex items-start gap-2 text-[14.5px] text-white/80"><Check className="mt-0.5 size-4 shrink-0 text-brand-mint" /> {e}</li>)}
+          </ul>
+          <Link to="/register" className="mt-7 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control bg-white px-5 text-[14px] font-semibold text-night transition-colors hover:bg-white/90">
+            Start free trial <ArrowRight className="size-4" />
+          </Link>
         </div>
       </div>
     </section>
@@ -386,7 +360,7 @@ function HowBuyingWorks() {
   const steps: [string, string, LucideIcon][] = [
     ['Start a free trial', 'Create your business in two short steps. No card, no sales call. Your data carries on when you subscribe.', Sparkles],
     ['Set it up your way', 'Add branches, staff and your items. Switch modules on from inside the app as each part of the business moves over.', KeyRound],
-    ['Buy only what you use', 'Choose a plan and add modules from the in-app store. You see the exact amount before ordering; pay the invoice by UPI or bank transfer.', IndianRupee],
+    ['Buy only what you use', TEXT.buyStep, IndianRupee],
   ];
   return (
     <section className="mx-auto max-w-[1200px] px-6 py-24">
@@ -438,7 +412,7 @@ function Footer() {
     <footer className="border-t border-line/70">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-[13px] text-ink-3">
         <BrandLogo className="h-[58px] w-auto" />
-        <LegalLinks />
+        <SiteLinks />
         <p>GoDevsFlow is a product of TeamGoDevs · © {new Date().getFullYear()}</p>
       </div>
     </footer>

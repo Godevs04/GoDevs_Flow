@@ -41,7 +41,7 @@ export function PricingSection({ catalog, loading, failed, showPrices = PRICES_A
         )}
       </div>
 
-      <ul aria-label="Plans" aria-busy={loading} className="mt-10 grid grid-cols-1 gap-x-5 md:grid-cols-2 xl:grid-cols-4">
+      <ul aria-label="Plans" aria-busy={loading} className="mt-10 grid grid-cols-1 gap-x-5 md:grid-cols-2 lg:grid-cols-3">
         {PLAN_IDS.map((p, i) => <PlanCard key={p} id={p} offer={offerFor(p, state)} annual={annual} showPrices={showPrices} delay={i * 0.05} />)}
       </ul>
 

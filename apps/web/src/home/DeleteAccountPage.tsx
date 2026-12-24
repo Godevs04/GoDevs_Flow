@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../lib/api';
 import { useTenant, type TenantSession } from '../lib/session';
 import { Button, Field, Input } from '../ui';
-import { LegalPage, List, Mail, Section } from './legal';
+import { LINK, List, Mail, Section, TextPage } from './layout';
 
 interface Info { isOwner: boolean; organizationName: string; closureDays: number; closure: { reference: string; dueAt: string } | null }
 type Step =
@@ -63,7 +64,7 @@ export function DeleteAccountPage() {
   const problem = error && <p role="alert" className="rounded-control bg-danger-soft px-3 py-2 text-[14px] text-danger">{error}</p>;
 
   return (
-    <LegalPage title="Delete your GoDevsFlow account" updated={false} intro="Use this page if you no longer have the app. In the app, open Profile, then Delete account.">
+    <TextPage title="Delete your GoDevsFlow account" intro="Use this page if you no longer have the app. In the app, open Profile, then Delete account.">
       <section className="rounded-[12px] border border-line p-5 sm:p-6" aria-live="polite">
         {step.at === 'sign-in' && (
           <form className="flex flex-col gap-4" onSubmit={submit(() => signIn())}>
@@ -132,8 +133,8 @@ export function DeleteAccountPage() {
         <p>Cancelling a subscription does not delete anything. The owner can do that in the web app under Subscription &amp; billing.</p>
       </Section>
       <Section title="Cannot sign in?">
-        <p>Write to <Mail /> from the email address on your account and ask us to delete it. We check that it is you, and reply when it is done.</p>
+        <p>Ask us to delete your account with the <Link className={LINK} to="/contact">contact form</Link>, giving the email address on your account, or write to <Mail /> from that address. We check that it is you, and reply when it is done.</p>
       </Section>
-    </LegalPage>
+    </TextPage>
   );
 }

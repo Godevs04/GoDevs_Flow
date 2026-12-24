@@ -1,13 +1,10 @@
 import clsx from 'clsx';
-import { Building2, Check, Clock, Handshake, Minus, Plug, Plus, Store, Users, type LucideIcon } from 'lucide-react';
+import { Building2, Check, Clock, Handshake, Minus, Plus, Store, Users, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { SUPPORT_EMAIL } from '@godevsflow/shared/site';
 import { KIND, type Capability, type Cell, type CellKind, type PlanId } from './content';
 import { InfoTip } from './InfoTip';
 
-export const mailTo = (subject: string) => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
-
-export const PLAN_ICON: Record<PlanId, LucideIcon> = { starter: Store, growth: Users, professional: Plug, enterprise: Building2 };
+export const PLAN_ICON: Record<PlanId, LucideIcon> = { starter: Store, growth: Users, enterprise: Building2 };
 
 /** Sizes are in px: the root font size is 14 px, so `h-11` would be too small for a finger. */
 export const buttonClass = (tone: 'solid' | 'outline' | 'onDark', small = false) => clsx(
@@ -37,20 +34,18 @@ const MARK: Record<CellKind, { icon?: LucideIcon; big?: boolean; className: stri
   no: { icon: Minus, className: 'text-ink-3' },
 };
 
-/** `soon`: part of a plan that nobody can have yet, so the tick is only outlined. */
-export function KindMark({ kind, soon }: { kind: CellKind; soon?: boolean }) {
-  const { icon: Icon, big, className: usual } = MARK[kind];
-  const className = kind === 'yes' && soon ? 'border border-brand bg-white text-brand' : usual;
+export function KindMark({ kind }: { kind: CellKind }) {
+  const { icon: Icon, big, className } = MARK[kind];
   return <span aria-hidden className={clsx('flex size-[20px] shrink-0 items-center justify-center rounded-full', className)}>{Icon && <Icon className={big ? 'size-[18px]' : 'size-[12px]'} strokeWidth={big ? 2 : 2.5} />}</span>;
 }
 
 /** What a plan has of one capability. The kind is always said in words too, never by the mark alone. */
-export function CellValue({ cell, note, soon }: { cell: Cell; note?: string; soon?: boolean }) {
+export function CellValue({ cell, note }: { cell: Cell; note?: string }) {
   const detail = cell.detail ?? (cell.kind === 'yes' ? note : undefined);
   const { label } = KIND[cell.kind];
   return (
     <span className="flex items-start gap-2 text-[13.5px] leading-[20px]">
-      <KindMark kind={cell.kind} soon={soon} />
+      <KindMark kind={cell.kind} />
       <span className="min-w-0">
         {cell.text && <span className="sr-only">{label}: </span>}
         <span className={cell.kind === 'no' ? 'text-ink-3' : 'font-medium text-ink'}>{cell.text ?? label}</span>
