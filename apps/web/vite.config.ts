@@ -27,6 +27,11 @@ function pageFiles(): Plugin {
   };
 }
 
+// Without the API's address the published site looks fine, but every request is answered by its own home page.
+if (process.env.VERCEL_ENV === 'production' && !process.env.VITE_API_ORIGIN?.startsWith('https://')) {
+  throw new Error('Set VITE_API_ORIGIN for Production in Vercel to the https address of the API, for example https://api.godevsflow.com');
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), pageFiles()],
   server: {

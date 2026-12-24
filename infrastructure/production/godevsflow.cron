@@ -1,0 +1,13 @@
+# Example for /etc/cron.d/godevsflow (owner root, mode 644). Times are the server's; 20:30 UTC is 2:00 at night in India.
+# Set MAILTO to an address a person reads, and make sure this server can send mail: cron mails whatever a line prints.
+# The missing-backup alarm must come from outside (BACKUP_PING_URL): a server that is down cannot report itself.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=root
+COMPOSE=docker compose --env-file /etc/godevsflow/compose.env -f docker-compose.prod.yml -f docker-compose.prod-db.yml
+
+# Every night: encrypted backup, copied away from this server.
+30 20 * * * root cd /opt/godevsflow && $COMPOSE run --rm -T ops backup
+
+# Every Monday: businesses whose 30 days are over ("READY"). A person then erases each one with --confirm <reference>.
+0 4 * * 1 root cd /opt/godevsflow && $COMPOSE run --rm -T purge-closed

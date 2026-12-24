@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Queue } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
+import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, queueCounts, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
+import { PermanentDeliveryError, setDeliveryAdapter } from '../src/modules/customization/delivery.adapters';
+import { sendSystemMail } from '../src/modules/platform/system-mail';
 import { LocalDiskStorage, useStorage } from '../src/modules/documents/storage';
 import { dueNight, localTime, runScheduledNightAudits } from '../src/modules/hotel/night-audit';
 import { registerCoreSchedules } from '../src/modules/jobs/schedules';
@@ -341,6 +344,30 @@ describe.runIf(Boolean(process.env.TEST_REDIS_URL))('job queue on Redis (BullMQ)
     await enqueue('test.redis-flaky', null);
     await finished;
     expect(attempts).toEqual([1, 2, 3]);
+
+    // What stays in Redis afterwards: job data by default, nothing of a job that asks for it, such as a mail with a link.
+    const left = async () => {
+      const q = new Queue('gdf-jobs', { connection: { url: process.env.TEST_REDIS_URL } });
+      try { return (await q.getJobs(['completed', 'failed'])).map((j) => j.name); } finally { await q.close(); }
+    };
+    const sent: string[] = [];
+    setDeliveryAdapter('email', { channel: 'email', name: 'fake', configured: true, async send(to) { sent.push(to); if (to.startsWith('bad')) throw new PermanentDeliveryError('no such mailbox'); return {}; } });
+    defineJob<null>('test.kept', async () => undefined);
+    defineJob<null>('test.fails-unkept', async () => { throw new Error('no'); }, { removeOnFail: true });
+    try {
+      for (const to of ['ravi@shop.test', 'bad@shop.test']) expect(sendSystemMail(to, { title: 'Choose a new password', link: '/reset-password#token=secret' })).toBe(true);
+      await expect.poll(() => sent.length).toBe(2);
+      await enqueue('test.fails-unkept', null);
+      await enqueue('test.kept', null);
+      await expect.poll(left).toContain('test.kept');
+      await expect.poll(async () => { const c = await queueCounts(); return (c?.active ?? 0) + (c?.waiting ?? 0); }).toBe(0);
+      const names = await left();
+      expect(names).toContain('test.redis-flaky');
+      expect(names).not.toContain('system.mail');
+      expect(names).not.toContain('test.fails-unkept');
+    } finally {
+      setDeliveryAdapter('email', null);
+    }
 
     let ticks = 0;
     await unregisterSchedule('test.renewals'); // its earlier fn waits forever by design

@@ -1,0 +1,104 @@
+# Production API on one server. No default passwords: Compose stops when a value is missing. Nothing here deploys by itself.
+#
+#   docker compose --env-file /etc/godevsflow/compose.env -f docker-compose.prod.yml [-f docker-compose.prod-db.yml] <command>
+#
+# Add docker-compose.prod-db.yml to run PostgreSQL 17 on this machine; leave it out with a managed database.
+# Three files on the server, readable by root only (templates in infrastructure/production/):
+#   compose.env  version and the passwords of the containers here
+#   api.env      settings of the API; it never holds the database owner's address
+#   ops.env      database owner's address and backup settings, for migrate, purge-closed and ops
+# Order of the first start and of an update: docs/10-deployment.md. Needs Docker Compose 2.20 or later.
+# Not the name of the development stack: the two would share volumes on one computer.
+name: godevsflow-prod
+
+x-logging: &logging
+  # Docker keeps logs without limit otherwise, and they hold client addresses. At most 200 MB for each container.
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "10" }
+
+x-api-image: &api-image
+  image: godevsflow-api:${GDF_VERSION:?set GDF_VERSION to the commit being released}
+  build: { context: ., dockerfile: apps/api/Dockerfile }
+  security_opt: ["no-new-privileges:true"]
+
+x-api-env: &api-env
+  NODE_ENV: production
+  # Nginx on this machine is the only proxy (infrastructure/nginx/api.godevsflow.com.conf).
+  TRUST_PROXY: "1"
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD (openssl rand -hex 32)}@redis:6379
+  # Used when DOCUMENT_STORAGE is local; the volume below keeps it when the container is replaced.
+  DOCUMENT_STORAGE_DIR: /var/lib/godevsflow/documents
+
+services:
+  redis:
+    <<: *logging
+    image: redis:7-alpine
+    restart: unless-stopped
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD (openssl rand -hex 32)}
+    # The password goes through a file: arguments can be read by everybody on the machine. BullMQ needs noeviction.
+    command:
+      - sh
+      - -c
+      - umask 077 && printf 'requirepass %s\n' "$$REDIS_PASSWORD" > /tmp/auth.conf && exec redis-server /tmp/auth.conf --dir /data --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    <<: [*logging, *api-image]
+    restart: unless-stopped
+    env_file: ${GDF_API_ENV_FILE:-/etc/godevsflow/api.env}
+    environment: *api-env
+    # This machine only. Docker goes around ufw, so never publish it on another address.
+    ports: ["127.0.0.1:4000:4000"]
+    volumes:
+      - documents:/var/lib/godevsflow/documents
+    # The API takes up to 15 seconds to finish running requests and jobs; Docker would cut it off after 10.
+    stop_grace_period: 30s
+    depends_on:
+      redis: { condition: service_healthy }
+
+  # ---- Run by hand or from cron with `run --rm`; `up` does not start them.
+
+  # Before every new version: migrations, then row-level security, grants and CHECK constraints. Safe to repeat.
+  migrate:
+    <<: [*logging, *api-image]
+    profiles: [tools]
+    env_file: ${GDF_OPS_ENV_FILE:-/etc/godevsflow/ops.env}
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node scripts/apply-rls.mjs"]
+
+  # Businesses that asked to be closed. Lists them; erases one only with: run --rm purge-closed --confirm <reference>
+  purge-closed:
+    <<: [*logging, *api-image]
+    profiles: [tools]
+    env_file:
+      - ${GDF_API_ENV_FILE:-/etc/godevsflow/api.env}
+      - ${GDF_OPS_ENV_FILE:-/etc/godevsflow/ops.env}
+    environment: *api-env
+    entrypoint: ["node", "dist/purge-closed.js"]
+    command: []
+    volumes:
+      - documents:/var/lib/godevsflow/documents
+
+  # Encrypted backup, list and restore (scripts/ops-backup.mjs): run --rm ops backup
+  ops:
+    <<: *logging
+    image: godevsflow-ops:${GDF_VERSION:?set GDF_VERSION to the commit being released}
+    build: { context: ., dockerfile: apps/api/Dockerfile, target: ops }
+    profiles: [tools]
+    env_file: ${GDF_OPS_ENV_FILE:-/etc/godevsflow/ops.env}
+    environment:
+      BACKUP_FILES_DIR: /var/lib/godevsflow/documents
+    volumes:
+      - documents:/var/lib/godevsflow/documents:ro
+
+volumes:
+  documents:
+  redis-data:

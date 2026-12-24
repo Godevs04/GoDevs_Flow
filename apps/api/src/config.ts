@@ -54,6 +54,8 @@ export const envSchema = z.object({
   /** Public web address used in links inside emails and WhatsApp messages. */
   APP_PUBLIC_URL: z.string().url().optional(),
   DOCUMENT_STORAGE: z.enum(['local', 's3']).default('local'),
+  /** Folder for `local` storage. Unset: `<repo>/.data/documents`, for development only. */
+  DOCUMENT_STORAGE_DIR: z.string().optional(),
   S3_BUCKET: z.string().optional(),
   S3_REGION: z.string().default('ap-south-1'),
   S3_ENDPOINT: z.string().url().optional(),
@@ -81,10 +83,33 @@ export const envSchema = z.object({
 const rawEnv = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ''));
 const parsed = envSchema.parse(rawEnv);
 
+const isHttps = (v: string | undefined) => Boolean(v && /^https:\/\//i.test(v));
+
+/**
+ * What a production server is missing. Each of these has a development default, or none, with which the API would start
+ * and then fail quietly: nobody can sign in, everybody shares one rate limit, links and uploads break.
+ */
+export function productionProblems(raw: Record<string, string | undefined>): string[] {
+  const out: string[] = [];
+  for (const name of ['JWT_SECRET', 'PLATFORM_JWT_SECRET', 'MFA_ENCRYPTION_KEY', 'DATABASE_URL']) if (!raw[name]) out.push(`${name} must be set in production`);
+  const origins = (raw.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!origins.length || !origins.every(isHttps)) out.push('CORS_ORIGINS must name the website, with https, for example https://godevsflow.com');
+  if (!isHttps(raw.APP_PUBLIC_URL)) out.push('APP_PUBLIC_URL must be the https address of the website; links in emails start with it');
+  if (!raw.TRUST_PROXY) out.push('TRUST_PROXY must be set: the number of proxies in front of the API, 1 behind Nginx, 0 for none');
+  if (raw.DOCUMENT_STORAGE === 's3') {
+    if (!raw.S3_BUCKET) out.push('S3_BUCKET must be set when DOCUMENT_STORAGE=s3');
+  } else if (!raw.DOCUMENT_STORAGE_DIR) out.push('DOCUMENT_STORAGE_DIR must name a folder that is kept and backed up, or set DOCUMENT_STORAGE=s3');
+  return out;
+}
+
+if (parsed.NODE_ENV === 'production') {
+  const problems = productionProblems(rawEnv);
+  if (problems.length) throw new Error(`The API cannot start in production:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+}
+
 function secret(name: string, value: string | undefined): string {
   if (value) return value;
-  if (parsed.NODE_ENV === 'production') throw new Error(`${name} must be set in production`);
-  // Deterministic dev/test-only secrets; production refuses to start without real ones.
+  // Deterministic dev/test-only secrets; production has stopped above without real ones.
   return `dev-only-${name}-not-for-production-use-000000`;
 }
 

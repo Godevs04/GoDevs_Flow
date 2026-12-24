@@ -26,4 +26,5 @@ defineJob<SystemMail>('system.mail', async ({ to, ...msg }) => {
     // Trying again cannot help. Neither the address nor the text goes into the log: a link in it may be a key.
     jobsLogger.warn({ reason: err.message, job: 'system.mail' }, 'mail refused');
   }
-}, { attempts: 5, backoffMs: 15_000 });
+  // The text can hold a link that opens an account, so nothing of it stays behind. A failure is in the log.
+}, { attempts: 5, backoffMs: 15_000, removeOnComplete: true, removeOnFail: true });
