@@ -104,6 +104,12 @@ jobs:
       AUTH_RATE_LIMIT: 5000
       API_RATE_LIMIT: 20000
       SEED_PASSWORD: ci-only-demo-password-1
+      # A stand-in for Razorpay on this machine (tests/e2e/fake-razorpay.mjs), with made-up values. No account, no money.
+      E2E_RAZORPAY: http://127.0.0.1:4192
+      RAZORPAY_API_BASE: http://127.0.0.1:4192
+      RAZORPAY_KEY_ID: rzp_test_fakekeyfortests
+      RAZORPAY_KEY_SECRET: fake-key-secret-for-tests
+      RAZORPAY_WEBHOOK_SECRET: fake-webhook-secret-for-tests
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -118,6 +124,7 @@ jobs:
       - run: pnpm db:seed:reset
       - name: Start API and web
         run: |
+          (node tests/e2e/fake-razorpay.mjs 4192 http://127.0.0.1:4000 > razorpay.log 2>&1 &)
           (pnpm dev:api > api.log 2>&1 &)
           (pnpm dev:web > web.log 2>&1 &)
           npx --yes wait-on -t 90000 http-get://127.0.0.1:4000/readyz http-get://127.0.0.1:5173

@@ -98,7 +98,7 @@ test('a paying customer orders an add-on and gets an invoice', async ({ page, co
   await expect(d.getByText('To pay now')).toBeVisible();
   await shot(page, 'p5-07-add-on');
   await d.getByRole('button', { name: /^Order · ₹/ }).click();
-  await expect(page.getByText(/is ready to pay\. .* starts when the payment is confirmed\./)).toBeVisible();
+  await expect(page.getByText(/is ready to pay\. .* starts when the payment has arrived\./)).toBeVisible();
   expect(consoleErrors).toEqual([]);
 });
 

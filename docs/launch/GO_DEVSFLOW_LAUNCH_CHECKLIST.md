@@ -1,6 +1,6 @@
 # Launch checklist
 
-Tick a box only when the check was done on the real addresses, not on a developer's computer. Write the date and the name beside it. The reasons and the order are in the [launch plan](GO_DEVSFLOW_LAUNCH_MASTER_PLAN.md), the commands in [Domain and production](DOMAIN_AND_PRODUCTION_READINESS.md).
+Tick a box only when the check was done on the real addresses, not on a developer's computer. Write the date and the name beside it. The reasons and the order are in the [launch plan](GO_DEVSFLOW_LAUNCH_MASTER_PLAN.md), the commands in the [hosting guides](../infrastructure/TEMPORARY_HOSTING_ARCHITECTURE.md).
 
 ## 1. Decisions, before anything is published
 
@@ -17,7 +17,10 @@ Tick a box only when the check was done on the real addresses, not on a develope
 
 - [ ] `godevsflow.com` is registered to the company, with automatic renewal and two-step sign-in at the registrar
 - [ ] `https://godevsflow.com` and `https://api.godevsflow.com` answer with a valid certificate; `http` and `www` lead there
-- [ ] `infrastructure/production/smoke-test.sh` passes
+- [ ] Neon is on a paid plan, and `scripts/hosted-db.mjs check` says that everything is in order
+- [ ] Render has 2 GB of memory, and `TRUST_PROXY` was measured there
+- [ ] A file was uploaded, downloaded and deleted, and is still there after a new deployment
+- [ ] A sale was saved in well under a second, measured from India
 - [ ] The production settings hold new secrets, made on the server. None was copied from a developer's computer
 - [ ] `MFA_ENCRYPTION_KEY` is set, and a copy is kept in a safe place outside the server
 - [ ] A backup was written to another place, and **a restore from that copy was done** and logged in [Database backups](../execution/DATABASE_BACKUPS.md)

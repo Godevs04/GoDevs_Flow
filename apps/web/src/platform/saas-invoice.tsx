@@ -102,7 +102,7 @@ export interface SaasInvoice {
 }
 
 export const REASON_LABEL: Record<SaasInvoice['reason'], string> = {
-  conversion: 'New subscription', renewal: 'Renewal', plan_change: 'Plan change', module_purchase: 'Module purchase', manual: 'Manual',
+  conversion: 'New subscription', renewal: 'Renewal', plan_change: 'Plan change', module_purchase: 'Module or add-on', manual: 'Manual',
 };
 
 export const METHOD_LABEL: Record<SaasPayment['method'], string> = { bank_transfer: 'Bank transfer', upi: 'UPI', razorpay: 'Razorpay', other: 'Other' };

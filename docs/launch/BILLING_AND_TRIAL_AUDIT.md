@@ -43,9 +43,9 @@ A customer may pay an invoice that was cancelled or paid a moment before. The mo
 
 | Test | Result |
 |---|---|
-| Whole server test suite, with a stand-in for Razorpay | 617 passed, none failed, 2 skipped |
+| Whole server test suite, with a stand-in for Razorpay | 676 passed, none failed, 2 skipped on purpose (all launch work together) |
 | Of these, new tests for online payment | 43 passed |
-| Website tests, 6 of them new for paying | 37 passed |
+| Website tests | 76 passed |
 | Paying in a real browser, customer and staff side, with the stand-in | 2 passed |
 | The database change on a new database, with old bank transfers in it | Worked; the old payments are unchanged |
 
@@ -112,15 +112,20 @@ Found by reading the code.
 
 ### Email verification and password reset
 
-Being built separately. To be filled in when they are merged.
+Built on the server, the website and as a note in the phone app. Tested on the server and in a browser with a stand-in for the mail server. **No real mail was sent.**
 
-## Before launch: texts that are now wrong
+| Point | How it works |
+|---|---|
+| Confirming the address | The owner gets a mail after registering. The link works for 3 days |
+| Without confirming | The trial works all the same. A note in the app offers to send the mail again |
+| Forgotten password | The link works once, for 1 hour. Afterwards all devices are signed out, and the person is told by mail |
+| Unknown address | The answer is the same, so nobody can find out who is a customer |
+| Too many requests | At most 3 mails an hour for each person |
+| **No mail account on the server** | Registering works, nobody is asked to confirm, and **nobody can choose a new password alone** |
 
-The website still says that customers pay by bank transfer and that TeamGoDevs checks each payment by hand. These pages belong to another work package and were not changed here:
+## Texts on the website
 
-- `apps/web/src/home/LandingPage.tsx`: "Pay by UPI or bank transfer", and "pay the invoice by UPI or bank transfer".
-- `apps/web/src/home/pricing/content.ts`: the answer to "How do I pay?".
-- `apps/web/src/home/legal.tsx`: the privacy page must say that Razorpay handles subscription payments too. The refund rules need a legal check.
+Corrected: the pages no longer speak of bank transfers, and the privacy page names Razorpay for subscription payments. As long as `ONLINE_PAYMENTS_LIVE` is off in the website, its pages say that paid plans are not open yet. The refund rules still need a legal check.
 
 ## Your decisions
 
