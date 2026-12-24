@@ -119,6 +119,7 @@
 
 .anim-drawer { animation: drawer-in 220ms var(--ease-snap); }
 .anim-drawer-left { animation: drawer-left 220ms var(--ease-snap); }
+.anim-page { animation: rise 160ms var(--ease-snap); }
 .anim-fade { animation: fade-in 160ms var(--ease-snap); }
 .anim-pop { animation: pop-in 200ms var(--ease-snap); }
 .anim-toast { animation: toast-in 220ms var(--ease-snap); }

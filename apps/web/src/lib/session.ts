@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { can as canEval, isOwner } from '@godevsflow/shared/permissions';
+import type { Entitlements } from '@godevsflow/shared/entitlements';
 import { configureRealm, setToken } from './api';
 
 export interface NavEntry {
@@ -18,6 +19,7 @@ export interface TenantSession {
   activeModules: string[];
   branchAccess: { all: boolean; branchIds: string[] };
   heldBack?: string[];
+  entitlements?: Entitlements;
   requirePurchaseOrder?: boolean;
   branches: { id: string; name: string; code: string; isDefault: boolean }[];
   navigation: NavEntry[];

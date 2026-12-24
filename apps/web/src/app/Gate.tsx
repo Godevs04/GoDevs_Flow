@@ -2,12 +2,14 @@ import { isPermissionActive } from '@godevsflow/shared/permissions';
 import { Blocks } from 'lucide-react';
 import { Link } from 'react-router';
 import { useCan, useTenant } from '../lib/session';
-import { Denied } from '../ui';
+import { featureOfPermission } from '@godevsflow/shared/entitlements';
+import { Denied, UpgradeNotice } from '../ui';
 
 /** Route-level gate: module must be active and the role must hold the permission. The API enforces both again. */
 export function Gate({ permission, children }: { permission: string; children: React.ReactNode }) {
   const can = useCan();
   const active = useTenant((s) => s.session?.activeModules ?? []);
+  const held = useTenant((s) => s.session?.heldBack) ?? [];
   if (!isPermissionActive(active, permission)) {
     return (
       <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
@@ -17,5 +19,8 @@ export function Gate({ permission, children }: { permission: string; children: R
       </div>
     );
   }
+  // Left out by the plan, not by the person's role.
+  const feature = held.some((p) => permission.startsWith(p)) ? featureOfPermission(permission) : undefined;
+  if (feature) return <UpgradeNotice feature={feature} />;
   return can(permission) ? <>{children}</> : <Denied permission={permission} />;
 }

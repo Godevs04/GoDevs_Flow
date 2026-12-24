@@ -30,6 +30,7 @@ import { BranchesPage } from './pages/BranchesPage';
 import { HomePage } from './pages/HomePage';
 import { ModulesPage } from './pages/ModulesPage';
 import { RolesPage } from './pages/RolesPage';
+import { IntegrationsPage } from './pages/IntegrationsPage';
 import { IndustryPage } from './pages/IndustryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
@@ -87,6 +88,7 @@ export const tenantRoutes: RouteObject[] = [
       { path: 'modules', element: <Gate permission="core.module.view"><ModulesPage /></Gate> },
       { path: 'settings', element: <Gate permission="core.organization.view"><SettingsPage /></Gate> },
       { path: 'settings/industry', element: <Gate permission="core.organization.configure"><IndustryPage /></Gate> },
+      { path: 'settings/integrations', element: <Gate permission="core.organization.configure"><IntegrationsPage /></Gate> },
       { path: 'audit', element: <Gate permission="core.audit.view"><AuditPage /></Gate> },
       // ---- SaaS billing & support access (platform work package) ----
       { path: 'subscription', element: <Gate permission="core.subscription.view"><SubscriptionPage /></Gate> },

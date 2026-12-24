@@ -10,6 +10,7 @@ import { tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';
 import { initials, relative, countOf } from '../../lib/format';
 import { useCan, useTenant } from '../../lib/session';
+import { PlanNotes } from './plan-usage';
 import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, StatusDot, Table, TableSkeleton, Td, Th, toast, Tr } from '../../ui';
 import type { Branch, Paged, Role, UserRow } from '../types';
 
@@ -169,6 +170,7 @@ export function UsersPage() {
         description="People who can sign in to this organisation."
         actions={can('core.user.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')} disabled={!roles.data || !branches.data}>Add user</Button>}
       />
+      <PlanNotes only={['users']} />
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
           <div className="relative w-full max-w-xs">

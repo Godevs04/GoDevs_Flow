@@ -5,6 +5,7 @@ import { usePlatform } from '../lib/session';
 import { PlatformLoginPage } from './PlatformLogin';
 import { PlatformShell } from './PlatformShell';
 import { ModuleCatalogPage, PlansPage, PlatformAuditPage } from './pages/CatalogPages';
+import { AddonsPage, InsightsPage } from './pages/EntitlementPages';
 import { OverviewPage } from './pages/OverviewPage';
 import { TenantDetailPage, TenantsPage } from './pages/TenantsPage';
 import { BillingPage, InvoiceDetailPage } from './pages/BillingPages';
@@ -41,6 +42,8 @@ export const platformRoutes: RouteObject[] = [
       { path: 'tenants', element: <TenantsPage /> },
       { path: 'tenants/:id', element: <TenantDetailPage /> },
       { path: 'plans', element: <PlansPage /> },
+      { path: 'addons', element: <AddonsPage /> },
+      { path: 'insights', element: <InsightsPage /> },
       { path: 'modules', element: <ModuleCatalogPage /> },
       { path: 'audit', element: <PlatformAuditPage /> },
       { path: 'billing', element: <BillingPage /> },

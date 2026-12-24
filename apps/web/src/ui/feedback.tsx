@@ -3,7 +3,9 @@ import { AlertTriangle, Check, Lock, RefreshCw, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
 import { ApiError } from '../lib/api';
+import type { FeatureId } from '@godevsflow/shared/entitlements';
 import { Button } from './controls';
+import { UpgradeNotice } from './plan';
 
 // ---- toasts -------------------------------------------------------------------
 
@@ -77,6 +79,7 @@ export function EmptyState({ title, body, action, icon }: { title: string; body?
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const e = error instanceof ApiError ? error : null;
+  if (e?.code === 'PLAN_REQUIRED') return <UpgradeNotice feature={e.details!.feature as FeatureId} />;
   if (e && (e.code === 'FORBIDDEN' || e.code === 'MODULE_INACTIVE' || e.code === 'SUBSCRIPTION_INACTIVE')) return <Denied error={e} />;
   return (
     <div role="alert" className="flex flex-col items-center gap-2 px-6 py-12 text-center">

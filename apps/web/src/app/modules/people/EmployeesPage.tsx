@@ -134,10 +134,10 @@ export function EmployeeDrawer({ employee, onClose, departments }: { employee: E
       });
       return isNew ? tenantApi.post<Employee>('/employees', body) : tenantApi.patch<Employee>(`/employees/${(employee as Employee).id}`, body);
     },
-    onSuccess: (e) => {
+    onSuccess: async (e) => {
       toast.success(isNew ? `${e.name} added as ${e.code}` : 'Employee updated');
       void qc.invalidateQueries({ queryKey: ['employees'] });
-      void qc.invalidateQueries({ queryKey: ['employee', e.id] });
+      await qc.invalidateQueries({ queryKey: ['employee', e.id] }); // before the form closes, so that it never opens with old details
       onClose();
     },
     onError: (e) => {

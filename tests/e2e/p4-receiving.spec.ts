@@ -50,8 +50,10 @@ test('with orders compulsory, goods cannot be entered without one until it is sw
   const set = async (on: boolean) => {
     await page.goto('/app/settings');
     await box.setChecked(on);
+    // Saving renews the session. Leaving before that has ended would sign the user out.
+    const renewed = page.waitForResponse('**/auth/refresh');
     await page.getByRole('button', { name: 'Save billing settings' }).click();
-    await expect(page.getByText(/saved/i).first()).toBeVisible();
+    await (await renewed).finished();
   };
   await set(true);
   try {

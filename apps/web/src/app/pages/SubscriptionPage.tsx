@@ -6,6 +6,7 @@ import { ApiError, refresh, tenantApi } from '../../lib/api';
 import { date, money } from '../../lib/format';
 import { useCan } from '../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, Table, Tabs, Td, Th, toast, Tr } from '../../ui';
+import { ExtrasPanel, PlanNotes, UsagePanel } from './plan-usage';
 import { InvoicePrintView, InvoiceStatusBadge, PaymentsList, REASON_LABEL, type SaasInvoice } from '../../platform/saas-invoice';
 
 type Interval = 'monthly' | 'annual';
@@ -21,6 +22,8 @@ interface Overview {
   plans: PlanOption[];
   invoices: SaasInvoice[];
   outstanding: { id: string; number: string; totalMinor: number; dueDate: string; overdue: boolean }[];
+  /** A plan that starts when its payment is confirmed. */
+  waitingChange: { invoiceId: string; number: string; totalMinor: number; interval: Interval; planName: string; paymentReported: boolean } | null;
   nextRenewal: { on: string; periodEnd: string; charges: { description: string; amountMinor: number }[]; totalMinor: number; creditAppliedMinor: number } | null;
   graceDays: number;
   paymentMethods: { id: 'manual' | 'razorpay'; label: string; configured: boolean }[];
@@ -33,6 +36,9 @@ interface Quote {
   periodStart: string;
   periodEnd: string;
   totals: { taxableMinor: number; taxMinor: number; totalMinor: number; creditAppliedMinor: number };
+  conflicts: { code: string; message: string }[];
+  gains: string[];
+  losses: string[];
 }
 
 const STATUS: Record<NonNullable<Overview['subscription']>['status'], { label: string; tone: 'info' | 'positive' | 'warning' | 'danger' | 'neutral' }> = {
@@ -64,6 +70,11 @@ export function SubscriptionPage() {
   const cancel = useMutation({
     mutationFn: (on: boolean) => (on ? tenantApi.post('/billing/cancel', { reason: cancelReason || undefined }) : tenantApi.post('/billing/resume')),
     onSuccess: async (_r, on) => (setCancelOpen(false), await invalidate(), toast.success(on ? 'Your subscription will end with the current period. Your data is kept.' : 'Cancellation withdrawn')),
+    onError: (e) => toast.error(e),
+  });
+  const withdraw = useMutation({
+    mutationFn: () => tenantApi.post('/billing/change-plan/withdraw'),
+    onSuccess: async () => (await invalidate(), toast.success('Withdrawn. Your plan stays as it is.')),
     onError: (e) => toast.error(e),
   });
   const addon = useMutation({
@@ -99,6 +110,21 @@ export function SubscriptionPage() {
           Payment is overdue. Pay by {date(sub.graceEndsAt)} to avoid suspension.
         </div>
       )}
+
+      {d.waitingChange && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-solid px-4 py-3 text-[13px]">
+          <p className="min-w-60 flex-1">
+            <span className="font-semibold">{d.waitingChange.planName} ({d.waitingChange.interval}) starts when your payment is confirmed.</span>{' '}
+            {d.waitingChange.paymentReported
+              ? `TeamGoDevs is checking your payment for ${d.waitingChange.number}.`
+              : `Pay invoice ${d.waitingChange.number} by bank transfer or UPI and enter the reference.`}{' '}
+            {sub?.status === 'trialing' ? 'Until then your free trial goes on unchanged.' : 'Until then your subscription stays as it is.'}
+          </p>
+          {manage && !d.waitingChange.paymentReported && <Button size="sm" variant="ghost" loading={withdraw.isPending} onClick={() => withdraw.mutate()}>Withdraw</Button>}
+        </div>
+      )}
+
+      <PlanNotes link={false} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-4">
@@ -191,6 +217,9 @@ export function SubscriptionPage() {
             )}
           </Panel>
 
+          <UsagePanel />
+          <ExtrasPanel interval={sub?.interval ?? 'monthly'} canBuy={paid} onDone={invalidate} />
+
           {d.nextRenewal && (
             <Panel title="Next renewal">
               <p className="text-[13px] text-ink-3">On {date(d.nextRenewal.on)}, for {date(d.nextRenewal.on)} – {date(d.nextRenewal.periodEnd)}</p>
@@ -219,7 +248,7 @@ export function SubscriptionPage() {
         </div>
       </div>
 
-      {change && <ChangePlanDialog plan={change.plan} interval={iv} convert={change.convert} onClose={() => setChange(null)} onDone={invalidate} />}
+      {change && <ChangePlanDialog plan={change.plan} interval={iv} current={paid ? sub.interval : null} convert={change.convert} onClose={() => setChange(null)} onDone={invalidate} />}
       {pay && <PayDialog invoiceId={pay} methods={d.paymentMethods} onClose={() => setPay(null)} onDone={invalidate} />}
       <Dialog open={cancelOpen} onClose={() => setCancelOpen(false)} title="Cancel at the end of this period?" tone="danger"
         footer={<><Button onClick={() => setCancelOpen(false)}>Keep subscription</Button><Button variant="danger" loading={cancel.isPending} onClick={() => cancel.mutate(true)}>Schedule cancellation</Button></>}>
@@ -230,15 +259,15 @@ export function SubscriptionPage() {
   );
 }
 
-function ChangePlanDialog({ plan, interval, convert, onClose, onDone }: { plan: PlanOption; interval: Interval; convert: boolean; onClose: () => void; onDone: () => Promise<void> }) {
+function ChangePlanDialog({ plan, interval, current, convert, onClose, onDone }: { plan: PlanOption; interval: Interval; current: Interval | null; convert: boolean; onClose: () => void; onDone: () => Promise<void> }) {
   const body = { planId: plan.id, interval };
   const quote = useQuery({ queryKey: ['billing', 'quote', body, convert], queryFn: () => tenantApi.post<Quote>('/billing/quote', { ...body, convert }), retry: false });
   const apply = useMutation({
-    mutationFn: () => tenantApi.post<{ invoice: SaasInvoice | null }>(convert ? '/billing/subscribe' : '/billing/change-plan', body),
+    mutationFn: () => tenantApi.post<{ invoice: SaasInvoice | null; waiting: boolean }>(convert ? '/billing/subscribe' : '/billing/change-plan', body),
     onSuccess: async (r) => {
       onClose();
       await onDone();
-      toast.success(r.invoice ? `Done. Invoice ${r.invoice.number} for ${money(r.invoice.totalMinor)} is ready to pay.` : `You are now on ${plan.name}.`);
+      toast.success(r.waiting && r.invoice ? `Invoice ${r.invoice.number} for ${money(r.invoice.totalMinor)} is ready to pay. ${plan.name} starts when the payment is confirmed.` : `You are now on ${plan.name}.`);
     },
     onError: (e) => toast.error(e),
   });
@@ -246,17 +275,25 @@ function ChangePlanDialog({ plan, interval, convert, onClose, onDone }: { plan: 
   const title = convert ? `Subscribe to ${plan.name}` : q?.mode === 'switch_trial' ? `Try ${plan.name} instead` : `Move to ${plan.name}`;
   return (
     <Dialog open onClose={onClose} title={title} wide
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!q} loading={apply.isPending} onClick={() => apply.mutate()}>{q && q.totals.totalMinor > 0 ? `Confirm · ${money(q.totals.totalMinor)}` : 'Confirm'}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!q || q.conflicts.length > 0} loading={apply.isPending} onClick={() => apply.mutate()}>{q && q.totals.totalMinor > 0 ? `Confirm · ${money(q.totals.totalMinor)}` : 'Confirm'}</Button></>}>
       {quote.isLoading ? <Skeleton className="h-24 w-full" /> : quote.isError ? (
         <p role="alert" className="text-danger">{quote.error instanceof ApiError ? quote.error.message : 'This change is not possible right now.'}</p>
       ) : q && (
         <div className="text-[13px]">
+          {q.conflicts.length > 0 && (
+            <div role="alert" className="mb-3 rounded-control border border-warning/25 bg-warning-soft p-3 text-warning">
+              <p className="font-semibold">Before you can move:</p>
+              <ul className="mt-1 list-disc pl-5">{q.conflicts.map((c) => <li key={c.message}>{c.message}</li>)}</ul>
+            </div>
+          )}
+          {q.gains.length > 0 && <p className="mb-1">You get: {q.gains.join(', ')}.</p>}
+          {q.losses.length > 0 && <p className="mb-3">You will no longer have: {q.losses.join(', ')}. Your records stay and can be seen on the web.</p>}
           {q.mode === 'switch_trial' && <p>Your free trial continues on {plan.name} with its limits and modules. Nothing is charged now.</p>}
-          {q.mode === 'subscribe' && <p>A new {interval} period starts today ({date(q.periodStart)} – {date(q.periodEnd)}). The invoice is payable by bank transfer or UPI.</p>}
-          {q.mode === 'change' && <p>{q.charges.length ? 'You pay only the difference for the rest of the current period.' : 'The unused difference becomes credit on your next invoice.'}</p>}
+          {q.mode === 'subscribe' && <p>Your paid {interval === 'annual' ? 'year' : 'month'} starts on the day the payment is confirmed. Until then nothing changes. The invoice is payable by bank transfer or UPI.</p>}
+          {q.mode === 'change' && <p>{q.totals.totalMinor === 0 ? 'The change is made at once. An unused difference becomes credit on your next invoice.' : interval === current ? 'You pay only the difference for the rest of the current period. The plan changes when the payment is confirmed.' : 'What is left of your present period is taken off. The new period starts when the payment is confirmed.'}</p>}
           {q.charges.length > 0 && (
             <ul className="mt-3 flex flex-col gap-1 rounded-control border border-line p-3">
-              {q.charges.map((c, i) => <li key={i} className="flex justify-between gap-4"><span>{c.description}</span><span className="tabular">{money(c.amountMinor)}</span></li>)}
+              {q.charges.map((c, i) => <li key={i} className="flex justify-between gap-4"><span>{q.totals.totalMinor > 0 && interval !== current ? c.description.split(' · ')[0] : c.description}</span><span className="tabular">{money(c.amountMinor)}</span></li>)}
               {q.totals.creditAppliedMinor > 0 && <li className="flex justify-between text-positive"><span>Credit applied</span><span className="tabular">− {money(q.totals.creditAppliedMinor)}</span></li>}
               <li className="flex justify-between"><span>GST</span><span className="tabular">{money(q.totals.taxMinor)}</span></li>
               <li className="mt-1 flex justify-between border-t border-line pt-1 font-semibold"><span>Total</span><span className="tabular">{money(q.totals.totalMinor)}</span></li>

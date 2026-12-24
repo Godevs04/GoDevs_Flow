@@ -27,7 +27,7 @@ test('tenant list, detail, suspend and reactivate', async ({ page, browser, cons
   await shot(page, '22-tenant-detail');
 
   await page.getByRole('button', { name: 'Suspend tenant' }).click();
-  await page.getByLabel(/Reason/).fill('E2E: payment overdue');
+  await page.getByRole('alertdialog').getByLabel(/Reason/).fill('E2E: payment overdue');
   await page.getByRole('button', { name: 'Suspend now' }).click();
   await expect(page.getByText('Suspended: E2E: payment overdue')).toBeVisible();
 
@@ -59,7 +59,7 @@ test('plans: create with exact rupee pricing', async ({ page, consoleErrors }) =
   await d.getByLabel('POS & billing').check();
   await shot(page, '23-plan-drawer');
   await d.getByRole('button', { name: 'Create plan' }).click();
-  await expect(page.getByRole('cell', { name: new RegExp(`Counter Plus ${code}`) })).toBeVisible();
+  await expect(page.getByRole('cell', { name: new RegExp(`Counter Plus Draft ?${code}`) })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: code }).getByRole('cell', { name: '₹1,499.50' })).toBeVisible();
   await shot(page, '24-plans');
   expect(consoleErrors).toEqual([]);

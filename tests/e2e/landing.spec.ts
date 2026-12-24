@@ -50,3 +50,10 @@ test('the homepage shows live plans, keeps every link inside GoDevsFlow and star
   await expect(page.getByRole('heading', { name: 'Buy Pharmacy?' })).toBeVisible();
   expect(consoleErrors).toEqual([]);
 });
+
+test('the dark Industries section really is dark behind its white text', async ({ page }) => {
+  await page.goto('/');
+  const section = page.locator('section', { has: page.locator('#industries') });
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toHaveCSS('background-color', 'rgb(8, 35, 39)');
+});

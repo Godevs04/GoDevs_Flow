@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeftRight, BadgeCheck, BadgeIndianRupee, BarChart3, Blocks, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarOff, ChefHat, ChevronDown, Circle, ClipboardPen, Inbox, Wand2,
   ClipboardCheck, ClipboardList, Contact, CookingPot, Factory, Handshake, Home, IdCard, Landmark, LayoutGrid, LineChart, LogOut, Menu, Network, Package, PackageCheck,
@@ -316,18 +315,10 @@ export function AppShell() {
         </header>
         <SubscriptionBar />
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
-              className={fullBleed ? 'h-full' : 'mx-auto max-w-[1440px] px-4 py-5 lg:px-6 lg:py-6'}
-            >
-              <Outlet />
-            </motion.div>
-          </AnimatePresence>
+          {/* Only an entrance. Waiting for the old page to leave could wait for ever: the outlet already shows the new page then. */}
+          <div key={location.pathname} className={clsx('anim-page', fullBleed ? 'h-full' : 'mx-auto max-w-[1440px] px-4 py-5 lg:px-6 lg:py-6')}>
+            <Outlet />
+          </div>
         </main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={session.navigation} />

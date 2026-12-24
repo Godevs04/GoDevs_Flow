@@ -4,10 +4,11 @@ import { Link, useNavigate } from 'react-router';
 import { getModule } from '@godevsflow/shared/modules';
 import { platformApi } from '../../lib/api';
 import { date, dateTime, money } from '../../lib/format';
-import { Badge, Button, Checkbox, Dialog, ErrorState, Field, Panel, Select, Skeleton, Table, Td, Th, toast, Tr } from '../../ui';
+import { usePlatform } from '../../lib/session';
+import { Badge, Button, Checkbox, Dialog, ErrorState, Field, Input, Panel, Select, Skeleton, Table, Td, Th, toast, Tr } from '../../ui';
 import { InvoiceStatusBadge, REASON_LABEL, type SaasInvoice } from '../saas-invoice';
 import type { Plan } from '../types';
-import { ORDER_STATUS, type MarketplaceOrderRow } from './BillingPages';
+import { ORDER_STATUS, orderedWhat, type MarketplaceOrderRow } from './BillingPages';
 import type { SupportGrantRow } from './OpsPages';
 
 interface TenantBilling {
@@ -36,6 +37,8 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
   const [planId, setPlanId] = useState('');
   const [interval, setBillingInterval] = useState<'monthly' | 'annual'>('monthly');
   const [convert, setConvert] = useState(false);
+  const isSuper = usePlatform((s) => s.user!.role) === 'super_admin';
+  const [contract, setContract] = useState('');
   const body = { planId, interval, convert };
   const quote = useQuery({
     queryKey: ['p', 'tenant', id, 'quote', body],
@@ -44,12 +47,13 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
     retry: false,
   });
   const apply = useMutation({
-    mutationFn: () => platformApi.post<{ invoice: SaasInvoice | null }>(`/tenants/${id}/billing/change-plan`, body),
+    mutationFn: () => platformApi.post<{ invoice: SaasInvoice | null; waiting: boolean }>(`/tenants/${id}/billing/change-plan`, { ...body, contract: contract.trim() || undefined }),
     onSuccess: async (r) => {
       setOpen(false);
+      setContract('');
       await qc.invalidateQueries({ queryKey: ['p', 'tenant', id] });
       await qc.invalidateQueries({ queryKey: ['p', 'billing'] });
-      toast.success(r.invoice ? `Plan updated; invoice ${r.invoice.number} issued` : 'Plan updated');
+      toast.success(r.waiting && r.invoice ? `Invoice ${r.invoice.number} issued. The plan starts when you confirm its payment.` : r.invoice ? `Plan started; invoice ${r.invoice.number} issued` : 'Plan updated');
     },
     onError: (e) => toast.error(e),
   });
@@ -92,7 +96,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
             {b.orders.map((o) => (
               <li key={o.id} className="flex items-center gap-2">
                 <span className="font-mono text-[12px]">{o.number}</span>
-                <span className="text-ink-2">{o.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ')}</span>
+                <span className="text-ink-2">{orderedWhat(o)}</span>
                 <Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge>
               </li>
             ))}
@@ -101,12 +105,13 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
       )}
       <Dialog open={open} onClose={() => setOpen(false)} title="Change plan with an invoice" wide
         footer={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!quote.data} loading={apply.isPending} onClick={() => apply.mutate()}>Apply change</Button></>}>
-        <p className="mb-3">Upgrades are charged pro rata for the rest of the period; downgrades become credit for the next invoice. For a manual override without an invoice, use the Subscription panel above.</p>
+        <p className="mb-3">When there is something to pay, the plan starts once the payment is confirmed; until then the customer keeps the trial or present plan. Upgrades cost the rest of the period; downgrades become credit at once.</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px]">
-          <Field label="Plan">{(p) => <Select {...p} value={planId} onChange={(e) => setPlanId(e.target.value)}>{(plans ?? []).filter((x) => x.status === 'active').map((x) => <option key={x.id} value={x.id}>{x.name} — {money(x.priceMonthlyMinor)}/mo</option>)}</Select>}</Field>
+          <Field label="Plan">{(p) => <Select {...p} value={planId} onChange={(e) => setPlanId(e.target.value)}>{(plans ?? []).map((x) => <option key={x.id} value={x.id}>{x.name} — {money(x.priceMonthlyMinor)}/mo</option>)}</Select>}</Field>
           <Field label="Billing">{(p) => <Select {...p} value={interval} onChange={(e) => setBillingInterval(e.target.value as 'monthly' | 'annual')}><option value="monthly">Monthly</option><option value="annual">Annual</option></Select>}</Field>
         </div>
         {subscriptionStatus === 'trialing' && <Checkbox className="mt-3" checked={convert} onChange={(e) => setConvert(e.target.checked)} label="Convert the trial to a paid subscription now" description="Unticked: only switches the plan being trialled, with no charge." />}
+        {isSuper && <div className="mt-3"><Field label="Contract reference" optional hint="For a signed contract only: the plan starts now and the invoice is payable on terms. Shown to the customer and kept in the audit logs.">{(p) => <Input {...p} value={contract} onChange={(e) => setContract(e.target.value)} maxLength={100} />}</Field></div>}
         <div className="mt-4 rounded-control border border-line p-3 text-[13px]">
           {quote.isLoading ? <Skeleton className="h-12 w-full" /> : quote.isError ? <p className="text-danger">{quote.error instanceof Error ? quote.error.message : 'Not possible'}</p> : quote.data && (
             <>

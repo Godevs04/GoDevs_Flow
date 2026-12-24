@@ -6,6 +6,7 @@ import { platformApi } from '../../lib/api';
 import { date, daysUntil, INDUSTRY_LABEL, countOf } from '../../lib/format';
 import { usePlatform } from '../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, Table, TableSkeleton, Td, Th, toast, Tr, type Tone } from '../../ui';
+import { TenantEntitlements } from './EntitlementPages';
 import type { ModuleDef, Plan, TenantDetail, TenantRow } from '../types';
 import { TenantBillingPanel, TenantSupportCard } from './TenantBilling';
 
@@ -111,17 +112,18 @@ export function TenantDetailPage() {
   const { id } = useParams();
   const qc = useQueryClient();
   const role = usePlatform((s) => s.user!.role);
-  const canOperate = role === 'super_admin' || role === 'operator';
+  const isSuper = role === 'super_admin';
+  const canOperate = isSuper || role === 'operator';
   const t = useQuery({ queryKey: ['p', 'tenant', id], queryFn: () => platformApi.get<TenantDetail>(`/tenants/${id}`) });
   const plans = useQuery({ queryKey: ['p', 'plans'], queryFn: () => platformApi.get<{ items: Plan[] }>('/plans'), enabled: canOperate });
   const modules = useQuery({ queryKey: ['p', 'modules'], queryFn: () => platformApi.get<{ items: ModuleDef[] }>('/modules') });
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [reason, setReason] = useState('');
-  const [subForm, setSubForm] = useState<{ planId: string; status: string; interval: string; currentPeriodEnd: string } | null>(null);
+  const [subForm, setSubForm] = useState<{ planId: string; status: string; interval: string; currentPeriodEnd: string; reason: string } | null>(null);
 
   useEffect(() => {
     const s = t.data?.subscription;
-    if (s) setSubForm({ planId: s.planId, status: s.status, interval: s.interval, currentPeriodEnd: s.currentPeriodEnd.slice(0, 10) });
+    if (s) setSubForm({ planId: s.planId, status: s.status, interval: s.interval, currentPeriodEnd: s.currentPeriodEnd.slice(0, 10), reason: '' });
   }, [t.data?.subscription]);
 
   const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ['p', 'tenant', id] }), qc.invalidateQueries({ queryKey: ['p', 'tenants'] }), qc.invalidateQueries({ queryKey: ['p', 'overview'] })]);
@@ -182,7 +184,7 @@ export function TenantDetailPage() {
                   ['Current period', `${date(s.currentPeriodStart)} – ${date(s.currentPeriodEnd)}`],
                   ...(s.trialEndsAt ? [['Trial ends', date(s.trialEndsAt)] as [string, string]] : []),
                 ]} />
-                {canOperate && subForm && plans.data && (
+                {isSuper && subForm && plans.data && (
                   <div className="grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-[1.3fr_1fr_1fr_1fr_auto] sm:items-end">
                     <Field label="Plan">{(p) => <Select {...p} value={subForm.planId} onChange={(e) => setSubForm({ ...subForm, planId: e.target.value })}>{plans.data.items.map((pl) => <option key={pl.id} value={pl.id}>{pl.name}</option>)}</Select>}</Field>
                     <Field label="Status">{(p) => (
@@ -192,7 +194,8 @@ export function TenantDetailPage() {
                     )}</Field>
                     <Field label="Billing">{(p) => <Select {...p} value={subForm.interval} onChange={(e) => setSubForm({ ...subForm, interval: e.target.value })}><option value="monthly">Monthly</option><option value="annual">Annual</option></Select>}</Field>
                     <Field label="Period ends">{(p) => <Input {...p} type="date" value={subForm.currentPeriodEnd} onChange={(e) => setSubForm({ ...subForm, currentPeriodEnd: e.target.value })} />}</Field>
-                    <Button variant="primary" loading={saveSub.isPending} onClick={() => saveSub.mutate()}>Apply</Button>
+                    <Field className="sm:col-span-4" label="Reason" hint="Such as the contract number. No invoice is made. Shown to the customer and kept in the audit logs.">{(p) => <Input {...p} value={subForm.reason} onChange={(e) => setSubForm({ ...subForm, reason: e.target.value })} maxLength={200} />}</Field>
+                    <Button variant="primary" disabled={subForm.reason.trim().length < 3} loading={saveSub.isPending} onClick={() => saveSub.mutate()}>Apply</Button>
                   </div>
                 )}
               </div>
@@ -216,7 +219,7 @@ export function TenantDetailPage() {
                           <Td align="right">
                             {e && e.status !== 'suspended'
                               ? <Button size="sm" variant="ghost" onClick={() => setEnt.mutate({ moduleId: m.moduleId, status: 'suspended' })}>Suspend</Button>
-                              : <Button size="sm" onClick={() => setEnt.mutate({ moduleId: m.moduleId, status: 'available' })}>{e ? 'Restore' : 'Grant'}</Button>}
+                              : (e || isSuper) && <Button size="sm" onClick={() => setEnt.mutate({ moduleId: m.moduleId, status: 'available' })}>{e ? 'Restore' : 'Grant'}</Button>}
                           </Td>
                         )}
                       </Tr>
@@ -226,7 +229,8 @@ export function TenantDetailPage() {
               </Table>
             )}
           </Panel>
-          <TenantBillingPanel id={id!} plans={plans.data?.items} canOperate={canOperate} subscriptionStatus={s?.status} />
+          <TenantEntitlements id={id!} />
+          <TenantBillingPanel id={id!} plans={plans.data?.items.filter((p) => p.status === 'active' && (isSuper || (p.publishedAt && p.selfService)))} canOperate={canOperate} subscriptionStatus={s?.status} />
         </div>
         <div className="flex flex-col gap-4">
           <TenantSupportCard id={id!} />

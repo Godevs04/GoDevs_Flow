@@ -100,10 +100,10 @@ export function SupplierDrawer({ supplier, onClose, onCreated }: { supplier: Sup
       const body = { name: d.name, phone: d.phone || undefined, email: d.email ?? '', gstin: d.gstin ?? '', address: d.address, paymentTermsDays: d.paymentTermsDays ?? 0, notes: d.notes || undefined, custom: customPayload(customDefs.data, d.custom) };
       return supplier === 'new' ? tenantApi.post<Supplier>('/suppliers', body) : tenantApi.patch<Supplier>(`/suppliers/${(supplier as Supplier).id}`, body);
     },
-    onSuccess: (s) => {
+    onSuccess: async (s) => {
       toast.success(supplier === 'new' ? `${s.name} added` : 'Supplier updated');
       void qc.invalidateQueries({ queryKey: ['suppliers'] });
-      void qc.invalidateQueries({ queryKey: ['supplier', s.id] });
+      await qc.invalidateQueries({ queryKey: ['supplier', s.id] }); // before the form closes, so that it never opens with old details
       onCreated?.(s);
       onClose();
     },

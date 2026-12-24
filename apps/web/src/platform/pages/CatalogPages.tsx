@@ -1,23 +1,14 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { parseDecimal, toDecimalString } from '@godevsflow/shared/money';
 import { ApiError, platformApi } from '../../lib/api';
 import { dateTime, money } from '../../lib/format';
 import { usePlatform } from '../../lib/session';
 import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Table, TableSkeleton, Td, Th, toast, Tr } from '../../ui';
+import type { FeatureId } from '@godevsflow/shared/entitlements';
+import { AdditionsButton, draftFeatures, FeatureFields, featuresOf, PublishBadge, PublishButton } from './plan-parts';
+import { toMinor, toRupees } from './rupees';
 import type { ModuleDef, Plan, PlatformEvent } from '../types';
-
-/** Rupee text ⇄ integer paise, without floating point. */
-function toMinor(v: string): number | null {
-  try {
-    const n = parseDecimal(v.replace(/,/g, '') || '0');
-    return n < 0n ? null : Number(n);
-  } catch {
-    return null;
-  }
-}
-const toRupees = (minor: number) => toDecimalString(BigInt(minor));
 
 interface PlanDraft {
   code: string;
@@ -31,7 +22,9 @@ interface PlanDraft {
   users: string;
   branches: string;
   warehouses: string;
-  status: 'active' | 'archived';
+  status: Plan['status'];
+  selfService: boolean;
+  features: Partial<Record<FeatureId, boolean | string>>;
 }
 
 function PlanDrawer({ plan, open, onClose, modules }: { plan?: Plan; open: boolean; onClose: () => void; modules: ModuleDef[] }) {
@@ -45,7 +38,8 @@ function PlanDrawer({ plan, open, onClose, modules }: { plan?: Plan; open: boole
       code: plan?.code ?? '', name: plan?.name ?? '', description: plan?.description ?? '',
       monthly: plan ? toRupees(plan.priceMonthlyMinor) : '', annual: plan ? toRupees(plan.priceAnnualMinor) : '', setup: plan ? toRupees(plan.setupFeeMinor) : '0',
       trialDays: String(plan?.trialDays ?? 14), includedModules: plan?.includedModules ?? [],
-      users: String(plan?.limits.users ?? 5), branches: String(plan?.limits.branches ?? 1), warehouses: String(plan?.limits.warehouses ?? 2), status: plan?.status ?? 'active',
+      users: String(plan?.limits.users ?? 5), branches: String(plan?.limits.branches ?? 1), warehouses: String(plan?.limits.warehouses ?? 2), status: plan?.status ?? 'draft',
+      selfService: plan?.selfService ?? true, features: draftFeatures(plan?.features ?? {}),
     });
   }, [open, plan]);
 
@@ -56,17 +50,18 @@ function PlanDrawer({ plan, open, onClose, modules }: { plan?: Plan; open: boole
       if (monthly === null) e.priceMonthlyMinor = 'Enter an amount like 2499 or 2499.00';
       if (annual === null) e.priceAnnualMinor = 'Enter an amount like 24990';
       if (setup === null) e.setupFeeMinor = 'Enter an amount';
+      const features = featuresOf(d!.features, e);
       if (Object.keys(e).length) throw new ApiError(422, 'VALIDATION_FAILED', 'Check the highlighted fields', { fields: e });
       const body = {
         name: d!.name, description: d!.description, priceMonthlyMinor: monthly, priceAnnualMinor: annual, setupFeeMinor: setup,
-        trialDays: Number(d!.trialDays), includedModules: d!.includedModules, status: d!.status,
+        trialDays: Number(d!.trialDays), includedModules: d!.includedModules, status: d!.status, selfService: d!.selfService, features,
         limits: { users: Number(d!.users), branches: Number(d!.branches), warehouses: Number(d!.warehouses) },
       };
       return plan ? platformApi.patch(`/plans/${plan.id}`, body) : platformApi.post('/plans', { ...body, code: d!.code });
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['p', 'plans'] });
-      toast.success(plan ? 'Plan updated. Existing subscribers keep their current limits until reassigned.' : 'Plan created');
+      toast.success(plan ? 'Plan saved. Present customers keep what they have.' : 'Plan saved. Customers cannot see it until you publish it.');
       onClose();
     },
     onError: (e) => {
@@ -115,9 +110,15 @@ function PlanDrawer({ plan, open, onClose, modules }: { plan?: Plan; open: boole
           </div>
           {errors.includedModules && <p className="mt-1 text-[12px] text-danger">{errors.includedModules}</p>}
         </fieldset>
-        {plan && (
-          <Field label="Availability">{(p) => <Select {...p} value={d.status} onChange={set('status')}><option value="active">Active — offered to new tenants</option><option value="archived">Archived — existing subscribers only</option></Select>}</Field>
-        )}
+        <FeatureFields value={d.features} onChange={(features) => setD({ ...d, features })} errors={errors} />
+        <Field label="Status" hint="Customers see a plan only after you publish it">{(p) => (
+          <Select {...p} value={d.status} onChange={set('status')}>
+            {(!plan || plan.status === 'draft') && <option value="draft">Draft: still being prepared</option>}
+            <option value="active">Active: can be given to customers</option>
+            {plan && <option value="archived">Archived: only present customers</option>}
+          </Select>
+        )}</Field>
+        <Checkbox checked={d.selfService} onChange={(e) => setD({ ...d, selfService: e.target.checked })} label="Customers can choose it alone" description="Off for plans that are arranged with you, like Enterprise. Such a plan cannot be published." />
       </div>
     </Drawer>
   );
@@ -142,12 +143,12 @@ export function PlansPage() {
           <EmptyState title="No plans yet" body="Create a plan so new organisations can start a trial." />
         ) : (
           <Table>
-            <thead><tr><Th>Plan</Th><Th align="right">Monthly</Th><Th align="right">Annual</Th><Th align="right">Trial</Th><Th>Limits (users · branches · locations)</Th><Th>Modules</Th><Th align="right">Subscribers</Th></tr></thead>
+            <thead><tr><Th>Plan</Th><Th align="right">Monthly</Th><Th align="right">Annual</Th><Th align="right">Trial</Th><Th>Limits (users · branches · locations)</Th><Th>Modules</Th><Th align="right">Subscribers</Th>{isSuper && <Th />}</tr></thead>
             <tbody>
               {plans.data!.items.map((p) => (
                 <Tr key={p.id} onClick={isSuper && modules.data ? () => setEditing(p) : undefined}>
                   <Td>
-                    <span className="flex items-center gap-2 font-medium">{p.name}{p.status === 'archived' && <Badge>Archived</Badge>}</span>
+                    <span className="flex items-center gap-2 font-medium">{p.name}<PublishBadge x={p} /></span>
                     <span className="block font-mono text-2xs text-ink-3">{p.code}</span>
                   </Td>
                   <Td align="right">{money(p.priceMonthlyMinor)}</Td>
@@ -156,6 +157,7 @@ export function PlansPage() {
                   <Td className="tabular text-ink-2">{p.limits.users} · {p.limits.branches} · {p.limits.warehouses}</Td>
                   <Td className="max-w-[280px] text-[12px] text-ink-2">{p.includedModules.map((m) => modName.get(m) ?? m).join(', ') || '—'}</Td>
                   <Td align="right">{p.subscribers}</Td>
+                  {isSuper && <Td align="right"><span className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}><PublishButton kind="plans" x={p} canPublish={p.status === 'active' && p.selfService} />{p.subscribers > 0 && <AdditionsButton plan={p} />}</span></Td>}
                 </Tr>
               ))}
             </tbody>

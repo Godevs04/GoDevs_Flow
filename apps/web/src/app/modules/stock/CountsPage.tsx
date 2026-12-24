@@ -52,12 +52,19 @@ function StartCountDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const [warehouseId, setWarehouseId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [note, setNote] = useState('');
+  const [part, setPart] = useState(1);
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories'), enabled: open });
   const wh = warehouseId || def?.id || '';
+  const range = `${wh}:${categoryId}`;
+  const [tooMany, setTooMany] = useState<{ items: number; parts: number; range: string } | null>(null);
+  const parts = tooMany?.range === range ? tooMany.parts : 1;
   const start = useMutation({
-    mutationFn: () => tenantApi.post<StockCount>('/stock/counts', { warehouseId: wh, categoryId: categoryId || undefined, note: note || undefined }),
-    onSuccess: (c) => (toast.success(`${c.number} started with ${c.lines?.length ?? 0} lines`), qc.invalidateQueries({ queryKey: ['stock-counts'] }), onClose(), navigate(`/app/stock/counts/${c.id}`)),
-    onError: toast.error,
+    mutationFn: () => tenantApi.post<StockCount>('/stock/counts', { warehouseId: wh, categoryId: categoryId || undefined, note: note || undefined, part: parts > 1 ? part : undefined }),
+    onSuccess: (c) => (setTooMany(null), toast.success(`${c.number} started with ${c.lines?.length ?? 0} lines`), qc.invalidateQueries({ queryKey: ['stock-counts'] }), onClose(), navigate(`/app/stock/counts/${c.id}`)),
+    onError: (e) => {
+      const d = e instanceof ApiError && e.code === 'LIMIT_REACHED' ? (e.details as { items: number; parts: number }) : null;
+      if (d) { setTooMany({ ...d, range }); setPart(1); } else toast.error(e);
+    },
   });
   return (
     <Dialog open={open} onClose={onClose} title="Start a stock count"
@@ -69,6 +76,11 @@ function StartCountDialog({ open, onClose }: { open: boolean; onClose: () => voi
             <option value="">All categories</option>{cats.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         )}</Field>
+        {parts > 1 && (
+          <Field label="Part" hint={`${tooMany!.items} items are too many for one count. Start one count for each part, or choose a category.`}>{(f) => (
+            <Select {...f} value={part} onChange={(e) => setPart(Number(e.target.value))}>{Array.from({ length: parts }, (_, i) => <option key={i} value={i + 1}>{`Part ${i + 1} of ${parts}, by name`}</option>)}</Select>
+          )}</Field>
+        )}
         <Field label="Note" optional>{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Month-end count, aisle 3" />}</Field>
         <p className="text-[12px] text-ink-3">System quantities are frozen when the count starts. Sales made while counting will show as differences — count during quiet hours.</p>
       </div>

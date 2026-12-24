@@ -6,6 +6,7 @@ import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, dateTime } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
+import { PlanNotes } from '../../pages/plan-usage';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, SearchInput, Select, Skeleton, Table, TableSkeleton, Td, Th, toast, useDebounced } from '../../../ui';
 import { FileIcon, VersionHistory } from './Attachments';
 import { ACCEPT, ENTITY_LABEL, MAX_MB, downloadDoc, entityLink, fileSize, uploadFile, type Folder, type StoredDoc } from './api';
@@ -47,6 +48,7 @@ export function DocumentsPage() {
             <Button variant="primary" icon={<Upload className="size-4" />} loading={upload.isPending} onClick={() => fileInput.current?.click()}>Upload</Button>
           </>
         )} />
+      <PlanNotes only={['storage.files_mb']} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
         <nav aria-label="Folders" className="glass h-fit rounded-panel p-2">
           {folders.isLoading ? <div className="space-y-1.5 p-1">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8" />)}</div>

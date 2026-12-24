@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Blocks, Building2, CreditCard, Gauge, LifeBuoy, LogOut, Menu, ReceiptIndianRupee, ScrollText, Server, ShieldCheck } from 'lucide-react';
+import { Blocks, Building2, CreditCard, Gauge, LifeBuoy, LogOut, Menu, PackagePlus, ReceiptIndianRupee, ScrollText, Server, ShieldCheck, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { platformApi } from '../lib/api';
@@ -13,8 +13,10 @@ const NAV = [
   { to: '/platform-admin', label: 'Overview', icon: Gauge, end: true },
   { to: '/platform-admin/tenants', label: 'Tenants', icon: Building2 },
   { to: '/platform-admin/plans', label: 'Plans & pricing', icon: CreditCard },
+  { to: '/platform-admin/addons', label: 'Add-ons', icon: PackagePlus },
   { to: '/platform-admin/modules', label: 'Module catalogue', icon: Blocks },
   { to: '/platform-admin/billing', label: 'Billing', icon: ReceiptIndianRupee },
+  { to: '/platform-admin/insights', label: 'Upgrades', icon: TrendingUp, roles: ['super_admin', 'operator'] },
   { to: '/platform-admin/support', label: 'Support access', icon: LifeBuoy },
   { to: '/platform-admin/deployments', label: 'Deployments', icon: Server },
   { to: '/platform-admin/audit', label: 'Platform audit', icon: ScrollText, roles: ['super_admin'] },

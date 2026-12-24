@@ -81,6 +81,8 @@ export interface SaasInvoice {
   amountPaidMinor: number;
   paidAt?: string;
   payments: SaasPayment[];
+  /** Set when a plan starts with the payment of this invoice; the dates are known from then on. */
+  planChange?: { periodStart?: string; periodEnd?: string } | null;
   orderId?: string;
   voidReason?: string;
   bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string };
@@ -93,15 +95,16 @@ export const REASON_LABEL: Record<SaasInvoice['reason'], string> = {
 
 export const METHOD_LABEL: Record<SaasPayment['method'], string> = { bank_transfer: 'Bank transfer', upi: 'UPI', razorpay: 'Razorpay', other: 'Other' };
 
-export function invoiceStatus(inv: Pick<SaasInvoice, 'status' | 'dueDate' | 'payments'>): { label: string; tone: Tone } {
+export function invoiceStatus(inv: Pick<SaasInvoice, 'status' | 'dueDate' | 'payments' | 'affectsStanding'>): { label: string; tone: Tone } {
   if (inv.status === 'void') return { label: 'Void', tone: 'neutral' };
   if (inv.status === 'paid') return { label: 'Paid', tone: 'positive' };
   if (inv.payments?.some((p) => p.status === 'submitted')) return { label: 'Awaiting confirmation', tone: 'info' };
-  if (new Date(inv.dueDate).getTime() < Date.now()) return { label: 'Overdue', tone: 'danger' };
+  // What waits for a payment to start is not a debt.
+  if (inv.affectsStanding && new Date(inv.dueDate).getTime() < Date.now()) return { label: 'Overdue', tone: 'danger' };
   return { label: 'Due', tone: 'warning' };
 }
 
-export function InvoiceStatusBadge({ inv }: { inv: Pick<SaasInvoice, 'status' | 'dueDate' | 'payments'> }) {
+export function InvoiceStatusBadge({ inv }: { inv: Parameters<typeof invoiceStatus>[0] }) {
   const s = invoiceStatus(inv);
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
@@ -114,6 +117,7 @@ const addr = (a?: Party['address']) => [a?.line1, a?.line2, [a?.city, a?.postalC
 export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
   const s = inv.seller ?? {};
   const b = inv.billTo ?? {};
+  const [from, to] = [inv.periodStart ?? inv.planChange?.periodStart, inv.periodEnd ?? inv.planChange?.periodEnd];
   return (
     <article className="gdf-doc mx-auto w-[210mm] max-w-full bg-white p-[12mm] text-[12px] leading-relaxed text-[#1b1f33]" aria-label={`Invoice ${inv.number}`}>
       <header className="flex items-start justify-between gap-6 border-b border-[#d8dbe8] pb-4">
@@ -143,7 +147,7 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
           <p className="text-[10px] font-semibold tracking-[0.08em] text-[#5a6078] uppercase">Supply</p>
           <p>Place of supply: {stateName(inv.placeOfSupply)}{inv.placeOfSupply ? ` (${inv.placeOfSupply})` : ''}</p>
           <p>{inv.interState ? 'Inter-state supply — IGST' : 'Intra-state supply — CGST + SGST'}</p>
-          <p>{REASON_LABEL[inv.reason]}{inv.periodStart && inv.periodEnd ? ` · ${date(inv.periodStart)} – ${date(inv.periodEnd)}` : ''}</p>
+          <p>{REASON_LABEL[inv.reason]}{from && to ? ` · ${date(from)} – ${date(to)}` : ''}</p>
         </div>
       </section>
       <table className="w-full border-collapse">

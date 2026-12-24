@@ -9,6 +9,7 @@ import { branchSchema, warehouseSchema, WAREHOUSE_TYPES } from '@godevsflow/shar
 import { tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';
 import { useCan } from '../../lib/session';
+import { PlanNotes } from './plan-usage';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, Table, Td, Th, toast, Tr } from '../../ui';
 import type { Branch, Warehouse } from '../types';
 
@@ -163,6 +164,7 @@ export function BranchesPage() {
         description="Where you trade and where stock is kept."
         actions={can('core.branch.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setDrawer('new')}>New branch</Button>}
       />
+      <PlanNotes only={['branches', 'warehouses']} />
       {branches.isError ? (
         <Panel><ErrorState error={branches.error} onRetry={() => branches.refetch()} /></Panel>
       ) : (

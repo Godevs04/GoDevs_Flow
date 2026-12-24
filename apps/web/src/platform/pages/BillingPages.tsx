@@ -25,7 +25,10 @@ export interface MarketplaceOrderRow {
   organizationId: string;
   organization?: { name: string; slug: string } | null;
   moduleIds: string[];
-  requestedModuleId: string;
+  requestedModuleId: string | null;
+  /** Set when the order is for an add-on instead of modules. */
+  addon?: { name: string } | null;
+  addonQuantity: number;
   status: 'awaiting_payment' | 'payment_submitted' | 'paid' | 'cancelled';
   requestedBy?: { name?: string };
   createdAt: string;
@@ -42,7 +45,8 @@ export const ORDER_STATUS: Record<MarketplaceOrderRow['status'], { label: string
   cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 
-const moduleNames = (ids: string[]) => ids.map((m) => getModule(m)?.name ?? m).join(', ');
+export const orderedWhat = (o: MarketplaceOrderRow) =>
+  o.addon ? `${o.addonQuantity > 1 ? `${o.addonQuantity} × ` : ''}${o.addon.name}` : o.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ');
 const canOperate = (role?: string) => role === 'super_admin' || role === 'operator';
 
 type Tab = 'invoices' | 'orders' | 'settings';
@@ -173,14 +177,14 @@ function OrdersTab() {
               <Tr key={o.id}>
                 <Td className="font-mono text-[12.5px]">{o.number}</Td>
                 <Td>{o.organization?.name ?? '—'}<span className="block text-[12px] text-ink-3">by {o.requestedBy?.name ?? '—'}</span></Td>
-                <Td className="text-ink-2">{moduleNames(o.moduleIds)}</Td>
+                <Td className="text-ink-2">{orderedWhat(o)}</Td>
                 <Td className="tabular text-ink-2">{date(o.createdAt)}</Td>
                 <Td align="right">{o.invoice ? money(o.invoice.totalMinor) : '—'}</Td>
                 <Td><Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge></Td>
                 <Td align="right">
                   <div className="flex justify-end gap-1.5">
                     {o.invoiceId && <Button size="sm" onClick={() => navigate(`/platform-admin/billing/invoices/${o.invoiceId}`)}>{o.status === 'payment_submitted' ? 'Review payment' : 'Invoice'}</Button>}
-                    {canOperate(role) && (o.status === 'awaiting_payment' || o.status === 'payment_submitted') && <Button size="sm" variant="ghost" onClick={() => setCancel(o)}>Cancel</Button>}
+                    {canOperate(role) && o.status === 'awaiting_payment' && <Button size="sm" variant="ghost" onClick={() => setCancel(o)}>Cancel</Button>}
                   </div>
                 </Td>
               </Tr>
@@ -277,7 +281,7 @@ export function InvoiceDetailPage() {
       setRecord(false);
       setReference('');
       await refresh();
-      toast.success(r.activated.length ? `Payment confirmed. Activated ${moduleNames(r.activated)}.` : 'Payment confirmed');
+      toast.success(r.activated.length ? `Payment confirmed. Activated ${r.activated.map((m) => getModule(m)?.name ?? m).join(', ')}.` : 'Payment confirmed');
     },
     onError: (e) => toast.error(e),
   });
@@ -318,9 +322,9 @@ export function InvoiceDetailPage() {
             </Panel>
             {data.order && (
               <Panel title={`Order ${data.order.number}`}>
-                <p className="text-[13px]">{moduleNames(data.order.moduleIds)}</p>
+                <p className="text-[13px]">{orderedWhat(data.order)}</p>
                 <Badge className="mt-2" tone={ORDER_STATUS[data.order.status].tone}>{ORDER_STATUS[data.order.status].label}</Badge>
-                <p className="mt-2 text-[12px] text-ink-3">Confirming payment activates these modules for the tenant in dependency order.</p>
+                <p className="mt-2 text-[12px] text-ink-3">{data.order.addon ? 'Confirming the payment starts this add-on.' : 'Confirming payment activates these modules for the tenant in dependency order.'}</p>
               </Panel>
             )}
             <Panel title="Tenant">

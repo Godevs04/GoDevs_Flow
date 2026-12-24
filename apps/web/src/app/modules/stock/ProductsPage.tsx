@@ -170,10 +170,11 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
       };
       return product === 'new' ? tenantApi.post<Product>('/products', body) : tenantApi.patch<Product>(`/products/${(product as Product).id}`, body);
     },
-    onSuccess: (p) => {
-      toast.success(product === 'new' ? `${p.name} added` : 'Item updated');
+    onSuccess: async (p) => {
       void qc.invalidateQueries({ queryKey: ['products'] });
-      void qc.invalidateQueries({ queryKey: ['product', p.id] });
+      // Before the form closes: opened again with the old details, saving would undo this change.
+      await qc.invalidateQueries({ queryKey: ['product', p.id] });
+      toast.success(product === 'new' ? `${p.name} added` : 'Item updated');
       onClose();
     },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),

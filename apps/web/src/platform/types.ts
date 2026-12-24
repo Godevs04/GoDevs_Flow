@@ -1,3 +1,5 @@
+import type { FeatureValues } from '@godevsflow/shared/entitlements';
+
 export interface TenantRow {
   id: string;
   name: string;
@@ -22,7 +24,10 @@ export interface Plan {
   trialDays: number;
   includedModules: string[];
   limits: { users: number; branches: number; warehouses: number };
-  status: 'active' | 'archived';
+  status: 'draft' | 'active' | 'archived';
+  features: FeatureValues;
+  selfService: boolean;
+  publishedAt: string | null;
   subscribers: number;
 }
 

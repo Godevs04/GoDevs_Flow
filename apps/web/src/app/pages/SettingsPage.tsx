@@ -8,7 +8,7 @@ import { organizationUpdateSchema } from '@godevsflow/shared/schemas';
 import { refresh, tenantApi } from '../../lib/api';
 import { applyServerErrors } from '../../lib/forms';
 import { date, INDUSTRY_LABEL } from '../../lib/format';
-import { useCan, useIsOwner } from '../../lib/session';
+import { useCan, useIsOwner, useTenant } from '../../lib/session';
 import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, toast } from '../../ui';
 import type { Organization } from '../types';
 import { SetupDialog } from './IndustryPage';
@@ -22,6 +22,7 @@ export function SettingsPage() {
   const can = useCan();
   const qc = useQueryClient();
   const isOwner = useIsOwner();
+  const hasApi = useTenant((s) => s.session?.entitlements?.switches.some((f) => f === 'api.public_access' || f === 'api.webhooks') ?? false);
   const [reviewing, setReviewing] = useState(false);
   const editable = can('core.organization.configure');
   const org = useQuery({ queryKey: ['organization'], queryFn: () => tenantApi.get<Organization>('/organization') });
@@ -103,6 +104,8 @@ export function SettingsPage() {
           ) : <Skeleton className="h-20 w-full" />}
           <div className="mt-3 flex flex-wrap gap-2">
             {isOwner && <Link to="/app/settings/industry" className="inline-flex h-8 items-center rounded-control border border-line-strong px-3 text-[13px] font-medium hover:bg-sunken">Change industry</Link>}
+            {/* Shown only to businesses that have it: it is not on sale yet. */}
+            {isOwner && hasApi && <Link to="/app/settings/integrations" className="inline-flex h-8 items-center rounded-control border border-line-strong px-3 text-[13px] font-medium hover:bg-sunken">API and webhooks</Link>}
             {can('core.module.configure') && <Button size="sm" onClick={() => setReviewing(true)}>Review setup</Button>}
           </div>
           {reviewing && <SetupDialog onClose={() => setReviewing(false)} />}

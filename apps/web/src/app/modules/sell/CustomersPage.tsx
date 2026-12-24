@@ -112,10 +112,10 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
       };
       return customer === 'new' ? tenantApi.post<Customer>('/customers', body) : tenantApi.patch<Customer>(`/customers/${(customer as Customer).id}`, body);
     },
-    onSuccess: (c) => {
+    onSuccess: async (c) => {
       toast.success(customer === 'new' ? `${c.name} added` : 'Customer updated');
       void qc.invalidateQueries({ queryKey: ['customers'] });
-      void qc.invalidateQueries({ queryKey: ['customer', c.id] });
+      await qc.invalidateQueries({ queryKey: ['customer', c.id] }); // before the form closes, so that it never opens with old details
       onSaved?.(c);
       onClose();
     },
