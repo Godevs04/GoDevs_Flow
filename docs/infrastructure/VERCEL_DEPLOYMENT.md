@@ -25,7 +25,7 @@ The website is a set of finished files (Vite). It needs no server of its own. A 
 | Production branch | `main` |
 | `VITE_API_ORIGIN`, **Production only** | `https://api.godevsflow.com` |
 
-**Set `VITE_API_ORIGIN` before the first deployment.** Vercel's first deployment is always a production one, and the build stops on purpose when this address is missing.
+**Set `VITE_API_ORIGIN` before the first deployment.** Vercel's first deployment is always a production one, and the build stops on purpose when this address is missing. Without the domain, its value is the website's own address, see [below](#without-a-domain).
 
 It is the only variable of the website. **Everything whose name starts with `VITE_` can be read by every visitor**, so never put a secret there. No secret of the API belongs in Vercel.
 
@@ -37,6 +37,38 @@ A preview shows the public pages. **Signing in does not work there, and that is 
 - The API accepts only `https://godevsflow.com` (`CORS_ORIGINS`). Do not add preview addresses: any preview could then work with real customer data.
 
 Leave `VITE_API_ORIGIN` empty for previews. Keep Vercel's protection of previews on, which is the standard setting.
+
+### Without a domain
+
+For internal tests. The browser talks only to Vercel, and Vercel passes `/api` on to Render. Website and API then share one address, which the sign-in needs.
+
+1. Deploy the API first and note its exact address on Render.
+2. In `apps/web/vercel.json`, add as the **first** entry of `rewrites`:
+
+   ```json
+   { "source": "/api/:path*", "destination": "https://<service>.onrender.com/api/:path*" }
+   ```
+
+   and to `headers`:
+
+   ```json
+   { "source": "/api/:path*", "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }] }
+   ```
+
+3. In Vercel, Production: `VITE_API_ORIGIN` = `https://<project>.vercel.app`.
+4. In Render: `CORS_ORIGINS` and `APP_PUBLIC_URL` = the same address.
+
+**Never enter a guessed address in step 2.** If the name on Render belongs to somebody else, they receive every sign-in. That is why the file does not contain it yet.
+
+The second part of step 2 stops Vercel from [keeping copies of answers](https://vercel.com/docs/routing/rewrites), which it does by default in new projects. The API also marks its answers as private.
+
+Rehearsed on this computer with a stand-in for Vercel. **Not stated by Vercel, so to be tested there:** how long it waits for a starting server, and whether it passes live updates on. Take the lines out again when the domain is in use.
+
+### Who may deploy
+
+- On the free plan, [only commits by the owner of the Vercel account are published](https://vercel.com/docs/git/vercel-for-github), and only the owner of a personal repository can connect it.
+- The repository belongs to one GitHub user, and most commits are written by another. So the **repository's owner** opens the Vercel account and merges into `main` on GitHub's website. We expect that merge to count as their commit; the first deployment will show it.
+- Turn off deployments for every other branch, to save the allowance.
 
 ### Domain
 
@@ -50,8 +82,9 @@ A Vercel account, the GitHub repository (private), the domain, and the API at it
 
 ## Cost considerations
 
-- Vercel's free plan is for [non-commercial use only](https://vercel.com/terms). GoDevsFlow is commercial, so plan for Pro: [20 US dollars for each member and month](https://vercel.com/pricing) when checked on 24 December 2026.
-- Set a spending limit in Vercel.
+- **Now:** the free plan, for development and internal tests only.
+- **Before the first customer, also for a free trial:** Vercel's free plan is for [non-commercial use only](https://vercel.com/terms). Then Pro, with the owner's approval: [20 US dollars for each member and month](https://vercel.com/pricing) when checked on 24 December 2026.
+- On Pro, set a spending limit. Or serve the same files with `apps/web/Dockerfile` on a server of our own.
 
 ## Security concerns
 

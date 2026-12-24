@@ -26,6 +26,8 @@ d7045aa56bf529b058759fd0c02cddf7e4509dbd3ca79bb49882a68d9279572d
 3ede200277cf51e493493f6f01237264a00e314d6aefd2255fe044e0206f9a94
 142616ea3219e4e50f458ee97ea86b98be3c721ed9b694df740e42ed71eef31c
 915456b987ec27c9bd655823e259c6841f6660ad805c39a9eb4e35c90b0c2154
+f31689a26592e3668c89e152f1afb9be9cd3458ed6996f241781153ce18c848e
+14f553b13bf67a2e6dece61ce479cb7397a85536d86cc88be2b83579503d6855
 ```
 
 **After the migration** the database was compared with the second backup. All tables were equal except `saas_invoices`, which has the same 4 rows and one new, empty column.

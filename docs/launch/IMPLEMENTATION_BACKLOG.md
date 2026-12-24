@@ -1,6 +1,6 @@
 # What is still to be done
 
-State on 24 December 2026, after the launch work on the branch `phase-6/launch`. Numbers 31 and 32 were added later. Finished work is not listed; it is in the [launch plan](GO_DEVSFLOW_LAUNCH_MASTER_PLAN.md).
+State on 24 December 2026, after the launch work on the branch `phase-6/launch`. Numbers 31 to 34 were added later. Finished work is not listed; it is in the [launch plan](GO_DEVSFLOW_LAUNCH_MASTER_PLAN.md).
 
 **Size** says how much changes, not how long it takes: **S** is one place, **M** is one area with server, web, phone and tests, **L** is several areas or a new part of the product. **Owner** in the last column means that only you can do or decide it.
 
@@ -9,7 +9,7 @@ State on 24 December 2026, after the launch work on the branch `phase-6/launch`.
 | # | Task | Why it matters | Needs first | Affected | Size | Done when | Status | Workstream |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Buy `godevsflow.com` and set its DNS records | Nothing can be reached without it | Your purchase | DNS | S | The checks in the [domain checklist](DOMAIN_PURCHASE_AND_SETUP_CHECKLIST.md) pass | Not started | Owner |
-| 2 | Open Vercel, Render and a paid Neon plan, and put the first version there | The product runs only on a developer's computer today | 1, your approval of Singapore and of about 64 US dollars a month | [docs/infrastructure](../infrastructure/TEMPORARY_HOSTING_ARCHITECTURE.md) | M | The tests in the hosting guides pass on the real addresses | Prepared. The database was tested on Neon; nothing is deployed | Owner, infrastructure |
+| 2 | Open Vercel and Render on their free plans and put the first version there, for internal tests. **Before customers:** plans that allow them, or AWS | The product runs only on a developer's computer today | Your approval to deploy. For customers: 1, Singapore, and about 64 US dollars a month or AWS credits | [Hosting without spending](../infrastructure/ZERO_COST_HOSTING_PLAN.md) | M | The tests in the hosting guides pass on the real addresses | Prepared and rehearsed. The database was tested on Neon; nothing is deployed | Owner, infrastructure |
 | 3 | A mailbox for `hi@godevsflow.com` and an account that sends mail | New passwords, address confirmation, enquiries and support all depend on it | 1 | `SMTP_*`, `APP_PUBLIC_URL` | S | A real mail arrives in Gmail and Outlook, not in spam, and an answer comes back | Built and tested with a stand-in, no real mail sent | Owner, infrastructure |
 | 4 | A place for nightly backups, and one restore from it | Customers' books must survive the loss of an account. Neon keeps 6 hours on the free plan, 7 days on Launch | 2, storage account | `scripts/db-backup.mjs`, `scripts/ops-backup.mjs` | S | A restore from the remote copy was done and logged | Built, not running anywhere | Owner, infrastructure |
 | 5 | Monitoring with somebody who is told | Without it customers find a failure first | 2 | Health addresses | S | A stopped server causes a message to a named person | Addresses exist, no service chosen | Owner, infrastructure |
@@ -19,6 +19,8 @@ State on 24 December 2026, after the launch work on the branch `phase-6/launch`.
 | 9 | Support: switch on the first way, with hours and a responsible person | A trial without help loses customers | 3, your decision | Console, Support settings | S | A test request was answered by the person responsible | Built, all ways off | Owner, support |
 | 10 | Safari, Firefox, a real iPhone and a real Android phone on the finished address | Only Chrome was tested | 2 | Website and web app | S | The [launch checklist](GO_DEVSFLOW_LAUNCH_CHECKLIST.md) is ticked for each of them | Not started | Quality |
 | 31 | A private bucket for files | Uploads would be lost at the next deployment. The planned Sevalla connection is not in the code; any S3-compatible bucket works by settings | Your account | `S3_*` settings | S | A file was uploaded, downloaded and deleted on the real server | Not started | Owner, infrastructure |
+| 33 | Mail from a server on Render's free plan | The usual ports are blocked there | 3, a mail provider with another port, or sending over https | `delivery.adapters.ts`, only for the second way | S | A test mail arrives from the hosted server | Not started. Not needed on a paid plan or on AWS | Owner, infrastructure |
+| 34 | Error tracking with Sentry | An account alone does nothing: the code sends nothing to it | Your approval, because error details go to one more company | Server, later website and phone | M | A test error appears there, without names or amounts of customers | Not started | Owner, infrastructure |
 
 ## P0: before a customer can pay
 

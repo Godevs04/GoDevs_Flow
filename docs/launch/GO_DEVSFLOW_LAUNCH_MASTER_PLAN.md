@@ -5,15 +5,16 @@ For the business owner. State on 24 December 2026, branch `phase-6/launch`. Noth
 ## In short
 
 - **The product is ready for a first test on real servers.** Website, registration, 14-day trial, Starter and Growth, online payment and support are built, and the automatic tests pass.
-- **It is not open to the public yet.** The domain, the paid hosting, a mailbox, the limits of the plans and a lawyer's approval are missing. Most of the next steps are yours.
+- **For now, hosting may cost nothing.** Your internal tests run on free plans, which sleep and are [not allowed for customers](../infrastructure/ZERO_COST_HOSTING_PLAN.md).
+- **It is not open to the public yet.** The domain, hosting that is suitable for customers, a mailbox, the limits of the plans and a lawyer's approval are missing. Most of the next steps are yours.
 - **Trial and paid start are two separate dates.** The trial can open first. Paying opens after a real test with Razorpay.
 
 ## The three steps
 
 | Step | What people can do | What is missing |
 |---|---|---|
-| **1. Private test** | You and a few invited shops use the real addresses | Domain, hosting accounts, mailbox, file bucket |
-| **2. Public trial** | Anybody starts a 14-day trial of Starter or Growth | Step 1, limits of the plans, legal texts, company facts, backups, monitoring, one support channel, tests on real phones and in Safari |
+| **1. Internal test, at no cost** | You and your team use the product with invented data | Accounts at Vercel and Render, your approval to deploy |
+| **2. Public trial** | Anybody starts a 14-day trial of Starter or Growth | Step 1, domain, paid hosting or AWS credits, mailbox, file bucket, limits of the plans, legal texts, company facts, backups, monitoring, one support channel, tests on real phones and in Safari |
 | **3. Paid start** | Customers pay online and keep their plan | Step 2, prices, Razorpay approval, one real payment and refund, approval of the accountant |
 
 ## Your thirteen questions
@@ -51,16 +52,17 @@ For the business owner. State on 24 December 2026, branch `phase-6/launch`. Noth
 
 | Test | Result |
 |---|---|
-| Server, on PostgreSQL 18 | 676 passed, 2 skipped on purpose |
-| Phone app | 193 passed |
-| Website | 76 passed |
+| Server, on PostgreSQL 18 | 678 passed, 2 skipped on purpose |
+| Phone app | 201 passed |
+| Website | 86 passed |
 | Shared calculations | 106 passed |
 | In the browser (Chrome), against the complete product | 72 passed. Two first failed because their expectations were out of date; they were corrected and repeated |
+| Server that sleeps and needs a minute to start, with a stand-in for the host, in Chrome | Passed: nobody is signed out, nothing is sent twice |
 | Real Neon database: restart during sales, backup | Passed, see [Neon](../infrastructure/NEON_POSTGRESQL_SETUP.md#what-was-tested) |
 
 **In progress**
 
-- Checks on GitHub for this branch, among them the first real build of the server image
+- Checks on GitHub for this branch. The first run built the server image and started it, then failed twice: restoring uploaded files, which was a real fault, and one unsteady test. Both are corrected; the next run has to show it
 
 **Blocked** by something outside the software
 
@@ -68,7 +70,7 @@ For the business owner. State on 24 December 2026, branch `phase-6/launch`. Noth
 - Real mail: mailbox and domain
 - Tests on phones: devices, and an Expo build
 
-**Requires access to outside accounts:** domain registrar, Vercel, Render, paid Neon plan, file bucket, mail, Razorpay, Apple, Google
+**Requires access to outside accounts:** domain registrar, Vercel, Render, Neon, file bucket, mail, Razorpay, Apple, Google
 
 **Requires your approval:** the [decisions](#decisions) below, merging into `main`, every deployment
 
@@ -82,7 +84,7 @@ Needed for the public trial:
 
 1. Limits of Starter and Growth: users, branches, stock locations, storage.
 2. Is it acceptable that customer data is in Singapore? Neon has no region in India.
-3. Paid hosting of about 64 US dollars a month, plus domain, mail and files.
+3. Hosting for customers: about 64 US dollars a month, plus domain, mail and files, or AWS credits. **Decided on 24 December 2026: nothing is spent for now**, so this comes up again before the first customer.
 4. Which support channel opens first, at which hours, and who answers?
 5. How long are enquiries, support files and logs kept?
 6. What happens to a trial that ends before paying is possible?
@@ -101,7 +103,7 @@ The [launch checklist](GO_DEVSFLOW_LAUNCH_CHECKLIST.md) is ticked on the real ad
 
 | Risk | What reduces it |
 |---|---|
-| Neon's free plan stops the database after about 16 days in a month | Paid plan before the first shop |
+| Free plans sleep, and stop when their allowance is used up | Internal tests only. A suitable plan before the first shop |
 | A shop cannot bill because the service is away | Outside monitoring, a person on call, practised ways back |
 | Customers lose data | Nightly copy with another provider, and a restore that was really done |
 | Money is received but the plan does not start | The server asks Razorpay again by itself, and the console shows payments that need attention |

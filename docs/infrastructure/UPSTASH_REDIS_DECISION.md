@@ -4,7 +4,7 @@ For the owner and developers. Decided from the code on 24 December 2026.
 
 ## Decision
 
-**Not needed for the start. Do not open an Upstash account yet.** One API instance does everything Redis would do. Redis becomes necessary with the second instance.
+**Not needed, also not on the free plans. Do not open an Upstash account yet.** One API instance does everything Redis would do. Redis becomes necessary with the second instance.
 
 ## Current status
 

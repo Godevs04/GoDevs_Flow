@@ -17,7 +17,7 @@ Tick a box only when the check was done on the real addresses, not on a develope
 
 - [ ] `godevsflow.com` is registered to the company, with automatic renewal and two-step sign-in at the registrar
 - [ ] `https://godevsflow.com` and `https://api.godevsflow.com` answer with a valid certificate; `http` and `www` lead there
-- [ ] Neon is on a paid plan, and `scripts/hosted-db.mjs check` says that everything is in order
+- [ ] Vercel, Render and Neon are on plans that allow customers and do not sleep, approved by the owner, and `scripts/hosted-db.mjs check` says that everything is in order
 - [ ] Render has 2 GB of memory, and `TRUST_PROXY` was measured there
 - [ ] A file was uploaded, downloaded and deleted, and is still there after a new deployment
 - [ ] A sale was saved in well under a second, measured from India

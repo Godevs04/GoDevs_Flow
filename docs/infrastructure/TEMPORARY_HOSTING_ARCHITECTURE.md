@@ -2,11 +2,13 @@
 
 For the owner and developers. Prepared on 24 December 2026. **Everything is prepared, nothing is deployed.**
 
+> **Since 24 December 2026 the owner's rule is 0 US dollars a month.** For now, use the free plans as in [hosting without spending](ZERO_COST_HOSTING_PLAN.md). This page describes the setup **for customers**, which costs money and needs a new approval.
+
 ## In short
 
 - The plan works: website on Vercel, API on Render, database on Neon. **Redis is not needed yet.**
-- **Buy `godevsflow.com` first.** Without it, nobody can sign in on the hosted website.
-- Expect about **65 US dollars a month** for the smallest setup that is suitable for customers, plus taxes, the domain, mail and files.
+- For customers, **buy `godevsflow.com` first**. Internal tests [work without it](VERCEL_DEPLOYMENT.md#without-a-domain).
+- Expect about **65 US dollars a month** for the smallest setup that is suitable for customers, plus taxes, the domain, mail and files. **Not approved.**
 - Two things named in the plan are not in the repository: a **Sevalla** integration and **Sentry**.
 
 ## The parts
@@ -28,7 +30,7 @@ Razorpay ──────────┘                  ├──► Neon, S
 | Database | Neon, Singapore | Project exists and is empty. **Tested** | [Neon](NEON_POSTGRESQL_SETUP.md) |
 | Redis | Upstash, only if needed | Not needed with one API instance | [Decision](UPSTASH_REDIS_DECISION.md) |
 | Files | Sevalla | **Not in the repository.** Works by settings only; needs a bucket | [Files](RENDER_BACKEND_DEPLOYMENT.md#files) |
-| Monitoring | Sentry or what exists | **Neither exists.** Start with an outside check of `/health` | [Render](RENDER_BACKEND_DEPLOYMENT.md#external-dependencies) |
+| Monitoring | Sentry or what exists | **Neither exists.** For customers, start with an outside check of `/health`; on the free plans none, because it would keep them awake | [Render](RENDER_BACKEND_DEPLOYMENT.md#external-dependencies) |
 | Phone app | Expo EAS | Settings exist; the store builds use `api.godevsflow.com` | [Release guide](../release/README.md) |
 
 ## What the audit found
@@ -38,7 +40,7 @@ Razorpay ──────────┘                  ├──► Neon, S
 | The sign-in cookie works only inside one domain | `vercel.app` with `onrender.com` cannot sign in. The phone app can, because it does not use cookies |
 | A sale asks the database about 120 times | API and database must be in the same region |
 | The database never sleeps, because of checks every minute | Neon's free plan stops after about 16 days in a month |
-| Render's free service sleeps and blocks email | Not usable, not even for a serious test |
+| Render's free service sleeps and blocks email | Usable for internal tests since the apps wait for it; not for customers |
 | Render empties the disk at each deployment | Uploads need a bucket before the first upload |
 | Neon runs PostgreSQL 18, our tools were for 17 | Changed to 18 in CI, on servers and in the backup image. Development on 17 still works |
 | No connection to one provider in the business code | Moving later needs no rewrite |
@@ -47,7 +49,7 @@ Razorpay ──────────┘                  ├──► Neon, S
 
 [All settings and where they belong](ENVIRONMENT_VARIABLE_INVENTORY.md).
 
-**Order:**
+**Order for customers** (for the free test: [this order](ZERO_COST_HOSTING_PLAN.md#order-of-the-setup)):
 
 1. Buy the domain. Open the accounts in the company's name, with two-step sign-in and a second person.
 2. Merge to `main` after CI is green, including the job `image`.
@@ -111,7 +113,7 @@ Later only the API moves: from Render to one EC2 server. Website, database, file
 ## Decisions for the owner
 
 1. Is Singapore acceptable for customer data?
-2. Paid plans for Neon, Render and Vercel?
+2. Paid plans for Neon, Render and Vercel? For now: no. They come up again before the first customer.
 3. Is there a Sevalla bucket somewhere, or should a new one be made?
 4. Who watches the service, and with which tool?
 5. Where do nightly backups go?

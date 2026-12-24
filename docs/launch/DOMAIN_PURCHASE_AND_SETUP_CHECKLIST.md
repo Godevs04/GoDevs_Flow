@@ -72,7 +72,7 @@ Optional CAA records allow only named certificate authorities. A wrong one block
 
 ## 5. Website and redirects
 
-- [ ] **O** Open a Vercel account for the company with two-step sign-in. The free plan is for [non-commercial use only](https://vercel.com/terms), so choose a paid one.
+- [ ] **O** Open a Vercel account for the company with two-step sign-in. The free plan is for [non-commercial use only](https://vercel.com/terms), so it is enough for internal tests only. Before the first customer the website needs a plan that allows commercial use. That costs money and needs your approval.
 - [ ] **D** Connect the repository. Root directory: `apps/web`.
 - [ ] **D** Set `VITE_API_ORIGIN` = `https://api.godevsflow.com` for **Production**, then deploy. A later change needs a new deployment.
 - [ ] **O** Decide how versions go live. By default [every push to the production branch](https://vercel.com/docs/domains/working-with-domains/deploying-and-redirecting) publishes the website at once, even if the API is not ready for it.
@@ -161,7 +161,7 @@ Names only. The developer creates the secrets on the server with `openssl rand -
 
 - [ ] **O** Open the business account with the company's papers. Razorpay looks at the website and may ask for [pages about contact, prices, terms, privacy and refunds](https://razorpay.com/docs/payments/dashboard/account-settings/business-website-details?preferred-country=IN).
 - [ ] **D** Finish in **test mode** first. Test and live have separate keys and separate webhooks. As planned, the server refuses a test key in production unless `RAZORPAY_ALLOW_TEST_KEY=1`. Use a separate test server, or set it back to `0` **before customers can register**: with it, plans start without real money.
-- [ ] **D** In Razorpay: Account & Settings → Webhooks → add the address. Planned: `https://api.godevsflow.com/api/v1/webhooks/razorpay`. The payment work was not finished on 24 December, so check it in `.env.example`.
+- [ ] **D** In Razorpay: Account & Settings → Webhooks → add the address. Planned: `https://api.godevsflow.com/api/v1/webhooks/razorpay`. The payment work was not finished on 24 December, so check it in `apps/api/.env.example`.
 - [ ] **D** Enter a long random secret, and the same one on the server. It is not the API key.
 - [ ] **D** Choose only the events that the program handles.
 - [ ] **O** Give an alert address that people read. Razorpay [repeats for 24 hours and then switches the webhook off](https://razorpay.com/docs/webhooks/best-practices/).

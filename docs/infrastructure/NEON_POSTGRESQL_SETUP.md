@@ -5,7 +5,7 @@ For the person who sets up the hosting. Tested against Neon on 24 December 2026,
 ## In short
 
 - GoDevsFlow works on Neon. Structure, separation of customers, pooled connections, restarts and backups were tested.
-- **The project is on the free plan. Do not start with customers on it** ([why](#cost-considerations)).
+- **The project is on the free plan, and stays there for now.** Good for internal tests, not for customers ([why](#cost-considerations)).
 - The API and the database must be in the same region.
 
 ## Current status
@@ -42,7 +42,7 @@ node --env-file=.env.neon scripts/hosted-db.mjs check
 3. `migrate` creates the tables and the separation rules. From India it takes about three minutes. Once there are customers, it refuses to run without a backup from the last 24 hours.
 4. The last `check` must say that every table of a business has the separation rule.
 
-In Neon's console, also limit the largest computer size to control the cost.
+In Neon's console, also set the largest computer size to 0.25 CU. A larger one uses up the free hours faster.
 
 ### Pooled and direct
 
@@ -94,9 +94,10 @@ Prices from Neon's pages on 24 December 2026, in US dollars.
 | Storage | 1 GB | 0.35 for each GB and month |
 | Going back in time | 6 hours | 7 days |
 
-**GoDevsFlow never lets the database sleep.** Every minute it looks for expired online orders and unsent webhooks. Even the smallest size (0.25 CU) then uses about 180 CU-hours a month:
+**While the API is awake, the database does not sleep.** Every minute the API looks for expired online orders and unsent webhooks. How long the allowance lasts therefore depends on the API:
 
-- **Free:** the allowance is gone after about 16 days, and nobody can bill until the next month.
+- **Free, with the API on Render's free plan:** both sleep when nobody works. 100 CU-hours are 400 hours at the smallest size (0.25 CU), about 13 hours a day.
+- **Free, with an API that never sleeps:** about 180 CU-hours a month, so the allowance is gone after about 16 days, and nobody can bill until the next month.
 - **Launch:** about 19 dollars a month for the smallest size, more when it grows with the load, plus storage.
 
 ## Security concerns

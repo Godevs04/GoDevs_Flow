@@ -2,6 +2,46 @@
 
 For the person who sets up the hosting. Checked against the code on 24 December 2026. No values are listed here, and none may be added.
 
+## In short: one file for each part
+
+| Part | On your computer | Hosted | How many settings |
+|---|---|---|---|
+| **Backend** (API) | `apps/api/.env`, or the `.env` in the root as today | Render → Environment | Many, with secrets |
+| **Frontend** (website) | None needed | Vercel → Environment Variables | **One:** `VITE_API_ORIGIN` |
+| **Phone app** | `apps/mobile/.env.local`, only for a real phone | `eas.json`, or Expo → Environment variables | **One:** `EXPO_PUBLIC_API_URL` |
+
+Examples to copy: `apps/api/.env.example`, `apps/web/.env.example`, `apps/mobile/.env.example`.
+
+**The `.env` in the root holds backend settings only.** It only looks like one file for everything. **Never upload it to Vercel, and do not copy it to Render as a whole:** its values are for your computer.
+
+To give the backend its own folder as well, move the file once: `mv .env apps/api/.env`. This is optional. The API reads both places; when both exist, `apps/api/.env` wins.
+
+**About a file such as `apps/web/.env.prod`:** it is useful as your own note, but nothing reads it. The build tool only knows the name `.env.production`, and git ignores both, so Vercel never receives them. Type the value into Vercel itself.
+
+### The names in your `.env` today, sorted
+
+| Names | Render | Vercel | Expo |
+|---|---|---|---|
+| `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `PLATFORM_JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `CORS_ORIGINS`, `APP_PUBLIC_URL`, `TRUST_PROXY`, `DOCUMENT_STORAGE`, `S3_…` | Yes, **with new values** | No | No |
+| `SMTP_…`, `RAZORPAY_…`, `WHATSAPP_…` | Yes, when the function is used. For tests only test keys | No | No |
+| `BUSINESS_TIMEZONE`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `DEPLOYMENT_MODE`, `LOG_LEVEL`, `AUTH_RATE_LIMIT`, `API_RATE_LIMIT`, `JOBS_WORKER`, `REDIS_URL`, `API_DOCS` | Leave out: the defaults are right (`render.yaml` sets the time zone) | No | No |
+| `PORT` | Leave out: Render sets it | No | No |
+| **`DATABASE_MIGRATE_URL`** | **Never:** it opens every customer's data | No | No |
+| `SEED_PASSWORD` | Never: demo accounts only | No | No |
+| `PAYMENT_MAX_AMOUNT_INR` | No. Nothing in the code reads it, so it can be deleted | No | No |
+
+### Values for the free test, without a domain
+
+| Host | Name | Value |
+|---|---|---|
+| Vercel, Production | `VITE_API_ORIGIN` | `https://<project>.vercel.app` ([why](VERCEL_DEPLOYMENT.md#without-a-domain)) |
+| Render | `DATABASE_URL` | From `hosted-db.mjs role`, never from `.env.neon` |
+| Render | `CORS_ORIGINS`, `APP_PUBLIC_URL` | `https://<project>.vercel.app` |
+| Render | `TRUST_PROXY` | `1`, then [measure](RENDER_BACKEND_DEPLOYMENT.md#trust_proxy) |
+| Render | `S3_BUCKET` | `no-bucket-yet` |
+| Render | Everything else it asks for | Leave empty |
+| Expo, environment `preview` | `EXPO_PUBLIC_API_URL` | `https://<service>.onrender.com` |
+
 ## Current status
 
 The names below are complete for the hosted API, the website and the phone app. **No hosted value exists yet except Neon's**, which are in `.env.neon` on the owner's computer (not in Git). In production the API names every missing required setting and does not start.
@@ -16,12 +56,12 @@ The names below are complete for the hosted API, the website and the phone app. 
 | `DATABASE_URL` | **yes** | yes | Restricted user `gdf_app`, Neon's **pooled** address |
 | `JWT_SECRET`, `PLATFORM_JWT_SECRET` | **yes** | yes | Two different ones. Render makes them |
 | `MFA_ENCRYPTION_KEY` | **yes** | yes | Render makes it. **Keep a copy elsewhere.** If lost, staff cannot sign in and customers' webhook secrets are unreadable |
-| `CORS_ORIGINS`, `APP_PUBLIC_URL` | | yes | `https://godevsflow.com` |
+| `CORS_ORIGINS`, `APP_PUBLIC_URL` | | yes | `https://godevsflow.com`; for the free test the website's address on Vercel |
 | `TRUST_PROXY` | | yes | [Measured on Render](RENDER_BACKEND_DEPLOYMENT.md#trust_proxy); `1` behind Nginx on AWS |
 | `DOCUMENT_STORAGE` | | yes | `s3` |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` | | yes | From the file bucket |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | **yes** | yes | From the file bucket. For this bucket only |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | | for launch | Mail account for `hi@godevsflow.com`. Without it nobody can confirm an address or choose a new password |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | | for launch | Mail account for `hi@godevsflow.com`. Without it nobody can confirm an address or choose a new password. Render's free plan blocks the ports 25, 465 and 587 |
 | `SMTP_PASS` | **yes** | for launch | The same |
 | `RAZORPAY_KEY_ID` | | for paid plans | `rzp_live_…` |
 | `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | **yes** | for paid plans | Razorpay dashboard |
@@ -38,7 +78,7 @@ Limits and rarely changed settings are in [doc 10](../10-deployment.md#environme
 
 | Name | Secret | Where | Value |
 |---|---|---|---|
-| `VITE_API_ORIGIN` | no, public | Production only | `https://api.godevsflow.com` |
+| `VITE_API_ORIGIN` | no, public | Production only | `https://api.godevsflow.com`; without the domain the website's own address |
 
 ## Phone app (Expo EAS)
 
