@@ -25,7 +25,7 @@ For the business owner. State on 24 December 2026, branch `phase-6/launch`. Noth
 | 3 | Is Starter correctly enforced? | **Yes**, on the server. The amount of storage is your open decision |
 | 4 | Is Growth correctly enforced? | **Yes**, in the same way |
 | 5 | Is Professional completely hidden? | **Yes** on the website, in the public data and in the app. It stays in the console and the code |
-| 6 | Is the Razorpay sandbox complete? | **No.** Everything is built and tested against a stand-in. The sandbox needs your test keys |
+| 6 | Is the Razorpay sandbox complete? | **No.** Everything is built and tested against a stand-in. The server settings on the owner's computer already hold a key and its secret; the webhook secret is missing, and nothing was sent to Razorpay yet |
 | 7 | Is payment verification ready for production? | **Built, not proven.** Only Razorpay's signed message, or our own question to Razorpay, can start a plan. No real payment was made |
 | 8 | Do all four support channels work? | **No channel is running.** All four are built and switched off. They need people, hours and a mailbox |
 | 9 | Which Growth functions are incomplete? | On the phone: stock counts, supplier returns and payments, import, labels, transfers with batch or serial numbers. **The phone app is in no store yet**, so the website does not promise it |
@@ -64,7 +64,7 @@ For the business owner. State on 24 December 2026, branch `phase-6/launch`. Noth
 
 **Blocked** by something outside the software
 
-- Razorpay sandbox: test keys
+- Razorpay sandbox: the webhook secret, a check that the key is a test key, and an address that Razorpay can reach
 - Real mail: mailbox and domain
 - Tests on phones: devices, and an Expo build
 

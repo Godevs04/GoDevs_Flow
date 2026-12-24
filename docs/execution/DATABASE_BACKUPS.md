@@ -13,6 +13,8 @@ All are of `godevsflow` on this computer (PostgreSQL 17, port 5433). No producti
 | `godevsflow-2026-12-24T05-20-53-809Z` | 05:20:53 | 05:20:58 | Every table matches. 14 migrations | Repeating the phone's sale test |
 | `godevsflow-2026-12-24T05-24-16-285Z` | 05:24:16 | 05:24:20 | Every table matches. 14 migrations | Migration `20261227094000_bill_key_on_every_system` |
 | `godevsflow-2026-12-24T05-30-08-344Z` | 05:30:08 | 05:30:12 | Every table matches. 15 migrations | A separate, empty database to check that the migrations give the schema |
+| `godevsflow-2026-12-24T07-01-14-545Z` | 07:01:14 | 07:01:18 | Every table matches. 15 migrations | Before the launch work; no change followed |
+| `godevsflow-2026-12-24T08-25-18-235Z` | 08:25:18 | 08:25:21 | Every table matches. 15 migrations | The four launch migrations, up to `20261228093000_order_closed_and_photo_size` |
 
 SHA-256 of `database.dump`, in the same order:
 

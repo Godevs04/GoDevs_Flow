@@ -24,7 +24,7 @@ State on 24 December 2026, after the launch work on the branch `phase-6/launch`.
 
 | # | Task | Why it matters | Needs first | Affected | Size | Done when | Status | Workstream |
 |---|---|---|---|---|---|---|---|---|
-| 11 | Razorpay test account and test keys | Payment was tested against a stand-in only | Your account | API settings | S | The sandbox list in [Billing and trial](BILLING_AND_TRIAL_AUDIT.md) is done: success, failure, cancelled, late, refund, repeated message | Waiting for keys | Owner, payments |
+| 11 | Razorpay test account and test keys | Payment was tested against a stand-in only | Your account | API settings | S | The sandbox list in [Billing and trial](BILLING_AND_TRIAL_AUDIT.md) is done: success, failure, cancelled, late, refund, repeated message | A key and its secret are in the owner's local settings; the webhook secret is missing | Owner, payments |
 | 12 | Razorpay approval of the business and live keys | No real money without it | 1, 7, 8 | API settings | S | One real payment and its refund | Waiting | Owner, payments |
 | 13 | Prices of Starter and Growth | ₹999 and ₹2,499 are drafts and are shown nowhere | Your decision | Console | S | Published in the console | Waiting | Owner |
 | 14 | Rules: price at renewal, effect of a refund, trial ending before payment is open | The program follows them; today it uses the price of the day and leaves access after a refund to a person | Your decision | `billing.service.ts`, terms | S | Decided, and the terms say the same | Waiting | Owner, payments |
