@@ -25,7 +25,7 @@ Requirements: Node 22, pnpm 10 (`corepack enable`), PostgreSQL 17 (`brew install
 
 ```bash
 pnpm install
-cp .env.example .env          # dev falls back to clearly-labelled dev-only JWT secrets
+cp apps/api/.env.example apps/api/.env   # the API's settings; website and phone app need none on this computer
 pnpm dev:db                   # creates the app role and database, runs migrations + row-level security
 pnpm db:seed:reset            # synthetic demo organisations (refuses non-local / production targets)
 pnpm dev:api                  # http://127.0.0.1:4000  (/healthz, /readyz)

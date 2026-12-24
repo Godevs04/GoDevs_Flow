@@ -71,7 +71,7 @@ In production the API names every missing setting marked "yes" and does not star
 | `SEED_PASSWORD`, `SEED_ALLOW_HOSTS` | dev only | Ignored / refused when `NODE_ENV=production` |
 
 Secrets are injected by the platform's secret store (environment), never baked into images or committed.
-An empty value in `.env` (e.g. `SMTP_HOST=`) counts as not set.
+An empty value in `.env` (e.g. `SMTP_HOST=`) counts as not set. The API reads the `.env` in the root and `apps/api/.env`; when both exist, `apps/api/.env` wins.
 
 ### Database time zone
 The API runs every database session in UTC (`-c TimeZone=UTC`, added to `DATABASE_URL` in `apps/api/src/db/client.ts`), because
