@@ -21,7 +21,7 @@
  *   GDF_ALLOW_REMOTE_RESTORE=yes when the database is on another host (see db-backup.mjs)
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,7 +75,12 @@ async function backup() {
     // The archive must at least be readable before an older one may go.
     run('pg_restore', ['--list', '--file=/dev/null', join(parts, dump, 'database.dump')]);
     // Files after the database: every file a row speaks of is then in the copy.
-    if (files) run('tar', ['-cf', join(parts, FILES), '-C', files, '.']);
+    // What is in the folder, not the folder itself: a restore would set rights on a folder that may belong to somebody else.
+    const inside = files ? readdirSync(files) : [];
+    if (inside.length) {
+      writeFileSync(join(dir, 'names'), inside.map((n) => `./${n}\0`).join(''));
+      run('tar', ['-cf', join(parts, FILES), '-C', files, '--null', '-T', join(dir, 'names')]);
+    }
     run('tar', ['-cf', join(dir, 'backup.tar'), '-C', parts, '.']);
     run('age', ['--encrypt', '--recipient', recipient, '--output', join(dir, name), join(dir, 'backup.tar')]);
     run('rclone', ['copyto', join(dir, name), remotePath(remote, name)]);
