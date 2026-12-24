@@ -7,6 +7,7 @@ import { type z } from 'zod';
 import { platformLoginSchema } from '@godevsflow/shared/schemas';
 import { ApiError, platformApi } from '../lib/api';
 import { usePlatform, type PlatformUser } from '../lib/session';
+import { unanswered } from '../lib/wake';
 import { Button, Checkbox, Dialog, Field, Input, PasswordInput } from '../ui';
 
 interface Signed { accessToken: string; user: PlatformUser }
@@ -85,7 +86,12 @@ function useCodeCheck<T>(send: (code: string) => Promise<T>, onDone: (r: T) => v
     setBusy(true);
     setError(undefined);
     try {
-      onDone(await send(code.trim()));
+      // A request that got lost is sent once more, after the server has answered again. The server accepts each code only once.
+      onDone(await send(code.trim()).catch((x: unknown) => {
+        if (!(x instanceof ApiError) || x.status !== 0) throw x;
+        unanswered();
+        return send(code.trim());
+      }));
     } catch (x) {
       if (x instanceof ApiError && (x.details as { restart?: boolean } | undefined)?.restart) return onRestart(x.message);
       setCode('');
