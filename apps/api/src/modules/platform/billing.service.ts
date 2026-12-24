@@ -1,4 +1,4 @@
-import { calculateDocument, divRound, financialYear, getModule, includedModulesFor, missingDependencies, requiredChain, stateCodeOf } from '@godevsflow/shared';
+import { calculateDocument, divRound, financialYear, getModule, includedModulesFor, INDUSTRY_PACKS_READY, missingDependencies, requiredChain, stateCodeOf } from '@godevsflow/shared';
 import { db, inTransaction, isDuplicateKey, Prisma, rawExecute, rawQuery } from '../../db/client';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { newId } from '../../lib/ids';
@@ -318,9 +318,10 @@ export async function planConflicts(plan: PlanRow, addonIds: string[], without: 
     }
   }
   // What the plan leaves out must not be in use: its screens would disappear with work still open.
-  if (!after.switches.includes('purchasing.orders')) {
+  // After a lapse nobody can open the orders to finish them; they stay stored and come back with a plan that has them.
+  if (!after.switches.includes('purchasing.orders') && subscriptionStanding(await db().subscription.findFirst()) !== 'lapsed') {
     const open = await db().purchaseOrder.count({ where: { status: { in: ['draft', 'pending_approval', 'approved', 'partially_received'] } } });
-    if (open) out.push({ code: 'orders', message: `The ${plan.name} plan does not include purchase orders. Receive or cancel ${open === 1 ? 'the open one' : `the ${open} open ones`} first.`, details: { open } });
+    if (open) out.push({ code: 'orders', message: `The ${plan.name} plan does not include purchase orders. Receive, close or cancel ${open === 1 ? 'the open one' : `the ${open} open ones`} first.`, details: { open } });
   }
   if (!after.switches.includes('automation.approvals')) {
     // Switched off by a person, never silently: an approval rule is a control.
@@ -821,6 +822,8 @@ export async function marketplaceQuote(organizationId: string, moduleId: string,
     const toBuy = chain.filter((m) => !entitled.has(m));
     const defs = await db().moduleDefinition.findMany({ where: { moduleId: { in: toBuy } } });
     const unavailable = toBuy.filter((m) => !defs.some((d) => d.moduleId === m && d.lifecycle === 'published'));
+    // Packs of other trades are not sold before they were proven with real businesses.
+    if (!INDUSTRY_PACKS_READY) unavailable.push(...toBuy.filter((m) => getModule(m)?.category === 'industry' && !unavailable.includes(m)));
     if (unavailable.length) throw conflict(`Needs ${unavailable.map((m) => getModule(m)?.name ?? m).join(', ')}, which is not available to buy yet`);
     const suspendedDeps = chain.filter((m) => entitled.get(m)?.status === 'suspended');
     if (suspendedDeps.length) throw conflict(`Needs ${suspendedDeps.map((m) => getModule(m)?.name ?? m).join(', ')}, which TeamGoDevs has suspended for your organisation`);

@@ -310,8 +310,7 @@ describe('subscription lifecycle', () => {
 
   it('refuses a downgrade that would drop an active module or exceed limits, and plan changes while overdue', async () => {
     const o = await paidOrg();
-    await api().post('/api/v1/modules/catalog/activate').set(auth(o.token));
-    await api().post('/api/v1/modules/inventory/activate').set(auth(o.token));
+    for (const m of ['purchasing', 'pos', 'crm']) await api().post(`/api/v1/modules/${m}/deactivate`).set(auth(o.token));
     const r = await api().post('/api/v1/billing/change-plan').set(auth(o.token)).send({ planId: miniId, interval: 'monthly' });
     expect(r.status).toBe(409);
     expect(r.body.error.details.modules).toEqual(['inventory']);

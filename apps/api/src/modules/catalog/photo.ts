@@ -5,13 +5,14 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { config } from '../../config';
-import { db } from '../../db/client';
+import { db, inTransaction } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
 import { idParam } from '../../lib/http';
 import { runWithTenant } from '../../lib/tenant-context';
 import { UUID_RE } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
+import { assertRoomForFile } from '../documents/room';
 import { newStorageKey, storage } from '../documents/storage';
 import { fileFromRequest, rawUpload } from '../documents/upload';
 
@@ -60,8 +61,19 @@ photoRouter.put('/products/:id/photo', requirePermission('catalog.product.edit')
   if (!before) throw notFound('Product');
   const imageKey = newStorageKey(req.auth!.organizationId);
   await storage().put(imageKey, file.data);
-  await db().product.update({ where: { id }, data: { imageKey, imageMime: file.mime } });
-  if (before.imageKey) await storage().remove(before.imageKey);
+  let old: string | null;
+  try {
+    old = await inTransaction(async (tx) => {
+      const now = await tx.product.findUniqueOrThrow({ where: { id }, select: { imageKey: true, imageBytes: true } });
+      await assertRoomForFile(file.data.length - (now.imageBytes ?? 0), req.auth!.userId);
+      await tx.product.update({ where: { id }, data: { imageKey, imageMime: file.mime, imageBytes: file.data.length } });
+      return now.imageKey;
+    });
+  } catch (e) {
+    await storage().remove(imageKey);
+    throw e;
+  }
+  if (old) await storage().remove(old);
   await audit(req, { action: 'product.photo_changed', entity: 'product', entityId: id, summary: `Photo of ${before.name} ${before.imageKey ? 'replaced' : 'added'}` });
   res.json({ imageUrl: photoUrl({ organizationId: req.auth!.organizationId, id, imageKey }) });
 });
@@ -71,7 +83,7 @@ photoRouter.delete('/products/:id/photo', requirePermission('catalog.product.edi
   const before = await db().product.findUnique({ where: { id }, select: { imageKey: true, name: true } });
   if (!before) throw notFound('Product');
   if (before.imageKey) {
-    await db().product.update({ where: { id }, data: { imageKey: null, imageMime: null } });
+    await db().product.update({ where: { id }, data: { imageKey: null, imageMime: null, imageBytes: null } });
     await storage().remove(before.imageKey);
     await audit(req, { action: 'product.photo_removed', entity: 'product', entityId: id, summary: `Photo of ${before.name} removed` });
   }

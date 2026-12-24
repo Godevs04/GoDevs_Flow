@@ -32,7 +32,8 @@ export async function entitlementOverview() {
     db().addonSubscription.findMany({ where: runningNow(now), include: { addon: { select: { name: true, billing: true } } }, orderBy: { id: 'asc' } }),
     db().entitlementOverride.findMany({ where: runningNow(now), orderBy: { id: 'asc' } }),
   ]);
-  const shown = FEATURE_IDS.filter((id) => featureDef(id).state !== 'planned');
+  // Something that is not on sale is shown only to a business that has it.
+  const shown = FEATURE_IDS.filter((id) => featureDef(id).state === 'available' || (featureDef(id).state === 'preview' && (have.switches.includes(id) || Boolean(used[id]) || (featureDef(id).kind !== 'switch' && have.limits[id] !== 0))));
   return {
     period: usagePeriod(now),
     features: shown.filter((id) => featureDef(id).kind === 'switch').map((id) => ({ id, name: featureDef(id).name, benefit: featureDef(id).benefit, group: featureDef(id).group, on: have.switches.includes(id), forSale: featureDef(id).state === 'available' })),

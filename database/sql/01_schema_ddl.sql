@@ -10095,6 +10095,16 @@ CREATE INDEX "account_tokens_organizationId_userId_kind_createdAt_idx" ON accoun
 ALTER TABLE account_tokens ADD CONSTRAINT "account_tokens_organizationId_userId_fkey" FOREIGN KEY ("organizationId", "userId") REFERENCES users("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261228093000_order_closed_and_photo_size
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive: an order of which the rest is not coming, and how much room an item's photo takes.
+-- AlterEnum
+ALTER TYPE "PurchaseOrderStatus" ADD VALUE 'closed';
+
+-- AlterTable
+ALTER TABLE products ADD COLUMN     "imageBytes" INTEGER;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -11470,5 +11480,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '4e4c1afaf7667475ec1fa8d700547a948265f938c5ce32e3495fe7910bf554da', now(), '20261228092000_account_links', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228092000_account_links');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '5e7fa71a727f18e393c7705ed8af63c615bc092a745e2d78264d3a9bf102c528', now(), '20261228093000_order_closed_and_photo_size', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228093000_order_closed_and_photo_size');
 
 COMMIT;

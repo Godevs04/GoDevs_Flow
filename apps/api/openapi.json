@@ -36844,6 +36844,71 @@
     }
    }
   },
+  "/purchase-orders/{id}/close": {
+   "post": {
+    "tags": [
+     "purchasing"
+    ],
+    "operationId": "postPurchaseOrdersByIdClose",
+    "description": "Requires permission `purchasing.order.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "maxLength": 300
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/purchase-orders/{id}/reject": {
    "post": {
     "tags": [

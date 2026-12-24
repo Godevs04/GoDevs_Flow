@@ -11,7 +11,9 @@ orders, receipts, payments and the balance you owe.
 
 ## Purchase orders
 
-**Buy → Purchase orders** — raise an order, send it, and track what has been received against it.
+**Buy → Purchase orders** — raise an order, send it, and track what has been received against it. When the supplier
+will not send the rest of a partly received order, choose **Close order**: what you received stays as it is, and the
+order no longer waits. Cancelling one of its receipts opens it again.
 
 ![Purchase orders](screenshots/supermarket-purchase-orders.png)
 

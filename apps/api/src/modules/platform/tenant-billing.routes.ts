@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { INDUSTRY_PACKS_READY } from '@godevsflow/shared/billing';
 import { getModule } from '@godevsflow/shared/modules';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { SUPPORT_EMAIL } from '@godevsflow/shared/site';
@@ -13,7 +14,7 @@ import {
   addInterval, addonCharges, addonQuote, callOffChange, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, invoiceInclude, jsonValue, keptPlan, marketplaceQuote, priceCharges, priceFor,
   quotePlanChange, setAddonRemoval, setExtraRemoval, setCancelAtPeriodEnd, spendableCredit, submitPayment, waitingChange, withLimits, type Actor, type Charge,
 } from './billing.service';
-import { isFeature } from '@godevsflow/shared/entitlements';
+import { featureDef, isFeature } from '@godevsflow/shared/entitlements';
 import { noteSignal } from '../../lib/entitlements';
 import { idemKey } from '../../lib/once';
 import { refreshLiveAccess } from '../../realtime';
@@ -188,7 +189,8 @@ tenantBillingRouter.get('/billing/entitlements', requirePermission('core.subscri
 
 const featureParam = (req: Request) => {
   const id = String(req.params.feature);
-  if (!isFeature(id)) throw notFound('Feature');
+  // What cannot be bought yet is not described either.
+  if (!isFeature(id) || featureDef(id).state !== 'available') throw notFound('Feature');
   return id;
 };
 
@@ -266,6 +268,7 @@ tenantBillingRouter.get('/marketplace', requirePermission('core.module.view'), a
     const code = getModule(d.moduleId);
     if (!code || code.alwaysOn || !code.implemented) continue;
     const ent = entBy.get(d.moduleId);
+    if (!INDUSTRY_PACKS_READY && code.category === 'industry' && !ent) continue;
     let quote: { moduleIds: string[]; amountMinor: number; totalMinor: number } | null = null;
     let unavailableReason: string | null = null;
     if (!ent) {

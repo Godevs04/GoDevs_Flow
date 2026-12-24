@@ -25,7 +25,7 @@ import { PAYMENT_INCLUDE, PO_INCLUDE, purchaseHead, purchaseOrderOut, purchaseRe
 export const purchasingRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
-const PO_STATUSES = ['draft', 'pending_approval', 'approved', 'partially_received', 'received', 'cancelled'];
+const PO_STATUSES = ['draft', 'pending_approval', 'approved', 'partially_received', 'received', 'closed', 'cancelled'];
 const stateOf = (c: { gstin?: string | null; address?: unknown }) => stateCodeOf(c.gstin ?? undefined) ?? stateCodeOf((c.address as { state?: string } | null | undefined)?.state) ?? null;
 
 const voidSchema = z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) });
@@ -221,6 +221,23 @@ for (const action of ['approve', 'reject', 'cancel'] as const) purchasingRouter.
       next(e);
     }
   });
+});
+
+/** The supplier will not send the rest. What was received stays as it is; cancelling one of its receipts opens the order again. */
+purchasingRouter.post('/purchase-orders/:id/close', requirePermission('purchasing.order.edit'), async (req, res) => {
+  const id = idParam(req, 'id', 'Purchase order');
+  const { reason } = parse(z.object({ reason: optStr(300) }), req.body ?? {});
+  const po = await db().purchaseOrder.findFirst({ where: { id, ...branchScope(req) }, select: { number: true, branchId: true } });
+  if (!po) throw notFound('Purchase order');
+  await inTransaction(async (tx) => {
+    // A receipt being saved for this order holds its row, so this waits and then sees the outcome.
+    const done = await tx.purchaseOrder.updateMany({ where: { id, status: 'partially_received' }, data: { status: 'closed' } });
+    if (done.count !== 1) throw new AppError('INVALID_STATE', 'Only an order that was partly received can be closed. Cancel one of which nothing has come.');
+    const lines = await tx.purchaseOrderLine.findMany({ where: { orderId: id }, select: { qtyMilli: true, receivedQtyMilli: true } });
+    const short = lines.filter((l) => l.receivedQtyMilli < l.qtyMilli).length;
+    await audit(req, { action: 'purchase_order.closed', entity: 'purchaseOrder', entityId: id, branchId: po.branchId, summary: `Purchase order ${po.number} closed with ${short} ${short === 1 ? 'item' : 'items'} not fully received${reason ? `: ${reason}` : ''}` });
+  });
+  res.json(await loadPo(id));
 });
 
 // ---- goods receipts (with supplier bill) and returns

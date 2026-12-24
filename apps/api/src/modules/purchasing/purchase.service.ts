@@ -334,7 +334,7 @@ export async function voidPurchaseReceipt(ctx: Ctx, receiptId: string, reason: s
           await tx.purchaseOrderLine.update({ where: { id: x.id }, data: { receivedQtyMilli: { decrement: take } } });
         }
       }
-      await tx.purchaseOrder.updateMany({ where: { id: rc.purchaseOrderId, status: { in: ['received', 'partially_received'] } }, data: { status: ordered.some((x) => x.receivedQtyMilli > 0) ? 'partially_received' : 'approved' } });
+      await tx.purchaseOrder.updateMany({ where: { id: rc.purchaseOrderId, status: { in: ['received', 'partially_received', 'closed'] } }, data: { status: ordered.some((x) => x.receivedQtyMilli > 0) ? 'partially_received' : 'approved' } });
     }
     await tx.purchaseReceipt.update({ where: { id: rc.id }, data: { status: 'void', voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, paidMinor: 0, balanceMinor: 0 } });
     await cashPutBack(ctx, 'supplier_payment', { id: rc.id, number: rc.number }, `Cancelled goods receipt ${rc.number}`);

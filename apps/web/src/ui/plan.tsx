@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Sparkles, X } from 'lucide-react';
 import { Link } from 'react-router';
 import type { FeatureId } from '@godevsflow/shared/entitlements';
-import { tenantApi } from '../lib/api';
+import { ApiError, tenantApi } from '../lib/api';
 import { money } from '../lib/format';
 
 export type Offer =
@@ -27,6 +27,8 @@ const linkClass = 'inline-flex h-9 items-center gap-1.5 rounded-control bg-brand
 export function UpgradeNotice({ feature }: { feature: FeatureId }) {
   const q = useQuery({ queryKey: ['billing', 'offer', feature], queryFn: () => tenantApi.get<Note>(`/plan-offers/${feature}`), staleTime: 60_000 });
   const n = q.data;
+  // Not on sale to anyone yet, so there is nothing to compare.
+  if (q.error instanceof ApiError && q.error.status === 404) return <p className="px-6 py-14 text-center text-[14px] text-ink-2">This is not available yet.</p>;
   return (
     <section aria-labelledby="plan-note" className="mx-auto flex max-w-md flex-col items-center gap-2 px-6 py-14 text-center">
       <Sparkles className="size-6 text-brand" aria-hidden />
