@@ -74,4 +74,4 @@ Phone app in the stores, industry packs, advanced reports, advanced automation, 
 3. **Accounts, staff records and documents for Starter.** The app would sell them as add-ons once those modules are published; the page says "Not included". Which should it be?
 4. **Priority support for Professional.** The page says "Planned". Your own plan table says "No".
 5. **Industry packs.** Keep them unpublished until the pilots are done. The app does not check this by itself.
-6. **Four sentences outside this section**, left alone because you asked for no other changes. The proposed wording is in [the discrepancies](PRICING_ENTITLEMENT_DISCREPANCIES.md), numbers 16, 17, 19 and 20. The most important are the first paragraph of the homepage, which sounds as if Starter could switch on accounts, and the sentence on renewal in the terms.
+6. **Two small sentences outside this section**, numbers 17 and 20 in [the discrepancies](PRICING_ENTITLEMENT_DISCREPANCIES.md). The first paragraph of the homepage and the sentence on renewal in the terms were corrected at your request. Let a lawyer read the terms before the first paying customer.

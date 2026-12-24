@@ -7,6 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PosPage } from '../src/app/modules/sell/pos/PosPage';
 import { request, setToken } from '../src/lib/api';
 import { useTenant, type TenantSession } from '../src/lib/session';
+import { answered } from '../src/lib/wake';
+
+// The stand-in server is awake; waking up has its own tests in wake.test.tsx.
+answered();
 
 const soap = { id: 'p1', name: 'Neem soap', sku: 'NS1', unit: 'pcs', kind: 'standard', tracking: 'none', taxRate: 0, salePriceMinor: 5000, stockMilli: 100_000 };
 const session = (user: string): TenantSession => ({

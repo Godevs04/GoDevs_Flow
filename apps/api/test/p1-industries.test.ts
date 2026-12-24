@@ -64,9 +64,11 @@ describe('a new business of a launch industry', () => {
     expect(s.session.navigation.map((n: Json) => n.path)).toContain('/app/purchase-orders');
   });
 
-  it('of any other kind is left as before', async () => {
+  it('of any other kind starts with everything in its plan, without the packs of a trade', async () => {
     const s = await shop('wholesale');
-    expect(s.session.activeModules).toEqual(['core']);
+    expect([...s.session.activeModules].sort()).toEqual(['core', ...BASE, 'accounting', 'hrm', 'documents'].sort());
+    const small = await shop('pharmacy', 'starter');
+    expect([...small.session.activeModules].sort()).toEqual(['core', 'catalog', 'inventory', 'crm', 'pos'].sort());
     expect((await post(s.token, '/setup/industry')).status).toBe(409);
     expect((await get(s.token, '/setup/guide')).body.steps.map((y: Json) => y.key)).toEqual(['profile', 'branches', 'team', 'modules']);
   });
@@ -247,4 +249,4 @@ describe('daily figures and reports', () => {
   });
 });
 
-describe('legacy sign-ups', () => { it('still register through the shared helper', async () => { expect((await registerOrg({ industry: 'other' })).session.activeModules).toEqual(['core']); }); });
+describe('legacy sign-ups', () => { it('still register through the shared helper', async () => { expect((await registerOrg({ industry: 'other' })).session.activeModules).toEqual(expect.arrayContaining(['core', ...BASE])); }); });

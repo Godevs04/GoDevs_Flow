@@ -13,6 +13,9 @@ All are of `godevsflow` on this computer (PostgreSQL 17, port 5433). No producti
 | `godevsflow-2026-12-24T05-20-53-809Z` | 05:20:53 | 05:20:58 | Every table matches. 14 migrations | Repeating the phone's sale test |
 | `godevsflow-2026-12-24T05-24-16-285Z` | 05:24:16 | 05:24:20 | Every table matches. 14 migrations | Migration `20261227094000_bill_key_on_every_system` |
 | `godevsflow-2026-12-24T05-30-08-344Z` | 05:30:08 | 05:30:12 | Every table matches. 15 migrations | A separate, empty database to check that the migrations give the schema |
+| `godevsflow-2026-12-24T07-01-14-545Z` | 07:01:14 | 07:01:18 | Every table matches. 15 migrations | Before the launch work; no change followed |
+| `godevsflow-2026-12-24T08-25-18-235Z` | 08:25:18 | 08:25:21 | Every table matches. 15 migrations | The four launch migrations, up to `20261228093000_order_closed_and_photo_size` |
+| `neondb-2026-12-24T09-27-24-154Z` (**Neon**, empty) | 09:27:24 | Straight after | Every table matches: there were none | Creating `gdf_app` and the tables on Neon |
 
 SHA-256 of `database.dump`, in the same order:
 
@@ -24,6 +27,9 @@ d7045aa56bf529b058759fd0c02cddf7e4509dbd3ca79bb49882a68d9279572d
 3ede200277cf51e493493f6f01237264a00e314d6aefd2255fe044e0206f9a94
 142616ea3219e4e50f458ee97ea86b98be3c721ed9b694df740e42ed71eef31c
 915456b987ec27c9bd655823e259c6841f6660ad805c39a9eb4e35c90b0c2154
+f31689a26592e3668c89e152f1afb9be9cd3458ed6996f241781153ce18c848e
+14f553b13bf67a2e6dece61ce479cb7397a85536d86cc88be2b83579503d6855
+12e27414bf254e03474eea28abfc0d07a109fdefce2bde14f63a742941a11ba5
 ```
 
 **After the migration** the database was compared with the second backup. All tables were equal except `saas_invoices`, which has the same 4 rows and one new, empty column.

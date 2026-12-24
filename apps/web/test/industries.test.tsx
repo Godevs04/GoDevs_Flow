@@ -13,6 +13,10 @@ import { ImportDialog } from '../src/app/modules/stock/ImportDialog';
 import { ProductsPage } from '../src/app/modules/stock/ProductsPage';
 import { SetupGuide, TradeInsights } from '../src/app/pages/trade';
 import { useTenant, type TenantSession } from '../src/lib/session';
+import { answered } from '../src/lib/wake';
+
+// The stand-in server is awake; waking up has its own tests in wake.test.tsx.
+answered();
 
 type Call = { path: string; method: string; body: Record<string, unknown>; headers: Record<string, string> };
 let calls: Call[] = [];

@@ -2,7 +2,7 @@
 
 Checked on 24 December 2026 by reading the source code at commit `1096a92`. No test was run, no server was started and no database was opened. Where a test is named, it was read, not run.
 
-> **Since this check:** numbers 3 to 8, 10, 12, 13 and 15 are corrected, and 14 in part. The rest is open: 1 and 2 before going live, 9, 11 and 18 as your decisions, and 16, 17, 19 and 20 because they are outside the pricing section. The quotes and line numbers below show the page as it was before. See [the final report](PRICING_PAGE_FINAL_REPORT.md).
+> **Since this check:** numbers 3 to 8, 10, 12, 13 and 15 are corrected, and 14 in part. The rest is open: 1 and 2 before going live, 9, 11 and 18 as your decisions, and 17 and 20 because they are outside the pricing section. Numbers 16 and 19 were corrected afterwards at the owner's request, in slightly different words. The quotes and line numbers below show the page as it was before. See [the final report](PRICING_PAGE_FINAL_REPORT.md).
 
 ## Result
 

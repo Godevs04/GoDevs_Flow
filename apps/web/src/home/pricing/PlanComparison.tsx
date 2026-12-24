@@ -53,12 +53,12 @@ function OnePlan(state: CatalogState) {
   return (
     <div className="mt-4">
       <div className="sticky top-16 z-10 -mx-6 border-b border-line bg-canvas px-4 py-2 [@media(max-height:480px)]:static">
-        <div role="tablist" aria-label="Plan to look at" onKeyDown={onKey} className="grid grid-cols-4 gap-1 rounded-[10px] bg-sunken p-1">
+        <div role="tablist" aria-label="Plan to look at" onKeyDown={onKey} className="grid grid-cols-3 gap-1 rounded-[10px] bg-sunken p-1">
           {PLAN_IDS.map((p) => (
             <button
               key={p} ref={(el) => { tabs.current[p] = el; }} type="button" role="tab" id={`tab-${p}`} aria-controls={`panel-${p}`}
               aria-selected={p === picked} tabIndex={p === picked ? 0 : -1} onClick={() => setPicked(p)}
-              className={clsx('min-h-[44px] rounded-control text-[12px] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] min-[360px]:text-[13px] transition-colors', p === picked ? 'bg-night text-white forced-colors:border-2' : 'text-ink-2')}
+              className={clsx('min-h-[44px] rounded-control text-[13.5px] font-medium [overflow-wrap:anywhere] transition-colors', p === picked ? 'bg-night text-white forced-colors:border-2' : 'text-ink-2')}
             >
               {PLANS[p].name}
             </button>
@@ -78,7 +78,7 @@ function OnePlan(state: CatalogState) {
                 {rows.map((r) => (
                   <div key={r.id} className="grid grid-cols-[1fr_minmax(0,46%)] gap-3 px-5 py-3.5">
                     <dt><CapabilityName row={r} /></dt>
-                    <dd className="[overflow-wrap:anywhere]"><CellValue cell={r.cells[p]} note={r.detail} soon={PLANS[p].sale === 'soon'} /></dd>
+                    <dd className="[overflow-wrap:anywhere]"><CellValue cell={r.cells[p]} note={r.detail} /></dd>
                   </div>
                 ))}
               </dl>

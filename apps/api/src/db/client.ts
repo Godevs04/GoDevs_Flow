@@ -130,8 +130,14 @@ export function utcSessionUrl(url: string): string {
   return u.toString();
 }
 
+const MAX_WAIT_MS = 10_000;
+
 function build(url: string) {
-  const base = new PrismaClient({ adapter: new PrismaPg({ connectionString: utcSessionUrl(url), max: Number(process.env.DATABASE_POOL_MAX ?? 20) }) });
+  const base = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: utcSessionUrl(url), max: Number(process.env.DATABASE_POOL_MAX ?? 20) }),
+    // How long a query may wait for a connection. Prisma's own 2 seconds are too short while a hosted database wakes up.
+    transactionOptions: { maxWait: MAX_WAIT_MS },
+  });
   return { base, client: tenantGuard(withMoney(base)) };
 }
 
@@ -207,7 +213,7 @@ export async function inTransaction<T>(fn: (tx: DbClient) => Promise<T>, opts: {
           state.client = tx;
           return runInTx(state, () => fn(tx as DbClient));
         },
-        { isolationLevel: opts.isolationLevel, timeout: opts.timeoutMs ?? 20_000, maxWait: 10_000 },
+        { isolationLevel: opts.isolationLevel, timeout: opts.timeoutMs ?? 20_000, maxWait: MAX_WAIT_MS },
       );
       for (const job of state.afterCommit) {
         try {

@@ -293,7 +293,7 @@ catalogRouter.post('/products/:id/variants', requirePermission('catalog.product.
   const priceOf = (c: Record<string, string>) => Math.max(0, base.salePriceMinor + Object.values(c).reduce((a, v) => a + (input.priceDeltaMinor?.[v] ?? 0), 0));
   for (const c of combos) assertItemMrp({ ...base, name: `${base.name} — ${Object.values(c).join(' / ')}`, salePriceMinor: priceOf(c) }, 'priceDeltaMinor');
   const created = [];
-  const { id: _id, organizationId: _org, createdAt: _c, updatedAt: _u, sku, barcode: _b, attributes: _a, variantGroupId: _v, imageKey: _i, imageMime: _m, idempotencyKey: _k, ...copied } = base;
+  const { id: _id, organizationId: _org, createdAt: _c, updatedAt: _u, sku, barcode: _b, attributes: _a, variantGroupId: _v, imageKey: _i, imageMime: _m, imageBytes: _s, idempotencyKey: _k, ...copied } = base;
   const rest = withoutNulls(copied, ['menuModifiers', 'custom']) as Omit<typeof copied, 'menuModifiers' | 'custom'> & { menuModifiers?: Prisma.InputJsonValue; custom?: Prisma.InputJsonValue };
   await db().product.update({ where: { id }, data: { variantGroupId: id } });
   for (const c of combos) {

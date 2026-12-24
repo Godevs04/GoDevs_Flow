@@ -10061,6 +10061,457 @@ SET "billKey" = p.key, "billYear" = CASE WHEN p.key IS NOT NULL THEN p.year END,
 FROM parts p WHERE p.id = r.id;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261228090000_online_payments
+-- -------------------------------------------------------------------------------------------------------------
+-- Online payments through Razorpay. New tables and new, empty columns only: no existing payment, invoice or plan is changed.
+-- CreateEnum
+CREATE TYPE "SaasOnlineOrderStatus" AS ENUM ('open', 'paid', 'closed');
+
+-- CreateEnum
+CREATE TYPE "SaasRefundStatus" AS ENUM ('pending', 'processed', 'failed');
+
+-- AlterTable
+ALTER TABLE saas_payments ADD COLUMN     attention TEXT,
+ADD COLUMN     "attentionDoneAt" TIMESTAMPTZ(3),
+ADD COLUMN     "attentionDoneBy" JSONB,
+ADD COLUMN     "attentionNote" TEXT,
+ADD COLUMN     "capturedAt" TIMESTAMPTZ(3),
+ADD COLUMN     channel TEXT,
+ADD COLUMN     currency TEXT NOT NULL DEFAULT 'INR',
+ADD COLUMN     "gatewayPaymentId" TEXT,
+ADD COLUMN     "onlineOrderId" UUID,
+ADD COLUMN     "refundedMinor" BIGINT NOT NULL DEFAULT 0;
+
+-- CreateTable
+CREATE TABLE saas_online_orders (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "invoiceId" UUID NOT NULL,
+    "gatewayOrderId" TEXT,
+    "testMode" BOOLEAN NOT NULL,
+    "amountMinor" BIGINT NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'INR',
+    status "SaasOnlineOrderStatus" NOT NULL DEFAULT 'open',
+    "startedBy" JSONB,
+    "nextCheckAt" TIMESTAMPTZ(3),
+    checks INTEGER NOT NULL DEFAULT 0,
+    "lastFailedAt" TIMESTAMPTZ(3),
+    "failureMailedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT saas_online_orders_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE saas_payment_refunds (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "paymentId" UUID NOT NULL,
+    "gatewayRefundId" TEXT NOT NULL,
+    "amountMinor" BIGINT NOT NULL,
+    status "SaasRefundStatus" NOT NULL,
+    "startedAt" TIMESTAMPTZ(3) NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT saas_payment_refunds_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE gateway_events (
+    id UUID NOT NULL,
+    "eventId" TEXT NOT NULL,
+    type TEXT NOT NULL,
+    "gatewayOrderId" TEXT,
+    "gatewayPaymentId" TEXT,
+    "receivedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "handledAt" TIMESTAMPTZ(3),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT,
+
+    CONSTRAINT gateway_events_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "saas_online_orders_gatewayOrderId_key" ON saas_online_orders("gatewayOrderId");
+
+-- CreateIndex
+CREATE INDEX "saas_online_orders_organizationId_invoiceId_idx" ON saas_online_orders("organizationId", "invoiceId");
+
+-- CreateIndex
+CREATE INDEX "saas_online_orders_nextCheckAt_idx" ON saas_online_orders("nextCheckAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "saas_online_orders_organizationId_id_key" ON saas_online_orders("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "saas_payment_refunds_gatewayRefundId_key" ON saas_payment_refunds("gatewayRefundId");
+
+-- CreateIndex
+CREATE INDEX "saas_payment_refunds_organizationId_paymentId_idx" ON saas_payment_refunds("organizationId", "paymentId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "gateway_events_eventId_key" ON gateway_events("eventId");
+
+-- CreateIndex
+CREATE INDEX "gateway_events_handledAt_receivedAt_idx" ON gateway_events("handledAt", "receivedAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "saas_payments_gatewayPaymentId_key" ON saas_payments("gatewayPaymentId");
+
+-- CreateIndex
+CREATE INDEX "saas_payments_organizationId_onlineOrderId_idx" ON saas_payments("organizationId", "onlineOrderId");
+
+-- AddForeignKey
+ALTER TABLE saas_payments ADD CONSTRAINT "saas_payments_organizationId_onlineOrderId_fkey" FOREIGN KEY ("organizationId", "onlineOrderId") REFERENCES saas_online_orders("organizationId", id) ON DELETE NO ACTION ON UPDATE NO ACTION;
+
+-- AddForeignKey
+ALTER TABLE saas_online_orders ADD CONSTRAINT "saas_online_orders_organizationId_invoiceId_fkey" FOREIGN KEY ("organizationId", "invoiceId") REFERENCES saas_invoices("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE saas_payment_refunds ADD CONSTRAINT "saas_payment_refunds_organizationId_paymentId_fkey" FOREIGN KEY ("organizationId", "paymentId") REFERENCES saas_payments("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261228091000_customer_support
+-- -------------------------------------------------------------------------------------------------------------
+-- CreateEnum
+CREATE TYPE "SupportChannel" AS ENUM ('ticket', 'chat');
+
+-- CreateEnum
+CREATE TYPE "SupportCategory" AS ENUM ('billing', 'account', 'how_to', 'problem', 'data', 'idea', 'other');
+
+-- CreateEnum
+CREATE TYPE "SupportPriority" AS ENUM ('low', 'normal', 'high', 'urgent');
+
+-- CreateEnum
+CREATE TYPE "SupportStatus" AS ENUM ('open', 'waiting_customer', 'waiting_support', 'resolved', 'closed');
+
+-- CreateEnum
+CREATE TYPE "SupportCallStatus" AS ENUM ('requested', 'confirmed', 'completed', 'cancelled');
+
+-- CreateEnum
+CREATE TYPE "SupportEntryKind" AS ENUM ('note', 'status', 'priority', 'category', 'assignee', 'time');
+
+-- CreateEnum
+CREATE TYPE "SupportEnquiryKind" AS ENUM ('enterprise', 'general');
+
+-- CreateEnum
+CREATE TYPE "SupportEnquiryStatus" AS ENUM ('new', 'contacted', 'closed');
+
+-- CreateTable
+CREATE TABLE support_settings (
+    id UUID NOT NULL,
+    key TEXT NOT NULL DEFAULT 'default',
+    "emailEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "ticketsEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "chatEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "phoneEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "supportEmail" TEXT,
+    timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+    hours JSONB NOT NULL DEFAULT '{}',
+    holidays JSONB NOT NULL DEFAULT '[]',
+    "slotMinutes" INTEGER NOT NULL DEFAULT 30,
+    "slotCapacity" INTEGER NOT NULL DEFAULT 1,
+    "bookAheadDays" INTEGER NOT NULL DEFAULT 14,
+    "noticeMinutes" INTEGER NOT NULL DEFAULT 120,
+    targets JSONB NOT NULL DEFAULT '{}',
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT support_settings_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE support_conversations (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    number TEXT NOT NULL,
+    channel "SupportChannel" NOT NULL,
+    subject TEXT NOT NULL,
+    category "SupportCategory" NOT NULL,
+    urgency "SupportPriority" NOT NULL DEFAULT 'normal',
+    priority "SupportPriority",
+    status "SupportStatus" NOT NULL DEFAULT 'open',
+    "createdById" UUID NOT NULL,
+    "assigneeId" UUID,
+    "waitingSince" TIMESTAMPTZ(3),
+    "lastMessageAt" TIMESTAMPTZ(3) NOT NULL,
+    "lastStaffAt" TIMESTAMPTZ(3),
+    "firstAnsweredAt" TIMESTAMPTZ(3),
+    "resolvedAt" TIMESTAMPTZ(3),
+    "reopenedCount" INTEGER NOT NULL DEFAULT 0,
+    "customerReadAt" TIMESTAMPTZ(3),
+    "customerNotifiedAt" TIMESTAMPTZ(3),
+    "staffReadAt" TIMESTAMPTZ(3),
+    "idempotencyKey" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT support_conversations_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE support_messages (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "conversationId" UUID NOT NULL,
+    "userId" UUID,
+    "staffId" UUID,
+    body TEXT NOT NULL,
+    "idempotencyKey" TEXT,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT support_messages_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE support_files (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "messageId" UUID NOT NULL,
+    "storageKey" TEXT NOT NULL,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    "sizeBytes" INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT support_files_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE support_calls (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "userId" UUID NOT NULL,
+    phone TEXT,
+    topic TEXT NOT NULL,
+    "startsAt" TIMESTAMPTZ(3) NOT NULL,
+    "endsAt" TIMESTAMPTZ(3) NOT NULL,
+    status "SupportCallStatus" NOT NULL DEFAULT 'requested',
+    "assigneeId" UUID,
+    "cancelReason" TEXT,
+    "cancelledBy" "ActorType",
+    "completedAt" TIMESTAMPTZ(3),
+    "idempotencyKey" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT support_calls_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE support_internal_entries (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "conversationId" UUID,
+    "callId" UUID,
+    kind "SupportEntryKind" NOT NULL,
+    "staffId" UUID,
+    body TEXT,
+    "from" TEXT,
+    "to" TEXT,
+    "idempotencyKey" TEXT,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT support_internal_entries_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE support_enquiries (
+    id UUID NOT NULL,
+    reference TEXT NOT NULL,
+    kind "SupportEnquiryKind" NOT NULL,
+    name TEXT NOT NULL,
+    business TEXT,
+    email TEXT NOT NULL,
+    phone TEXT,
+    message TEXT NOT NULL,
+    status "SupportEnquiryStatus" NOT NULL DEFAULT 'new',
+    "assigneeId" UUID,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT support_enquiries_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE support_enquiry_notes (
+    id UUID NOT NULL,
+    "enquiryId" UUID NOT NULL,
+    "staffId" UUID NOT NULL,
+    body TEXT NOT NULL,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT support_enquiry_notes_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX support_settings_key_key ON support_settings(key);
+
+-- CreateIndex
+CREATE UNIQUE INDEX support_conversations_number_key ON support_conversations(number);
+
+-- CreateIndex
+CREATE INDEX "support_conversations_organizationId_createdById_lastMessag_idx" ON support_conversations("organizationId", "createdById", "lastMessageAt" DESC);
+
+-- CreateIndex
+CREATE INDEX "support_conversations_status_waitingSince_idx" ON support_conversations(status, "waitingSince");
+
+-- CreateIndex
+CREATE INDEX "support_conversations_assigneeId_status_idx" ON support_conversations("assigneeId", status);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_conversations_organizationId_id_key" ON support_conversations("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_conversations_organizationId_idempotencyKey_key" ON support_conversations("organizationId", "idempotencyKey");
+
+-- CreateIndex
+CREATE INDEX "support_messages_organizationId_conversationId_at_idx" ON support_messages("organizationId", "conversationId", at);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_messages_organizationId_id_key" ON support_messages("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_messages_organizationId_idempotencyKey_key" ON support_messages("organizationId", "idempotencyKey");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_files_storageKey_key" ON support_files("storageKey");
+
+-- CreateIndex
+CREATE INDEX "support_files_organizationId_messageId_idx" ON support_files("organizationId", "messageId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_files_messageId_sha256_key" ON support_files("messageId", sha256);
+
+-- CreateIndex
+CREATE INDEX "support_calls_organizationId_userId_startsAt_idx" ON support_calls("organizationId", "userId", "startsAt" DESC);
+
+-- CreateIndex
+CREATE INDEX "support_calls_startsAt_status_idx" ON support_calls("startsAt", status);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_calls_organizationId_id_key" ON support_calls("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_calls_organizationId_idempotencyKey_key" ON support_calls("organizationId", "idempotencyKey");
+
+-- CreateIndex
+CREATE INDEX "support_internal_entries_organizationId_conversationId_at_idx" ON support_internal_entries("organizationId", "conversationId", at);
+
+-- CreateIndex
+CREATE INDEX "support_internal_entries_organizationId_callId_at_idx" ON support_internal_entries("organizationId", "callId", at);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "support_internal_entries_organizationId_idempotencyKey_key" ON support_internal_entries("organizationId", "idempotencyKey");
+
+-- CreateIndex
+CREATE UNIQUE INDEX support_enquiries_reference_key ON support_enquiries(reference);
+
+-- CreateIndex
+CREATE INDEX "support_enquiries_status_createdAt_idx" ON support_enquiries(status, "createdAt" DESC);
+
+-- CreateIndex
+CREATE INDEX "support_enquiries_email_createdAt_idx" ON support_enquiries(email, "createdAt");
+
+-- CreateIndex
+CREATE INDEX "support_enquiry_notes_enquiryId_at_idx" ON support_enquiry_notes("enquiryId", at);
+
+-- AddForeignKey
+ALTER TABLE support_conversations ADD CONSTRAINT "support_conversations_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_conversations ADD CONSTRAINT "support_conversations_organizationId_createdById_fkey" FOREIGN KEY ("organizationId", "createdById") REFERENCES users("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_conversations ADD CONSTRAINT "support_conversations_assigneeId_fkey" FOREIGN KEY ("assigneeId") REFERENCES platform_users(id) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_messages ADD CONSTRAINT "support_messages_organizationId_conversationId_fkey" FOREIGN KEY ("organizationId", "conversationId") REFERENCES support_conversations("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_messages ADD CONSTRAINT "support_messages_organizationId_userId_fkey" FOREIGN KEY ("organizationId", "userId") REFERENCES users("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_messages ADD CONSTRAINT "support_messages_staffId_fkey" FOREIGN KEY ("staffId") REFERENCES platform_users(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_files ADD CONSTRAINT "support_files_organizationId_messageId_fkey" FOREIGN KEY ("organizationId", "messageId") REFERENCES support_messages("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_calls ADD CONSTRAINT "support_calls_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_calls ADD CONSTRAINT "support_calls_organizationId_userId_fkey" FOREIGN KEY ("organizationId", "userId") REFERENCES users("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_calls ADD CONSTRAINT "support_calls_assigneeId_fkey" FOREIGN KEY ("assigneeId") REFERENCES platform_users(id) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_internal_entries ADD CONSTRAINT "support_internal_entries_organizationId_conversationId_fkey" FOREIGN KEY ("organizationId", "conversationId") REFERENCES support_conversations("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_internal_entries ADD CONSTRAINT "support_internal_entries_organizationId_callId_fkey" FOREIGN KEY ("organizationId", "callId") REFERENCES support_calls("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_internal_entries ADD CONSTRAINT "support_internal_entries_staffId_fkey" FOREIGN KEY ("staffId") REFERENCES platform_users(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_enquiries ADD CONSTRAINT "support_enquiries_assigneeId_fkey" FOREIGN KEY ("assigneeId") REFERENCES platform_users(id) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_enquiry_notes ADD CONSTRAINT "support_enquiry_notes_enquiryId_fkey" FOREIGN KEY ("enquiryId") REFERENCES support_enquiries(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE support_enquiry_notes ADD CONSTRAINT "support_enquiry_notes_staffId_fkey" FOREIGN KEY ("staffId") REFERENCES platform_users(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261228092000_account_links
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive: when a person proved that they read their address, and the links sent to do so or to choose a new password.
+-- CreateEnum
+CREATE TYPE "AccountTokenKind" AS ENUM ('verify_email', 'reset_password');
+
+-- AlterTable
+ALTER TABLE users ADD COLUMN     "emailVerifiedAt" TIMESTAMPTZ(3);
+
+-- CreateTable
+CREATE TABLE account_tokens (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "userId" UUID NOT NULL,
+    kind "AccountTokenKind" NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    email TEXT NOT NULL,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "usedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT account_tokens_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "account_tokens_tokenHash_key" ON account_tokens("tokenHash");
+
+-- CreateIndex
+CREATE INDEX "account_tokens_organizationId_userId_kind_createdAt_idx" ON account_tokens("organizationId", "userId", kind, "createdAt");
+
+-- AddForeignKey
+ALTER TABLE account_tokens ADD CONSTRAINT "account_tokens_organizationId_userId_fkey" FOREIGN KEY ("organizationId", "userId") REFERENCES users("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261228093000_order_closed_and_photo_size
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive: an order of which the rest is not coming, and how much room an item's photo takes.
+-- AlterEnum
+ALTER TYPE "PurchaseOrderStatus" ADD VALUE 'closed';
+
+-- AlterTable
+ALTER TABLE products ADD COLUMN     "imageBytes" INTEGER;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -10966,6 +11417,24 @@ ALTER TABLE saas_invoice_lines ADD CONSTRAINT saas_invoice_lines_amounts_chk CHE
 ALTER TABLE saas_payments DROP CONSTRAINT IF EXISTS saas_payments_amount_chk;
 ALTER TABLE saas_payments ADD CONSTRAINT saas_payments_amount_chk CHECK ("amountMinor" >= 0 AND length(reference) BETWEEN 1 AND 80);
 
+-- An online payment belongs to an order, and counts only once Razorpay holds the money.
+ALTER TABLE saas_payments DROP CONSTRAINT IF EXISTS saas_payments_online_chk;
+ALTER TABLE saas_payments ADD CONSTRAINT saas_payments_online_chk CHECK (
+  ("gatewayPaymentId" IS NULL) = ("onlineOrderId" IS NULL)
+  AND ("gatewayPaymentId" IS NULL OR (method = 'razorpay' AND (status <> 'confirmed' OR "capturedAt" IS NOT NULL)))
+  AND "refundedMinor" BETWEEN 0 AND "amountMinor" AND ("attentionDoneAt" IS NULL OR attention IS NOT NULL)
+);
+
+ALTER TABLE saas_online_orders DROP CONSTRAINT IF EXISTS saas_online_orders_values_chk;
+ALTER TABLE saas_online_orders ADD CONSTRAINT saas_online_orders_values_chk CHECK (
+  "amountMinor" > 0 AND currency ~ '^[A-Z]{3}$' AND checks >= 0 AND (status <> 'paid' OR "gatewayOrderId" IS NOT NULL)
+);
+-- Two windows get the same order, so an invoice cannot be paid through two of them.
+CREATE UNIQUE INDEX IF NOT EXISTS saas_online_orders_one_open_uq ON saas_online_orders ("invoiceId") WHERE status = 'open';
+
+ALTER TABLE saas_payment_refunds DROP CONSTRAINT IF EXISTS saas_payment_refunds_amount_chk;
+ALTER TABLE saas_payment_refunds ADD CONSTRAINT saas_payment_refunds_amount_chk CHECK ("amountMinor" > 0);
+
 -- An issued invoice is immutable: only its settlement (status due → paid | void, amount paid, paid date,
 -- void reason) may change, and a paid or void invoice never changes again. Lines are never updated or
 -- deleted and invoices are never deleted by the application.
@@ -10994,7 +11463,7 @@ END $$;
 DROP TRIGGER IF EXISTS saas_invoices_immutable ON saas_invoices;
 CREATE TRIGGER saas_invoices_immutable BEFORE UPDATE ON saas_invoices FOR EACH ROW EXECUTE FUNCTION public.gdf_saas_invoice_immutable();
 
-REVOKE DELETE ON TABLE public.saas_invoices, public.saas_payments FROM gdf_app;
+REVOKE DELETE ON TABLE public.saas_invoices, public.saas_payments, public.saas_online_orders, public.saas_payment_refunds, public.gateway_events FROM gdf_app;
 REVOKE UPDATE, DELETE ON TABLE public.saas_invoice_lines FROM gdf_app;
 
 -- ---------------------------------------------------------------- orders, grants, deployments
@@ -11387,6 +11856,59 @@ ALTER TABLE appointment_services ADD CONSTRAINT appointment_services_values_chk 
 ALTER TABLE alteration_items DROP CONSTRAINT IF EXISTS alteration_items_values_chk;
 ALTER TABLE alteration_items ADD CONSTRAINT alteration_items_values_chk CHECK ("chargeMinor" >= 0 AND "lineNo" >= 0);
 
+-- -------------------------------------------------------------------------------------------------------------
+-- Constraints and triggers: prisma/constraints/support.sql
+-- -------------------------------------------------------------------------------------------------------------
+-- Customer support. Idempotent; applied after rls.sql by scripts/apply-rls.mjs, as the schema owner.
+
+ALTER TABLE support_settings DROP CONSTRAINT IF EXISTS support_settings_ranges_chk;
+ALTER TABLE support_settings ADD CONSTRAINT support_settings_ranges_chk CHECK (
+  key = 'default' AND "slotMinutes" BETWEEN 10 AND 120 AND "slotCapacity" BETWEEN 1 AND 50 AND "bookAheadDays" BETWEEN 1 AND 60
+  AND "noticeMinutes" BETWEEN 0 AND 10080 AND (NOT "emailEnabled" OR "supportEmail" IS NOT NULL)
+);
+
+ALTER TABLE support_conversations DROP CONSTRAINT IF EXISTS support_conversations_state_chk;
+ALTER TABLE support_conversations ADD CONSTRAINT support_conversations_state_chk CHECK (
+  length(subject) BETWEEN 1 AND 150 AND "reopenedCount" >= 0
+  AND (status IN ('resolved', 'closed')) = ("resolvedAt" IS NOT NULL)
+  AND (status IN ('open', 'waiting_support')) = ("waitingSince" IS NOT NULL)
+);
+
+ALTER TABLE support_messages DROP CONSTRAINT IF EXISTS support_messages_author_chk;
+ALTER TABLE support_messages ADD CONSTRAINT support_messages_author_chk CHECK (
+  num_nonnulls("userId", "staffId") = 1 AND length(body) BETWEEN 1 AND 4000
+);
+
+ALTER TABLE support_files DROP CONSTRAINT IF EXISTS support_files_kind_chk;
+ALTER TABLE support_files ADD CONSTRAINT support_files_kind_chk CHECK (
+  mime IN ('image/jpeg', 'image/png', 'image/webp', 'application/pdf') AND "sizeBytes" BETWEEN 1 AND 5242880
+);
+
+ALTER TABLE support_calls DROP CONSTRAINT IF EXISTS support_calls_state_chk;
+ALTER TABLE support_calls ADD CONSTRAINT support_calls_state_chk CHECK (
+  "endsAt" > "startsAt" AND length(topic) BETWEEN 1 AND 300 AND (phone IS NULL OR phone ~ '^\+?\d{8,15}$')
+  AND (status = 'cancelled') = ("cancelledBy" IS NOT NULL) AND (status = 'completed') = ("completedAt" IS NOT NULL)
+);
+
+ALTER TABLE support_internal_entries DROP CONSTRAINT IF EXISTS support_internal_entries_shape_chk;
+ALTER TABLE support_internal_entries ADD CONSTRAINT support_internal_entries_shape_chk CHECK (
+  num_nonnulls("conversationId", "callId") = 1 AND (kind <> 'note' OR (body IS NOT NULL AND "staffId" IS NOT NULL)) AND length(body) <= 4000
+);
+
+ALTER TABLE support_enquiries DROP CONSTRAINT IF EXISTS support_enquiries_size_chk;
+ALTER TABLE support_enquiries ADD CONSTRAINT support_enquiries_size_chk CHECK (
+  length(name) <= 100 AND length(business) <= 120 AND length(email) <= 254 AND length(phone) <= 20 AND length(message) <= 4000
+);
+
+-- Notes and history are for TeamGoDevs. A tenant's session may add a line of history but cannot read any, its own included.
+DROP POLICY IF EXISTS tenant_isolation ON public.support_internal_entries;
+CREATE POLICY tenant_isolation ON public.support_internal_entries
+  USING (coalesce(current_setting('app.bypass', true), '') = 'on') WITH CHECK (public.gdf_tenant_visible("organizationId"));
+
+-- What was written stays as it was written.
+REVOKE UPDATE, DELETE ON TABLE public.support_messages, public.support_files, public.support_internal_entries, public.support_enquiry_notes FROM gdf_app;
+REVOKE DELETE ON TABLE public.support_conversations, public.support_calls, public.support_enquiries, public.support_settings FROM gdf_app;
+
 -- Record the migrations as applied (same checksum Prisma computes: SHA-256 of migration.sql).
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, 'fb30b2d8d49088f08e04263ac2de53b7399e61823b68c0e0b6f20addd149a31e', now(), '20261222000000_baseline', 1
@@ -11433,5 +11955,17 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '75437f680a00340d1dff7a7f06d6d1b6fb879d42ac3986a6548eaea597ae74dc', now(), '20261227094000_bill_key_on_every_system', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261227094000_bill_key_on_every_system');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, 'cdb274ac68a59f8b880e9d607250ebbc30990282f360e6d7dec63f0418adb78a', now(), '20261228090000_online_payments', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228090000_online_payments');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '458a0b5a36736ebe8720f4cb021904ec0753a8ca4e19f8fe5cea157b92f28473', now(), '20261228091000_customer_support', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228091000_customer_support');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '4e4c1afaf7667475ec1fa8d700547a948265f938c5ce32e3495fe7910bf554da', now(), '20261228092000_account_links', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228092000_account_links');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '5e7fa71a727f18e393c7705ed8af63c615bc092a745e2d78264d3a9bf102c528', now(), '20261228093000_order_closed_and_photo_size', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228093000_order_closed_and_photo_size');
 
 COMMIT;

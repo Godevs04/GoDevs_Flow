@@ -4,13 +4,13 @@ import { Button } from './base';
 import { toast } from './sheet';
 import { space } from './theme';
 
-const open = (url: string) => Linking.openURL(url).catch(() => toast('No app on this phone can open that', 'error'));
+export const openLink = (url: string) => Linking.openURL(url).catch(() => toast('No app on this phone can open that', 'error'));
 export function ContactActions({ phone, email }: { phone?: string | null; email?: string | null }) {
   if (!phone && !email) return null;
   return (
     <View style={s.row}>
-      {phone ? <Button kind="secondary" icon={Phone} label="Call" style={s.flex} onPress={() => void open(`tel:${phone.replace(/[^\d+]/g, '')}`)} /> : null}
-      {email ? <Button kind="secondary" icon={Mail} label="Email" style={s.flex} onPress={() => void open(`mailto:${encodeURIComponent(email)}`)} /> : null}
+      {phone ? <Button kind="secondary" icon={Phone} label="Call" style={s.flex} onPress={() => void openLink(`tel:${phone.replace(/[^\d+]/g, '')}`)} /> : null}
+      {email ? <Button kind="secondary" icon={Mail} label="Email" style={s.flex} onPress={() => void openLink(`mailto:${encodeURIComponent(email)}`)} /> : null}
     </View>
   );
 }

@@ -23,6 +23,13 @@ describe('requests from the website on another address', () => {
     expect((await preflight('https://godevsflow.com.evil.example')).headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('tells hosts in between to keep nothing, and answers "are you awake?" to anybody without a sign-in', async () => {
+    const awake = await api().get('/api/healthz');
+    expect([awake.status, awake.body, awake.headers['cache-control']]).toEqual([200, { status: 'ok' }, 'no-store']);
+    expect((await api().get('/api/v1/products')).headers['cache-control']).toBe('private, no-cache');
+    expect((await api().get('/api/v1/public/catalog')).headers['cache-control']).toBe('public, max-age=300');
+  });
+
   it('starts only with plain addresses, never with a wildcard', () => {
     const ok = (CORS_ORIGINS: string) => envSchema.safeParse({ CORS_ORIGINS }).success;
     expect(envSchema.parse({ CORS_ORIGINS: 'https://godevsflow.com, http://localhost:5173' }).CORS_ORIGINS).toEqual(['https://godevsflow.com', 'http://localhost:5173']);

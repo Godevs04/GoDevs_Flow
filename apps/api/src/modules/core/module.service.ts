@@ -1,7 +1,9 @@
+import { INDUSTRY_PACKS_READY } from '@godevsflow/shared/billing';
 import { activeDependants, getModule, missingDependencies } from '@godevsflow/shared/modules';
 import { db } from '../../db/client';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { subscriptionStanding } from '../../lib/subscription';
+import { holdPlan } from './limits';
 
 /** All functions here must run inside the organisation's tenant context. */
 
@@ -13,7 +15,8 @@ export async function listModulesForTenant() {
   const byId = new Map(ents.map((e) => [e.moduleId, e]));
   const active = ents.filter((e) => e.status === 'activated').map((e) => e.moduleId);
   return defs
-    .filter((d) => !getModule(d.moduleId)?.alwaysOn)
+    // A pack of another trade is shown only to a business that has it, until packs are sold.
+    .filter((d) => !getModule(d.moduleId)?.alwaysOn && (INDUSTRY_PACKS_READY || d.category !== 'industry' || byId.has(d.moduleId)))
     .map((d) => {
       const e = byId.get(d.moduleId);
       return {
@@ -41,6 +44,7 @@ export async function activateModule(moduleId: string, actorId: string | undefin
   if (!def || !code || def.lifecycle !== 'published' || !code.implemented) throw notFound('Module');
   if (code.alwaysOn) throw conflict('This module is always on');
 
+  await holdPlan();
   const sub = await db().subscription.findFirst();
   if (subscriptionStanding(sub) === 'lapsed') throw new AppError('SUBSCRIPTION_INACTIVE', 'Renew your subscription before activating modules');
   const ent = await db().moduleEntitlement.findFirst({ where: { moduleId } });

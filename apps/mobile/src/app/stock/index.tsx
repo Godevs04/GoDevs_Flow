@@ -34,6 +34,7 @@ export default function Stock() {
             <Button kind="secondary" label="Movements" style={s.flex} onPress={() => router.push('/stock/movements')} />
             {can('inventory.adjustment.create') ? <Button kind="secondary" label="Adjust stock" style={s.flex} onPress={() => router.push('/stock/adjust')} /> : null}
           </View>
+          {filter === 'low' && can('purchasing.order.create') ? <Button kind="secondary" label="See what to order" onPress={() => router.push({ pathname: '/reports/[key]', params: { key: 'reorder' } })} /> : null}
         </>
       )}
       empty={<EmptyState title={filter === 'all' ? 'No stock found' : 'Nothing in this list'} body={filter === 'low' ? 'No item is below its reorder level.' : undefined} />}

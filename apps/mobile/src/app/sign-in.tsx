@@ -1,11 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Image } from 'expo-image';
+import * as Linking from 'expo-linking';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 import { ApiError } from '@/api/client';
+import { SITE } from '@/lib/env';
 import { errorText, signIn, useSession } from '@/session/store';
 import { Button, ListItem, Notice, Panel, Txt } from '@/ui/base';
 import { PasswordInput, TextInput, type InputRef } from '@/ui/inputs';
@@ -62,7 +64,7 @@ export default function SignIn() {
                 <PasswordInput ref={pw} label="Password" value={f.value} onChangeText={f.onChange} onBlur={f.onBlur} error={fieldState.error?.message} returnKeyType="go" onSubmitEditing={() => void handleSubmit((v) => go(v))()} />
               )} />
               <Button label="Sign in" loading={busy || formState.isSubmitting} onPress={() => void handleSubmit((v) => go(v))()} />
-              <Txt v="small" c={color.ink3}>Forgot your password? Ask your business administrator to set a new one.</Txt>
+              <Button kind="quiet" label="Forgot your password?" onPress={() => void Linking.openURL(`${SITE}/forgot-password`).catch(() => setError('No browser on this phone can open the page. Go to godevsflow.com on another device.'))} />
             </>
           )}
         </View>

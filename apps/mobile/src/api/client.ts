@@ -5,11 +5,12 @@
  * - Refresh is single-flight: the server treats a reused refresh token as theft and ends the session.
  * - Every sign-in or sign-out starts a new "epoch". Replies that belong to an earlier one are dropped, so
  *   data of the previous organisation can never land in the next one.
+ * - After a quiet time nothing is sent before the server has answered a harmless question (wake.ts).
  * - Nothing here repeats a write. A write that gets no reply is reported as `uncertain`.
  */
-import * as Network from 'expo-network';
 import { API_BASE } from '@/lib/env';
 import type { Session } from './types';
+import { answered, awake, isOffline } from './wake';
 
 export type ErrorDetails = { fields?: Record<string, string>; organizations?: { name: string; slug: string }[]; [k: string]: unknown };
 
@@ -70,11 +71,6 @@ const WRITE_TIMEOUT = 40_000;
 
 const cancelled = () => new ApiError(0, 'CANCELLED', 'Request cancelled');
 
-async function isOffline() {
-  const s = await Network.getNetworkStateAsync().catch(() => null);
-  return s?.isConnected === false;
-}
-
 async function parseError(res: Response, write: boolean): Promise<ApiError> {
   let e: { code?: string; message?: string; details?: ErrorDetails; requestId?: string } = {};
   try {
@@ -92,25 +88,27 @@ async function parseError(res: Response, write: boolean): Promise<ApiError> {
 
 /** A file as the request body. */
 export interface Upload { bytes: Uint8Array; type: string; name: string }
-type Init = { method?: string; body?: unknown; file?: Upload; headers?: Record<string, string>; signal?: AbortSignal; auth?: boolean; /** Survives sign-out. */ detached?: boolean };
+type Init = { method?: string; body?: unknown; file?: Upload; headers?: Record<string, string>; signal?: AbortSignal; auth?: boolean; /** Survives sign-out. */ detached?: boolean; /** The reply is a file. */ bytes?: boolean };
 
 async function send(path: string, init: Init): Promise<Response> {
   const method = init.method ?? 'GET';
   const write = method !== 'GET';
+  // Taken before any waiting: a request must not go out for the person who signs in meanwhile.
+  const session = init.detached ? new AbortController().signal : inFlight.signal;
   if (await isOffline()) throw new ApiError(0, 'OFFLINE', 'You are offline. Nothing was sent.');
+  if (!(await awake())) throw new ApiError(0, 'NETWORK', 'The server does not answer. Nothing was sent. Try again in a moment.');
+  if (session.aborted || init.signal?.aborted) throw cancelled();
   const ctl = new AbortController();
   const abort = () => ctl.abort();
-  const session = init.detached ? new AbortController().signal : inFlight.signal;
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     ctl.abort();
   }, write ? WRITE_TIMEOUT : READ_TIMEOUT);
-  if (init.signal?.aborted || session.aborted) abort();
   init.signal?.addEventListener('abort', abort);
   session.addEventListener('abort', abort);
   try {
-    return await fetch(`${API_BASE}${path}`, {
+    const res = await fetch(`${API_BASE}${path}`, {
       method,
       // The app holds its own token; never mix in cookies the platform may have stored.
       credentials: 'omit',
@@ -124,6 +122,8 @@ async function send(path: string, init: Init): Promise<Response> {
       },
       body: init.file ? (init.file.bytes as unknown as BodyInit) : init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
+    if (res.status < 500) answered();
+    return res;
   } catch {
     if (timedOut) throw new ApiError(0, 'TIMEOUT', 'The server took too long to answer.', undefined, undefined, write);
     if (ctl.signal.aborted) throw cancelled();
@@ -195,7 +195,7 @@ export async function request<T>(path: string, init: Init = {}): Promise<T> {
   if (res.status === 204) return undefined as T;
   let body: T;
   try {
-    body = (await res.json()) as T;
+    body = (init.bytes ? new Uint8Array(await res.arrayBuffer()) : await res.json()) as T;
   } catch {
     throw new ApiError(res.status, 'NETWORK', 'The reply was cut off.', undefined, undefined, write);
   }
@@ -230,5 +230,6 @@ export const api = {
   post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>) => request<T>(path, { method: 'POST', body, headers }),
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: 'PATCH', body }),
   del: (path: string) => request<undefined>(path, { method: 'DELETE' }),
+  download: (path: string) => request<Uint8Array>(path, { bytes: true }),
   upload: <T>(method: 'PUT' | 'POST', path: string, file: Upload, q?: Query) => request<T>(withQuery(path, q), { method, file }),
 };

@@ -1,3 +1,8 @@
+import { API_ORIGIN } from './origin';
+import { answered, awake } from './wake';
+
+export { API_ORIGIN };
+
 /**
  * HTTP client. Access tokens live in memory only; the refresh token is an httpOnly cookie
  * the browser sends to the refresh endpoint. Each realm (tenant / platform) is independent.
@@ -14,17 +19,10 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * Where the API is. Empty means the same address as the page (local development, the Nginx image). Set VITE_API_ORIGIN at
- * build time when it has its own address, e.g. https://api.godevsflow.com. Both must share one registrable domain:
- * the refresh cookie is SameSite=Strict.
- */
-export const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN ?? '').replace(/\/+$/, '');
-
-type Realm = 'tenant' | 'platform';
+export type Realm = 'tenant' | 'platform';
 
 /** `unreachable`: no answer, so nothing is known about the session. Only `refused` means it has ended. */
-type RefreshOutcome = 'ok' | 'refused' | 'unreachable';
+export type RefreshOutcome = 'ok' | 'refused' | 'unreachable';
 
 interface RealmState {
   token: string | null;
@@ -74,18 +72,24 @@ async function parseError(res: Response): Promise<ApiError> {
 
 export const refresh = async (realm: Realm) => (await refreshOutcome(realm)) === 'ok';
 
+/** A server that takes the connection and never answers must not keep a page waiting for ever. */
+const REFRESH_TIMEOUT_MS = 20_000;
+
 /** Single-flight refresh: concurrent 401s share one refresh request. */
-function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
+export function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
   const s = realms[realm];
   s.refreshing ??= (async () => {
     try {
-      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-gdf-client': 'web' } });
+      // Never given up half-way: see wake.ts.
+      if (!(await awake())) return 'unreachable';
+      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) });
       if (!res.ok) {
         if (res.status !== 401 && res.status !== 403) return 'unreachable';
         s.token = null;
         return 'refused';
       }
       const body = await res.json();
+      answered();
       s.token = body.accessToken;
       s.onSession?.(realm === 'tenant' ? body.session : body.user);
       return 'ok';
@@ -121,13 +125,18 @@ export async function request<T>(realm: Realm, path: string, init: { method?: st
     });
 
   const startedBy = s.identity?.() ?? null;
+  const someoneElse = () => startedBy !== null && s.identity?.() !== startedBy;
+  const changed = () => new ApiError(401, 'UNAUTHENTICATED', 'Someone else has signed in on this browser. Sign in again to continue.');
+  // Nothing has been sent yet when this fails.
+  if (!(await awake())) throw offline();
+  if (someoneElse()) throw changed();
   let res = await exec();
   if (res.status === 401 && !path.startsWith('/auth/')) {
     const outcome = await refreshOutcome(realm);
     if (outcome === 'unreachable') throw offline();
     if (outcome === 'ok') {
       // Another tab may have signed in as someone else: their session must not carry out this person's request.
-      if (startedBy && s.identity?.() !== startedBy) throw new ApiError(401, 'UNAUTHENTICATED', 'Someone else has signed in on this browser. Sign in again to continue.');
+      if (someoneElse()) throw changed();
       res = await exec();
     } else {
       s.onSignedOut?.();
@@ -135,8 +144,10 @@ export async function request<T>(realm: Realm, path: string, init: { method?: st
     }
   }
   if (!res.ok) throw await parseError(res);
+  answered();
   if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  // Cut off, or a page of the host instead of the API's answer.
+  return (await res.json().catch(() => { throw offline(); })) as T;
 }
 
 export const tenantApi = {
@@ -158,12 +169,12 @@ export const forgetOnceKeys = () => onceKeys.clear();
  * reopened form) reuses the key, so the server returns the record it already saved. Changed details, or the
  * same details after a clear answer, are a new request.
  */
-export async function postOnce<T>(path: string, body: unknown): Promise<T> {
-  const id = JSON.stringify([path, body]);
+export async function postOnce<T>(path: string, body: unknown, realm: Realm = 'tenant'): Promise<T> {
+  const id = JSON.stringify([realm, path, body]);
   const key = onceKeys.get(id) ?? newKey();
   onceKeys.set(id, key);
   try {
-    const out = await request<T>('tenant', path, { method: 'POST', body, headers: { 'idempotency-key': key } });
+    const out = await request<T>(realm, path, { method: 'POST', body, headers: { 'idempotency-key': key } });
     onceKeys.delete(id);
     return out;
   } catch (e) {

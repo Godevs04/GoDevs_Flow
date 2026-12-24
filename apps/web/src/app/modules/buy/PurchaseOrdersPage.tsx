@@ -188,12 +188,12 @@ export function PurchaseOrderDetailPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const whs = useWarehouses();
-  const [acting, setActing] = useState<'approve' | 'reject' | 'cancel' | null>(null);
+  const [acting, setActing] = useState<'approve' | 'reject' | 'cancel' | 'close' | null>(null);
   const po = useQuery({ queryKey: ['purchase-order', id], queryFn: () => tenantApi.get<PurchaseOrder>(`/purchase-orders/${id}`) });
   const act = useMutation({
-    mutationFn: (a: 'approve' | 'reject' | 'cancel') => tenantApi.post<PurchaseOrder>(`/purchase-orders/${id}/${a}`),
+    mutationFn: (a: 'approve' | 'reject' | 'cancel' | 'close') => tenantApi.post<PurchaseOrder>(`/purchase-orders/${id}/${a}`),
     onSuccess: (o, a) => {
-      toast.success(a === 'approve' ? `${o.number} approved` : a === 'reject' ? `${o.number} sent back to draft` : `${o.number} cancelled`);
+      toast.success(a === 'approve' ? `${o.number} approved` : a === 'reject' ? `${o.number} sent back to draft` : a === 'close' ? `${o.number} closed` : `${o.number} cancelled`);
       qc.setQueryData(['purchase-order', id], o);
       void qc.invalidateQueries({ queryKey: ['purchase-orders'] });
       setActing(null);
@@ -208,7 +208,7 @@ export function PurchaseOrderDetailPage() {
   const received = o.lines.reduce((a, l) => a + Math.min(l.receivedQtyMilli ?? 0, l.qtyMilli), 0);
   const ordered = o.lines.reduce((a, l) => a + l.qtyMilli, 0);
   const steps = ['draft', 'pending_approval', 'approved', 'partially_received', 'received'];
-  const stepAt = o.status === 'cancelled' ? -1 : steps.indexOf(o.status);
+  const stepAt = steps.indexOf(o.status);
 
   return (
     <>
@@ -218,6 +218,7 @@ export function PurchaseOrderDetailPage() {
         actions={<>
           {editable && <Button icon={<Pencil className="size-4" />} onClick={() => navigate(`/app/purchase-orders/${o.id}/edit`)}>Edit</Button>}
           {['draft', 'pending_approval', 'approved'].includes(o.status) && can('purchasing.order.edit') && <Button variant="danger" icon={<Ban className="size-4" />} onClick={() => setActing('cancel')}>Cancel</Button>}
+          {o.status === 'partially_received' && can('purchasing.order.edit') && <Button icon={<Ban className="size-4" />} onClick={() => setActing('close')}>Close order</Button>}
           {o.status === 'pending_approval' && can('purchasing.order.reject') && <Button icon={<Undo2 className="size-4" />} onClick={() => setActing('reject')}>Send back</Button>}
           {['draft', 'pending_approval'].includes(o.status) && can('purchasing.order.approve') && <Button variant="primary" icon={<Check className="size-4" />} onClick={() => setActing('approve')}>Approve</Button>}
           {receivable && <Button variant="primary" icon={<PackageCheck className="size-4" />} onClick={() => navigate(`/app/purchases/new?orderId=${o.id}`)}>Receive goods</Button>}
@@ -237,6 +238,8 @@ export function PurchaseOrderDetailPage() {
           {ordered > 0 && stepAt >= 2 && <p className="mt-3 text-[12.5px] text-ink-3">Received {qty(received)} of {qty(ordered)} units ordered.</p>}
         </Panel>
       )}
+
+      {o.status === 'closed' && <p className="mb-4 rounded-panel border border-line bg-sunken px-4 py-3 text-[13px] text-ink-2">Closed: {qty(received)} of {qty(ordered)} units ordered were received, and the rest is not coming.</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Panel title="Items" flush>
@@ -278,9 +281,9 @@ export function PurchaseOrderDetailPage() {
         </div>
       </div>
       <Dialog open={acting !== null} onClose={() => setActing(null)} tone={acting === 'cancel' ? 'danger' : undefined}
-        title={acting === 'approve' ? `Approve ${o.number}?` : acting === 'reject' ? `Send ${o.number} back?` : `Cancel ${o.number}?`}
-        footer={<><Button onClick={() => setActing(null)}>Back</Button><Button variant={acting === 'cancel' ? 'danger' : 'primary'} loading={act.isPending} onClick={() => acting && act.mutate(acting)}>{acting === 'approve' ? 'Approve' : acting === 'reject' ? 'Send back to draft' : 'Cancel order'}</Button></>}>
-        {acting === 'approve' ? `You are committing ${money(o.totalMinor)} with ${o.supplier.name}. Orders above ₹50,000 must be approved by someone other than the person who raised them.` : acting === 'reject' ? 'The order returns to draft so it can be corrected and resubmitted.' : 'Nothing is received against a cancelled order. Goods already received stay in stock.'}
+        title={acting === 'approve' ? `Approve ${o.number}?` : acting === 'reject' ? `Send ${o.number} back?` : acting === 'close' ? `Close ${o.number}?` : `Cancel ${o.number}?`}
+        footer={<><Button onClick={() => setActing(null)}>Back</Button><Button variant={acting === 'cancel' ? 'danger' : 'primary'} loading={act.isPending} onClick={() => acting && act.mutate(acting)}>{acting === 'approve' ? 'Approve' : acting === 'reject' ? 'Send back to draft' : acting === 'close' ? 'Close order' : 'Cancel order'}</Button></>}>
+        {acting === 'approve' ? `You are committing ${money(o.totalMinor)} with ${o.supplier.name}. Orders above ₹50,000 must be approved by someone other than the person who raised them.` : acting === 'reject' ? 'The order returns to draft so it can be corrected and resubmitted.' : acting === 'close' ? `${o.supplier.name} will not send the rest. What was received stays as it is, and nothing more can be received on this order.` : 'Nothing is received against a cancelled order. Goods already received stay in stock.'}
       </Dialog>
     </>
   );

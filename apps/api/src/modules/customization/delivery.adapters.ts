@@ -43,6 +43,8 @@ export function createSmtpAdapter(o: SmtpOptions): DeliveryAdapter {
   const transport = nodemailer.createTransport({
     host: o.host, port: o.port, secure: Boolean(o.secure),
     auth: o.user ? { user: o.user, pass: o.pass ?? '' } : undefined,
+    // With a password, a server that offers no encryption is refused rather than told the password in clear text.
+    requireTLS: Boolean(o.user) && !o.secure && !o.ignoreTls,
     ignoreTLS: o.ignoreTls, connectionTimeout: 15_000, greetingTimeout: 10_000, socketTimeout: 30_000,
   });
   return {

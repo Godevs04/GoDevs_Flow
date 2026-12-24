@@ -9,6 +9,8 @@ enum PurchaseOrderStatus {
   partially_received
   received
   cancelled
+  /// Partly received, and the rest is not coming.
+  closed
 }
 
 model PurchaseOrder {

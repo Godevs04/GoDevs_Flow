@@ -3,15 +3,17 @@
  * Prepares the local development database (PostgreSQL 17, e.g. `brew services start postgresql@17`):
  * creates the restricted app role and the database if missing, applies migrations as the owner and then
  * row-level security, grants and CHECK constraints. Safe to re-run. Uses DATABASE_URL (app role) and
- * DATABASE_MIGRATE_URL (owner) from .env; refuses anything but a local host.
+ * DATABASE_MIGRATE_URL (owner) from apps/api/.env or .env; refuses anything but a local host.
  */
 import { spawnSync } from 'node:child_process';
 import pg from 'pg';
 
-try {
-  process.loadEnvFile(new URL('../.env', import.meta.url));
-} catch {
-  /* no .env */
+for (const file of ['../apps/api/.env', '../.env']) {
+  try {
+    process.loadEnvFile(new URL(file, import.meta.url)); // never replaces a value that is already set
+  } catch {
+    /* no such file */
+  }
 }
 const appUrl = new URL(process.env.DATABASE_URL ?? 'postgresql://gdf_app@localhost:5432/godevsflow');
 const ownerUrl = new URL(process.env.DATABASE_MIGRATE_URL ?? `postgresql://${process.env.USER}@localhost:5432/godevsflow`);

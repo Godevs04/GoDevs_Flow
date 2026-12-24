@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { getModule } from '@godevsflow/shared/modules';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
-import { api, auth, createPlatformUser, registerOrg, useDatabase } from './helpers';
+import { api, auth, createPlatformUser, bareOrg, useDatabase } from './helpers';
 
 useDatabase();
 
@@ -21,7 +21,7 @@ const deactivate = (token: string, id: string) => api().post(`/api/v1/modules/${
 
 describe('module activation', () => {
   it('lists only published modules with dependency state', async () => {
-    const { token } = await registerOrg();
+    const { token } = await bareOrg();
     const res = await api().get('/api/v1/modules').set(auth(token));
     const ids = res.body.items.map((m: { moduleId: string }) => m.moduleId);
     expect(ids).toEqual(expect.arrayContaining(['catalog', 'inventory', 'crm', 'pos']));
@@ -32,7 +32,7 @@ describe('module activation', () => {
   });
 
   it('enforces dependencies on activation and dependants on deactivation', async () => {
-    const { token } = await registerOrg();
+    const { token } = await bareOrg();
     const early = await activate(token, 'inventory');
     expect(early.status).toBe(409);
     expect(early.body.error.details.missingDependencies).toEqual(['catalog']);
@@ -48,7 +48,7 @@ describe('module activation', () => {
   });
 
   it('activated modules unlock their permissions; deactivated ones lock them again', async () => {
-    const { token } = await registerOrg();
+    const { token } = await bareOrg();
     let me = await api().get('/api/v1/auth/me').set(auth(token));
     expect(me.body.activeModules).toEqual(['core']);
     await activate(token, 'catalog');
@@ -57,7 +57,7 @@ describe('module activation', () => {
   });
 
   it('refuses modules not in the plan and unknown/draft modules', async () => {
-    const { token } = await registerOrg();
+    const { token } = await bareOrg();
     expect((await activate(token, 'payroll')).status).toBe(404);
     expect((await activate(token, 'nonexistent')).status).toBe(404);
     // Publish hrm but it is not in the Growth plan.
@@ -70,7 +70,7 @@ describe('module activation', () => {
   });
 
   it('a lapsed trial disables paid modules but keeps data and core access', async () => {
-    const { token, orgId } = await registerOrg();
+    const { token, orgId } = await bareOrg();
     await activate(token, 'catalog');
     await runWithTenant({ organizationId: orgId }, () => db().subscription.updateMany({ data: { trialEndsAt: new Date(Date.now() - 1000) } }));
     const me = await api().get('/api/v1/auth/me').set(auth(token));
@@ -83,7 +83,7 @@ describe('module activation', () => {
   });
 
   it('a platform-suspended entitlement cannot be activated and is restored when re-granted', async () => {
-    const { token, orgId } = await registerOrg();
+    const { token, orgId } = await bareOrg();
     const platform = await createPlatformUser('operator');
     await activate(token, 'catalog');
     const s = await api().put(`/api/v1/platform/tenants/${orgId}/modules/catalog`).set(auth(platform)).send({ status: 'suspended' });

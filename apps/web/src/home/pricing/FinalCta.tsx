@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { TEXT } from './content';
-import { buttonClass, mailTo } from './parts';
+import { buttonClass } from './parts';
 
 export function FinalCta({ trialDays }: { trialDays?: number }) {
   return (
@@ -11,7 +11,7 @@ export function FinalCta({ trialDays }: { trialDays?: number }) {
         <p className="mx-auto mt-3 max-w-[520px] text-[16px] text-balance text-white/75">{TEXT.finalText}</p>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <Link to="/register" className={buttonClass('onDark')}>{TEXT.finalPrimary(trialDays)} <ArrowRight className="size-4" aria-hidden /></Link>
-          <a href={mailTo(TEXT.finalSubject)} className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-white/30 px-5 text-[14.5px] font-semibold transition-colors hover:bg-white/10">{TEXT.finalSecondary}</a>
+          <Link to="/contact" className="inline-flex min-h-[44px] items-center justify-center rounded-control border border-white/30 px-5 text-[14.5px] font-semibold transition-colors hover:bg-white/10">{TEXT.finalSecondary}</Link>
         </div>
         <p className="mt-3 text-[14px] text-white/75">Already with us? <Link to="/login" className="inline-flex min-h-[44px] items-center font-semibold text-white underline underline-offset-4 hover:text-brand-mint">Sign in</Link></p>
       </div>

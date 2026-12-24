@@ -19,9 +19,10 @@ async function setup() {
   const to = await post(o.token, '/warehouses', { name: 'Godown', code: 'GD', branchId: o.branchId });
   expect(to.status).toBe(201);
   const customer = await post(o.token, '/customers', { name: 'Ravi', phone: '9876543210' });
+  const supplier = await post(o.token, '/suppliers', { name: 'Anbu Traders' });
   const employee = await post(o.token, '/employees', { name: 'Meena S', joinDate: '2024-04-01', designation: 'Weaver', department: 'Production', monthlyCtcMinor: 2_000_000 });
   const accounts = (await get(o.token, '/accounts')).items as { id: string; type: string }[];
-  return { o, p, to: to.body.id as string, customer: customer.body.id as string, employee: employee.body.id as string, account: accounts.find((a) => a.type === 'expense')!.id };
+  return { o, p, to: to.body.id as string, customer: customer.body.id as string, supplier: supplier.body.id as string, employee: employee.body.id as string, account: accounts.find((a) => a.type === 'expense')!.id };
 }
 
 const cases: Record<string, (s: Awaited<ReturnType<typeof setup>>) => { path: string; body: object; list: string }> = {
@@ -29,6 +30,7 @@ const cases: Record<string, (s: Awaited<ReturnType<typeof setup>>) => { path: st
   'customer receipt': (s) => ({ path: `/customers/${s.customer}/receipts`, body: { amountMinor: 5000, method: 'cash' }, list: '' }),
   'stock adjustment': (s) => ({ path: '/stock/adjustments', body: { warehouseId: s.o.warehouseId, reason: 'damage', lines: [{ productId: s.p.id, qtyMilli: -1000 }] }, list: '/stock/adjustments' }),
   'stock transfer': (s) => ({ path: '/stock/transfers', body: { fromWarehouseId: s.o.warehouseId, toWarehouseId: s.to, lines: [{ productId: s.p.id, qtyMilli: 1000 }] }, list: '/stock/transfers' }),
+  'purchase order': (s) => ({ path: '/purchase-orders', body: { supplierId: s.supplier, branchId: s.o.branchId, submit: true, lines: [{ productId: s.p.id, qtyMilli: 5000, unitPriceMinor: 700 }] }, list: '/purchase-orders' }),
   'leave request': (s) => ({ path: '/leave', body: { employeeId: s.employee, type: 'casual', from: today, to: today, reason: 'Family function' }, list: '/leave' }),
 };
 
@@ -49,7 +51,7 @@ describe('a create repeated with the same Idempotency-Key', () => {
     // Audited once.
     const log = (await get(t, '/audit-logs?limit=100')).items as { entityId: string; action: string }[];
     const entity = name === 'customer receipt' ? s.customer : replies[0]!.body.id;
-    const action = { expense: 'expense.recorded', 'customer receipt': 'customer.receipt', 'stock adjustment': 'stock.adjusted', 'stock transfer': 'stock.transfer_dispatched', 'leave request': 'leave.requested' }[name];
+    const action = { expense: 'expense.recorded', 'customer receipt': 'customer.receipt', 'stock adjustment': 'stock.adjusted', 'stock transfer': 'stock.transfer_dispatched', 'purchase order': 'purchase_order.created', 'leave request': 'leave.requested' }[name];
     expect(log.filter((a) => a.entityId === entity && a.action === action)).toHaveLength(1);
 
     if (name === 'leave request') return; // a second identical request overlaps by definition
@@ -66,6 +68,31 @@ describe('a create repeated with the same Idempotency-Key', () => {
       return post(o.token, '/expenses', { date: today, accountId: acc.id, amountMinor: 5000, method: 'cash' }, key);
     };
     const [x, y] = [await make(a!), await make(b!)];
+    expect([x.status, y.status]).toEqual([201, 201]);
+    expect(x.body.id).not.toBe(y.body.id);
+  });
+});
+
+describe('purchase orders with a repeat key', () => {
+  it('leave no gap in the numbers after a refusal, and the key works once the mistake is corrected', async () => {
+    const s = await setup();
+    const { path, body } = cases['purchase order']!(s);
+    const key = randomUUID();
+    const refused = await post(s.o.token, path, { ...body, supplierId: randomUUID() }, key);
+    expect(refused.status).toBe(404);
+    const saved = await post(s.o.token, path, body, key);
+    expect(saved.status).toBe(201);
+    expect(saved.body.number).toMatch(/0*1$/);
+    // The repeat shows the order as it is now, whatever happened to it since.
+    await post(s.o.token, `${path}/${saved.body.id}/approve`, {});
+    const again = await post(s.o.token, path, body, key);
+    expect(again.body).toMatchObject({ id: saved.body.id, status: 'approved' });
+  });
+
+  it('belong to one organisation only', async () => {
+    const [a, b] = [await setup(), await setup()];
+    const key = randomUUID();
+    const [x, y] = [await post(a.o.token, '/purchase-orders', cases['purchase order']!(a).body, key), await post(b.o.token, '/purchase-orders', cases['purchase order']!(b).body, key)];
     expect([x.status, y.status]).toEqual([201, 201]);
     expect(x.body.id).not.toBe(y.body.id);
   });

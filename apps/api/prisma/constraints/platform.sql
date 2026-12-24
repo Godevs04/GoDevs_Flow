@@ -39,6 +39,24 @@ ALTER TABLE saas_invoice_lines ADD CONSTRAINT saas_invoice_lines_amounts_chk CHE
 ALTER TABLE saas_payments DROP CONSTRAINT IF EXISTS saas_payments_amount_chk;
 ALTER TABLE saas_payments ADD CONSTRAINT saas_payments_amount_chk CHECK ("amountMinor" >= 0 AND length(reference) BETWEEN 1 AND 80);
 
+-- An online payment belongs to an order, and counts only once Razorpay holds the money.
+ALTER TABLE saas_payments DROP CONSTRAINT IF EXISTS saas_payments_online_chk;
+ALTER TABLE saas_payments ADD CONSTRAINT saas_payments_online_chk CHECK (
+  ("gatewayPaymentId" IS NULL) = ("onlineOrderId" IS NULL)
+  AND ("gatewayPaymentId" IS NULL OR (method = 'razorpay' AND (status <> 'confirmed' OR "capturedAt" IS NOT NULL)))
+  AND "refundedMinor" BETWEEN 0 AND "amountMinor" AND ("attentionDoneAt" IS NULL OR attention IS NOT NULL)
+);
+
+ALTER TABLE saas_online_orders DROP CONSTRAINT IF EXISTS saas_online_orders_values_chk;
+ALTER TABLE saas_online_orders ADD CONSTRAINT saas_online_orders_values_chk CHECK (
+  "amountMinor" > 0 AND currency ~ '^[A-Z]{3}$' AND checks >= 0 AND (status <> 'paid' OR "gatewayOrderId" IS NOT NULL)
+);
+-- Two windows get the same order, so an invoice cannot be paid through two of them.
+CREATE UNIQUE INDEX IF NOT EXISTS saas_online_orders_one_open_uq ON saas_online_orders ("invoiceId") WHERE status = 'open';
+
+ALTER TABLE saas_payment_refunds DROP CONSTRAINT IF EXISTS saas_payment_refunds_amount_chk;
+ALTER TABLE saas_payment_refunds ADD CONSTRAINT saas_payment_refunds_amount_chk CHECK ("amountMinor" > 0);
+
 -- An issued invoice is immutable: only its settlement (status due → paid | void, amount paid, paid date,
 -- void reason) may change, and a paid or void invoice never changes again. Lines are never updated or
 -- deleted and invoices are never deleted by the application.
@@ -67,7 +85,7 @@ END $$;
 DROP TRIGGER IF EXISTS saas_invoices_immutable ON saas_invoices;
 CREATE TRIGGER saas_invoices_immutable BEFORE UPDATE ON saas_invoices FOR EACH ROW EXECUTE FUNCTION public.gdf_saas_invoice_immutable();
 
-REVOKE DELETE ON TABLE public.saas_invoices, public.saas_payments FROM :"app_role";
+REVOKE DELETE ON TABLE public.saas_invoices, public.saas_payments, public.saas_online_orders, public.saas_payment_refunds, public.gateway_events FROM :"app_role";
 REVOKE UPDATE, DELETE ON TABLE public.saas_invoice_lines FROM :"app_role";
 
 -- ---------------------------------------------------------------- orders, grants, deployments

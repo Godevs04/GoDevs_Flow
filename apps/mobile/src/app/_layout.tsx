@@ -9,12 +9,16 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/api/hooks';
+import { useServer } from '@/api/wake';
 import { useRealtime } from '@/api/realtime';
+import { loadOrder } from '@/features/orders/draft';
+import { loadPendingOrder } from '@/features/orders/submit';
 import { loadDraft } from '@/features/receiving/draft';
 import { loadPendingReceipt } from '@/features/receiving/submit';
 import { loadCart } from '@/features/sales/cart';
 import { loadPending } from '@/features/sales/submit';
 import { lock, restore, useAppClosed, useSession } from '@/session/store';
+import { ServerNotice } from '@/ui/server-notice';
 import { ToastHost } from '@/ui/sheet';
 import { color, font } from '@/ui/theme';
 
@@ -24,7 +28,9 @@ const LOCK_AFTER = 5 * 60_000;
 export default function RootLayout() {
   const [fonts, fontError] = useFonts({ FiraSans_400Regular, FiraSans_500Medium, FiraSans_600SemiBold, FiraCode_500Medium });
   const status = useSession((s) => s.status);
-  const ready = (fonts || !!fontError) && status !== 'restoring';
+  // A server that has to start first takes too long for a splash screen without words.
+  const slow = useServer((s) => s.state === 'starting');
+  const ready = (fonts || !!fontError) && (status !== 'restoring' || slow);
   useEffect(() => { void restore(); }, []);
   useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   // Once the app has been shown, keep the tree mounted: only the very first restore waits behind the splash screen.
@@ -36,6 +42,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <StatusBar style="dark" />
         <Root />
+        <ServerNotice />
         <ToastHost />
       </QueryClientProvider>
     </SafeAreaProvider>
@@ -51,7 +58,7 @@ function Root() {
   const away = useRef<number | null>(null);
   const cover = useCover(inside && lockOn);
   useRealtime();
-  useEffect(() => { if (inside) { loadCart(); loadPending(); loadDraft(); loadPendingReceipt(); } }, [inside, org]);
+  useEffect(() => { if (inside) { loadCart(); loadPending(); loadDraft(); loadPendingReceipt(); loadOrder(); loadPendingOrder(); } }, [inside, org]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') away.current = Date.now();
@@ -72,6 +79,11 @@ function Root() {
         <Stack.Protected guard={inside && !closed}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
           <Stack.Screen name="plan" options={{ title: 'Plan and use' }} />
+          <Stack.Screen name="help/index" options={{ title: 'Help & support' }} />
+          <Stack.Screen name="help/[id]" options={{ title: 'Request' }} />
+          <Stack.Screen name="help/new" options={{ title: 'New request' }} />
+          <Stack.Screen name="help/chat" options={{ title: 'Chat with support' }} />
+          <Stack.Screen name="help/call" options={{ title: 'Book a call' }} />
           <Stack.Screen name="sales/index" options={{ title: 'Sales' }} />
           <Stack.Screen name="sales/[id]" options={{ title: 'Invoice' }} />
           <Stack.Screen name="sales/return/[id]" options={{ title: 'Return items' }} />
@@ -95,6 +107,7 @@ function Root() {
           <Stack.Screen name="stock/adjust" options={{ title: 'Adjust stock' }} />
           <Stack.Screen name="purchase-orders/index" options={{ title: 'Purchase orders' }} />
           <Stack.Screen name="purchase-orders/[id]" options={{ title: 'Purchase order' }} />
+          <Stack.Screen name="purchase-orders/edit" options={{ title: 'New order' }} />
           <Stack.Screen name="purchases/index" options={{ title: 'Goods received' }} />
           <Stack.Screen name="purchases/[id]" options={{ title: 'Goods receipt' }} />
           <Stack.Screen name="receiving/index" options={{ title: 'Receive goods' }} />

@@ -164,6 +164,7 @@ model SaasInvoice {
   lines        SaasInvoiceLine[]
   payments     SaasPayment[]
   billedOrders MarketplaceOrder[] @relation("OrderInvoice")
+  onlineOrders SaasOnlineOrder[]
 
   @@unique([organizationId, id])
   @@index([organizationId, issueDate(sort: Desc)])
@@ -222,32 +223,135 @@ enum SaasPaymentStatus {
   rejected
 }
 
-/// A payment reported against an invoice (by the tenant or TeamGoDevs) and its confirmation.
+/// A payment for an invoice. Online: one attempt at Razorpay, `submitted` while its money is on the way, `confirmed` once
+/// it has arrived, `rejected` when it failed. Older ones are bank transfers that TeamGoDevs confirmed by hand.
 model SaasPayment {
-  id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
-  invoiceId      String            @db.Uuid
-  method         SaasPaymentMethod
-  reference      String
-  amountMinor    BigInt
-  paidOn         DateTime?         @db.Timestamptz(3)
+  id               String            @id @default(uuid(7)) @db.Uuid
+  organizationId   String            @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  invoiceId        String            @db.Uuid
+  method           SaasPaymentMethod
+  reference        String
+  amountMinor      BigInt
+  paidOn           DateTime?         @db.Timestamptz(3)
   /// Actor stamp { kind, id, name } recorded at submission: a value object.
-  submittedBy    Json?
-  submittedAt    DateTime?         @db.Timestamptz(3)
-  status         SaasPaymentStatus
+  submittedBy      Json?
+  submittedAt      DateTime?         @db.Timestamptz(3)
+  status           SaasPaymentStatus
   /// Actor stamp { id, name } of whoever confirmed or rejected it.
-  confirmedBy    Json?
-  confirmedAt    DateTime?         @db.Timestamptz(3)
-  rejectReason   String?
-  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime          @updatedAt @db.Timestamptz(3)
+  confirmedBy      Json?
+  confirmedAt      DateTime?         @db.Timestamptz(3)
+  rejectReason     String?
+  onlineOrderId    String?           @db.Uuid
+  /// Razorpay's id (pay_…).
+  gatewayPaymentId String?           @unique
+  currency         String            @default("INR")
+  /// How it was paid at Razorpay: upi, card, netbanking…
+  channel          String?
+  /// Since when the money is with Razorpay for us. Before that nothing may start.
+  capturedAt       DateTime?         @db.Timestamptz(3)
+  /// What has gone back to the customer.
+  refundedMinor    BigInt            @default(0)
+  /// Why a person has to look at it (`Attention` in online-payments.service.ts), until `attentionDoneAt`.
+  attention        String?
+  attentionNote    String?
+  attentionDoneAt  DateTime?         @db.Timestamptz(3)
+  /// { id, name, note } of who settled it.
+  attentionDoneBy  Json?
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(3)
 
-  invoice SaasInvoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  invoice     SaasInvoice         @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  onlineOrder SaasOnlineOrder?    @relation(fields: [organizationId, onlineOrderId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  refunds     SaasPaymentRefund[]
 
   @@unique([organizationId, id])
   @@index([organizationId, invoiceId])
   @@index([status])
+  @@index([organizationId, onlineOrderId])
   @@map("saas_payments")
+}
+
+enum SaasOnlineOrderStatus {
+  /// Can be paid.
+  open
+  /// Money has arrived for it.
+  paid
+  /// Not offered any more.
+  closed
+}
+
+/// An order at Razorpay for one invoice. One is open at a time, so two windows pay the same order and not twice.
+model SaasOnlineOrder {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  organizationId  String                @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  invoiceId       String                @db.Uuid
+  /// Razorpay's id (order_…). Empty while it is being created there.
+  gatewayOrderId  String?               @unique
+  /// Made with a test key: no real money.
+  testMode        Boolean
+  amountMinor     BigInt
+  currency        String                @default("INR")
+  status          SaasOnlineOrderStatus @default(open)
+  /// Actor stamp { id, name }: a value object.
+  startedBy       Json?
+  /// When the server asks Razorpay about it next. Empty when there is nothing left to learn.
+  nextCheckAt     DateTime?             @db.Timestamptz(3)
+  checks          Int                   @default(0)
+  lastFailedAt    DateTime?             @db.Timestamptz(3)
+  failureMailedAt DateTime?             @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @db.Timestamptz(3)
+
+  invoice  SaasInvoice   @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  payments SaasPayment[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, invoiceId])
+  @@index([nextCheckAt])
+  @@map("saas_online_orders")
+}
+
+enum SaasRefundStatus {
+  pending
+  processed
+  failed
+}
+
+/// Money given back at Razorpay. Recorded only: whether access ends is decided by a person.
+model SaasPaymentRefund {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  organizationId  String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  paymentId       String           @db.Uuid
+  /// Razorpay's id (rfnd_…).
+  gatewayRefundId String           @unique
+  amountMinor     BigInt
+  status          SaasRefundStatus
+  startedAt       DateTime         @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+
+  payment SaasPayment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, paymentId])
+  @@map("saas_payment_refunds")
+}
+
+/// Messages from Razorpay, each once. Only ids: what happened is asked at Razorpay, and the person's details stay there.
+/// Platform scope: the customer is found from our own order, not from the message.
+model GatewayEvent {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  /// Razorpay's x-razorpay-event-id.
+  eventId          String    @unique
+  type             String
+  gatewayOrderId   String?
+  gatewayPaymentId String?
+  receivedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  handledAt        DateTime? @db.Timestamptz(3)
+  attempts         Int       @default(0)
+  outcome          String?
+
+  @@index([handledAt, receivedAt])
+  @@map("gateway_events")
 }
 
 // ------------------------------------------------------------------ marketplace orders

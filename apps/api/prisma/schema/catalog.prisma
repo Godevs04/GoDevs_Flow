@@ -119,6 +119,8 @@ model Product {
   /// The item's photo: a storage key, never sent to clients (they get a signed link, catalog/photo.ts).
   imageKey            String?
   imageMime           String?
+  /// Counts as file storage. Null for photos added before it was recorded.
+  imageBytes          Int?
   /// Repeat key of the request that added the item.
   idempotencyKey      String?
   createdAt           DateTime        @default(now()) @db.Timestamptz(3)

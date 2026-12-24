@@ -82,3 +82,11 @@ export async function archiveTestBranches(email: string, prefix: string) {
     if (!r.ok) throw new Error(`archiving ${b.name} failed: ${r.status}`);
   }
 }
+
+/** Switches a module on or off for a business, as its owner would on the Modules page. */
+export async function setModule(email: string, moduleId: string, on: boolean) {
+  const login = await fetch(`${API}/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-gdf-client': 'web' }, body: JSON.stringify({ email, password: PASSWORD }) });
+  const { accessToken } = (await login.json()) as { accessToken: string };
+  const r = await fetch(`${API}/modules/${moduleId}/${on ? 'activate' : 'deactivate'}`, { method: 'POST', headers: { authorization: `Bearer ${accessToken}`, 'x-gdf-client': 'web', 'content-type': 'application/json' }, body: '{}' });
+  if (!r.ok) throw new Error(`${moduleId} ${on ? 'on' : 'off'} failed: ${r.status}`);
+}

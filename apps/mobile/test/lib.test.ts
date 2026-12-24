@@ -39,7 +39,10 @@ test('NOT-003/NAV-004 web links open app screens; unknown or hostile ones go now
   expect(mobileHref(`/app/sales/${ID}`)).toEqual({ pathname: '/sales/[id]', params: { id: ID } });
   expect(mobileHref('/app/approvals?box=tasks')).toEqual({ pathname: '/approvals', params: { box: 'tasks' } });
   expect(mobileHref('/app/leave')).toBe('/leave');
-  for (const bad of [null, '', 'https://evil.test/app/sales', '//evil.test', 'javascript:alert(1)', '/app/sales/../../x', '/app/forms/feedback', '/application']) expect(mobileHref(bad)).toBeNull();
+  // An answer from support, and news about a call.
+  expect(mobileHref(`/app/help/${ID}`)).toEqual({ pathname: '/help/[id]', params: { id: ID } });
+  expect(mobileHref('/app/help')).toBe('/help');
+  for (const bad of [null, '', 'https://evil.test/app/sales', '//evil.test', 'javascript:alert(1)', '/app/sales/../../x', '/app/forms/feedback', '/app/help/new', '/application']) expect(mobileHref(bad)).toBeNull();
 });
 
 test('every permission the app asks for exists in the catalogue', () => {

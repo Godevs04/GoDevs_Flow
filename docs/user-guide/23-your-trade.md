@@ -59,4 +59,6 @@ one bill. An offer is saved as a **draft** and gives nothing until you press **S
 | Small supermarket | Department sales, offers given, what to reorder, expiring stock, bills by hour, slow stock |
 | Electronics and appliances | Brand sales, warranty ending, slow stock, item sales |
 
+In the mobile app, reports for a period offer today, 7 days, this month, last month, or **Own dates** for any first and last day.
+
 Cost and margin show only to roles that may see them, and each person sees only the branches they work at.

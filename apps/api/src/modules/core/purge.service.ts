@@ -6,7 +6,7 @@ import type { StorageAdapter } from '../documents/storage';
  * deletion request itself. Everything else that carries the organisation's id is deleted.
  */
 export const KEPT_TABLES = [
-  'account_deletion_requests', 'saas_billing_accounts', 'saas_addons', 'saas_invoices', 'saas_invoice_lines', 'saas_payments', 'marketplace_orders',
+  'account_deletion_requests', 'saas_billing_accounts', 'saas_addons', 'saas_invoices', 'saas_invoice_lines', 'saas_payments', 'saas_online_orders', 'saas_payment_refunds', 'marketplace_orders',
   'dedicated_deployments', 'platform_audit_logs',
 ];
 
@@ -39,6 +39,7 @@ export async function purgeOrganization(c: Client, reference: string, files: Sto
     if (lock.rowCount !== 1) throw new Error(`${reference} is no longer scheduled`);
     const keys = (await c.query<{ k: string }>(`
       SELECT "storageKey" AS k FROM stored_document_versions WHERE "organizationId" = $1
+      UNION ALL SELECT "storageKey" FROM support_files WHERE "organizationId" = $1
       UNION ALL SELECT "imageKey" FROM products WHERE "organizationId" = $1 AND "imageKey" IS NOT NULL
       UNION SELECT "fileStorageKey" FROM job_runs WHERE "organizationId" = $1 AND "fileStorageKey" IS NOT NULL`, [org])).rows;
     for (const { k } of keys) await files.remove(k);

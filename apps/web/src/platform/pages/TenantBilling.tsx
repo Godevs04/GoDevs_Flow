@@ -53,7 +53,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
       setContract('');
       await qc.invalidateQueries({ queryKey: ['p', 'tenant', id] });
       await qc.invalidateQueries({ queryKey: ['p', 'billing'] });
-      toast.success(r.waiting && r.invoice ? `Invoice ${r.invoice.number} issued. The plan starts when you confirm its payment.` : r.invoice ? `Plan started; invoice ${r.invoice.number} issued` : 'Plan updated');
+      toast.success(r.waiting && r.invoice ? `Invoice ${r.invoice.number} issued. The plan starts when the customer has paid it online.` : r.invoice ? `Plan started; invoice ${r.invoice.number} issued` : 'Plan updated');
     },
     onError: (e) => toast.error(e),
   });
@@ -105,7 +105,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
       )}
       <Dialog open={open} onClose={() => setOpen(false)} title="Change plan with an invoice" wide
         footer={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!quote.data} loading={apply.isPending} onClick={() => apply.mutate()}>Apply change</Button></>}>
-        <p className="mb-3">When there is something to pay, the plan starts once the payment is confirmed; until then the customer keeps the trial or present plan. Upgrades cost the rest of the period; downgrades become credit at once.</p>
+        <p className="mb-3">When there is something to pay, the plan starts once the customer has paid online; until then the customer keeps the trial or present plan. Upgrades cost the rest of the period; downgrades become credit at once.</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px]">
           <Field label="Plan">{(p) => <Select {...p} value={planId} onChange={(e) => setPlanId(e.target.value)}>{(plans ?? []).map((x) => <option key={x.id} value={x.id}>{x.name} — {money(x.priceMonthlyMinor)}/mo</option>)}</Select>}</Field>
           <Field label="Billing">{(p) => <Select {...p} value={interval} onChange={(e) => setBillingInterval(e.target.value as 'monthly' | 'annual')}><option value="monthly">Monthly</option><option value="annual">Annual</option></Select>}</Field>

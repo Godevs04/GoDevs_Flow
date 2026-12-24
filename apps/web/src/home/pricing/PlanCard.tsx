@@ -15,7 +15,6 @@ export function PlanCard({ id, offer, annual, showPrices, delay = 0 }: { id: Pla
   const Icon = PLAN_ICON[id];
   const dark = id === 'enterprise';
   const main = id === 'growth';
-  const soon = plan.sale === 'soon';
   const published = showPrices && plan.sale === 'trial' && offer.state === 'open' ? offer.plan : undefined;
   const points = [...(published ? [{ text: limits(published), note: undefined, later: false }] : []), ...plan.points];
 
@@ -25,18 +24,17 @@ export function PlanCard({ id, offer, annual, showPrices, delay = 0 }: { id: Pla
       aria-labelledby={`plan-${id}`}
       className={clsx(
         'row-span-6 mb-5 grid grid-rows-subgrid gap-y-0 rounded-[12px] border p-6',
-        dark && 'glass-dark on-rail border-night text-white',
+        dark && 'glass-dark on-rail border-night text-white md:col-span-2 lg:col-span-1',
         main && 'border-brand bg-white shadow-[0_0_0_1px_var(--color-brand),0_18px_40px_-24px_rgb(8_35_39/0.45)]',
-        soon && 'border-dashed border-line-strong bg-sunken/60',
-        !dark && !main && !soon && 'border-line bg-white',
+        !dark && !main && 'border-line bg-white',
       )}
     >
       <div className="flex items-center justify-between gap-3">
-        <span className={clsx('flex size-[40px] items-center justify-center rounded-[10px]', dark ? 'bg-white/10 text-brand-mint' : main ? 'bg-brand text-white' : soon ? 'border border-line-strong bg-white text-ink-2' : 'bg-brand-soft text-brand')}>
+        <span className={clsx('flex size-[40px] items-center justify-center rounded-[10px]', dark ? 'bg-white/10 text-brand-mint' : main ? 'bg-brand text-white' : 'bg-brand-soft text-brand')}>
           <Icon className="size-[20px]" aria-hidden />
         </span>
-        <span className={clsx('inline-flex items-center gap-1.5 rounded-[5px] px-2 py-1 text-[12.5px] leading-[16px] font-medium', dark ? 'bg-white/10 text-white' : main ? 'bg-brand-soft text-brand-strong' : soon ? 'border border-line-strong bg-white text-ink-2' : 'bg-sunken text-ink-2')}>
-          {soon && <Clock className="size-[13px]" aria-hidden />}{plan.tag}
+        <span className={clsx('rounded-[5px] px-2 py-1 text-[12.5px] leading-[16px] font-medium', dark ? 'bg-white/10 text-white' : main ? 'bg-brand-soft text-brand-strong' : 'bg-sunken text-ink-2')}>
+          {plan.tag}
         </span>
       </div>
 
@@ -53,7 +51,7 @@ export function PlanCard({ id, offer, annual, showPrices, delay = 0 }: { id: Pla
 
       <div className="mt-6">
         <p className="text-[13.5px] font-semibold">{plan.listTitle}</p>
-        <ul className={clsx('mt-3 space-y-2.5 text-[14px] leading-[20px]', dark ? 'text-white/85' : 'text-ink-2')}>
+        <ul className={clsx('mt-3 grid grid-cols-1 gap-y-2.5 text-[14px] leading-[20px]', dark ? 'text-white/85 md:grid-cols-2 md:gap-x-5 lg:grid-cols-1' : 'text-ink-2')}>
           {points.map((p) => {
             const Mark = p.later ? Clock : dark ? Handshake : Check;
             return (
@@ -91,9 +89,7 @@ function Price({ id, offer, published, annual, showPrices }: { id: PlanId; offer
     );
   }
   if (showPrices && sale === 'trial' && offer.state === 'loading') return <div className="skeleton h-[58px] w-[70%] rounded-control" aria-hidden />;
-  const [line, note] = sale === 'contact' ? [TEXT.priceAgreed, TEXT.priceAgreedNote]
-    : sale === 'soon' ? [TEXT.priceSoon, TEXT.priceSoonNote]
-      : [TEXT.pricePending, TEXT.pricePendingNote];
+  const [line, note] = sale === 'contact' ? [TEXT.priceAgreed, TEXT.priceAgreedNote] : [TEXT.pricePending, TEXT.pricePendingNote];
   return (
     <>
       <p className="text-[16px] leading-[22px] font-semibold">{line}</p>

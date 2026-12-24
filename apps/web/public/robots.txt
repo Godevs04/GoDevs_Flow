@@ -1,6 +1,6 @@
+# The app, the sign-in pages and everything else that is not public say "noindex" themselves. They must stay readable
+# here, because a search engine that may not open a page cannot see that.
 User-agent: *
-Disallow: /app
-Disallow: /platform-admin
 Disallow: /api/
 
 Sitemap: https://godevsflow.com/sitemap.xml

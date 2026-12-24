@@ -12,6 +12,8 @@ export interface Session {
   heldBack?: string[];
   entitlements?: Entitlements;
   requirePurchaseOrder?: boolean;
+  /** The person runs the business and has not confirmed the email address yet. */
+  confirmEmail?: boolean;
   branches: Branch[];
   navigation: NavEntry[];
 }
@@ -76,11 +78,12 @@ export interface Movement { id: string; date: string; type: string; qtyMilli: nu
 export interface BatchRow { batchId: string; batchNo: string; expiryDate: string | null; daysLeft: number | null; qtyMilli: number; warehouseId: string; warehouseName: string; product?: { id: string; name: string; unit: string } }
 export interface Transfer { id: string; number: string; date: string; status: 'in_transit' | 'received' | 'cancelled'; fromWarehouseId: string; toWarehouseId: string; fromWarehouseName?: string; toWarehouseName?: string; note: string | null; lines: { productId: string; name?: string; productName?: string; qtyMilli: number }[] }
 
-export interface Party { id: string; name: string; phone: string | null; email: string | null; gstin: string | null; balanceMinor: number; address: { line1?: string; city?: string; state?: string } | null }
+export interface Party { id: string; name: string; phone: string | null; email: string | null; gstin: string | null; balanceMinor: number; address: { line1?: string; city?: string; state?: string; postalCode?: string } | null }
+export interface Supplier extends Party { paymentTermsDays: number; notes?: string | null; custom?: Record<string, unknown> | null }
 export interface Customer extends Party { creditLimitMinor: number; loyaltyPoints: number; group: string | null; priceTier: string }
 export interface CustomerDetail { /** Bills and payments are those of this person's branches; what is owed in all is on the customer. */ branches?: { limited: boolean; dueMinor: number }; customer: Customer; invoices: { id: string; number: string; kind: string; date: string; totalMinor: number; balanceMinor: number; status: string }[]; receipts: { id: string; number: string; date: string; amountMinor: number; method: string; voidedAt?: string | null }[]; stats: { spent: number; visits: number; last?: string } }
 
-export interface PurchaseDoc { id: string; number: string; date: string; status: string; supplierId: string; supplier: { name?: string; phone?: string; gstin?: string }; branchId: string; totalMinor: number; taxableMinor: number; taxMinor: number; balanceMinor?: number; expectedDate?: string | null; dueDate?: string | null; note: string | null; kind?: string; supplierInvoiceNo?: string | null; warehouseId?: string | null; purchaseOrderId?: string | null; createdBy?: string; voidReason?: string | null }
+export interface PurchaseDoc { id: string; number: string; date: string; status: string; supplierId: string; supplier: { name?: string; phone?: string; gstin?: string }; branchId: string; totalMinor: number; taxableMinor: number; taxMinor: number; balanceMinor?: number; expectedDate?: string | null; dueDate?: string | null; note: string | null; kind?: string; supplierInvoiceNo?: string | null; warehouseId?: string | null; purchaseOrderId?: string | null; createdBy?: string; voidReason?: string | null; updatedAt?: string }
 export interface PurchaseLine extends PackedLine { productId: string; name: string; sku?: string; unit?: string; qtyMilli: number; receivedQtyMilli?: number; unitPriceMinor: number; totalMinor: number; batchNo?: string | null; expiryDate?: string | null; serialNos?: string[]; freeQtyMilli?: number; packUnitId?: string | null; discountRate?: number; taxRate?: number }
 
 export interface Expense { id: string; number: string; date: string; payee: string | null; amountMinor: number; taxMinor: number; method: string; note: string | null; status: string; account?: { id: string; name: string; code: string } }

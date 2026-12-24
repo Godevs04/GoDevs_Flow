@@ -1,5 +1,5 @@
 import { experienceFor, modulesToActivate, wordsFor, type SetupStepKey } from '@godevsflow/shared/industry';
-import { missingDependencies } from '@godevsflow/shared/modules';
+import { getModule, missingDependencies, requiredChain } from '@godevsflow/shared/modules';
 import { can, evaluate, SYSTEM_ROLES } from '@godevsflow/shared/permissions';
 import { db } from '../../db/client';
 import type { TenantAuth } from '../../middleware/auth';
@@ -8,6 +8,31 @@ import type { TenantAuth } from '../../middleware/auth';
 
 interface Applied { key: string; version: number; appliedAt: string }
 const orgNow = () => db().organization.findFirstOrThrow({ select: { id: true, industry: true, industrySetup: true, legalName: true, gstin: true, address: true } });
+
+/** Switches on what was never switched on or off before, in the given order, and says which. */
+async function switchOn(wanted: string[], actorId: string | undefined) {
+  const published = new Set((await db().moduleDefinition.findMany({ where: { lifecycle: 'published', moduleId: { in: wanted } }, select: { moduleId: true } })).map((m) => m.moduleId));
+  const ents = await db().moduleEntitlement.findMany();
+  const active = ents.filter((e) => e.status === 'activated').map((e) => e.moduleId);
+  const activated: string[] = [];
+  const now = { status: 'activated' as const, activatedAt: new Date(), activatedBy: actorId ?? null };
+  for (const moduleId of wanted) {
+    if (!published.has(moduleId) || missingDependencies(moduleId, active).length) continue;
+    const e = ents.find((y) => y.moduleId === moduleId);
+    if (e && e.status !== 'available') continue;
+    if (e) await db().moduleEntitlement.update({ where: { id: e.id }, data: now });
+    else await db().moduleEntitlement.create({ data: { moduleId, source: 'plan', ...now } });
+    active.push(moduleId);
+    activated.push(moduleId);
+  }
+  return activated;
+}
+
+/** For a new business of a trade without its own setup: everything its plan includes, so that it can start to work. Trade packs are left out. */
+export async function switchOnPlan(planModules: readonly string[], actorId: string) {
+  const wanted = [...new Set(planModules.filter((m) => getModule(m)?.category !== 'industry').flatMap((m) => [...requiredChain(m), m]))].filter((m) => m !== 'core');
+  return switchOn(wanted, actorId);
+}
 
 /**
  * Sets a business up for its trade: switches on the modules its plan and its industry experience include, and starts its item groups.
@@ -24,20 +49,7 @@ export async function applyExperience(actorId: string | undefined) {
   const sub = await db().subscription.findFirst({ select: { planId: true } });
   const plan = sub ? await db().subscriptionPlan.findUnique({ where: { id: sub.planId }, select: { includedModules: true } }) : null;
   const wanted = modulesToActivate(plan?.includedModules ?? [], org.industry);
-  const published = new Set((await db().moduleDefinition.findMany({ where: { lifecycle: 'published', moduleId: { in: wanted } }, select: { moduleId: true } })).map((m) => m.moduleId));
-  const ents = await db().moduleEntitlement.findMany();
-  const active = ents.filter((e) => e.status === 'activated').map((e) => e.moduleId);
-  const activated: string[] = [];
-  const now = { status: 'activated' as const, activatedAt: new Date(), activatedBy: actorId ?? null };
-  for (const moduleId of wanted) {
-    if (!published.has(moduleId) || missingDependencies(moduleId, active).length) continue;
-    const e = ents.find((y) => y.moduleId === moduleId);
-    if (e && e.status !== 'available') continue;
-    if (e) await db().moduleEntitlement.update({ where: { id: e.id }, data: now });
-    else await db().moduleEntitlement.create({ data: { moduleId, source: 'plan', ...now } });
-    active.push(moduleId);
-    activated.push(moduleId);
-  }
+  const activated = await switchOn(wanted, actorId);
   if (!(await db().category.count())) await db().category.createMany({ data: x.categories.map((name) => ({ name })) });
   await db().organization.update({ where: { id: org.id }, data: { industrySetup: { key: x.key, version: x.version, appliedAt: new Date().toISOString() } } });
   return { key: x.key, version: x.version, activated, changed: true };

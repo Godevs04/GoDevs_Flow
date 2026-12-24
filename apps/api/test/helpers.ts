@@ -96,6 +96,14 @@ export async function registerOrg(overrides: { name?: string; email?: string; in
   };
 }
 
+/** A business that has switched on nothing yet, to test switching on and off itself. */
+export async function bareOrg(overrides: Parameters<typeof registerOrg>[0] = {}) {
+  const { runWithTenant } = await import('../src/lib/tenant-context');
+  const o = await registerOrg(overrides);
+  await runWithTenant({ organizationId: o.orgId }, () => db().moduleEntitlement.updateMany({ data: { status: 'available', activatedAt: null, activatedBy: null } }));
+  return o;
+}
+
 export const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 export async function login(email: string, password = PASSWORD) {

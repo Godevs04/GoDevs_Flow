@@ -19,7 +19,7 @@ plainly ("not set up", "not configured") and nothing pretends to have been sent 
 
 | Integration | State today | What is needed |
 |---|---|---|
-| Razorpay — subscription and module payments | Customers pay by bank transfer or UPI and submit the UTR reference; TeamGoDevs confirms the payment. Razorpay is shown disabled | Razorpay key ID and secret. The Razorpay order and webhook flow itself is not part of this release: even with keys set, the server refuses Razorpay checkout and asks for a bank / UPI payment |
+| Razorpay — subscription and module payments | Built, but not yet tried with a real Razorpay account. Until the keys are set, **Pay online** is disabled and says that it is not available yet; nobody can pay in another way | Razorpay key ID, key secret and webhook secret: see `docs/launch/BILLING_AND_TRIAL_AUDIT.md` |
 | Razorpay — online store payments | Online payments are confirmed by staff against the bank statement (UTR) | Keys, and the store's Razorpay connection, which is not built yet |
 | Email | Shown as "not set up"; deliveries are recorded as not sent | SMTP server details on the server |
 | WhatsApp | Shown as "not set up"; deliveries are recorded as not sent | WhatsApp Cloud API token and phone number ID, and an approved message template `gdf_notification` |
@@ -32,7 +32,7 @@ People only receive email or WhatsApp messages if their profile has an email add
 
 - **Offers** are not given on quotations, in the online shop or on packs. Items sold together at one price must have the same GST rate.
 - **Trade-in value** for an old appliance on a new bill, finance-company payments and service contracts.
-- On the phone: importing items, adding suppliers, returns to a supplier, and printing labels and warranty cards. Use the website.
+- On the phone: importing items, counting stock, paying a supplier, returns to a supplier, transfers and corrections of items with batches or serial numbers, and printing labels and warranty cards. Use the website.
 - **Product details from a barcode.** Scanning finds your own items. For a new code you type the details in.
 
 - **Silent printing to thermal printers.** The server produces ESC/POS bytes for 58 mm and 80 mm receipts, but

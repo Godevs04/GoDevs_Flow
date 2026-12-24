@@ -1,13 +1,16 @@
-/** A plan that costs something starts when TeamGoDevs has confirmed the payment, or by contract. Until then nothing changes. */
+/** A plan that costs something starts when its payment has arrived, or by contract. Until then nothing changes. */
 import { randomUUID } from 'node:crypto';
 import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/db/client';
 import { runWithTenant } from '../src/lib/tenant-context';
-import { addInterval, changePlan, confirmPayment, runRenewals } from '../src/modules/platform/billing.service';
+import { addInterval, changePlan, runRenewals } from '../src/modules/platform/billing.service';
+import { checkOnlinePayments } from '../src/modules/platform/online-payments.service';
+import { payLater, payOnline as pay, paymentRow, razorpay, tell, useFakeRazorpay } from './fake-razorpay';
 import { api, auth, createPlatformUser, PASSWORD, useDatabase } from './helpers';
 
 useDatabase();
+useFakeRazorpay();
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const V = '/api/v1';
 const DAY = 86_400_000;
@@ -45,22 +48,20 @@ const invoices = (s: Shop) => as(s, () => db().saasInvoice.findMany({ include: {
 const has = async (s: Shop) => (await good(call('get', '/auth/me', s.t))).entitlements.switches as string[];
 const subscribe = (s: Shop, planId = starterId, interval = 'monthly') => call('post', '/billing/subscribe', s.t, { planId, interval });
 const change = (s: Shop, planId: string, interval = 'monthly') => call('post', '/billing/change-plan', s.t, { planId, interval });
-const pay = (id: string, token = operator) => call('post', `/platform/billing/invoices/${id}/confirm-payment`, token, { method: 'bank_transfer', reference: `NEFT${randomUUID().slice(0, 8)}` });
-const report = (s: Shop, id: string) => call('post', `/billing/invoices/${id}/payments`, s.t, { method: 'bank_transfer', reference: 'UTR998877665' });
 async function paying(planId = starterId, interval = 'monthly') {
   const s = await shop(planId === starterId ? 'starter' : 'growth');
-  await good(pay((await good(subscribe(s, planId, interval))).invoice.id));
+  await pay((await good(subscribe(s, planId, interval))).invoice.id);
   return s;
 }
-/** Confirms a payment on another day. */
-const payAt = (id: string, at: Date) => onDay(at, () => confirmPayment(id, { method: 'bank_transfer', reference: 'NEFT-LATER' }, SYS));
+/** Pays on another day. */
+const payAt = (id: string, at: Date) => onDay(at, () => pay(id));
 async function onDay<T>(at: Date, fn: () => Promise<T>) {
   vi.useFakeTimers({ toFake: ['Date'], now: at });
   try { return await fn(); } finally { vi.useRealTimers(); }
 }
 
 describe('subscribing', () => {
-  it('leaves the trial as it is until the payment is confirmed; the paid period starts that day', async () => {
+  it('leaves the trial as it is until the money has arrived; the paid period starts that day', async () => {
     const s = await shop();
     const before = await sub(s);
     expect(Math.round((before.trialEndsAt!.getTime() - Date.now()) / DAY)).toBe(14);
@@ -69,23 +70,23 @@ describe('subscribing', () => {
     expect(await sub(s)).toEqual(before);
     expect(await has(s)).not.toContain('mobile.access');
 
-    // The customer saying "paid" starts nothing.
-    await good(report(s, r.invoice.id));
+    // A payment that the bank has only promised starts nothing.
+    const paymentId = await payLater(r.invoice.id);
     expect(await sub(s)).toEqual(before);
     const ov = await good(call('get', '/billing/overview', s.t));
-    expect(ov.waitingChange).toMatchObject({ invoiceId: r.invoice.id, planName: 'Growth', interval: 'monthly', paymentReported: true });
+    expect(ov.waitingChange).toMatchObject({ invoiceId: r.invoice.id, planName: 'Growth', interval: 'monthly', paymentOnItsWay: true });
 
-    const paid = (await good(call('get', `/billing/invoices/${r.invoice.id}`, s.t))).payments[0];
-    const confirm = () => call('post', `/platform/billing/invoices/${r.invoice.id}/confirm-payment`, operator, { paymentId: paid.id });
-    await good(confirm());
+    razorpay.set(paymentId, 'captured');
+    await tell('payment.captured', paymentId);
     const after = await sub(s);
     expect(after).toMatchObject({ status: 'active', planCode: 'growth', interval: 'monthly' });
     expect(Math.abs(after.currentPeriodStart.getTime() - Date.now())).toBeLessThan(60_000);
     expect(after.currentPeriodEnd).toEqual(addInterval(after.currentPeriodStart, 'monthly'));
     expect(await has(s)).toContain('mobile.access');
     expect((await good(call('get', '/billing/overview', s.t))).waitingChange).toBeNull();
-    // Confirming once more changes nothing.
-    expect((await good(confirm())).replayed).toBe(true);
+    // Being told once more changes nothing.
+    await tell('payment.captured', paymentId);
+    await tell('order.paid', paymentId);
     expect(await sub(s)).toEqual(after);
   });
 
@@ -103,14 +104,14 @@ describe('subscribing', () => {
     expect((await call('get', '/products', s.t)).status).toBe(200);
   });
 
-  it('a payment that is not found leaves everything as it was, and another can be reported', async () => {
+  it('a payment that fails leaves everything as it was, and can be made again', async () => {
     const s = await shop();
     const inv = (await good(subscribe(s))).invoice;
-    const p = (await good(report(s, inv.id))).payments[0];
-    await good(call('post', `/platform/billing/invoices/${inv.id}/reject-payment`, operator, { paymentId: p.id, reason: 'Not in the bank statement' }));
+    const p = await payLater(inv.id);
+    razorpay.set(p, 'failed');
+    await tell('payment.failed', p);
     expect((await sub(s)).status).toBe('trialing');
-    await good(call('post', `/billing/invoices/${inv.id}/payments`, s.t, { method: 'upi', reference: 'UPI112233445' }));
-    await good(pay(inv.id));
+    await pay(inv.id);
     expect((await sub(s)).status).toBe('active');
   });
 });
@@ -131,7 +132,7 @@ describe('a change that waits for payment', () => {
     expect(Math.abs((await credit(s)) - (Number(line.amountMinor) * 3 * DAY) / whole)).toBeLessThan(5);
   });
 
-  it('is replaced by another choice or withdrawn, without a trace in fees and credit, but not once a payment was reported', async () => {
+  it('is replaced by another choice or withdrawn, without a trace in fees and credit, but not while a payment is on its way', async () => {
     const s = await shop();
     const first = (await good(subscribe(s))).invoice;
     // The setup fee is not lost with the first request.
@@ -140,14 +141,14 @@ describe('a change that waits for payment', () => {
     const second = (await good(subscribe(s, starterId, 'annual'))).invoice;
     expect(second.lines.map((l: Json) => l.kind)).toEqual(['plan', 'setup_fee']);
     expect((await invoices(s)).map((i) => i.status)).toEqual(['void', 'due']);
-    expect((await pay(first.id)).status).toBe(409);
+    expect((await call('post', `/billing/invoices/${first.id}/checkout`, s.t)).status).toBe(409);
     await good(call('post', '/billing/change-plan/withdraw', s.t));
     expect((await invoices(s)).map((i) => i.status)).toEqual(['void', 'void']);
     expect((await call('post', '/billing/change-plan/withdraw', s.t)).status).toBe(409);
     expect(await credit(s)).toBe(0);
 
     const third = (await good(subscribe(s))).invoice;
-    await good(report(s, third.id));
+    await payLater(third.id);
     for (const r of [await subscribe(s, growthId), await change(s, growthId), await call('post', '/billing/change-plan/withdraw', s.t)]) expect(r.status).toBe(409);
     expect((await sub(s)).planCode).toBe('starter');
   });
@@ -164,7 +165,7 @@ describe('a change that waits for payment', () => {
     await good(call('post', '/billing/change-plan/withdraw', s.t));
     expect(await credit(s)).toBe(had);
     // The unused month was counted on the invoice, so it is not given a second time.
-    await good(pay((await good(change(s, growthId, 'annual'))).invoice.id));
+    await pay((await good(change(s, growthId, 'annual'))).invoice.id);
     expect(await sub(s)).toMatchObject({ planCode: 'growth', interval: 'annual' });
     expect(await credit(s)).toBe(0);
   });
@@ -190,7 +191,7 @@ describe('a change that waits for payment', () => {
     // A smaller plan with a longer period costs something.
     const r = await good(change(s, starterId, 'annual'));
     await as(s, () => db().branch.create({ data: { organizationId: s.org, name: 'Second', code: 'B2' } }));
-    await good(pay(r.invoice.id));
+    await pay(r.invoice.id);
     expect(await sub(s)).toMatchObject({ planCode: 'growth', interval: 'monthly' });
     const inv = (await invoices(s)).at(-1)!;
     expect(inv.status).toBe('paid');
@@ -288,7 +289,7 @@ describe('only money that was paid counts', () => {
   it('modules bought in the trial are not charged twice for the same days', async () => {
     await db().moduleDefinition.update({ where: { moduleId: 'hrm' }, data: { priceMonthlyMinor: 50_000, priceAnnualMinor: 500_000 } });
     const s = await shop();
-    await good(pay((await good(call('post', '/marketplace/orders', s.t, { moduleId: 'hrm' }))).invoice.id));
+    await pay((await good(call('post', '/marketplace/orders', s.t, { moduleId: 'hrm' }))).invoice.id);
     const paid = (await invoices(s)).flatMap((i) => i.lines).filter((l) => l.kind === 'module').reduce((n, l) => n + Number(l.amountMinor), 0);
     const q = await good(call('post', '/billing/quote', s.t, { planId: starterId, interval: 'monthly', convert: true }));
     expect(paid).toBeGreaterThan(0);
@@ -333,11 +334,17 @@ describe('between the request and the payment', () => {
     await runRenewals(at);
     const from = (await sub(s)).currentPeriodStart;
     const renewal = (await invoices(s)).find((i) => i.reason === 'renewal')!;
-    await as(s, () => db().saasPayment.create({ data: { organizationId: s.org, invoiceId: renewal.id, method: 'upi', reference: 'UTR-RENEWAL', amountMinor: renewal.totalMinor, paidOn: at, submittedAt: at, status: 'submitted' } }));
-    // The month may have been paid too: staff look at that first.
-    await expect(payAt(asked.id, new Date(at.getTime() + 2 * DAY))).rejects.toThrow(renewal.number);
-    await as(s, () => db().saasPayment.updateMany({ where: { invoiceId: renewal.id }, data: { status: 'rejected' } }));
-    await payAt(asked.id, new Date(at.getTime() + 2 * DAY));
+    const month = await payLater(renewal.id);
+    // The month may be paid too: the money for the year is kept, and used once that is known.
+    const paidAt = new Date(at.getTime() + 2 * DAY);
+    await expect(payAt(asked.id, paidAt)).rejects.toThrow(renewal.number);
+    const year = [...razorpay.payments.keys()].at(-1)!;
+    expect((await paymentRow(asked.id, year)).payment).toMatchObject({ status: 'submitted', attention: 'waiting' });
+    expect(await sub(s)).toMatchObject({ planCode: 'starter', interval: 'monthly' });
+    razorpay.set(month, 'failed');
+    await onDay(paidAt, () => tell('payment.failed', month));
+    await onDay(new Date(paidAt.getTime() + 3_600_000), () => checkOnlinePayments());
+    expect((await paymentRow(asked.id, year)).payment).toMatchObject({ status: 'confirmed', attention: null });
     expect(await sub(s)).toMatchObject({ planCode: 'growth', interval: 'annual', currentPeriodStart: from, currentPeriodEnd: addInterval(from, 'annual') });
     expect((await invoices(s)).find((i) => i.id === renewal.id)!.status).toBe('void');
     expect(await credit(s)).toBe(0);
@@ -380,33 +387,37 @@ describe('between the request and the payment', () => {
   it('what was dropped meanwhile comes back as credit; what was added has to be paid', async () => {
     const s = await paying();
     const addonId = await onSale();
-    await good(pay((await order(s, addonId)).invoice.id));
+    await pay((await order(s, addonId)).invoice.id);
     const asked = (await good(change(s, starterId, 'annual'))).invoice;
     const extra = await as(s, () => db().addonSubscription.findFirstOrThrow());
     await good(call('post', `/billing/extras/${extra.id}/remove`, s.t));
-    await good(pay(asked.id));
+    await pay(asked.id);
     expect((await sub(s)).interval).toBe('annual');
     expect(await credit(s)).toBe(300_000);
 
     const more = await paying();
-    await good(pay((await order(more, addonId)).invoice.id));
+    await pay((await order(more, addonId)).invoice.id);
     const first = (await good(change(more, starterId, 'annual'))).invoice;
-    await good(pay((await order(more, addonId)).invoice.id));
-    await good(pay(first.id));
+    await pay((await order(more, addonId)).invoice.id);
+    await pay(first.id);
     expect((await sub(more)).interval).toBe('monthly');
     const next = (await invoices(more)).at(-1)!;
     expect(next).toMatchObject({ status: 'due', reason: 'plan_change' });
     expect(next.lines.filter((l) => l.kind === 'addon').reduce((n, l) => n + Number(l.amountMinor), 0)).toBe(600_000);
   });
 
-  it('an order whose payment was reported cannot be cancelled or voided before it is checked', async () => {
+  it('an order whose payment is on its way cannot be cancelled or voided', async () => {
     const s = await paying();
     const o = await order(s, await onSale());
-    const p = (await good(report(s, o.invoice.id))).payments[0];
+    const p = await payLater(o.invoice.id);
     expect((await call('post', `/marketplace/orders/${o.order.id}/cancel`, s.t, {})).status).toBe(409);
     expect((await call('post', `/platform/billing/orders/${o.order.id}/cancel`, staff, { reason: 'By mistake' })).status).toBe(409);
     expect((await call('post', `/platform/billing/invoices/${o.invoice.id}/void`, staff, { reason: 'By mistake' })).status).toBe(409);
-    await good(call('post', `/platform/billing/invoices/${o.invoice.id}/reject-payment`, staff, { paymentId: p.id, reason: 'Not in the bank statement' }));
+    // Nobody can call it lost while Razorpay has it.
+    const row = (await paymentRow(o.invoice.id, p)).payment;
+    expect((await call('post', `/platform/billing/invoices/${o.invoice.id}/reject-payment`, staff, { paymentId: row.id, reason: 'Not in the bank statement' })).status).toBe(404);
+    razorpay.set(p, 'failed');
+    await tell('payment.failed', p);
     await good(call('post', `/marketplace/orders/${o.order.id}/cancel`, s.t, {}));
   });
 
@@ -414,7 +425,7 @@ describe('between the request and the payment', () => {
     const p = await good(call('post', '/platform/plans', staff, { code: `k-${randomUUID().slice(0, 8)}`, name: 'Kept', trialDays: 14, priceMonthlyMinor: 100_000, priceAnnualMinor: 1_000_000, includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing'], features: {}, limits: { users: 5, branches: 1, warehouses: 2 }, status: 'active' }));
     const s = await shop();
     await good(call('put', `/platform/tenants/${s.org}/subscription`, staff, { planId: p.id, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 30 * DAY).toISOString(), reason: 'Contract' }));
-    await good(pay((await order(s, await onSale({ name: 'Purchase orders', kind: 'feature', grants: { 'purchasing.orders': true }, maxQuantity: 1 }))).invoice.id));
+    await pay((await order(s, await onSale({ name: 'Purchase orders', kind: 'feature', grants: { 'purchasing.orders': true }, maxQuantity: 1 }))).invoice.id);
     await good(call('patch', `/platform/plans/${p.id}`, staff, { features: { 'purchasing.orders': true } }));
     await good(call('post', '/setup/industry/change', s.t, { from: 'retail', industry: 'boutique', confirm: true }));
     expect(await has(s)).toContain('purchasing.orders');

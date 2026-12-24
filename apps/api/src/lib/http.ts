@@ -21,6 +21,10 @@ export function parsePatch<T extends z.ZodType>(schema: T, input: unknown): Part
   return Object.fromEntries(Object.entries(parsed).filter(([k]) => sent.has(k))) as Partial<z.infer<T>>;
 }
 
+/** Fields emptied in a `parsePatch` result, as null: they parse to undefined, which Prisma would read as "leave it". */
+export const emptied = <K extends string>(input: Partial<Record<K, unknown>>, keys: readonly K[]) =>
+  Object.fromEntries(keys.filter((k) => k in input && input[k] === undefined).map((k) => [k, null])) as Partial<Record<K, null>>;
+
 export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
   schemaProbe?.(schema, input);
   const r = schema.safeParse(input);

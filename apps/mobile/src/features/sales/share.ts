@@ -50,6 +50,14 @@ export async function printInvoice(id: string) {
   await Print.printAsync({ html: invoiceHtml(await api.get<InvoicePrint>(`/print/sales/${id}`)) });
 }
 
+/** Hands a file that is already loaded to the phone, to open, keep or pass on. */
+export async function shareBytes(bytes: Uint8Array, name: string, mime: string) {
+  const file = new File(Paths.cache, safeName(name));
+  if (file.exists) file.delete();
+  await file.write(bytes);
+  await share(file, mime);
+}
+
 /** Asks for a five-minute link only when someone opens the file, downloads it, and hands it to the phone. */
 export async function shareDocument(linkPath: string, name: string, mime: string, origin: string) {
   const { url } = await api.post<{ url: string }>(linkPath);

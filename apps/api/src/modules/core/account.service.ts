@@ -19,15 +19,19 @@ export async function eraseUser(userId: string) {
     // Conditional on still being active: a second request finds nothing to do.
     const r = await tx.user.updateMany({
       where: { id: userId, status: 'active' },
-      data: { name: DELETED_NAME, email: `deleted-${userId}@deleted.invalid`, phone: null, passwordHash, status: 'disabled', allBranches: false, failedLoginCount: 0, lockedUntil: null, lastLoginAt: null },
+      data: { name: DELETED_NAME, email: `deleted-${userId}@deleted.invalid`, phone: null, passwordHash, status: 'disabled', allBranches: false, failedLoginCount: 0, lockedUntil: null, lastLoginAt: null, emailVerifiedAt: null },
     });
     if (r.count !== 1) throw new AppError('INVALID_STATE', 'This account has already been deleted');
     await tx.userRole.deleteMany({ where: { userId } });
     await tx.userBranch.deleteMany({ where: { userId } });
     await tx.userDashboard.deleteMany({ where: { userId } });
     await tx.notification.deleteMany({ where: { userId } });
+    await tx.accountToken.deleteMany({ where: { userId } });
     await tx.employee.updateMany({ where: { userId }, data: { userId: null } });
     await tx.doctor.updateMany({ where: { userId }, data: { userId: null } });
+    // What they asked support stays with the business; planned calls end and their number goes.
+    await tx.supportCall.updateMany({ where: { userId, status: { in: ['requested', 'confirmed'] } }, data: { status: 'cancelled', cancelledBy: 'system' } });
+    await tx.supportCall.updateMany({ where: { userId }, data: { phone: null } });
     // Sessions hold the IP address and device; removing them also signs the person out everywhere.
     await tx.session.deleteMany({ where: { subjectType: 'user', subjectId: userId } });
     const now = new Date();

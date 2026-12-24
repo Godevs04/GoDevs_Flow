@@ -9,6 +9,10 @@ import { OffersPage } from '../src/app/modules/sell/OffersPage';
 import { PosPage } from '../src/app/modules/sell/pos/PosPage';
 import { IndustryPage, SetupDialog } from '../src/app/pages/IndustryPage';
 import { useTenant, type TenantSession } from '../src/lib/session';
+import { answered } from '../src/lib/wake';
+
+// The stand-in server is awake; waking up has its own tests in wake.test.tsx.
+answered();
 
 type Call = { path: string; method: string; body: Record<string, unknown>; key: string | null };
 let calls: Call[] = [];
@@ -87,6 +91,8 @@ it('saves an offer as a draft with exactly the rules of its kind', async () => {
   const picker = screen.getByPlaceholderText('Search item, SKU or barcode');
   fireEvent.focus(picker);
   fireEvent.change(picker, { target: { value: 'Neem' } });
+  // The list from before typing shows the same item for a moment; clicking that one would do nothing.
+  await waitFor(() => expect(calls.some((c) => c.path.includes('q=Neem'))).toBe(true));
   const option = await screen.findByRole('option', { name: /Neem soap/ });
   fireEvent.mouseDown(option);
   fireEvent.click(option);

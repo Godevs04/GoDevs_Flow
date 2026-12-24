@@ -5,14 +5,14 @@
  * every part checks for what it created before.
  *   - seller settings (TeamGoDevs, Tamil Nadu, SAC 998315, GST 18 %)
  *   - subscription invoices: one paid, one due, one overdue inside the grace period
- *   - one marketplace order whose bank-transfer reference awaits platform confirmation
+ *   - one marketplace order that waits for its payment
  *   - one active support-access grant
  *   - releases and two dedicated deployments (one behind the latest release)
  */
 import { db } from '../../db/client';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import {
-  addInterval, confirmPayment, createMarketplaceOrder, DAY_MS, getBillingSettings, issueInvoice, marketplaceQuote, priceFor, submitPayment, type Actor, type Interval,
+  addInterval, confirmPayment, createMarketplaceOrder, DAY_MS, getBillingSettings, issueInvoice, marketplaceQuote, priceFor, type Actor, type Interval,
 } from '../../modules/platform/billing.service';
 import { getModule } from '@godevsflow/shared/modules';
 
@@ -64,7 +64,9 @@ async function seedInvoices(orgIds: string[]) {
     });
     if (inv && inv.status === 'due') {
       const paidOn = new Date(sub0.currentPeriodStart.getTime() + 2 * DAY_MS);
-      await confirmPayment(inv.id, { method: 'bank_transfer', reference: 'NEFT-DEMO-240101', paidOn }, ADMIN);
+      // A bank transfer from before online payment, as history shows them.
+      const p = await asTenant(paidOrg, () => db().saasPayment.create({ data: { invoiceId: inv.id, method: 'bank_transfer', reference: 'NEFT-DEMO-240101', amountMinor: inv.totalMinor, paidOn, submittedAt: paidOn, status: 'submitted' } }));
+      await confirmPayment(paidOrg, inv.id, p.id, ADMIN);
     }
   }
 
@@ -107,8 +109,7 @@ async function seedMarketplaceOrder(orgIds: string[]) {
       }
       const owner = await ownerOf(orgId);
       const r = await createMarketplaceOrder(orgId, moduleId, owner, 'seed-demo-order');
-      if (r.invoice && r.invoice.status === 'due') await submitPayment(orgId, r.invoice.id, { method: 'bank_transfer', reference: 'UTR-DEMO-778899' }, owner);
-      return `${r.order.number} (${getModule(moduleId)?.name ?? moduleId}) awaiting confirmation`;
+      return `${r.order.number} (${getModule(moduleId)?.name ?? moduleId}) waiting for payment`;
     }
   }
   return 'no tenant had a module left to buy';

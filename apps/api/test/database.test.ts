@@ -62,7 +62,8 @@ describe('referential integrity', () => {
     // A parent with children cannot be deleted out from under them.
     await openingStock(a.token, a.warehouseId, [{ productId: pa.id, qtyMilli: 1_000, unitCostMinor: 500 }]);
     const del = await admin((c) => c.query('DELETE FROM products WHERE id = $1', [pa.id]).catch((e) => e));
-    expect((del as { code?: string }).code).toBe('23503');
+    // PostgreSQL 18 reports a refused deletion as 23001 (restrict_violation), 17 as 23503.
+    expect(['23001', '23503']).toContain((del as { code?: string }).code);
   });
 });
 

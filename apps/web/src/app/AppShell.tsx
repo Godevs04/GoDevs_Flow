@@ -15,12 +15,13 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { tenantApi } from '../lib/api';
 import { daysUntil, initials } from '../lib/format';
-import { useTenant, type NavEntry } from '../lib/session';
+import { useCan, useTenant, type NavEntry } from '../lib/session';
 import { Button, Kbd, SkipLink } from '../ui';
 import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
 import { NotificationBell } from './modules/customize/NotificationBell';
-import { CreditCard, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
+import { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
 import { Wordmark } from '../ui/brand';
+import { ConfirmEmailBar } from './account-links-pages';
 import { BadgePercent, DoorOpen, Star } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
@@ -37,7 +38,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
 };
 Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
 // ---- SaaS billing & support access (platform work package) ----
-Object.assign(NAV_ICONS, { CreditCard, LifeBuoy, Undo2, ShoppingCart, BadgePercent });
+Object.assign(NAV_ICONS, { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, BadgePercent });
 
 export function NavIcon({ name, className }: { name: string; className?: string }) {
   const Icon = NAV_ICONS[name] ?? Circle;
@@ -70,7 +71,9 @@ const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order
 
 function SubscriptionBar() {
   const sub = useTenant((s) => s.session?.subscription);
+  const canPay = useCan()('core.subscription.manage');
   if (!sub) return null;
+  const choose = (what: string) => (canPay ? <NavLink to="/app/subscription" className="font-semibold underline">{what}</NavLink> : 'The owner can choose a plan.');
   if (sub.status === 'suspended') {
     return (
       <div role="alert" className="border-b border-danger/20 bg-danger-soft px-5 py-1.5 text-[13px] text-danger">
@@ -82,7 +85,7 @@ function SubscriptionBar() {
   if (sub.standing === 'lapsed') {
     return (
       <div role="status" className="border-b border-danger/20 bg-danger-soft px-5 py-1.5 text-[13px] text-danger">
-        Your {sub.status === 'trialing' ? 'trial has ended' : 'subscription has lapsed'}. Paid modules are paused; your data is safe. Contact TeamGoDevs to renew.
+        Your {sub.status === 'trialing' ? 'trial has ended' : 'subscription has lapsed'}. Paid modules are paused; your data is safe. {choose('Choose a plan to go on')}
       </div>
     );
   }
@@ -91,7 +94,7 @@ function SubscriptionBar() {
   }
   if (sub.status === 'trialing') {
     const d = daysUntil(sub.trialEndsAt);
-    if (d !== null && d <= 7) return <div className="border-b border-line bg-sunken px-5 py-1.5 text-[13px] text-ink-2">Trial ends in {d} day{d === 1 ? '' : 's'}.</div>;
+    if (d !== null && d <= 7) return <div className="border-b border-line bg-sunken px-5 py-1.5 text-[13px] text-ink-2">{d <= 0 ? 'The trial ends today.' : `Trial ends in ${d} day${d === 1 ? '' : 's'}.`} {choose('Choose a plan')}</div>;
   }
   return null;
 }
@@ -103,7 +106,7 @@ function CommandPalette({ open, onClose, items }: { open: boolean; onClose: () =
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const results = useMemo(() => {
-    const all = [{ path: '/app', label: 'Home', icon: 'Home', permission: '', moduleId: 'core' }, ...items];
+    const all = [{ path: '/app', label: 'Home', icon: 'Home', permission: '', moduleId: 'core' }, ...items, { path: '/app/help', label: 'Help & support', icon: 'Headset', permission: '', moduleId: 'core' }];
     const s = q.trim().toLowerCase();
     return s ? all.filter((i) => i.label.toLowerCase().includes(s)) : all;
   }, [q, items]);
@@ -247,12 +250,11 @@ export function AppShell() {
       </div>
 
       <SidebarCard />
-      {(has('/app/support-access') || has('/app/settings')) && (
-        <div className="shrink-0 space-y-0.5 border-t border-rail-line p-3">
-          {has('/app/support-access') && <FooterLink to="/app/support-access" icon={<LifeBuoy className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Support" />}
-          {has('/app/settings') && <FooterLink to="/app/settings" icon={<Settings className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Settings" />}
-        </div>
-      )}
+      <div className="shrink-0 space-y-0.5 border-t border-rail-line p-3">
+        <FooterLink to="/app/help" icon={<Headset className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Help & support" />
+        {has('/app/support-access') && <FooterLink to="/app/support-access" icon={<LifeBuoy className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Support access" />}
+        {has('/app/settings') && <FooterLink to="/app/settings" icon={<Settings className="size-[18px]" strokeWidth={1.75} aria-hidden />} label="Settings" />}
+      </div>
     </nav>
   );
 
@@ -314,6 +316,7 @@ export function AppShell() {
           </div>
         </header>
         <SubscriptionBar />
+        <ConfirmEmailBar />
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
           {/* Only an entrance. Waiting for the old page to leave could wait for ever: the outlet already shows the new page then. */}
           <div key={location.pathname} className={clsx('anim-page', fullBleed ? 'h-full' : 'mx-auto max-w-[1440px] px-4 py-5 lg:px-6 lg:py-6')}>

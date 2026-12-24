@@ -56,10 +56,14 @@ import { jobFilesRouter, jobsRouter } from './modules/jobs/jobs.routes';
 import { jobsMode } from './lib/jobs/queue';
 import { redisStatus } from './lib/redis';
 // ---- SaaS billing, marketplace & support access (platform work package) ----
+import { gatewayWebhookRouter } from './modules/platform/gateway-webhook.routes';
 import { tenantBillingRouter } from './modules/platform/tenant-billing.routes';
 import { publicRouter } from './modules/platform/public.routes';
 import { integrationsRouter } from './modules/integrations/integrations.routes';
 import { publicApiRouter } from './modules/integrations/public-api.routes';
+// ---- customer support ----
+import { supportRouter } from './modules/support/support.routes';
+import { publicSupportRouter } from './modules/support/public-support.routes';
 
 export const logger = pino({
   level: config.isTest ? 'silent' : config.LOG_LEVEL,
@@ -80,14 +84,18 @@ export function createApp() {
         res.setHeader('x-request-id', id);
         return id;
       },
-      autoLogging: { ignore: (req) => req.url === '/healthz' },
+      autoLogging: { ignore: (req) => req.url === '/healthz' || req.url === '/api/healthz' },
     }),
   );
   app.use(cors({ origin: config.corsOrigins, credentials: true, allowedHeaders: ['content-type', 'authorization', 'x-gdf-client', 'idempotency-key', 'x-request-id', 'x-file-name'], exposedHeaders: ['content-disposition', 'x-request-id'] }));
+  // Razorpay signs the body as it was sent, so this comes before the JSON parser.
+  app.use(gatewayWebhookRouter);
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
+  // Under /api as well: the website and the phone app ask it whether a server that was idle has started, also where a
+  // web host passes on only /api. It touches nothing else.
+  app.get(['/healthz', '/api/healthz'], (_req, res) => res.set('Cache-Control', 'no-store').json({ status: 'ok' }));
   app.get('/readyz', async (_req, res) => {
     const ok = await pingDb();
     res.status(ok ? 200 : 503).json({ status: ok ? 'ready' : 'unavailable' });
@@ -104,16 +112,25 @@ export function createApp() {
   // Swagger UI for the API (on outside production unless API_DOCS=false; see lib/api-docs.ts).
   if (config.apiDocs) app.use(apiDocsRouter());
 
+  // Answers belong to one person. Without this, a host between the browser and the API may keep a copy. Routes with public or lasting content say so themselves.
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-cache');
+    next();
+  });
+
   const v1 = express.Router();
   v1.use(apiLimiter);
   v1.use('/platform', platformRouter);
   v1.use('/auth/login', authLimiter);
   v1.use('/auth/register', authLimiter);
+  v1.use(['/auth/forgot-password', '/auth/reset-password', '/auth/verify-email'], authLimiter);
   v1.use('/auth', authRouter);
   // Session-less routes with their own tenant resolution: public storefront (by slug) and signed document links.
   v1.use(storefrontRouter, documentFilesRouter, photoFilesRouter);
   // Public homepage: plans and modules on sale (read-only, no session).
   v1.use(publicRouter);
+  // How to reach support, and enquiries from the website (no session).
+  v1.use(publicSupportRouter);
   // --- jobs package: signed export downloads (session-less, before `authenticate`) ---
   v1.use(jobFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
@@ -137,6 +154,8 @@ export function createApp() {
   v1.use(tenantBillingRouter);
   // API keys and webhooks of the business; the API they are for is mounted separately below.
   v1.use(integrationsRouter);
+  // Help & support: for every signed-in person, whatever the plan or its state.
+  v1.use(supportRouter);
   app.use('/api/v1', v1);
   app.use('/api/public/v1', publicApiRouter);
 

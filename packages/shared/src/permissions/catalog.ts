@@ -215,7 +215,7 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
 
 // ---- SaaS billing & support access (platform work package) ----
 // Granting TeamGoDevs read access to business data is sensitive; the API also requires the owner.
-(PERMISSION_RESOURCES.core as ResourceDef[]).push({ key: 'support', label: 'TeamGoDevs support access grants', actions: ['view', 'manage'], sensitive: true });
+(PERMISSION_RESOURCES.core as ResourceDef[]).push({ key: 'support', label: 'TeamGoDevs support: access grants, and help requests of everyone', actions: ['view', 'manage'], sensitive: true });
 
 // ---- Projects, construction, agriculture, real estate & education gap fixes (appended) ---------
 // Adds actions to existing resources without rewriting their entries, so parallel edits merge cleanly.

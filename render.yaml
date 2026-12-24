@@ -1,0 +1,85 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# The API on Render's FREE plan, for development and internal tests before AWS. Not for customers. Nothing starts from this file by itself: the owner creates a Blueprint from
+# it in Render, and every later version is started by hand (autoDeployTrigger: off).
+# Steps: docs/infrastructure/RENDER_BACKEND_DEPLOYMENT.md   What the free plan cannot do: docs/infrastructure/FREE_TIER_LIMITATIONS.md
+#
+# Never add the database owner's address here. The API needs only the restricted user; migrations run from a trusted
+# computer with scripts/hosted-db.mjs.
+services:
+  - type: web
+    name: godevsflow-api
+    runtime: docker
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    # Next to the Neon project (AWS Singapore).
+    region: singapore
+    # Costs nothing. It sleeps after 15 minutes without a request and needs about a minute to start; meanwhile background jobs
+    # stand still. It cannot send mail through the ports 25, 465 and 587. Another plan costs money: only with the owner's approval.
+    plan: free
+    # Without Redis, jobs and rate limits live inside one process. Read UPSTASH_REDIS_DECISION.md before raising this.
+    numInstances: 1
+    autoDeployTrigger: "off"
+    # Not /readyz: the API only starts listening once the database answers, and restarting it does not help when the
+    # database is away for a moment later on. No outside monitoring on the free plan: its questions would keep the server awake
+    # and use up the free hours of the database.
+    healthCheckPath: /healthz
+    # The API finishes running requests and jobs within 15 seconds of SIGTERM.
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BUSINESS_TIMEZONE
+        value: Asia/Kolkata
+      # The restricted user gdf_app on Neon's pooled address, never the owner
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "10"
+      # Render makes these once and keeps them. Copy MFA_ENCRYPTION_KEY to a safe place: without it staff cannot sign in.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PLATFORM_JWT_SECRET
+        generateValue: true
+      - key: MFA_ENCRYPTION_KEY
+        generateValue: true
+      # CORS_ORIGINS: https://godevsflow.com,https://www.godevsflow.com   APP_PUBLIC_URL: https://godevsflow.com
+      - key: CORS_ORIGINS
+        sync: false
+      - key: APP_PUBLIC_URL
+        sync: false
+      # Not documented by Render. Measure it after the first start, as RENDER_BACKEND_DEPLOYMENT.md describes.
+      - key: TRUST_PROXY
+        sync: false
+      # Files: a private S3-compatible bucket, never the disk of this server: it is emptied at every start, so also after every
+      # sleep. Until a bucket is chosen, enter `no-bucket-yet` for S3_BUCKET: the API runs, and uploads fail with an error.
+      - key: DOCUMENT_STORAGE
+        value: s3
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      # Without a mail account nobody can confirm an address or choose a new password by themselves. The free plan blocks the
+      # usual ports 25, 465 and 587, so this needs a mail provider with another port, often 2525.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # Until all three are set, customers read that online payment is not available yet.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

@@ -1,4 +1,4 @@
-import { PLAN_IDS, PLANS } from './content';
+import { PLAN_IDS, PLANS, TRIAL_DAYS } from './content';
 
 /** The published catalogue (`GET /api/v1/public/catalog`), as far as the homepage needs it. */
 export interface CatalogPlan {
@@ -25,9 +25,10 @@ export function offerFor(code: string, { catalog, loading, failed }: CatalogStat
   return failed || !loading ? { state: 'failed' } : { state: 'loading' };
 }
 
-/** Days of the free trial, for texts that name no plan. Undefined while unknown or when the plans on sale differ. */
+/** Days of the free trial, for texts that name no plan. Undefined when the plans on sale differ. */
 export function trialDaysOf(catalog?: Catalog): number | undefined {
-  const days = new Set(PLAN_IDS.filter((id) => PLANS[id].sale === 'trial').flatMap((id) => catalog?.plans.find((p) => p.code === id)?.trialDays ?? []));
+  if (!catalog?.plans.length) return TRIAL_DAYS;
+  const days = new Set(PLAN_IDS.filter((id) => PLANS[id].sale === 'trial').flatMap((id) => catalog.plans.find((p) => p.code === id)?.trialDays ?? []));
   return days.size === 1 ? [...days][0] || undefined : undefined;
 }
 

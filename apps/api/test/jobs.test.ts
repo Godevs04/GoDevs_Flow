@@ -2,14 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
+import { Queue } from 'bullmq';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, queueCounts, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
-import { LocalDiskStorage, useStorage } from '../src/modules/documents/storage';
+import { PermanentDeliveryError, setDeliveryAdapter } from '../src/modules/customization/delivery.adapters';
+import { sendSystemMail } from '../src/modules/platform/system-mail';
+import { LocalDiskStorage, storage, useStorage } from '../src/modules/documents/storage';
 import { dueNight, localTime, runScheduledNightAudits } from '../src/modules/hotel/night-audit';
 import { registerCoreSchedules } from '../src/modules/jobs/schedules';
 import { signJobLink } from '../src/modules/jobs/jobs.routes';
+import { clearExpiredFiles } from '../src/modules/jobs/runs.service';
 import { api, auth, businessOrg, login, PASSWORD, product, registerOrg, roleId, useDatabase } from './helpers';
 
 useDatabase();
@@ -25,6 +29,29 @@ afterAll(() => {
   useStorage(null);
   setRetryBackoffScale(1);
   rmSync(dir, { recursive: true, force: true });
+});
+
+it('an hourly job also runs on a server that sleeps or restarts within the hour, and then keeps its rhythm', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  try {
+    let runs = 0;
+    registerSchedule('test.hourly', 60 * 60_000, () => Promise.resolve(runs++));
+    await startJobs({ redisUrl: '', schedules: true });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(runs).toBe(0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(runs).toBe(1);
+    await vi.advanceTimersByTimeAsync(59 * 60_000);
+    expect(runs).toBe(1);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(runs).toBe(2);
+    await stopJobs();
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(runs).toBe(2);
+  } finally {
+    vi.useRealTimers();
+    await unregisterSchedule('test.hourly');
+  }
 });
 
 async function addUser(owner: string, key: string) {
@@ -231,6 +258,16 @@ describe('background exports', () => {
     const late = await api().post(`${V}/job-runs/${run.id}/link`).set(auth(o.token)).send({});
     expect(late.status).toBe(409);
     expect((await api().get(`${V}/job-runs/${run.id}`).set(auth(o.token))).body.file.expired).toBe(true);
+    // Its file is deleted an hour later; the record of the export stays.
+    const row = () => runWithTenant({ organizationId: o.orgId }, () => db().jobRun.findUniqueOrThrow({ where: { id: run.id } }));
+    const key = (await row()).fileStorageKey!;
+    await clearExpiredFiles();
+    expect(await storage().exists(key)).toBe(true);
+    await clearExpiredFiles(new Date(Date.now() + 2 * 3_600_000));
+    expect(await storage().exists(key)).toBe(false);
+    expect((await row()).fileStorageKey).toBeNull();
+    const again = await api().post(`${V}/job-runs/${run.id}/link`).set(auth(o.token)).send({});
+    expect(again.body.error.message).toContain('expired');
   });
 
   it('refuses a link while the job is not finished', async () => {
@@ -279,6 +316,11 @@ describe('scheduled hotel night audit', () => {
 
     // before the time: not due; after: posts tonight once, however often the scheduler ticks
     expect(await runScheduledNightAudits(ist(today(), '22:00'))).toBe(0);
+    // and not while there is no plan
+    const plan = (status: 'cancelled' | 'trialing') => runWithTenant({ organizationId: o.orgId }, () => db().subscription.updateMany({ data: { status } }));
+    await plan('cancelled');
+    expect(await runScheduledNightAudits(late)).toBe(0);
+    await plan('trialing');
     expect(await runScheduledNightAudits(late)).toBe(1);
     expect(await runScheduledNightAudits(late)).toBe(0);
     const orgId = o.orgId;
@@ -341,6 +383,30 @@ describe.runIf(Boolean(process.env.TEST_REDIS_URL))('job queue on Redis (BullMQ)
     await enqueue('test.redis-flaky', null);
     await finished;
     expect(attempts).toEqual([1, 2, 3]);
+
+    // What stays in Redis afterwards: job data by default, nothing of a job that asks for it, such as a mail with a link.
+    const left = async () => {
+      const q = new Queue('gdf-jobs', { connection: { url: process.env.TEST_REDIS_URL } });
+      try { return (await q.getJobs(['completed', 'failed'])).map((j) => j.name); } finally { await q.close(); }
+    };
+    const sent: string[] = [];
+    setDeliveryAdapter('email', { channel: 'email', name: 'fake', configured: true, async send(to) { sent.push(to); if (to.startsWith('bad')) throw new PermanentDeliveryError('no such mailbox'); return {}; } });
+    defineJob<null>('test.kept', async () => undefined);
+    defineJob<null>('test.fails-unkept', async () => { throw new Error('no'); }, { removeOnFail: true });
+    try {
+      for (const to of ['ravi@shop.test', 'bad@shop.test']) expect(sendSystemMail(to, { title: 'Choose a new password', link: '/reset-password#token=secret' })).toBe(true);
+      await expect.poll(() => sent.length).toBe(2);
+      await enqueue('test.fails-unkept', null);
+      await enqueue('test.kept', null);
+      await expect.poll(left).toContain('test.kept');
+      await expect.poll(async () => { const c = await queueCounts(); return (c?.active ?? 0) + (c?.waiting ?? 0); }).toBe(0);
+      const names = await left();
+      expect(names).toContain('test.redis-flaky');
+      expect(names).not.toContain('system.mail');
+      expect(names).not.toContain('test.fails-unkept');
+    } finally {
+      setDeliveryAdapter('email', null);
+    }
 
     let ticks = 0;
     await unregisterSchedule('test.renewals'); // its earlier fn waits forever by design

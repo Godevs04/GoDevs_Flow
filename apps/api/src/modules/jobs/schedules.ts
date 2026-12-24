@@ -7,6 +7,8 @@
  */
 import { config } from '../../config';
 import { registerSchedule } from '../../lib/jobs/queue';
+import { clearExpiredFiles } from './runs.service';
+import { checkOnlinePayments } from '../platform/online-payments.service';
 import { runRenewals } from '../platform/billing.service';
 import { releaseExpiredHolds } from '../ecommerce/ecommerce.service';
 import { runEscalations } from '../customization/workflow.service';
@@ -26,6 +28,10 @@ export function registerCoreSchedules() {
   registerSchedule('webhooks.due', 60_000, () => sendDueWebhooks());
   /** Public API: request log and finished messages older than a month. */
   registerSchedule('api.clear-log', 6 * 60 * 60_000, () => clearOldApiRecords());
+  /** Exports: files older than their download time. */
+  registerSchedule('exports.clear-files', 60 * 60_000, () => clearExpiredFiles());
+  /** Subscription payments: asks Razorpay about orders still open, in case a message got lost. */
+  registerSchedule('saas.online-payments', FIVE_MINUTES, () => checkOnlinePayments());
   /** SaaS subscriptions: renewal invoices, past-due, suspension after grace (idempotent per period). 0 turns it off. */
   if (config.SAAS_RENEWAL_INTERVAL_MINUTES > 0) registerSchedule('saas.renewals', config.SAAS_RENEWAL_INTERVAL_MINUTES * 60_000, () => runRenewals(new Date()));
 }

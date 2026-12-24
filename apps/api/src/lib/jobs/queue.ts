@@ -9,7 +9,7 @@
  * Job data must be plain JSON (ids as strings). Handlers never inherit the tenant of the request that
  * queued them: tenant-owned work re-enters its organisation explicitly with `runWithTenant`.
  */
-import { Queue, Worker, type Job } from 'bullmq';
+import { Queue, Worker, type Job, type KeepJobs } from 'bullmq';
 import { pino } from 'pino';
 import { config } from '../../config';
 import { outsideContext } from '../tenant-context';
@@ -27,10 +27,20 @@ export interface JobContext {
 
 export type JobHandler<T> = (data: T, ctx: JobContext) => Promise<unknown>;
 
-interface JobDef {
+/** What Redis keeps of a finished job, its data included: how many, for how long, or `true` to remove it at once. */
+export type JobRemoval = boolean | number | KeepJobs;
+
+export interface JobOptions {
+  attempts?: number;
+  backoffMs?: number;
+  /** After success. Default: the last 500 stay. Use `true` when the data is confidential. */
+  removeOnComplete?: JobRemoval;
+  /** After the last failed attempt. Default: the last 1,000 stay. */
+  removeOnFail?: JobRemoval;
+}
+
+interface JobDef extends Required<JobOptions> {
   handler: JobHandler<never>;
-  attempts: number;
-  backoffMs: number;
 }
 
 interface ScheduleDef {
@@ -42,6 +52,8 @@ interface ScheduleDef {
 
 const QUEUE = 'gdf-jobs';
 const SCHEDULE_PREFIX = 'schedule:';
+/** In-process, the first run comes at the latest this long after the start: a server that sleeps or restarts often would never reach an hourly one. */
+const FIRST_RUN_MS = 60_000;
 const defs = new Map<string, JobDef>();
 const schedules = new Map<string, ScheduleDef>();
 
@@ -54,9 +66,9 @@ let backoffScale = 1;
 const inflight = new Set<Promise<unknown>>();
 
 /** Registers a job type. Re-registering replaces the handler (handy in tests). */
-export function defineJob<T>(name: string, handler: JobHandler<T>, opts: { attempts?: number; backoffMs?: number } = {}) {
+export function defineJob<T>(name: string, handler: JobHandler<T>, opts: JobOptions = {}) {
   if (name.startsWith(SCHEDULE_PREFIX)) throw new Error(`Job names cannot start with "${SCHEDULE_PREFIX}"`);
-  defs.set(name, { handler: handler as JobHandler<never>, attempts: Math.max(1, opts.attempts ?? 1), backoffMs: opts.backoffMs ?? 30_000 });
+  defs.set(name, { handler: handler as JobHandler<never>, attempts: Math.max(1, opts.attempts ?? 1), backoffMs: opts.backoffMs ?? 30_000, removeOnComplete: opts.removeOnComplete ?? 500, removeOnFail: opts.removeOnFail ?? 1_000 });
 }
 
 /**
@@ -108,9 +120,14 @@ async function armSchedule(name: string, s: ScheduleDef) {
     await queue.upsertJobScheduler(`${SCHEDULE_PREFIX}${name}`, { every: s.everyMs }, { name: `${SCHEDULE_PREFIX}${name}`, data: {}, opts: { removeOnComplete: 50, removeOnFail: 200 } });
     return;
   }
-  s.timer = setInterval(() => {
+  const tick = () => {
     void outsideContext(() => runScheduleNow(name)).catch((err: unknown) => jobsLogger.error({ err, schedule: name }, 'scheduled job failed'));
-  }, s.everyMs);
+  };
+  s.timer = setTimeout(() => {
+    s.timer = setInterval(tick, s.everyMs);
+    s.timer.unref();
+    tick();
+  }, Math.min(s.everyMs, FIRST_RUN_MS));
   s.timer.unref();
 }
 
@@ -124,8 +141,8 @@ export async function enqueue<T>(name: string, data: T, opts: { jobId?: string; 
       backoff: { type: 'exponential', delay: Math.max(1, Math.round(def.backoffMs * backoffScale)) },
       jobId: opts.jobId,
       delay: opts.delayMs,
-      removeOnComplete: 500,
-      removeOnFail: 1_000,
+      removeOnComplete: def.removeOnComplete,
+      removeOnFail: def.removeOnFail,
     });
     return;
   }

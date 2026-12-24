@@ -16,9 +16,10 @@ const show = (props: { catalog?: Catalog; loading?: boolean; failed?: boolean; s
 const registrations = () => [...new Set(screen.queryAllByRole('link').map((a) => a.getAttribute('href')!).filter((h) => h.startsWith('/register')))].sort();
 
 describe('the plans on the homepage', () => {
-  it('lead to registration only when they are on sale, and never for Professional or Enterprise', () => {
-    show({ catalog: catalog('starter', 'growth', 'professional', 'enterprise') });
+  it('lead to registration only when they are on sale, and never for Enterprise', () => {
+    show({ catalog: catalog('starter', 'growth', 'enterprise') });
     expect(registrations()).toEqual(['/register?plan=growth', '/register?plan=starter']);
+    for (const a of screen.getAllByRole('link', { name: 'Contact sales' })) expect(a.getAttribute('href')).toBe('/contact?about=enterprise');
     cleanup();
     show({ catalog: catalog('growth') });
     expect(registrations()).toEqual(['/register?plan=growth']);

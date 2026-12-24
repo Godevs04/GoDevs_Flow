@@ -83,8 +83,8 @@ export function verifyJobLink(token: string): LinkClaims | null {
 jobsRouter.post('/job-runs/:id/link', async (req, res) => {
   parse(z.object({}).strict(), req.body ?? {});
   const run = await myRun(req);
-  if (run.status !== 'succeeded' || !run.fileStorageKey) throw new AppError('INVALID_STATE', run.status === 'failed' ? 'This job failed; there is nothing to download' : 'This job has not finished yet');
   if (run.expiresAt && run.expiresAt.getTime() < Date.now()) throw new AppError('INVALID_STATE', 'This file has expired. Run the export again.');
+  if (run.status !== 'succeeded' || !run.fileStorageKey) throw new AppError('INVALID_STATE', run.status === 'failed' ? 'This job failed; there is nothing to download' : 'This job has not finished yet');
   const e = Date.now() + LINK_TTL_MS;
   const token = signJobLink({ o: req.auth!.organizationId, j: run.id, u: req.auth!.userId, e });
   res.json({ url: `/api/v1/job-files/${token}`, expiresAt: new Date(e) });

@@ -15,7 +15,7 @@ export function useRealtime() {
     // The token travels in the connection handshake, never in the address.
     const socket = io(API_ORIGIN, { path: '/api/v1/realtime', transports: ['websocket'], auth: (cb) => void realtimeToken().then((token) => cb({ token })) });
     const refresh = () => {
-      for (const path of ['/notifications', '/approvals']) void qc.invalidateQueries({ predicate: (q) => q.queryKey[3] === path });
+      for (const path of ['/notifications', '/approvals', '/support']) void qc.invalidateQueries({ predicate: (q) => q.queryKey[3] === path });
     };
     socket.on('notification', refresh);
     // Anything announced while disconnected was missed.

@@ -1,6 +1,6 @@
 /** What came to the website together with item management on the phone. */
 import { deflateSync } from 'node:zlib';
-import { expect, tenantLogin, test } from './fixtures';
+import { expect, setModule, tenantLogin, test } from './fixtures';
 
 /** A real 4 × 3 PNG in one colour. */
 function png(rgb: [number, number, number]) {
@@ -70,21 +70,27 @@ test('the supplier bill is kept with the goods receipt', async ({ page, consoleE
 });
 
 test('without the Documents module a receipt still keeps photos of the bill, and nothing else', async ({ page, consoleErrors: _ }) => {
-  await tenantLogin(page, 'owner@cauverytraders.demo');
-  await page.goto('/app/purchases');
-  await page.locator('tbody tr').first().click();
-  await expect(page.getByRole('heading', { name: 'Items received' })).toBeVisible();
-  await expect(page.getByLabel('Choose a file to attach')).toHaveCount(0);
-  const pick = page.getByLabel('Choose a photo of the bill');
-  await pick.setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
-  await expect(page.getByText(/photo|picture|image/i).filter({ hasText: /JPEG|PNG|WebP/i }).first()).toBeVisible();
-  await pick.setInputFiles(picture('gst-bill.png'));
-  const saved = page.getByRole('button', { name: /^Download gst-bill/ });
-  await expect(saved).toBeVisible();
-  const [file] = await Promise.all([page.waitForEvent('download'), saved.click()]);
-  expect(file.suggestedFilename()).toMatch(/^gst-bill/);
-  await page.getByRole('button', { name: /^Remove gst-bill/ }).click();
-  await page.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(saved).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Documents' })).toHaveCount(0);
+  const owner = 'owner@cauverytraders.demo';
+  await setModule(owner, 'documents', false);
+  try {
+    await tenantLogin(page, owner);
+    await page.goto('/app/purchases');
+    await page.locator('tbody tr').first().click();
+    await expect(page.getByRole('heading', { name: 'Items received' })).toBeVisible();
+    await expect(page.getByLabel('Choose a file to attach')).toHaveCount(0);
+    const pick = page.getByLabel('Choose a photo of the bill');
+    await pick.setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
+    await expect(page.getByText(/photo|picture|image/i).filter({ hasText: /JPEG|PNG|WebP/i }).first()).toBeVisible();
+    await pick.setInputFiles(picture('gst-bill.png'));
+    const saved = page.getByRole('button', { name: /^Download gst-bill/ });
+    await expect(saved).toBeVisible();
+    const [file] = await Promise.all([page.waitForEvent('download'), saved.click()]);
+    expect(file.suggestedFilename()).toMatch(/^gst-bill/);
+    await page.getByRole('button', { name: /^Remove gst-bill/ }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(saved).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Documents' })).toHaveCount(0);
+  } finally {
+    await setModule(owner, 'documents', true);
+  }
 });

@@ -361,7 +361,7 @@ export function ProductDetailPage() {
         </div>
       </div>
       <ProductDrawer product={editing ? p : null} onClose={() => setEditing(false)} categories={cats.data?.items ?? []} />
-      <VariantDialog open={variantOpen} onClose={() => setVariantOpen(false)} productId={p.id} />
+      <VariantDialog open={variantOpen} onClose={() => setVariantOpen(false)} productId={p.id} priceMinor={p.salePriceMinor} />
       <Dialog open={confirmArchive} onClose={() => setConfirmArchive(false)} title={`Archive ${p.name}?`} tone="danger"
         footer={<><Button onClick={() => setConfirmArchive(false)}>Keep</Button><Button variant="danger" loading={archive.isPending} onClick={() => archive.mutate()}>Archive</Button></>}>
         It disappears from billing and search. Past bills, stock history and reports keep it.
@@ -370,13 +370,16 @@ export function ProductDetailPage() {
   );
 }
 
-function VariantDialog({ open, onClose, productId }: { open: boolean; onClose: () => void; productId: string }) {
+function VariantDialog({ open, onClose, productId, priceMinor }: { open: boolean; onClose: () => void; productId: string; priceMinor: number }) {
   const qc = useQueryClient();
   const [rows, setRows] = useState([{ name: 'Size', values: 'S, M, L, XL' }, { name: 'Colour', values: '' }]);
   const attrs = Object.fromEntries(rows.filter((r) => r.name.trim() && r.values.trim()).map((r) => [r.name.trim(), r.values.split(',').map((v) => v.trim()).filter(Boolean)]));
   const count = Object.values(attrs).reduce((a, v) => a * v.length, Object.keys(attrs).length ? 1 : 0);
+  const values = [...new Set(Object.values(attrs).flat())];
+  const [extra, setExtra] = useState<Record<string, number | null>>({});
+  const priceDeltaMinor = Object.fromEntries(values.flatMap((v) => (extra[v] ? [[v, extra[v]]] : [])));
   const make = useMutation({
-    mutationFn: () => tenantApi.post<{ items: unknown[] }>(`/products/${productId}/variants`, { attributes: attrs }),
+    mutationFn: () => tenantApi.post<{ items: unknown[] }>(`/products/${productId}/variants`, { attributes: attrs, ...(Object.keys(priceDeltaMinor).length ? { priceDeltaMinor } : {}) }),
     onSuccess: (r) => (toast.success(`${r.items.length} variants created`), qc.invalidateQueries({ queryKey: ['product'] }), qc.invalidateQueries({ queryKey: ['products'] }), onClose()),
     onError: toast.error,
   });
@@ -393,6 +396,15 @@ function VariantDialog({ open, onClose, productId }: { open: boolean; onClose: (
         ))}
         {rows.length < 4 && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setRows([...rows, { name: '', values: '' }])}>Add attribute</Button>}
       </div>
+      {values.length > 0 && values.length <= 30 && (
+        <fieldset className="mt-4">
+          <legend className="text-[13px] font-medium">Extra price, if any</legend>
+          <p className="mb-2 text-[13px] text-ink-3">Added to {money(priceMinor)} for every variant with that value. You can change each variant later.</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {values.map((v) => <Field key={v} label={v}>{(f) => <MoneyInput {...f} value={extra[v]} onChange={(m) => setExtra({ ...extra, [v]: m })} placeholder="0.00" />}</Field>)}
+          </div>
+        </fieldset>
+      )}
     </Dialog>
   );
 }

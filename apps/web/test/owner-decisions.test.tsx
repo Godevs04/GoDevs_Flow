@@ -9,6 +9,10 @@ import { MoneyPage } from '../src/app/modules/money/MoneyPage';
 import { NoShiftNotice, useNoShift } from '../src/app/modules/sell/CashShift';
 import { usePlatform, useTenant, type TenantSession } from '../src/lib/session';
 import { PlatformLoginPage } from '../src/platform/PlatformLogin';
+import { answered } from '../src/lib/wake';
+
+// The stand-in server is awake; waking up has its own tests in wake.test.tsx.
+answered();
 
 vi.mock('qrcode', () => ({ default: { toDataURL: async () => 'data:image/png;base64,AA==' } }));
 

@@ -4,7 +4,7 @@ import { audit, diff } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
 import { db, Prisma, rawQuery } from '../../db/client';
-import { idParam, parse, parsePatch } from '../../lib/http';
+import { emptied, idParam, parse, parsePatch } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
 import { branchIdsFor, branchOrOrgWide, branchScope, page, search } from '../../lib/list';
 import { once } from '../../lib/once';
@@ -98,7 +98,7 @@ crmRouter.patch('/customers/:id', requirePermission('crm.customer.edit'), async 
   const custom = await customFromBody(req, 'customer', before);
   const { address, measurements, ...rest } = input;
   const c = await db().customer
-    .update({ where: { id }, data: { ...rest, address: jsonValue(address), measurements: jsonValue(measurements), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } })
+    .update({ where: { id }, data: { ...rest, ...emptied(rest, ['phone', 'email', 'gstin', 'group', 'notes']), address: jsonValue(address), measurements: jsonValue(measurements), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } })
     .catch(dupPhone);
   const changes = diff(before as never, c as never, ['name', 'phone', 'gstin', 'creditLimitMinor', 'priceTier']);
   if (Object.keys(changes).length) await audit(req, { action: 'customer.updated', entity: 'customer', entityId: id, changes, summary: `Customer ${c.name} updated` });

@@ -17,9 +17,10 @@ What each mobile screen calls. All paths are under `/api/v1`. The server checks 
 | Stock | `GET /stock`, `/stock/movements`, `/stock/batches` | `inventory.stock.view` | |
 | Adjust stock | `POST /stock/adjustments` | `inventory.adjustment.create` | `Idempotency-Key` |
 | Transfers | `GET/POST /stock/transfers`, `POST …/:id/receive\|cancel` | `inventory.transfer.*` | `Idempotency-Key` on create |
-| Purchase orders | `GET /purchase-orders`, `/:id`, `POST …/approve\|reject\|cancel` | `purchasing.order.*` | |
+| Purchase orders | `GET/POST /purchase-orders`, `GET/PATCH /:id`, `POST …/approve\|reject\|cancel` | `purchasing.order.*` | `Idempotency-Key` on create. A change replaces the whole order |
 | Goods received | `GET /purchases`, `/:id` | `purchasing.receipt.view` | View only |
-| Suppliers | `GET /suppliers`, `/:id` | `purchasing.supplier.view` | |
+| Suppliers | `GET/POST /suppliers`, `GET/PATCH /:id`, `GET /custom-fields/supplier` | `purchasing.supplier.*` | A change sends only the changed fields |
+| Confirm email | `POST /auth/verify-email/send` | signed in | Offered while the session says `confirmEmail` |
 | Customers | `GET/POST /customers`, `GET /customers/:id`, `POST …/receipts` | `crm.customer.*`, `crm.receipt.create` | `Idempotency-Key` on receipts |
 | Expenses | `GET/POST /expenses`, `GET /accounts` | `accounting.expense.*`, `accounting.account.view` | `Idempotency-Key`; posted at once |
 | Financial summary | `GET /financials/profit-loss`, `GET /accounts` | `accounting.report.view` | Whole business |
@@ -31,6 +32,7 @@ What each mobile screen calls. All paths are under `/api/v1`. The server checks 
 | Holidays | `GET /holidays` | `hrm.holiday.view` | |
 | Delete account | `GET/POST /account/deletion`, `POST /account/business-closure`, `POST …/cancel` | own account; closing is for the owner | Needs the password |
 | Documents | `GET /documents`, `POST /documents/:id/link` | `documents.document.view` | The link works for 5 minutes |
+| Help and support | `GET /support`, `GET/POST /support/conversations`, `/:id`, `/:id/messages`, `/:id/read`, `/:id/resolve`, `…/messages/:id/files`, `GET /support/files/:id`, `GET/POST /support/calls`, `/slots`, `/:id/cancel` | none; own requests, those of the business with `core.support.manage` | `Idempotency-Key` on new requests, messages and calls |
 
 ## Added to the API for mobile
 

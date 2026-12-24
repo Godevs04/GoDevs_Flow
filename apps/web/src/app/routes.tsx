@@ -1,10 +1,9 @@
-import { useEffect } from 'react';
-import { Navigate, Outlet, type RouteObject } from 'react-router';
-import { refresh } from '../lib/api';
-import { useTenant } from '../lib/session';
+import { Navigate, type RouteObject } from 'react-router';
 import { AppShell } from './AppShell';
 import { Gate } from './Gate';
 import { RouteError } from './RouteError';
+import { Splash, Unreachable, useRestoreSession } from './restore-session';
+import { useTenant } from '../lib/session';
 import { buyRoutes } from './modules/buy/routes';
 import { customizeRoutes } from './modules/customize/routes';
 import { moneyRoutes } from './modules/money/routes';
@@ -24,7 +23,7 @@ import { workshopRoutes } from './modules/workshop/routes';
 import { logisticsRoutes } from './modules/logistics/routes';
 import { documentsRoutes } from './modules/documents/routes';
 import { onlineRoutes, storefrontRoutes } from './modules/online/routes';
-import { LoginPage, RegisterPage } from './auth-pages';
+import { NotFoundPage } from './NotFoundPage';
 import { AuditPage } from './pages/AuditPage';
 import { BranchesPage } from './pages/BranchesPage';
 import { HomePage } from './pages/HomePage';
@@ -37,41 +36,17 @@ import { UsersPage } from './pages/UsersPage';
 // ---- SaaS billing & support access (platform work package) ----
 import { SubscriptionPage, TenantInvoicePage } from './pages/SubscriptionPage';
 import { SupportAccessPage } from './pages/SupportAccessPage';
-
-function useRestoreSession() {
-  const status = useTenant((s) => s.status);
-  useEffect(() => {
-    if (status === 'unknown') void refresh('tenant').then((ok) => !ok && useTenant.getState().setSession(null, null));
-  }, [status]);
-  return status;
-}
-
-function Splash() {
-  return <div className="flex h-screen items-center justify-center text-[13px] text-ink-3" role="status">Loading your workspace…</div>;
-}
+import { HelpConversationPage, HelpPage } from './pages/HelpPage';
 
 function RequireTenant() {
   const status = useRestoreSession();
   if (status === 'unknown') return <Splash />;
+  if (status === 'unreachable') return <Unreachable onRetry={() => useTenant.setState({ status: 'unknown' })} />;
   if (status === 'signed-out') return <Navigate to="/login" replace />;
   return <AppShell />;
 }
 
-function GuestOnly() {
-  const status = useRestoreSession();
-  if (status === 'unknown') return <Splash />;
-  if (status === 'signed-in') return <Navigate to="/app" replace />;
-  return <Outlet />;
-}
-
 export const tenantRoutes: RouteObject[] = [
-  {
-    element: <GuestOnly />,
-    children: [
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
-    ],
-  },
   ...storefrontRoutes,
   {
     path: '/app',
@@ -94,6 +69,9 @@ export const tenantRoutes: RouteObject[] = [
       { path: 'subscription', element: <Gate permission="core.subscription.view"><SubscriptionPage /></Gate> },
       { path: 'subscription/invoices/:id', element: <Gate permission="core.subscription.view"><TenantInvoicePage /></Gate> },
       { path: 'support-access', element: <Gate permission="core.support.view"><SupportAccessPage /></Gate> },
+      // For everyone, also after the subscription has ended: no gate.
+      { path: 'help', element: <HelpPage /> },
+      { path: 'help/:id', element: <HelpConversationPage /> },
       ...posRoutes,
       ...sellRoutes,
       ...stockRoutes,
@@ -117,4 +95,5 @@ export const tenantRoutes: RouteObject[] = [
      },
     ],
   },
+  { path: '*', element: <NotFoundPage /> },
 ];

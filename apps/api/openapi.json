@@ -106,6 +106,9 @@
   },
   {
    "name": "services"
+  },
+  {
+   "name": "support"
   }
  ],
  "paths": {
@@ -4463,6 +4466,50 @@
     }
    }
   },
+  "/auth/forgot-password": {
+   "post": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "postAuthForgotPassword",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "email"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/auth/login": {
    "post": {
     "tags": [
@@ -4771,6 +4818,151 @@
          "organization",
          "owner"
         ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/reset-password": {
+   "post": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "postAuthResetPassword",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 200
+         },
+         "password": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128
+         }
+        },
+        "required": [
+         "token",
+         "password"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/verify-email": {
+   "post": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "postAuthVerifyEmail",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "token"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/verify-email/send": {
+   "post": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "postAuthVerifyEmailSend",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
        }
       }
      }
@@ -5992,35 +6184,24 @@
      }
     },
     "requestBody": {
-     "required": true,
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
      "content": {
       "application/json": {
        "schema": {
-        "type": "object",
-        "properties": {
-         "provider": {
-          "type": "string",
-          "enum": [
-           "manual",
-           "razorpay"
-          ]
-         }
-        },
-        "required": [
-         "provider"
-        ]
+        "type": "object"
        }
       }
      }
     }
    }
   },
-  "/billing/invoices/{id}/payments": {
+  "/billing/invoices/{id}/checkout/verify": {
    "post": {
     "tags": [
      "platform"
     ],
-    "operationId": "postBillingInvoicesByIdPayments",
+    "operationId": "postBillingInvoicesByIdCheckoutVerify",
     "description": "Requires permission `core.subscription.manage`.",
     "security": [
      {
@@ -6069,24 +6250,23 @@
        "schema": {
         "type": "object",
         "properties": {
-         "method": {
+         "razorpay_order_id": {
           "type": "string",
-          "enum": [
-           "bank_transfer",
-           "upi"
-          ]
+          "maxLength": 60
          },
-         "reference": {
+         "razorpay_payment_id": {
           "type": "string",
-          "minLength": 6,
-          "maxLength": 40,
-          "pattern": "^[A-Za-z0-9/-]+$"
+          "maxLength": 60
          },
-         "paidOn": {}
+         "razorpay_signature": {
+          "type": "string",
+          "maxLength": 200
+         }
         },
         "required": [
-         "method",
-         "reference"
+         "razorpay_order_id",
+         "razorpay_payment_id",
+         "razorpay_signature"
         ]
        }
       }
@@ -28558,12 +28738,12 @@
     }
    }
   },
-  "/platform/billing/invoices/{id}/confirm-payment": {
+  "/platform/billing/invoices/{id}/check-online": {
    "post": {
     "tags": [
      "platform"
     ],
-    "operationId": "postPlatformBillingInvoicesByIdConfirmPayment",
+    "operationId": "postPlatformBillingInvoicesByIdCheckOnline",
     "description": "Platform roles: super_admin, operator.",
     "security": [
      {
@@ -28603,47 +28783,12 @@
      }
     },
     "requestBody": {
-     "required": true,
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
      "content": {
       "application/json": {
        "schema": {
-        "anyOf": [
-         {
-          "type": "object",
-          "properties": {
-           "paymentId": {
-            "type": "string",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-           }
-          },
-          "required": [
-           "paymentId"
-          ]
-         },
-         {
-          "type": "object",
-          "properties": {
-           "method": {
-            "type": "string",
-            "enum": [
-             "bank_transfer",
-             "upi",
-             "other"
-            ]
-           },
-           "reference": {
-            "type": "string",
-            "minLength": 4,
-            "maxLength": 60
-           },
-           "paidOn": {}
-          },
-          "required": [
-           "method",
-           "reference"
-          ]
-         }
-        ]
+        "type": "object"
        }
       }
      }
@@ -28780,6 +28925,148 @@
         },
         "required": [
          "reason"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/billing/online-payments": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformBillingOnlinePayments",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "show",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "type": "string",
+       "enum": [
+        "attention",
+        "refunded",
+        "pending",
+        "failed",
+        "all"
+       ]
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 9007199254740991
+      }
+     },
+     {
+      "name": "pageSize",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 100
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/billing/online-payments/{id}/settle": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformBillingOnlinePaymentsByIdSettle",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "note": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         }
+        },
+        "required": [
+         "note"
         ]
        }
       }
@@ -29503,6 +29790,1500 @@
      "platform"
     ],
     "operationId": "getPlatformFeatures",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/calls": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskCalls",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "requested",
+          "confirmed",
+          "completed",
+          "cancelled"
+         ]
+        },
+        {
+         "type": "string",
+         "enum": [
+          "planned"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "assignee",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "me",
+          "none"
+         ]
+        },
+        {
+         "type": "string",
+         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/calls/{id}": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskCallsById",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "patchPlatformHelpdeskCallsById",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "confirmed",
+           "completed",
+           "cancelled"
+          ]
+         },
+         "startsAt": {},
+         "assigneeId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "maxLength": 600
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/calls/{id}/notes": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformHelpdeskCallsByIdNotes",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/calls/{id}/slots": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskCallsByIdSlots",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/conversations": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskConversations",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "channel",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "ticket",
+        "chat"
+       ]
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "open",
+          "waiting_support",
+          "waiting_customer",
+          "resolved",
+          "closed"
+         ]
+        },
+        {
+         "type": "string",
+         "enum": [
+          "unfinished"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "priority",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "low",
+          "normal",
+          "high",
+          "urgent"
+         ]
+        },
+        {
+         "type": "string",
+         "enum": [
+          "none"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name": "category",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "problem",
+        "how_to",
+        "billing",
+        "account",
+        "data",
+        "idea",
+        "other"
+       ]
+      }
+     },
+     {
+      "name": "assignee",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "me",
+          "none"
+         ]
+        },
+        {
+         "type": "string",
+         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+       ]
+      }
+     },
+     {
+      "name": "organizationId",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "default": "waiting",
+       "type": "string",
+       "enum": [
+        "waiting",
+        "newest"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/conversations/{id}": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskConversationsById",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "patchPlatformHelpdeskConversationsById",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "waiting_support",
+           "waiting_customer",
+           "resolved",
+           "closed"
+          ]
+         },
+         "priority": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "low",
+             "normal",
+             "high",
+             "urgent"
+            ]
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "category": {
+          "type": "string",
+          "enum": [
+           "problem",
+           "how_to",
+           "billing",
+           "account",
+           "data",
+           "idea",
+           "other"
+          ]
+         },
+         "assigneeId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/conversations/{id}/messages": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformHelpdeskConversationsByIdMessages",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string",
+          "maxLength": 8000
+         },
+         "status": {
+          "default": "waiting_customer",
+          "type": "string",
+          "enum": [
+           "waiting_customer",
+           "resolved"
+          ]
+         }
+        },
+        "required": [
+         "body"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/conversations/{id}/messages/{messageId}/files": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformHelpdeskConversationsByIdMessagesByMessageIdFiles",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "messageId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/conversations/{id}/notes": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformHelpdeskConversationsByIdNotes",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/conversations/{id}/read": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformHelpdeskConversationsByIdRead",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/enquiries": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskEnquiries",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "new",
+        "contacted",
+        "closed"
+       ]
+      }
+     },
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "enterprise",
+        "general"
+       ]
+      }
+     },
+     {
+      "name": "assignee",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "enum": [
+          "me",
+          "none"
+         ]
+        },
+        {
+         "type": "string",
+         "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/enquiries/{id}": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskEnquiriesById",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "patchPlatformHelpdeskEnquiriesById",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "new",
+           "contacted",
+           "closed"
+          ]
+         },
+         "assigneeId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/enquiries/{id}/notes": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformHelpdeskEnquiriesByIdNotes",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string",
+          "maxLength": 8000
+         }
+        },
+        "required": [
+         "body"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/files/{id}": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskFilesById",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/report": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskReport",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "weeks",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "default": 8,
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 52
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/settings": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskSettings",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "putPlatformHelpdeskSettings",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "emailEnabled": {
+          "type": "boolean"
+         },
+         "ticketsEnabled": {
+          "type": "boolean"
+         },
+         "chatEnabled": {
+          "type": "boolean"
+         },
+         "phoneEnabled": {
+          "type": "boolean"
+         },
+         "supportEmail": {
+          "anyOf": [
+           {
+            "anyOf": [
+             {
+              "type": "string",
+              "const": ""
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "timezone": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "hours": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string",
+           "enum": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7"
+           ]
+          },
+          "additionalProperties": {
+           "type": "object",
+           "properties": {
+            "from": {
+             "type": "string",
+             "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            "to": {
+             "type": "string",
+             "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            }
+           },
+           "required": [
+            "from",
+            "to"
+           ]
+          }
+         },
+         "holidays": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "date": {
+             "type": "string",
+             "format": "date",
+             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "name": {
+             "type": "string",
+             "maxLength": 120
+            }
+           },
+           "required": [
+            "date"
+           ]
+          }
+         },
+         "slotMinutes": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 120
+         },
+         "slotCapacity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+         },
+         "bookAheadDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+         },
+         "noticeMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+         },
+         "targets": {
+          "type": "object",
+          "properties": {
+           "low": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+           },
+           "normal": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+           },
+           "high": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+           },
+           "urgent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720
+           }
+          }
+         }
+        },
+        "required": [
+         "emailEnabled",
+         "ticketsEnabled",
+         "chatEnabled",
+         "phoneEnabled",
+         "supportEmail",
+         "timezone",
+         "hours",
+         "holidays",
+         "slotMinutes",
+         "slotCapacity",
+         "bookAheadDays",
+         "noticeMinutes",
+         "targets"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/helpdesk/staff": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformHelpdeskStaff",
     "description": "Any signed-in user; the handler checks ownership.",
     "security": [
      {
@@ -36271,6 +38052,119 @@
     }
    }
   },
+  "/public/enquiries": {
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postPublicEnquiries",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "enterprise",
+           "general"
+          ]
+         },
+         "name": {
+          "type": "string",
+          "maxLength": 200
+         },
+         "business": {
+          "anyOf": [
+           {
+            "type": "string",
+            "const": ""
+           },
+           {
+            "type": "string",
+            "maxLength": 240
+           }
+          ]
+         },
+         "email": {
+          "type": "string"
+         },
+         "phone": {
+          "anyOf": [
+           {
+            "type": "string",
+            "const": ""
+           },
+           {
+            "type": "string",
+            "maxLength": 30
+           }
+          ]
+         },
+         "message": {
+          "type": "string",
+          "maxLength": 8000
+         },
+         "website": {
+          "type": "string",
+          "maxLength": 2000
+         }
+        },
+        "required": [
+         "kind",
+         "name",
+         "email",
+         "message"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/public/support": {
+   "get": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "getPublicSupport",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/purchase-orders": {
    "get": {
     "tags": [
@@ -36649,6 +38543,71 @@
       "application/json": {
        "schema": {
         "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/purchase-orders/{id}/close": {
+   "post": {
+    "tags": [
+     "purchasing"
+    ],
+    "operationId": "postPurchaseOrdersByIdClose",
+    "description": "Requires permission `purchasing.order.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "maxLength": 300
+         }
+        }
        }
       }
      }
@@ -50007,6 +51966,42 @@
     }
    }
   },
+  "/support": {
+   "get": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "getSupport",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/support-access": {
    "get": {
     "tags": [
@@ -50162,6 +52157,722 @@
         "type": "object"
        }
       }
+     }
+    }
+   }
+  },
+  "/support/calls": {
+   "get": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "getSupportCalls",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postSupportCalls",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "phone": {
+          "type": "string",
+          "maxLength": 30
+         },
+         "topic": {
+          "type": "string",
+          "maxLength": 600
+         },
+         "startsAt": {}
+        },
+        "required": [
+         "phone",
+         "topic",
+         "startsAt"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/support/calls/{id}/cancel": {
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postSupportCallsByIdCancel",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/support/calls/slots": {
+   "get": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "getSupportCallsSlots",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/support/conversations": {
+   "get": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "getSupportConversations",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "open",
+        "finished"
+       ]
+      }
+     },
+     {
+      "name": "channel",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "ticket",
+        "chat"
+       ]
+      }
+     },
+     {
+      "name": "own",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "1"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postSupportConversations",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "channel": {
+          "type": "string",
+          "enum": [
+           "ticket",
+           "chat"
+          ]
+         },
+         "subject": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "category": {
+          "default": "other",
+          "type": "string",
+          "enum": [
+           "problem",
+           "how_to",
+           "billing",
+           "account",
+           "data",
+           "idea",
+           "other"
+          ]
+         },
+         "urgency": {
+          "default": "normal",
+          "type": "string",
+          "enum": [
+           "low",
+           "normal",
+           "high",
+           "urgent"
+          ]
+         },
+         "message": {
+          "type": "string",
+          "maxLength": 8000
+         }
+        },
+        "required": [
+         "channel",
+         "message"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/support/conversations/{id}": {
+   "get": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "getSupportConversationsById",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/support/conversations/{id}/messages": {
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postSupportConversationsByIdMessages",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "body": {
+          "type": "string",
+          "maxLength": 8000
+         }
+        },
+        "required": [
+         "body"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/support/conversations/{id}/messages/{messageId}/files": {
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postSupportConversationsByIdMessagesByMessageIdFiles",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "messageId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/support/conversations/{id}/read": {
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postSupportConversationsByIdRead",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/support/conversations/{id}/resolve": {
+   "post": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "postSupportConversationsByIdResolve",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/support/files/{id}": {
+   "get": {
+    "tags": [
+     "support"
+    ],
+    "operationId": "getSupportFilesById",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
      }
     }
    }
@@ -51493,6 +54204,40 @@
       "$ref": "#/components/responses/Error"
      },
      "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/webhooks/razorpay": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postWebhooksRazorpay",
+    "description": "No session needed (public or signed link).",
+    "security": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "404": {
       "$ref": "#/components/responses/Error"
      }
     },

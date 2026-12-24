@@ -8,10 +8,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 
-try {
-  process.loadEnvFile(new URL('../../../.env', import.meta.url));
-} catch {
-  /* no .env */
+for (const file of ['../.env', '../../../.env']) {
+  try {
+    process.loadEnvFile(new URL(file, import.meta.url)); // never replaces a value that is already set
+  } catch {
+    /* no such file */
+  }
 }
 const url = process.argv[2] ?? process.env.DATABASE_MIGRATE_URL ?? process.env.DATABASE_URL;
 if (!url) {

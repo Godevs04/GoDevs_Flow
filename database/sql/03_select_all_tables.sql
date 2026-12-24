@@ -68,11 +68,12 @@ SELECT * FROM labour_sheet_lines LIMIT 100;
 SELECT * FROM daily_progress LIMIT 100;
 SELECT * FROM daily_progress_activities LIMIT 100;
 
--- ---- core (20 tables) --------------------------------------------------------------------------------
+-- ---- core (21 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_users LIMIT 100;
 SELECT * FROM module_definitions LIMIT 100;
 SELECT * FROM subscription_plans LIMIT 100;
 SELECT * FROM sessions LIMIT 100;
+SELECT * FROM account_tokens LIMIT 100;
 SELECT * FROM platform_audit_logs LIMIT 100;
 SELECT * FROM organizations LIMIT 100;
 SELECT * FROM branches LIMIT 100;
@@ -236,7 +237,7 @@ SELECT * FROM work_order_materials LIMIT 100;
 SELECT * FROM work_order_operations LIMIT 100;
 SELECT * FROM work_order_qc LIMIT 100;
 
--- ---- platform (12 tables) --------------------------------------------------------------------------------
+-- ---- platform (15 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_billing_settings LIMIT 100;
 SELECT * FROM platform_sequences LIMIT 100;
 SELECT * FROM saas_billing_accounts LIMIT 100;
@@ -244,6 +245,9 @@ SELECT * FROM saas_billing_addons LIMIT 100;
 SELECT * FROM saas_invoices LIMIT 100;
 SELECT * FROM saas_invoice_lines LIMIT 100;
 SELECT * FROM saas_payments LIMIT 100;
+SELECT * FROM saas_online_orders LIMIT 100;
+SELECT * FROM saas_payment_refunds LIMIT 100;
+SELECT * FROM gateway_events LIMIT 100;
 SELECT * FROM marketplace_orders LIMIT 100;
 SELECT * FROM support_grants LIMIT 100;
 SELECT * FROM platform_releases LIMIT 100;
@@ -343,3 +347,13 @@ SELECT * FROM job_advances LIMIT 100;
 SELECT * FROM job_advance_refunds LIMIT 100;
 SELECT * FROM appointments LIMIT 100;
 SELECT * FROM appointment_services LIMIT 100;
+
+-- ---- support (8 tables) --------------------------------------------------------------------------------
+SELECT * FROM support_settings LIMIT 100;
+SELECT * FROM support_conversations LIMIT 100;
+SELECT * FROM support_messages LIMIT 100;
+SELECT * FROM support_files LIMIT 100;
+SELECT * FROM support_calls LIMIT 100;
+SELECT * FROM support_internal_entries LIMIT 100;
+SELECT * FROM support_enquiries LIMIT 100;
+SELECT * FROM support_enquiry_notes LIMIT 100;

@@ -2,12 +2,16 @@ import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
+import { api, refresh } from '@/api/client';
+import { useWrite } from '@/api/hooks';
+import { usePendingOrder } from '@/features/orders/submit';
 import { usePendingReceipt } from '@/features/receiving/submit';
 import { usePending } from '@/features/sales/submit';
+import { HelpEntry } from '@/features/support/HelpEntry';
 import { APP_ENV, APP_VERSION, SITE } from '@/lib/env';
 import { date, humanize } from '@/lib/format';
-import { setBiometric, signOut, useCan, useSession } from '@/session/store';
-import { Avatar, Button, Field, ListItem, Panel, Txt } from '@/ui/base';
+import { errorText, setBiometric, signOut, useCan, useSession } from '@/session/store';
+import { Avatar, Button, Field, ListItem, Notice, Panel, TextLink, Txt } from '@/ui/base';
 import { BranchPicker } from '@/ui/BranchPicker';
 import { Screen } from '@/ui/screen';
 import { ConfirmationDialog, toast } from '@/ui/sheet';
@@ -18,7 +22,9 @@ export default function Profile() {
   const can = useCan();
   const sale = usePending((s) => s.pending);
   const receipt = usePendingReceipt((s) => s.pending);
-  const unconfirmed = [sale && 'sale', receipt && 'receipt'].filter(Boolean).join(' and ');
+  const order = usePendingOrder((s) => s.pending);
+  const waiting = [sale && 'sale', receipt && 'receipt', order && 'order'].filter(Boolean);
+  const unconfirmed = waiting.join(' and ');
   const [asking, setAsking] = useState<'out' | 'switch' | null>(null);
   const [busy, setBusy] = useState(false);
   if (!session) return null;
@@ -30,6 +36,7 @@ export default function Profile() {
   return (
     <Screen>
       <View style={s.who}><Avatar name={user.name} size={56} /><View style={s.flex}><Txt v="heading">{user.name}</Txt><Txt v="small" c={color.ink3}>{user.email}</Txt></View></View>
+      {session.confirmEmail ? <ConfirmEmail email={user.email} /> : null}
       <Panel title="Business">
         <View style={s.pad}>
           <Field label="Name" value={org.name} />
@@ -46,6 +53,7 @@ export default function Profile() {
           <Switch accessibilityLabel="App lock" value={biometric} onValueChange={(v) => void toggle(v)} trackColor={{ true: color.brand, false: color.lineStrong }} />
         </View>
       </Panel>
+      <HelpEntry />
       <Panel title="About">
         <ListItem first title="Privacy policy" chevron onPress={() => void Linking.openURL(`${SITE}/privacy`)} />
         <ListItem title="Terms and conditions" chevron onPress={() => void Linking.openURL(`${SITE}/terms`)} />
@@ -59,10 +67,21 @@ export default function Profile() {
       <Txt v="caption" c={color.ink3} style={s.center}>Version {APP_VERSION}{APP_ENV === 'production' ? '' : ` · ${APP_ENV}`}</Txt>
       <ConfirmationDialog
         open={!!asking} title={asking === 'switch' ? 'Switch business?' : 'Sign out?'} confirm={asking === 'switch' ? 'Continue' : 'Sign out'} loading={busy} onClose={() => setAsking(null)}
-        body={`${asking === 'switch' ? 'You will sign in to the other business with your password. ' : ''}Items in an unfinished cart are discarded.${unconfirmed ? ` The unconfirmed ${unconfirmed} ${sale && receipt ? 'stay' : 'stays'} on this phone until you sign in here again.` : ''}`}
+        body={`${asking === 'switch' ? 'You will sign in to the other business with your password. ' : ''}Items in an unfinished cart are discarded.${unconfirmed ? ` The unconfirmed ${unconfirmed} ${waiting.length > 1 ? 'stay' : 'stays'} on this phone until you sign in here again.` : ''}`}
         onConfirm={() => { setBusy(true); void signOut().finally(() => setBusy(false)); }}
       />
     </Screen>
+  );
+}
+
+/** Shown until the address is confirmed. Everything works without it. */
+function ConfirmEmail({ email }: { email: string }) {
+  const send = useWrite(() => api.post<{ status: 'sent' | 'confirmed' }>('/auth/verify-email/send'), (r) => { if (r.status === 'confirmed') { toast('Your email is confirmed already'); void refresh(); } });
+  const sent = send.data?.status === 'sent';
+  return (
+    <Notice tone={send.isError ? 'warning' : 'info'} action={sent ? undefined : <TextLink label={send.isPending ? 'Sending…' : 'Send the link again'} onPress={() => { if (!send.isPending) send.mutate(undefined); }} />}>
+      {sent ? `A new link is on its way to ${email}. Open it to confirm the address.` : send.isError ? errorText(send.error) : `Please confirm your email. Open the link we sent to ${email}.`}
+    </Notice>
   );
 }
 const s = StyleSheet.create({ who: { flexDirection: 'row', alignItems: 'center', gap: space.lg }, flex: { flex: 1 }, pad: { paddingVertical: space.sm }, tight: { gap: space.sm }, lock: { flexDirection: 'row', alignItems: 'center', gap: space.lg, padding: space.lg }, center: { textAlign: 'center' } });

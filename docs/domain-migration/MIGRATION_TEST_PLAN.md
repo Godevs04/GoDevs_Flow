@@ -26,7 +26,7 @@
 |---|---|---|
 | 1 | `dig +short godevsflow.com www.godevsflow.com api.godevsflow.com` | The addresses from the DNS table |
 | 2 | `curl -I http://godevsflow.com` | Redirect to HTTPS |
-| 3 | `curl -I https://www.godevsflow.com/privacy` | 301 to `https://godevsflow.com/privacy` |
+| 3 | `curl -I https://www.godevsflow.com/privacy` | Redirect (301 or 308) to `https://godevsflow.com/privacy` |
 | 4 | `curl https://api.godevsflow.com/health` | `"status":"ok"` |
 | 5 | Sign in, reload, sign out in a browser | Stays signed in on reload, ends on sign-out |
 | 6 | Upload a bill picture; open the kitchen screen on two devices | The file opens; both update |
