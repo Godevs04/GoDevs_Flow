@@ -14,3 +14,4 @@ tests/e2e/screenshots
 docs/pdf/.*.html
 apps/api/src/generated
 apps/api/src/db/schema-meta.generated.ts
+.neon
