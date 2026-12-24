@@ -1,33 +1,45 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Pencil } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useApi } from '@/api/hooks';
-import type { Party, PurchaseDoc } from '@/api/types';
+import type { PurchaseDoc, Supplier } from '@/api/types';
+import { startOrder } from '@/features/orders/draft';
+import { useOpenOrder } from '@/features/orders/open';
+import { SupplierForm } from '@/features/suppliers/SupplierForm';
 import { date, humanize, money } from '@/lib/format';
-import { useCan, useIsOwner } from '@/session/store';
-import { Avatar, Field, ListItem, MetricSummary, Panel, StatusBadge, Txt } from '@/ui/base';
+import { useCan, useIsOwner, useSession } from '@/session/store';
+import { Avatar, Button, Field, IconButton, ListItem, MetricSummary, Panel, StatusBadge, Txt } from '@/ui/base';
 import { ContactActions } from '@/ui/contact';
 import { CancelSheet } from '@/ui/CancelSheet';
 import { QueryScreen } from '@/ui/screen';
 import { statusBadge } from '@/ui/status';
-import { space } from '@/ui/theme';
+import { color, space } from '@/ui/theme';
 import { dueBadge } from '../purchases/index';
 
-type Detail = { supplier: Party & { paymentTermsDays: number }; receipts: PurchaseDoc[]; orders: PurchaseDoc[]; payments: { id: string; number: string; date: string; amountMinor: number; method: string; voidedAt?: string | null }[] };
+type Detail = { supplier: Supplier; receipts: PurchaseDoc[]; orders: PurchaseDoc[]; payments: { id: string; number: string; date: string; amountMinor: number; method: string; voidedAt?: string | null }[] };
 export default function SupplierScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const can = useCan();
   const owner = useIsOwner();
   const q = useApi<Detail>(`/suppliers/${id}`);
   const [cancelling, setCancelling] = useState<Detail['payments'][number] | null>(null);
+  const branchId = useSession((s) => s.branchId);
+  const [editing, setEditing] = useState(false);
+  const { open, dialog } = useOpenOrder();
+  const edit = !!q.data && can('purchasing.supplier.edit');
   return (
-    <QueryScreen query={q}>
+    <>
+    <Stack.Screen options={{ headerRight: edit ? () => <IconButton icon={Pencil} label="Edit supplier" tint={color.brand} onPress={() => setEditing(true)} /> : undefined }} />
+    {dialog}
+    <QueryScreen query={q} footer={({ supplier: c }) => (can('purchasing.order.create') ? <Button kind="secondary" label="New purchase order" onPress={() => open(() => startOrder(branchId, { id: c.id, name: c.name }))} /> : null)}>
       {({ supplier: c, receipts, orders, payments }) => (
         <>
           <View style={s.who}><Avatar name={c.name} size={52} /><Txt v="title" style={s.flex}>{c.name}</Txt></View>
           <ContactActions phone={c.phone} email={c.email} />
           <MetricSummary items={[{ label: 'You owe', value: money(c.balanceMinor) }, { label: 'Payment terms', value: `${c.paymentTermsDays} days` }]} />
-          {c.gstin || c.address?.city ? <Panel title="Details"><View style={s.pad}>{c.gstin ? <Field label="GSTIN" value={c.gstin} /> : null}{c.address?.city ? <Field label="City" value={[c.address.city, c.address.state].filter(Boolean).join(', ')} /> : null}</View></Panel> : null}
+          {editing ? <SupplierForm supplier={c} onClose={() => setEditing(false)} /> : null}
+          {c.gstin || c.address?.city || c.notes ? <Panel title="Details"><View style={s.pad}>{c.gstin ? <Field label="GSTIN" value={c.gstin} /> : null}{c.address?.city ? <Field label="City" value={[c.address.city, c.address.state].filter(Boolean).join(', ')} /> : null}{c.notes ? <Field label="Notes" value={c.notes} /> : null}</View></Panel> : null}
           {orders.length ? <Panel title="Orders">{orders.slice(0, 10).map((o, i) => <ListItem key={o.id} first={!i} title={o.number} sub={date(o.date)} value={money(o.totalMinor)} badge={<StatusBadge {...statusBadge(o.status)} />} onPress={can('purchasing.order.view') ? () => router.push({ pathname: '/purchase-orders/[id]', params: { id: o.id } }) : undefined} />)}</Panel> : null}
           {receipts.length ? <Panel title="Goods received">{receipts.slice(0, 10).map((r, i) => <ListItem key={r.id} first={!i} title={r.number} sub={date(r.date)} value={money(r.totalMinor)} badge={<StatusBadge {...dueBadge(r)} />} onPress={can('purchasing.receipt.view') ? () => router.push({ pathname: '/purchases/[id]', params: { id: r.id } }) : undefined} />)}</Panel> : null}
           {payments.length ? <Panel title="Payments made">{payments.slice(0, 10).map((p, i) => <ListItem key={p.id} first={!i} title={p.number} sub={`${date(p.date)} · ${p.method === 'upi' ? 'UPI' : humanize(p.method)}`} value={money(p.amountMinor)} badge={p.voidedAt ? <StatusBadge label="Cancelled" tone="danger" /> : undefined} {...(!p.voidedAt && owner ? { chevron: true, onPress: () => setCancelling(p) } : {})} />)}</Panel> : null}
@@ -35,6 +47,7 @@ export default function SupplierScreen() {
         </>
       )}
     </QueryScreen>
+    </>
   );
 }
 const s = StyleSheet.create({ who: { flexDirection: 'row', gap: space.lg, alignItems: 'center' }, flex: { flex: 1 }, pad: { paddingVertical: space.sm } });

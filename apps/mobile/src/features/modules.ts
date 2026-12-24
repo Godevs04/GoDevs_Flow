@@ -18,10 +18,10 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
   ] },
   { title: 'Buy', entries: [
     { label: 'What to reorder', about: 'Items at or below their reorder level', href: { pathname: '/reports/[key]', params: { key: 'reorder' } }, icon: ShoppingBasket, needs: 'inventory.stock.view' },
-    { label: 'Purchase orders', about: 'Review and approve orders', href: '/purchase-orders', icon: ShoppingCart, needs: 'purchasing.order.view' },
+    { label: 'Purchase orders', about: 'Make, approve and follow orders', href: '/purchase-orders', icon: ShoppingCart, needs: 'purchasing.order.view' },
     { label: 'Receive goods', about: 'Check in a delivery, with or without an order', href: '/receiving', icon: PackagePlus, needs: 'purchasing.receipt.create' },
     { label: 'Goods received', about: 'Supplier bills and receipts', href: '/purchases', icon: PackageCheck, needs: 'purchasing.receipt.view' },
-    { label: 'Suppliers', about: 'Contacts and what you owe', href: '/suppliers', icon: Truck, needs: 'purchasing.supplier.view' },
+    { label: 'Suppliers', about: 'Contacts, terms and what you owe', href: '/suppliers', icon: Truck, needs: 'purchasing.supplier.view' },
   ] },
   { title: 'Service', entries: [
     { label: 'Warranty lookup', about: 'Scan a unit to see its cover', href: '/warranty', icon: BadgeCheck, needs: 'electronics.warranty.view' },

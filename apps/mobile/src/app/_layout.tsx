@@ -10,6 +10,8 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/api/hooks';
 import { useRealtime } from '@/api/realtime';
+import { loadOrder } from '@/features/orders/draft';
+import { loadPendingOrder } from '@/features/orders/submit';
 import { loadDraft } from '@/features/receiving/draft';
 import { loadPendingReceipt } from '@/features/receiving/submit';
 import { loadCart } from '@/features/sales/cart';
@@ -51,7 +53,7 @@ function Root() {
   const away = useRef<number | null>(null);
   const cover = useCover(inside && lockOn);
   useRealtime();
-  useEffect(() => { if (inside) { loadCart(); loadPending(); loadDraft(); loadPendingReceipt(); } }, [inside, org]);
+  useEffect(() => { if (inside) { loadCart(); loadPending(); loadDraft(); loadPendingReceipt(); loadOrder(); loadPendingOrder(); } }, [inside, org]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') away.current = Date.now();
@@ -95,6 +97,7 @@ function Root() {
           <Stack.Screen name="stock/adjust" options={{ title: 'Adjust stock' }} />
           <Stack.Screen name="purchase-orders/index" options={{ title: 'Purchase orders' }} />
           <Stack.Screen name="purchase-orders/[id]" options={{ title: 'Purchase order' }} />
+          <Stack.Screen name="purchase-orders/edit" options={{ title: 'New order' }} />
           <Stack.Screen name="purchases/index" options={{ title: 'Goods received' }} />
           <Stack.Screen name="purchases/[id]" options={{ title: 'Goods receipt' }} />
           <Stack.Screen name="receiving/index" options={{ title: 'Receive goods' }} />
