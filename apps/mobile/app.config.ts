@@ -28,6 +28,8 @@ const REQUIRED_REASONS = { UserDefaults: ['CA92.1'], FileTimestamp: ['C617.1', '
 const config: ExpoConfig = {
   name,
   slug: 'godevsflow',
+  // The Expo account. A build started from any other account stops instead of making a second project there.
+  owner: 'teamgodevs',
   platforms: ['ios', 'android'],
   scheme: env === 'production' ? 'godevsflow' : `godevsflow-${env}`,
   version: '0.1.0',

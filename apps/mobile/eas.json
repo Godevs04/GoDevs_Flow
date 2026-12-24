@@ -19,7 +19,8 @@
       "distribution": "internal",
       "environment": "preview",
       "env": {
-        "APP_ENV": "staging"
+        "APP_ENV": "staging",
+        "EXPO_PUBLIC_API_URL": "https://api.godevsflow.com"
       },
       "android": {
         "buildType": "apk"

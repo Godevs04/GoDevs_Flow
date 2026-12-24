@@ -1,13 +1,13 @@
 # GoDevsFlow store release
 
-**Status: BLOCKED. Not ready to submit.** Updated 23 December 2026. Nothing has been uploaded to Apple, Google or Expo.
+**Status: BLOCKED. Not ready to submit.** Updated 25 December 2026. Nothing has been uploaded to Apple, Google or Expo.
 
 ## What blocks the release
 
 | # | Blocker | Owner's action |
 |---|---|---|
-| 1 | `godevsflow.com` is not registered, so the website, legal pages and `hi@godevsflow.com` do not exist | Register the domain, set up email |
-| 2 | No public server runs the API and website | Set up the machine and Vercel ([18](18-HOSTING.md)) |
+| 1 | Done on 24 December 2026: the domain, the website with its legal pages, and email work | Check that `hi@godevsflow.com` is read by somebody |
+| 2 | Done for testing: the API runs on Render Free, which sleeps after 15 quiet minutes and then needs about a minute. A store reviewer may take that for a fault | Choose a server that does not sleep before submitting |
 | 3 | The App Store Connect app ID supplied belongs to another live app, not GoDevsFlow | Create a new app record |
 | 4 | This computer's Expo login has no access to the `teamgodevs` account | Sign in as `teamgodevs` |
 | 5 | Google may not accept health features from a Personal account, which is the account in use | Ask Google first ([02](02-GOOGLE-PLAY-ELIGIBILITY.md)) |
