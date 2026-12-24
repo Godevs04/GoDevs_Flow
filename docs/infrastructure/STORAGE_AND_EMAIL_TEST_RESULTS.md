@@ -22,6 +22,7 @@ The 2 skipped tests need Redis, which is not part of this setup.
 - *New password for an address with two businesses:* the test expected the names of the businesses in the mail. An address that is not confirmed is no longer told them. The test now confirms the address first.
 - *Commands of Brevo's template language:* the test was added while the suite was already running with the older code.
 - *One address for each public page:* the small web server used for this test did not find `/privacy`. Corrected in that server; the website was right.
+- *On GitHub, first run:* 743 passed, 1 failed. The test for the flood of support mails waited a fixed 0.1 seconds, too short for that slower machine. It now waits for the result, and passed twice on a computer under heavy load.
 
 ## What was asked for, and where it is tested
 

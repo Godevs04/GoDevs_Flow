@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Request, Response } from 'express';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { db, inTransaction } from '../src/db/client';
 import { hashPassword } from '../src/lib/auth-tokens';
@@ -31,7 +31,18 @@ const dir = mkdtempSync(join(tmpdir(), 'gdf-attacks-'));
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
 
 let mails: (OutgoingMessage & { to: string })[] = [];
-const settle = async () => { await new Promise((r) => setTimeout(r, 100)); await drainJobs(); };
+/** Mail is recorded and sent after the answer. Waits until nothing new was recorded for a while and nothing is on its way, however slow the machine. */
+const settle = async () => {
+  const count = (where = {}) => withoutTenant('test', () => db().systemMail.count({ where }));
+  const until = Date.now() + 15_000;
+  for (let before = -1, quiet = 0; quiet < 2 && Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, 75));
+    await drainJobs();
+    const now = await count();
+    quiet = now === before && !(await count({ status: 'queued' })) ? quiet + 1 : 0;
+    before = now;
+  }
+};
 const get = (t: string, path: string) => api().get(V + path).set(auth(t));
 const post = (t: string, path: string, body: object = {}) => api().post(V + path).set(auth(t)).send(body);
 const upload = (t: string, method: 'post' | 'put', path: string) => api()[method](V + path).set(auth(t)).set({ 'content-type': 'image/png', 'x-file-name': 'a.png' }).send(PNG);
@@ -282,6 +293,8 @@ describe('mail cannot be misused', () => {
   it('one business cannot flood our support mailbox, and mails about money always reach us', async () => {
     const organizationId = randomUUID();
     for (let i = 0; i < 40; i++) sendSystemMail('help@godevs.test', { ...staffMail('New support ticket', 'Read it.', '/platform-admin'), organizationId });
+    // Counted one after another, so a slow machine takes a while. Each leaves a row, sent or held back.
+    await vi.waitFor(async () => expect(await db().systemMail.count({ where: { organizationId } })).toBe(40), { timeout: 20_000, interval: 100 });
     await settle();
     const before = mails.length;
     sendSystemMail('help@godevs.test', { ...billingStaffMail('A refund failed', 'Look at it.'), organizationId });
@@ -292,10 +305,10 @@ describe('mail cannot be misused', () => {
 
   it('a business can neither read nor write the record of mails about another', async () => {
     const [a, b] = [randomUUID(), randomUUID()];
-    await db().systemMail.create({ data: { template: 'test', organizationId: b } });
+    await db().systemMail.create({ data: { template: 'test', status: 'sent', organizationId: b } });
     const asA = <T>(fn: () => Promise<T>) => runWithTenant({ organizationId: a }, () => inTransaction(fn));
     expect(await asA(() => db().systemMail.findMany())).toEqual([]);
-    await expect(asA(() => db().systemMail.create({ data: { template: 'test', organizationId: b } }))).rejects.toThrow();
+    await expect(asA(() => db().systemMail.create({ data: { template: 'test', status: 'sent', organizationId: b } }))).rejects.toThrow();
   });
 });
 
