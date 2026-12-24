@@ -24,6 +24,7 @@ import { workshopRoutes } from './modules/workshop/routes';
 import { logisticsRoutes } from './modules/logistics/routes';
 import { documentsRoutes } from './modules/documents/routes';
 import { onlineRoutes, storefrontRoutes } from './modules/online/routes';
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './account-links-pages';
 import { LoginPage, RegisterPage } from './auth-pages';
 import { AuditPage } from './pages/AuditPage';
 import { BranchesPage } from './pages/BranchesPage';
@@ -70,8 +71,12 @@ export const tenantRoutes: RouteObject[] = [
     children: [
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
     ],
   },
+  // Links from our messages: they must open whether or not somebody is signed in here.
+  { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/verify-email', element: <VerifyEmailPage /> },
   ...storefrontRoutes,
   {
     path: '/app',

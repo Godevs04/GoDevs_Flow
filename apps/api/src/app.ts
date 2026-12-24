@@ -109,6 +109,7 @@ export function createApp() {
   v1.use('/platform', platformRouter);
   v1.use('/auth/login', authLimiter);
   v1.use('/auth/register', authLimiter);
+  v1.use(['/auth/forgot-password', '/auth/reset-password', '/auth/verify-email'], authLimiter);
   v1.use('/auth', authRouter);
   // Session-less routes with their own tenant resolution: public storefront (by slug) and signed document links.
   v1.use(storefrontRouter, documentFilesRouter, photoFilesRouter);

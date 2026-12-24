@@ -19,6 +19,8 @@ export interface TenantSession {
   activeModules: string[];
   branchAccess: { all: boolean; branchIds: string[] };
   heldBack?: string[];
+  /** This person runs the business and has not yet confirmed their email address. */
+  confirmEmail?: boolean;
   entitlements?: Entitlements;
   requirePurchaseOrder?: boolean;
   branches: { id: string; name: string; code: string; isDefault: boolean }[];

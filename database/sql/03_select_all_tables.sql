@@ -68,11 +68,12 @@ SELECT * FROM labour_sheet_lines LIMIT 100;
 SELECT * FROM daily_progress LIMIT 100;
 SELECT * FROM daily_progress_activities LIMIT 100;
 
--- ---- core (20 tables) --------------------------------------------------------------------------------
+-- ---- core (21 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_users LIMIT 100;
 SELECT * FROM module_definitions LIMIT 100;
 SELECT * FROM subscription_plans LIMIT 100;
 SELECT * FROM sessions LIMIT 100;
+SELECT * FROM account_tokens LIMIT 100;
 SELECT * FROM platform_audit_logs LIMIT 100;
 SELECT * FROM organizations LIMIT 100;
 SELECT * FROM branches LIMIT 100;

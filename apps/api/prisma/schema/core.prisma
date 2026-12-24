@@ -131,6 +131,30 @@ model Session {
   @@map("sessions")
 }
 
+enum AccountTokenKind {
+  verify_email
+  reset_password
+}
+
+/// A link sent to a person's address. Only its hash is kept, it works once, and it stops working when it expires.
+model AccountToken {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  userId         String           @db.Uuid
+  kind           AccountTokenKind
+  tokenHash      String           @unique
+  /// The address it was sent to. A link does not count for another address.
+  email          String
+  expiresAt      DateTime         @db.Timestamptz(3)
+  usedAt         DateTime?        @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, userId, kind, createdAt])
+  @@map("account_tokens")
+}
+
 /// Platform operator actions. Append-only (prisma/rls.sql revokes UPDATE and DELETE).
 model PlatformAuditLog {
   id             String   @id @default(uuid(7)) @db.Uuid
@@ -438,8 +462,12 @@ model User {
   failedLoginCount Int           @default(0)
   lockedUntil      DateTime?     @db.Timestamptz(3)
   lastLoginAt      DateTime?     @db.Timestamptz(3)
+  /// When the person proved, through a link sent there, that they read this address. Null until then.
+  emailVerifiedAt  DateTime?     @db.Timestamptz(3)
   createdAt        DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+
+  accountTokens AccountToken[]
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   roles        UserRole[]

@@ -10061,6 +10061,40 @@ SET "billKey" = p.key, "billYear" = CASE WHEN p.key IS NOT NULL THEN p.year END,
 FROM parts p WHERE p.id = r.id;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261228092000_account_links
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive: when a person proved that they read their address, and the links sent to do so or to choose a new password.
+-- CreateEnum
+CREATE TYPE "AccountTokenKind" AS ENUM ('verify_email', 'reset_password');
+
+-- AlterTable
+ALTER TABLE users ADD COLUMN     "emailVerifiedAt" TIMESTAMPTZ(3);
+
+-- CreateTable
+CREATE TABLE account_tokens (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "userId" UUID NOT NULL,
+    kind "AccountTokenKind" NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    email TEXT NOT NULL,
+    "expiresAt" TIMESTAMPTZ(3) NOT NULL,
+    "usedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT account_tokens_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "account_tokens_tokenHash_key" ON account_tokens("tokenHash");
+
+-- CreateIndex
+CREATE INDEX "account_tokens_organizationId_userId_kind_createdAt_idx" ON account_tokens("organizationId", "userId", kind, "createdAt");
+
+-- AddForeignKey
+ALTER TABLE account_tokens ADD CONSTRAINT "account_tokens_organizationId_userId_fkey" FOREIGN KEY ("organizationId", "userId") REFERENCES users("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -11433,5 +11467,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '75437f680a00340d1dff7a7f06d6d1b6fb879d42ac3986a6548eaea597ae74dc', now(), '20261227094000_bill_key_on_every_system', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261227094000_bill_key_on_every_system');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '4e4c1afaf7667475ec1fa8d700547a948265f938c5ce32e3495fe7910bf554da', now(), '20261228092000_account_links', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261228092000_account_links');
 
 COMMIT;

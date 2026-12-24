@@ -21,6 +21,7 @@ import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent,
 import { NotificationBell } from './modules/customize/NotificationBell';
 import { CreditCard, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
 import { Wordmark } from '../ui/brand';
+import { ConfirmEmailBar } from './account-links-pages';
 import { BadgePercent, DoorOpen, Star } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
@@ -314,6 +315,7 @@ export function AppShell() {
           </div>
         </header>
         <SubscriptionBar />
+        <ConfirmEmailBar />
         <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
           {/* Only an entrance. Waiting for the old page to leave could wait for ever: the outlet already shows the new page then. */}
           <div key={location.pathname} className={clsx('anim-page', fullBleed ? 'h-full' : 'mx-auto max-w-[1440px] px-4 py-5 lg:px-6 lg:py-6')}>

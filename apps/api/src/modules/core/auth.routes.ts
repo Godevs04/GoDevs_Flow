@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { loginSchema, ordersInPlan, registerSchema } from '@godevsflow/shared';
+import { emailSchema, loginSchema, ordersInPlan, passwordSchema, registerSchema } from '@godevsflow/shared';
 import {
   clearRefreshCookie, createSession, dummyVerify, REFRESH_COOKIE, revokeByRawToken, rotateSession,
   setRefreshCookie, signAccessToken, verifyPassword,
@@ -12,6 +12,7 @@ import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/auth';
 import { isMobileClient, requireClientHeader } from '../../middleware/security';
 import { db } from '../../db/client';
+import { linksReady, requestPasswordReset, resetPassword, sendVerification, verifyEmail } from './account-links.service';
 import { navigationFor } from './navigation';
 import { registerOrganization } from './onboarding.service';
 import { applyNavigation, type NavigationConfig } from '@godevsflow/shared/customization';
@@ -43,7 +44,8 @@ async function issueTokens(req: Request, res: Response, userId: string, orgId: s
 }
 
 export async function sessionPayload(auth: TenantAuth) {
-  const [org, sub, branches, settings] = await Promise.all([
+  const [me, org, sub, branches, settings] = await Promise.all([
+    db().user.findUnique({ where: { id: auth.userId }, select: { emailVerifiedAt: true } }),
     db().organization.findUnique({ where: { id: auth.organizationId } }),
     db().subscription.findFirst(),
     db().branch.findMany({
@@ -55,6 +57,8 @@ export async function sessionPayload(auth: TenantAuth) {
   ]);
   return {
     user: { id: auth.userId, name: auth.userName, email: auth.email },
+    /** Asked of those who run the business: we write to them about it. Staff may sign in with an address that gets no mail. */
+    confirmEmail: !me?.emailVerifiedAt && auth.grants.includes('*') && linksReady(),
     organization: { id: org!.id, name: org!.name, slug: org!.slug, industry: org!.industry, currency: org!.currency, status: org!.status },
     subscription: sub ? { planCode: sub.planCode, status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd, standing: auth.standing } : null,
     grants: auth.grants,
@@ -86,6 +90,8 @@ authRouter.post('/register', async (req, res) => {
   await runWithTenant({ organizationId: organization.id }, async () => {
     req.auth = await loadTenantAuth(owner.id, organization.id);
     await audit(req, { action: 'organization.registered', entity: 'organization', entityId: organization.id, summary: `${organization.name} registered` });
+    // The business exists by now: a message that cannot be sent must not look like a failed registration.
+    await sendVerification(owner).catch((err: unknown) => req.log.error({ err }, 'verification mail not queued'));
     const tokens = await issueTokens(req, res, owner.id, organization.id);
     res.status(201).json({ ...tokens, session: await sessionPayload(req.auth) });
   });
@@ -171,4 +177,36 @@ authRouter.post('/logout', requireClientHeader, async (req, res) => {
 
 authRouter.get('/me', authenticate, async (req, res) => {
   res.json(await sessionPayload(req.auth!));
+});
+
+// ---- links by email ---------------------------------------------------------
+
+const token = z.string().trim().min(20, 'This link is not complete').max(200);
+const noMail = () => new AppError('INVALID_STATE', 'Email is not set up here yet, so no link can be sent. Contact support.');
+
+/** The same answer, just as fast, whether or not the address is known. */
+authRouter.post('/forgot-password', async (req, res) => {
+  const { email } = parse(z.object({ email: emailSchema }), req.body);
+  if (!linksReady()) throw noMail();
+  res.status(202).json({ status: 'accepted' });
+  await requestPasswordReset(email).catch((err: unknown) => req.log.error({ err }, 'password reset request failed'));
+});
+
+authRouter.post('/reset-password', async (req, res) => {
+  const input = parse(z.object({ token, password: passwordSchema }), req.body);
+  res.json(await resetPassword(req, input.token, input.password));
+});
+
+authRouter.post('/verify-email', async (req, res) => {
+  await verifyEmail(req, parse(z.object({ token }), req.body).token);
+  res.json({ status: 'confirmed' });
+});
+
+authRouter.post('/verify-email/send', authenticate, async (req, res) => {
+  const user = await db().user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
+  if (user.emailVerifiedAt) return void res.json({ status: 'confirmed' });
+  const result = await sendVerification(user);
+  if (result === 'unavailable') throw noMail();
+  if (result === 'too_many') throw new AppError('RATE_LIMITED', 'We have already sent you several messages. Look in your spam folder, or try again in an hour.');
+  res.status(202).json({ status: 'sent' });
 });

@@ -92,6 +92,7 @@ export function LoginPage() {
         <Field label="Password" error={formState.errors.password?.message}>
           {(p) => <Input {...p} {...register('password')} type="password" autoComplete="current-password" />}
         </Field>
+        <Link to="/forgot-password" className="-mt-2 self-start text-[13px] font-medium text-brand hover:underline">Forgot your password?</Link>
         {orgChoices && (
           <fieldset className="anim-fade rounded-control border border-line bg-panel p-3">
             <legend className="px-1 text-[13px] font-medium">This email belongs to more than one organisation</legend>
