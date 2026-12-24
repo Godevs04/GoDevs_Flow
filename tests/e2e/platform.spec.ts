@@ -7,7 +7,10 @@ test.afterEach(async ({ page }, info) => {
 });
 
 test('platform overview shows live figures', async ({ page, consoleErrors }) => {
+  // The page asks at once whether somebody is signed in. Left before the answer, it would use up the session that `platformLogin` brings along.
+  const asked = page.waitForResponse('**/platform/auth/refresh');
   await page.goto('/platform-admin/login');
+  await asked;
   await shot(page, 'p0-12-staff-sign-in');
   await platformLogin(page);
   await expect(page.getByText('Monthly recurring revenue')).toBeVisible();
