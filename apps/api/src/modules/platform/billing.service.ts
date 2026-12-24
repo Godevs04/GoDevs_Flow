@@ -91,7 +91,7 @@ export async function tenantExists(id: string) {
 }
 
 /** Serialises billing changes of one tenant: row-locks its subscription until the transaction ends. */
-async function lockSubscription(organizationId: string) {
+export async function lockSubscription(organizationId: string) {
   await rawQuery(Prisma.sql`SELECT id FROM subscriptions WHERE "organizationId" = ${organizationId}::uuid FOR UPDATE`);
 }
 
@@ -166,6 +166,8 @@ export interface Charge {
   code?: string;
   description: string;
   amountMinor: number;
+  /** How many of it the amount is for, when more than one is possible. */
+  quantity?: number;
   periodStart?: Date;
   periodEnd?: Date;
 }
@@ -183,7 +185,28 @@ export interface IssueOptions {
   orderId?: string;
   /** Apply the tenant's downgrade credit (default true). */
   applyCredit?: boolean;
+  /** The plan that starts when this invoice is paid, and the credit its start will bring, already counted here. */
+  planChange?: AskedChange;
 }
+
+/** A plan change that waits for its payment. Kept on its invoice; the dates are added when it starts. */
+interface AskedChange {
+  planId: string;
+  interval: Interval;
+  convert: boolean;
+  mode: PlanChangeQuote['mode'];
+  from: { planId: string; interval: Interval };
+  /** Credit for the unused rest of the present plan that this invoice counts on. It exists only once the change starts. */
+  expectedCreditMinor: number;
+  /** How many of each thing the invoice charges. */
+  items?: Record<string, number>;
+  startedAt?: string;
+  periodStart?: string;
+  periodEnd?: string;
+}
+
+/** What an invoice took from the credit balance, which it gives back when it is voided. */
+const creditTaken = (inv: { creditAppliedMinor: number; planChange: Prisma.JsonValue }) => inv.creditAppliedMinor - ((inv.planChange as AskedChange | null)?.expectedCreditMinor ?? 0);
 
 /** Builds totals for a set of charges for a tenant (used for invoices and for previews). */
 export async function priceCharges(organizationId: string, charges: Charge[], creditMinor: number) {
@@ -216,9 +239,11 @@ export async function issueInvoice(organizationId: string, o: IssueOptions): Pro
       if (existing) return existing;
     }
     const account = await getAccount(organizationId);
-    const priced = await priceCharges(organizationId, o.charges, o.applyCredit === false ? 0 : account.creditMinor);
+    const expected = o.planChange?.expectedCreditMinor ?? 0;
+    const priced = await priceCharges(organizationId, o.charges, (o.applyCredit === false ? 0 : account.creditMinor) + expected);
     const { settings, org, calc } = priced;
     if (!calc) return null;
+    const planChange = o.planChange && { ...o.planChange, expectedCreditMinor: Math.min(expected, priced.creditApplied) };
     const issueDate = o.issueDate ?? new Date();
     const number = await nextPlatformNumber(settings.invoicePrefix || 'TGD', issueDate);
     const free = calc.totalMinor === 0;
@@ -234,7 +259,7 @@ export async function issueInvoice(organizationId: string, o: IssueOptions): Pro
         creditAppliedMinor: priced.creditApplied,
         subtotalMinor: calc.subtotalMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor, igstMinor: calc.igstMinor,
         taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
-        orderId: o.orderId, dedupeKey: o.dedupeKey, bank: settings.bank === null ? undefined : jsonValue(settings.bank),
+        orderId: o.orderId, dedupeKey: o.dedupeKey, planChange: planChange && jsonValue(planChange), bank: settings.bank === null ? undefined : jsonValue(settings.bank),
         lines: {
           create: priced.positive.map((c, i) => {
             const l = calc.lines[i]!;
@@ -248,7 +273,8 @@ export async function issueInvoice(organizationId: string, o: IssueOptions): Pro
       },
       include: invoiceInclude,
     });
-    if (priced.creditApplied > 0) await db().saasBillingAccount.update({ where: { id: account.id }, data: { creditMinor: { decrement: priced.creditApplied } } });
+    const used = creditTaken(inv);
+    if (used > 0) await db().saasBillingAccount.update({ where: { id: account.id }, data: { creditMinor: { decrement: used } } });
     return inv;
   });
 }
@@ -277,14 +303,14 @@ export async function planModulesOf(plan: { includedModules: string[] }) {
 }
 
 /** What the business may use on another plan, with the add-ons and exceptions it has now. Runs as the tenant. */
-export const entitlementsOn = (plan: PlanRow) => loadEntitlements(plan);
+export const entitlementsOn = (plan: PlanRow, without: string[] = []) => loadEntitlements(plan, new Date(), without);
 
-export interface PlanConflict { code: 'limit' | 'orders' | 'approvals' | 'modules'; message: string; details: Record<string, unknown> }
+export interface PlanConflict { code: 'limit' | 'orders' | 'approvals' | 'modules' | 'period'; message: string; details: Record<string, unknown> }
 
-/** Everything that stands in the way of moving to `plan`. Nothing is ever deleted to make a plan fit. Runs as the tenant. */
-export async function planConflicts(plan: PlanRow, addonIds: string[]): Promise<PlanConflict[]> {
+/** Everything that stands in the way of moving to `plan`, with the add-ons `without` gone. Nothing is ever deleted to make a plan fit. Runs as the tenant. */
+export async function planConflicts(plan: PlanRow, addonIds: string[], without: string[] = []): Promise<PlanConflict[]> {
   const out: PlanConflict[] = [];
-  const [usage, after] = await Promise.all([usageOf(), entitlementsOn(plan)]);
+  const [usage, after] = await Promise.all([usageOf(), entitlementsOn(plan, without)]);
   for (const k of ['users', 'branches', 'warehouses'] as const) {
     const limit = after.limits[k];
     if (limit != null && usage[k] > limit) {
@@ -310,13 +336,20 @@ export async function planConflicts(plan: PlanRow, addonIds: string[]): Promise<
   return out;
 }
 
-async function assertPlanFits(plan: PlanRow, addonIds: string[]) {
-  const [first] = await planConflicts(plan, addonIds);
+export function refuseConflict(first?: PlanConflict) {
   if (first) throw new AppError(first.code === 'limit' ? 'LIMIT_REACHED' : 'CONFLICT', first.message, first.details);
 }
 
-/** Aligns plan entitlements with `plan`: grants newly included modules, drops unused ones it no longer includes. Runs as the tenant. */
-export async function applyPlanEntitlements(organizationId: string, plan: PlanRow) {
+/**
+ * Aligns plan entitlements with `plan`: grants newly included modules, drops unused ones it no longer includes, and ends
+ * the add-ons the plan now brings. What was charged for the rest of `period` comes back as credit; null when the caller
+ * has already counted it. Runs as the tenant, in its transaction.
+ */
+export async function applyPlanEntitlements(organizationId: string, plan: PlanRow, period: Period | null) {
+  if (period) {
+    const back = await unusedValue(period, (await recurringAddons(organizationId, period.interval, plan)).filter((a) => a.covered));
+    if (back) await db().saasBillingAccount.updateMany({ data: { creditMinor: { increment: back } } });
+  }
   const included = await planModulesOf(plan);
   const published = new Set((await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } })).map((m) => m.moduleId));
   const account = await getAccount(organizationId);
@@ -330,34 +363,126 @@ export async function applyPlanEntitlements(organizationId: string, plan: PlanRo
   if (account.addons.some((a) => included.includes(a.moduleId))) {
     await db().saasAddon.deleteMany({ where: { accountId: account.id, moduleId: { in: included } } });
   }
-  // The same for the add-ons of the catalogue: nobody pays for what the plan now brings.
+  // The same for the add-ons of the catalogue: nobody pays for what the plan now brings. Bought for good stays for good.
   const now = new Date();
-  for (const a of await db().addonSubscription.findMany({ where: { source: 'purchase', ...runningAddon(now) } })) {
-    if (coveredBy(plan.features as FeatureValues, a.grants as AddonGrants)) await db().addonSubscription.update({ where: { id: a.id }, data: { endsAt: now } });
+  for (const a of await db().addonSubscription.findMany({ where: { source: 'purchase', addon: { billing: 'recurring' }, ...runningAddon(now) } })) {
+    if (coveredBy(plan, a.grants as AddonGrants)) await db().addonSubscription.update({ where: { id: a.id }, data: { endsAt: now } });
+  }
+  // Orders nobody has paid are called off. When a payment was reported, the money may be on its way: see `deliverOrder`.
+  for (const o of await db().marketplaceOrder.findMany({ where: { status: 'awaiting_payment' }, include: { addon: true } })) {
+    const unneeded = o.addon ? o.addon.billing === 'recurring' && coveredBy(plan, termsOf(o, o.addon).grants) : o.moduleIds.length > 0 && o.moduleIds.every((m) => included.includes(m));
+    if (unneeded) await cancelMarketplaceOrder(o.id, SYSTEM, `The ${plan.name} plan includes it`, organizationId);
   }
 }
 
+const SYSTEM: Actor = { kind: 'system', name: 'GoDevsFlow billing' };
 const runningAddon = (now: Date) => ({ OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
-/** An add-on that only switches on what the plan has brings nothing. One that adds an amount always does. */
-const coveredBy = (plan: FeatureValues, grants: AddonGrants) => (Object.entries(grants) as [FeatureId, true | number][]).every(([id, v]) => (v === true ? plan[id] === true : plan[id] === null));
 
-export async function addonCharges(organizationId: string, interval: Interval, start: Date, end: Date): Promise<Charge[]> {
+type Brings = Pick<PlanRow, 'features' | 'usersLimit' | 'branchesLimit' | 'warehousesLimit'>;
+const valueIn = (p: Brings, id: FeatureId) => (id === 'users' ? p.usersLimit : id === 'branches' ? p.branchesLimit : id === 'warehouses' ? p.warehousesLimit : (p.features as FeatureValues)[id]);
+/** An add-on that only switches on what the plan has, or adds to what is unlimited, brings nothing. */
+const coveredBy = (plan: Brings, grants: AddonGrants) => (Object.entries(grants) as [FeatureId, true | number][]).every(([id, v]) => valueIn(plan, id) === (v === true ? true : null));
+
+/** What was offered when it was ordered. */
+const termsOf = (order: { addonTerms: Prisma.JsonValue }, def: { grants: Prisma.JsonValue; validDays: number | null }) =>
+  (order.addonTerms ?? { grants: def.grants, validDays: def.validDays }) as { grants: AddonGrants; validDays: number | null };
+
+/** Modules marked for removal that no other active module needs. Runs as the tenant. */
+async function leavingModules(account: Awaited<ReturnType<typeof getAccount>>) {
+  const active = (await db().moduleEntitlement.findMany({ where: { status: 'activated' }, select: { moduleId: true } })).map((e) => e.moduleId);
+  const leaving: string[] = [];
+  for (const { moduleId } of account.addons.filter((a) => a.removeAtPeriodEnd)) {
+    if (!active.some((id) => id !== moduleId && !leaving.includes(id) && getModule(id) && requiredChain(id).includes(moduleId))) leaving.push(moduleId);
+  }
+  return leaving;
+}
+
+interface RecurringAddon { kind: 'module' | 'addon'; code: string; name: string; priceMinor: number; quantity: number; subscriptionId?: string; covered: boolean; leaving: boolean }
+
+/** Everything bought that is billed with each period: whether `plan` brings it, and whether it was asked to end. Runs as the tenant. */
+async function recurringAddons(organizationId: string, interval: Interval, plan: PlanRow, at = new Date()): Promise<RecurringAddon[]> {
   const account = await getAccount(organizationId);
   const ids = account.addons.map((a) => a.moduleId);
-  const defs = new Map((await db().moduleDefinition.findMany({ where: { moduleId: { in: ids } } })).map((d) => [d.moduleId, d]));
-  const extras = await db().addonSubscription.findMany({ where: { source: 'purchase', removeAtPeriodEnd: false, addon: { billing: 'recurring' }, ...runningAddon(start) }, include: { addon: true }, orderBy: { id: 'asc' } });
-  return ids
-    .map((id) => defs.get(id))
-    .filter((d): d is NonNullable<typeof d> => Boolean(d) && priceFor(d!, interval) > 0)
-    .map((d): Charge => ({ kind: 'module', code: d.moduleId, description: `${d.name} add-on (${interval}) · ${fmtDate(start)} – ${fmtDate(end)}`, amountMinor: priceFor(d, interval), periodStart: start, periodEnd: end }))
-    .concat(extras.filter((x) => priceFor(x.addon, interval) > 0).map((x) => ({
-      kind: 'addon' as const, code: x.addon.code, description: `${x.quantity > 1 ? `${x.quantity} × ` : ''}${x.addon.name} (${interval}) · ${fmtDate(start)} – ${fmtDate(end)}`,
-      amountMinor: priceFor(x.addon, interval) * x.quantity, periodStart: start, periodEnd: end,
-    })));
+  const [defs, extras, included, leaving] = await Promise.all([
+    db().moduleDefinition.findMany({ where: { moduleId: { in: ids } } }),
+    db().addonSubscription.findMany({ where: { source: 'purchase', addon: { billing: 'recurring' }, ...runningAddon(at) }, include: { addon: true }, orderBy: { id: 'asc' } }),
+    planModulesOf(plan), leavingModules(account),
+  ]);
+  return [
+    ...ids.flatMap((id): RecurringAddon[] => {
+      const d = defs.find((x) => x.moduleId === id);
+      return d ? [{ kind: 'module', code: id, name: `${d.name} add-on`, priceMinor: priceFor(d, interval), quantity: 1, covered: included.includes(id), leaving: leaving.includes(id) }] : [];
+    }),
+    ...extras.map((x): RecurringAddon => ({
+      kind: 'addon', code: x.addon.code, name: `${x.quantity > 1 ? `${x.quantity} × ` : ''}${x.addon.name}`, priceMinor: priceFor(x.addon, interval) * x.quantity, quantity: x.quantity,
+      subscriptionId: x.id, covered: coveredBy(plan, x.grants as AddonGrants), leaving: x.removeAtPeriodEnd,
+    })),
+  ];
+}
+
+type Period = Pick<Prisma.SubscriptionGetPayload<object>, 'interval' | 'currentPeriodStart' | 'currentPeriodEnd'>;
+
+/** The part of the present period that was charged for these and is not used. What was never charged is worth nothing. */
+async function unusedValue(period: Period, items: RecurringAddon[], now = new Date(), paidOnly = false) {
+  const remaining = period.currentPeriodEnd.getTime() - now.getTime();
+  if (!items.length || remaining <= 0) return 0;
+  const whole = period.currentPeriodEnd.getTime() - period.currentPeriodStart.getTime();
+  const lines = await db().saasInvoiceLine.findMany({
+    where: {
+      kind: { in: ['module', 'addon'] }, code: { in: items.map((i) => i.code) },
+      OR: [
+        { periodEnd: period.currentPeriodEnd, invoice: { status: paidOnly ? 'paid' : { not: 'void' } } },
+        // Billed before the period was known: it began when the payment was confirmed.
+        { periodEnd: null, invoice: { status: 'paid', planChange: { path: ['periodEnd'], equals: period.currentPeriodEnd.toISOString() } } },
+      ],
+    },
+  });
+  return items.reduce((sum, i) => {
+    const charged = lines.filter((l) => l.kind === i.kind && l.code === i.code).map((l) => prorate(l.amountMinor, remaining, l.periodEnd ? l.periodEnd.getTime() - l.periodStart!.getTime() : whole));
+    return sum + Math.min(prorate(i.priceMinor, remaining, whole), Math.max(0, ...charged));
+  }, 0);
+}
+
+/**
+ * What was charged for the plan itself and is not used, at most the rest of `listMinor`. A plan that was set by hand and
+ * never billed is worth nothing. Runs as the tenant.
+ */
+async function unusedPlanValue(period: Period, listMinor: number, now: Date) {
+  const left = Math.max(0, period.currentPeriodEnd.getTime() - now.getTime());
+  const lines = await db().saasInvoiceLine.findMany({ where: { kind: { in: ['plan', 'proration'] }, invoice: { status: 'paid' } }, include: { invoice: { select: { planChange: true } } } });
+  const charged = lines.reduce((sum, l) => {
+    const change = l.invoice.planChange as AskedChange | null;
+    if (change && !change.startedAt) return sum; // It became credit instead.
+    const start = l.periodStart ?? (change?.periodStart ? new Date(change.periodStart) : null);
+    const end = l.periodEnd ?? (change?.periodEnd ? new Date(change.periodEnd) : null);
+    if (!start || !end || start > now || end <= now) return sum;
+    return sum + prorate(l.amountMinor, end.getTime() - now.getTime(), end.getTime() - start.getTime());
+  }, 0);
+  return Math.min(prorate(listMinor, left, period.currentPeriodEnd.getTime() - period.currentPeriodStart.getTime()), charged);
+}
+
+/** Charges for the add-ons of a period under `plan`: not for those it brings, nor for those that end before. */
+export async function addonCharges(organizationId: string, interval: Interval, start: Date, end: Date, plan: PlanRow): Promise<Charge[]> {
+  return (await recurringAddons(organizationId, interval, plan, start)).filter((a) => !a.covered && !a.leaving && a.priceMinor > 0)
+    .map((a) => ({ kind: a.kind, code: a.code, description: `${a.name} (${interval}) · ${fmtDate(start)} – ${fmtDate(end)}`, amountMinor: a.priceMinor, quantity: a.quantity, periodStart: start, periodEnd: end }));
+}
+
+/** The plan as this customer has it: its own copy may have more or less than the plan has today. */
+export const keptPlan = (plan: PlanRow, sub: Brings): PlanRow => ({ ...plan, features: sub.features, usersLimit: sub.usersLimit, branchesLimit: sub.branchesLimit, warehousesLimit: sub.warehousesLimit });
+export const loadKeptPlan = async (sub: Brings & { planId: string }) => {
+  const plan = await loadPlan(sub.planId);
+  return plan && keptPlan(plan, sub);
+};
+
+/** Credit that can pay for something new. While the subscription itself is unpaid there is none: it may stem from that very bill. */
+export async function spendableCredit(organizationId: string) {
+  const [account, unpaid] = await Promise.all([getAccount(organizationId), db().saasInvoice.count({ where: { status: 'due', affectsStanding: true } })]);
+  return unpaid ? 0 : account.creditMinor;
 }
 
 async function hasChargedSetupFee() {
-  return (await db().saasInvoice.count({ where: { status: { not: 'void' }, lines: { some: { kind: 'setup_fee' } } } })) > 0;
+  // A request that still waits for payment can be called off, so its fee is not charged yet.
+  return (await db().saasInvoice.count({ where: { lines: { some: { kind: 'setup_fee' } }, OR: [{ status: 'paid' }, { status: 'due', planChange: { equals: Prisma.DbNull } }] } })) > 0;
 }
 
 // ---------------------------------------------------------------- subscribe / convert / change plan
@@ -387,8 +512,10 @@ export interface PlanChangeQuote {
  *  - trialing and only switching plan → no charge, the trial continues on the new plan.
  *  - active, same interval → prorated difference for the rest of the period (upgrade charges, downgrade credits).
  *  - active, interval change → unused value credited, a new period starts today at the new price.
+ * Only what was paid is worth credit, so the running period must be settled first. With `paid`, the money for the change
+ * has arrived already; a new period then begins at `from`, if given.
  */
-export async function quotePlanChange(organizationId: string, input: PlanChangeInput, now = new Date(), opts: { convert?: boolean } = {}) {
+export async function quotePlanChange(organizationId: string, input: PlanChangeInput, now = new Date(), opts: { convert?: boolean; contract?: string; paid?: { from?: Date } } = {}) {
   return inOrg(organizationId, async () => {
     const plan = await loadPlan(input.planId);
     if (!plan || plan.status !== 'active') throw new AppError('VALIDATION_FAILED', 'Choose an active plan', { fields: { planId: 'Not available' } });
@@ -402,14 +529,21 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
     let creditToAdd = 0;
     let periodStart = sub.currentPeriodStart;
     let periodEnd = sub.currentPeriodEnd;
+    const had = await recurringAddons(organizationId, sub.interval, plan, now);
 
-    if (sub.status === 'past_due' || sub.status === 'suspended') {
+    const replacesUnpaid = Boolean(opts.paid?.from);
+    if ((sub.status === 'past_due' || sub.status === 'suspended') && !replacesUnpaid) {
       throw new AppError('INVALID_STATE', 'Pay the overdue invoice before changing your plan');
     }
+    if ((sub.status === 'active' || sub.status === 'cancelled') && !opts.paid) {
+      const unpaid = await db().saasInvoice.findFirst({ where: { status: 'due', affectsStanding: true }, orderBy: { id: 'asc' } });
+      if (unpaid) throw new AppError('INVALID_STATE', `Pay invoice ${unpaid.number} first. Your plan can be changed after that.`);
+    }
+    const inTheWay: PlanConflict[] = [];
     if (sub.status === 'trialing' && !opts.convert) {
       if (sub.planId === plan.id) throw conflict('You are already trying this plan. Choose "Subscribe" to start paying for it.');
       mode = 'switch_trial';
-    } else if (sub.status !== 'active') {
+    } else if (sub.status !== 'active' && !replacesUnpaid) {
       mode = 'subscribe';
       periodStart = now;
       periodEnd = addInterval(now, interval);
@@ -417,7 +551,9 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
       if (plan.setupFeeMinor > 0 && !(await hasChargedSetupFee())) {
         charges.push({ kind: 'setup_fee', code: plan.code, description: `One-time setup fee (${plan.name})`, amountMinor: plan.setupFeeMinor });
       }
-      charges.push(...(await addonCharges(organizationId, interval, periodStart, periodEnd)));
+      charges.push(...(await addonCharges(organizationId, interval, periodStart, periodEnd, plan)));
+      // Modules can be bought in the trial, for its remaining days.
+      if (sub.status === 'trialing') creditToAdd = await unusedValue(sub, had, now);
     } else {
       mode = 'change';
       if (sub.planId === plan.id && sub.interval === interval) throw conflict('This is already your plan');
@@ -429,24 +565,33 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
         const diffMinor = prorate(priceFor(plan, interval), remaining, whole) - prorate(oldPrice, remaining, whole);
         if (diffMinor > 0) {
           charges.push({ kind: 'proration', code: plan.code, description: `Upgrade ${currentPlan?.name ?? sub.planCode} → ${plan.name}, prorated ${fmtDate(now)} – ${fmtDate(sub.currentPeriodEnd)}`, amountMinor: diffMinor, periodStart: now, periodEnd: sub.currentPeriodEnd });
-        } else creditToAdd = -diffMinor;
+        } else creditToAdd = Math.max(0, (await unusedPlanValue(sub, oldPrice, now)) - prorate(priceFor(plan, interval), remaining, whole));
+        // For a few hours a larger plan would cost next to nothing, and the next period would then start on it unpaid.
+        if (priceFor(plan, interval) > oldPrice && remaining < DAY_MS && !opts.paid && !opts.contract) {
+          inTheWay.push({ code: 'period', message: `Your present period ends on ${fmtDate(sub.currentPeriodEnd)}. Ask for the larger plan once the next one has begun.`, details: { periodEnd: sub.currentPeriodEnd } });
+        }
+        creditToAdd += await unusedValue(sub, had.filter((a) => a.covered), now);
       } else {
         // New billing cycle from today: unused value of the old plan and add-ons becomes credit.
-        creditToAdd = prorate(oldPrice, remaining, whole);
-        const oldAddons = await addonCharges(organizationId, oldInterval, now, sub.currentPeriodEnd);
-        for (const a of oldAddons) creditToAdd += prorate(a.amountMinor, remaining, whole);
-        periodStart = now;
-        periodEnd = addInterval(now, interval);
+        creditToAdd = await unusedPlanValue(sub, oldPrice, now);
+        creditToAdd += await unusedValue(sub, had, now, true);
+        periodStart = new Date(opts.paid?.from ?? now);
+        periodEnd = addInterval(periodStart, interval);
         charges.push({ kind: 'plan', code: plan.code, description: `${plan.name} plan (${interval}) · ${fmtDate(periodStart)} – ${fmtDate(periodEnd)}`, amountMinor: priceFor(plan, interval), periodStart, periodEnd });
-        charges.push(...(await addonCharges(organizationId, interval, periodStart, periodEnd)));
+        charges.push(...(await addonCharges(organizationId, interval, periodStart, periodEnd, plan)));
       }
     }
-    const creditAvailable = account.creditMinor + creditToAdd;
+    // A request that waits already is replaced by this one, which frees the credit it took.
+    const waiting = await waitingChange();
+    const creditAvailable = account.creditMinor + creditToAdd + (waiting ? creditTaken(waiting) : 0);
     const priced = await priceCharges(organizationId, charges, creditAvailable);
-    const [conflicts, have, will] = await Promise.all([planConflicts(plan, account.addons.map((a) => a.moduleId)), loadEntitlements(sub), entitlementsOn(plan)]);
+    // A new period starts without the add-ons that were to end with the old one.
+    const newPeriod = periodStart !== sub.currentPeriodStart;
+    const ending = newPeriod ? had.filter((a) => a.leaving && a.subscriptionId).map((a) => a.subscriptionId!) : [];
+    const [conflicts, have, will] = await Promise.all([planConflicts(plan, account.addons.map((a) => a.moduleId), ending), loadEntitlements(sub), entitlementsOn(plan, ending)]);
     const only = (a: FeatureId[], b: FeatureId[]) => a.filter((id) => !b.includes(id)).map((id) => featureDef(id).name);
     const quote: PlanChangeQuote = {
-      conflicts, gains: only(will.switches, have.switches), losses: only(have.switches, will.switches),
+      conflicts: [...inTheWay, ...conflicts], gains: only(will.switches, have.switches), losses: only(have.switches, will.switches),
       mode, charges, creditToAddMinor: creditToAdd, periodStart, periodEnd,
       totals: { taxableMinor: priced.calc?.taxableMinor ?? 0, taxMinor: priced.calc?.taxMinor ?? 0, totalMinor: priced.calc?.totalMinor ?? 0, creditAppliedMinor: priced.creditApplied },
     };
@@ -454,38 +599,170 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
   });
 }
 
-export async function changePlan(organizationId: string, input: PlanChangeInput, actor: Actor, opts: { convert?: boolean } = {}) {
+/** The plan change that waits for its payment, if any. There is one at a time. Runs as the tenant. */
+export const waitingChange = () => db().saasInvoice.findFirst({ where: { status: 'due', planChange: { not: Prisma.DbNull } }, include: invoiceInclude });
+
+/** Ends a request that nobody has paid. When a payment was reported, it must be confirmed or rejected first. */
+export async function callOffChange(organizationId: string, actor: Actor, reason: string) {
   return inOrgTx(organizationId, async () => {
     await lockSubscription(organizationId);
-    const now = new Date();
-    const { plan, sub: before, quote } = await quotePlanChange(organizationId, input, now, opts);
-    const account = await getAccount(organizationId);
-    await assertPlanFits(plan, account.addons.map((a) => a.moduleId));
-    if (quote.creditToAddMinor > 0) await db().saasBillingAccount.update({ where: { id: account.id }, data: { creditMinor: { increment: quote.creditToAddMinor } } });
-
-    let invoice: SaasInvoiceRow | null = null;
-    if (quote.charges.length) {
-      invoice = await issueInvoice(organizationId, {
-        reason: quote.mode === 'subscribe' ? 'conversion' : 'plan_change', charges: quote.charges, issueDate: now,
-        periodStart: quote.periodStart, periodEnd: quote.periodEnd, planCode: plan.code, interval: input.interval,
-      });
-    }
-    const sub = await db().subscription.update({
-      where: { id: before.id },
-      data: {
-        planId: plan.id, planCode: plan.code, interval: input.interval, ...copyOfPlan(plan), graceEndsAt: null,
-        ...(quote.mode === 'subscribe' ? { status: 'active' as const, currentPeriodStart: quote.periodStart, currentPeriodEnd: quote.periodEnd } : {}),
-        ...(quote.mode === 'change' ? { currentPeriodStart: quote.periodStart, currentPeriodEnd: quote.periodEnd } : {}),
-      },
-    });
-    await applyPlanEntitlements(organizationId, plan);
-    if (quote.mode === 'subscribe') await db().saasBillingAccount.update({ where: { id: account.id }, data: { cancelAtPeriodEnd: false, cancelRequestedAt: null, cancelReason: null } });
-    const verb = quote.mode === 'subscribe' ? 'Subscribed to' : quote.mode === 'switch_trial' ? 'Trial switched to' : 'Plan changed to';
-    const summary = `${verb} ${plan.name} (${input.interval})${invoice ? `; invoice ${invoice.number}` : ''}${quote.creditToAddMinor > 0 ? `; credit ₹${(quote.creditToAddMinor / 100).toFixed(2)}` : ''}`;
-    await tenantAudit(organizationId, actor, { action: quote.mode === 'subscribe' ? 'subscription.subscribed' : 'subscription.plan_changed', entity: 'subscription', entityId: sub.id, summary, changes: { plan: { from: before.planCode, to: plan.code }, interval: { from: before.interval, to: input.interval } } });
-    await platformEvent(actor, { action: quote.mode === 'subscribe' ? 'billing.subscribed' : 'billing.plan_changed', entity: 'subscription', entityId: sub.id, organizationId, summary });
-    return { subscription: withLimits(sub), invoice, quote };
+    const open = await waitingChange();
+    if (!open) return false;
+    await lockInvoice(organizationId, open.id);
+    const inv = (await loadInvoice(open.id))!;
+    if (inv.payments.some((p) => p.status === 'submitted')) throw conflict(`Your payment for ${inv.number} is being checked. The plan can be changed after that.`);
+    await makeVoid(inv, reason);
+    await tenantAudit(organizationId, actor, { action: 'subscription.change_withdrawn', entity: 'saasInvoice', entityId: inv.id, summary: `${inv.number} is no longer needed: ${reason}` });
+    await platformEvent(actor, { action: 'billing.change_withdrawn', entity: 'saasInvoice', entityId: inv.id, organizationId, summary: `${inv.number}: ${reason}` });
+    return true;
   });
+}
+
+type Quoted = Awaited<ReturnType<typeof quotePlanChange>>;
+
+/** Puts the business on the quoted plan. Runs as the tenant, in its transaction. */
+async function startPlan(organizationId: string, { plan, sub: before, quote }: Quoted, interval: Interval, actor: Actor, now: Date, note = '') {
+  const account = await getAccount(organizationId);
+  const sub = await db().subscription.update({
+    where: { id: before.id },
+    data: {
+      planId: plan.id, planCode: plan.code, interval, ...copyOfPlan(plan), graceEndsAt: null,
+      ...(quote.mode === 'subscribe' ? { status: 'active' as const } : {}),
+      ...(quote.mode === 'switch_trial' ? {} : { currentPeriodStart: quote.periodStart, currentPeriodEnd: quote.periodEnd }),
+    },
+  });
+  if (quote.periodStart !== before.currentPeriodStart) await dropScheduledAddons(organizationId, now, SYSTEM);
+  await applyPlanEntitlements(organizationId, plan, null);
+  if (quote.mode === 'subscribe') await db().saasBillingAccount.update({ where: { id: account.id }, data: { cancelAtPeriodEnd: false, cancelRequestedAt: null, cancelReason: null } });
+  const verb = quote.mode === 'subscribe' ? 'Subscribed to' : quote.mode === 'switch_trial' ? 'Trial switched to' : 'Plan changed to';
+  const summary = `${verb} ${plan.name} (${interval})${note}`;
+  await tenantAudit(organizationId, actor, { action: quote.mode === 'subscribe' ? 'subscription.subscribed' : 'subscription.plan_changed', entity: 'subscription', entityId: sub.id, summary, changes: { plan: { from: before.planCode, to: plan.code }, interval: { from: before.interval, to: interval } } });
+  await platformEvent(actor, { action: quote.mode === 'subscribe' ? 'billing.subscribed' : 'billing.plan_changed', entity: 'subscription', entityId: sub.id, organizationId, summary });
+  return sub;
+}
+
+const rupees = (minor: number) => `₹${(minor / 100).toFixed(2)}`;
+const itemKey = (c: { kind: string; code?: string | null }) => `${c.kind}:${c.code ?? ''}`;
+const itemsOf = (charges: Charge[]) => charges.reduce<Record<string, number>>((all, c) => ({ ...all, [itemKey(c)]: (all[itemKey(c)] ?? 0) + (c.quantity ?? 1) }), {});
+
+/**
+ * Moves a business to another plan. What costs nothing happens at once. When there is something to pay, only the invoice is
+ * issued, and the plan starts when its payment is confirmed (`startPaidChange`). A `contract`, which only a super admin can
+ * give, starts the plan at once and is billed on terms.
+ */
+export async function changePlan(organizationId: string, input: PlanChangeInput, actor: Actor, opts: { convert?: boolean; contract?: string; paid?: object } = {}) {
+  return inOrgTx(organizationId, async () => {
+    await lockSubscription(organizationId);
+    await callOffChange(organizationId, actor, 'Another plan was chosen');
+    const now = new Date();
+    const quoted = await quotePlanChange(organizationId, input, now, opts);
+    const { plan, sub: before, quote } = quoted;
+    refuseConflict(quote.conflicts[0]);
+    const reason = quote.mode === 'subscribe' ? 'conversion' as const : 'plan_change' as const;
+
+    if (quote.totals.totalMinor > 0 && !opts.contract) {
+      // The new period is not known yet: it starts with the payment.
+      const later = quote.periodStart !== before.currentPeriodStart;
+      const dates = `${fmtDate(quote.periodStart)} – ${fmtDate(quote.periodEnd)}`;
+      const invoice = (await issueInvoice(organizationId, {
+        reason, issueDate: now, planCode: plan.code, interval: input.interval, affectsStanding: false,
+        charges: later ? quote.charges.map((c) => ({ ...c, description: c.description.replace(dates, 'from the day the payment is confirmed'), periodStart: undefined, periodEnd: undefined })) : quote.charges,
+        ...(later ? {} : { periodStart: quote.periodStart, periodEnd: quote.periodEnd }),
+        planChange: { planId: plan.id, interval: input.interval, convert: opts.convert ?? false, mode: quote.mode, from: { planId: before.planId, interval: before.interval }, expectedCreditMinor: quote.creditToAddMinor, items: itemsOf(quote.charges) },
+      }))!;
+      const summary = `${plan.name} (${input.interval}) asked for; it starts when the payment of ${invoice.number} (${rupees(invoice.totalMinor)}) is confirmed`;
+      await tenantAudit(organizationId, actor, { action: 'subscription.change_requested', entity: 'saasInvoice', entityId: invoice.id, summary });
+      await platformEvent(actor, { action: 'billing.change_requested', entity: 'saasInvoice', entityId: invoice.id, organizationId, summary });
+      return { subscription: withLimits(before), invoice, quote, waiting: true };
+    }
+
+    if (quote.creditToAddMinor > 0) await db().saasBillingAccount.updateMany({ data: { creditMinor: { increment: quote.creditToAddMinor } } });
+    const invoice = quote.charges.length
+      ? await issueInvoice(organizationId, { reason, charges: quote.charges, issueDate: now, periodStart: quote.periodStart, periodEnd: quote.periodEnd, planCode: plan.code, interval: input.interval })
+      : null;
+    const note = `${opts.contract ? `; contract ${opts.contract}` : ''}${invoice ? `; invoice ${invoice.number}` : ''}${quote.creditToAddMinor > 0 ? `; credit ${rupees(quote.creditToAddMinor)}` : ''}`;
+    const sub = await startPlan(organizationId, quoted, input.interval, actor, now, note);
+    return { subscription: withLimits(sub), invoice, quote, waiting: false };
+  });
+}
+
+/**
+ * Starts the plan whose invoice has just been paid. The paid period begins now. For a larger plan within the running
+ * period, the days that passed since the request come back as credit.
+ * What was paid for and is no longer there comes back as credit. When the business has changed in between so that the
+ * request no longer fits, nothing is forced: what was paid becomes credit, and where the plan is still possible the change
+ * is worked out again. Runs as the tenant, in its transaction.
+ */
+async function startPaidChange(organizationId: string, inv: SaasInvoiceRow, actor: Actor, now: Date) {
+  const asked = inv.planChange as unknown as AskedChange;
+  const input = { planId: asked.planId, interval: asked.interval };
+  // A paid change to another interval takes the place of a renewal that came in between and was not paid. The new period
+  // then begins with the one it replaces, so no day is free and none is paid twice.
+  const replaced = asked.mode === 'change' && asked.interval !== asked.from.interval ? await unpaidRenewal(organizationId) : null;
+  const add = async (minor: number) => { if (minor > 0) await db().saasBillingAccount.updateMany({ data: { creditMinor: { increment: minor } } }); };
+  let quoted: Quoted | null = null;
+  let problem: string;
+  try {
+    quoted = await quotePlanChange(organizationId, input, now, { convert: asked.convert, paid: { from: replaced?.periodStart ?? undefined } });
+    problem = quoted.quote.conflicts[0]?.message ?? '';
+  } catch (e) {
+    if (!(e instanceof AppError)) throw e;
+    problem = e.message;
+  }
+
+  if (quoted && !problem) {
+    const { sub, quote } = quoted;
+    const upgrade = inv.lines.find((l) => l.kind === 'proration');
+    // A setup fee is charged with the request or never; the difference between plans is judged by its period.
+    const wanted = Object.entries(itemsOf(quote.charges)).filter(([key]) => !/^(setup_fee|proration):/.test(key));
+    const items = asked.items ?? itemsOf(inv.lines.map((l) => ({ ...l, code: l.code ?? undefined, kind: l.kind as Charge['kind'] })) as Charge[]);
+    // A few days pass before a payment is confirmed. After a week, the days used on the old plan count.
+    const late = now.getTime() - inv.issueDate.getTime() > 7 * DAY_MS && quote.creditToAddMinor < asked.expectedCreditMinor;
+    const same = quote.mode === asked.mode && !late
+      && (asked.mode === 'subscribe' || (sub.planId === asked.from.planId && sub.interval === asked.from.interval))
+      && (!upgrade || upgrade.periodEnd?.getTime() === sub.currentPeriodEnd.getTime())
+      && wanted.every(([key, n]) => (items[key] ?? 0) >= n);
+    if (same) {
+      const still = new Map(wanted);
+      const dropped = upgrade ? 0 : inv.lines.filter((l) => l.kind !== 'setup_fee').reduce((sum, l) => sum + l.amountMinor - Math.round((l.amountMinor * (still.get(itemKey(l)) ?? 0)) / items[itemKey(l)]!), 0);
+      const waited = upgrade ? upgrade.amountMinor - prorate(upgrade.amountMinor, upgrade.periodEnd!.getTime() - now.getTime(), upgrade.periodEnd!.getTime() - upgrade.periodStart!.getTime()) : 0;
+      if (replaced) {
+        await makeVoid(replaced, `Replaced by ${inv.number}`);
+        await tenantAudit(organizationId, actor, { action: 'billing.invoice_voided', entity: 'saasInvoice', entityId: replaced.id, summary: `Invoice ${replaced.number} is no longer needed: ${inv.number} is paid instead` });
+        await platformEvent(actor, { action: 'billing.invoice_voided', entity: 'saasInvoice', entityId: replaced.id, organizationId, summary: `${replaced.number} replaced by ${inv.number}` });
+        await reactivateIfSettled(organizationId, actor, now);
+      }
+      await add(waited + dropped + Math.max(0, quote.creditToAddMinor - asked.expectedCreditMinor));
+      await startPlan(organizationId, quoted, asked.interval, actor, now, `; ${inv.number} paid`);
+      await db().saasInvoice.update({ where: { id: inv.id }, data: { planChange: jsonValue({ ...asked, startedAt: now, periodStart: quote.periodStart, periodEnd: quote.periodEnd }) } });
+      return;
+    }
+  }
+  // The setup fee is not credited: it stays paid and is not charged again.
+  const back = inv.lines.filter((l) => l.kind !== 'setup_fee').reduce((n, l) => n + l.amountMinor, 0) - asked.expectedCreditMinor;
+  await add(back);
+  const summary = `${inv.number} is paid, but the plan was not started: ${problem || 'your subscription changed after the request'}. ${rupees(back)} is now credit.`;
+  await tenantAudit(organizationId, actor, { action: 'subscription.change_not_started', entity: 'saasInvoice', entityId: inv.id, summary });
+  await platformEvent(actor, { action: 'billing.change_not_started', entity: 'saasInvoice', entityId: inv.id, organizationId, summary });
+  if (quoted && !problem && (asked.convert || quoted.sub.status === 'active')) await changePlan(organizationId, input, actor, { convert: asked.convert, paid: {} });
+}
+
+/** The unpaid renewal of the running period, locked. A payment reported for it has to be looked at first. Runs as the tenant. */
+async function unpaidRenewal(organizationId: string) {
+  const sub = await db().subscription.findFirstOrThrow();
+  const found = await db().saasInvoice.findFirst({ where: { status: 'due', reason: 'renewal', periodEnd: sub.currentPeriodEnd }, select: { id: true } });
+  if (!found) return null;
+  await lockInvoice(organizationId, found.id);
+  const renewal = (await loadInvoice(found.id))!;
+  if (renewal.status !== 'due') return null;
+  if (renewal.payments.some((p) => p.status === 'submitted')) throw conflict(`First confirm or reject the payment for ${renewal.number}: it is for the period that this change replaces.`);
+  return renewal;
+}
+
+/** Voids an unpaid invoice and gives back the credit it took. Runs as the tenant, in its transaction. */
+async function makeVoid(inv: SaasInvoiceRow, reason: string) {
+  await db().saasInvoice.update({ where: { id: inv.id }, data: { status: 'void', voidReason: reason } });
+  if (creditTaken(inv)) await db().saasBillingAccount.updateMany({ data: { creditMinor: { increment: creditTaken(inv) } } });
 }
 
 export async function setCancelAtPeriodEnd(organizationId: string, cancel: boolean, actor: Actor, reason?: string) {
@@ -618,7 +895,7 @@ export async function createMarketplaceOrder(organizationId: string, moduleId: s
         const created = await db().marketplaceOrder.create({
           data: { organizationId, number, moduleIds: q.moduleIds, requestedModuleId: moduleId, status: 'awaiting_payment', requestedBy: jsonValue({ id: actor.id, name: actor.name }), idempotencyKey: idempotencyKey ?? null },
         });
-        const invoice = await issueInvoice(organizationId, { reason: 'module_purchase', charges: q.charges, orderId: created.id, affectsStanding: false, interval: q.interval });
+        const invoice = await issueInvoice(organizationId, { reason: 'module_purchase', charges: q.charges, orderId: created.id, affectsStanding: false, interval: q.interval, applyCredit: (await spendableCredit(organizationId)) > 0 });
         const names = q.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ');
         let activated: string[] = [];
         const paidNow = !invoice || invoice.status === 'paid';
@@ -675,13 +952,57 @@ export async function addonQuote(organizationId: string, addonId: string, quanti
 }
 
 /** Starts a paid add-on. One for each order, however often the payment is confirmed. Runs as the tenant, in its transaction. */
-async function startAddon(order: { id: string; organizationId: string; addonId: string | null; addonQuantity: number }) {
+async function startAddon(order: { id: string; organizationId: string; addonId: string | null; addonQuantity: number; addonTerms: Prisma.JsonValue }) {
   const def = await db().addonDefinition.findUniqueOrThrow({ where: { id: order.addonId! } });
+  const { grants, validDays } = termsOf(order, def);
   const now = new Date();
   await db().addonSubscription.createMany({
-    data: [{ organizationId: order.organizationId, addonId: def.id, quantity: order.addonQuantity, source: 'purchase', grants: def.grants as Prisma.InputJsonValue, startsAt: now, endsAt: def.validDays ? new Date(now.getTime() + def.validDays * DAY_MS) : null, orderId: order.id }],
+    data: [{ organizationId: order.organizationId, addonId: def.id, quantity: order.addonQuantity, source: 'purchase', grants, startsAt: now, endsAt: validDays ? new Date(now.getTime() + validDays * DAY_MS) : null, orderId: order.id }],
     skipDuplicates: true,
   });
+}
+
+/**
+ * Starts what a confirmed payment was for. Between order and payment things may have changed:
+ *  - the plan now brings it: it is not billed as an add-on, and what was paid becomes credit;
+ *  - another period has begun: what was paid for the old one becomes credit towards the present period. If that is not
+ *    enough, the order waits for the rest; it never becomes a debt of the subscription.
+ * Runs as the tenant, in its transaction.
+ */
+async function deliverOrder(organizationId: string, order: Prisma.MarketplaceOrderGetPayload<object>, inv: SaasInvoiceRow, now: Date) {
+  const sub = await db().subscription.findFirstOrThrow();
+  const plan = (await loadKeptPlan(sub))!;
+  const def = order.addonId ? await db().addonDefinition.findUniqueOrThrow({ where: { id: order.addonId } }) : null;
+  const included = await planModulesOf(plan);
+  const covered = (code: string | null) => (def ? def.billing === 'recurring' && coveredBy(plan, termsOf(order, def).grants) : included.includes(code ?? ''));
+  const lines = inv.lines.filter((l) => l.kind === 'module' || l.kind === 'addon');
+  const old = lines.filter((l) => !covered(l.code) && l.periodEnd && l.periodEnd.getTime() !== sub.currentPeriodEnd.getTime());
+  const back = [...lines.filter((l) => covered(l.code)), ...old].reduce((n, l) => n + l.amountMinor, 0);
+  if (back) await db().saasBillingAccount.updateMany({ data: { creditMinor: { increment: back } } });
+
+  if (old.length && sub.status !== 'trialing' && sub.status !== 'cancelled' && sub.currentPeriodEnd > now) {
+    const whole = sub.currentPeriodEnd.getTime() - sub.currentPeriodStart.getTime();
+    const defs = def ? [] : await db().moduleDefinition.findMany({ where: { moduleId: { in: old.map((l) => l.code!) } } });
+    const rest = await issueInvoice(organizationId, {
+      reason: 'module_purchase', affectsStanding: false, orderId: order.id, interval: sub.interval, issueDate: now,
+      charges: old.map((l) => ({
+        kind: l.kind, code: l.code!, amountMinor: prorate(def ? priceFor(def, sub.interval) * order.addonQuantity : priceFor(defs.find((d) => d.moduleId === l.code) ?? {}, sub.interval), sub.currentPeriodEnd.getTime() - now.getTime(), whole),
+        description: `${def ? `${order.addonQuantity > 1 ? `${order.addonQuantity} × ` : ''}${def.name}` : `${getModule(l.code!)?.name ?? l.code} add-on`} · ${fmtDate(now)} – ${fmtDate(sub.currentPeriodEnd)} (part of the ${sub.interval} price)`,
+        periodStart: now, periodEnd: sub.currentPeriodEnd,
+      })),
+    });
+    if (rest?.status === 'due') {
+      return { status: 'awaiting_payment' as const, invoiceId: rest.id, activated: [] as string[], text: `waits for ${rest.number} (${rupees(rest.totalMinor)}), because a new period has begun; ${rupees(back)} was counted` };
+    }
+  }
+  const credited = back ? `; ₹${(back / 100).toFixed(2)} became credit` : '';
+  if (def) {
+    if (covered(null)) return { status: 'cancelled' as const, activated: [] as string[], text: `not started, because the plan includes it${credited}` };
+    await startAddon(order);
+    return { status: 'paid' as const, activated: [] as string[], text: `added${credited}` };
+  }
+  const activated = await activatePurchasedModules(organizationId, order.moduleIds.filter((m) => !covered(m)), order.requestedModuleId!, undefined);
+  return { status: 'paid' as const, activated, text: `${activated.length ? `activated (${activated.map((m) => getModule(m)?.name ?? m).join(', ')})` : 'available to activate'}${credited}` };
 }
 
 /** Orders an add-on. It starts when TeamGoDevs has confirmed the payment, or at once when there is nothing to pay. */
@@ -696,9 +1017,9 @@ export async function createAddonOrder(organizationId: string, input: { addonId:
     const settings = await getBillingSettings();
     const number = await nextPlatformNumber(`${settings.invoicePrefix || 'TGD'}-ORD`, new Date());
     const created = await db().marketplaceOrder.create({
-      data: { organizationId, number, moduleIds: [], addonId: def.id, addonQuantity: input.quantity, status: 'awaiting_payment', requestedBy: jsonValue({ id: actor.id, name: actor.name }), idempotencyKey: idempotencyKey ?? null },
+      data: { organizationId, number, moduleIds: [], addonId: def.id, addonQuantity: input.quantity, addonTerms: { grants: def.grants, validDays: def.validDays } as Prisma.InputJsonValue, status: 'awaiting_payment', requestedBy: jsonValue({ id: actor.id, name: actor.name }), idempotencyKey: idempotencyKey ?? null },
     });
-    const invoice = await issueInvoice(organizationId, { reason: 'module_purchase', charges: [charge], orderId: created.id, affectsStanding: false, interval: sub.interval });
+    const invoice = await issueInvoice(organizationId, { reason: 'module_purchase', charges: [charge], orderId: created.id, affectsStanding: false, interval: sub.interval, applyCredit: (await spendableCredit(organizationId)) > 0 });
     const settled = !invoice || invoice.status === 'paid';
     if (settled) await startAddon(created);
     const order = await db().marketplaceOrder.update({ where: { id: created.id }, data: { invoiceId: invoice?.id ?? null, ...(settled ? { status: 'paid' as const, activatedAt: new Date() } : {}) } });
@@ -716,6 +1037,13 @@ export async function setExtraRemoval(organizationId: string, id: string, remove
     const a = await db().addonSubscription.findFirst({ where: { id, source: 'purchase', ...runningAddon(new Date()) }, include: { addon: true } });
     if (!a) throw notFound('Add-on');
     if (a.addon.billing !== 'recurring') throw new AppError('INVALID_STATE', a.endsAt ? `It ends by itself on ${fmtDate(a.endsAt)}` : 'It was paid once and is not renewed');
+    if (remove) {
+      const plan = (await loadKeptPlan(await db().subscription.findFirstOrThrow()))!;
+      const modules = (await getAccount(organizationId)).addons.map((m) => m.moduleId);
+      const [now, after] = [await planConflicts(plan, modules), await planConflicts(plan, modules, [id])];
+      // Only what the removal itself would cause.
+      refuseConflict(after.find((c) => !now.some((n) => n.code === c.code && n.details.kind === c.details.kind)));
+    }
     await db().addonSubscription.update({ where: { id }, data: { removeAtPeriodEnd: remove } });
     await tenantAudit(organizationId, actor, { action: remove ? 'addon.removal_scheduled' : 'addon.removal_withdrawn', entity: 'addon', entityId: id, summary: remove ? `${a.addon.name} will end with the current period` : `${a.addon.name} kept` });
   });
@@ -729,6 +1057,8 @@ export async function cancelMarketplaceOrder(orderId: string, actor: Actor, reas
     if (!locked.length) throw notFound('Order');
     const order = await db().marketplaceOrder.findFirstOrThrow({ where: { id: orderId } });
     if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') throw new AppError('INVALID_STATE', `Order is ${order.status.replace('_', ' ')} and cannot be cancelled`);
+    // The money may have arrived already.
+    if (order.status === 'payment_submitted') throw conflict(`The payment for order ${order.number} is being checked. ${actor.kind === 'platform' ? 'Confirm or reject it first.' : 'If it is not found, the order can be cancelled.'}`);
     const updated = await db().marketplaceOrder.update({ where: { id: order.id }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: reason } });
     if (order.invoiceId) {
       const inv = await db().saasInvoice.findFirst({ where: { id: order.invoiceId }, select: { creditAppliedMinor: true } });
@@ -820,16 +1150,17 @@ export async function confirmPayment(invoiceId: string, input: { paymentId?: str
     if (inv.orderId) {
       const order = await db().marketplaceOrder.findFirst({ where: { id: inv.orderId } });
       if (order && order.status !== 'cancelled' && order.status !== 'paid') {
-        if (order.addonId) await startAddon(order);
-        else activated = await activatePurchasedModules(organizationId, order.moduleIds, order.requestedModuleId!, undefined);
-        await db().marketplaceOrder.update({ where: { id: order.id }, data: { status: 'paid', activatedAt: now } });
+        const done = await deliverOrder(organizationId, order, inv, now);
+        activated = done.activated;
+        await db().marketplaceOrder.update({ where: { id: order.id }, data: done.status === 'paid' ? { status: 'paid', activatedAt: now } : done.status === 'awaiting_payment' ? { status: 'awaiting_payment', invoiceId: done.invoiceId } : { status: 'cancelled', cancelledAt: now, cancelReason: 'The plan includes it. The payment became credit.' } });
         const names = order.addonId ? (await db().addonDefinition.findUniqueOrThrow({ where: { id: order.addonId } })).name : order.moduleIds.map((m) => getModule(m)?.name ?? m).join(', ');
-        await tenantAudit(organizationId, actor, { action: 'marketplace.order_paid', entity: 'marketplaceOrder', entityId: order.id, summary: `${order.number} paid; ${names} ${order.addonId ? 'added' : activated.length ? `activated (${activated.map((m) => getModule(m)?.name ?? m).join(', ')})` : 'available to activate'}` });
+        await tenantAudit(organizationId, actor, { action: 'marketplace.order_paid', entity: 'marketplaceOrder', entityId: order.id, summary: `${order.number} paid; ${names} ${done.text}` });
       }
     }
     await tenantAudit(organizationId, actor, { action: 'billing.payment_confirmed', entity: 'saasInvoice', entityId: inv.id, summary: `Payment for ${inv.number} confirmed by TeamGoDevs` });
     await platformEvent(actor, { action: 'billing.payment_confirmed', entity: 'saasInvoice', entityId: inv.id, organizationId, summary: `${inv.number} paid (₹${(inv.totalMinor / 100).toFixed(2)})` });
     if (inv.affectsStanding) await reactivateIfSettled(organizationId, actor, now);
+    if (inv.planChange) await startPaidChange(organizationId, inv, actor, now);
     return { invoice: (await loadInvoice(invoiceId))!, activated, replayed: false };
   });
 }
@@ -856,8 +1187,8 @@ export async function voidInvoice(invoiceId: string, reason: string, actor: Acto
     await lockInvoice(organizationId, invoiceId);
     const inv = (await loadInvoice(invoiceId))!;
     if (inv.status !== 'due') throw new AppError('INVALID_STATE', 'Only unpaid invoices can be voided');
-    await db().saasInvoice.update({ where: { id: invoiceId }, data: { status: 'void', voidReason: reason } });
-    if (inv.creditAppliedMinor) await db().saasBillingAccount.updateMany({ data: { creditMinor: { increment: inv.creditAppliedMinor } } });
+    if (inv.payments.some((p) => p.status === 'submitted')) throw conflict('A payment was reported for this invoice. Confirm or reject it first.');
+    await makeVoid(inv, reason);
     if (inv.orderId) await db().marketplaceOrder.updateMany({ where: { id: inv.orderId, status: { in: ['awaiting_payment', 'payment_submitted'] } }, data: { status: 'cancelled', cancelledAt: new Date(), cancelReason: `Invoice voided: ${reason}` } });
     await tenantAudit(organizationId, actor, { action: 'billing.invoice_voided', entity: 'saasInvoice', entityId: inv.id, summary: `Invoice ${inv.number} voided by TeamGoDevs: ${reason}` });
     await platformEvent(actor, { action: 'billing.invoice_voided', entity: 'saasInvoice', entityId: inv.id, organizationId, summary: `${inv.number} voided: ${reason}` });
@@ -882,22 +1213,19 @@ export interface RenewalSummary {
 const JOB: Actor = { kind: 'system', name: 'Subscription renewal job' };
 
 /** Ends add-ons the tenant asked to drop, unless another active module still depends on them. Runs as the tenant. */
-async function dropScheduledAddons(organizationId: string, at: Date) {
+async function dropScheduledAddons(organizationId: string, at: Date, actor: Actor) {
   const account = await getAccount(organizationId);
-  const leaving = account.addons.filter((a) => a.removeAtPeriodEnd).map((a) => a.moduleId);
   let removed = 0;
-  for (const a of await db().addonSubscription.findMany({ where: { removeAtPeriodEnd: true, endsAt: null }, include: { addon: { select: { name: true } } } })) {
+  for (const a of await db().addonSubscription.findMany({ where: { removeAtPeriodEnd: true, ...runningAddon(at) }, include: { addon: { select: { name: true } } } })) {
     await db().addonSubscription.update({ where: { id: a.id }, data: { endsAt: at } });
     removed++;
-    await tenantAudit(organizationId, JOB, { action: 'addon.removed', entity: 'addon', entityId: a.id, summary: `${a.addon.name} ended with the billing period (data kept)` });
+    await tenantAudit(organizationId, actor, { action: 'addon.removed', entity: 'addon', entityId: a.id, summary: `${a.addon.name} ended with the billing period (data kept)` });
   }
-  for (const moduleId of leaving) {
-    const active = (await db().moduleEntitlement.findMany({ where: { status: 'activated' }, select: { moduleId: true } })).map((e) => e.moduleId);
-    if (active.some((id) => id !== moduleId && getModule(id) && requiredChain(id).includes(moduleId))) continue;
+  for (const moduleId of await leavingModules(account)) {
     await db().moduleEntitlement.deleteMany({ where: { moduleId, source: 'addon' } });
     await db().saasAddon.delete({ where: { accountId_moduleId: { accountId: account.id, moduleId } } });
     removed++;
-    await tenantAudit(organizationId, JOB, { action: 'addon.removed', entity: 'module', entityId: moduleId, summary: `${getModule(moduleId)?.name ?? moduleId} add-on ended with the billing period (data kept)` });
+    await tenantAudit(organizationId, actor, { action: 'addon.removed', entity: 'module', entityId: moduleId, summary: `${getModule(moduleId)?.name ?? moduleId} add-on ended with the billing period (data kept)` });
   }
   return removed;
 }
@@ -912,6 +1240,7 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
 
     // 1. Period end: cancel or renew.
     if (sub.currentPeriodEnd <= now) {
+      out.addonsRemoved += await dropScheduledAddons(organizationId, now, JOB);
       if (account.cancelAtPeriodEnd) {
         await db().subscription.update({ where: { id: sub.id }, data: { status: 'cancelled', graceEndsAt: null } });
         await db().saasBillingAccount.update({ where: { id: account.id }, data: { cancelAtPeriodEnd: false } });
@@ -920,17 +1249,19 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
         await platformEvent(JOB, { action: 'billing.cancelled', organizationId, summary: 'Cancelled at period end' });
         return;
       }
-      out.addonsRemoved += await dropScheduledAddons(organizationId, now);
+      // Credit held by a request that nobody has paid belongs to the plan that runs.
+      const waiting = await waitingChange();
+      if (waiting && creditTaken(waiting) > 0 && !waiting.payments.some((p) => p.status === 'submitted')) await callOffChange(organizationId, JOB, 'The next period began before it was paid');
       const interval = sub.interval;
       let start = sub.currentPeriodEnd;
       // After a long gap (e.g. reactivated after suspension) start a fresh period today instead of back-billing.
       if (addInterval(start, interval) <= now) start = now;
       const end = addInterval(start, interval);
-      const plan = await loadPlan(sub.planId);
+      const plan = await loadKeptPlan(sub);
       if (!plan) throw new Error(`Plan ${sub.planCode} not found`);
       const charges: Charge[] = [
         { kind: 'plan', code: plan.code, description: `${plan.name} plan (${interval}) · ${fmtDate(start)} – ${fmtDate(end)}`, amountMinor: priceFor(plan, interval), periodStart: start, periodEnd: end },
-        ...(await addonCharges(organizationId, interval, start, end)),
+        ...(await addonCharges(organizationId, interval, start, end, plan)),
       ];
       const inv = await issueInvoice(organizationId, {
         reason: 'renewal', charges, issueDate: now, periodStart: start, periodEnd: end, planCode: plan.code, interval,

@@ -45,11 +45,12 @@ SELECT * FROM vehicles LIMIT 100;
 SELECT * FROM service_reminder_logs LIMIT 100;
 SELECT * FROM workshop_settings LIMIT 100;
 
--- ---- catalog (4 tables) --------------------------------------------------------------------------------
+-- ---- catalog (5 tables) --------------------------------------------------------------------------------
 SELECT * FROM categories LIMIT 100;
 SELECT * FROM products LIMIT 100;
 SELECT * FROM recipes LIMIT 100;
 SELECT * FROM recipe_ingredients LIMIT 100;
+SELECT * FROM product_units LIMIT 100;
 
 -- ---- construction (14 tables) --------------------------------------------------------------------------------
 SELECT * FROM material_requests LIMIT 100;
@@ -67,7 +68,7 @@ SELECT * FROM labour_sheet_lines LIMIT 100;
 SELECT * FROM daily_progress LIMIT 100;
 SELECT * FROM daily_progress_activities LIMIT 100;
 
--- ---- core (19 tables) --------------------------------------------------------------------------------
+-- ---- core (20 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_users LIMIT 100;
 SELECT * FROM module_definitions LIMIT 100;
 SELECT * FROM subscription_plans LIMIT 100;
@@ -87,6 +88,7 @@ SELECT * FROM audit_logs LIMIT 100;
 SELECT * FROM sequences LIMIT 100;
 SELECT * FROM business_settings LIMIT 100;
 SELECT * FROM account_deletion_requests LIMIT 100;
+SELECT * FROM industry_changes LIMIT 100;
 
 -- ---- crm (2 tables) --------------------------------------------------------------------------------
 SELECT * FROM customers LIMIT 100;
@@ -132,6 +134,19 @@ SELECT * FROM edu_fee_receipt_allocations LIMIT 100;
 SELECT * FROM edu_refunds LIMIT 100;
 SELECT * FROM edu_class_sessions LIMIT 100;
 SELECT * FROM edu_attendance_marks LIMIT 100;
+
+-- ---- entitlements (11 tables) --------------------------------------------------------------------------------
+SELECT * FROM addon_definitions LIMIT 100;
+SELECT * FROM addon_subscriptions LIMIT 100;
+SELECT * FROM entitlement_overrides LIMIT 100;
+SELECT * FROM usage_counters LIMIT 100;
+SELECT * FROM usage_events LIMIT 100;
+SELECT * FROM upgrade_signals LIMIT 100;
+SELECT * FROM upgrade_dismissals LIMIT 100;
+SELECT * FROM api_keys LIMIT 100;
+SELECT * FROM api_requests LIMIT 100;
+SELECT * FROM webhook_endpoints LIMIT 100;
+SELECT * FROM webhook_deliveries LIMIT 100;
 
 -- ---- healthcare (10 tables) --------------------------------------------------------------------------------
 SELECT * FROM clinic_settings LIMIT 100;
@@ -281,11 +296,12 @@ SELECT * FROM restaurant_order_items LIMIT 100;
 SELECT * FROM restaurant_kots LIMIT 100;
 SELECT * FROM table_reservations LIMIT 100;
 
--- ---- retail (2 tables) --------------------------------------------------------------------------------
+-- ---- retail (3 tables) --------------------------------------------------------------------------------
 SELECT * FROM alterations LIMIT 100;
 SELECT * FROM alteration_items LIMIT 100;
+SELECT * FROM supplier_claims LIMIT 100;
 
--- ---- sales (14 tables) --------------------------------------------------------------------------------
+-- ---- sales (18 tables) --------------------------------------------------------------------------------
 SELECT * FROM sales_invoices LIMIT 100;
 SELECT * FROM sales_invoice_lines LIMIT 100;
 SELECT * FROM sales_invoice_line_batches LIMIT 100;
@@ -294,12 +310,16 @@ SELECT * FROM sales_invoice_payments LIMIT 100;
 SELECT * FROM customer_receipts LIMIT 100;
 SELECT * FROM customer_receipt_allocations LIMIT 100;
 SELECT * FROM register_shifts LIMIT 100;
+SELECT * FROM register_shift_corrections LIMIT 100;
 SELECT * FROM register_cash_movements LIMIT 100;
 SELECT * FROM quotations LIMIT 100;
 SELECT * FROM quotation_lines LIMIT 100;
 SELECT * FROM quotation_taxes LIMIT 100;
 SELECT * FROM delivery_challans LIMIT 100;
 SELECT * FROM delivery_challan_lines LIMIT 100;
+SELECT * FROM promotions LIMIT 100;
+SELECT * FROM promotion_items LIMIT 100;
+SELECT * FROM sales_invoice_promotions LIMIT 100;
 
 -- ---- salon (9 tables) --------------------------------------------------------------------------------
 SELECT * FROM salon_service_configs LIMIT 100;

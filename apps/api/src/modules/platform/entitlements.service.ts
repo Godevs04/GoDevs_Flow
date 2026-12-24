@@ -102,12 +102,15 @@ export interface Recommendation {
 export async function recommendations(userId: string): Promise<Recommendation[]> {
   const since = new Date(Date.now() - 30 * 86_400_000);
   const [o, signals, closed] = await Promise.all([
-    entitlementOverview(), db().upgradeSignal.findMany({ where: { kind: 'refused', at: { gt: since } }, select: { feature: true }, distinct: ['feature'] }), db().upgradeDismissal.findMany({ where: { userId } }),
+    entitlementOverview(), db().upgradeSignal.findMany({ where: { kind: { in: ['refused', 'limit'] }, at: { gt: since } }, select: { feature: true, kind: true }, distinct: ['feature', 'kind'] }), db().upgradeDismissal.findMany({ where: { userId } }),
   ]);
   const found: { feature: FeatureId; state: string; reason: string }[] = [];
   const words: Record<Exclude<LimitLevel, 'ok'>, string> = { near: 'You are close to the limit', full: 'You have reached the limit' };
-  for (const l of o.limits) if (l.level !== 'ok') found.push({ feature: l.id, state: `${l.level}:${l.limit}`, reason: `${words[l.level]}: ${l.used} of ${l.limit} ${l.unit}.` });
-  for (const { feature } of signals) {
+  // One of one is how a small shop starts, not a sign of growth: then only after someone tried to add another.
+  const tried = (id: string) => signals.some((x) => x.kind === 'limit' && x.feature === id);
+  for (const l of o.limits) if (l.level !== 'ok' && (l.limit !== 1 || l.used > 1 || tried(l.id))) found.push({ feature: l.id, state: `${l.level}:${l.limit}`, reason: `${words[l.level]}: ${l.used} of ${l.limit} ${l.unit}.` });
+  for (const { feature, kind } of signals) {
+    if (kind !== 'refused') continue;
     const f = o.features.find((x) => x.id === feature);
     if (f && !f.on && f.forSale) found.push({ feature: f.id, state: 'missing', reason: `Someone in your business tried to use this. It is not part of your plan.` });
   }

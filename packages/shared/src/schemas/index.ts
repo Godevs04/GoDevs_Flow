@@ -193,5 +193,7 @@ export const subscriptionAssignSchema = z.object({
   status: z.enum(['trialing', 'active', 'past_due', 'suspended', 'cancelled']),
   interval: z.enum(['monthly', 'annual']),
   currentPeriodEnd: z.coerce.date(),
+  /** Why it is set by hand, such as the number of a contract. Kept in the audit logs. */
+  reason: z.string().trim().min(3, 'Say why, such as the contract number').max(200),
 });
 export type SubscriptionAssignInput = z.infer<typeof subscriptionAssignSchema>;

@@ -15,11 +15,11 @@ interface Sub { features: Prisma.JsonValue; usersLimit: number | null; branchesL
 
 const running = (now: Date) => ({ startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
 
-/** Runs as the tenant. Pass the subscription when it is already loaded. */
-export async function loadEntitlements(sub?: Sub | null, now = new Date()): Promise<Entitlements> {
+/** Runs as the tenant. Pass the subscription when it is already loaded; `without` leaves out add-ons that are about to end. */
+export async function loadEntitlements(sub?: Sub | null, now = new Date(), without: string[] = []): Promise<Entitlements> {
   const [s, addons, overrides] = await Promise.all([
     sub === undefined ? db().subscription.findFirst() : sub,
-    db().addonSubscription.findMany({ where: running(now), select: { grants: true, quantity: true } }),
+    db().addonSubscription.findMany({ where: { ...running(now), id: { notIn: without } }, select: { grants: true, quantity: true } }),
     // The latest one wins when two run at the same time.
     db().entitlementOverride.findMany({ where: running(now), select: { feature: true, value: true }, orderBy: { id: 'asc' } }),
   ]);

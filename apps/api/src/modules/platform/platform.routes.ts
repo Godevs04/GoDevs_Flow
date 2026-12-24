@@ -17,7 +17,7 @@ import { UUID_RE } from '../../lib/z';
 import { authenticatePlatform, requirePlatformRole, type PlatformAuth } from '../../middleware/auth';
 import { authLimiter, requireClientHeader } from '../../middleware/security';
 import { industryHistory } from '../core/industry-change.service';
-import { planModulesOf, tenantExists, withLimits } from './billing.service';
+import { applyPlanEntitlements, callOffChange, getAccount, inOrgTx, keptPlan, lockSubscription, planConflicts, refuseConflict, tenantAudit, tenantExists, withLimits } from './billing.service';
 import { refreshLiveAccess } from '../../realtime';
 import { addedTo, copyOfPlan } from './plans';
 import { catalogueRouter } from './catalogue.routes';
@@ -259,36 +259,39 @@ platformRouter.post('/tenants/:id/industry-changes', requirePlatformRole('super_
   res.json(org);
 });
 
-platformRouter.put('/tenants/:id/subscription', requirePlatformRole('super_admin', 'operator'), async (req, res) => {
+/** Sets plan, state and dates by hand, without an invoice. The rules of a change by the customer hold here too. */
+platformRouter.put('/tenants/:id/subscription', requirePlatformRole('super_admin'), async (req, res) => {
   const id = idParam(req, 'id', 'Tenant');
   const input = parse(subscriptionAssignSchema, req.body);
   if (!(await tenantExists(id))) throw notFound('Tenant');
   const plan = await db().subscriptionPlan.findUnique({ where: { id: input.planId } });
   if (!plan) throw new AppError('VALIDATION_FAILED', 'Plan not found', { fields: { planId: 'Not found' } });
   if (plan.status === 'draft') throw conflict('This plan is a draft. Make it active before giving it to a customer.');
-  const published = new Set((await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } })).map((m) => m.moduleId));
 
-  const result = await runWithTenant({ organizationId: id }, () =>
-    inTransaction(async () => {
-      const before = await db().subscription.findFirst();
-      if (!before) throw notFound('Subscription');
-      const sub = await db().subscription.update({
-        where: { id: before.id },
-        data: {
-          planId: plan.id, planCode: plan.code, status: input.status, interval: input.interval, currentPeriodEnd: input.currentPeriodEnd,
-          ...copyOfPlan(plan), graceEndsAt: null,
-          ...(input.status === 'trialing' ? { trialEndsAt: input.currentPeriodEnd } : {}),
-          ...(before.planCode !== plan.code || before.status !== input.status ? { currentPeriodStart: new Date() } : {}),
-        },
-      });
-      // Grant plan modules that are not yet entitled. Existing entitlements (incl. suspended) are left alone.
-      const grant = (await planModulesOf(plan)).filter((m) => published.has(m));
-      if (grant.length) await db().moduleEntitlement.createMany({ data: grant.map((moduleId) => ({ organizationId: id, moduleId, status: 'available' as const, source: 'plan' as const })), skipDuplicates: true });
-      return { sub, changes: diff(before, sub, ['planCode', 'status', 'interval', 'currentPeriodEnd']) };
-    }),
-  );
+  const result = await inOrgTx(id, async () => {
+    await lockSubscription(id);
+    const before = await db().subscription.findFirst();
+    if (!before) throw notFound('Subscription');
+    const other = before.planId !== plan.id;
+    await callOffChange(id, { kind: 'platform', id: req.platform!.userId, name: req.platform!.name }, 'TeamGoDevs set the subscription');
+    if (other) refuseConflict((await planConflicts(plan, (await getAccount(id)).addons.map((a) => a.moduleId)))[0]);
+    const sub = await db().subscription.update({
+      where: { id: before.id },
+      data: {
+        planId: plan.id, planCode: plan.code, status: input.status, interval: input.interval, currentPeriodEnd: input.currentPeriodEnd,
+        // On the same plan the customer keeps the copy it has, which may be better than the plan is today.
+        ...(other ? copyOfPlan(plan) : {}), graceEndsAt: null,
+        ...(input.status === 'trialing' ? { trialEndsAt: input.currentPeriodEnd } : {}),
+        ...(other || before.status !== input.status ? { currentPeriodStart: new Date() } : {}),
+      },
+    });
+    await applyPlanEntitlements(id, keptPlan(plan, sub), before);
+    const changes = diff(before, sub, ['planCode', 'status', 'interval', 'currentPeriodEnd']);
+    await tenantAudit(id, { kind: 'platform', id: req.platform!.userId, name: req.platform!.name }, { action: 'subscription.set_by_team', entity: 'subscription', entityId: sub.id, changes, summary: `TeamGoDevs set your subscription to ${plan.name} (${input.status.replace('_', ' ')}): ${input.reason}` });
+    return { sub, changes };
+  });
   await refreshLiveAccess(id);
-  await platformAudit(req, { action: 'subscription.changed', entity: 'subscription', entityId: result.sub.id, organizationId: id, changes: result.changes, summary: `Subscription set to ${plan.name} (${input.status})` });
+  await platformAudit(req, { action: 'subscription.changed', entity: 'subscription', entityId: result.sub.id, organizationId: id, changes: result.changes, summary: `Subscription set to ${plan.name} (${input.status}): ${input.reason}` });
   res.json(withLimits(result.sub));
 });
 
@@ -304,6 +307,8 @@ platformRouter.put('/tenants/:id/modules/:moduleId', requirePlatformRole('super_
   const ent = await runWithTenant({ organizationId: id }, () =>
     inTransaction(async () => {
       const existing = await db().moduleEntitlement.findFirst({ where: { moduleId } });
+      // Operators suspend what a customer has and give it back. Something new is an agreement.
+      if (!existing && req.platform!.role !== 'super_admin') throw new AppError('FORBIDDEN', 'Only a super admin can give a customer a module that is not in the plan');
       if (!existing) return db().moduleEntitlement.create({ data: { organizationId: id, moduleId, status, source: 'manual' } });
       // Re-granting a suspended module restores its previous activation state.
       let next = existing.status;

@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { pino } from 'pino';
 import { z } from 'zod';
 import { API_SCOPES, type ApiScope } from '@godevsflow/shared/entitlements';
@@ -69,10 +69,6 @@ async function withKey(req: Request, res: Response, next: NextFunction) {
       outsideContext(() => runWithTenant({ organizationId }, () => db().apiRequest.create({ data }))).catch((err: unknown) => logger.warn({ err }, 'request not logged'));
     });
     if (!auth.entitlements.switches.includes('api.public_access')) throw planRequired('api.public_access');
-    if (!(await countRequest(organizationId, auth.entitlements.limits['api.calls'] ?? null))) {
-      noteSignal(key.createdBy, 'api.calls', 'limit');
-      throw new AppError('RATE_LIMITED', 'All API requests of this month are used. They start again on the first.', { monthly: true });
-    }
     const seen = auth.branchAccess;
     const only = key.branchIds;
     req.auth = {
@@ -86,6 +82,16 @@ async function withKey(req: Request, res: Response, next: NextFunction) {
   });
 }
 
+/** After the limit per minute, so that what that one refuses does not use up the month. */
+async function withinMonth(req: Request, _res: Response, next: NextFunction) {
+  const { organizationId, userId, entitlements } = req.auth!;
+  if (!(await countRequest(organizationId, entitlements.limits['api.calls'] ?? null))) {
+    noteSignal(userId, 'api.calls', 'limit');
+    throw new AppError('RATE_LIMITED', 'All API requests of this month are used. They start again on the first.', { monthly: true });
+  }
+  next();
+}
+
 const allow = (scope: ApiScope) => (req: Request, _res: Response, next: NextFunction) => {
   if (!req.apiKey!.scopes.includes(scope)) throw new AppError('FORBIDDEN', `This key does not have the right "${scope}"`, { scope });
   const d = evaluate(req.auth!, API_SCOPES[scope].permission);
@@ -97,7 +103,7 @@ export const publicApiRouter = Router();
 publicApiRouter.use(apiLimiter, withKey, rateLimit({
   store: limiterStore('key'), passOnStoreError: true, windowMs: 60_000, limit: config.PUBLIC_API_RATE_LIMIT,
   standardHeaders: 'draft-8', legacyHeaders: false, keyGenerator: (req) => (req as Request).apiKey!.id, handler: limiterHandler,
-}));
+}), withinMonth);
 
 const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), after: uuid.optional(), updatedSince: z.coerce.date().optional() });
 type ListQuery = z.infer<typeof listQuery>;
@@ -125,9 +131,12 @@ publicApiRouter.get('/customers/:id', allow('customers:read'), async (req, res) 
   res.json(customerOut(c));
 });
 /** Credit terms and price group decide about money, so a connected system cannot set them. */
-const newCustomer = customerSchema.pick({ name: true, email: true, gstin: true, address: true, group: true, notes: true }).extend({ phone: phoneSchema }).strict();
+const newCustomer = customerSchema.pick({ name: true, email: true, gstin: true, address: true, group: true, notes: true })
+  // The business's own fields are checked by `createCustomer`.
+  .extend({ phone: phoneSchema, custom: z.record(z.string(), z.unknown()).optional() }).strict();
 publicApiRouter.post('/customers', allow('customers:write'), async (req, res) => {
-  const c = await createCustomer(req, { ...parse(newCustomer, req.body), priceTier: 'retail', creditLimitMinor: 0, creditDays: 0 });
+  const { custom: _, ...input } = parse(newCustomer, req.body);
+  const c = await createCustomer(req, { ...input, priceTier: 'retail', creditLimitMinor: 0, creditDays: 0 });
   res.status(201).json(customerOut(c));
 });
 

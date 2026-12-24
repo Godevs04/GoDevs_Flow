@@ -133,7 +133,9 @@ describe('what Starter holds back', () => {
     const staffToken = await createPlatformUser();
     const starter = (await db().subscriptionPlan.findFirstOrThrow({ where: { code: 'starter' } })).id;
     await runWithTenant({ organizationId: s.orgId }, () => db().moduleEntitlement.deleteMany({ where: { moduleId: 'retail' } }));
-    const r = await api().put(`${V}/platform/tenants/${s.orgId}/subscription`).set(auth(staffToken)).send({ planId: starter, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString() });
+    // What Starter does not have is switched off first, as for a change by the customer.
+    await runWithTenant({ organizationId: s.orgId }, () => db().moduleEntitlement.updateMany({ where: { moduleId: { in: ['accounting', 'hrm', 'documents'] } }, data: { status: 'deactivated' } }));
+    const r = await api().put(`${V}/platform/tenants/${s.orgId}/subscription`).set(auth(staffToken)).send({ planId: starter, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 30 * 86_400_000).toISOString(), reason: 'Contract 1' });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(await runWithTenant({ organizationId: s.orgId }, () => db().moduleEntitlement.count({ where: { moduleId: 'retail' } }))).toBe(1);
   });

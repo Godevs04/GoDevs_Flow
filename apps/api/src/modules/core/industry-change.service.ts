@@ -3,7 +3,7 @@ import { getModule, requiredChain, type INDUSTRIES } from '@godevsflow/shared/mo
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { IndustryChangeBasis } from '../../generated/prisma/enums';
 import { AppError, notFound } from '../../lib/errors';
-import { applyPlanEntitlements, getBillingSettings, planModulesFor } from '../platform/billing.service';
+import { applyPlanEntitlements, getBillingSettings, loadKeptPlan, lockSubscription, planModulesFor } from '../platform/billing.service';
 import { applyExperience, setupReview } from './experience.service';
 
 /**
@@ -62,8 +62,9 @@ const recordCounts = async () => {
 async function planned(to: Industry) {
   const org = await db().organization.findFirstOrThrow({ select: { id: true, industry: true } });
   if (org.industry === to) throw new AppError('VALIDATION_FAILED', `Your business is already set up as ${nameOf(to)}`, { fields: { industry: 'Choose another kind of business' } });
-  const sub = await db().subscription.findFirst({ select: { planId: true } });
-  const plan = sub ? await db().subscriptionPlan.findUnique({ where: { id: sub.planId } }) : null;
+  const sub = await db().subscription.findFirst({ select: { planId: true, features: true, usersLimit: true, branchesLimit: true, warehousesLimit: true } });
+  // As this customer has it, not as it is sold today.
+  const plan = sub ? await loadKeptPlan(sub) : null;
   if (!plan) throw notFound('Subscription');
   const included = new Set(planModulesFor(plan, to));
   const ents = await db().moduleEntitlement.findMany({ select: { moduleId: true, source: true, status: true } });
@@ -102,6 +103,8 @@ export async function previewIndustryChange(to: Industry) {
 /** Makes the change, or nothing. The rule and the open work are checked again with the business locked. */
 export async function changeIndustry(actor: { userId?: string; userName?: string }, input: { from: string; to: Industry }) {
   return inTransaction(async (tx) => {
+    // Payments and renewals lock the subscription first as well.
+    await lockSubscription((await tx.organization.findFirstOrThrow({ select: { id: true } })).id);
     await rawQuery(Prisma.sql`SELECT id FROM organizations WHERE id = NULLIF(current_setting('app.org_id', true), '')::uuid FOR UPDATE`);
     const p = await planned(input.to);
     if (p.org.industry !== input.from) throw new AppError('CONFLICT', 'The kind of business was changed meanwhile. Look at the changes again.');
@@ -112,7 +115,7 @@ export async function changeIndustry(actor: { userId?: string; userName?: string
 
     await tx.organization.update({ where: { id: p.org.id }, data: { industry: input.to, industrySetup: Prisma.DbNull, ...(rule.basis === 'granted' ? { extraIndustryChanges: { decrement: 1 } } : {}) } });
     if (p.off.length) await tx.moduleEntitlement.updateMany({ where: { moduleId: { in: p.off }, status: 'activated' }, data: { status: 'deactivated', deactivatedAt: new Date() } });
-    await applyPlanEntitlements(p.org.id, p.plan);
+    await applyPlanEntitlements(p.org.id, p.plan, await tx.subscription.findFirst());
     // The preview said these come on, also when they were switched off before.
     if (p.turnOn.length) await tx.moduleEntitlement.updateMany({ where: { moduleId: { in: p.turnOn }, status: 'deactivated' }, data: { status: 'available' } });
     const applied = await applyExperience(actor.userId);

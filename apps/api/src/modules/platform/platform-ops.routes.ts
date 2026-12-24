@@ -11,6 +11,8 @@ import {
   cancelMarketplaceOrder, changePlan, confirmPayment, getAccount, getBillingSettings, invoiceInclude, jsonValue, quotePlanChange, rejectPayment, runRenewals,
   tenantExists, voidInvoice, type Actor,
 } from './billing.service';
+import { refreshLiveAccess } from '../../realtime';
+import { FOR_SALE } from './plans';
 import { activeGrant, readSupportResource, SUPPORT_RESOURCES } from './support-access';
 
 /**
@@ -72,6 +74,9 @@ platformOpsRouter.put('/billing/settings', requirePlatformRole('super_admin'), a
 
 // ---- invoices -----------------------------------------------------------------------
 
+/** What an order is for when it is not for modules. */
+const addonName = { addon: { select: { name: true } } } as const;
+
 const invoiceListQuery = z.object({
   status: z.enum(['due', 'paid', 'void', 'overdue', 'awaiting_confirmation']).optional(),
   organizationId: uuid.optional(),
@@ -114,7 +119,7 @@ platformOpsRouter.get('/billing/invoices/:id', async (req, res) => {
   const id = idParam(req, 'id', 'Invoice');
   const found = await withoutTenant('platform console: one SaaS invoice', async () => {
     const inv = await db().saasInvoice.findUnique({ where: { id }, include: invoiceInclude });
-    const order = inv?.orderId ? await db().marketplaceOrder.findUnique({ where: { id: inv.orderId } }) : null;
+    const order = inv?.orderId ? await db().marketplaceOrder.findUnique({ where: { id: inv.orderId }, include: addonName }) : null;
     return inv ? { inv, order } : null;
   });
   if (!found) throw notFound('Invoice');
@@ -128,7 +133,9 @@ const confirmSchema = z.union([
 
 platformOpsRouter.post('/billing/invoices/:id/confirm-payment', operators, async (req, res) => {
   const input = parse(confirmSchema, req.body);
-  res.json(await confirmPayment(idParam(req, 'id', 'Invoice'), input, actorOf(req)));
+  const r = await confirmPayment(idParam(req, 'id', 'Invoice'), input, actorOf(req));
+  await refreshLiveAccess(r.invoice.organizationId);
+  res.json(r);
 });
 
 platformOpsRouter.post('/billing/invoices/:id/reject-payment', operators, async (req, res) => {
@@ -155,7 +162,7 @@ platformOpsRouter.get('/billing/orders', async (req, res) => {
   const items = await withoutTenant('platform console: marketplace orders across tenants', () =>
     db().marketplaceOrder.findMany({
       where: { ...(q.status ? { status: q.status } : {}), ...(q.organizationId ? { organizationId: q.organizationId } : {}) },
-      include: { invoice: { select: { id: true, number: true, totalMinor: true, status: true, payments: invoiceInclude.payments } } },
+      include: { ...addonName, invoice: { select: { id: true, number: true, totalMinor: true, status: true, payments: invoiceInclude.payments } } },
       orderBy: { id: 'desc' },
       take: 200,
     }),
@@ -177,7 +184,7 @@ platformOpsRouter.get('/tenants/:id/billing', async (req, res) => {
     const [account, invoices, orders, grant, grants] = await Promise.all([
       getAccount(id),
       db().saasInvoice.findMany({ omit: { seller: true, bank: true, billTo: true }, include: { payments: invoiceInclude.payments }, orderBy: [{ issueDate: 'desc' }, { id: 'desc' }], take: 50 }),
-      db().marketplaceOrder.findMany({ orderBy: { id: 'desc' }, take: 20 }),
+      db().marketplaceOrder.findMany({ include: addonName, orderBy: { id: 'desc' }, take: 20 }),
       activeGrant(),
       db().supportGrant.findMany({ orderBy: { id: 'desc' }, take: 10 }),
     ]);
@@ -186,7 +193,7 @@ platformOpsRouter.get('/tenants/:id/billing', async (req, res) => {
   res.json(data);
 });
 
-const planChangeSchema = z.object({ planId: uuid, interval: z.enum(['monthly', 'annual']), convert: z.boolean().default(false) });
+const planChangeSchema = z.object({ planId: uuid, interval: z.enum(['monthly', 'annual']), convert: z.boolean().default(false), contract: z.string().trim().min(3).max(100).optional() });
 
 platformOpsRouter.post('/tenants/:id/billing/quote', operators, async (req, res) => {
   const id = idParam(req, 'id', 'Tenant');
@@ -196,11 +203,20 @@ platformOpsRouter.post('/tenants/:id/billing/quote', operators, async (req, res)
   res.json(quote);
 });
 
+/**
+ * Operators sell what is on sale, and the plan starts when its payment is confirmed. Any other plan is a contract: a super
+ * admin starts it at once with the reference of the contract.
+ */
 platformOpsRouter.post('/tenants/:id/billing/change-plan', operators, async (req, res) => {
   const id = idParam(req, 'id', 'Tenant');
   const input = parse(planChangeSchema, req.body);
   if (!(await tenantExists(id))) throw notFound('Tenant');
-  res.json(await changePlan(id, input, actorOf(req), { convert: input.convert }));
+  const onSale = await db().subscriptionPlan.count({ where: { id: input.planId, ...FOR_SALE } });
+  if (req.platform!.role !== 'super_admin' && (!onSale || input.contract)) throw new AppError('FORBIDDEN', input.contract ? 'Only a super admin can start a plan by contract' : 'Only a super admin can give a customer a plan that is not on sale');
+  if (!onSale && !input.contract) throw new AppError('VALIDATION_FAILED', 'This plan is given by contract. Enter the reference of the contract.', { fields: { contract: 'Required' } });
+  const r = await changePlan(id, input, actorOf(req), { convert: input.convert, contract: input.contract });
+  await refreshLiveAccess(id);
+  res.json(r);
 });
 
 // ---- support access -----------------------------------------------------------------

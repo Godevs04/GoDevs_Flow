@@ -9313,6 +9313,727 @@ CREATE UNIQUE INDEX "account_deletion_requests_organizationId_id_key" ON account
 ALTER TABLE account_deletion_requests ADD CONSTRAINT "account_deletion_requests_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261223180000_corrections
+-- -------------------------------------------------------------------------------------------------------------
+-- Corrections: receipts, supplier payments and goods receipts can be cancelled with a reason (their postings are reversed).
+-- Supplier payments gain the same repeat protection as customer receipts. Additive only: existing rows keep nulls.
+ALTER TABLE customer_receipts ADD COLUMN "voidedAt" TIMESTAMPTZ(3), ADD COLUMN "voidReason" TEXT, ADD COLUMN "voidedBy" UUID;
+ALTER TABLE purchase_receipts ADD COLUMN "voidedAt" TIMESTAMPTZ(3), ADD COLUMN "voidReason" TEXT, ADD COLUMN "voidedBy" UUID;
+ALTER TABLE supplier_payments ADD COLUMN "idempotencyKey" TEXT, ADD COLUMN "voidedAt" TIMESTAMPTZ(3), ADD COLUMN "voidReason" TEXT, ADD COLUMN "voidedBy" UUID;
+
+CREATE UNIQUE INDEX "supplier_payments_organizationId_idempotencyKey_key" ON supplier_payments("organizationId", "idempotencyKey");
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261223210000_owner_decisions
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive only: every existing row keeps its values.
+-- 1. Cash collected for old dues belongs to a drawer, and leaves it again when the receipt is cancelled.
+ALTER TABLE register_cash_movements ADD COLUMN "receiptId" UUID;
+CREATE UNIQUE INDEX "register_cash_movements_organizationId_receiptId_kind_key" ON register_cash_movements("organizationId", "receiptId", kind);
+ALTER TABLE register_cash_movements ADD CONSTRAINT "register_cash_movements_organizationId_receiptId_fkey"
+  FOREIGN KEY ("organizationId", "receiptId") REFERENCES customer_receipts("organizationId", id) ON DELETE NO ACTION ON UPDATE CASCADE;
+
+-- 2. What a cancelled document had settled stays readable on the document itself.
+ALTER TABLE customer_receipts ADD COLUMN "voidedAllocations" JSONB;
+ALTER TABLE supplier_payments ADD COLUMN "voidedAllocations" JSONB;
+ALTER TABLE sales_invoices ADD COLUMN "voidedAllocations" JSONB;
+
+-- 3. Two-step sign-in and lockout for TeamGoDevs staff.
+ALTER TABLE platform_users
+  ADD COLUMN "mfaSecret" TEXT,
+  ADD COLUMN "mfaEnabledAt" TIMESTAMPTZ(3),
+  ADD COLUMN "mfaLastStep" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN "mfaRecoveryHashes" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  ADD COLUMN "failedLoginCount" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN "lockedUntil" TIMESTAMPTZ(3);
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261224090000_cash_drawer
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive only: existing movements and shifts keep their values, and nothing is recalculated.
+-- 1. What a cash movement was for: the job, booking, bill or expense, and the customer.
+ALTER TABLE register_cash_movements
+  ADD COLUMN source TEXT,
+  ADD COLUMN "refId" UUID,
+  ADD COLUMN "refNumber" TEXT,
+  ADD COLUMN "customerId" UUID,
+  ADD COLUMN "idempotencyKey" TEXT;
+CREATE UNIQUE INDEX "register_cash_movements_organizationId_idempotencyKey_key" ON register_cash_movements("organizationId", "idempotencyKey");
+CREATE INDEX "register_cash_movements_organizationId_refId_idx" ON register_cash_movements("organizationId", "refId");
+
+-- 2. How the expected cash was made up, frozen when the shift is closed.
+ALTER TABLE register_shifts ADD COLUMN breakdown JSONB;
+
+-- 3. A recount after closing is added next to the first count, never over it.
+CREATE TABLE register_shift_corrections (
+  id UUID NOT NULL,
+  "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+  "shiftId" UUID NOT NULL,
+  "previousCountedCashMinor" BIGINT NOT NULL,
+  "countedCashMinor" BIGINT NOT NULL,
+  reason TEXT NOT NULL,
+  by UUID,
+  "byName" TEXT,
+  at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT register_shift_corrections_pkey PRIMARY KEY (id)
+);
+CREATE INDEX "register_shift_corrections_organizationId_shiftId_idx" ON register_shift_corrections("organizationId", "shiftId");
+ALTER TABLE register_shift_corrections ADD CONSTRAINT "register_shift_corrections_organizationId_shiftId_fkey"
+  FOREIGN KEY ("organizationId", "shiftId") REFERENCES register_shifts("organizationId", id) ON DELETE NO ACTION ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261224150000_industry_experience
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive only. Existing organisations keep NULL until they choose to apply their trade's setup.
+-- 1. Which industry setup was applied, and which version of it: { key, version, appliedAt }.
+ALTER TABLE organizations ADD COLUMN "industrySetup" JSONB;
+
+-- 2. Faulty goods sent back to a supplier or service centre. A record of the claim only: stock and money move through
+--    the existing purchase return and job card.
+CREATE TYPE "SupplierClaimStatus" AS ENUM ('open', 'sent', 'approved', 'rejected', 'closed');
+CREATE TYPE "SupplierClaimResult" AS ENUM ('repaired', 'replaced', 'credit', 'refused');
+CREATE TABLE supplier_claims (
+  id UUID NOT NULL,
+  "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+  number TEXT NOT NULL,
+  "branchId" UUID NOT NULL,
+  "supplierId" UUID NOT NULL,
+  "productId" UUID NOT NULL,
+  "supplierName" TEXT NOT NULL,
+  "productName" TEXT NOT NULL,
+  "serialNo" TEXT,
+  "jobId" UUID,
+  "jobNumber" TEXT,
+  problem TEXT NOT NULL,
+  status "SupplierClaimStatus" NOT NULL DEFAULT 'open',
+  result "SupplierClaimResult",
+  reference TEXT,
+  "replacementSerialNo" TEXT,
+  "creditMinor" BIGINT,
+  "expectedAt" TIMESTAMPTZ(3),
+  history JSONB NOT NULL DEFAULT '[]',
+  "idempotencyKey" TEXT,
+  "createdBy" UUID,
+  "createdByName" TEXT,
+  "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+  CONSTRAINT supplier_claims_pkey PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX "supplier_claims_organizationId_id_key" ON supplier_claims("organizationId", id);
+CREATE UNIQUE INDEX "supplier_claims_organizationId_number_key" ON supplier_claims("organizationId", number);
+CREATE UNIQUE INDEX "supplier_claims_organizationId_idempotencyKey_key" ON supplier_claims("organizationId", "idempotencyKey");
+CREATE INDEX "supplier_claims_organizationId_branchId_status_idx" ON supplier_claims("organizationId", "branchId", status);
+CREATE INDEX "supplier_claims_organizationId_serialNo_idx" ON supplier_claims("organizationId", "serialNo");
+ALTER TABLE supplier_claims ADD CONSTRAINT "supplier_claims_organizationId_branchId_fkey" FOREIGN KEY ("organizationId", "branchId") REFERENCES branches("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE supplier_claims ADD CONSTRAINT "supplier_claims_organizationId_supplierId_fkey" FOREIGN KEY ("organizationId", "supplierId") REFERENCES suppliers("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE supplier_claims ADD CONSTRAINT "supplier_claims_organizationId_productId_fkey" FOREIGN KEY ("organizationId", "productId") REFERENCES products("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261224210000_packs_offers_controls
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive only: new tables, and new columns that are empty or have a default. No existing row is rewritten.
+-- Pack units, offers, goods without an MRP limit, a finer average cost, and changes of industry.
+-- CreateEnum
+CREATE TYPE "IndustryChangeBasis" AS ENUM ('trial', 'free', 'granted', 'policy');
+
+-- CreateEnum
+CREATE TYPE "IndustryChangeExtra" AS ENUM ('never', 'granted', 'always');
+
+-- CreateEnum
+CREATE TYPE "PromotionKind" AS ENUM ('multi_buy', 'buy_get', 'bundle', 'percent', 'amount');
+
+-- CreateEnum
+CREATE TYPE "PromotionStatus" AS ENUM ('draft', 'active', 'paused', 'ended');
+
+-- CreateEnum
+CREATE TYPE "PromotionCustomers" AS ENUM ('all', 'registered', 'retail', 'wholesale');
+
+-- CreateEnum
+CREATE TYPE "PromotionItemRole" AS ENUM ('buy', 'get');
+
+
+-- AlterTable
+ALTER TABLE organizations ADD COLUMN     "extraIndustryChanges" INTEGER NOT NULL DEFAULT 0;
+
+-- AlterTable
+ALTER TABLE platform_billing_settings ADD COLUMN     "industryChangeExtra" "IndustryChangeExtra" NOT NULL DEFAULT 'granted',
+ADD COLUMN     "industryChangeMonths" INTEGER NOT NULL DEFAULT 12;
+
+-- AlterTable
+ALTER TABLE products ADD COLUMN     "avgCostMilli" BIGINT,
+ADD COLUMN     "mrpExempt" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
+ALTER TABLE purchase_order_lines ADD COLUMN     "packName" TEXT,
+ADD COLUMN     "packPriceMinor" BIGINT,
+ADD COLUMN     "packQtyMilli" INTEGER,
+ADD COLUMN     "packSizeMilli" INTEGER,
+ADD COLUMN     "packUnitId" UUID;
+
+-- AlterTable
+ALTER TABLE purchase_receipt_lines ADD COLUMN     "packName" TEXT,
+ADD COLUMN     "packPriceMinor" BIGINT,
+ADD COLUMN     "packQtyMilli" INTEGER,
+ADD COLUMN     "packSizeMilli" INTEGER,
+ADD COLUMN     "packUnitId" UUID;
+
+-- AlterTable
+ALTER TABLE quotation_lines ADD COLUMN     "packName" TEXT,
+ADD COLUMN     "packPriceMinor" BIGINT,
+ADD COLUMN     "packQtyMilli" INTEGER,
+ADD COLUMN     "packSizeMilli" INTEGER,
+ADD COLUMN     "packUnitId" UUID;
+
+-- AlterTable
+ALTER TABLE sales_invoice_lines ADD COLUMN     "offerDiscountMinor" BIGINT NOT NULL DEFAULT 0,
+ADD COLUMN     "packName" TEXT,
+ADD COLUMN     "packPriceMinor" BIGINT,
+ADD COLUMN     "packQtyMilli" INTEGER,
+ADD COLUMN     "packSizeMilli" INTEGER,
+ADD COLUMN     "packUnitId" UUID;
+
+-- CreateTable
+CREATE TABLE product_units (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "productId" UUID NOT NULL,
+    name TEXT NOT NULL,
+    "sizeMilli" INTEGER NOT NULL,
+    barcode TEXT,
+    "salePriceMinor" BIGINT,
+    "mrpMinor" BIGINT,
+    "forPurchase" BOOLEAN NOT NULL DEFAULT true,
+    "forSale" BOOLEAN NOT NULL DEFAULT true,
+    "archivedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT product_units_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE industry_changes (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "fromIndustry" TEXT NOT NULL,
+    "toIndustry" TEXT NOT NULL,
+    basis "IndustryChangeBasis" NOT NULL,
+    summary JSONB NOT NULL,
+    "changedBy" UUID,
+    "changedByName" TEXT,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT industry_changes_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE promotions (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    name TEXT NOT NULL,
+    kind "PromotionKind" NOT NULL,
+    status "PromotionStatus" NOT NULL DEFAULT 'draft',
+    "onBill" BOOLEAN NOT NULL DEFAULT false,
+    "buyQty" INTEGER,
+    "getQty" INTEGER,
+    "priceMinor" BIGINT,
+    rate INTEGER,
+    "amountMinor" BIGINT,
+    "maxDiscountMinor" BIGINT,
+    "minBillMinor" BIGINT,
+    "minQty" INTEGER,
+    "maxPerBill" INTEGER,
+    "startsAt" TIMESTAMPTZ(3),
+    "endsAt" TIMESTAMPTZ(3),
+    days INTEGER[] DEFAULT ARRAY[]::INTEGER[],
+    "fromMinute" INTEGER,
+    "toMinute" INTEGER,
+    "branchIds" UUID[] DEFAULT ARRAY[]::UUID[],
+    customers "PromotionCustomers" NOT NULL DEFAULT 'all',
+    priority INTEGER NOT NULL DEFAULT 0,
+    "createdBy" UUID,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT promotions_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE promotion_items (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "promotionId" UUID NOT NULL,
+    role "PromotionItemRole" NOT NULL DEFAULT 'buy',
+    "productId" UUID,
+    "categoryId" UUID,
+    qty INTEGER NOT NULL DEFAULT 1,
+
+    CONSTRAINT promotion_items_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE sales_invoice_promotions (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "invoiceId" UUID NOT NULL,
+    "promotionId" UUID NOT NULL,
+    name TEXT NOT NULL,
+    kind "PromotionKind" NOT NULL,
+    times INTEGER NOT NULL DEFAULT 1,
+    "savingMinor" BIGINT NOT NULL,
+
+    CONSTRAINT sales_invoice_promotions_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "product_units_organizationId_id_key" ON product_units("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "product_units_productId_name_key" ON product_units("productId", name);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "product_units_organizationId_barcode_key" ON product_units("organizationId", barcode);
+
+-- CreateIndex
+CREATE INDEX "industry_changes_organizationId_at_idx" ON industry_changes("organizationId", at DESC);
+
+-- CreateIndex
+CREATE INDEX "promotions_organizationId_status_idx" ON promotions("organizationId", status);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "promotions_organizationId_id_key" ON promotions("organizationId", id);
+
+-- CreateIndex
+CREATE INDEX "promotion_items_organizationId_promotionId_idx" ON promotion_items("organizationId", "promotionId");
+
+-- CreateIndex
+CREATE INDEX "sales_invoice_promotions_organizationId_promotionId_idx" ON sales_invoice_promotions("organizationId", "promotionId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "sales_invoice_promotions_invoiceId_promotionId_key" ON sales_invoice_promotions("invoiceId", "promotionId");
+
+-- AddForeignKey
+ALTER TABLE product_units ADD CONSTRAINT "product_units_organizationId_productId_fkey" FOREIGN KEY ("organizationId", "productId") REFERENCES products("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE industry_changes ADD CONSTRAINT "industry_changes_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE promotion_items ADD CONSTRAINT "promotion_items_organizationId_promotionId_fkey" FOREIGN KEY ("organizationId", "promotionId") REFERENCES promotions("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE promotion_items ADD CONSTRAINT "promotion_items_organizationId_productId_fkey" FOREIGN KEY ("organizationId", "productId") REFERENCES products("organizationId", id) ON DELETE NO ACTION ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE promotion_items ADD CONSTRAINT "promotion_items_organizationId_categoryId_fkey" FOREIGN KEY ("organizationId", "categoryId") REFERENCES categories("organizationId", id) ON DELETE NO ACTION ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE sales_invoice_promotions ADD CONSTRAINT "sales_invoice_promotions_organizationId_invoiceId_fkey" FOREIGN KEY ("organizationId", "invoiceId") REFERENCES sales_invoices("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE sales_invoice_promotions ADD CONSTRAINT "sales_invoice_promotions_organizationId_promotionId_fkey" FOREIGN KEY ("organizationId", "promotionId") REFERENCES promotions("organizationId", id) ON DELETE NO ACTION ON UPDATE CASCADE;
+
+-- Rules the application relies on
+ALTER TABLE sales_invoice_lines ADD CONSTRAINT sales_invoice_lines_pack_check CHECK (num_nonnulls("packName", "packSizeMilli", "packQtyMilli", "packPriceMinor") IN (0, 4) AND ("packSizeMilli" IS NULL OR ("packSizeMilli" > 0 AND "packQtyMilli" > 0 AND "packPriceMinor" >= 0)));
+ALTER TABLE quotation_lines ADD CONSTRAINT quotation_lines_pack_check CHECK (num_nonnulls("packName", "packSizeMilli", "packQtyMilli", "packPriceMinor") IN (0, 4) AND ("packSizeMilli" IS NULL OR ("packSizeMilli" > 0 AND "packQtyMilli" > 0 AND "packPriceMinor" >= 0)));
+ALTER TABLE purchase_receipt_lines ADD CONSTRAINT purchase_receipt_lines_pack_check CHECK (num_nonnulls("packName", "packSizeMilli", "packQtyMilli", "packPriceMinor") IN (0, 4) AND ("packSizeMilli" IS NULL OR ("packSizeMilli" > 0 AND "packQtyMilli" > 0 AND "packPriceMinor" >= 0)));
+ALTER TABLE purchase_order_lines ADD CONSTRAINT purchase_order_lines_pack_check CHECK (num_nonnulls("packName", "packSizeMilli", "packQtyMilli", "packPriceMinor") IN (0, 4) AND ("packSizeMilli" IS NULL OR ("packSizeMilli" > 0 AND "packQtyMilli" > 0 AND "packPriceMinor" >= 0)));
+ALTER TABLE sales_invoice_lines ADD CONSTRAINT sales_invoice_lines_offer_check CHECK ("offerDiscountMinor" >= 0 AND "offerDiscountMinor" <= "discountMinor");
+ALTER TABLE product_units ADD CONSTRAINT product_units_size_check CHECK ("sizeMilli" > 0);
+ALTER TABLE promotions ADD CONSTRAINT promotions_values_check CHECK (
+  (rate IS NULL OR rate BETWEEN 1 AND 10000) AND ("buyQty" IS NULL OR "buyQty" > 0) AND ("getQty" IS NULL OR "getQty" > 0) AND ("maxPerBill" IS NULL OR "maxPerBill" > 0)
+  AND ("priceMinor" IS NULL OR "priceMinor" >= 0) AND ("amountMinor" IS NULL OR "amountMinor" > 0) AND ("endsAt" IS NULL OR "startsAt" IS NULL OR "endsAt" > "startsAt"));
+ALTER TABLE promotion_items ADD CONSTRAINT promotion_items_target_check CHECK (num_nonnulls("productId", "categoryId") = 1 AND qty > 0);
+ALTER TABLE sales_invoice_promotions ADD CONSTRAINT sales_invoice_promotions_saving_check CHECK ("savingMinor" >= 0 AND times > 0);
+ALTER TABLE organizations ADD CONSTRAINT organizations_extra_industry_changes_check CHECK ("extraIndustryChanges" >= 0);
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261225090000_item_photo_receipt_files
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive only: three empty columns on items and one more kind of document. No existing row is rewritten.
+-- AlterEnum
+ALTER TYPE "DocEntityType" ADD VALUE 'purchase_receipt';
+
+-- AlterTable
+ALTER TABLE products ADD COLUMN     "idempotencyKey" TEXT,
+ADD COLUMN     "imageKey" TEXT,
+ADD COLUMN     "imageMime" TEXT;
+
+-- CreateIndex
+CREATE UNIQUE INDEX "products_organizationId_idempotencyKey_key" ON products("organizationId", "idempotencyKey");
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261226090000_one_receipt_per_delivery
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive: one setting, off for everyone, and three columns that identify a supplier's bill. No amount, date, stock
+-- or posting is changed. Existing receipts get the identity of the bill number they already have; where one bill was
+-- entered more than once, the later ones become part 2, 3 and so on, so nothing already saved is refused.
+
+-- AlterTable
+ALTER TABLE business_settings ADD COLUMN     "requirePurchaseOrder" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
+ALTER TABLE purchase_receipts ADD COLUMN     "billKey" TEXT,
+ADD COLUMN     "billPart" INTEGER NOT NULL DEFAULT 1,
+ADD COLUMN     "billYear" INTEGER;
+
+-- The same rules as billKey and billYear in packages/shared/src/billing/purchase.ts.
+WITH keyed AS (
+  SELECT id, "organizationId" AS org, "supplierId" AS supplier, date,
+         regexp_replace(regexp_replace(regexp_replace(upper(normalize("supplierInvoiceNo", NFKC)), '[^[:alnum:]]+', '-', 'g'), '(?<![0-9])-|-(?![0-9])', '', 'g'), '(^|[^0-9])0+(?=[0-9])', '\1', 'g') AS key,
+         extract(year FROM (coalesce("supplierInvoiceDate", date) AT TIME ZONE 'Asia/Kolkata') - interval '3 months')::int AS year
+  FROM purchase_receipts WHERE kind = 'receipt' AND "supplierInvoiceNo" IS NOT NULL
+), parts AS (
+  SELECT id, key, year, row_number() OVER (PARTITION BY org, supplier, key, year ORDER BY date, id) AS part
+  FROM keyed WHERE key NOT IN ('', 'NA', 'NIL', 'NONE', 'NOBILL', 'NOBILLNO', '0')
+)
+UPDATE purchase_receipts r SET "billKey" = p.key, "billYear" = p.year, "billPart" = p.part FROM parts p WHERE p.id = r.id;
+
+-- CreateIndex
+CREATE INDEX "purchase_receipts_organizationId_supplierId_billKey_idx" ON purchase_receipts("organizationId", "supplierId", "billKey");
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261227090000_plan_states
+-- -------------------------------------------------------------------------------------------------------------
+-- New values only. PostgreSQL does not allow a new value to be used in the migration that adds it, so this one is separate.
+ALTER TYPE "PlanStatus" ADD VALUE IF NOT EXISTS 'draft' BEFORE 'active';
+ALTER TYPE "SaasLineKind" ADD VALUE IF NOT EXISTS 'addon' BEFORE 'setup_fee';
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261227091000_entitlements
+-- -------------------------------------------------------------------------------------------------------------
+-- Plan features, add-ons, usage, exceptions and the public API.
+-- New tables and columns only: no row is deleted and no amount, invoice or business record is touched.
+-- Orders may now be for an add-on, so "requestedModuleId" may be empty; every existing order keeps its value.
+
+-- CreateEnum
+CREATE TYPE "AddonKind" AS ENUM ('capacity', 'feature', 'usage', 'enterprise');
+
+-- CreateEnum
+CREATE TYPE "AddonBilling" AS ENUM ('recurring', 'one_time', 'contract');
+
+-- CreateEnum
+CREATE TYPE "AddonSource" AS ENUM ('purchase', 'contract');
+
+-- CreateEnum
+CREATE TYPE "UpgradeSignalKind" AS ENUM ('refused', 'limit', 'followed');
+
+-- CreateEnum
+CREATE TYPE "WebhookStatus" AS ENUM ('active', 'paused', 'failing');
+
+-- CreateEnum
+CREATE TYPE "WebhookDeliveryStatus" AS ENUM ('waiting', 'delivered', 'failed');
+
+-- AlterTable
+ALTER TABLE marketplace_orders ADD COLUMN     "addonId" UUID,
+ADD COLUMN     "addonQuantity" INTEGER NOT NULL DEFAULT 1,
+ALTER COLUMN "requestedModuleId" DROP NOT NULL;
+
+-- AlterTable
+ALTER TABLE sessions ADD COLUMN     client TEXT;
+
+-- AlterTable
+ALTER TABLE subscription_plans ADD COLUMN     features JSONB NOT NULL DEFAULT '{}',
+ADD COLUMN     "publishedAt" TIMESTAMPTZ(3),
+ADD COLUMN     "selfService" BOOLEAN NOT NULL DEFAULT true;
+
+-- AlterTable
+ALTER TABLE subscriptions ADD COLUMN     features JSONB NOT NULL DEFAULT '{}';
+
+-- CreateTable
+CREATE TABLE addon_definitions (
+    id UUID NOT NULL,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT,
+    kind "AddonKind" NOT NULL,
+    billing "AddonBilling" NOT NULL,
+    grants JSONB NOT NULL,
+    "priceMonthlyMinor" BIGINT,
+    "priceAnnualMinor" BIGINT,
+    "priceOnceMinor" BIGINT,
+    "validDays" INTEGER,
+    "maxQuantity" INTEGER NOT NULL DEFAULT 1,
+    status "PlanStatus" NOT NULL DEFAULT 'draft',
+    "publishedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT addon_definitions_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE addon_subscriptions (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "addonId" UUID NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    source "AddonSource" NOT NULL,
+    grants JSONB NOT NULL,
+    "startsAt" TIMESTAMPTZ(3) NOT NULL,
+    "endsAt" TIMESTAMPTZ(3),
+    "removeAtPeriodEnd" BOOLEAN NOT NULL DEFAULT false,
+    "orderId" UUID,
+    note TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT addon_subscriptions_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE entitlement_overrides (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    feature TEXT NOT NULL,
+    value JSONB NOT NULL,
+    reason TEXT NOT NULL,
+    "startsAt" TIMESTAMPTZ(3) NOT NULL,
+    "endsAt" TIMESTAMPTZ(3),
+    "createdBy" JSONB NOT NULL,
+    "endedBy" JSONB,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT entitlement_overrides_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE usage_counters (
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    meter TEXT NOT NULL,
+    period TEXT NOT NULL,
+    quantity BIGINT NOT NULL DEFAULT 0,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT usage_counters_pkey PRIMARY KEY ("organizationId",meter,period)
+);
+
+-- CreateTable
+CREATE TABLE usage_events (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    meter TEXT NOT NULL,
+    period TEXT NOT NULL,
+    key TEXT NOT NULL,
+    quantity BIGINT NOT NULL,
+    reason TEXT,
+    actor JSONB,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT usage_events_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE upgrade_signals (
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    feature TEXT NOT NULL,
+    kind "UpgradeSignalKind" NOT NULL,
+    "userId" UUID NOT NULL,
+    day TEXT NOT NULL,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT upgrade_signals_pkey PRIMARY KEY ("organizationId",feature,kind,"userId",day)
+);
+
+-- CreateTable
+CREATE TABLE upgrade_dismissals (
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "userId" UUID NOT NULL,
+    key TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT upgrade_dismissals_pkey PRIMARY KEY ("organizationId","userId",key)
+);
+
+-- CreateTable
+CREATE TABLE api_keys (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    "keyHash" TEXT NOT NULL,
+    scopes TEXT[],
+    "branchIds" UUID[] DEFAULT ARRAY[]::UUID[],
+    "createdBy" UUID NOT NULL,
+    "createdByName" TEXT NOT NULL,
+    "expiresAt" TIMESTAMPTZ(3),
+    "revokedAt" TIMESTAMPTZ(3),
+    "lastUsedAt" TIMESTAMPTZ(3),
+    "replacesId" UUID,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT api_keys_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE api_requests (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "keyId" UUID NOT NULL,
+    method TEXT NOT NULL,
+    route TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    "durationMs" INTEGER NOT NULL,
+    at TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT api_requests_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE webhook_endpoints (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    url TEXT NOT NULL,
+    events TEXT[],
+    secret TEXT NOT NULL,
+    status "WebhookStatus" NOT NULL DEFAULT 'active',
+    failures INTEGER NOT NULL DEFAULT 0,
+    "createdByName" TEXT NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT webhook_endpoints_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE webhook_deliveries (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "endpointId" UUID NOT NULL,
+    "eventId" UUID NOT NULL,
+    event TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    status "WebhookDeliveryStatus" NOT NULL DEFAULT 'waiting',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    "nextAttemptAt" TIMESTAMPTZ(3),
+    "responseStatus" INTEGER,
+    error TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "finishedAt" TIMESTAMPTZ(3),
+
+    CONSTRAINT webhook_deliveries_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX addon_definitions_code_key ON addon_definitions(code);
+
+-- CreateIndex
+CREATE INDEX "addon_subscriptions_organizationId_endsAt_idx" ON addon_subscriptions("organizationId", "endsAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "addon_subscriptions_organizationId_id_key" ON addon_subscriptions("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "addon_subscriptions_organizationId_orderId_key" ON addon_subscriptions("organizationId", "orderId");
+
+-- CreateIndex
+CREATE INDEX "entitlement_overrides_organizationId_endsAt_idx" ON entitlement_overrides("organizationId", "endsAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "entitlement_overrides_organizationId_id_key" ON entitlement_overrides("organizationId", id);
+
+-- CreateIndex
+CREATE INDEX "usage_events_organizationId_meter_period_idx" ON usage_events("organizationId", meter, period);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "usage_events_organizationId_meter_key_key" ON usage_events("organizationId", meter, key);
+
+-- CreateIndex
+CREATE INDEX upgrade_signals_at_idx ON upgrade_signals(at);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "api_keys_keyHash_key" ON api_keys("keyHash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "api_keys_organizationId_id_key" ON api_keys("organizationId", id);
+
+-- CreateIndex
+CREATE INDEX "api_requests_organizationId_at_idx" ON api_requests("organizationId", at DESC);
+
+-- CreateIndex
+CREATE INDEX api_requests_at_idx ON api_requests(at);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "webhook_endpoints_organizationId_id_key" ON webhook_endpoints("organizationId", id);
+
+-- CreateIndex
+CREATE INDEX "webhook_deliveries_organizationId_createdAt_idx" ON webhook_deliveries("organizationId", "createdAt" DESC);
+
+-- CreateIndex
+CREATE INDEX "webhook_deliveries_status_nextAttemptAt_idx" ON webhook_deliveries(status, "nextAttemptAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "webhook_deliveries_endpointId_eventId_key" ON webhook_deliveries("endpointId", "eventId");
+
+-- AddForeignKey
+ALTER TABLE addon_subscriptions ADD CONSTRAINT "addon_subscriptions_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE addon_subscriptions ADD CONSTRAINT "addon_subscriptions_addonId_fkey" FOREIGN KEY ("addonId") REFERENCES addon_definitions(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE entitlement_overrides ADD CONSTRAINT "entitlement_overrides_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE usage_counters ADD CONSTRAINT "usage_counters_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE usage_events ADD CONSTRAINT "usage_events_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE upgrade_signals ADD CONSTRAINT "upgrade_signals_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE upgrade_dismissals ADD CONSTRAINT "upgrade_dismissals_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE api_keys ADD CONSTRAINT "api_keys_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE api_requests ADD CONSTRAINT "api_requests_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE webhook_endpoints ADD CONSTRAINT "webhook_endpoints_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE webhook_deliveries ADD CONSTRAINT "webhook_deliveries_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE webhook_deliveries ADD CONSTRAINT "webhook_deliveries_organizationId_endpointId_fkey" FOREIGN KEY ("organizationId", "endpointId") REFERENCES webhook_endpoints("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE marketplace_orders ADD CONSTRAINT "marketplace_orders_addonId_fkey" FOREIGN KEY ("addonId") REFERENCES addon_definitions(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+
+-- ---------------------------------------------------------------- existing plans and subscriptions
+
+-- What each plan could do until now, written down as features. Starter is the exception the owner decided on
+-- 24 December 2026: it has no phone app. Purchase orders were already left out of it.
+UPDATE subscription_plans SET features = '{"storage.files_mb": null, "automation.runs": null, "messages.email": null, "messages.whatsapp": null}'::jsonb
+  || CASE WHEN code = 'starter' THEN '{}'::jsonb ELSE '{"mobile.access": true, "purchasing.orders": true, "automation.approvals": true}'::jsonb END
+  || CASE WHEN code IN ('professional', 'enterprise') THEN '{"api.public_access": true, "api.webhooks": true, "api.calls": null}'::jsonb ELSE '{}'::jsonb END;
+
+-- Plans that customers could see stay visible. From now on only the separate publish action does this.
+UPDATE subscription_plans SET "selfService" = false WHERE code IN ('enterprise', 'professional');
+UPDATE subscription_plans SET "publishedAt" = now() WHERE status = 'active' AND code NOT IN ('enterprise', 'professional');
+
+UPDATE subscriptions s SET features = p.features FROM subscription_plans p WHERE p.id = s."planId";
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261227092000_addon_order_terms
+-- -------------------------------------------------------------------------------------------------------------
+-- What an add-on order was for, as it was offered. New column only: earlier orders keep an empty value and use the catalogue.
+ALTER TABLE marketplace_orders ADD COLUMN     "addonTerms" JSONB;
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261227093000_plan_change_after_payment
+-- -------------------------------------------------------------------------------------------------------------
+-- The plan an invoice is for, when the plan starts only after its payment is confirmed. New column only: on earlier invoices it stays empty.
+ALTER TABLE saas_invoices ADD COLUMN     "planChange" JSONB;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -9339,6 +10060,8 @@ REVOKE UPDATE, DELETE ON TABLE public.audit_logs, public.platform_audit_logs FRO
 -- entry that reverses it.
 REVOKE UPDATE, DELETE ON TABLE public.stock_movements, public.journal_lines FROM gdf_app;
 REVOKE UPDATE, DELETE ON TABLE public.journal_entries FROM gdf_app;
+-- A shift's recounts are added next to the first count, never edited.
+REVOKE UPDATE, DELETE ON TABLE public.register_shift_corrections, public.industry_changes FROM gdf_app;
 GRANT UPDATE ("reversedBy") ON TABLE public.journal_entries TO gdf_app;
 
 CREATE OR REPLACE FUNCTION public.gdf_tenant_visible(org uuid) RETURNS boolean
@@ -9774,6 +10497,35 @@ ALTER TABLE edu_refunds ADD CONSTRAINT edu_refunds_amount_chk CHECK ("amountMino
 -- One active enrolment per student and batch, whatever happens concurrently.
 CREATE UNIQUE INDEX IF NOT EXISTS edu_enrolments_active_student_batch_key
   ON edu_enrolments ("organizationId", "studentId", "batchId") WHERE status = 'active';
+
+-- -------------------------------------------------------------------------------------------------------------
+-- Constraints and triggers: prisma/constraints/entitlements.sql
+-- -------------------------------------------------------------------------------------------------------------
+-- Plans, add-ons, usage and the public API. Idempotent; applied after rls.sql by scripts/apply-rls.mjs, as the schema owner.
+
+-- Published means a customer can see it, so only something active can be published.
+ALTER TABLE subscription_plans DROP CONSTRAINT IF EXISTS subscription_plans_published_chk;
+ALTER TABLE subscription_plans ADD CONSTRAINT subscription_plans_published_chk CHECK (("publishedAt" IS NULL OR status = 'active') AND jsonb_typeof(features) = 'object');
+ALTER TABLE addon_definitions DROP CONSTRAINT IF EXISTS addon_definitions_chk;
+ALTER TABLE addon_definitions ADD CONSTRAINT addon_definitions_chk CHECK (
+  ("publishedAt" IS NULL OR (status = 'active' AND billing <> 'contract'))
+  AND jsonb_typeof(grants) = 'object' AND "maxQuantity" BETWEEN 1 AND 1000 AND ("validDays" IS NULL OR "validDays" BETWEEN 1 AND 3650)
+  AND coalesce("priceMonthlyMinor", 0) >= 0 AND coalesce("priceAnnualMinor", 0) >= 0 AND coalesce("priceOnceMinor", 0) >= 0
+);
+ALTER TABLE addon_subscriptions DROP CONSTRAINT IF EXISTS addon_subscriptions_chk;
+ALTER TABLE addon_subscriptions ADD CONSTRAINT addon_subscriptions_chk CHECK (quantity BETWEEN 1 AND 1000 AND ("endsAt" IS NULL OR "endsAt" >= "startsAt"));
+ALTER TABLE entitlement_overrides DROP CONSTRAINT IF EXISTS entitlement_overrides_chk;
+ALTER TABLE entitlement_overrides ADD CONSTRAINT entitlement_overrides_chk CHECK (("endsAt" IS NULL OR "endsAt" >= "startsAt") AND length(reason) >= 3);
+ALTER TABLE usage_counters DROP CONSTRAINT IF EXISTS usage_counters_chk;
+ALTER TABLE usage_counters ADD CONSTRAINT usage_counters_chk CHECK (quantity >= 0 AND period ~ '^\d{4}-\d{2}$');
+ALTER TABLE webhook_endpoints DROP CONSTRAINT IF EXISTS webhook_endpoints_chk;
+ALTER TABLE webhook_endpoints ADD CONSTRAINT webhook_endpoints_chk CHECK (url ~ '^https?://' AND failures >= 0);
+
+-- What was counted stays counted: a mistake is corrected by another row. An exception can only be ended.
+REVOKE UPDATE, DELETE ON TABLE public.usage_events FROM gdf_app;
+REVOKE UPDATE, DELETE ON TABLE public.entitlement_overrides FROM gdf_app;
+GRANT UPDATE ("endsAt", "endedBy") ON TABLE public.entitlement_overrides TO gdf_app;
+REVOKE DELETE ON TABLE public.addon_subscriptions, public.usage_counters FROM gdf_app;
 
 -- -------------------------------------------------------------------------------------------------------------
 -- Constraints and triggers: prisma/constraints/healthcare.sql
@@ -10222,7 +10974,7 @@ REVOKE UPDATE, DELETE ON TABLE public.saas_invoice_lines FROM gdf_app;
 
 ALTER TABLE marketplace_orders DROP CONSTRAINT IF EXISTS marketplace_orders_state_chk;
 ALTER TABLE marketplace_orders ADD CONSTRAINT marketplace_orders_state_chk CHECK (
-  cardinality("moduleIds") >= 1
+  ("addonId" IS NULL) = (cardinality("moduleIds") >= 1 AND "requestedModuleId" IS NOT NULL) AND "addonQuantity" BETWEEN 1 AND 1000
   AND (status <> 'paid' OR "activatedAt" IS NOT NULL)
   AND (status <> 'cancelled' OR "cancelledAt" IS NOT NULL)
 );
@@ -10344,6 +11096,11 @@ ALTER TABLE supplier_payments DROP CONSTRAINT IF EXISTS supplier_payments_amount
 ALTER TABLE supplier_payments ADD CONSTRAINT supplier_payments_amount_chk CHECK ("amountMinor" > 0);
 ALTER TABLE supplier_payment_allocations DROP CONSTRAINT IF EXISTS supplier_payment_allocations_amount_chk;
 ALTER TABLE supplier_payment_allocations ADD CONSTRAINT supplier_payment_allocations_amount_chk CHECK ("amountMinor" > 0);
+
+-- One posted receipt for each part of a supplier's bill. The service decides what is a further part (duplicates.ts);
+-- this holds even if two servers, or code that forgets to ask, save the same bill at once. Cancelled receipts do not count.
+CREATE UNIQUE INDEX IF NOT EXISTS purchase_receipts_bill_uq ON purchase_receipts ("organizationId", "supplierId", "billKey", "billYear", "billPart")
+  WHERE kind = 'receipt' AND status = 'posted' AND "billKey" IS NOT NULL;
 
 -- -------------------------------------------------------------------------------------------------------------
 -- Constraints and triggers: prisma/constraints/realestate.sql
@@ -10613,5 +11370,38 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '5ad40cecc06acc5ec08ed19b91836affa5514a2aaefa36a8cd9591fe5f4a7c82', now(), '20261223140000_account_deletion', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261223140000_account_deletion');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, 'd713d095d638106662ba60e3037c9edde0c98e4861b689e33029fac1a99411ea', now(), '20261223180000_corrections', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261223180000_corrections');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '5448e875140208d28dea981ad10a8c345e510d26e2cbf25300317115d0cb0df6', now(), '20261223210000_owner_decisions', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261223210000_owner_decisions');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '7d993dbff5267927f9aec37caa58b155f707b27a9e1b71a82107c876ad1b89e3', now(), '20261224090000_cash_drawer', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261224090000_cash_drawer');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '991c07b4bb10004a1e13e52fce77e5d45c07b1385dfd2562a94d05d00f4168ce', now(), '20261224150000_industry_experience', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261224150000_industry_experience');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '3b77bdcda2e72a276c99706632ae6defeb2e0d1c116ff9370887066dca5b8c91', now(), '20261224210000_packs_offers_controls', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261224210000_packs_offers_controls');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, 'f1bbe604e04d1f9b36b317f7f63a6eee385e68d20d066a568b3709ff13aa3604', now(), '20261225090000_item_photo_receipt_files', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261225090000_item_photo_receipt_files');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '97fee674d251cedb68b051d22973540b01e4dcf359caa593a41e55889f5a44d6', now(), '20261226090000_one_receipt_per_delivery', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261226090000_one_receipt_per_delivery');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '2a31016a3261254a46968bdf724144bcf09dbb06c31a9167be2cb76fd0e6bd79', now(), '20261227090000_plan_states', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261227090000_plan_states');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '194032a7b5579ff8a14850a5cab8bf38dd1ba3e268acc9c25d329f4b7c1d587f', now(), '20261227091000_entitlements', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261227091000_entitlements');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '5c69207b5f31e9a72ac06560c97ef19233b3bda47d1be943a49853b515d2ac76', now(), '20261227092000_addon_order_terms', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261227092000_addon_order_terms');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '9ebf1dcccab2f7c29eba98282848f789cd4686e68e6a0d1981f0b2bfb70c587f', now(), '20261227093000_plan_change_after_payment', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261227093000_plan_change_after_payment');
 
 COMMIT;

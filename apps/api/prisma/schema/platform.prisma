@@ -153,6 +153,8 @@ model SaasInvoice {
   voidReason         String?
   /// Makes renewal generation idempotent (one invoice per tenant per period).
   dedupeKey          String?           @unique
+  /// The plan this invoice is for, while and after it waited for payment: see `AskedChange` in billing.service.ts.
+  planChange         Json?
   /// Bank / UPI details printed on the invoice at issue.
   bank               Json?
   createdAt          DateTime          @default(now()) @db.Timestamptz(3)
@@ -272,6 +274,8 @@ model MarketplaceOrder {
   requestedModuleId String?
   addonId           String?                @db.Uuid
   addonQuantity     Int                    @default(1)
+  /// What was offered when it was ordered: { grants, validDays }. A later change of the catalogue does not touch it.
+  addonTerms        Json?
   status            MarketplaceOrderStatus @default(awaiting_payment)
   invoiceId         String?                @db.Uuid
   /// Actor stamp { id, name }: a value object.

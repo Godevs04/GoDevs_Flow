@@ -79,6 +79,8 @@ catalogueRouter.patch('/addons/:id', superAdmin, async (req, res) => {
     const before = await loadAddon(id);
     if (!before) throw notFound('Add-on');
     if (input.status === 'draft' && before.status !== 'draft') throw conflict('An add-on that has been in use cannot be a draft again. Archive it instead.');
+    if (input.billing && input.billing !== before.billing && (await withoutTenant('platform: is an add-on in use', async () => (await db().addonSubscription.count({ where: { addonId: id } })) + (await db().marketplaceOrder.count({ where: { addonId: id } })))))
+      throw conflict('Customers have ordered this add-on, so the way it is paid cannot change. Archive it and create another one.', { fields: { billing: 'In use' } });
     const after = await tx.addonDefinition.update({ where: { id }, data: { ...input, ...(input.status && input.status !== 'active' ? { publishedAt: null } : {}) } });
     if (after.publishedAt) assertSellable(after);
     return { before, after };
@@ -91,6 +93,8 @@ catalogueRouter.post('/addons/:id/publish', superAdmin, async (req, res) => {
   const id = idParam(req, 'id', 'Add-on');
   const a = await loadAddon(id);
   if (!a) throw notFound('Add-on');
+  const { confirmName } = parse(z.object({ confirmName: z.string().trim().max(60) }), req.body);
+  if (confirmName !== a.name) throw new AppError('VALIDATION_FAILED', `Type ${a.name} to publish it`, { fields: { confirmName: 'Does not match' } });
   if (a.publishedAt) throw conflict('This add-on is already published');
   assertSellable(a);
   const [p] = await db().addonDefinition.updateManyAndReturn({ where: { id, updatedAt: a.updatedAt }, data: { publishedAt: new Date() } });

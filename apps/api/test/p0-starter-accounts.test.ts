@@ -131,8 +131,8 @@ describe('plans on sale', () => {
     const plan = await db().subscriptionPlan.findUniqueOrThrow({ where: { code: 'enterprise' } });
     for (const path of ['quote', 'subscribe', 'change-plan']) expect([path, (await post(s.t, `/billing/${path}`, { planId: plan.id, interval: 'monthly' })).status]).toEqual([path, 409]);
     expect((await made(read(s.t, '/billing/overview'))).plans.map((p: Json) => p.code).sort()).toEqual(['growth', 'starter']);
-    const staff = await createPlatformUser('operator');
-    await made(api().put(`${V}/platform/tenants/${s.orgId}/subscription`).set(auth(staff)).send({ planId: plan.id, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 86_400_000 * 30).toISOString() }));
+    const staff = await createPlatformUser();
+    await made(api().put(`${V}/platform/tenants/${s.orgId}/subscription`).set(auth(staff)).send({ planId: plan.id, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 86_400_000 * 30).toISOString(), reason: 'Contract 1' }));
     expect((await made(read(s.t, '/billing/overview'))).plans.map((p: Json) => p.code)).toContain('enterprise');
   });
 });

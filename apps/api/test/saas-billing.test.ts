@@ -32,11 +32,21 @@ const invoiceOf = (orgId: string, id: string) => inTenant(orgId, () => db().saas
 const invoicesOf = (orgId: string, where: Prisma.SaasInvoiceWhereInput) => inTenant(orgId, () => db().saasInvoice.findMany({ where, orderBy: { id: 'asc' } }));
 const accountOf = (orgId: string) => inTenant(orgId, () => db().saasBillingAccount.findFirst());
 
-async function paidOrg(overrides: Parameters<typeof registerOrg>[0] = {}) {
+/** A business that has asked for Growth. Its plan starts with the payment. */
+async function askedOrg(overrides: Parameters<typeof registerOrg>[0] = {}) {
   const o = await registerOrg(overrides);
   const r = await api().post('/api/v1/billing/subscribe').set(auth(o.token)).send({ planId: growthId, interval: 'monthly' });
   if (r.status !== 200) throw new Error(`subscribe failed ${r.status} ${JSON.stringify(r.body)}`);
   return { ...o, invoice: r.body.invoice as { id: string; number: string; totalMinor: number } };
+}
+const confirm = async (invoiceId: string) => {
+  const r = await api().post(`/api/v1/platform/billing/invoices/${invoiceId}/confirm-payment`).set(auth(await createPlatformUser('operator'))).send({ method: 'bank_transfer', reference: `NEFT-${randomUUID().slice(0, 8)}` });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+};
+async function paidOrg(overrides: Parameters<typeof registerOrg>[0] = {}) {
+  const o = await askedOrg(overrides);
+  await confirm(o.invoice.id);
+  return o;
 }
 
 describe('proration and calendar helpers', () => {
@@ -78,10 +88,13 @@ describe('subscription invoices', () => {
     });
     expect(inv.body.number).toMatch(/^TGD\/\d{2}-\d{2}\/\d{5}$/);
     expect(inv.body.lines.map((l: { kind: string; sac: string }) => [l.kind, l.sac])).toEqual([['plan', '998315'], ['setup_fee', '998315']]);
+    expect((await api().get('/api/v1/billing/overview').set(auth(o.token))).body.outstanding).toHaveLength(1);
+    expect((await subOf(o.orgId))!.status).toBe('trialing');
+    await confirm(r.body.invoice.id);
     const sub = await subOf(o.orgId);
     expect(sub).toMatchObject({ status: 'active', planCode: 'growth', interval: 'monthly' });
     const ov = await api().get('/api/v1/billing/overview').set(auth(o.token));
-    expect(ov.body.outstanding).toHaveLength(1);
+    expect(ov.body.outstanding).toHaveLength(0);
     expect(ov.body.nextRenewal.charges).toHaveLength(1); // the setup fee is charged once only
   });
 
@@ -116,7 +129,7 @@ describe('subscription invoices', () => {
   });
 
   it('tenant submits a UPI reference; only operators confirm it, and support cannot', async () => {
-    const o = await paidOrg();
+    const o = await askedOrg();
     const bad = await api().post(`/api/v1/billing/invoices/${o.invoice.id}/payments`).set(auth(o.token)).send({ method: 'upi', reference: '12' });
     expect(bad.status).toBe(422);
     const sub = await api().post(`/api/v1/billing/invoices/${o.invoice.id}/payments`).set(auth(o.token)).send({ method: 'upi', reference: 'UPI-4455667788' });
@@ -139,7 +152,7 @@ describe('subscription invoices', () => {
   });
 
   it('refuses Razorpay clearly until it is configured', async () => {
-    const o = await paidOrg();
+    const o = await askedOrg();
     const r = await api().post(`/api/v1/billing/invoices/${o.invoice.id}/checkout`).set(auth(o.token)).send({ provider: 'razorpay' });
     expect(r.status).toBe(409);
     expect(r.body.error.message).toMatch(/not configured/i);
@@ -149,7 +162,7 @@ describe('subscription invoices', () => {
   });
 
   it('only super admins void invoices; voiding restores applied credit', async () => {
-    const o = await paidOrg();
+    const o = await askedOrg();
     const op = await createPlatformUser('operator');
     expect((await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/void`).set(auth(op)).send({ reason: 'Raised in error' })).status).toBe(403);
     const sa = await createPlatformUser('super_admin');
@@ -170,7 +183,7 @@ describe('database guarantees', () => {
   });
 
   it('keeps an issued invoice immutable and its lines append-only', async () => {
-    const o = await paidOrg();
+    const o = await askedOrg();
     const id = o.invoice.id;
     await expect(inTenant(o.orgId, () => rawQuery(Prisma.sql`UPDATE saas_invoices SET "totalMinor" = 1 WHERE id = ${id}::uuid`))).rejects.toThrow(/cannot be changed/);
     await expect(inTenant(o.orgId, () => rawQuery(Prisma.sql`DELETE FROM saas_invoices WHERE id = ${id}::uuid`))).rejects.toThrow(/permission denied/);
@@ -192,7 +205,7 @@ describe('database guarantees', () => {
 
 describe('subscription lifecycle', () => {
   it('renews at period end exactly once, then moves through grace to suspension and back on payment', async () => {
-    const o = await paidOrg();
+    const o = await askedOrg();
     const sa = await createPlatformUser('super_admin');
     await api().post(`/api/v1/platform/billing/invoices/${o.invoice.id}/confirm-payment`).set(auth(sa)).send({ method: 'bank_transfer', reference: 'NEFT-0001' });
     // Catalog is part of the plan; create a record so we can prove data survives suspension.
@@ -273,8 +286,9 @@ describe('subscription lifecycle', () => {
     expect(line.kind).toBe('proration');
     expect(Math.abs(line.amountMinor - 125_000)).toBeLessThanOrEqual(5); // half of (4,999 − 2,499)
     expect(Number.isInteger(line.amountMinor)).toBe(true);
+    expect(up.body.subscription).toMatchObject({ planCode: 'growth' });
+    await confirm(up.body.invoice.id);
     expect((await subOf(o.orgId))).toMatchObject({ planCode: 'pro', usersLimit: 20 });
-    expect(up.body.subscription).toMatchObject({ planCode: 'pro', limits: { users: 20 } });
     // Accounting came with Pro.
     const ents = await inTenant(o.orgId, () => db().moduleEntitlement.findMany({ where: { moduleId: 'accounting' } }));
     expect(ents[0]).toMatchObject({ source: 'plan', status: 'available' });

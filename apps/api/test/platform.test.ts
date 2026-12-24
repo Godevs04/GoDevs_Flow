@@ -61,7 +61,7 @@ describe('tenant administration', () => {
     });
     expect(plan.status).toBe(201);
     const end = new Date(Date.now() + 30 * 86_400_000).toISOString();
-    const res = await api().put(`/api/v1/platform/tenants/${orgId}/subscription`).set(auth(p)).send({ planId: plan.body.id, status: 'active', interval: 'monthly', currentPeriodEnd: end });
+    const res = await api().put(`/api/v1/platform/tenants/${orgId}/subscription`).set(auth(p)).send({ planId: plan.body.id, status: 'active', interval: 'monthly', currentPeriodEnd: end, reason: 'Contract 1' });
     expect(res.status).toBe(200);
     const sub = await api().get('/api/v1/subscription').set(auth(token));
     expect(sub.body).toMatchObject({ standing: 'good', subscription: { planCode: 'enterprise-x', limits: { users: 100 } } });

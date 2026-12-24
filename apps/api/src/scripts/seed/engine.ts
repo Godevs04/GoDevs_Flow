@@ -62,7 +62,7 @@ async function createTenant(spec: OrgSpec, password: string) {
   const { organization } = await registerOrganization({
     organization: { name: spec.name, industry: spec.industry as never, gstin: spec.gstin, city: spec.address.city, state: spec.address.state },
     owner: { name: spec.ownerName, email: spec.ownerEmail, password },
-  }, { planCode: spec.plan });
+  }, { planCode: spec.plan, arranged: true });
   const orgId = organization.id;
   const branch = new Map<string, string>();
   const wh = new Map<string, string>();

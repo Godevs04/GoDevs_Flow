@@ -10,8 +10,8 @@ import { idParam, parse } from '../../lib/http';
 import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import {
-  addInterval, addonCharges, addonQuote, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, invoiceInclude, jsonValue, marketplaceQuote, priceCharges, priceFor,
-  quotePlanChange, setAddonRemoval, setExtraRemoval, setCancelAtPeriodEnd, submitPayment, withLimits, type Actor, type Charge,
+  addInterval, addonCharges, addonQuote, callOffChange, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, invoiceInclude, jsonValue, keptPlan, marketplaceQuote, priceCharges, priceFor,
+  quotePlanChange, setAddonRemoval, setExtraRemoval, setCancelAtPeriodEnd, spendableCredit, submitPayment, waitingChange, withLimits, type Actor, type Charge,
 } from './billing.service';
 import { isFeature } from '@godevsflow/shared/entitlements';
 import { noteSignal } from '../../lib/entitlements';
@@ -53,12 +53,12 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
   if (sub && plan && (sub.status === 'active' || sub.status === 'past_due') && !account.cancelAtPeriodEnd) {
     const start = sub.currentPeriodEnd;
     const end = addInterval(start, interval);
-    const leaving = account.addons.filter((a) => a.removeAtPeriodEnd).map((a) => a.moduleId);
-    const charges: Charge[] = [{ kind: 'plan', description: `${plan.name} plan`, amountMinor: priceFor(plan, interval) }, ...(await addonCharges(organizationId, interval, start, end)).filter((c) => !leaving.includes(c.code ?? ''))];
+    const charges: Charge[] = [{ kind: 'plan', description: `${plan.name} plan`, amountMinor: priceFor(plan, interval) }, ...(await addonCharges(organizationId, interval, start, end, keptPlan(plan, sub)))];
     const priced = await priceCharges(organizationId, charges, account.creditMinor);
     nextRenewal = { on: start, periodEnd: end, charges, totalMinor: priced.calc?.totalMinor ?? 0, creditAppliedMinor: priced.creditApplied };
   }
   const now = new Date();
+  const waiting = await waitingChange();
   res.json({
     subscription: sub ? withLimits(sub) : null,
     plan: plan ? withLimits(plan) : null,
@@ -73,7 +73,11 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
     plans: plans.filter((p) => isForSale(p) || p.id === sub?.planId).map((p) => ({ id: p.id, code: p.code, name: p.name, description: p.description, priceMonthlyMinor: p.priceMonthlyMinor, priceAnnualMinor: p.priceAnnualMinor, setupFeeMinor: p.setupFeeMinor, includedModules: p.includedModules, limits: withLimits(p).limits })),
     invoices,
     openOrders: orders,
-    outstanding: invoices.filter((i) => i.status === 'due').map((i) => ({ id: i.id, number: i.number, totalMinor: i.totalMinor, dueDate: i.dueDate, overdue: i.dueDate < now })),
+    outstanding: invoices.filter((i) => i.status === 'due').map((i) => ({ id: i.id, number: i.number, totalMinor: i.totalMinor, dueDate: i.dueDate, overdue: i.affectsStanding && i.dueDate < now })),
+    waitingChange: waiting && {
+      invoiceId: waiting.id, number: waiting.number, totalMinor: waiting.totalMinor, interval: waiting.interval, paymentReported: waiting.payments.some((p) => p.status === 'submitted'),
+      planName: (await db().subscriptionPlan.findFirst({ where: { code: waiting.planCode! }, select: { name: true } }))?.name ?? waiting.planCode,
+    },
     nextRenewal,
     graceDays: settings.graceDays,
     paymentMethods: paymentMethods(),
@@ -134,7 +138,7 @@ tenantBillingRouter.post('/billing/quote', requirePermission('core.subscription.
   res.json(quote);
 });
 
-/** Starts a paid subscription (from a trial, or after cancellation). */
+/** Asks for a paid subscription (from a trial, or after cancellation). It starts when the payment is confirmed. */
 tenantBillingRouter.post('/billing/subscribe', requirePermission('core.subscription.manage'), async (req, res) => {
   const input = parse(planChangeSchema, req.body);
   await assertPlanForSale(input.planId);
@@ -143,13 +147,19 @@ tenantBillingRouter.post('/billing/subscribe', requirePermission('core.subscript
   res.json(r);
 });
 
-/** Upgrade / downgrade (prorated) or switch the trial's plan. */
+/** Upgrade / downgrade (prorated) or switch the trial's plan. What costs something starts when its payment is confirmed. */
 tenantBillingRouter.post('/billing/change-plan', requirePermission('core.subscription.manage'), async (req, res) => {
   const input = parse(planChangeSchema, req.body);
   await assertPlanForSale(input.planId);
   const r = await changePlan(orgOf(req), input, actorOf(req));
   await refreshLiveAccess(orgOf(req));
   res.json(r);
+});
+
+/** Takes back a plan change that still waits for payment. */
+tenantBillingRouter.post('/billing/change-plan/withdraw', requirePermission('core.subscription.manage'), async (req, res) => {
+  if (!(await callOffChange(orgOf(req), actorOf(req), 'Withdrawn by the customer'))) throw conflict('No plan change is waiting for payment');
+  res.status(204).end();
 });
 
 tenantBillingRouter.post('/billing/cancel', requirePermission('core.subscription.manage'), async (req, res) => {
@@ -221,8 +231,8 @@ const addonOrder = z.object({ addonId: uuid, quantity: z.number().int().min(1).m
 
 tenantBillingRouter.post('/billing/addon-quote', requirePermission('core.subscription.view'), async (req, res) => {
   const input = parse(addonOrder, req.body);
-  const [{ charge }, account] = await Promise.all([addonQuote(orgOf(req), input.addonId, input.quantity), getAccount(orgOf(req))]);
-  const priced = await priceCharges(orgOf(req), [charge], account.creditMinor);
+  const [{ charge }, credit] = await Promise.all([addonQuote(orgOf(req), input.addonId, input.quantity), spendableCredit(orgOf(req))]);
+  const priced = await priceCharges(orgOf(req), [charge], credit);
   res.json({ charge, totals: { taxMinor: priced.calc?.taxMinor ?? 0, creditAppliedMinor: priced.creditApplied, totalMinor: priced.calc?.totalMinor ?? 0 } });
 });
 

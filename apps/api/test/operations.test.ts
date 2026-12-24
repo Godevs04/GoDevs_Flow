@@ -1,10 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { db } from '../src/db/client';
+import { runWithTenant } from '../src/lib/tenant-context';
 import { api, auth, businessOrg, openingStock, product, useDatabase } from './helpers';
 
 useDatabase();
 
 const tb = async (token: string) => (await api().get('/api/v1/financials/trial-balance').set(auth(token))).body.totals.balanced;
 const stock = async (token: string, id: string) => (await api().get(`/api/v1/products/${id}`).set(auth(token))).body;
+
+describe('a stock count of a large shop', () => {
+  it('never leaves items out silently: it asks for a category or a part, and the parts together hold every item once', async () => {
+    const o = await businessOrg();
+    await runWithTenant({ organizationId: o.orgId }, () => db().product.createMany({ data: Array.from({ length: 2005 }, (_, i) => ({ name: `Item ${i % 7}`, sku: `BIG-${i}`, salePriceMinor: 100 })) }));
+    const start = (body: object) => api().post('/api/v1/stock/counts').set(auth(o.token)).send({ warehouseId: o.warehouseId, ...body });
+    const all = await runWithTenant({ organizationId: o.orgId }, () => db().product.count({ where: { trackInventory: true, status: 'active' } }));
+    const r = await start({});
+    expect([r.status, r.body.error.code, r.body.error.details]).toEqual([409, 'LIMIT_REACHED', { items: all, parts: 2 }]);
+    const parts = [await start({ part: 1 }), await start({ part: 2 })];
+    expect(parts.map((p) => p.status)).toEqual([201, 201]);
+    const ids = parts.flatMap((p) => p.body.lines.map((l: { productId: string }) => l.productId));
+    expect([ids.length, new Set(ids).size]).toEqual([all, all]);
+    expect(parts[1]!.body.note).toBe('Part 2 of 2');
+    expect((await start({ part: 3 })).status).toBe(422);
+  });
+});
 
 describe('purchasing and inventory', () => {
   it('receives a batch-tracked purchase with input GST, sells FEFO, and pays the supplier', async () => {

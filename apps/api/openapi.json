@@ -57,6 +57,9 @@
    "name": "hrm"
   },
   {
+   "name": "integrations"
+  },
+  {
    "name": "inventory"
   },
   {
@@ -2869,6 +2872,295 @@
     }
    }
   },
+  "/api-keys": {
+   "get": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "getApiKeys",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "postApiKeys",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+         },
+         "scopes": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "customers:read",
+            "customers:write",
+            "items:read",
+            "stock:read",
+            "invoices:read",
+            "payments:read"
+           ]
+          }
+         },
+         "branchIds": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+         },
+         "expiresAt": {
+          "default": null,
+          "anyOf": [
+           {},
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "name",
+         "scopes"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api-keys/{id}/revoke": {
+   "post": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "postApiKeysByIdRevoke",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api-keys/{id}/rotate": {
+   "post": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "postApiKeysByIdRotate",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "overlapHours": {
+          "default": 24,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 168
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api-requests": {
+   "get": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "getApiRequests",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/appointments": {
    "get": {
     "tags": [
@@ -4959,6 +5251,170 @@
     }
    }
   },
+  "/billing/addon-catalogue": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getBillingAddonCatalogue",
+    "description": "Requires permission `core.subscription.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/billing/addon-orders": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postBillingAddonOrders",
+    "description": "Requires permission `core.subscription.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "addonId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "quantity": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+         }
+        },
+        "required": [
+         "addonId"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/billing/addon-quote": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postBillingAddonQuote",
+    "description": "Requires permission `core.subscription.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "addonId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "quantity": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+         }
+        },
+        "required": [
+         "addonId"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/billing/addons/{moduleId}/keep": {
    "post": {
     "tags": [
@@ -5194,6 +5650,209 @@
          "planId",
          "interval"
         ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/billing/change-plan/withdraw": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postBillingChangePlanWithdraw",
+    "description": "Requires permission `core.subscription.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/billing/entitlements": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getBillingEntitlements",
+    "description": "Requires permission `core.subscription.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/billing/extras/{id}/keep": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postBillingExtrasByIdKeep",
+    "description": "Requires permission `core.subscription.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/billing/extras/{id}/remove": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postBillingExtrasByIdRemove",
+    "description": "Requires permission `core.subscription.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
        }
       }
      }
@@ -5535,6 +6194,102 @@
          "planId",
          "interval"
         ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/billing/recommendations": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getBillingRecommendations",
+    "description": "Requires permission `core.subscription.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/billing/recommendations/{feature}/dismiss": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postBillingRecommendationsByFeatureDismiss",
+    "description": "Requires permission `core.subscription.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "feature",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
        }
       }
      }
@@ -26701,6 +27456,601 @@
     }
    }
   },
+  "/plan-offers/{feature}": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlanOffersByFeature",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "feature",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/plan-offers/{feature}/followed": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlanOffersByFeatureFollowed",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "feature",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/addons": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformAddons",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformAddons",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "code": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,31}$"
+         },
+         "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+         },
+         "description": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "capacity",
+           "feature",
+           "usage",
+           "enterprise"
+          ]
+         },
+         "billing": {
+          "type": "string",
+          "enum": [
+           "recurring",
+           "one_time",
+           "contract"
+          ]
+         },
+         "grants": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {
+           "anyOf": [
+            {
+             "type": "boolean",
+             "const": true
+            },
+            {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 1000000000
+            }
+           ]
+          }
+         },
+         "priceMonthlyMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "priceAnnualMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "priceOnceMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "validDays": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "maxQuantity": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "status": {
+          "default": "draft",
+          "type": "string",
+          "enum": [
+           "draft",
+           "active",
+           "archived"
+          ]
+         }
+        },
+        "required": [
+         "code",
+         "name",
+         "kind",
+         "billing",
+         "grants"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/addons/{id}": {
+   "patch": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "patchPlatformAddonsById",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+         },
+         "description": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "capacity",
+           "feature",
+           "usage",
+           "enterprise"
+          ]
+         },
+         "billing": {
+          "type": "string",
+          "enum": [
+           "recurring",
+           "one_time",
+           "contract"
+          ]
+         },
+         "grants": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {
+           "anyOf": [
+            {
+             "type": "boolean",
+             "const": true
+            },
+            {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 1000000000
+            }
+           ]
+          }
+         },
+         "priceMonthlyMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "priceAnnualMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "priceOnceMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "validDays": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "maxQuantity": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "status": {
+          "default": "draft",
+          "type": "string",
+          "enum": [
+           "draft",
+           "active",
+           "archived"
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/addons/{id}/publish": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformAddonsByIdPublish",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/addons/{id}/unpublish": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformAddonsByIdUnpublish",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/platform/audit-logs": {
    "get": {
     "tags": [
@@ -28147,6 +29497,39 @@
     }
    }
   },
+  "/platform/features": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformFeatures",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/platform/modules": {
    "get": {
     "tags": [
@@ -28435,10 +29818,29 @@
            "warehouses"
           ]
          },
+         "features": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {
+           "type": [
+            "boolean",
+            "number",
+            "null"
+           ]
+          }
+         },
+         "selfService": {
+          "default": true,
+          "type": "boolean"
+         },
          "status": {
-          "default": "active",
+          "default": "draft",
           "type": "string",
           "enum": [
+           "draft",
            "active",
            "archived"
           ]
@@ -28580,15 +29982,213 @@
            "warehouses"
           ]
          },
+         "features": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {
+           "type": [
+            "boolean",
+            "number",
+            "null"
+           ]
+          }
+         },
+         "selfService": {
+          "default": true,
+          "type": "boolean"
+         },
          "status": {
-          "default": "active",
+          "default": "draft",
           "type": "string",
           "enum": [
+           "draft",
            "active",
            "archived"
           ]
          }
         }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/plans/{id}/apply-additions": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformPlansByIdApplyAdditions",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/plans/{id}/publish": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformPlansByIdPublish",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "confirmName": {
+          "type": "string",
+          "maxLength": 60
+         }
+        },
+        "required": [
+         "confirmName"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/plans/{id}/unpublish": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformPlansByIdUnpublish",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
        }
       }
      }
@@ -28965,6 +30565,157 @@
     }
    }
   },
+  "/platform/tenants/{id}/addons": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformTenantsByIdAddons",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "addonId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "quantity": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+         },
+         "endsAt": {
+          "default": null,
+          "anyOf": [
+           {},
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "note": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         }
+        },
+        "required": [
+         "addonId",
+         "note"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/tenants/{id}/addons/{addonId}/end": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformTenantsByIdAddonsByAddonIdEnd",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "addonId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/platform/tenants/{id}/billing": {
    "get": {
     "tags": [
@@ -29076,6 +30827,11 @@
          "convert": {
           "default": false,
           "type": "boolean"
+         },
+         "contract": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
          }
         },
         "required": [
@@ -29153,12 +30909,223 @@
          "convert": {
           "default": false,
           "type": "boolean"
+         },
+         "contract": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
          }
         },
         "required": [
          "planId",
          "interval"
         ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/tenants/{id}/entitlements": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformTenantsByIdEntitlements",
+    "description": "Any signed-in user; the handler checks ownership.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/platform/tenants/{id}/exceptions": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformTenantsByIdExceptions",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "feature": {
+          "type": "string"
+         },
+         "value": {
+          "anyOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         },
+         "endsAt": {
+          "default": null,
+          "anyOf": [
+           {},
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "feature",
+         "value",
+         "reason"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/tenants/{id}/exceptions/{exceptionId}/end": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformTenantsByIdExceptionsByExceptionIdEnd",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "exceptionId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
        }
       }
      }
@@ -29370,7 +31337,7 @@
      "platform"
     ],
     "operationId": "putPlatformTenantsByIdSubscription",
-    "description": "Platform roles: super_admin, operator.",
+    "description": "Platform roles: super_admin.",
     "security": [
      {
       "platformSession": []
@@ -29436,13 +31403,19 @@
            "annual"
           ]
          },
-         "currentPeriodEnd": {}
+         "currentPeriodEnd": {},
+         "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+         }
         },
         "required": [
          "planId",
          "status",
          "interval",
-         "currentPeriodEnd"
+         "currentPeriodEnd",
+         "reason"
         ]
        }
       }
@@ -29612,6 +31585,136 @@
         ]
        }
       }
+     }
+    }
+   }
+  },
+  "/platform/tenants/{id}/usage-corrections": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformTenantsByIdUsageCorrections",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "meter": {
+          "type": "string"
+         },
+         "period": {
+          "type": "string",
+          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+         },
+         "quantity": {
+          "type": "integer",
+          "minimum": -1000000000,
+          "maximum": 1000000000
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         }
+        },
+        "required": [
+         "meter",
+         "period",
+         "quantity",
+         "reason"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/upgrade-insights": {
+   "get": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "getPlatformUpgradeInsights",
+    "description": "Platform roles: super_admin, operator.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "default": 90,
+       "type": "integer",
+       "minimum": 7,
+       "maximum": 365
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
      }
     }
    }
@@ -46231,6 +48334,11 @@
          "note": {
           "type": "string",
           "maxLength": 300
+         },
+         "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
          }
         },
         "required": [
@@ -48984,6 +51092,419 @@
      },
      "422": {
       "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/webhooks": {
+   "get": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "getWebhooks",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "postWebhooks",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "url": {
+          "type": "string",
+          "maxLength": 500
+         },
+         "events": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "purchase_order.created",
+            "purchase_order.submitted",
+            "sale.created",
+            "sale.voided",
+            "stock.below_reorder",
+            "leave.requested",
+            "expense.created"
+           ]
+          }
+         }
+        },
+        "required": [
+         "url",
+         "events"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/webhooks/{id}": {
+   "delete": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "deleteWebhooksById",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "patchWebhooksById",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "url": {
+          "type": "string",
+          "maxLength": 500
+         },
+         "events": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "purchase_order.created",
+            "purchase_order.submitted",
+            "sale.created",
+            "sale.voided",
+            "stock.below_reorder",
+            "leave.requested",
+            "expense.created"
+           ]
+          }
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "active",
+           "paused"
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/webhooks/{id}/deliveries": {
+   "get": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "getWebhooksByIdDeliveries",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/webhooks/{id}/new-secret": {
+   "post": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "postWebhooksByIdNewSecret",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/webhooks/deliveries/{id}/resend": {
+   "post": {
+    "tags": [
+     "integrations"
+    ],
+    "operationId": "postWebhooksDeliveriesByIdResend",
+    "description": "Requires permission `core.organization.configure`. Only the owner of the business.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
      }
     }
    }

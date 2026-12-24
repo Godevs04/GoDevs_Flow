@@ -21,9 +21,9 @@ function slugify(name: string) {
  * The organisation id is chosen up front so the whole transaction runs as that tenant (row-level security
  * lets it insert its own organisation row and nothing else).
  */
-export async function registerOrganization(input: RegisterInput, opts: { planCode?: string } = {}) {
+export async function registerOrganization(input: RegisterInput, opts: { planCode?: string; /** For businesses that TeamGoDevs sets up: any active plan, also one arranged by contract. Never from a request. */ arranged?: boolean } = {}) {
   const passwordHash = await hashPassword(input.owner.password);
-  const plan = await db().subscriptionPlan.findFirst({ where: { code: opts.planCode ?? DEFAULT_PLAN_CODE, ...FOR_SALE } });
+  const plan = await db().subscriptionPlan.findFirst({ where: { code: opts.planCode ?? DEFAULT_PLAN_CODE, ...(opts.arranged ? { status: 'active' } : FOR_SALE) } });
   if (!plan && opts.planCode) throw new AppError('VALIDATION_FAILED', 'That plan is not available. Choose another plan.', { fields: { planCode: 'This plan is not available' } });
   if (!plan) throw conflict('Registration is temporarily unavailable: no active trial plan is configured');
   const published = await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } });

@@ -4,7 +4,7 @@ import { API_LOG_DAYS, WEBHOOK_MAX_FAILURES, WEBHOOK_WAITS_MINUTES } from '@gode
 import { pino } from 'pino';
 import { config } from '../../config';
 import { afterCommit } from '../../lib/after-commit';
-import { db, Prisma } from '../../db/client';
+import { db, type Prisma } from '../../db/client';
 import { loadEntitlements } from '../../lib/entitlements';
 import { newId } from '../../lib/ids';
 import { defineJob, enqueue } from '../../lib/jobs/queue';

@@ -1,4 +1,4 @@
-import { db, inTransaction } from '../../db/client';
+import { db, inTransaction, type Prisma } from '../../db/client';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
@@ -169,15 +169,25 @@ export async function cancelTransfer(ctx: Ctx, id: string) {
   });
 }
 
-/** Starts a physical count with the system quantities frozen at this moment. */
-export async function startCount(ctx: Ctx, input: { warehouseId: string; categoryId?: string; note?: string }) {
+const COUNT_ITEMS = 2000;
+
+/** Starts a physical count with the system quantities frozen at this moment. A larger range is counted in parts, never cut off silently. */
+export async function startCount(ctx: Ctx, input: { warehouseId: string; categoryId?: string; note?: string; part?: number }) {
   return inTransaction(async (tx) => {
     const wh = await warehouseOf(ctx, input.warehouseId);
+    const where: Prisma.ProductWhereInput = { status: 'active', trackInventory: true, kind: { notIn: ['service', 'menu_item'] }, tracking: { not: 'serial' }, ...(input.categoryId ? { categoryId: input.categoryId } : {}) };
+    const items = await tx.product.count({ where });
+    const parts = Math.max(1, Math.ceil(items / COUNT_ITEMS));
+    if (parts > 1 && !input.part) throw new AppError('LIMIT_REACHED', `There are ${items} items here, and one count holds ${COUNT_ITEMS}. Choose a category, or count them in ${parts} parts.`, { items, parts });
+    const part = input.part ?? 1;
+    if (part > parts) throw new AppError('VALIDATION_FAILED', `There are only ${parts} parts`, { fields: { part: 'Not found' } });
+    const note = [parts > 1 ? `Part ${part} of ${parts}` : '', input.note ?? ''].filter(Boolean).join(' · ') || undefined;
     const products = await tx.product.findMany({
-      where: { status: 'active', trackInventory: true, kind: { notIn: ['service', 'menu_item'] }, tracking: { not: 'serial' }, ...(input.categoryId ? { categoryId: input.categoryId } : {}) },
+      where,
       select: { id: true, name: true, sku: true, tracking: true },
-      orderBy: { name: 'asc' },
-      take: 2000,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: (part - 1) * COUNT_ITEMS,
+      take: COUNT_ITEMS,
     });
     const balances = await tx.stockBalance.findMany({ where: { warehouseId: wh.id, productId: { in: products.map((p) => p.id) } } });
     const batchIds = balances.map((b) => b.batchId).filter((b): b is string => Boolean(b));
@@ -189,7 +199,7 @@ export async function startCount(ctx: Ctx, input: { warehouseId: string; categor
       else lines.push({ lineNo: lines.length + 1, productId: p.id, name: p.name, sku: p.sku, systemQtyMilli: rows.reduce((a, r) => a + r.qtyMilli, 0) });
     }
     const number = await nextNumber('CNT', { scope: await branchCode(wh.branchId), fyStartMonth: ctx.settings.fyStartMonth });
-    const c = await tx.stockCount.create({ data: { number, branchId: wh.branchId, warehouseId: wh.id, note: input.note, createdBy: ctx.userId, lines: { create: lines } }, include: LINES });
+    const c = await tx.stockCount.create({ data: { number, branchId: wh.branchId, warehouseId: wh.id, note, createdBy: ctx.userId, lines: { create: lines } }, include: LINES });
     return withLines(c);
   });
 }

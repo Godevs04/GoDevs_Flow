@@ -224,7 +224,7 @@ inventoryRouter.get('/stock/counts/:id', requirePermission('inventory.count.view
 });
 
 inventoryRouter.post('/stock/counts', requirePermission('inventory.count.create'), async (req, res) => {
-  const input = parse(z.object({ warehouseId: uuid, categoryId: uuid.optional(), note: optStr(300) }), req.body);
+  const input = parse(z.object({ warehouseId: uuid, categoryId: uuid.optional(), note: optStr(300), part: z.number().int().min(1).optional() }), req.body);
   if (!(await visibleWarehouses(req)).some((w) => w.id === input.warehouseId)) throw notFound('Stock location');
   const c = await inTransaction(async () => startCount(await ctxFrom(req), input));
   await audit(req, { action: 'stock.count_started', entity: 'stockCount', entityId: c.id, summary: `Physical count ${c.number} started (${c.lines.length} lines)` });

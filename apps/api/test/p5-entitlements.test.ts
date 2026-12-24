@@ -40,17 +40,22 @@ async function shop(planCode: string) {
 type Shop = Awaited<ReturnType<typeof shop>>;
 const as = <T,>(s: Shop, fn: () => Promise<T>) => runWithTenant({ organizationId: s.org }, fn);
 const signIn = (s: Shop, headers: Record<string, string>) => api().post(`${V}/auth/login`).set(headers).send({ email: s.email, password: PASSWORD });
+/** Asks for a plan and pays what it costs, so that it starts. */
+async function start(s: Shop, path: string, body: { planId: string; interval: string }) {
+  const r = await good(call('post', path, s.t, body));
+  if (r.waiting) await good(pay(r.invoice.id));
+}
 /** A customer that pays: the trial is over. */
 async function paying(planCode: string) {
   const s = await shop(planCode);
-  await good(call('post', '/billing/subscribe', s.t, { planId: planCode === 'starter' ? starterId : growthId, interval: 'monthly' }));
+  await start(s, '/billing/subscribe', { planId: planCode === 'starter' ? starterId : growthId, interval: 'monthly' });
   return s;
 }
 const plan = (over: object = {}) => ({ code: `p-${randomUUID().slice(0, 8)}`, name: 'Special', trialDays: 14, priceMonthlyMinor: 100, priceAnnualMinor: 1000, includedModules: ['catalog'], limits: { users: 5, branches: 1, warehouses: 1 }, status: 'active', ...over });
 const addon = (over: object = {}) => ({ code: `a-${randomUUID().slice(0, 8)}`, name: 'Extra users', kind: 'capacity', billing: 'recurring', grants: { users: 5 }, priceMonthlyMinor: 30_000, priceAnnualMinor: 300_000, maxQuantity: 3, status: 'active', ...over });
 async function onSale(over: object = {}) {
   const a = await good(call('post', '/platform/addons', staff, addon(over)));
-  await good(call('post', `/platform/addons/${a.id}/publish`, staff));
+  await good(call('post', `/platform/addons/${a.id}/publish`, staff, { confirmName: a.name }));
   return a.id as string;
 }
 const pay = (invoiceId: string) => call('post', `/platform/billing/invoices/${invoiceId}/confirm-payment`, staff, { method: 'upi', reference: `UTR${randomUUID().slice(0, 8)}` });
@@ -96,7 +101,7 @@ describe('the phone app', () => {
     await good(call('post', '/billing/change-plan', s.t, { planId: starterId, interval: 'monthly' }));
     expect(code(await call('get', '/customers', t, undefined, phone))).toBe('PLAN_REQUIRED');
     expect((await good(call('get', `/customers/${c.id}`, s.t))).customer.name).toBe('Kept customer');
-    await good(call('post', '/billing/change-plan', s.t, { planId: growthId, interval: 'monthly' }));
+    await start(s, '/billing/change-plan', { planId: growthId, interval: 'monthly' });
     expect((await call('get', '/customers', t, undefined, phone)).status).toBe(200);
   });
 
@@ -140,7 +145,7 @@ describe('plans', () => {
   it('leave their customers alone when archived or reduced, and give additions only on request', async () => {
     const p = await good(call('post', '/platform/plans', staff, plan({ name: 'Old', features: { 'mobile.access': true, 'storage.files_mb': 100 }, limits: { users: 5, branches: 2, warehouses: 2 } })));
     const s = await shop('growth');
-    await good(call('put', `/platform/tenants/${s.org}/subscription`, staff, { planId: p.id, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 30 * DAY).toISOString() }));
+    await good(call('put', `/platform/tenants/${s.org}/subscription`, staff, { planId: p.id, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 30 * DAY).toISOString(), reason: 'Contract 1' }));
     await good(call('patch', `/platform/plans/${p.id}`, staff, { features: { 'storage.files_mb': 50, 'automation.approvals': true }, limits: { users: 9, branches: 1, warehouses: 2 } }));
     const sub = () => as(s, () => db().subscription.findFirstOrThrow());
     expect((await sub()).features).toEqual({ 'mobile.access': true, 'storage.files_mb': 100 });
@@ -228,7 +233,7 @@ describe('add-ons', () => {
     expect((await call('post', '/billing/addon-orders', s.t, { addonId: draft.id })).status).toBe(404);
     for (const over of [{ priceMonthlyMinor: null }, { billing: 'contract' }, { grants: { 'api.calls': 1000 } }]) {
       const a = await good(call('post', '/platform/addons', staff, addon(over)));
-      expect((await call('post', `/platform/addons/${a.id}/publish`, staff)).status).toBe(409);
+      expect((await call('post', `/platform/addons/${a.id}/publish`, staff, { confirmName: a.name })).status).toBe(409);
     }
   });
 
@@ -238,7 +243,7 @@ describe('add-ons', () => {
     const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
     await good(pay(o.invoice.id));
     expect((await good(call('get', '/auth/me', s.t))).heldBack).toEqual([]);
-    await good(call('post', '/billing/change-plan', s.t, { planId: growthId, interval: 'monthly' }));
+    await start(s, '/billing/change-plan', { planId: growthId, interval: 'monthly' });
     expect(await as(s, () => db().addonSubscription.count({ where: { endsAt: null } }))).toBe(0);
   });
 
@@ -251,6 +256,210 @@ describe('add-ons', () => {
     await good(call('post', `/platform/tenants/${s.org}/addons/${given.id}/end`, staff));
     expect(code(await call('get', '/products', t, undefined, phone))).toBe('PLAN_REQUIRED');
     expect(await as(s, () => db().saasInvoiceLine.count({ where: { kind: 'addon' } }))).toBe(0);
+  });
+});
+
+/** Everything asked for is paid. */
+const settle = async (s: Shop) => { for (const i of await as(s, () => db().saasInvoice.findMany({ where: { status: 'due' } }))) await good(pay(i.id)); };
+const change = (s: Shop, planId: string, interval = 'monthly') => start(s, '/billing/change-plan', { planId, interval });
+const credit = (s: Shop) => as(s, async () => Number((await db().saasBillingAccount.findFirst())?.creditMinor ?? 0));
+const extras = (s: Shop) => as(s, () => db().addonSubscription.findMany({ orderBy: { id: 'asc' } }));
+const addonLines = (s: Shop) => as(s, () => db().saasInvoiceLine.findMany({ where: { kind: 'addon' }, orderBy: { id: 'asc' } }));
+const periodEnd = (s: Shop) => as(s, async () => (await db().subscription.findFirstOrThrow()).currentPeriodEnd);
+const ORDERS = { kind: 'feature', name: 'Purchase orders', grants: { 'purchasing.orders': true }, maxQuantity: 1, priceMonthlyMinor: 50_000, priceAnnualMinor: 500_000 };
+/** A paid-up Starter shop with one paid add-on. */
+async function withAddon(over: object = ORDERS) {
+  const s = await paying('starter');
+  await settle(s);
+  const addonId = await onSale(over);
+  const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
+  await good(pay(o.invoice.id));
+  return { s, addonId };
+}
+
+describe('add-ons when the plan changes', () => {
+  it('are not charged when the new plan has them, and the unused part comes back', async () => {
+    const { s } = await withAddon();
+    const q = await good(call('post', '/billing/quote', s.t, { planId: growthId, interval: 'annual' }));
+    expect(q.charges.map((c: Json) => c.kind)).toEqual(['plan']);
+    await change(s, growthId, 'annual');
+    expect(await addonLines(s)).toHaveLength(1);
+    expect((await extras(s))[0]!.endsAt).not.toBeNull();
+    // Within the same period too: about the whole month is left of 500 rupees.
+    const other = await withAddon();
+    const before = await good(call('post', '/billing/quote', other.s.t, { planId: growthId, interval: 'monthly' }));
+    expect(before.creditToAddMinor).toBeGreaterThan(49_900);
+    expect(before.creditToAddMinor).toBeLessThanOrEqual(50_000);
+    await change(other.s, growthId);
+    // Used for the difference between the plans on the same invoice.
+    const inv = await as(other.s, () => db().saasInvoice.findFirstOrThrow({ where: { reason: 'plan_change' } }));
+    expect(Number(inv.creditAppliedMinor) + (await credit(other.s))).toBe(before.creditToAddMinor);
+  });
+
+  it('bought for good stay, also under a plan that has the same', async () => {
+    const { s } = await withAddon({ ...ORDERS, billing: 'one_time', priceMonthlyMinor: null, priceAnnualMinor: null, priceOnceMinor: 90_000 });
+    await change(s, growthId);
+    expect((await extras(s))[0]!.endsAt).toBeNull();
+    await change(s, starterId);
+    expect((await good(call('get', '/auth/me', s.t))).entitlements.switches).toContain('purchasing.orders');
+  });
+
+  it('for more capacity are not billed when the plan has no limit', async () => {
+    const { s } = await withAddon({ name: 'More users' });
+    const big = await good(call('post', '/platform/plans', staff, plan({ name: 'No limits', priceMonthlyMinor: 900_000, priceAnnualMinor: 9_000_000, includedModules: ['catalog', 'inventory', 'crm', 'pos', 'purchasing'], limits: { users: 5, branches: 1, warehouses: 5 } })));
+    await db().subscriptionPlan.update({ where: { id: big.id }, data: { usersLimit: null } });
+    await good(call('post', `/platform/tenants/${s.org}/billing/change-plan`, staff, { planId: big.id, interval: 'annual', contract: 'Contract 8' }));
+    expect(await addonLines(s)).toHaveLength(1);
+    expect((await extras(s))[0]!.endsAt).not.toBeNull();
+  });
+
+  it('are not started or billed when the plan brought them before the payment was confirmed', async () => {
+    const s = await paying('starter');
+    await settle(s);
+    const order = async () => good(call('post', '/billing/addon-orders', s.t, { addonId: await onSale({ ...ORDERS, name: `Orders ${randomUUID().slice(0, 4)}` }) }));
+    const [open, sent] = [await order(), await order()];
+    await good(call('post', `/billing/invoices/${sent.invoice.id}/payments`, s.t, { method: 'upi', reference: 'UTR-SENT' }));
+    await change(s, growthId);
+    const orders = await as(s, () => db().marketplaceOrder.findMany());
+    // Nobody has paid the first: it is called off with its invoice. The second waits for the money, which may be on its way.
+    expect(orders.find((o) => o.id === open.order.id)!.status).toBe('cancelled');
+    expect((await as(s, () => db().saasInvoice.findUniqueOrThrow({ where: { id: open.invoice.id } }))).status).toBe('void');
+    expect(orders.find((o) => o.id === sent.order.id)!.status).toBe('payment_submitted');
+    const had = await credit(s);
+    await good(pay(sent.invoice.id));
+    expect(await extras(s)).toEqual([]);
+    const paid = (await addonLines(s)).find((l) => l.invoiceId === sent.invoice.id)!;
+    expect((await credit(s)) - had).toBe(Number(paid.amountMinor));
+  });
+
+  it('marked for removal end with the period, whichever way it ends', async () => {
+    const early = await withAddon();
+    const remove = async (s: Shop) => good(call('post', `/billing/extras/${(await extras(s))[0]!.id}/remove`, s.t));
+    await remove(early.s);
+    const q = await good(call('post', '/billing/quote', early.s.t, { planId: starterId, interval: 'annual' }));
+    // The rest of the plan (1,000 rupees) and of the add-on (500 rupees).
+    expect(q.creditToAddMinor).toBeGreaterThan(149_000);
+    await change(early.s, starterId, 'annual');
+    expect((await extras(early.s))[0]!.endsAt).not.toBeNull();
+
+    const { s } = await withAddon();
+    await remove(s);
+    await good(call('post', '/billing/cancel', s.t, { reason: 'Closing for a while' }));
+    await runRenewals(new Date((await periodEnd(s)).getTime() + 1000));
+    expect((await extras(s))[0]!.endsAt).not.toBeNull();
+    await start(s, '/billing/subscribe', { planId: starterId, interval: 'monthly' });
+    expect((await good(call('get', '/auth/me', s.t))).entitlements.switches).not.toContain('purchasing.orders');
+  });
+});
+
+describe('add-ons and money', () => {
+  it('do not start from the credit of a period that was never paid', async () => {
+    const s = await paying('growth');
+    await runRenewals(new Date((await periodEnd(s)).getTime() + 1000));
+    // Nothing unpaid turns into credit: neither by a move to a smaller plan, nor by credit from before.
+    expect((await call('post', '/billing/change-plan', s.t, { planId: starterId, interval: 'monthly' })).status).toBe(409);
+    expect(await credit(s)).toBe(0);
+    await as(s, () => db().saasBillingAccount.updateMany({ data: { creditMinor: 90_000 } }));
+    const o = await good(call('post', '/billing/addon-orders', s.t, { addonId: await onSale({ name: 'More users' }) }));
+    expect([o.order.status, o.invoice.status]).toEqual(['awaiting_payment', 'due']);
+    expect(await extras(s)).toEqual([]);
+  });
+
+  it('cannot be removed while what they bring is in use', async () => {
+    const { s } = await withAddon();
+    const sup = await good(call('post', '/suppliers', s.t, { name: 'Mill' }));
+    const branchId = (await good(call('get', '/branches', s.t))).items[0].id;
+    const p = await good(call('post', '/products', s.t, { name: 'Shirt', salePriceMinor: 10_000 }));
+    const po = await good(call('post', '/purchase-orders', s.t, { supplierId: sup.id, branchId, lines: [{ productId: p.id, qtyMilli: 1000, unitPriceMinor: 5000 }] }));
+    const id = (await extras(s))[0]!.id;
+    const r = await call('post', `/billing/extras/${id}/remove`, s.t);
+    expect([r.status, r.body.error.message]).toEqual([409, expect.stringContaining('purchase orders')]);
+    await as(s, () => db().purchaseOrder.update({ where: { id: po.id }, data: { status: 'cancelled' } }));
+    await good(call('post', `/billing/extras/${id}/remove`, s.t));
+  });
+
+  it('paid after a renewal cost the new period, less what was paid', async () => {
+    const s = await paying('starter');
+    await settle(s);
+    const addonId = await onSale(ORDERS);
+    const hour = 3_600_000;
+    await as(s, () => db().subscription.updateMany({ data: { currentPeriodStart: new Date(Date.now() - 30 * DAY), currentPeriodEnd: new Date(Date.now() + hour) } }));
+    const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
+    const first = Number((await addonLines(s))[0]!.amountMinor);
+    expect(first).toBeLessThan(2000);
+    await runRenewals(new Date(Date.now() + 2 * hour));
+    await good(pay(o.invoice.id));
+    // It starts when the rest is paid, and is never a debt of the subscription.
+    expect(await extras(s)).toHaveLength(0);
+    const lines = await addonLines(s);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]!.periodEnd).toEqual(await periodEnd(s));
+    expect(Number(lines[1]!.amountMinor)).toBeGreaterThan(49_000);
+    const inv = await as(s, () => db().saasInvoice.findUniqueOrThrow({ where: { id: lines[1]!.invoiceId } }));
+    expect([inv.status, inv.affectsStanding, Number(inv.creditAppliedMinor)]).toEqual(['due', false, first]);
+    expect(await as(s, () => db().marketplaceOrder.findFirstOrThrow())).toMatchObject({ status: 'awaiting_payment', invoiceId: inv.id });
+    await good(pay(inv.id));
+    expect(await extras(s)).toHaveLength(1);
+  });
+
+  it('bring what was offered when they were ordered, and keep the way they are paid', async () => {
+    const s = await paying('starter');
+    await settle(s);
+    const addonId = await onSale();
+    const o = await good(call('post', '/billing/addon-orders', s.t, { addonId }));
+    expect((await call('patch', `/platform/addons/${addonId}`, staff, { billing: 'one_time', priceOnceMinor: 100 })).status).toBe(409);
+    await good(call('patch', `/platform/addons/${addonId}`, staff, { grants: { users: 1 } }));
+    await good(pay(o.invoice.id));
+    expect((await extras(s))[0]!.grants).toEqual({ users: 5 });
+  });
+
+  it('are named to the staff who confirm the payment', async () => {
+    const s = await paying('starter');
+    const o = await good(call('post', '/billing/addon-orders', s.t, { addonId: await onSale({ name: 'Five more users' }), quantity: 2 }));
+    const named = expect.objectContaining({ addonQuantity: 2, addon: { name: 'Five more users' } });
+    expect((await good(call('get', '/platform/billing/orders', staff))).items).toContainEqual(named);
+    expect((await good(call('get', `/platform/tenants/${s.org}/billing`, staff))).orders).toContainEqual(named);
+    expect((await good(call('get', `/platform/billing/invoices/${o.invoice.id}`, staff))).order).toEqual(named);
+  });
+
+  it('are published only with their name typed', async () => {
+    const a = await good(call('post', '/platform/addons', staff, addon({ name: 'Checked' })));
+    expect((await call('post', `/platform/addons/${a.id}/publish`, staff)).status).toBe(422);
+    expect((await call('post', `/platform/addons/${a.id}/publish`, staff, { confirmName: 'Other' })).status).toBe(422);
+    await good(call('post', `/platform/addons/${a.id}/publish`, staff, { confirmName: 'Checked' }));
+  });
+});
+
+describe('a customer\'s plan in the console', () => {
+  const until = () => new Date(Date.now() + 40 * DAY).toISOString();
+  it('is set by hand only by a super admin; an operator sells what is on sale and can only take modules back', async () => {
+    const s = await paying('starter');
+    const op = await createPlatformUser('operator');
+    const hidden = await good(call('post', '/platform/plans', staff, plan({ name: 'Arranged' })));
+    expect((await call('put', `/platform/tenants/${s.org}/subscription`, op, { planId: growthId, status: 'active', interval: 'monthly', currentPeriodEnd: until(), reason: 'Contract 1' })).status).toBe(403);
+    expect((await call('post', `/platform/tenants/${s.org}/billing/change-plan`, op, { planId: hidden.id, interval: 'monthly' })).status).toBe(403);
+    await good(call('post', `/platform/tenants/${s.org}/billing/change-plan`, op, { planId: growthId, interval: 'monthly' }));
+    expect((await call('put', `/platform/tenants/${s.org}/modules/hrm`, op, { status: 'available' })).status).toBe(403);
+    await good(call('put', `/platform/tenants/${s.org}/modules/crm`, op, { status: 'suspended' }));
+    await good(call('put', `/platform/tenants/${s.org}/modules/crm`, op, { status: 'available' }));
+  });
+
+  it('follows the same rules as a change by the customer, and the customer sees it', async () => {
+    const s = await paying('growth');
+    await good(call('post', '/branches', s.t, { name: 'Second', code: 'B2', city: 'Erode', state: 'Tamil Nadu' }));
+    const set = (planId: string) => call('put', `/platform/tenants/${s.org}/subscription`, staff, { planId, status: 'active', interval: 'monthly', currentPeriodEnd: until(), reason: 'Contract 1' });
+    const r = await set(starterId);
+    expect([r.status, code(r)]).toEqual([409, 'LIMIT_REACHED']);
+    // A longer period on the same plan does not take away what the customer kept from an earlier version of the plan.
+    await as(s, () => db().subscription.updateMany({ data: { usersLimit: 77 } }));
+    await good(set(growthId));
+    expect(await as(s, async () => (await db().subscription.findFirstOrThrow()).usersLimit)).toBe(77);
+    expect(await as(s, () => db().auditLog.count({ where: { action: 'subscription.set_by_team' } }))).toBe(1);
+
+    const { s: covered } = await withAddon();
+    await good(call('put', `/platform/tenants/${covered.org}/subscription`, staff, { planId: growthId, status: 'active', interval: 'monthly', currentPeriodEnd: (await periodEnd(covered)).toISOString(), reason: 'Contract 1' }));
+    expect((await extras(covered))[0]!.endsAt).not.toBeNull();
+    expect(await credit(covered)).toBeGreaterThan(49_000);
   });
 });
 
@@ -320,6 +529,10 @@ describe('recommendations', () => {
     expect(code(await call('get', '/purchase-orders', s.t))).toBe('PLAN_REQUIRED');
     const items = async () => (await good(call('get', '/billing/recommendations', s.t))).items as Json[];
     await vi.waitFor(async () => expect((await items()).map((i) => i.key)).toContain('purchasing.orders'));
+    // One branch of one is normal for a small shop, until it wants a second.
+    expect((await items()).map((i) => i.key)).not.toContain('branches');
+    expect(code(await call('post', '/branches', s.t, { name: 'Second', code: 'SEC' }))).toBe('LIMIT_REACHED');
+    await vi.waitFor(async () => expect((await items()).map((i) => i.key)).toContain('branches'));
     const branch = (await items()).find((i) => i.key === 'branches');
     expect(branch).toMatchObject({ state: 'full:1', reason: 'You have reached the limit: 1 of 1 branches.', offers: [{ kind: 'plan', name: 'Growth' }], dataNote: expect.stringContaining('exactly as they are') });
     await good(call('post', '/billing/recommendations/branches/dismiss', s.t, { state: branch.state }));
