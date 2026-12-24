@@ -69,8 +69,8 @@ Customers never see internal notes, the priority the team sets, who is assigned,
 ## Limits
 
 - Mail that a customer sends to the support address stays in the mailbox. It does not become a request in the console.
-- The team gets a mail for a new request, chat, call or enquiry. It gets none when a customer writes again in the same
-  request, so the inbox has to be looked at.
+- The team gets a mail for a new request, chat, call or enquiry, and for the first message a customer writes after an answer.
+  Further messages before the next answer bring no mail, so the inbox has to be looked at.
 - Chat refreshes about every five seconds. It is not instant, and nobody is told by sound.
 - A business that GoDevsFlow has suspended as a whole cannot sign in. It can only use the website form or the mailbox.
 - The help screens are in the web app. The phone app has none yet, and on Starter the phone app is not part of the plan.

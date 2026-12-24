@@ -138,7 +138,7 @@ supportRouter.get('/support/conversations/:id', async (req, res) => {
 /** Writing to a conversation that waits for the customer, or was resolved, puts it back with the team. */
 supportRouter.post('/support/conversations/:id/messages', async (req, res) => {
   const { body } = parse(z.object({ body: text(1, SUPPORT_LIMITS.message) }), req.body);
-  const { id } = await load(req);
+  const { id, number, status: was } = await load(req);
   const { row, replayed } = await once<MessageRow>(req,
     (key) => db().supportMessage.findFirst({ where: { idempotencyKey: mine(req, key), conversationId: id }, select: messageFields }),
     async (key) => {
@@ -153,6 +153,8 @@ supportRouter.post('/support/conversations/:id/messages', async (req, res) => {
       if (status !== c.status) await addHistory([{ conversationId: id, kind: 'status', from: c.status, to: status }]);
       return m;
     });
+  // Only the first message after an answer: until the team answers again, it already waits in the inbox.
+  if (!replayed && (was === 'waiting_customer' || finished(was))) mailSupport(await supportSettings(), `New message in ${number}`, 'The customer wrote again. Read it in the console.', `/platform-admin/helpdesk/${id}`);
   res.status(replayed ? 200 : 201).json(shown(req, row));
 });
 

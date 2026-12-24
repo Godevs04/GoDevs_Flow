@@ -425,8 +425,13 @@ describe('mail', () => {
     expect((await answer('And more')).body.mail).toBe('not_needed');
     await post(o.token, `/support/conversations/${c.id}/read`);
     expect((await answer('Third')).body.mail).toBe('sent');
+    // The team hears once that the customer wrote back, not about every line.
+    const write = (body: string) => post(o.token, `/support/conversations/${c.id}/messages`, { body });
+    expect((await write('Still not http://evil.test')).status).toBe(201);
+    expect((await write('Hello?')).status).toBe(201);
     await drainJobs();
-    expect(mails.map((m) => m.to)).toEqual(['help@godevs.test', o.email, o.email]);
+    expect(mails.map((m) => m.to)).toEqual(['help@godevs.test', o.email, o.email, 'help@godevs.test']);
+    expect(mails[3]).toMatchObject({ title: `New message in ${c.number}` });
     expect(mails[1]).toMatchObject({ title: `GoDevsFlow support answered ${c.number}`, link: `/app/help/${c.id}` });
     expect(JSON.stringify(mails)).not.toMatch(/evil|Bcc|1234/i);
     // Someone reading along in a chat gets no mail for every line.

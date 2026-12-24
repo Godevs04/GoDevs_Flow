@@ -2,25 +2,29 @@ import { FileText, Mail as MailIcon, MessageCircle, Phone, Ticket, type LucideIc
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LINK, List, Section, TextPage } from './layout';
-import { openingHours, useSupport, zoneName, type SupportInfo } from './support';
+import type { SupportChannelId } from '@godevsflow/shared/support';
+import { closedOn, openingHours, useSupport, zoneName } from './support';
 
 /** Shows only what is switched on. No answer times, because none are promised. */
 export function SupportPage() {
   const { data, isLoading } = useSupport();
-  const hours = data && anyOn(data) ? openingHours(data.hours ?? []) : [];
+  const on = (c: SupportChannelId) => !!data?.channels.includes(c);
+  const anyOn = !!data?.channels.length;
+  const hours = anyOn ? openingHours(data.hours) : [];
+  const closed = (data?.holidays ?? []).slice(0, 6);
   return (
     <TextPage title="Support" intro="How to get help with GoDevsFlow.">
       <Section title="Ways to reach us">
         <ul aria-busy={isLoading} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Way icon={FileText} title="Enquiry form">For any question, also before you are a customer. You get a reference number. <Link className={LINK} to="/contact">Open the form</Link></Way>
-          {data?.channels?.email && data.email && <Way icon={MailIcon} title="Email">Write to <a className={`${LINK} [overflow-wrap:anywhere]`} href={`mailto:${data.email}`}>{data.email}</a>.</Way>}
-          {data?.channels?.tickets && <Way icon={Ticket} title="Support ticket">Sign in and open a ticket inside the app. Question and answers stay together there.</Way>}
-          {data?.channels?.chat && <Way icon={MessageCircle} title="Chat">Sign in and write to us in the chat inside the app.</Way>}
-          {data?.channels?.phone && <Way icon={Phone} title="Phone call">Sign in and ask for a call inside the app. We call you at the agreed time.</Way>}
+          {on('email') && data?.email && <Way icon={MailIcon} title="Email">Write to <a className={`${LINK} [overflow-wrap:anywhere]`} href={`mailto:${data.email}`}>{data.email}</a>.</Way>}
+          {on('ticket') && <Way icon={Ticket} title="Support ticket">Sign in and open a ticket inside the app. Question and answers stay together there.</Way>}
+          {on('chat') && <Way icon={MessageCircle} title="Chat">Sign in and write to us in the chat inside the app.</Way>}
+          {on('phone') && <Way icon={Phone} title="Phone call">Sign in and ask for a call inside the app. We call you at the agreed time.</Way>}
         </ul>
         {/* As high as the usual answer, so that nothing moves when it arrives. */}
-        <div aria-live="polite" className={anyOn(data) ? undefined : 'min-h-[78px] sm:min-h-[26px]'}>
-          {isLoading ? <p>We are checking which other ways are open…</p> : !anyOn(data) && (
+        <div aria-live="polite" className={anyOn ? undefined : 'min-h-[78px] sm:min-h-[26px]'}>
+          {isLoading ? <p>We are checking which other ways are open…</p> : !anyOn && (
             <p>{data ? 'Other ways to reach us are being prepared. Until they open, please use the form.' : 'We could not check just now which other ways are open. The form is the surest way to reach us.'}</p>
           )}
         </div>
@@ -30,7 +34,7 @@ export function SupportPage() {
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
             {hours.map((h) => <div key={h.days} className="contents"><dt>{h.days}</dt><dd className="font-medium text-ink">{h.times}</dd></div>)}
           </dl>
-          <p className="text-[13.5px] text-ink-3">All times are {zoneName(data!.timezone)}.</p>
+          <p className="text-[13.5px] text-ink-3">All times are {zoneName(data!.timezone)}.{closed.length > 0 && ` Closed on ${closed.map(closedOn).join(', ')}.`}</p>
         </Section>
       )}
       <Section title="So that we can help faster">
@@ -47,8 +51,6 @@ export function SupportPage() {
     </TextPage>
   );
 }
-
-const anyOn = (s?: SupportInfo) => !!s?.channels && ((s.channels.email && !!s.email) || s.channels.tickets || s.channels.chat || s.channels.phone);
 
 function Way({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (

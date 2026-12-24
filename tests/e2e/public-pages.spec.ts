@@ -79,12 +79,13 @@ test('an enquiry about Enterprise survives a lost connection and gets its refere
 });
 
 test('the support page shows only the ways that are switched on', async ({ page }) => {
-  const answer = { channels: { email: false, tickets: false, chat: false, phone: false }, hours: [{ day: 1, from: '10:00', to: '18:00' }], timezone: 'Asia/Kolkata', email: 'hi@godevsflow.com' };
+  // The same shape as `publicSupport` in the API.
+  const answer = { channels: [] as string[], hours: [{ day: 1, from: '10:00', to: '18:00' }], timezone: 'Asia/Kolkata', email: null, holidays: [] };
   await page.route('**/api/v1/public/support', (r) => r.fulfill({ json: answer }));
   await page.goto('/support');
   await expect(page.getByText('Other ways to reach us are being prepared.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Support hours' })).toHaveCount(0);
-  answer.channels.chat = true;
+  answer.channels.push('chat');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Phone call' })).toHaveCount(0);

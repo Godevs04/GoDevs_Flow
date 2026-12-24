@@ -27,7 +27,7 @@ const plan = (code: string, name: string) => ({ code, name, description: null, p
 const mod = (moduleId: string, name: string) => ({ moduleId, name, description: `${name} for the shop`, category: 'operations', industries: ['*'], dependencies: [], priceMonthlyMinor: 100, priceAnnualMinor: 1000 });
 /** A server that lists more than the website may name. */
 const catalog = { defaultPlan: 'growth', plans: [plan('starter', 'Starter'), plan('growth', 'Growth'), plan('professional', 'Professional')], modules: [mod('pos', 'Counter'), mod('payroll', 'Payroll')] };
-const support = { channels: { email: true, tickets: true, chat: true, phone: true }, hours: [{ day: 1, from: '10:00', to: '18:00' }], timezone: 'Asia/Kolkata', email: 'hi@godevsflow.com' };
+const support = { channels: ['email', 'ticket', 'chat', 'phone'], hours: [{ day: 1, from: '10:00', to: '18:00' }], timezone: 'Asia/Kolkata', email: 'hi@godevsflow.com', holidays: [] };
 
 let wide = true;
 let enquiry: (body: Record<string, unknown>) => Promise<Response> = async () => json({ reference: 'ENQ-1' }, 201);
@@ -170,7 +170,7 @@ describe('the enquiry form', () => {
 
 it('support hours: days in a row with the same times are one line', () => {
   const day = (d: number, from: string, to: string) => ({ day: d, from, to });
-  expect(openingHours([day(0, '09:00', '12:00'), ...[1, 2, 3, 4].map((d) => day(d, '10:00', '18:30')), day(6, '10:00', '13:00'), day(6, '14:00', '17:00')])).toEqual([
+  expect(openingHours([day(7, '09:00', '12:00'), ...[1, 2, 3, 4].map((d) => day(d, '10:00', '18:30')), day(6, '10:00', '13:00'), day(6, '14:00', '17:00')])).toEqual([
     { days: 'Monday to Thursday', times: '10 am to 6:30 pm' },
     { days: 'Saturday', times: '10 am to 1 pm, 2 pm to 5 pm' },
     { days: 'Sunday', times: '9 am to 12 pm' },
