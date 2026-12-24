@@ -74,12 +74,15 @@ async function parseError(res: Response): Promise<ApiError> {
 
 export const refresh = async (realm: Realm) => (await refreshOutcome(realm)) === 'ok';
 
+/** A server that takes the connection and never answers must not keep a page waiting for ever. */
+const REFRESH_TIMEOUT_MS = 20_000;
+
 /** Single-flight refresh: concurrent 401s share one refresh request. */
 function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
   const s = realms[realm];
   s.refreshing ??= (async () => {
     try {
-      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-gdf-client': 'web' } });
+      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) });
       if (!res.ok) {
         if (res.status !== 401 && res.status !== 403) return 'unreachable';
         s.token = null;

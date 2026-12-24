@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, Building2, Landmark, ScanBarcode, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { emailSchema, loginSchema, passwordSchema, registerSchema } from '@godevsflow/shared/schemas';
@@ -34,7 +34,7 @@ function LedgerAside() {
     ['Billing & POS', 'Keyboard-first counters, GST invoices, thermal & A4 printing', ScanBarcode],
     ['Inventory', 'Batches, expiry, serials, transfers and audited movements', Boxes],
     ['Accounts', 'Double-entry books, GST summary, P&L and balance sheet', Landmark],
-    ['People', 'Attendance, leave and payroll with PF, ESI and PT', Users],
+    ['People', 'Employee records, attendance and leave', Users],
   ];
   return (
     <div className="flex h-full flex-col justify-center px-12 xl:px-20">
@@ -54,9 +54,27 @@ function LedgerAside() {
   );
 }
 
+const linkClass = 'inline-block font-medium text-brand hover:underline pointer-coarse:py-2';
+
+/** The page's name in the browser tab. */
+export function usePageTitle(title: string) {
+  useEffect(() => {
+    document.title = `${title} · GoDevsFlow`;
+    return () => {
+      document.title = 'GoDevsFlow';
+    };
+  }, [title]);
+}
+
+/** Says next to the button what went wrong; a message in the corner is gone after a few seconds. */
+function FormError({ children }: { children?: string }) {
+  return children ? <p role="alert" className="anim-fade rounded-control bg-danger-soft px-3 py-2 text-[13px] text-danger">{children}</p> : null;
+}
+
 type LoginValues = z.input<typeof loginSchema>;
 
 export function LoginPage() {
+  usePageTitle('Sign in');
   const navigate = useNavigate();
   const setSession = useTenant((s) => s.setSession);
   const [orgChoices, setOrgChoices] = useState<{ name: string; slug: string }[] | null>(null);
@@ -73,7 +91,7 @@ export function LoginPage() {
         setOrgChoices(e.details.organizations as { name: string; slug: string }[]);
         return;
       }
-      if (e instanceof ApiError && (e.code === 'UNAUTHENTICATED' || e.code === 'RATE_LIMITED' || e.code === 'TENANT_SUSPENDED')) {
+      if (e instanceof ApiError && !e.details?.fields) {
         setError('root', { message: e.message });
         return;
       }
@@ -84,7 +102,7 @@ export function LoginPage() {
   return (
     <AuthFrame>
       <h1 className="text-[28px] leading-9 font-semibold tracking-[-0.015em]">Sign in</h1>
-      <p className="mt-1 text-ink-3">Use the email your organisation admin registered for you.</p>
+      <p className="mt-1 text-ink-3">Use the email you registered with, or the one your business gave you.</p>
       <form onSubmit={onSubmit} className="mt-7 flex flex-col gap-4" noValidate>
         <Field label="Work email" error={formState.errors.email?.message}>
           {(p) => <Input {...p} {...register('email')} type="email" autoComplete="username" autoFocus />}
@@ -92,7 +110,7 @@ export function LoginPage() {
         <Field label="Password" error={formState.errors.password?.message}>
           {(p) => <Input {...p} {...register('password')} type="password" autoComplete="current-password" />}
         </Field>
-        <Link to="/forgot-password" className="-mt-2 self-start text-[13px] font-medium text-brand hover:underline">Forgot your password?</Link>
+        <Link to="/forgot-password" className={`-mt-2 self-start text-[13px] ${linkClass}`}>Forgot your password?</Link>
         {orgChoices && (
           <fieldset className="anim-fade rounded-control border border-line bg-panel p-3">
             <legend className="px-1 text-[13px] font-medium">This email belongs to more than one organisation</legend>
@@ -117,19 +135,20 @@ export function LoginPage() {
             </div>
           </fieldset>
         )}
-        {formState.errors.root && (
-          <p role="alert" className="anim-fade rounded-control bg-danger-soft px-3 py-2 text-[13px] text-danger">
-            {formState.errors.root.message}
-          </p>
-        )}
+        <FormError>{formState.errors.root?.message}</FormError>
         <Button type="submit" variant="primary" size="lg" loading={formState.isSubmitting}>
           Sign in
         </Button>
       </form>
       <p className="mt-6 text-[13px] text-ink-3">
         New to GoDevsFlow?{' '}
-        <Link to="/register" className="font-medium text-brand hover:underline">
+        <Link to="/register" className={linkClass}>
           Register your business
+        </Link>
+        <br />
+        Cannot sign in?{' '}
+        <Link to="/contact" className={linkClass}>
+          Get help
         </Link>
       </p>
     </AuthFrame>
@@ -143,30 +162,35 @@ interface PublicPlan { code: string; name: string; trialDays: number; priceMonth
 
 /** Plans on offer, for the plan chosen on the homepage (absent or unknown: the default plan, chosen by the server). */
 function usePublicPlans() {
-  const [plans, setPlans] = useState<PublicPlan[] | null>(null);
+  const [catalog, setCatalog] = useState<{ plans: PublicPlan[] | null; defaultPlan?: string }>({ plans: null });
   useEffect(() => {
     let live = true;
-    fetch(`${API_ORIGIN}/api/v1/public/catalog`)
+    fetch(`${API_ORIGIN}/api/v1/public/catalog`, { signal: AbortSignal.timeout(5_000) })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { plans: PublicPlan[] } | null) => live && setPlans(d?.plans ?? []))
-      .catch(() => live && setPlans([]));
+      .then((d: { plans: PublicPlan[]; defaultPlan?: string } | null) => live && setCatalog({ plans: d?.plans ?? [], defaultPlan: d?.defaultPlan }))
+      .catch(() => live && setCatalog({ plans: [] }));
     return () => {
       live = false;
     };
   }, []);
-  return plans;
+  return catalog;
 }
 
 export function RegisterPage() {
+  usePageTitle('Register your business');
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const setSession = useTenant((s) => s.setSession);
-  const [step, setStep] = useState<1 | 2>(1);
+  const location = useLocation();
   const [business, setBusiness] = useState<z.output<typeof businessStep> | null>(null);
-  const plans = usePublicPlans();
+  // The step is part of the browser's history, so Back leads to the first step and what was typed stays. After a reload
+  // the business details are gone, so it starts at the first step again.
+  const step = business && (location.state as { step?: number } | null)?.step === 2 ? 2 : 1;
+  const setStep = (to: 1 | 2) => void (to === 1 ? navigate(-1) : navigate({ search: location.search }, { state: { step: 2 } }));
+  const { plans, defaultPlan } = usePublicPlans();
   const wanted = params.get('plan');
   const [planCode, setPlanCode] = useState<string | null>(null);
-  const chosen = plans?.find((p) => p.code === (planCode ?? wanted)) ?? null;
+  const chosen = plans?.find((p) => p.code === (planCode ?? wanted)) ?? (wanted ? null : plans?.find((p) => p.code === defaultPlan)) ?? null;
   // Without a list to check against, send the plan of the link: the server refuses one that is not on sale. Leaving it
   // out would start another plan than the one that was clicked.
   const code = chosen?.code ?? (plans?.length ? null : wanted);
@@ -181,6 +205,10 @@ export function RegisterPage() {
       setSession(res.accessToken, res.session);
       void navigate('/app', { replace: true });
     } catch (e) {
+      if (e instanceof ApiError && !e.details?.fields) {
+        oForm.setError('root', { message: e.message });
+        return;
+      }
       const handled = applyServerErrors(e, oForm.setError, { 'owner.name': 'name', 'owner.email': 'email', 'owner.password': 'password' });
       if (handled && e instanceof ApiError && Object.keys(e.details?.fields ?? {}).some((k) => k.startsWith('organization.'))) setStep(1);
     }
@@ -200,7 +228,7 @@ export function RegisterPage() {
             onChange={(e) => setPlanCode(e.target.value || null)}
             aria-label="Plan for the free trial"
           >
-            {!chosen && <option value="">Recommended plan</option>}
+            {!chosen && <option value="">Choose a plan</option>}
             {plans.map((p) => (
               <option key={p.code} value={p.code}>
                 {p.name} · {p.trialDays} days free
@@ -260,6 +288,7 @@ export function RegisterPage() {
           <Field label="Password" error={oForm.formState.errors.password?.message} hint="At least 10 characters with a letter and a number.">
             {(p) => <Input {...p} {...oForm.register('password')} type="password" autoComplete="new-password" />}
           </Field>
+          <FormError>{oForm.formState.errors.root?.message}</FormError>
           <div className="mt-1 flex gap-2">
             <Button size="lg" onClick={() => setStep(1)}>
               Back
@@ -273,7 +302,7 @@ export function RegisterPage() {
       )}
       <p className="mt-6 text-[13px] text-ink-3">
         Already registered?{' '}
-        <Link to="/login" className="font-medium text-brand hover:underline">
+        <Link to="/login" className={linkClass}>
           Sign in
         </Link>
       </p>

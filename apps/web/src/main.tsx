@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
+import { RouteError } from './app/RouteError';
 import { ApiError, forgetOnceKeys } from './lib/api';
 import { onPersonChange } from './lib/session';
 import { Toaster } from './ui';
@@ -25,7 +26,7 @@ onPersonChange(() => {
 });
 
 // Each experience is a separate chunk: tenant users never download platform-console code and vice versa.
-const router = createBrowserRouter([
+const router = createBrowserRouter([{ errorElement: <RouteError page />, children: [
   // Public homepage: brand, products, industries and live pricing; its own chunk, no session needed.
   { path: '/', lazy: async () => ({ Component: (await import('./home/LandingPage')).LandingPage }) },
   // Public pages the app stores link to; no session needed.
@@ -34,8 +35,10 @@ const router = createBrowserRouter([
   { path: '/contact', lazy: async () => ({ Component: (await import('./home/legal')).ContactPage }) },
   { path: '/delete-account', lazy: async () => ({ Component: (await import('./home/DeleteAccountPage')).DeleteAccountPage }) },
   { path: '/platform-admin/*', lazy: async () => ({ Component: (await import('./platform/PlatformApp')).PlatformApp }) },
+  // Must list the paths of GuestApp.
+  ...['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'].map((path) => ({ path, lazy: async () => ({ Component: (await import('./app/GuestApp')).GuestApp }) })),
   { path: '*', lazy: async () => ({ Component: (await import('./app/TenantApp')).TenantApp }) },
-]);
+] }]);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -8,7 +8,7 @@ import { ApiError, tenantApi } from '../lib/api';
 import { applyServerErrors } from '../lib/forms';
 import { useTenant, type TenantSession } from '../lib/session';
 import { Button, Field, Input, toast } from '../ui';
-import { AuthFrame } from './auth-pages';
+import { AuthFrame, usePageTitle } from './auth-pages';
 
 const heading = 'text-[28px] leading-9 font-semibold tracking-[-0.015em]';
 const textLink = 'font-medium text-brand hover:underline';
@@ -30,6 +30,7 @@ function useLinkToken() {
 const askSchema = z.object({ email: emailSchema });
 
 export function ForgotPasswordPage() {
+  usePageTitle('Forgot your password?');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const { register, handleSubmit, formState, setError } = useForm<z.input<typeof askSchema>>({ resolver: zodResolver(askSchema), defaultValues: { email: '' } });
   const submit = handleSubmit(async ({ email }) => {
@@ -71,6 +72,7 @@ export function ForgotPasswordPage() {
 const choose = z.object({ password: passwordSchema, repeat: z.string() }).refine((v) => v.password === v.repeat, { path: ['repeat'], message: 'The two passwords are not the same' });
 
 export function ResetPasswordPage() {
+  usePageTitle('Choose a new password');
   const token = useLinkToken();
   const [email, setEmail] = useState<string | null>(null);
   const [dead, setDead] = useState<string | null>(token ? null : 'This link is not complete. Open it from the message again, or ask for a new one.');
@@ -122,6 +124,7 @@ export function ResetPasswordPage() {
 }
 
 export function VerifyEmailPage() {
+  usePageTitle('Confirm your email');
   const token = useLinkToken();
   const [state, setState] = useState<'busy' | 'done' | { problem: string; again: boolean }>(token ? 'busy' : { problem: 'This link is not complete. Open it from the message again.', again: false });
   const [attempt, setAttempt] = useState(0);

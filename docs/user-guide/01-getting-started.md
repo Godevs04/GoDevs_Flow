@@ -21,8 +21,12 @@ account and has no links that leave GoDevsFlow. From it a visitor can:
 ## Signing in
 
 Open the address your administrator gave you and sign in with your work email and password.
-Five wrong passwords in a row lock the account for 15 minutes. Ask your administrator to reset a forgotten
-password.
+Five wrong passwords in a row lock the account for 15 minutes. If you forgot the password, choose **Forgot your
+password?** on the sign-in page: you get an email with a link that works once, for one hour. A new password signs you
+out on every device.
+
+After registering a business, open the link in the message we send you to confirm your email address. You can work
+meanwhile; a line at the top of the page reminds you and sends the link again.
 
 ![Sign-in screen](screenshots/login.png)
 

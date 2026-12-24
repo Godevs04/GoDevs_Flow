@@ -47,7 +47,7 @@ export const registerSchema = z.object({
   /** Plan to start the trial on (from the public homepage); the default plan when absent. */
   planCode: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{1,39}$/, 'Unknown plan').optional(),
   organization: z.object({
-    name: trimmed(2, 120),
+    name: z.string().trim().min(2, 'Enter your business name').max(120, 'Use at most 120 characters'),
     industry: z.enum(INDUSTRIES),
     gstin: gstinSchema,
     phone: optionalText(20),
