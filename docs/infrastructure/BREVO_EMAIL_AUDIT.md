@@ -14,6 +14,7 @@ For the owner and the developers of GoDevsFlow. Checked on 24 December 2026 in t
 | Any SMTP server instead, for example on AWS later | The same file; used when `BREVO_API_KEY` is empty and `SMTP_HOST` is set |
 | Texts of all our emails | `apps/api/src/modules/platform/mail-templates.ts` |
 | Look of all emails, and their plain-text form | `apps/api/src/modules/customization/mail-layout.ts` |
+| Banner at the top of all emails. It is loaded from the website, so publish the website before the API | `apps/web/public/brand/email-banner-900x180.jpg` |
 | Central service: queue, retries, record, "once per event" | `apps/api/src/modules/platform/system-mail.ts` |
 | Trial reminders | `apps/api/src/modules/platform/customer-mail.ts` |
 | Results for our team | Staff console → **Email**, with **Send me a test** |

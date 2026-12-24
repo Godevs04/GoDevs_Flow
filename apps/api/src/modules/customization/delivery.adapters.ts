@@ -9,6 +9,8 @@ import nodemailer from 'nodemailer';
 import { config } from '../../config';
 import { mailHtml, mailText } from './mail-layout';
 
+export type MailTone = 'normal' | 'attention' | 'problem';
+
 export interface OutgoingMessage {
   /** Our own id of this message, a UUID. The same id again is the same message, so the mail service does not send it twice. */
   id?: string;
@@ -19,6 +21,16 @@ export interface OutgoingMessage {
   button?: string;
   /** Absolute URL when APP_PUBLIC_URL is set, otherwise the in-app path. */
   link?: string;
+  // Only for the look of an email. Whoever reads the plain text misses nothing: these repeat what title and body say.
+  /** A word or two above the title, such as "Billing". */
+  label?: string;
+  tone?: MailTone;
+  /** Shown large. */
+  amount?: { label: string; value: string };
+  /** Label and value, one line each. */
+  facts?: [string, string][];
+  /** A remark at the end, also in the plain text. */
+  note?: string;
 }
 
 export interface DeliveryAdapter {
