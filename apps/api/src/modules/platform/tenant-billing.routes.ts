@@ -32,6 +32,8 @@ export const tenantBillingRouter = Router();
 
 const actorOf = (req: Request): Actor => ({ kind: 'tenant', id: req.auth!.userId, name: req.auth!.userName });
 const orgOf = (req: Request) => req.auth!.organizationId;
+/** What staff write down about a payment is not for the customer. */
+const ownPayments = { ...invoiceInclude.payments, omit: { attentionNote: true, attentionDoneBy: true } };
 const canPay = () => { const { ready, test } = onlinePayment(); return { ready, test }; };
 
 // ---- subscription overview ----------------------------------------------------------
@@ -42,7 +44,7 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
     db().subscription.findFirst(),
     getAccount(organizationId),
     db().subscriptionPlan.findMany({ where: { status: 'active' }, orderBy: [{ priceMonthlyMinor: 'asc' }, { code: 'asc' }] }),
-    db().saasInvoice.findMany({ omit: { seller: true, billTo: true, bank: true }, include: { payments: invoiceInclude.payments }, orderBy: [{ issueDate: 'desc' }, { id: 'desc' }], take: 12 }),
+    db().saasInvoice.findMany({ omit: { seller: true, billTo: true, bank: true }, include: { payments: ownPayments }, orderBy: [{ issueDate: 'desc' }, { id: 'desc' }], take: 12 }),
     db().marketplaceOrder.findMany({ where: { status: { in: ['awaiting_payment', 'payment_submitted'] } }, orderBy: { id: 'desc' } }),
     getBillingSettings(),
   ]);
@@ -89,12 +91,12 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
 // ---- invoices -----------------------------------------------------------------------
 
 tenantBillingRouter.get('/billing/invoices', requirePermission('core.subscription.view'), async (_req, res) => {
-  const items = await db().saasInvoice.findMany({ omit: { seller: true, billTo: true, bank: true }, include: { payments: invoiceInclude.payments }, orderBy: [{ issueDate: 'desc' }, { id: 'desc' }], take: 200 });
+  const items = await db().saasInvoice.findMany({ omit: { seller: true, billTo: true, bank: true }, include: { payments: ownPayments }, orderBy: [{ issueDate: 'desc' }, { id: 'desc' }], take: 200 });
   res.json({ items });
 });
 
 async function ownInvoice(req: Request) {
-  const inv = await db().saasInvoice.findFirst({ where: { id: idParam(req, 'id', 'Invoice') }, include: invoiceInclude });
+  const inv = await db().saasInvoice.findFirst({ where: { id: idParam(req, 'id', 'Invoice') }, omit: { bank: true }, include: { ...invoiceInclude, payments: ownPayments } });
   if (!inv) throw notFound('Invoice');
   return inv;
 }
