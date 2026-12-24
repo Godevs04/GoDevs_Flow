@@ -6,7 +6,10 @@ for (const who of ['owner@sakthielectronics.demo', 'owner@nilgirifresh.demo', 'o
     test.setTimeout(150_000);
     await tenantLogin(page, who);
     const menu = page.getByRole('navigation', { name: 'Main' });
-    const paths = [...new Set(await menu.locator('a[href^="/app/"]').evaluateAll((a) => a.map((x) => x.getAttribute('href')!)))];
+    const links = menu.locator('a[href^="/app/"]');
+    // The menu is drawn a moment after the address changes. Read before that, it is empty.
+    await expect.poll(() => links.count(), { timeout: 15_000 }).toBeGreaterThan(10);
+    const paths = [...new Set(await links.evaluateAll((a) => a.map((x) => x.getAttribute('href')!)))];
     expect(paths.length).toBeGreaterThan(10);
     const blank: string[] = [];
     for (const path of paths) {
