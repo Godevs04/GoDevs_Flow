@@ -13,7 +13,7 @@ import { db, type Prisma } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { isUuid } from '../../lib/list';
 import { defineJob, enqueue, jobsLogger } from '../../lib/jobs/queue';
-import { runWithTenant } from '../../lib/tenant-context';
+import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { loadTenantAuth, type TenantAuth } from '../../middleware/auth';
 import { newStorageKey, storage } from '../documents/storage';
 
@@ -134,6 +134,23 @@ defineJob<RunData>('job.run', async (data, ctx) => {
     }
   });
 }, { attempts: 2, backoffMs: 5_000 });
+
+/** Deletes the files of exports that nobody can download any more. The record of the export stays. Safe to run at any time. */
+export async function clearExpiredFiles(now = new Date()) {
+  const old = await withoutTenant('job files: expired exports of all businesses', () =>
+    db().jobRun.findMany({ where: { fileStorageKey: { not: null }, expiresAt: { lt: new Date(now.getTime() - 3_600_000) } }, select: { id: true, organizationId: true, fileStorageKey: true }, orderBy: { expiresAt: 'asc' }, take: 500 }));
+  let removed = 0;
+  for (const r of old) {
+    try {
+      await storage().remove(r.fileStorageKey!);
+      await runWithTenant({ organizationId: r.organizationId }, () => db().jobRun.update({ where: { id: r.id }, data: { fileStorageKey: null } }));
+      removed++;
+    } catch (err) {
+      jobsLogger.warn({ err, runId: r.id }, 'expired export could not be removed');
+    }
+  }
+  return removed;
+}
 
 /** Public shape of a run (never the storage key). */
 export function publicRun(r: { id: string; type: string; label: string; status: string; progress: number; input: unknown; resultSummary: string | null; resultRows: number | null; fileName: string | null; fileSizeBytes: number | null; error: string | null; createdAt: Date; startedAt: Date | null; finishedAt: Date | null; expiresAt: Date | null }) {

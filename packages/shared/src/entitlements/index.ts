@@ -32,7 +32,7 @@ export interface FeatureDef {
 export const FEATURES = {
   'mobile.access': { name: 'Android and iPhone app', kind: 'switch', state: 'available', group: 'Apps', benefit: 'Run the business from your phone: sales, stock, barcode scanning, receiving goods and cash.' },
   'purchasing.orders': { name: 'Purchase orders', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Order from suppliers in writing, approve orders, and receive goods against them.', permissions: ['purchasing.order.'] },
-  'automation.approvals': { name: 'Approval workflows', kind: 'switch', state: 'available', group: 'Automation', benefit: 'Send large orders, discounts or leave to the right person before they go through.' },
+  'automation.approvals': { name: 'Approval workflows', kind: 'switch', state: 'available', group: 'Automation', benefit: 'Send large orders or leave to the right person before they go through.' },
   users: { name: 'Users', kind: 'limit', state: 'available', group: 'Capacity', unit: 'users', benefit: 'Give more of your team their own sign-in and rights.' },
   branches: { name: 'Branches', kind: 'limit', state: 'available', group: 'Capacity', unit: 'branches', benefit: 'Manage more locations from one account.' },
   warehouses: { name: 'Stock locations', kind: 'limit', state: 'available', group: 'Capacity', unit: 'stock locations', benefit: 'Track stock separately in more places.' },

@@ -9,10 +9,11 @@ import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
 import { PermanentDeliveryError, setDeliveryAdapter } from '../src/modules/customization/delivery.adapters';
 import { sendSystemMail } from '../src/modules/platform/system-mail';
-import { LocalDiskStorage, useStorage } from '../src/modules/documents/storage';
+import { LocalDiskStorage, storage, useStorage } from '../src/modules/documents/storage';
 import { dueNight, localTime, runScheduledNightAudits } from '../src/modules/hotel/night-audit';
 import { registerCoreSchedules } from '../src/modules/jobs/schedules';
 import { signJobLink } from '../src/modules/jobs/jobs.routes';
+import { clearExpiredFiles } from '../src/modules/jobs/runs.service';
 import { api, auth, businessOrg, login, PASSWORD, product, registerOrg, roleId, useDatabase } from './helpers';
 
 useDatabase();
@@ -234,6 +235,16 @@ describe('background exports', () => {
     const late = await api().post(`${V}/job-runs/${run.id}/link`).set(auth(o.token)).send({});
     expect(late.status).toBe(409);
     expect((await api().get(`${V}/job-runs/${run.id}`).set(auth(o.token))).body.file.expired).toBe(true);
+    // Its file is deleted an hour later; the record of the export stays.
+    const row = () => runWithTenant({ organizationId: o.orgId }, () => db().jobRun.findUniqueOrThrow({ where: { id: run.id } }));
+    const key = (await row()).fileStorageKey!;
+    await clearExpiredFiles();
+    expect(await storage().exists(key)).toBe(true);
+    await clearExpiredFiles(new Date(Date.now() + 2 * 3_600_000));
+    expect(await storage().exists(key)).toBe(false);
+    expect((await row()).fileStorageKey).toBeNull();
+    const again = await api().post(`${V}/job-runs/${run.id}/link`).set(auth(o.token)).send({});
+    expect(again.body.error.message).toContain('expired');
   });
 
   it('refuses a link while the job is not finished', async () => {
@@ -282,6 +293,11 @@ describe('scheduled hotel night audit', () => {
 
     // before the time: not due; after: posts tonight once, however often the scheduler ticks
     expect(await runScheduledNightAudits(ist(today(), '22:00'))).toBe(0);
+    // and not while there is no plan
+    const plan = (status: 'cancelled' | 'trialing') => runWithTenant({ organizationId: o.orgId }, () => db().subscription.updateMany({ data: { status } }));
+    await plan('cancelled');
+    expect(await runScheduledNightAudits(late)).toBe(0);
+    await plan('trialing');
     expect(await runScheduledNightAudits(late)).toBe(1);
     expect(await runScheduledNightAudits(late)).toBe(0);
     const orgId = o.orgId;

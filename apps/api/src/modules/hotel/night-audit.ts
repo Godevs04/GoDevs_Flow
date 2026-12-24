@@ -16,6 +16,7 @@ import { notFound } from '../../lib/errors';
 import { parse } from '../../lib/http';
 import { jobsLogger } from '../../lib/jobs/queue';
 import { branchScope } from '../../lib/list';
+import { subscriptionStanding } from '../../lib/subscription';
 import { currentTenant, runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
@@ -124,6 +125,8 @@ export async function runScheduledNightAudits(now = new Date()) {
     const active = await withoutTenant('night-audit scheduler: organisation status', () => db().organization.findFirst({ where: { id: organizationId, status: 'active' }, select: { id: true } }));
     if (!active) continue;
     await runWithTenant({ organizationId }, async () => {
+      // After a lapse nobody can see or correct what it posts. Nights missed can be closed by hand once there is a plan again.
+      if (subscriptionStanding(await db().subscription.findFirst()) === 'lapsed') return;
       if (!(await db().moduleEntitlement.findFirst({ where: { moduleId: 'hotel', status: 'activated' }, select: { id: true } }))) return;
       for (const s of list) {
         const night = dueNight(s.localTime, now)!;

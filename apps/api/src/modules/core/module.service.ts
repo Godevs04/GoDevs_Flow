@@ -3,6 +3,7 @@ import { activeDependants, getModule, missingDependencies } from '@godevsflow/sh
 import { db } from '../../db/client';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { subscriptionStanding } from '../../lib/subscription';
+import { holdPlan } from './limits';
 
 /** All functions here must run inside the organisation's tenant context. */
 
@@ -43,6 +44,7 @@ export async function activateModule(moduleId: string, actorId: string | undefin
   if (!def || !code || def.lifecycle !== 'published' || !code.implemented) throw notFound('Module');
   if (code.alwaysOn) throw conflict('This module is always on');
 
+  await holdPlan();
   const sub = await db().subscription.findFirst();
   if (subscriptionStanding(sub) === 'lapsed') throw new AppError('SUBSCRIPTION_INACTIVE', 'Renew your subscription before activating modules');
   const ent = await db().moduleEntitlement.findFirst({ where: { moduleId } });

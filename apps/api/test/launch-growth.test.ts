@@ -2,7 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { db } from '../src/db/client';
+import { db, inTransaction } from '../src/db/client';
+import { lockSubscription } from '../src/modules/platform/billing.service';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { api, auth, businessOrg, login, PASSWORD, product, registerOrg, roleId, useDatabase } from './helpers';
 
@@ -131,5 +132,26 @@ describe('what is not on sale', () => {
     const s = await registerOrg({ industry: 'supermarket' });
     expect((await get(s.token, '/modules')).body.items.filter((m: Json) => m.category === 'industry').map((m: Json) => m.moduleId)).toEqual(['supermarket']);
     expect((await post(o.token, '/marketplace/orders', { moduleId: 'supermarket' })).status).toBe(409);
+  });
+});
+
+describe('while the plan is being changed', () => {
+  it('a new user and a module wait for it, and are judged by what is true afterwards', async () => {
+    const o = await readyOrg();
+    const role = await roleId(o.token, 'cashier');
+    const answered: string[] = [];
+    const send = (name: string, p: string, b: object) => post(o.token, p, b).then((r) => { answered.push(name); return r; });
+    let user: ReturnType<typeof send> | undefined;
+    let module: ReturnType<typeof send> | undefined;
+    await runWithTenant({ organizationId: o.orgId }, () => inTransaction(async (tx) => {
+      await lockSubscription(o.orgId);
+      user = send('user', '/users', { name: 'Late', email: `late-${randomUUID().slice(0, 8)}@example.test`, password: PASSWORD, roleIds: [role], branchAccess: { all: true, branchIds: [] } });
+      module = send('module', '/modules/pos/activate', {});
+      await new Promise((r) => setTimeout(r, 1_500));
+      expect(answered).toEqual([]);
+      await tx.subscription.updateMany({ data: { status: 'cancelled' } });
+    }));
+    expect((await module!).body.error?.code).toBe('SUBSCRIPTION_INACTIVE');
+    expect((await user!).status).toBe(201);
   });
 });
