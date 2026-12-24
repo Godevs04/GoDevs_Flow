@@ -23,7 +23,7 @@ Phone app (test version) ─► the same API     │
 |---|---|---|---|
 | Website | Vercel Hobby | 0 | Online at `godevsflow.com` |
 | API | Render Free | 0 | `render.yaml` is set to `free`, no account |
-| Database | Neon Free | 0 | Tables and restricted user exist, no data |
+| Database | Neon Free | 0 | Tables, restricted user and demo data exist |
 | Redis | None | 0 | [Not needed](UPSTASH_REDIS_DECISION.md) |
 | Files | **Open** | Sevalla: small, but not 0 | No bucket. The code works with any S3-compatible one |
 | Error tracking | Sentry Developer | 0 | **Not in the code.** An account alone does nothing |

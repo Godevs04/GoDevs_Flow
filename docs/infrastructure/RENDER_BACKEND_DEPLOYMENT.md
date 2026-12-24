@@ -8,7 +8,7 @@ For the person who sets up the hosting. Prepared on 24 December 2026. **Nothing 
 |---|---|
 | `render.yaml` in the repository | Ready, and valid against Render's published format |
 | Image `apps/api/Dockerfile` | Built, started and checked by GitHub's `image` job on 24 December 2026 |
-| Database | [Ready on Neon](NEON_POSTGRESQL_SETUP.md): tables, restricted user, no data |
+| Database | [Ready on Neon](NEON_POSTGRESQL_SETUP.md): tables, restricted user, demo data |
 | Render account | Does not exist |
 
 ## Configuration required
@@ -23,7 +23,7 @@ For the person who sets up the hosting. Prepared on 24 December 2026. **Nothing 
 4. Copy `MFA_ENCRYPTION_KEY` from Render to a safe place outside Render. If it is lost, staff cannot sign in.
 5. Wait for "Live", then open `https://<service>.onrender.com/health`. It must say `"status":"ok"` and `"database":"up"`.
 6. Measure `TRUST_PROXY` ([below](#trust_proxy)).
-7. First setup from a trusted computer: `pnpm platform:setup --catalogue <file>`, with the API's `DATABASE_URL` set for that one command. The plans stay hidden until they are published.
+7. Not needed while [demo data](NEON_POSTGRESQL_SETUP.md#demo-data) is in the database. On an empty one, first setup from a trusted computer: `pnpm platform:setup --catalogue <file>`, with the API's `DATABASE_URL` set for that one command. The plans stay hidden until they are published.
 8. Add `api.godevsflow.com` as a custom domain in Render, and enter the CNAME that Render shows at Cloudflare, where the domain is managed, as "DNS only". The website is already built for this address. Do this before anybody signs in.
 
 **Every later version:** backup → `hosted-db.mjs migrate` → "Manual Deploy" in Render → check `/health` → deploy the website.
