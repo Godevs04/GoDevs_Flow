@@ -149,10 +149,15 @@ async function seedDeployments() {
   return `${releases.length} releases, ${deployments.length} deployments`;
 }
 
+/** These three get the paid, the due and the overdue invoice. An overdue one stops changes of plan, so it is not a business that shows those. */
+const FIRST = ['Vastra Boutique', 'Velan Car Care', 'Mirror & Mane Unisex Salon'];
+const rank = (name: string) => (FIRST.includes(name) ? FIRST.indexOf(name) : FIRST.length);
+
 export async function seedPlatformBilling() {
   await seedSettings();
   const paying = await platformWide('seed: paying tenants', async () => {
-    const orgs = await db().organization.findMany({ where: { status: 'active' }, select: { id: true }, orderBy: { createdAt: 'asc' } });
+    // By name: all demo businesses are made in the same moment, so an order by time would be a different one in every database.
+    const orgs = (await db().organization.findMany({ where: { status: 'active' }, select: { id: true, name: true } })).sort((a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : 1));
     const subs = await db().subscription.findMany({ where: { organizationId: { in: orgs.map((o) => o.id) }, status: { in: ['active', 'past_due'] } }, select: { organizationId: true } });
     const withSub = new Set(subs.map((s) => s.organizationId));
     return orgs.map((o) => o.id).filter((id) => withSub.has(id));
