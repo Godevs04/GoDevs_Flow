@@ -37,7 +37,15 @@ export interface SmtpOptions {
   from: string;
   /** Tests against a local server without a certificate. */
   ignoreTls?: boolean;
+  /** Refuse addresses that cannot exist, see `isInvented`. */
+  refuseInvented?: boolean;
 }
+
+/**
+ * Endings that nobody can own: the reserved ones and `.demo` of our demo businesses. Mail to them always comes back, and mail
+ * providers block senders for that.
+ */
+export const isInvented = (address: string) => /(\.(demo|test|example|invalid|localhost)|[@.]example\.(com|net|org))>?\s*$/i.test(address);
 
 export function createSmtpAdapter(o: SmtpOptions): DeliveryAdapter {
   const transport = nodemailer.createTransport({
@@ -50,6 +58,7 @@ export function createSmtpAdapter(o: SmtpOptions): DeliveryAdapter {
   return {
     channel: 'email', name: 'smtp', configured: true,
     async send(to, msg) {
+      if (o.refuseInvented && isInvented(to)) throw new PermanentDeliveryError('Not sent: this address is a made-up one');
       const text = [msg.body, msg.link ? `Open: ${msg.link}` : ''].filter(Boolean).join('\n\n') || msg.title;
       try {
         const info = await transport.sendMail({ from: o.from, to, subject: msg.title.slice(0, 200), text });
@@ -133,7 +142,7 @@ const notConfigured = (channel: 'email' | 'whatsapp'): DeliveryAdapter => ({
 function fromEnv(channel: 'email' | 'whatsapp'): DeliveryAdapter {
   if (channel === 'email') {
     if (!config.SMTP_HOST || !config.SMTP_FROM) return notConfigured('email');
-    return createSmtpAdapter({ host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_SECURE === '1', user: config.SMTP_USER, pass: config.SMTP_PASS, from: config.SMTP_FROM });
+    return createSmtpAdapter({ host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_SECURE === '1', user: config.SMTP_USER, pass: config.SMTP_PASS, from: config.SMTP_FROM, refuseInvented: config.isProd });
   }
   if (!config.WHATSAPP_TOKEN || !config.WHATSAPP_PHONE_NUMBER_ID) return notConfigured('whatsapp');
   return createWhatsAppAdapter({ token: config.WHATSAPP_TOKEN, phoneNumberId: config.WHATSAPP_PHONE_NUMBER_ID, template: config.WHATSAPP_TEMPLATE, language: config.WHATSAPP_TEMPLATE_LANG, apiBase: config.WHATSAPP_API_BASE });

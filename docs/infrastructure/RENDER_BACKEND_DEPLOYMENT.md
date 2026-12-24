@@ -49,7 +49,7 @@ A Render service starts with an empty disk after every deployment, and on the fr
 
 **Sevalla is not free:** it asks for a card and [has no free allowance](https://docs.sevalla.com/billing/pricing).
 
-**The task says to keep the existing Sevalla storage. There is none in this repository:** no code, no settings and no address of Sevalla. What exists is an adapter for any S3-compatible store. Sevalla's object storage is one, so it needs only settings and no new code:
+**The owner chose Sevalla on 24 December 2026, and the bucket exists.** It is S3-compatible, so it needs only settings and no new code. All of them are on the bucket's Settings page:
 
 | Setting | Value for Sevalla |
 |---|---|
@@ -57,7 +57,7 @@ A Render service starts with an empty disk after every deployment, and on the fr
 | `S3_REGION` | `auto` |
 | `S3_BUCKET`, both keys | From the bucket's page. Keep public access off |
 
-It was tested only with a stand-in, never with a real Sevalla bucket. Upload, download and delete one file before launch. If a Sevalla bucket exists elsewhere, only its settings are needed.
+So far tested only with a stand-in. Upload, download and delete one file in the real bucket before launch.
 
 ### Behaviour
 
