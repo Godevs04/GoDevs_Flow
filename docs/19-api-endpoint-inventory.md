@@ -1,6 +1,6 @@
 # API Endpoint Inventory (generated)
 
-Generated from the route files by `node scripts/gen-api-doc.mjs` — 636 routes. Paths are mounted under
+Generated from the route files by `node scripts/gen-api-doc.mjs` — 766 routes. Paths are mounted under
 `/api/v1` (platform routes under `/api/v1/platform`). "Permission" is the RBAC check on the route; `—` means the
 route checks access inside the handler (for example "own records only") or is part of sign-in. Every tenant route
 is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` means any permission from the list
@@ -19,6 +19,8 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/journals` | `accounting.journal.create` |
 | POST | `/journals/:id/reverse` | `accounting.journal.void` |
 | GET | `/expenses` | `accounting.expense.view` |
+| GET | `/expenses/categories` | `accounting.expense.create` |
+| GET | `/money/summary` | `accounting.summary.view` |
 | POST | `/expenses` | `accounting.expense.create` |
 | POST | `/expenses/:id/void` | `accounting.expense.void` |
 | GET | `/books/periods` | `accounting.period.view` |
@@ -103,13 +105,19 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | PATCH | `/categories/:id` | `catalog.category.manage` |
 | DELETE | `/categories/:id` | `catalog.category.manage` |
 | GET | `/products` | `catalog.product.view` |
+| GET | `/products/brands` | `catalog.product.view` |
+| GET | `/products/barcode-check` | `catalog.product.create or catalog.product.edit` |
 | GET | `/products/lookup` | `catalog.product.view` |
 | GET | `/products/:id` | `catalog.product.view` |
 | POST | `/products` | `catalog.product.create` |
 | POST | `/products/:id/variants` | `catalog.product.create` |
+| POST | `/products/import` | `catalog.product.create` |
 | PATCH | `/products/:id` | `catalog.product.edit` |
 | POST | `/products/:id/archive` | `catalog.product.delete` |
 | PUT | `/products/:id/recipe` | `restaurant.recipe.manage` |
+| POST | `/products/:id/packs` | `catalog.product.edit` |
+| PATCH | `/products/:id/packs/:packId` | `catalog.product.edit` |
+| DELETE | `/products/:id/packs/:packId` | `catalog.product.edit` |
 
 ## construction
 
@@ -157,11 +165,21 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/modules/:moduleId/deactivate` | `core.module.configure` |
 | GET | `/subscription` | `core.subscription.view` |
 | GET | `/audit-logs` | `core.audit.view` |
+| GET | `/setup/guide` | `core.organization.configure or core.user.create or catalog.product.create or purchasing.receipt.create or pos.sale.create` |
+| GET | `/setup/industry` | `core.module.configure` |
+| POST | `/setup/industry` | `core.module.configure` |
+| GET | `/setup/industry/change` | — |
+| POST | `/setup/industry/preview` | — |
+| POST | `/setup/industry/change` | — |
 | POST | `/register` | — |
 | POST | `/login` | — |
 | POST | `/refresh` | — |
 | POST | `/logout` | — |
 | GET | `/me` | — |
+| POST | `/forgot-password` | — |
+| POST | `/reset-password` | — |
+| POST | `/verify-email` | — |
+| POST | `/verify-email/send` | — |
 | GET | `/organization` | `core.organization.view` |
 | PATCH | `/organization` | `core.organization.configure` |
 | GET | `/branches` | `core.branch.view` |
@@ -190,6 +208,7 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | PATCH | `/customers/:id` | `crm.customer.edit` |
 | DELETE | `/customers/:id` | `crm.customer.delete` |
 | POST | `/customers/:id/receipts` | `crm.receipt.create` |
+| POST | `/customers/:id/receipts/:receiptId/void` | — |
 
 ## customization
 
@@ -290,6 +309,17 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | GET | `/education/dues` | `education.fee.view` |
 | GET | `/education/reports/collections` | `education.report.view` |
 | GET | `/education/reports/batches` | `education.report.view` |
+
+## electronics
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/warranty/:serialNo` | `electronics.warranty.view` |
+| GET | `/warranty/:serialNo/card` | `electronics.warranty.view` |
+| GET | `/claims` | `electronics.claim.view` |
+| GET | `/claims/:id` | `electronics.claim.view` |
+| POST | `/claims` | `electronics.claim.create` |
+| POST | `/claims/:id/status` | `electronics.claim.edit` |
 
 ## healthcare
 
@@ -403,6 +433,31 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | PUT | `/reviews/:id/manager` | `hrm.review.view` |
 | POST | `/reviews/:id/finalize` | `hrm.review.manage` |
 
+## integrations
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/api-keys` | — |
+| POST | `/api-keys` | — |
+| POST | `/api-keys/:id/revoke` | — |
+| POST | `/api-keys/:id/rotate` | — |
+| GET | `/api-requests` | — |
+| GET | `/webhooks` | `public / signed` |
+| POST | `/webhooks` | `public / signed` |
+| PATCH | `/webhooks/:id` | `public / signed` |
+| POST | `/webhooks/:id/new-secret` | `public / signed` |
+| DELETE | `/webhooks/:id` | `public / signed` |
+| GET | `/webhooks/:id/deliveries` | `public / signed` |
+| POST | `/webhooks/deliveries/:id/resend` | `public / signed` |
+| GET | `/customers` | — |
+| GET | `/customers/:id` | — |
+| POST | `/customers` | — |
+| GET | `/items` | — |
+| GET | `/stock` | — |
+| GET | `/invoices` | — |
+| GET | `/invoices/:id` | — |
+| GET | `/payments` | — |
+
 ## inventory
 
 | Method | Path | Permission |
@@ -501,12 +556,28 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 
 | Method | Path | Permission |
 |---|---|---|
+| GET | `/features` | — |
+| GET | `/addons` | — |
+| POST | `/addons` | `platform operator` |
+| PATCH | `/addons/:id` | `platform operator` |
+| POST | `/addons/:id/publish` | `platform operator` |
+| POST | `/addons/:id/unpublish` | `platform operator` |
+| GET | `/tenants/:id/entitlements` | — |
+| POST | `/tenants/:id/exceptions` | `platform operator` |
+| POST | `/tenants/:id/exceptions/:exceptionId/end` | `platform operator` |
+| POST | `/tenants/:id/addons` | `platform operator` |
+| POST | `/tenants/:id/addons/:addonId/end` | `platform operator` |
+| POST | `/tenants/:id/usage-corrections` | `platform operator` |
+| GET | `/upgrade-insights` | — |
+| POST | `/api/v1/webhooks/razorpay` | `public / signed` |
 | GET | `/billing/settings` | — |
 | PUT | `/billing/settings` | `platform operator` |
 | GET | `/billing/invoices` | — |
 | GET | `/billing/invoices/:id` | — |
-| POST | `/billing/invoices/:id/confirm-payment` | — |
 | POST | `/billing/invoices/:id/reject-payment` | — |
+| GET | `/billing/online-payments` | — |
+| POST | `/billing/invoices/:id/check-online` | — |
+| POST | `/billing/online-payments/:id/settle` | — |
 | POST | `/billing/invoices/:id/void` | `platform operator` |
 | POST | `/billing/run-renewals` | — |
 | GET | `/billing/orders` | — |
@@ -525,19 +596,27 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | PATCH | `/deployments/:id` | — |
 | POST | `/deployments/:id/version` | — |
 | POST | `/auth/login` | — |
+| POST | `/auth/mfa/setup` | — |
+| POST | `/auth/mfa/enable` | — |
+| POST | `/auth/mfa/verify` | — |
 | POST | `/auth/refresh` | — |
 | POST | `/auth/logout` | — |
 | GET | `/auth/me` | — |
+| POST | `/security/recovery-codes` | — |
 | GET | `/overview` | — |
 | GET | `/tenants` | — |
 | GET | `/tenants/:id` | — |
 | POST | `/tenants/:id/suspend` | `platform operator` |
 | POST | `/tenants/:id/reactivate` | `platform operator` |
+| POST | `/tenants/:id/industry-changes` | `platform operator` |
 | PUT | `/tenants/:id/subscription` | `platform operator` |
 | PUT | `/tenants/:id/modules/:moduleId` | `platform operator` |
 | GET | `/plans` | — |
 | POST | `/plans` | `platform operator` |
 | PATCH | `/plans/:id` | `platform operator` |
+| POST | `/plans/:id/publish` | `platform operator` |
+| POST | `/plans/:id/unpublish` | `platform operator` |
+| POST | `/plans/:id/apply-additions` | `platform operator` |
 | GET | `/modules` | — |
 | PATCH | `/modules/:moduleId` | `platform operator` |
 | GET | `/audit-logs` | `platform operator` |
@@ -545,15 +624,24 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | GET | `/billing/overview` | `core.subscription.view` |
 | GET | `/billing/invoices` | `core.subscription.view` |
 | GET | `/billing/invoices/:id` | `core.subscription.view` |
-| POST | `/billing/invoices/:id/payments` | `core.subscription.manage` |
 | POST | `/billing/invoices/:id/checkout` | `core.subscription.manage` |
+| POST | `/billing/invoices/:id/checkout/verify` | `core.subscription.manage` |
 | POST | `/billing/quote` | `core.subscription.view` |
 | POST | `/billing/subscribe` | `core.subscription.manage` |
 | POST | `/billing/change-plan` | `core.subscription.manage` |
+| POST | `/billing/change-plan/withdraw` | `core.subscription.manage` |
 | POST | `/billing/cancel` | `core.subscription.manage` |
 | POST | `/billing/resume` | `core.subscription.manage` |
 | POST | `/billing/addons/:moduleId/remove` | `core.subscription.manage` |
 | POST | `/billing/addons/:moduleId/keep` | `core.subscription.manage` |
+| GET | `/billing/entitlements` | `core.subscription.view` |
+| GET | `/plan-offers/:feature` | — |
+| POST | `/plan-offers/:feature/followed` | — |
+| GET | `/billing/recommendations` | `core.subscription.view` |
+| POST | `/billing/recommendations/:feature/dismiss` | `core.subscription.view` |
+| GET | `/billing/addon-catalogue` | `core.subscription.view` |
+| POST | `/billing/addon-quote` | `core.subscription.view` |
+| POST | `/billing/addon-orders` | `core.subscription.manage` |
 | GET | `/marketplace` | `core.module.view` |
 | GET | `/marketplace/orders` | `core.module.view` |
 | POST | `/marketplace/orders` | `core.subscription.manage` |
@@ -613,14 +701,21 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/suppliers` | `purchasing.supplier.create` |
 | PATCH | `/suppliers/:id` | `purchasing.supplier.edit` |
 | POST | `/suppliers/:id/payments` | `purchasing.payment.create` |
+| POST | `/suppliers/:id/payments/:paymentId/void` | — |
 | GET | `/purchase-orders` | `purchasing.order.view` |
 | GET | `/purchase-orders/:id` | `purchasing.order.view` |
 | POST | `/purchase-orders` | `purchasing.order.create` |
 | PATCH | `/purchase-orders/:id` | `purchasing.order.edit` |
+| POST | `/purchase-orders/:id/close` | `purchasing.order.edit` |
 | GET | `/purchases` | `purchasing.receipt.view` |
 | GET | `/purchases/:id` | `purchasing.receipt.view` |
 | POST | `/purchases` | `purchasing.receipt.create` |
 | POST | `/purchases/:id/return` | `purchasing.return.create` |
+| POST | `/purchases/:id/void` | — |
+| GET | `/purchases/:id/files` | `purchasing.receipt.view` |
+| POST | `/purchases/:id/files` | `purchasing.receipt.create` |
+| POST | `/purchases/:id/files/:fileId/link` | `purchasing.receipt.view` |
+| DELETE | `/purchases/:id/files/:fileId` | `purchasing.receipt.create` |
 
 ## realestate
 
@@ -667,6 +762,7 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | Method | Path | Permission |
 |---|---|---|
 | GET | `/dashboard` | `pos.sale.view` |
+| GET | `/insights` | `(INSIGHT_PERMISSIONS)` |
 | GET | `/reports/sales-register` | `pos.report.view` |
 | GET | `/reports/item-sales` | `pos.report.view` |
 | GET | `/reports/payments` | `pos.report.view` |
@@ -715,7 +811,6 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/alterations/:id/deliver` | `pos.sale.create` |
 | GET | `/pharmacy/prescriptions` | `pharmacy.prescription.view` |
 | GET | `/pharmacy/substitutes/:productId` | `catalog.product.view` |
-| GET | `/warranty/:serialNo` | `electronics.warranty.view` |
 
 ## sales
 
@@ -731,6 +826,12 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/dispatch/:id/deliver` | `wholesale.dispatch.create` |
 | POST | `/dispatch/:id/cancel` | `wholesale.dispatch.manage` |
 | GET | `/print/challans/:id` | `wholesale.dispatch.view` |
+| GET | `/promotions` | `pos.promotion.view` |
+| GET | `/promotions/today` | `pos.sale.create or pos.promotion.view` |
+| GET | `/promotions/:id` | `pos.promotion.view` |
+| POST | `/promotions` | `pos.promotion.manage` |
+| PUT | `/promotions/:id` | `pos.promotion.manage` |
+| POST | `/promotions/:id/status` | `pos.promotion.manage` |
 | GET | `/quotations` | `pos.quotation.view` |
 | GET | `/quotations/:id` | `pos.quotation.view` |
 | POST | `/quotations/preview` | `pos.quotation.create` |
@@ -745,12 +846,15 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | GET | `/sales` | `pos.sale.view` |
 | GET | `/sales/:id` | `pos.sale.view` |
 | POST | `/sales/:id/return` | `pos.sale.refund` |
+| POST | `/sales/:id/exchange/preview` | — |
+| POST | `/sales/:id/exchange` | — |
 | POST | `/sales/:id/void` | `pos.sale.void` |
 | GET | `/registers` | `pos.register.view` |
 | GET | `/registers/:id` | `pos.register.view` |
 | POST | `/registers/open` | `pos.register.view` |
 | POST | `/registers/:id/cash` | `pos.register.view` |
 | POST | `/registers/:id/close` | `pos.register.view` |
+| POST | `/registers/:id/corrections` | `pos.register.view` |
 
 ## salon
 
@@ -792,3 +896,44 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/appointments/:id/status` | `services.appointment.edit` |
 | POST | `/appointments/:id/bill` | `pos.sale.create` |
 | GET | `/commissions` | `pos.report.view` |
+
+## support
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/helpdesk/settings` | — |
+| PUT | `/helpdesk/settings` | `platform operator` |
+| GET | `/helpdesk/staff` | — |
+| GET | `/helpdesk/conversations` | — |
+| GET | `/helpdesk/conversations/:id` | — |
+| POST | `/helpdesk/conversations/:id/read` | — |
+| POST | `/helpdesk/conversations/:id/messages` | — |
+| POST | `/helpdesk/conversations/:id/messages/:messageId/files` | — |
+| GET | `/helpdesk/files/:id` | — |
+| POST | `/helpdesk/conversations/:id/notes` | — |
+| PATCH | `/helpdesk/conversations/:id` | — |
+| GET | `/helpdesk/calls` | — |
+| GET | `/helpdesk/calls/:id` | — |
+| GET | `/helpdesk/calls/:id/slots` | — |
+| POST | `/helpdesk/calls/:id/notes` | — |
+| PATCH | `/helpdesk/calls/:id` | — |
+| GET | `/helpdesk/enquiries` | — |
+| GET | `/helpdesk/enquiries/:id` | — |
+| PATCH | `/helpdesk/enquiries/:id` | — |
+| POST | `/helpdesk/enquiries/:id/notes` | — |
+| GET | `/helpdesk/report` | — |
+| GET | `/public/support` | `public / signed` |
+| POST | `/public/enquiries` | `public / signed` |
+| GET | `/support` | — |
+| GET | `/support/conversations` | — |
+| POST | `/support/conversations` | — |
+| GET | `/support/conversations/:id` | — |
+| POST | `/support/conversations/:id/messages` | — |
+| POST | `/support/conversations/:id/read` | — |
+| POST | `/support/conversations/:id/resolve` | — |
+| POST | `/support/conversations/:id/messages/:messageId/files` | — |
+| GET | `/support/files/:id` | — |
+| GET | `/support/calls` | — |
+| GET | `/support/calls/slots` | — |
+| POST | `/support/calls` | — |
+| POST | `/support/calls/:id/cancel` | — |

@@ -237,7 +237,7 @@ SELECT * FROM work_order_materials LIMIT 100;
 SELECT * FROM work_order_operations LIMIT 100;
 SELECT * FROM work_order_qc LIMIT 100;
 
--- ---- platform (12 tables) --------------------------------------------------------------------------------
+-- ---- platform (15 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_billing_settings LIMIT 100;
 SELECT * FROM platform_sequences LIMIT 100;
 SELECT * FROM saas_billing_accounts LIMIT 100;
@@ -245,6 +245,9 @@ SELECT * FROM saas_billing_addons LIMIT 100;
 SELECT * FROM saas_invoices LIMIT 100;
 SELECT * FROM saas_invoice_lines LIMIT 100;
 SELECT * FROM saas_payments LIMIT 100;
+SELECT * FROM saas_online_orders LIMIT 100;
+SELECT * FROM saas_payment_refunds LIMIT 100;
+SELECT * FROM gateway_events LIMIT 100;
 SELECT * FROM marketplace_orders LIMIT 100;
 SELECT * FROM support_grants LIMIT 100;
 SELECT * FROM platform_releases LIMIT 100;
@@ -344,3 +347,13 @@ SELECT * FROM job_advances LIMIT 100;
 SELECT * FROM job_advance_refunds LIMIT 100;
 SELECT * FROM appointments LIMIT 100;
 SELECT * FROM appointment_services LIMIT 100;
+
+-- ---- support (8 tables) --------------------------------------------------------------------------------
+SELECT * FROM support_settings LIMIT 100;
+SELECT * FROM support_conversations LIMIT 100;
+SELECT * FROM support_messages LIMIT 100;
+SELECT * FROM support_files LIMIT 100;
+SELECT * FROM support_calls LIMIT 100;
+SELECT * FROM support_internal_entries LIMIT 100;
+SELECT * FROM support_enquiries LIMIT 100;
+SELECT * FROM support_enquiry_notes LIMIT 100;

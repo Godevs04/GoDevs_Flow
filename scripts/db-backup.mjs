@@ -37,6 +37,8 @@ function withoutPassword(url) {
   const u = new URL(url);
   const password = decodeURIComponent(u.password);
   u.password = '';
+  // Node trusts the usual certificate authorities by itself; PostgreSQL's tools have to be told to.
+  if (u.searchParams.get('sslmode') === 'verify-full' && !u.searchParams.has('sslrootcert')) u.searchParams.set('sslrootcert', 'system');
   return { url: u.toString(), env: password ? { PGPASSWORD: password } : {} };
 }
 
