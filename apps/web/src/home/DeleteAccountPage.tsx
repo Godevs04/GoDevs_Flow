@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../lib/api';
 import { useTenant, type TenantSession } from '../lib/session';
-import { Button, Field, Input } from '../ui';
+import { Button, Field, Input, PasswordInput } from '../ui';
 import { LINK, List, Mail, Section, TextPage } from './layout';
 
 interface Info { isOwner: boolean; organizationName: string; closureDays: number; closure: { reference: string; dueAt: string } | null }
@@ -71,7 +71,7 @@ export function DeleteAccountPage() {
             <h2 className="text-[19px] font-semibold">1. Confirm it is you</h2>
             <p className="text-[15px] text-ink-2">Sign in first. Nothing is deleted at this step.</p>
             <Field label="Email">{(p) => <Input {...p} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
-            <Field label="Password">{(p) => <Input {...p} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+            <Field label="Password">{(p) => <PasswordInput {...p} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
             {step.orgs ? (
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-[14px] font-medium">You have an account in more than one business. Choose one:</legend>

@@ -27,6 +27,10 @@ let asking: Promise<boolean> | null = null;
 export const answered = () => {
   lastAnswer = Date.now();
 };
+/** A request got no answer: the next one first waits until the server answers again. */
+export const unanswered = () => {
+  lastAnswer = 0;
+};
 const recently = () => Date.now() - lastAnswer < QUIET_MS;
 
 /** True once the server answers; false when it does not within a minute and a half. Everybody who asks meanwhile shares one question. */

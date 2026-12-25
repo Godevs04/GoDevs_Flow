@@ -9,6 +9,8 @@ import nodemailer from 'nodemailer';
 import { config } from '../../config';
 import { mailHtml, mailText } from './mail-layout';
 
+export type MailTone = 'normal' | 'attention' | 'problem';
+
 export interface OutgoingMessage {
   /** Our own id of this message, a UUID. The same id again is the same message, so the mail service does not send it twice. */
   id?: string;
@@ -19,6 +21,16 @@ export interface OutgoingMessage {
   button?: string;
   /** Absolute URL when APP_PUBLIC_URL is set, otherwise the in-app path. */
   link?: string;
+  // Only for the look of an email. Whoever reads the plain text misses nothing: these repeat what title and body say.
+  /** A word or two above the title, such as "Billing". */
+  label?: string;
+  tone?: MailTone;
+  /** Shown large. */
+  amount?: { label: string; value: string };
+  /** Label and value, one line each. */
+  facts?: [string, string][];
+  /** A remark at the end, also in the plain text. */
+  note?: string;
 }
 
 export interface DeliveryAdapter {
@@ -103,7 +115,7 @@ export function createBrevoAdapter(o: BrevoOptions): DeliveryAdapter {
         const late = (err as Error).name === 'TimeoutError';
         throw new DeliveryError(late ? 'Brevo did not answer in time' : 'Brevo could not be reached', late ? 'timeout' : 'unreachable');
       }
-      const answer = (await res.json().catch(() => ({}))) as { messageId?: string; code?: string };
+      const answer = (await res.json().catch(() => ({}))) as { messageId?: string; code?: string; message?: string };
       if (res.ok) return { id: answer.messageId };
       const code = typeof answer.code === 'string' && /^[\w -]{1,60}$/.test(answer.code) ? answer.code : '';
       // An earlier try of this very message got through, only its answer was lost. Brevo remembers it for 30 minutes.
@@ -112,7 +124,12 @@ export function createBrevoAdapter(o: BrevoOptions): DeliveryAdapter {
       if (res.status === 429) throw new DeliveryError(what, 'busy');
       if (res.status >= 500 || res.status === 408) throw new DeliveryError(what, 'unreachable');
       if (res.status === 402 || /credits/i.test(code)) throw new PermanentDeliveryError(what, 'limit');
-      if (res.status === 401 || res.status === 403 || /unauthorized|permission_denied|api-key|authentication failed|under_validation/i.test(code)) throw new PermanentDeliveryError(what, 'login');
+      if (res.status === 401 || res.status === 403 || /unauthorized|permission_denied|api-key|authentication failed|under_validation/i.test(code)) {
+        // A wrong key and a server whose address is blocked get the same code. Brevo's own words name the address, so they are read here, not kept.
+        const said = typeof answer.message === 'string' ? answer.message : '';
+        const why = /\bIPs?\b/i.test(said) ? ': it blocks the IP address of this server' : /\bkey\b/i.test(said) ? ': it does not know this key' : /validat|activat|suspend/i.test(said) ? ': the account is not active yet' : '';
+        throw new PermanentDeliveryError(what + why, 'login');
+      }
       if (/domain|dns|dmarc|sender/i.test(code)) throw new PermanentDeliveryError(what, 'sender');
       throw new PermanentDeliveryError(what, 'refused');
     },

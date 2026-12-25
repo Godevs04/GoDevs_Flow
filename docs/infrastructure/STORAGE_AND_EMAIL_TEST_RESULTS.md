@@ -1,6 +1,6 @@
 # Files and email: test results
 
-Run on 24 December 2026 on a development computer, with made-up businesses and a throw-away PostgreSQL 18. **No mail left the computer. The real Brevo account, the real bucket, Neon and Render were not used.**
+Run on 24 December 2026 on a development computer, with made-up businesses and a throw-away PostgreSQL 18. **No mail left the computer.** The real bucket and Neon were used only later that day, as described under [real services](#real-services). Brevo and Render were not used.
 
 ## Results
 
@@ -52,12 +52,19 @@ All in `apps/api/test/`, the last one in `tests/e2e/`.
 
 A database with the old structure and 27 demo businesses was backed up, then changed with the same script that will be used for Neon. Afterwards every existing table matched the backup in number of rows and contents, and the check of access rules found nothing missing.
 
+## Real services
+
+| What | Result |
+|---|---|
+| Sevalla: save, read, delete one small file; ask without a key | Passed; closed without a key |
+| Neon: backup, restore elsewhere, compare, new table, compare again | Passed, [details](STORAGE_AND_EMAIL_IMPLEMENTATION_REPORT.md#database-change) |
+| DNS for Brevo: code, two DKIM records, link subdomain | Present and answering |
+
 ## Not tested
 
 | What | How it will be |
 |---|---|
 | A real mail through Brevo, its signature and its arrival | Staff console → Email → **Send me a test**, from Render, once the domain is authenticated. Not from this computer: Brevo would learn its address as a trusted one |
 | That Brevo does not send the same id twice | With that first mail |
-| The real bucket: upload, open, delete, and that it is private | With one test file, once the three missing settings are filled in |
 | Mail on real phones and in Outlook | With the first mails. The look was checked in a browser at 640 and 360 pixels |
 | Several API servers at once | Not planned on the free plan. The limits for downloads, uploads and registrations count for each server |

@@ -7,7 +7,7 @@ import { keyedHash } from '../../lib/secret-box';
 import { defineJob, enqueue, jobsLogger } from '../../lib/jobs/queue';
 import { currentTenant, withoutTenant } from '../../lib/tenant-context';
 import { absoluteLink, deliveryAdapter, failureKind, PermanentDeliveryError, type OutgoingMessage } from '../customization/delivery.adapters';
-import type { SystemMail } from './mail-templates';
+import { LOOKS, type SystemMail } from './mail-templates';
 
 /**
  * The one way GoDevsFlow itself sends mail to a person: confirming an address, a new password, a payment, an answer from
@@ -40,7 +40,7 @@ export function sendSystemMail(to: string, { template, dedupeKey, organizationId
   afterCommit(async () => {
     // As the platform: the allowances count over all businesses.
     const id = await withoutTenant('system mail: record and allowances', () => record({ template, dedupeKey: dedupeKey ?? null, unconfirmed, addressHash: keyedHash(to.trim().toLowerCase(), 'mail-address'), ...about }));
-    if (id) await enqueue<MailJob>('system.mail', { ...msg, id, to, link: absoluteLink(msg.link) });
+    if (id) await enqueue<MailJob>('system.mail', { ...LOOKS[template], ...msg, id, to, link: absoluteLink(msg.link) });
   });
   return true;
 }

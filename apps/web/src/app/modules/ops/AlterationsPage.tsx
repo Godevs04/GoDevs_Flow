@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
-import { date, money } from '../../../lib/format';
+import { date, indiaDay, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type BillQuote, type PayRow } from '../restaurant/payments';
 import { ADVANCE_METHODS, AdvanceChoiceField, advanceLeft, CancelJobDialog, TakeAdvanceDialog, type AdvanceChoice, type AdvanceFields, type AdvanceMethod } from './advances';
@@ -129,7 +129,7 @@ const DEFAULT_KEYS = ['Length', 'Chest', 'Waist', 'Hip', 'Shoulder', 'Sleeve'];
 
 function NewAlteration({ open, onClose, branchId }: { open: boolean; onClose: () => void; branchId: string | null }) {
   const qc = useQueryClient();
-  const tomorrow = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  const tomorrow = indiaDay(new Date(Date.now() + 3 * 86_400_000));
   const [customer, setCustomer] = useState<PartyLite | null>(null);
   const [kind, setKind] = useState<'alteration' | 'stitching'>('alteration');
   const [items, setItems] = useState<{ garment: string; work: string; chargeMinor: number | null; m: Record<string, string> }[]>([{ garment: '', work: '', chargeMinor: null, m: {} }]);

@@ -4,7 +4,7 @@ For the owner and the developers of GoDevsFlow. Checked on 24 December 2026 in t
 
 ## The most important point first
 
-**Until Brevo's DKIM records are in the domain, mail sent through Brevo will be refused by its receivers.** `godevsflow.com` publishes the rule `v=DMARC1; p=reject`: "refuse mail in our name that is not signed for us". No Brevo signature key was found in the domain on 24 December 2026. Do [the domain steps](#domain-steps-for-the-owner) before the first real email.
+**Brevo's records are in the domain since 24 December 2026:** the Brevo code, both DKIM keys, and `mail.godevsflow.com` for the links. They are necessary, because `godevsflow.com` publishes the rule `v=DMARC1; p=reject`: "refuse mail in our name that is not signed for us". Do not remove them. That Brevo itself shows the domain and the sender as confirmed can only be seen in the account.
 
 ## How it works now
 
@@ -14,6 +14,7 @@ For the owner and the developers of GoDevsFlow. Checked on 24 December 2026 in t
 | Any SMTP server instead, for example on AWS later | The same file; used when `BREVO_API_KEY` is empty and `SMTP_HOST` is set |
 | Texts of all our emails | `apps/api/src/modules/platform/mail-templates.ts` |
 | Look of all emails, and their plain-text form | `apps/api/src/modules/customization/mail-layout.ts` |
+| Banner at the top of all emails. It is loaded from the website, so publish the website before the API | `apps/web/public/brand/email-banner-900x180.jpg` |
 | Central service: queue, retries, record, "once per event" | `apps/api/src/modules/platform/system-mail.ts` |
 | Trial reminders | `apps/api/src/modules/platform/customer-mail.ts` |
 | Results for our team | Staff console → **Email**, with **Send me a test** |

@@ -31,4 +31,4 @@ You need Xcode and CocoaPods for iOS, or Android Studio with an SDK and Java 17 
 
 ## Hosted builds
 
-`apps/mobile/eas.json` has `development`, `preview` and `production` profiles. Production uses `https://api.godevsflow.com`, set in that file. Set `EXPO_PUBLIC_API_URL` for `preview` in the Expo project.
+`apps/mobile/eas.json` has `development`, `preview` and `production` profiles. `preview` and `production` use `https://api.godevsflow.com`, set in that file. There is no separate test server yet.

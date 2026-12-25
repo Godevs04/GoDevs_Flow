@@ -146,3 +146,34 @@ it('the prices on the homepage arrive after the server has started, and a fault 
   expect(again).toBeGreaterThan(0);
   expect(again).toBeLessThanOrEqual(2);
 });
+
+it('a staff code that got lost on the way is sent again once the server answers, not at once', async () => {
+  let lose = true;
+  const codes: string[] = [];
+  vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit = {}) => {
+    const path = url.replace('/api', '');
+    sent.push(`${init.method ?? 'GET'} ${path}`);
+    if (path.endsWith('/mfa/verify')) codes.push((JSON.parse(init.body as string) as { code: string }).code);
+    if (lose && (path.endsWith('/mfa/verify') || codes.length > 0)) return Promise.reject(new TypeError('Failed to fetch'));
+    if (path === '/healthz') return Promise.resolve(new Response('{"status":"ok"}'));
+    if (path.endsWith('/auth/login')) return Promise.resolve(new Response('{"mfa":"code","challenge":"c"}'));
+    return Promise.resolve(new Response('{"error":{"code":"UNAUTHENTICATED","message":"That code is not right."}}', { status: 401 }));
+  }));
+  const { PlatformLoginPage } = await import('../src/platform/PlatformLogin');
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <PlatformLoginPage /> }])} />);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'staff@example.com' } });
+  fireEvent.change(document.querySelector('input[type=password]')!, { target: { value: 'a-long-password' } });
+  fireEvent.submit(document.querySelector('form')!);
+  await wait(100);
+  fireEvent.change(screen.getByLabelText('6-digit code'), { target: { value: '123456' } });
+  fireEvent.submit(document.querySelector('form')!);
+  await wait(7_000);
+  // The server is still away: only the harmless question is repeated.
+  expect(codes).toEqual(['123456']);
+  expect(screen.queryByRole('alert')).toBeNull();
+  lose = false;
+  await wait(5_000);
+  expect(codes).toEqual(['123456', '123456']);
+  // A clear answer is shown and nothing more is sent.
+  expect(screen.getByRole('alert').textContent).toBe('That code is not right.');
+});

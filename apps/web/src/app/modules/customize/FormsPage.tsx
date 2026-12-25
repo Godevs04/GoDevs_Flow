@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router';
 import { formatCustomValue, visibleFormFields } from '@godevsflow/shared/customization';
 import { API_ORIGIN, ApiError, ensureAccessToken } from '../../../lib/api';
 import { tenantApi } from '../../../lib/api';
-import { dateTime, relative } from '../../../lib/format';
+import { dateTime, indiaDay, relative } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, EmptyState, ErrorState, PageHeader, Pager, Panel, Skeleton, Table, Td, Th, Tr, Tabs, toast } from '../../../ui';
 import type { FormDef, FormSummary } from './api';
@@ -95,7 +95,7 @@ function Answers({ form }: { form: FormDef }) {
       const res = await fetch(`${API_ORIGIN}/api/v1/forms/${form.key}/submissions/export`, { headers: { authorization: `Bearer ${token}` }, credentials: 'include' });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? 'Export failed');
       const blob = await res.blob();
-      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${form.key}-${new Date().toISOString().slice(0, 10)}.csv` });
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${form.key}-${indiaDay()}.csv` });
       a.click();
       URL.revokeObjectURL(a.href);
     } catch (e) {

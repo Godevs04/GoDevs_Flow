@@ -7,7 +7,7 @@ import { emailSchema, passwordSchema } from '@godevsflow/shared/schemas';
 import { ApiError, tenantApi } from '../lib/api';
 import { applyServerErrors } from '../lib/forms';
 import { useTenant, type TenantSession } from '../lib/session';
-import { Button, Field, Input, toast } from '../ui';
+import { Button, Field, Input, PasswordInput, toast } from '../ui';
 import { AuthFrame, usePageTitle } from './auth-pages';
 
 const heading = 'text-[28px] leading-9 font-semibold tracking-[-0.015em]';
@@ -109,10 +109,10 @@ export function ResetPasswordPage() {
           <p className="mt-1 text-ink-3">You will be signed out on all devices.</p>
           <form onSubmit={submit} className="mt-7 flex flex-col gap-4" noValidate>
             <Field label="New password" error={formState.errors.password?.message} hint="At least 10 characters with a letter and a number.">
-              {(p) => <Input {...p} {...register('password')} type="password" autoComplete="new-password" autoFocus />}
+              {(p) => <PasswordInput {...p} {...register('password')} autoComplete="new-password" autoFocus />}
             </Field>
             <Field label="New password again" error={formState.errors.repeat?.message}>
-              {(p) => <Input {...p} {...register('repeat')} type="password" autoComplete="new-password" />}
+              {(p) => <PasswordInput {...p} {...register('repeat')} autoComplete="new-password" />}
             </Field>
             {formState.errors.root && <Problem>{formState.errors.root.message}</Problem>}
             <Button type="submit" variant="primary" size="lg" loading={formState.isSubmitting}>Save the new password</Button>

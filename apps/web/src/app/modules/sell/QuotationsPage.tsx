@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
-import { date, money } from '../../../lib/format';
+import { date, indiaDay, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, ProductPicker, QtyInput, RateInput, MoneyInput, SearchInput, Skeleton,
@@ -30,7 +30,7 @@ const STATUS: Record<Status, { label: string; tone: Tone }> = {
   draft: { label: 'Draft', tone: 'neutral' }, sent: { label: 'Sent', tone: 'info' }, accepted: { label: 'Accepted', tone: 'positive' },
   declined: { label: 'Declined', tone: 'danger' }, converted: { label: 'Invoiced', tone: 'violet' }, cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
-const inDays = (n: number) => { const d = new Date(Date.now() + n * 86_400_000); return d.toLocaleDateString('en-CA'); };
+const inDays = (n: number) => indiaDay(new Date(Date.now() + n * 86_400_000));
 const invalidate = (qc: ReturnType<typeof useQueryClient>) => ['quotations', 'sales', 'stock', 'customers', 'financials', 'dashboard'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
 export function QuotationsPage() {

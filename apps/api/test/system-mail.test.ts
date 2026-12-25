@@ -1,12 +1,13 @@
 /** Mail that GoDevsFlow itself sends: Brevo's API, the templates, the record of each one, retries, and what is told once. */
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config, productionProblems } from '../src/config';
 import { db, inTransaction } from '../src/db/client';
 import { drainJobs, setRetryBackoffScale } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { createBrevoAdapter, DeliveryError, parseSender, PermanentDeliveryError, setDeliveryAdapter, type FailureKind, type OutgoingMessage } from '../src/modules/customization/delivery.adapters';
-import { mailHtml, mailText } from '../src/modules/customization/mail-layout';
+import { BANNER, mailHtml, mailText } from '../src/modules/customization/mail-layout';
 import { deliver } from '../src/modules/customization/notify.service';
 import { remindTrials } from '../src/modules/platform/customer-mail';
 import * as templates from '../src/modules/platform/mail-templates';
@@ -75,6 +76,18 @@ describe('Brevo', () => {
     }
   });
 
+  it('says whether the key or the address of the server is the trouble, without naming the address', async () => {
+    const cases = [
+      ['We have detected you are using an unrecognised IP address 203.0.113.9. Add it at https://app.brevo.com/security/authorised_ips', /blocks the IP address of this server$/],
+      ['Key not found', /does not know this key$/], ['API Key is not enabled', /does not know this key$/], ['Your account is under validation', /not active yet$/], ['No', /\(unauthorized\)$/],
+    ] as const;
+    for (const [message, says] of cases) {
+      const err = await brevo(() => json(401, { code: 'unauthorized', message })).send('ravi@shop.in', { title: 'Hello' }).catch((e: unknown) => e as Error);
+      expect((err as Error).message).toMatch(says);
+      expect((err as Error).message).not.toContain('203.0');
+    }
+  });
+
   it('gives up waiting, and says when Brevo cannot be reached', async () => {
     await expect(brevo(() => new Promise<Response>(() => undefined)).send('ravi@shop.in', { title: 'Hello' })).rejects.toMatchObject({ kind: 'timeout' });
     await expect(brevo(() => { throw new TypeError('fetch failed'); }).send('ravi@shop.in', { title: 'Hello' })).rejects.toMatchObject({ kind: 'unreachable' });
@@ -119,13 +132,17 @@ describe('templates', () => {
     templates.supportAnsweredMail('REQ-1', '/app/help/1'), templates.supportCallMail('is confirmed', 'Time: 10 am'), templates.staffMail('New', 'Read it', '/platform-admin'), templates.billingStaffMail('A refund failed', 'Look at it'), templates.testMail(),
   ];
 
-  it('each has a title, a text form and a page that loads nothing from outside', () => {
+  it('each has a title, a text form and a page that loads nothing but our banner', () => {
     expect(new Set(all.map((m) => m.template)).size).toBe(all.length);
     for (const m of all) {
-      const shown = { ...m, link: m.link && `https://godevsflow.com${m.link}` };
+      const shown = { ...templates.LOOKS[m.template], ...m, link: m.link && `https://godevsflow.com${m.link}` };
       const html = mailHtml(shown, { replyTo: 'hi@godevsflow.com', website: 'https://godevsflow.com' });
       const text = mailText(shown, { replyTo: 'hi@godevsflow.com' });
-      expect(html, m.template).not.toMatch(/undefined|null|NaN|Invalid Date|<img|<script|<link|url\(/);
+      expect(html, m.template).not.toMatch(/undefined|null|NaN|Invalid Date|<script|<link|url\(/);
+      expect(html.match(/<img[^>]*?src="[^"]*"/g), m.template).toEqual(['<img src="https://godevsflow.com/brand/email-banner-900x180.jpg"']);
+      expect(html).toContain('alt="GoDevsFlow"');
+      // The plain text leaves the box out, so whatever is in it must also stand in the title or the text.
+      for (const v of [m.amount?.value, ...(m.facts ?? []).map(([, x]) => x.replace(' (free trial)', ''))]) if (v) { expect(html).toContain(v); expect(`${m.title} ${m.body}`, m.template).toContain(v); }
       expect(text, m.template).not.toMatch(/undefined|null|NaN|Invalid Date/);
       expect(text).toContain(m.body!);
       if (shown.link) { expect(html).toContain(`href="${shown.link}"`); expect(text).toContain(shown.link); }
@@ -139,6 +156,13 @@ describe('templates', () => {
     expect(html).not.toMatch(/<script|<b>|<i>|href="javascript/);
     expect(html).toContain('&lt;script&gt;');
     expect(mailHtml({ title: 't', link: 'https://a.in/"onclick="x' })).not.toContain('"onclick="');
+    const all = mailHtml({ title: 't', label: '<b>', note: '<b>', amount: { label: '<b>', value: '<b>' }, facts: [['<b>', '<b>']] }, { website: 'https://a.in/"onerror="x', replyTo: '"><b>' });
+    expect(all).not.toMatch(/<b>|"onerror="/);
+  });
+
+  it('the banner comes only from a public website, and it is there', () => {
+    expect(mailHtml({ title: 't' }, { website: 'http://127.0.0.1:5173' })).not.toContain('<img');
+    expect(existsSync(new URL(`../../web/public${BANNER}`, import.meta.url))).toBe(true);
   });
 
   it('keeps the name of a business out of mails to an unconfirmed address: it could carry a message', async () => {

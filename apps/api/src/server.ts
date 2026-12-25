@@ -15,6 +15,8 @@ async function main() {
   const server = createServer(createApp());
   server.requestTimeout = 30_000;
   server.headersTimeout = 35_000;
+  // A host's proxy reuses idle connections. Node closes them after 5 seconds, and a request sent at that moment is lost.
+  server.keepAliveTimeout = 120_000;
   attachRealtime(server);
   // Background jobs: BullMQ on Redis when REDIS_URL is set, in-process otherwise.
   registerCoreSchedules();

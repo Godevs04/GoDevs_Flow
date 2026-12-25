@@ -11,7 +11,7 @@ import { applyServerErrors } from '../../lib/forms';
 import { initials, relative, countOf } from '../../lib/format';
 import { useCan, useTenant } from '../../lib/session';
 import { PlanNotes } from './plan-usage';
-import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, StatusDot, Table, TableSkeleton, Td, Th, toast, Tr } from '../../ui';
+import { Badge, Button, Checkbox, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Panel, PasswordInput, Select, StatusDot, Table, TableSkeleton, Td, Th, toast, Tr } from '../../ui';
 import type { Branch, Paged, Role, UserRow } from '../types';
 
 const baseShape = {
@@ -91,7 +91,7 @@ function UserDrawer({ open, onClose, user, roles, branches }: { open: boolean; o
             <>
               <Field label="Email" error={e.email?.message}>{(p) => <Input {...p} {...register('email')} type="email" autoComplete="off" />}</Field>
               <Field label="Initial password" error={e.password?.message} hint="Share it securely. At least 10 characters with a letter and a number.">
-                {(p) => <Input {...p} {...register('password')} type="password" autoComplete="new-password" />}
+                {(p) => <PasswordInput {...p} {...register('password')} autoComplete="new-password" />}
               </Field>
             </>
           )}

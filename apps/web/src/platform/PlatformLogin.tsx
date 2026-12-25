@@ -7,7 +7,8 @@ import { type z } from 'zod';
 import { platformLoginSchema } from '@godevsflow/shared/schemas';
 import { ApiError, platformApi } from '../lib/api';
 import { usePlatform, type PlatformUser } from '../lib/session';
-import { Button, Checkbox, Dialog, Field, Input } from '../ui';
+import { unanswered } from '../lib/wake';
+import { Button, Checkbox, Dialog, Field, Input, PasswordInput } from '../ui';
 
 interface Signed { accessToken: string; user: PlatformUser }
 type Step =
@@ -66,7 +67,7 @@ function PasswordStep({ notice, onDone }: { notice?: string; onDone: (r: { mfa: 
       <p className="mt-1 text-[13px] text-ink-3">Authorised operators only. All actions are audited.</p>
       <div className="mt-6 flex flex-col gap-4">
         <Field label="Email" error={formState.errors.email?.message}>{(p) => <Input {...p} {...register('email')} type="email" autoComplete="username" autoFocus />}</Field>
-        <Field label="Password" error={formState.errors.password?.message}>{(p) => <Input {...p} {...register('password')} type="password" autoComplete="current-password" />}</Field>
+        <Field label="Password" error={formState.errors.password?.message}>{(p) => <PasswordInput {...p} {...register('password')} autoComplete="current-password" />}</Field>
         {error && <Alert>{error}</Alert>}
         <Button type="submit" variant="primary" size="lg" loading={formState.isSubmitting}>Continue</Button>
       </div>
@@ -85,7 +86,12 @@ function useCodeCheck<T>(send: (code: string) => Promise<T>, onDone: (r: T) => v
     setBusy(true);
     setError(undefined);
     try {
-      onDone(await send(code.trim()));
+      // A request that got lost is sent once more, after the server has answered again. The server accepts each code only once.
+      onDone(await send(code.trim()).catch((x: unknown) => {
+        if (!(x instanceof ApiError) || x.status !== 0) throw x;
+        unanswered();
+        return send(code.trim());
+      }));
     } catch (x) {
       if (x instanceof ApiError && (x.details as { restart?: boolean } | undefined)?.restart) return onRestart(x.message);
       setCode('');

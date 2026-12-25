@@ -28,6 +28,8 @@ const REQUIRED_REASONS = { UserDefaults: ['CA92.1'], FileTimestamp: ['C617.1', '
 const config: ExpoConfig = {
   name,
   slug: 'godevsflow',
+  // The Expo account. A build started from any other account stops instead of making a second project there.
+  owner: 'teamgodevs',
   platforms: ['ios', 'android'],
   scheme: env === 'production' ? 'godevsflow' : `godevsflow-${env}`,
   version: '0.1.0',
@@ -80,7 +82,7 @@ const config: ExpoConfig = {
     ['expo-image-picker', { cameraPermission: CAMERA, photosPermission: 'Choose a picture for an item, of a supplier bill or for a help request.', microphonePermission: false }],
   ],
   experiments: { typedRoutes: true, reactCompiler: true },
-  extra: { env, apiUrl: apiUrl() },
+  extra: { env, apiUrl: apiUrl(), eas: { projectId: 'bcd397ad-e315-4827-862a-678a6a01c3fe' } },
 };
 
 export default config;

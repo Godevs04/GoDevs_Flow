@@ -11,7 +11,7 @@ import { awake } from '../lib/wake';
 import { applyServerErrors } from '../lib/forms';
 import { INDUSTRY_LABEL } from '../lib/format';
 import { useTenant, type TenantSession } from '../lib/session';
-import { Button, Field, Input, Select } from '../ui';
+import { Button, Field, Input, PasswordInput, Select } from '../ui';
 import { BrandLogo } from '../ui/brand';
 
 export function AuthFrame({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
@@ -106,7 +106,7 @@ export function LoginPage() {
           {(p) => <Input {...p} {...register('email')} type="email" autoComplete="username" autoFocus />}
         </Field>
         <Field label="Password" error={formState.errors.password?.message}>
-          {(p) => <Input {...p} {...register('password')} type="password" autoComplete="current-password" />}
+          {(p) => <PasswordInput {...p} {...register('password')} autoComplete="current-password" />}
         </Field>
         <Link to="/forgot-password" className={`-mt-2 self-start text-[13px] ${linkClass}`}>Forgot your password?</Link>
         {orgChoices && (
@@ -288,7 +288,7 @@ export function RegisterPage() {
             {(p) => <Input {...p} {...oForm.register('email')} type="email" autoComplete="email" />}
           </Field>
           <Field label="Password" error={oForm.formState.errors.password?.message} hint="At least 10 characters with a letter and a number.">
-            {(p) => <Input {...p} {...oForm.register('password')} type="password" autoComplete="new-password" />}
+            {(p) => <PasswordInput {...p} {...oForm.register('password')} autoComplete="new-password" />}
           </Field>
           <FormError>{oForm.formState.errors.root?.message}</FormError>
           <div className="mt-1 flex gap-2">

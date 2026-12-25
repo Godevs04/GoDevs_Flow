@@ -17,9 +17,10 @@
  * Connect as the schema owner (a superuser or the owner sees every tenant; the app role would only see
  * rows allowed by row-level security, so its checksums would be meaningless).
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { once } from 'node:events';
 import pg from 'pg';
 
 // An address may be given as env:NAME, so that its password is not among the arguments.
@@ -105,13 +106,66 @@ async function backup(url, out) {
   console.log(`✓ backup written to ${dir} (${(manifest.bytes / 1024).toFixed(0)} KB)`);
 }
 
+/**
+ * Neon leaves two things of its own in a backup that any other PostgreSQL refuses: a setting on every column, `pg_attver`,
+ * and default rights of its internal role `cloud_admin`. Neither concerns our data.
+ */
+const NEON_RIGHTS = /^ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin /;
+function isFromNeon(archive) {
+  const r = spawnSync('pg_restore', ['--schema-only', '--file=-', archive], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`pg_restore could not read the backup: ${r.error?.message ?? r.stderr.slice(0, 300)}`);
+  return r.stdout.split('\n').some((l) => NEON_RIGHTS.test(l) || /^ALTER TABLE .* SET \(.*\bpg_attver=/.test(l));
+}
+
+/** Lines of a stream. latin1 keeps every byte as it is, whatever the text; only a line feed ends a line. */
+async function* linesOf(stream) {
+  let rest = '';
+  stream.setEncoding('latin1');
+  for await (const part of stream) {
+    const lines = (rest + part).split('\n');
+    rest = lines.pop();
+    yield* lines;
+  }
+  if (rest) yield rest;
+}
+
+/** The same restore, in one transaction as well, through psql and without those two. Rows of tables are passed on untouched. */
+async function restoreFromNeon(archive, how, target) {
+  const from = spawn('pg_restore', [...how, '--file=-', archive], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const to = spawn('psql', ['--no-psqlrc', '--quiet', '--set=ON_ERROR_STOP=1', '--output=/dev/null', '--file=-', `--dbname=${target.url}`], { stdio: ['pipe', 'inherit', 'inherit'], env: { ...process.env, ...target.env } });
+  const [read, written] = [from, to].map((p) => once(p, 'close').then(([code]) => code));
+  to.stdin.on('error', () => from.kill()); // psql stopped at an error and has said why
+  const send = async (line) => { if (!to.stdin.write(`${line}\n`, 'latin1')) await Promise.race([once(to.stdin, 'drain').catch(() => undefined), written]); };
+  await send('BEGIN;');
+  let rows = false;
+  for await (const line of linesOf(from.stdout)) {
+    if (to.exitCode !== null) break;
+    if (rows) rows = line !== '\\.';
+    else if (/^COPY .* FROM stdin;$/.test(line)) rows = true;
+    else if (/^ALTER TABLE .* SET \(.*\bpg_attver=\d+/.test(line)) {
+      const kept = line.replace(/\bpg_attver=\d+(, )?/, '').replace(/, \);$/, ');');
+      if (!/SET \(\);$/.test(kept)) await send(kept);
+      continue;
+    }
+    if (!rows && NEON_RIGHTS.test(line)) continue;
+    await send(line);
+  }
+  // Only a backup that was read to its end is kept. Without COMMIT, psql leaves nothing behind.
+  const complete = (await read) === 0;
+  to.stdin.end(complete ? 'COMMIT;\n' : undefined);
+  if ((await written) !== 0 || !complete) throw new Error('the restore stopped; nothing was changed');
+}
+
 async function restore(dir, url, drop) {
   if (!local(url) && process.env.GDF_ALLOW_REMOTE_RESTORE !== 'yes') throw new Error(`Refusing to restore into non-local ${host(url)}; set GDF_ALLOW_REMOTE_RESTORE=yes after double-checking the target`);
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   const existing = await withClient(url, async (c) => Number((await c.query("SELECT count(*) AS n FROM pg_tables WHERE schemaname = 'public'")).rows[0].n));
   if (existing && !drop) throw new Error(`${dbName(url)} already has ${existing} table(s); pass --drop to replace it`);
   const target = withoutPassword(url);
-  run('pg_restore', ['--no-owner', '--exit-on-error', ...(drop ? ['--clean', '--if-exists'] : []), '--single-transaction', `--dbname=${target.url}`, join(dir, manifest.file)], target.env);
+  const archive = join(dir, manifest.file);
+  const how = ['--no-owner', ...(drop ? ['--clean', '--if-exists'] : [])];
+  if (isFromNeon(archive)) await restoreFromNeon(archive, how, target);
+  else run('pg_restore', [...how, '--exit-on-error', '--single-transaction', `--dbname=${target.url}`, archive], target.env);
   console.log(`✓ restored into ${dbName(url)}. Run apps/api/scripts/apply-rls.mjs if the app role differs from the source's.`);
 }
 

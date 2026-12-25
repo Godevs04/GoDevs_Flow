@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { tenantApi } from '../lib/api';
-import { daysUntil, initials } from '../lib/format';
+import { daysUntil, indiaDay, initials } from '../lib/format';
 import { useCan, useTenant, type NavEntry } from '../lib/session';
 import { Button, Kbd, SkipLink } from '../ui';
 import { CalendarDays, CalendarPlus, ChartColumn, HeartPulse, Hospital, Percent, Stethoscope, Ticket, UserRound } from 'lucide-react';
@@ -337,7 +337,7 @@ export function AppShell() {
 function SidebarCard() {
   const session = useTenant((s) => s.session)!;
   const navigate = useNavigate();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = indiaDay();
   const [hidden, setHidden] = useState(() => localStorage.getItem('gdf.sidecard') === today);
   if (hidden) return null;
   const later = () => {

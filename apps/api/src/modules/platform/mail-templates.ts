@@ -2,7 +2,7 @@
  * Every email GoDevsFlow itself sends, in one place: what it says, and which event it belongs to. How it looks is decided
  * in customization/mail-layout.ts. Nothing here names a price, a guarantee or a promise that the product does not keep.
  */
-import type { OutgoingMessage } from '../customization/delivery.adapters';
+import type { MailTone, OutgoingMessage } from '../customization/delivery.adapters';
 
 export type MailTemplate =
   | 'verify_email' | 'reset_password' | 'password_changed' | 'account_locked' | 'closure_scheduled' | 'closure_cancelled'
@@ -21,6 +21,19 @@ export interface SystemMail extends OutgoingMessage {
   organizationId?: string;
   userId?: string;
 }
+
+const NEVER_ASKED = 'GoDevsFlow never asks for your password or a sign-in code by email.';
+const ACCOUNT = { label: 'Account security', note: NEVER_ASKED };
+
+/** What stands above the title, its colour, and the remark at the end. */
+export const LOOKS: Record<MailTemplate, { label: string; tone?: MailTone; note?: string }> = {
+  verify_email: ACCOUNT, reset_password: ACCOUNT, password_changed: ACCOUNT, account_locked: { ...ACCOUNT, tone: 'attention' },
+  closure_scheduled: { ...ACCOUNT, label: 'Your business', tone: 'attention' }, closure_cancelled: { label: 'Your business' },
+  welcome: { label: 'Welcome' }, trial_ending: { label: 'Free trial', tone: 'attention' }, trial_ended: { label: 'Free trial', tone: 'attention' }, plan_started: { label: 'Subscription' },
+  invoice_issued: { label: 'Invoice' }, invoice_overdue: { label: 'Invoice overdue', tone: 'attention' }, subscription_suspended: { label: 'Subscription', tone: 'problem' }, subscription_ended: { label: 'Subscription' },
+  payment_received: { label: 'Payment received' }, payment_failed: { label: 'Payment failed', tone: 'problem' }, payment_unused: { label: 'Payment', tone: 'attention' }, payment_refunded: { label: 'Refund' },
+  support_answered: { label: 'Support' }, support_call: { label: 'Support' }, staff_notice: { label: 'Staff' }, staff_billing: { label: 'Staff billing', tone: 'attention' }, test: { label: 'Test message' },
+};
 
 const BILLING = '/app/subscription';
 export const mailDate = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
@@ -53,6 +66,7 @@ export const accountLockedMail = (userId: string): SystemMail => ({
 
 export const closureScheduledMail = (organizationId: string, reference: string, due: Date): SystemMail => ({
   template: 'closure_scheduled', dedupeKey: `closure:${organizationId}:${today()}`, title: 'Your business on GoDevsFlow will be closed', link: '/app', button: 'Open GoDevsFlow',
+  facts: [['Reference', reference], ['Data erased after', mailDate(due)]],
   body: say(`You asked us to close your business (${reference}). Its data will be erased after ${mailDate(due)}.`, 'Until then you can still cancel this in the app. If it was not you, sign in, cancel it and change your password.'),
 });
 
@@ -65,6 +79,7 @@ export const closureCancelledMail = (organizationId: string): SystemMail => ({
 
 export const welcomeMail = (userId: string, trial: { plan: string; ends: Date } | null): SystemMail => ({
   template: 'welcome', dedupeKey: `welcome:${userId}`, title: 'Welcome to GoDevsFlow', link: '/app', button: 'Open GoDevsFlow',
+  ...(trial ? { facts: [['Plan', `${trial.plan} (free trial)`], ['Trial runs until', mailDate(trial.ends)]] } : {}),
   body: say(
     'Thank you for confirming your address. Your business is ready.',
     trial && `Your free trial of the ${trial.plan} plan runs until ${mailDate(trial.ends)}. No payment details are needed, and it ends by itself.`,
@@ -84,6 +99,7 @@ export const trialEndedMail = (key: string): SystemMail => ({
 
 export const planStartedMail = (key: string, plan: string, until: Date): SystemMail => ({
   template: 'plan_started', dedupeKey: `plan:${key}`, title: `Your ${plan} plan is active`, link: BILLING, button: 'See your subscription',
+  facts: [['Plan', plan], ['Present period ends', mailDate(until)]],
   body: `Your business now runs on the ${plan} plan. The present period ends on ${mailDate(until)}.`,
 });
 
@@ -94,11 +110,13 @@ interface InvoiceRef { id: string; number: string }
 
 export const invoiceIssuedMail = (inv: InvoiceRef, amount: string, due: Date): SystemMail => ({
   template: 'invoice_issued', dedupeKey: `invoice:${inv.id}`, title: `Invoice ${inv.number} for your subscription`, link: invoiceLink(inv.id), button: 'See and pay',
+  amount: { label: 'Amount to pay', value: amount }, facts: [['Invoice', inv.number], ['Pay by', mailDate(due)]],
   body: `A new period of your GoDevsFlow subscription has begun. Please pay ${amount} by ${mailDate(due)}. Nothing is taken from your account by itself.`,
 });
 
 export const invoiceOverdueMail = (inv: InvoiceRef, until: Date): SystemMail => ({
   template: 'invoice_overdue', dedupeKey: `overdue:${inv.id}`, title: `Invoice ${inv.number} is overdue`, link: invoiceLink(inv.id), button: 'See and pay',
+  facts: [['Invoice', inv.number], ['Pay by', mailDate(until)]],
   body: `Please pay it by ${mailDate(until)}. After that your subscription is suspended until it is paid. Your data is kept.`,
 });
 
@@ -114,21 +132,25 @@ export const subscriptionEndedMail = (key: string): SystemMail => ({
 
 export const paymentReceivedMail = (inv: InvoiceRef, amount: string): SystemMail => ({
   template: 'payment_received', dedupeKey: `paid:${inv.id}`, title: `Payment received for invoice ${inv.number}`, link: invoiceLink(inv.id), button: 'See the invoice',
+  amount: { label: 'Amount received', value: amount }, facts: [['Invoice', inv.number]],
   body: `Thank you. We received ${amount} for invoice ${inv.number}. The invoice and your present plan are under Subscription & billing.`,
 });
 
 export const paymentFailedMail = (inv: InvoiceRef, amount: string, orderId: string): SystemMail => ({
   template: 'payment_failed', dedupeKey: `payment-failed:${orderId}`, title: `Your payment for invoice ${inv.number} did not go through`, link: invoiceLink(inv.id), button: 'See the invoice',
+  amount: { label: 'Amount not paid', value: amount }, facts: [['Invoice', inv.number]],
   body: `The payment of ${amount} for invoice ${inv.number} failed, and the invoice is still open. You can pay it again under Subscription & billing. If money has left your account, your bank gives it back by itself; you need not do anything.`,
 });
 
 export const paymentUnusedMail = (inv: InvoiceRef, amount: string, why: string, paymentId: string): SystemMail => ({
   template: 'payment_unused', dedupeKey: `unused:${paymentId}`, title: `Your payment for invoice ${inv.number}`, link: invoiceLink(inv.id), button: 'See the invoice',
+  amount: { label: 'Amount received', value: amount }, facts: [['Invoice', inv.number]],
   body: `We received ${amount} for invoice ${inv.number}, but could not use it, because ${why}. Our team looks at the refund. You need not do anything.`,
 });
 
 export const refundMail = (inv: InvoiceRef, amount: string): SystemMail => ({
   template: 'payment_refunded', title: `Refund for invoice ${inv.number}`, link: invoiceLink(inv.id), button: 'See the invoice',
+  amount: { label: 'Amount refunded', value: amount }, facts: [['Invoice', inv.number]],
   body: `${amount} of your payment for invoice ${inv.number} was refunded. It goes to the account you paid from; your bank may need some days to show it.`,
 });
 

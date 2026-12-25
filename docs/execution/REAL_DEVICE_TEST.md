@@ -27,7 +27,7 @@
 |---|---|---|
 | 1 | Sign the Expo tool in to `teamgodevs`. Check with `eas whoami`; this computer shows `taatom` today | The same |
 | 2 | Run `eas init` in `apps/mobile` once | The same project |
-| 3 | Set `EXPO_PUBLIC_API_URL` of the `preview` build to the test server. It must be HTTPS | The same |
+| 3 | Nothing to set: `preview` uses the live server. Use a demo business | The same |
 | 4 | `eas build -p android --profile preview` makes a file to install | Add the phone with `eas device:create`, then `eas build -p ios --profile preview` |
 | 5 | Open the link on the phone and allow installing from this source | Open the link. If the app does not start, switch on Developer Mode under Settings → Privacy & Security |
 
