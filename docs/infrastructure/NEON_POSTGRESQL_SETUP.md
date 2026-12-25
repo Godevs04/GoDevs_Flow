@@ -107,10 +107,10 @@ Prices from Neon's pages on 24 December 2026, in US dollars.
 | Storage | 1 GB | 0.35 for each GB and month |
 | Going back in time | 6 hours | 7 days |
 
-**While the API is awake, the database does not sleep.** Every minute the API looks for expired online orders and unsent webhooks. How long the allowance lasts therefore depends on the API:
+**While somebody uses the API, the database does not sleep.** Every minute the API looks for expired online orders and unsent webhooks. Ten minutes after the last request it stops doing so ([`JOBS_REST_AFTER_MINUTES`](../10-deployment.md)). How long the allowance lasts therefore depends on the use:
 
 - **Free, with the API on Render's free plan:** both sleep when nobody works. 100 CU-hours are 400 hours at the smallest size (0.25 CU), about 13 hours a day.
-- **Free, with an API that never sleeps:** about 180 CU-hours a month, so the allowance is gone after about 16 days, and nobody can bill until the next month.
+- **Free, with an API that is kept awake** by a check of `/healthz`: the same, because the database sleeps when nobody works. In use day and night it needs about 180 CU-hours a month. The allowance is then gone after about 16 days, and nobody can bill until the next month.
 - **Launch:** about 19 dollars a month for the smallest size, more when it grows with the load, plus storage.
 
 ## Security concerns

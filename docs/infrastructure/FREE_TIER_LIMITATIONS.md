@@ -36,7 +36,7 @@ For the owner and developers. Read on the providers' own pages on 24 December 20
 | What the person sees | "The server is starting. After a quiet time this can take about a minute." | Nothing |
 
 - **Render may restart the service at any time**, not only after a sleep. The API finishes what it can. A sale that was sent twice is saved once.
-- While the API is awake it asks the database something every minute, so both are awake together.
+- While somebody uses the API, its timed jobs ask the database something every minute. After ten minutes without a request they rest, and the database falls asleep, also when the API itself is kept awake. They still run once every six hours.
 - **An open page that refreshes itself keeps both awake.** Close kitchen screens, open chats and dashboards after testing.
 
 ## What does not work on these plans
@@ -48,7 +48,7 @@ For the owner and developers. Read on the providers' own pages on 24 December 20
 | Jobs at a fixed time: renewals, hotel day end, messages to other programs | Nobody is awake | They run one minute after the next start, so later |
 | Razorpay messages while asleep | They probably arrive too late for the first try | The API asks Razorpay itself about open payments after each start. Test keys only |
 | Live updates between screens | Vercel does not state whether it passes them on | Screens also ask regularly, every 15 seconds to 2 minutes |
-| Outside monitoring | Its questions would keep everything awake and use up the database hours | None on the free plan. Look by hand |
+| Outside monitoring | `/health` and `/readyz` ask the database, and each question keeps it awake for five minutes | Ask only `/healthz`: it says that the API answers, nothing about the database |
 | Large exports, many people at once | 0.1 CPU and 512 MB. The API used about 330 MB right after its start on a Mac | Small tests only |
 | Shell on the server, one-off jobs | Not part of the plan | Run them from a trusted computer |
 

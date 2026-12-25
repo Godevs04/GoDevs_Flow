@@ -50,7 +50,7 @@ Before the first server:
 | Website | Stays on Vercel | **Vercel's terms, at the first customer.** Our Nginx image can serve the same files from the EC2 server |
 | Phone app | No change | It only knows the address of the API |
 
-**Neon's free plan is not enough for a server that never sleeps:** the 100 CU-hours are used up after about 16 days. A paid plan, or a database on AWS, has to be decided **before** the move.
+**Neon's free plan is not enough for a business in use day and night:** the 100 CU-hours are used up after about 16 days. A paid plan, or a database on AWS, has to be decided **before** the move.
 
 ## Dependencies
 

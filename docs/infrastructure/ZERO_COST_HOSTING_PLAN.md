@@ -43,7 +43,7 @@ Limits and what happens at each: [free plan limits](FREE_TIER_LIMITATIONS.md). W
 
 **Rehearsed on 24 December 2026** with the real API behind a stand-in that sleeps and needs a minute to start, in Chrome: sign in during the start with one click, reload while it sleeps, stay signed in. All passed. **Not yet tested on Vercel and Render themselves.**
 
-Nothing keeps the server awake artificially. An open page that refreshes itself, such as the kitchen screen, does count as use.
+The owner lets an uptime service ask `/healthz` every 13 minutes, which keeps the API awake but not the database (decided on 25 December 2026). An open page that refreshes itself, such as the kitchen screen, does count as use.
 
 ## Order of the setup
 

@@ -34,7 +34,7 @@ For the owner. Ten minutes once a week. Nothing is deployed yet, so today only G
 
 | Where | Look at | Act when |
 |---|---|---|
-| Neon → project → Usage | CU-hours since the start of the month | **More than 25 a week.** Something keeps the API awake: look for open screens |
+| Neon → project → Usage | CU-hours since the start of the month | **More than 25 a week.** Something keeps the database awake: look for open screens, and for a check that asks `/health` or `/readyz` |
 | Neon → Usage | Storage, network transfer | More than 700 MB; more than 3.5 GB |
 | Render → Billing | Free hours, outgoing data, build minutes | More than 3.5 GB; more than 350 minutes |
 | Vercel → Usage | Transfer, requests | More than 70 percent |
@@ -49,7 +49,7 @@ Neon's figures can be an hour old.
 - **Neon:** close pages that refresh themselves. Keep the largest size at 0.25 CU; a computer of 1 CU uses the month in 100 hours.
 - **Render:** deploy by hand only. `render.yaml` has automatic deployments switched off.
 - **Expo:** build on your own computer, or use the simulator, before using a cloud build.
-- **No uptime service and no "keep awake" job.** Sentry's uptime monitor and its like must stay off here.
+- **Uptime service:** the owner decided on 25 December 2026 to have the API asked every 13 minutes, so that it does not sleep. Only `https://api.godevsflow.com/healthz`, and only this one free service on Render: a whole month takes 744 of the 750 free hours. Other addresses keep the database awake.
 
 ## When something has stopped
 

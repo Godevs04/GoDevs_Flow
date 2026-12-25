@@ -74,7 +74,7 @@ So far tested only with a stand-in. Upload, download and delete one file in the 
 
 Render account, Neon, the file bucket, a mail account, the domain, and later Razorpay.
 
-**Monitoring:** no Sentry or other monitoring is in the repository. For customers, use an outside check that asks `/health` every five minutes and alerts a person. **Not on the free plan:** it would keep the API and the database awake. Error tracking is a separate decision, because it would send error details to one more company.
+**Monitoring:** no Sentry or other monitoring is in the repository. For customers, use an outside check that asks `/health` every five minutes and alerts a person. **On the free plan ask only `/healthz`:** `/health` keeps the database awake and uses up its free hours. Error tracking is a separate decision, because it would send error details to one more company.
 
 ## Cost considerations
 

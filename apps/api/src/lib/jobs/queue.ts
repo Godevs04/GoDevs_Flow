@@ -13,6 +13,7 @@ import { Queue, Worker, type Job, type KeepJobs } from 'bullmq';
 import { pino } from 'pino';
 import { config } from '../../config';
 import { outsideContext } from '../tenant-context';
+import { mayRunNow, noteStart } from './idle';
 
 export const jobsLogger = pino({ name: 'jobs', level: config.isTest ? 'silent' : config.LOG_LEVEL });
 
@@ -47,6 +48,8 @@ interface ScheduleDef {
   everyMs: number;
   fn: () => Promise<unknown>;
   running: boolean;
+  /** Left out while the server rested (see idle.ts). */
+  missed?: boolean;
   timer?: NodeJS.Timeout;
 }
 
@@ -120,8 +123,17 @@ async function armSchedule(name: string, s: ScheduleDef) {
     await queue.upsertJobScheduler(`${SCHEDULE_PREFIX}${name}`, { every: s.everyMs }, { name: `${SCHEDULE_PREFIX}${name}`, data: {}, opts: { removeOnComplete: 50, removeOnFail: 200 } });
     return;
   }
+  const run = (n: string) => {
+    void outsideContext(() => runScheduleNow(n)).catch((err: unknown) => jobsLogger.error({ err, schedule: n }, 'scheduled job failed'));
+  };
   const tick = () => {
-    void outsideContext(() => runScheduleNow(name)).catch((err: unknown) => jobsLogger.error({ err, schedule: name }, 'scheduled job failed'));
+    s.missed = true;
+    if (!mayRunNow()) return;
+    // After a rest, whichever job comes first brings the others along: an hourly one does not wait for its next hour.
+    for (const [n, other] of schedules) if (other.missed) {
+      other.missed = false;
+      run(n);
+    }
   };
   s.timer = setTimeout(() => {
     s.timer = setInterval(tick, s.everyMs);
@@ -205,6 +217,7 @@ export async function startJobs(opts: { redisUrl?: string; worker?: boolean; sch
   }
   if (opts.schedules ?? runWorker) {
     schedulesOn = true;
+    noteStart();
     for (const [name, s] of schedules) await armSchedule(name, s);
   }
   jobsLogger.info({ mode, worker: runWorker, schedules: schedulesOn ? listSchedules() : [] }, 'jobs started');
