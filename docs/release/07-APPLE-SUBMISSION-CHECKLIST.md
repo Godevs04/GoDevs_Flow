@@ -19,9 +19,27 @@ Updated 25 December 2026. **Engineer** is whoever prepares the release.
 | App privacy answers | In progress | [12](12-PRIVACY-DATA-INVENTORY.md) | Owner | Confirm |
 | Payments | Requires owner approval | [13](13-SUBSCRIPTION-BILLING-COMPLIANCE.md) | Owner | Legal advice on the chosen route |
 | Account deletion in the app | Passed | [06](06-RELEASE-TEST-REPORT.md) | Engineer | Repeat on a real phone |
-| Age rating | Not started | | Owner | Answer in App Store Connect |
-| Reviewer access | In progress | [11](11-REVIEWER-ACCOUNT-HANDOVER.md) | Engineer | Run on the public server |
+| Age rating | In progress | Answers below | Owner | Confirm and enter them |
+| Reviewer access | In progress | [11](11-REVIEWER-ACCOUNT-HANDOVER.md). Five accounts work on the live server since 25 December 2026 | Owner | Extend the trial that ends on 8 January 2027; enter the sign-in in App Store Connect |
 | Real iPhone tests | Not started | | Engineer | Phone and signing |
 | TestFlight | In progress | Build 0.1.0 (2) is ready for internal testing | Owner | Create the group and test on an iPhone |
 | Submit for review | Requires owner approval | [17](17-RELEASE-APPROVAL.md) | Owner | |
 | Phased release | Not started | [15](15-ROLLBACK-AND-INCIDENT-PLAN.md) | Owner | |
+
+## Age rating answers
+
+Checked against the app's code on 25 December 2026. The owner confirms them.
+
+| Question | Answer | Why |
+|---|---|---|
+| Parental controls | No | For adults running a business |
+| Age assurance | No | No age check |
+| Unrestricted web access | No | Only fixed links: our own pages, and the phone and mail apps. They open outside the app |
+| User-generated content | No | A business's records are seen only by its own staff. Nothing is public |
+| Social media | No | No feed, profiles or followers |
+| Social media disabled for users under 13 | No | There is no social media to switch off |
+| Messaging and chat | No | The only chat is with GoDevsFlow's support team; users cannot write to each other |
+| Shared location | No | The app never asks for the location |
+| Advertising | No | No advertising code |
+| Medical or treatment information, health topics | None | A pharmacy can record a prescription on a bill. The app gives no medical advice |
+| Violence, sexual content, bad language, alcohol, tobacco, drugs, horror, gambling, contests, loot boxes | None or No | None in the app |
