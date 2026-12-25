@@ -10,7 +10,7 @@ Updated 25 December 2026. **Engineer** is whoever prepares the release.
 | Signing | Passed | Certificate and store profile kept at Expo, valid until 25 December 2027 | Engineer |  |
 | Expo project | Passed | `@teamgodevs/godevsflow` | Engineer |  |
 | Production API over https | In progress | https://api.godevsflow.com | Owner | The free server sleeps after 15 quiet minutes; a reviewer could take that for a fault |
-| Signed build (IPA) | In progress | 0.1.0 (2) accepted by Apple on 25 December 2026 | Engineer | Build 1.0.0 before submitting, to match the version in the store |
+| Signed build (IPA) | Passed | 1.0.0 (3), made from commit `3afddad` | Engineer |  |
 | Privacy manifest | In progress | `app.config.ts` | Engineer | Confirm with the first upload |
 | Encryption question | In progress | Set to exempt; the app uses only standard https | Owner | Confirm the answer |
 | Store text | In progress | [09](09-STORE-METADATA.md) | Owner | Approve |
@@ -22,7 +22,7 @@ Updated 25 December 2026. **Engineer** is whoever prepares the release.
 | Age rating | In progress | Answers below | Owner | Confirm and enter them |
 | Reviewer access | In progress | [11](11-REVIEWER-ACCOUNT-HANDOVER.md). Five accounts work on the live server since 25 December 2026 | Owner | Extend the trial that ends on 8 January 2027; enter the sign-in in App Store Connect |
 | Real iPhone tests | Not started | | Engineer | Phone and signing |
-| TestFlight | In progress | Build 0.1.0 (2) is ready for internal testing | Owner | Create the group and test on an iPhone |
+| TestFlight | In progress | 1.0.0 (3) is ready for internal testing | Owner | Create the group and test on an iPhone |
 | Submit for review | Requires owner approval | [17](17-RELEASE-APPROVAL.md) | Owner | |
 | Phased release | Not started | [15](15-ROLLBACK-AND-INCIDENT-PLAN.md) | Owner | |
 
