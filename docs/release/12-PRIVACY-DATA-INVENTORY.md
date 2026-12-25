@@ -22,7 +22,17 @@ Based on the code on 23 December 2026. The owner is responsible for the final an
 
 **Pictures:** the app makes them smaller before sending, which also removes the place and time stored inside them. Checked on 23 December 2026 on the file the server received. A supplier's bill can show names and amounts, so it opens only for people who may view documents.
 
-**Not collected:** location, contacts, microphone, the rest of the photo library, advertising ID, analytics, crash reports. Barcodes are read on the phone and that picture is not sent. Face ID and fingerprints never leave it.
+**Not collected:** location, contacts, microphone, the rest of the photo library, advertising ID, analytics, crash reports. Words typed into a search are not kept, also not in the server's log. Barcodes are read on the phone and that picture is not sent. Face ID and fingerprints never leave it.
+
+## App Store Connect: tick exactly these 14
+
+Name, Email Address, Phone Number, Physical Address, Other User Contact Info, Health, Payment Info, Other Financial Info, Photos or Videos, Customer Support, Other User Content, User ID, Purchase History, Other Data Types.
+
+For each one: **App Functionality** only, linked to the user **Yes**, used for tracking **No**.
+
+Leave these out, because the app does not collect them: Contacts (the phone's address book), Search History, Emails or Text Messages, Credit Info, Product Interaction, Other Usage Data, Performance Data. The page must not show "Data Used to Track You".
+
+**Content rights:** No third-party content. The app shows only what a business enters itself.
 
 ## Deleting data
 

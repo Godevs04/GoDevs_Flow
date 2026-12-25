@@ -55,6 +55,7 @@ import { storefrontRouter } from './modules/ecommerce/storefront.routes';
 import { jobFilesRouter, jobsRouter } from './modules/jobs/jobs.routes';
 import { jobsMode } from './lib/jobs/queue';
 import { noteRequest } from './lib/jobs/idle';
+import { loggedRequest } from './lib/logged-request';
 import { redisStatus } from './lib/redis';
 // ---- SaaS billing, marketplace & support access (platform work package) ----
 import { gatewayWebhookRouter } from './modules/platform/gateway-webhook.routes';
@@ -89,8 +90,7 @@ export function createApp() {
         res.setHeader('x-request-id', id);
         return id;
       },
-      // The token in the address of a file opens it: it does not belong in the log.
-      serializers: { req: (r: { url?: string }) => ({ ...r, url: r.url?.replace(/(\/(?:files|images)\/)[^/?]+/g, '$1[link]') }) },
+      serializers: { req: loggedRequest },
       autoLogging: { ignore: (req) => req.url === '/healthz' || req.url === '/api/healthz' },
     }),
   );
