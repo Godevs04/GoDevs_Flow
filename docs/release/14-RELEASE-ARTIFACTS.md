@@ -1,6 +1,8 @@
 # 14 · Release artifacts
 
-**No release candidate exists.** There is no IPA and no AAB. The only app build is an unsigned-for-release simulator build, which cannot be submitted and was not kept.
+**No release candidate exists yet.** Test builds 0.1.0 (2) for iPhone and Android were made at Expo on 25 December 2026. The iPhone one is in TestFlight.
+
+The finished store pictures, and how to make them again, are in [store-images](store-images/README.md). The table below lists the older files they were made from.
 
 ## Store graphics
 

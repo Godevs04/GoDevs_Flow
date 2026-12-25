@@ -1,6 +1,6 @@
 # 08 · Google Play submission checklist
 
-Updated 23 December 2026. **Engineer** is whoever prepares the release.
+Updated 25 December 2026. **Engineer** is whoever prepares the release.
 
 | Requirement | Status | Evidence | Responsible | Outstanding |
 |---|---|---|---|---|
@@ -8,13 +8,13 @@ Updated 23 December 2026. **Engineer** is whoever prepares the release.
 | Package name | In progress | `com.godevsflow.app` in the code | Owner | Create the app in Play Console |
 | App created in Play Console | Not started | | Owner | |
 | Play App Signing and service account | Blocked | | Owner | Create it; store the key in EAS only |
-| Production API over https | Blocked | Planned in [18](18-HOSTING.md) | Owner | Set up |
-| Android build (AAB) | Blocked | Never compiled | Engineer | Android Studio licence, or EAS access |
+| Production API over https | In progress | https://api.godevsflow.com | Owner | The free server sleeps after 15 quiet minutes |
+| Android build (AAB) | In progress | 0.1.0 (2), signed, at Expo | Engineer | Upload to internal testing once the app exists |
 | Target API 36 and 16 KB pages | Not started | Expected from Expo SDK 58 | Engineer | Check the first build |
 | Permissions | In progress | Camera (barcodes, pictures of items and bills), biometrics, network. Microphone and overlay are blocked | Engineer | Read the built manifest |
-| Store text and graphics | In progress | [09](09-STORE-METADATA.md), [14](14-RELEASE-ARTIFACTS.md) | Owner | Approve; Android screenshots are missing |
-| Privacy policy online | Blocked | Page written | Owner | Domain and hosting |
-| Account deletion web address | Blocked | Page built and tested | Owner | Domain and hosting |
+| Store text and graphics | In progress | [09](09-STORE-METADATA.md), [store-images](store-images/README.md) | Owner | Approve; Android phone screenshots are missing |
+| Privacy policy online | Passed | https://godevsflow.com/privacy | Owner |  |
+| Account deletion web address | Passed | https://godevsflow.com/delete-account | Owner |  |
 | Data safety form | In progress | [12](12-PRIVACY-DATA-INVENTORY.md) | Owner | Confirm |
 | App access | In progress | [10](10-APP-REVIEW-NOTES.md) | Engineer | Enter in Play Console |
 | Content rating, audience, ads | Not started | Answers below | Owner | |
