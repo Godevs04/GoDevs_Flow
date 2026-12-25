@@ -5,12 +5,14 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { Button, IconButton, Txt } from './base';
+import { useSidePadding, useSides } from './sides';
 import { color, radius, space } from './theme';
 
 function Body({ title, onClose, children, footer, scroll = true }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; scroll?: boolean }) {
   const { bottom, top } = useSafeAreaInsets();
+  const sides = useSidePadding();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.fill, { paddingTop: top + space.xl }]}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.fill, { paddingTop: top + space.xl }, sides]}>
       <Pressable accessibilityLabel="Close" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} />
       <View accessibilityViewIsModal style={[s.sheet, !scroll && s.tall]}>
         <View style={s.head}><Txt v="heading" accessibilityRole="header" style={s.flex}>{title}</Txt><IconButton icon={X} label="Close" onPress={onClose} /></View>
@@ -55,9 +57,10 @@ export function toast(text: string, tone: Toast['tone'] = 'ok') {
 export function ToastHost() {
   const t = useToast((x) => x.toast);
   const { bottom } = useSafeAreaInsets();
+  const sides = useSides(space.lg);
   if (!t) return null;
   return (
-    <View pointerEvents="box-none" style={[s.toastWrap, { bottom: bottom + 72 }]}>
+    <View pointerEvents="box-none" style={[s.toastWrap, { bottom: bottom + 72, ...sides }]}>
       <Pressable accessibilityRole="alert" accessibilityLiveRegion="polite" onPress={() => useToast.setState({ toast: null })} style={[s.toast, t.tone === 'error' && s.toastError]}>
         <Txt v="label" c="#ffffff">{t.text}</Txt>
       </Pressable>
@@ -74,7 +77,7 @@ const s = StyleSheet.create({
   content: { padding: space.lg, gap: space.lg },
   footer: { paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.lineStrong },
   actions: { flexDirection: 'row', gap: space.md },
-  toastWrap: { position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center' },
+  toastWrap: { position: 'absolute', alignItems: 'center' },
   toast: { backgroundColor: color.rail, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md, maxWidth: 560 },
   toastError: { backgroundColor: color.danger },
 });
