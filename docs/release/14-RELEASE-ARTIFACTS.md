@@ -8,7 +8,7 @@ The finished store pictures, and how to make them again, are in [store-images](s
 
 | File in `docs/release/assets` | Size | State |
 |---|---|---|
-| `final/google-icon-512.png` | 512 × 512 | Ready. Approved icon, unchanged |
+| `final/google-icon-512.png` | 512 × 512 | Old icon. Replaced by `../store-images/google-play/icon-512.png` of 25 December 2026 |
 | `final/google-feature-graphic-1024x500.png` | 1024 × 500 | Awaiting approval. Made from `sources/feature-graphic.html` with the approved logo |
 | `sources/screenshots-draft/iphone` (5) | 1206 × 2622 | Draft |
 | `sources/screenshots-draft/ipad` (5) | 2064 × 2752 | Draft. The status bar says "GoDevsFlow Dev" |

@@ -9,7 +9,10 @@ Made on 25 December 2026 from real screens of the app with invented demo data. A
 | `app-store/header` | Header asset | 3840 × 1646 |
 | `app-store/search-result` | Search result asset. Use the large one | 3840 × 2560, 1920 × 1280 |
 | `app-store/header-and-search` | One picture for both places, instead of the two above | 5244 × 2950 |
-| `google-play` | Feature graphic. The icon is `../assets/final/google-icon-512.png` | 1024 × 500 |
+| `google-play` | App icon `icon-512.png` and feature graphic | 512 × 512, 1024 × 500 |
+| `app-store/icon-1024.png` | Nowhere: App Store Connect takes the icon from the build. For press and the website | 1024 × 1024 |
+| `icon-choices` | The icon in green (in use), dark and white, to choose from | 1024 × 1024 |
+| `opening-preview.mp4` | Nowhere: shows how the app opens | |
 
 Upload screenshots in the order of their numbers; the green curve continues from one to the next.
 
@@ -27,4 +30,10 @@ Put new screens in `sources/screens`, edit the texts at the top of `sources/make
 
 ```bash
 node docs/release/store-images/sources/make.mjs
+```
+
+The icons of the app and of both stores come from one drawing, `apps/mobile/assets/brand/mark.json`. After a change to it, run this first:
+
+```bash
+node docs/release/store-images/sources/make-icons.mjs
 ```

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Queue } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterCommit } from '../src/lib/after-commit';
 import { clearRedisSchedules, defineJob, drainJobs, enqueue, jobsMode, listSchedules, queueCounts, registerSchedule, runScheduleNow, setRetryBackoffScale, startJobs, stopJobs, unregisterSchedule } from '../src/lib/jobs/queue';
 import { runWithTenant } from '../src/lib/tenant-context';
 import { db } from '../src/db/client';
@@ -125,6 +126,14 @@ describe('job queue (in-process mode)', () => {
     expect(tenantSeen).toBeUndefined();
 
     await expect(enqueue('test.unknown', {})).rejects.toThrow(/Unknown job/);
+  });
+
+  it('waiting for the jobs includes one that slow work after an answer is still about to queue', async () => {
+    let ran = false;
+    defineJob<null>('test.late', async () => { ran = true; });
+    afterCommit(async () => { await new Promise((r) => setTimeout(r, 200)); await enqueue('test.late', null); });
+    await drainJobs();
+    expect(ran).toBe(true);
   });
 
   it('exposes registerSchedule as a hook point, validates it, and never overlaps a tick', async () => {
