@@ -153,7 +153,8 @@ describe('checkout', () => {
     await show(<Checkout />);
     await waitFor(() => screen.getByRole('button', { name: 'Take ₹100.00' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Take ₹100.00' }));
-    await waitFor(() => expect(screen.getByText(/Only 0 pcs of Tea in stock/)).toBeTruthy());
+    expect(screen.getByText('Billing from Main')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Only 0 pcs of Tea in stock. This is the stock of Main. Nothing was billed. To bill from another branch, change it on Home.')).toBeTruthy());
     expect(screen.getByText('Tea')).toBeTruthy();
   });
   test('SALE-010 a lost reply offers only a check, and warns against billing again', async () => {

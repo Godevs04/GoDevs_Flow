@@ -8,7 +8,7 @@ import type { Invoice, OfferGiven } from '@/api/types';
 import { lineKey, lineUnit, needsPrescription, pricedBody, saleBody, useCart, type PayInput } from '@/features/sales/cart';
 import { CustomerSheet } from '@/features/sales/CustomerSheet';
 import { OffersGiven } from '@/features/sales/offers';
-import { confirmPending, submitSale, usePending } from '@/features/sales/submit';
+import { confirmPending, refusal, submitSale, usePending } from '@/features/sales/submit';
 import { money, qty, toMinor } from '@/lib/format';
 import { useCan } from '@/session/store';
 import { Button, Field, ListItem, Notice, Panel, Txt } from '@/ui/base';
@@ -38,6 +38,7 @@ export default function Checkout() {
 function Pay({ branchId, branchName }: { branchId: string; branchName: string }) {
   const cart = useCart();
   const can = useCan();
+  const several = useBranch().branches.length > 1;
   const { key } = useScope();
   const [who, setWho] = useState(false);
   const [method, setMethod] = useState<Method>('cash');
@@ -65,7 +66,8 @@ function Pay({ branchId, branchName }: { branchId: string; branchName: string })
   const failure = sale.error instanceof ApiError ? sale.error : null;
   return (
     <Screen footer={<Button label={quote ? `${method === 'credit' ? 'Bill' : 'Take'} ${money(quote.totalMinor)}` : 'Working out the total'} disabled={!quote || short || rxMissing} loading={sale.isPending} onPress={pay} />}>
-      {failure ? <Notice tone="danger">{failure.details?.totalChanged ? 'A price or offer has changed. Check the new total below.' : failure.message}{failure.code === 'OFFLINE' ? '' : ' Nothing was billed.'}</Notice> : null}
+      <Txt v="small" c={color.ink3}>Billing from {branchName}</Txt>
+      {failure ? <Notice tone="danger">{refusal(failure, branchName, several)}</Notice> : null}
       <Panel title="Customer">
         <ListItem first title={cart.customer?.name ?? 'Walk-in customer'} sub={cart.customer?.phone ?? (can('crm.customer.view') ? 'Tap to choose a customer' : null)} chevron={can('crm.customer.view')} onPress={can('crm.customer.view') ? () => setWho(true) : undefined} />
       </Panel>
@@ -93,7 +95,6 @@ function Pay({ branchId, branchName }: { branchId: string; branchName: string })
           : <TextInput label="Reference (optional)" value={reference} onChangeText={setReference} maxLength={80} hint="Confirm that the money arrived before you continue. The app records the payment; it does not collect it." />}
       </View>
       {price.isError ? <ErrorState error={price.error} onRetry={() => void price.refetch()} /> : quote ? <><OffersGiven offers={quote.offers} /><Totals q={quote} /></> : off !== null ? <Skeleton rows={2} /> : null}
-      <Txt v="small" c={color.ink3} style={s.center}>Billing from {branchName}</Txt>
       <CustomerSheet open={who} onClose={() => setWho(false)} onPick={(customer) => { useCart.setState({ customer }); if (!customer && method === 'credit') setMethod('cash'); setWho(false); }} />
     </Screen>
   );
@@ -103,4 +104,4 @@ export function Totals({ q }: { q: Omit<Preview, 'lines' | 'offers'> }) {
   const rows: [string, number][] = [['Subtotal', q.subtotalMinor], ['Discount', -q.discountMinor], ['Taxable value', q.taxableMinor], ['CGST', q.cgstMinor], ['SGST', q.sgstMinor], ['IGST', q.igstMinor], ['Cess', q.cessMinor], ['Round-off', q.roundOffMinor]];
   return <Panel><View style={s.pad}>{rows.filter(([l, v]) => v !== 0 || l === 'Subtotal').map(([l, v]) => <Field key={l} label={l} value={money(v)} />)}<Field label="Total" value={money(q.totalMinor)} strong /></View></Panel>;
 }
-const s = StyleSheet.create({ pad: { paddingVertical: space.sm }, form: { padding: space.lg, gap: space.md }, group: { gap: space.md }, center: { textAlign: 'center' } });
+const s = StyleSheet.create({ pad: { paddingVertical: space.sm }, form: { padding: space.lg, gap: space.md }, group: { gap: space.md } });
