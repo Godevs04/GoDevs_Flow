@@ -63,7 +63,8 @@ async function asking(industry?: string): Promise<Shop> {
   return { t: o.token, org: o.orgId, email: o.email, id: invoice.id, number: invoice.number, totalMinor: invoice.totalMinor };
 }
 const as = <T,>(s: Shop, fn: () => Promise<T>) => runWithTenant({ organizationId: s.org }, fn);
-const sub = (s: Shop) => as(s, () => db().subscription.findFirstOrThrow());
+// Entries only: rows with money carry a printing helper of Prisma's that is never equal to another one.
+const sub = (s: Shop) => as(s, async () => { const r = await db().subscription.findFirstOrThrow(); return Object.fromEntries(Object.entries(r)) as typeof r; });
 const orders = (s: Shop) => as(s, () => db().saasOnlineOrder.findMany({ orderBy: { id: 'asc' } }));
 const payments = (s: Shop) => as(s, () => db().saasPayment.findMany({ include: { refunds: true }, orderBy: { id: 'asc' } }));
 const invoice = (s: Shop, id = s.id) => as(s, () => db().saasInvoice.findUniqueOrThrow({ where: { id } }));

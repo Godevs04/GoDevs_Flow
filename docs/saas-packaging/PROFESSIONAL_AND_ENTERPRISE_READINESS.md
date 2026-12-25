@@ -5,7 +5,7 @@ Checked on 25 December 2026 in the code and its tests. For the owner.
 ## Result
 
 - **Released today:** the public API, API keys and webhooks. A plan with them can now be published.
-- **Professional can be sold as soon as you set its price and limits.** It is not published and not named on the website.
+- **Professional: ₹3,999 a month, ₹39,990 a year, for internal use** (decided 25 December). It stays hidden: not on the website, not at sign-up, not among the upgrades. It cannot be created before its limits are decided.
 - **Eleven functions do not exist yet.** The server refuses to switch them on for anyone, so they cannot be sold by mistake.
 - **Enterprise stays by agreement.** It has everything that works. Its extras are work by your team, not switches.
 
@@ -45,7 +45,7 @@ Also not built: the ready-made setups for trades exist, but are not advertised u
 
 ## To put Professional on sale
 
-1. Decide the price for a month and a year, and the number of users, branches and stock locations.
+1. Decide the number of users, branches and stock locations. The price is decided: ₹3,999 a month, ₹39,990 a year.
 2. Create the plan in the console under Plans & pricing, with the modules and functions above.
 3. Add its card to the website. The page names only the plans you have approved, so this is a small change in the code.
 4. Publish it in the console.

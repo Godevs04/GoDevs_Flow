@@ -10553,6 +10553,20 @@ CREATE INDEX "system_mails_status_updatedAt_idx" ON system_mails(status, "update
 CREATE INDEX "system_mails_addressHash_createdAt_idx" ON system_mails("addressHash", "createdAt");
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20261230090000_agreed_prices
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive: a subscription keeps the price it was agreed at, like its limits and features. A later change of the plan's
+-- price then changes nothing for the customers it already has.
+ALTER TABLE subscriptions ADD COLUMN "priceMonthlyMinor" BIGINT, ADD COLUMN "priceAnnualMinor" BIGINT;
+
+-- Every present subscription keeps the price its plan has now. Run this BEFORE a price in the catalogue is changed.
+UPDATE subscriptions s SET "priceMonthlyMinor" = p."priceMonthlyMinor", "priceAnnualMinor" = p."priceAnnualMinor"
+  FROM subscription_plans p WHERE p.id = s."planId";
+
+-- For new installations only: no company form and no GST that nobody has entered. The present settings stay as they are.
+ALTER TABLE platform_billing_settings ALTER COLUMN "legalName" SET DEFAULT 'TeamGoDevs', ALTER COLUMN "gstRate" SET DEFAULT 0;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -12018,5 +12032,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, 'c5c2831bbf25940f4e6f9e6fc37f0f2fd900abbfe2d4c21b32079deeb31c3012', now(), '20261229090000_system_mails', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261229090000_system_mails');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '38617237ee953c9e24e0975ada07567e1899275270b6e041e2062fd3baa1bc73', now(), '20261230090000_agreed_prices', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261230090000_agreed_prices');
 
 COMMIT;

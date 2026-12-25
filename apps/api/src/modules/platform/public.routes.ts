@@ -4,6 +4,7 @@ import { INDUSTRY_PACKS_READY } from '@godevsflow/shared/billing';
 import { FEATURE_IDS, featureDef, type FeatureValues } from '@godevsflow/shared/entitlements';
 import { db } from '../../db/client';
 import { DEFAULT_PLAN_CODE } from '../core/onboarding.service';
+import { getBillingSettings, gstRateOf } from './billing.service';
 import { FOR_SALE } from './plans';
 
 /**
@@ -14,9 +15,10 @@ import { FOR_SALE } from './plans';
 export const publicRouter = Router();
 
 publicRouter.get('/public/catalog', async (_req, res) => {
-  const [plans, defs] = await Promise.all([
+  const [plans, defs, seller] = await Promise.all([
     db().subscriptionPlan.findMany({ where: FOR_SALE, orderBy: { priceMonthlyMinor: 'asc' } }),
     db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, orderBy: [{ category: 'asc' }, { name: 'asc' }] }),
+    getBillingSettings(),
   ]);
   const modules = defs
     .filter((d) => {
@@ -32,6 +34,8 @@ publicRouter.get('/public/catalog', async (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json({
     defaultPlan: DEFAULT_PLAN_CODE,
+    // Whether GST comes on top of the prices, in basis points.
+    gstRate: gstRateOf(seller),
     plans: plans.map((p) => ({
       code: p.code, name: p.name, description: p.description,
       priceMonthlyMinor: Number(p.priceMonthlyMinor), priceAnnualMinor: Number(p.priceAnnualMinor), setupFeeMinor: Number(p.setupFeeMinor),

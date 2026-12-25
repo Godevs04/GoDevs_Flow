@@ -117,7 +117,7 @@ export function TenantBillingPanel({ id, plans, canOperate, subscriptionStatus }
             <>
               {quote.data.charges.length === 0 ? <p>No charge.</p> : quote.data.charges.map((c, i) => <p key={i} className="flex justify-between gap-4"><span>{c.description}</span><span className="tabular">{money(c.amountMinor)}</span></p>)}
               {quote.data.creditToAddMinor > 0 && <p className="text-positive">Credit added: {money(quote.data.creditToAddMinor)}</p>}
-              {quote.data.charges.length > 0 && <p className="mt-2 flex justify-between border-t border-line pt-2 font-semibold"><span>Invoice total incl. GST{quote.data.totals.creditAppliedMinor ? ` (after ${money(quote.data.totals.creditAppliedMinor)} credit)` : ''}</span><span className="tabular">{money(quote.data.totals.totalMinor)}</span></p>}
+              {quote.data.charges.length > 0 && <p className="mt-2 flex justify-between border-t border-line pt-2 font-semibold"><span>Invoice total{quote.data.totals.taxMinor ? ' incl. GST' : ''}{quote.data.totals.creditAppliedMinor ? ` (after ${money(quote.data.totals.creditAppliedMinor)} credit)` : ''}</span><span className="tabular">{money(quote.data.totals.totalMinor)}</span></p>}
             </>
           )}
         </div>

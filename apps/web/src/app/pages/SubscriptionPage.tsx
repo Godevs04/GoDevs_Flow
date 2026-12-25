@@ -3,7 +3,7 @@ import { ReceiptIndianRupee } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, refresh, tenantApi } from '../../lib/api';
-import { date, money } from '../../lib/format';
+import { date, money, plusGst } from '../../lib/format';
 import { useCan } from '../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Skeleton, Table, Tabs, Td, Th, toast, Tr } from '../../ui';
 import { PaymentNote, useOnlinePayment, type OnlinePayment } from '../online-payment';
@@ -16,7 +16,7 @@ const n = (count: number, one: string, many = `${one}s`) => `${count} ${count ==
 interface PlanOption { id: string; code: string; name: string; description?: string; priceMonthlyMinor: number; priceAnnualMinor: number; setupFeeMinor?: number; includedModules: string[]; limits: { users: number; branches: number; warehouses: number } }
 
 interface Overview {
-  subscription: { id: string; planId: string; planCode: string; status: 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled'; interval: Interval; currentPeriodStart: string; currentPeriodEnd: string; trialEndsAt?: string; graceEndsAt?: string } | null;
+  subscription: { id: string; planId: string; planCode: string; status: 'trialing' | 'active' | 'past_due' | 'suspended' | 'cancelled'; interval: Interval; priceMonthlyMinor?: number | null; priceAnnualMinor?: number | null; currentPeriodStart: string; currentPeriodEnd: string; trialEndsAt?: string; graceEndsAt?: string } | null;
   plan: PlanOption | null;
   standing: 'good' | 'grace' | 'lapsed';
   account: { creditMinor: number; cancelAtPeriodEnd: boolean; cancelRequestedAt?: string; suspendedForNonPaymentAt?: string; addons: { moduleId: string; name: string; since?: string; removeAtPeriodEnd: boolean; priceMinor: number }[] };
@@ -27,6 +27,8 @@ interface Overview {
   waitingChange: { invoiceId: string; number: string; totalMinor: number; interval: Interval; planName: string; paymentOnItsWay: boolean } | null;
   nextRenewal: { on: string; periodEnd: string; charges: { description: string; amountMinor: number }[]; totalMinor: number; creditAppliedMinor: number } | null;
   graceDays: number;
+  /** GST that comes on top of the prices, in basis points. 0: none is charged. */
+  gstRate: number;
   onlinePayment: OnlinePayment;
 }
 
@@ -91,6 +93,8 @@ export function SubscriptionPage() {
   const iv: Interval = interval ?? sub?.interval ?? 'monthly';
   const paid = sub?.status === 'active' || sub?.status === 'past_due';
   const st = sub ? STATUS[sub.status] : null;
+  // A running subscription keeps the price it was agreed at, whatever the plan costs today.
+  const priceHere = (p: PlanOption) => (paid && sub.planId === p.id && sub.interval === iv ? (iv === 'annual' ? sub.priceAnnualMinor : sub.priceMonthlyMinor) : null) ?? priceOf(p, iv);
 
   return (
     <div>
@@ -157,14 +161,14 @@ export function SubscriptionPage() {
                       <p className="text-[15px] font-semibold">{p.name}</p>
                       {current && <Badge tone="brand">{sub?.status === 'trialing' ? 'Trialling' : 'Current'}</Badge>}
                     </div>
-                    <p className="mt-1 text-[20px] font-semibold tabular">{money(priceOf(p, iv))}<span className="text-[12px] font-normal text-ink-3"> /{iv === 'annual' ? 'year' : 'month'} + GST</span></p>
+                    <p className="mt-1 text-[20px] font-semibold tabular">{money(priceHere(p))}<span className="text-[12px] font-normal text-ink-3"> /{iv === 'annual' ? 'year' : 'month'}{plusGst(d.gstRate)}</span></p>
                     {p.description && <p className="text-[13px] text-ink-3">{p.description}</p>}
                     <p className="mt-1 text-[12px] text-ink-3">{n(p.limits.users, 'user')} · {n(p.limits.branches, 'branch', 'branches')} · {n(p.limits.warehouses, 'warehouse')}{p.setupFeeMinor ? ` · one-time setup ${money(p.setupFeeMinor)}` : ''}</p>
                     {manage && (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {subscribeMode && <Button size="sm" variant="primary" onClick={() => setChange({ plan: p, convert: true })}>Subscribe</Button>}
                         {sub?.status === 'trialing' && sub.planId !== p.id && <Button size="sm" onClick={() => setChange({ plan: p, convert: false })}>Try this plan instead</Button>}
-                        {paid && !current && <Button size="sm" variant="primary" onClick={() => setChange({ plan: p, convert: false })}>{priceOf(p, iv) >= (d.plan ? priceOf(d.plan, iv) : 0) ? 'Upgrade' : 'Switch'}</Button>}
+                        {paid && !current && <Button size="sm" variant="primary" onClick={() => setChange({ plan: p, convert: false })}>{priceOf(p, iv) >= (d.plan ? priceHere(d.plan) : 0) ? 'Upgrade' : 'Switch'}</Button>}
                       </div>
                     )}
                   </div>
@@ -220,7 +224,7 @@ export function SubscriptionPage() {
           </Panel>
 
           <UsagePanel />
-          <ExtrasPanel interval={sub?.interval ?? 'monthly'} canBuy={paid} onDone={invalidate} />
+          <ExtrasPanel interval={sub?.interval ?? 'monthly'} canBuy={paid} gstRate={d.gstRate} onDone={invalidate} />
 
           {d.nextRenewal && (
             <Panel title="Next renewal">
@@ -229,7 +233,7 @@ export function SubscriptionPage() {
                 {d.nextRenewal.charges.map((c, i) => <li key={i} className="flex justify-between gap-3"><span>{c.description}</span><span className="tabular">{money(c.amountMinor)}</span></li>)}
               </ul>
               {d.nextRenewal.creditAppliedMinor > 0 && <p className="mt-1 text-[13px] text-positive">Credit applied − {money(d.nextRenewal.creditAppliedMinor)}</p>}
-              <p className="mt-2 flex justify-between border-t border-line pt-2 text-[13px] font-semibold"><span>Total incl. GST</span><span className="tabular">{money(d.nextRenewal.totalMinor)}</span></p>
+              <p className="mt-2 flex justify-between border-t border-line pt-2 text-[13px] font-semibold"><span>{d.gstRate ? 'Total incl. GST' : 'Total'}</span><span className="tabular">{money(d.nextRenewal.totalMinor)}</span></p>
             </Panel>
           )}
 
@@ -297,7 +301,7 @@ function ChangePlanDialog({ plan, interval, current, convert, onClose, onDone }:
             <ul className="mt-3 flex flex-col gap-1 rounded-control border border-line p-3">
               {q.charges.map((c, i) => <li key={i} className="flex justify-between gap-4"><span>{q.totals.totalMinor > 0 && interval !== current ? c.description.split(' · ')[0] : c.description}</span><span className="tabular">{money(c.amountMinor)}</span></li>)}
               {q.totals.creditAppliedMinor > 0 && <li className="flex justify-between text-positive"><span>Credit applied</span><span className="tabular">− {money(q.totals.creditAppliedMinor)}</span></li>}
-              <li className="flex justify-between"><span>GST</span><span className="tabular">{money(q.totals.taxMinor)}</span></li>
+              {q.totals.taxMinor > 0 && <li className="flex justify-between"><span>GST</span><span className="tabular">{money(q.totals.taxMinor)}</span></li>}
               <li className="mt-1 flex justify-between border-t border-line pt-1 font-semibold"><span>Total</span><span className="tabular">{money(q.totals.totalMinor)}</span></li>
             </ul>
           )}

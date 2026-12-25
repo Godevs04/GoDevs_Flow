@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'docs/**', 'test-results/**', 'playwright-report/**', '.claude/**', '.data/**', '.github/modernize/**', 'apps/mobile/{ios,android,.expo}/**', '**/*.d.ts', 'neon.ts'],
+    ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', 'docs/**', 'promo-videos/**', 'test-results/**', 'playwright-report/**', '.claude/**', '.data/**', '.github/modernize/**', 'apps/mobile/{ios,android,.expo}/**', '**/*.d.ts', 'neon.ts'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

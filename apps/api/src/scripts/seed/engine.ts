@@ -37,7 +37,8 @@ export function dayAt(offset: number, hour: number, minute = 0) {
 /** Today's trading window so far: from 08:00 (or six hours ago) to two minutes ago. */
 export function todayAt(frac: number) {
   const now = realNow().getTime() - 2 * 60_000;
-  const start = Math.min(Math.max(dayAt(0, 8).getTime(), now - 6 * 3_600_000), now - 30 * 60_000);
+  // Never before midnight: a step "today" that lands on yesterday is refused, a check-in for example.
+  const start = Math.max(Math.min(Math.max(dayAt(0, 8).getTime(), now - 6 * 3_600_000), now - 30 * 60_000), startOfToday().getTime());
   return new Date(start + (now - start) * Math.min(Math.max(frac, 0), 1));
 }
 

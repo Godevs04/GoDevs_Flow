@@ -222,7 +222,7 @@ export const TEXT = {
   priceAgreedNote: 'We work it out with you.',
   enquiryNote: 'Tell us what you need. It takes a minute.',
   addonsNote: 'Added to a plan from inside the app. Some modules need others, which then join the order.',
-  priceTerms: 'All prices are in rupees and exclude GST.',
+  priceTerms: (gstRate?: number) => (gstRate ? 'All prices are in rupees and exclude GST.' : 'All prices are in rupees. No GST is added.'),
 
   /** The third fact under the headline of the homepage. */
   heroFact: ONLINE_PAYMENTS_LIVE ? 'Pay online, inside the app' : 'Works in your web browser',

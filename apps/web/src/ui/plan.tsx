@@ -3,21 +3,21 @@ import { ArrowRight, Sparkles, X } from 'lucide-react';
 import { Link } from 'react-router';
 import type { FeatureId } from '@godevsflow/shared/entitlements';
 import { ApiError, tenantApi } from '../lib/api';
-import { money } from '../lib/format';
+import { money, plusGst } from '../lib/format';
 
 export type Offer =
-  | { kind: 'plan'; id?: string; name: string; priceMonthlyMinor?: number; priceAnnualMinor?: number }
-  | { kind: 'addon'; id?: string; name: string; billing?: 'recurring' | 'one_time'; priceMonthlyMinor?: number | null; priceAnnualMinor?: number | null; priceOnceMinor?: number | null }
+  | { kind: 'plan'; id?: string; name: string; priceMonthlyMinor?: number; priceAnnualMinor?: number; gstRate?: number }
+  | { kind: 'addon'; id?: string; name: string; billing?: 'recurring' | 'one_time'; priceMonthlyMinor?: number | null; priceAnnualMinor?: number | null; priceOnceMinor?: number | null; gstRate?: number }
   | { kind: 'contact' };
 interface Note { feature: FeatureId; name: string; benefit: string; offers: Offer[]; dataNote: string; canDecide: boolean }
 export interface Recommendation { key: FeatureId; feature: FeatureId; state: string; reason: string; name: string; benefit: string; offers: Offer[]; dataNote: string }
 
-/** "Growth, ₹1,999.00 a month + GST". The price only when it is known to this person. */
+/** "Growth plan, ₹1,999.00 a month", with "+ GST" when it is charged. The price only when it is known to this person. */
 export function offerText(o: Offer) {
   if (o.kind === 'contact') return 'Write to us and we will help';
   const price = o.kind === 'addon' && o.billing === 'one_time' ? o.priceOnceMinor : o.priceMonthlyMinor;
   const every = o.kind === 'addon' && o.billing === 'one_time' ? 'once' : 'a month';
-  return `${o.kind === 'plan' ? `${o.name} plan` : `${o.name} (add-on)`}${price != null ? `, ${money(price)} ${every} + GST` : ''}`;
+  return `${o.kind === 'plan' ? `${o.name} plan` : `${o.name} (add-on)`}${price != null ? `, ${money(price)} ${every}${plusGst(o.gstRate)}` : ''}`;
 }
 
 const followed = (feature: FeatureId) => void tenantApi.post(`/plan-offers/${feature}/followed`).catch(() => undefined);

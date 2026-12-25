@@ -135,7 +135,7 @@ export function PlansPage() {
     <div>
       <PageHeader
         title="Plans & pricing"
-        description="What tenants can subscribe to. Prices exclude GST."
+        description="What tenants can subscribe to. Prices are without GST."
         actions={isSuper && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')} disabled={!modules.data}>New plan</Button>}
       />
       <Panel flush>

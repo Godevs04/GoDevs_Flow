@@ -17,6 +17,8 @@ let proId = '';
 let miniId = '';
 
 beforeAll(async () => {
+  // A registered seller: these tests cover the invoices with GST. Without a GSTIN there is none (launch-online-payments).
+  await db().platformBillingSettings.create({ data: { gstin: '33AAAAA0000A1Z5', gstRate: 1800 } });
   const prices: Record<string, [number, number]> = { catalog: [0, 0], crm: [0, 0], inventory: [49_900, 499_000], pos: [49_900, 499_000], purchasing: [39_900, 399_000], accounting: [59_900, 599_000], hrm: [29_900, 299_000], payroll: [39_900, 399_000] };
   for (const [moduleId, [m, a]] of Object.entries(prices)) await db().moduleDefinition.update({ where: { moduleId }, data: { lifecycle: 'published', priceMonthlyMinor: m, priceAnnualMinor: a } });
   const growth = await db().subscriptionPlan.update({ where: { code: 'growth' }, data: { setupFeeMinor: 99_900 } });

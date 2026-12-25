@@ -8,6 +8,7 @@ import {
 import { db } from '../../db/client';
 import { loadEntitlements, usagePeriod } from '../../lib/entitlements';
 import { storedBytes } from '../documents/room';
+import { getBillingSettings, gstRateOf } from './billing.service';
 import { FOR_SALE } from './plans';
 
 const MB = 1024 * 1024;
@@ -50,8 +51,8 @@ export async function entitlementOverview() {
 }
 
 export type Offer =
-  | { kind: 'plan'; id: string; name: string; priceMonthlyMinor: number; priceAnnualMinor: number }
-  | { kind: 'addon'; id: string; name: string; billing: string; priceMonthlyMinor: number | null; priceAnnualMinor: number | null; priceOnceMinor: number | null }
+  | { kind: 'plan'; id: string; name: string; priceMonthlyMinor: number; priceAnnualMinor: number; gstRate: number }
+  | { kind: 'addon'; id: string; name: string; billing: string; priceMonthlyMinor: number | null; priceAnnualMinor: number | null; priceOnceMinor: number | null; gstRate: number }
   /** Nothing on sale brings it: the team can help. */
   | { kind: 'contact' };
 
@@ -64,10 +65,10 @@ const DATA_NOTE = 'Your existing records stay exactly as they are.';
  */
 export async function offersFor(feature: FeatureId): Promise<Offer[]> {
   const f = featureDef(feature);
-  const [sub, have, plans, addons] = await Promise.all([
+  const [sub, have, plans, addons, seller] = await Promise.all([
     db().subscription.findFirst({ select: { planId: true, status: true } }), loadEntitlements(),
     db().subscriptionPlan.findMany({ where: FOR_SALE, orderBy: [{ priceMonthlyMinor: 'asc' }, { code: 'asc' }] }),
-    db().addonDefinition.findMany({ where: ADDONS_FOR_SALE, orderBy: { code: 'asc' } }),
+    db().addonDefinition.findMany({ where: ADDONS_FOR_SALE, orderBy: { code: 'asc' } }), getBillingSettings(),
   ]);
   const more = (v: unknown) => (f.kind === 'switch' ? v === true : v === null || (typeof v === 'number' && have.limits[feature] !== null && v > (have.limits[feature] ?? 0)));
   const inPlan = (p: (typeof plans)[number]) => {
@@ -75,12 +76,13 @@ export async function offersFor(feature: FeatureId): Promise<Offer[]> {
     return more((COLUMN_LIMITS as readonly string[]).includes(feature) ? own[feature] : (p.features as FeatureValues)[feature]);
   };
   const out: Offer[] = [];
+  const gstRate = gstRateOf(seller);
   // Add-ons are bought on top of a running subscription, not during the trial.
   if (sub?.status === 'active' || sub?.status === 'past_due') {
-    out.push(...addons.filter((a) => (a.grants as AddonGrants)[feature] !== undefined).map((a): Offer => ({ kind: 'addon', id: a.id, name: a.name, billing: a.billing, priceMonthlyMinor: a.priceMonthlyMinor, priceAnnualMinor: a.priceAnnualMinor, priceOnceMinor: a.priceOnceMinor })));
+    out.push(...addons.filter((a) => (a.grants as AddonGrants)[feature] !== undefined).map((a): Offer => ({ kind: 'addon', id: a.id, name: a.name, billing: a.billing, priceMonthlyMinor: a.priceMonthlyMinor, priceAnnualMinor: a.priceAnnualMinor, priceOnceMinor: a.priceOnceMinor, gstRate })));
   }
   const plan = plans.find((p) => p.id !== sub?.planId && inPlan(p));
-  if (plan) out.push({ kind: 'plan', id: plan.id, name: plan.name, priceMonthlyMinor: plan.priceMonthlyMinor, priceAnnualMinor: plan.priceAnnualMinor });
+  if (plan) out.push({ kind: 'plan', id: plan.id, name: plan.name, priceMonthlyMinor: plan.priceMonthlyMinor, priceAnnualMinor: plan.priceAnnualMinor, gstRate });
   return out.length ? out : [{ kind: 'contact' }];
 }
 

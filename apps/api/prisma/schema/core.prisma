@@ -601,6 +601,9 @@ model Subscription {
   warehousesLimit    Int?
   /// Copied from the plan, like the limits: a later change of the plan does not take anything away.
   features           Json               @default("{}")
+  /// The price agreed when the plan started, copied for the same reason. Renewals are billed at it.
+  priceMonthlyMinor  BigInt?
+  priceAnnualMinor   BigInt?
   createdAt          DateTime           @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
 

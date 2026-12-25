@@ -11,7 +11,7 @@ import { idParam, parse } from '../../lib/http';
 import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import {
-  addInterval, addonCharges, addonQuote, callOffChange, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, invoiceInclude, jsonValue, keptPlan, marketplaceQuote, priceCharges, priceFor,
+  addInterval, addonCharges, addonQuote, callOffChange, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, gstRateOf, invoiceInclude, jsonValue, keptPlan, marketplaceQuote, priceCharges, priceFor,
   quotePlanChange, setAddonRemoval, setExtraRemoval, setCancelAtPeriodEnd, spendableCredit, waitingChange, withLimits, type Actor, type Charge,
 } from './billing.service';
 import { featureDef, isFeature } from '@godevsflow/shared/entitlements';
@@ -58,7 +58,7 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
   if (sub && plan && (sub.status === 'active' || sub.status === 'past_due') && !account.cancelAtPeriodEnd) {
     const start = sub.currentPeriodEnd;
     const end = addInterval(start, interval);
-    const charges: Charge[] = [{ kind: 'plan', description: `${plan.name} plan`, amountMinor: priceFor(plan, interval) }, ...(await addonCharges(organizationId, interval, start, end, keptPlan(plan, sub)))];
+    const charges: Charge[] = [{ kind: 'plan', description: `${plan.name} plan`, amountMinor: priceFor(keptPlan(plan, sub), interval) }, ...(await addonCharges(organizationId, interval, start, end, keptPlan(plan, sub)))];
     const priced = await priceCharges(organizationId, charges, account.creditMinor);
     nextRenewal = { on: start, periodEnd: end, charges, totalMinor: priced.calc?.totalMinor ?? 0, creditAppliedMinor: priced.creditApplied };
   }
@@ -85,6 +85,8 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
     },
     nextRenewal,
     graceDays: settings.graceDays,
+    /** GST added to the prices, in basis points; 0 when the seller is not registered. */
+    gstRate: gstRateOf(settings),
     onlinePayment: await canPay(),
   });
 });

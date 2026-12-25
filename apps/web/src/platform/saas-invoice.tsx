@@ -129,6 +129,8 @@ const addr = (a?: Party['address']) => [a?.line1, a?.line2, [a?.city, a?.postalC
 export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
   const s = inv.seller ?? {};
   const b = inv.billTo ?? {};
+  // Nobody without a GSTIN may show GST, not even as 0 %. An old invoice that charged it shows what it charged.
+  const gst = Boolean(s.gstin) || inv.taxMinor > 0;
   const [from, to] = [inv.periodStart ?? inv.planChange?.periodStart, inv.periodEnd ?? inv.planChange?.periodEnd];
   return (
     <article className="gdf-doc mx-auto w-[210mm] max-w-full bg-white p-[12mm] text-[12px] leading-relaxed text-[#1b1f33]" aria-label={`Invoice ${inv.number}`}>
@@ -136,7 +138,7 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
         <div>
           <p className="text-[16px] font-semibold">{s.legalName ?? 'TeamGoDevs'}</p>
           {addr(s.address) && <p className="text-[#5a6078]">{addr(s.address)}</p>}
-          {s.gstin && <p>GSTIN <span className="font-mono">{s.gstin}</span>{s.pan && <> · PAN <span className="font-mono">{s.pan}</span></>}</p>}
+          {(s.gstin || s.pan) && <p>{s.gstin && <>GSTIN <span className="font-mono">{s.gstin}</span></>}{s.gstin && s.pan && ' · '}{s.pan && <>PAN <span className="font-mono">{s.pan}</span></>}</p>}
           {(s.email || s.phone) && <p className="text-[#5a6078]">{[s.email, s.phone].filter(Boolean).join(' · ')}</p>}
         </div>
         <div className="text-right">
@@ -153,12 +155,12 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
           <p className="font-semibold">{b.legalName || b.name}</p>
           {b.legalName && b.name && b.legalName !== b.name && <p>{b.name}</p>}
           {addr(b.address) && <p className="text-[#5a6078]">{addr(b.address)}</p>}
-          <p>GSTIN {b.gstin ? <span className="font-mono">{b.gstin}</span> : 'Unregistered'}</p>
+          {(gst || b.gstin) && <p>GSTIN {b.gstin ? <span className="font-mono">{b.gstin}</span> : 'Unregistered'}</p>}
         </div>
         <div className="text-right">
-          <p className="text-[10px] font-semibold tracking-[0.08em] text-[#5a6078] uppercase">Supply</p>
-          <p>Place of supply: {stateName(inv.placeOfSupply)}{inv.placeOfSupply ? ` (${inv.placeOfSupply})` : ''}</p>
-          {s.gstin && <p>{inv.interState ? 'Inter-state supply — IGST' : 'Intra-state supply — CGST + SGST'}</p>}
+          <p className="text-[10px] font-semibold tracking-[0.08em] text-[#5a6078] uppercase">{gst ? 'Supply' : 'For'}</p>
+          {gst && <p>Place of supply: {stateName(inv.placeOfSupply)}{inv.placeOfSupply ? ` (${inv.placeOfSupply})` : ''}</p>}
+          {gst && <p>{inv.interState ? 'Inter-state supply — IGST' : 'Intra-state supply — CGST + SGST'}</p>}
           <p>{REASON_LABEL[inv.reason]}{from && to ? ` · ${date(from)} – ${date(to)}` : ''}</p>
         </div>
       </section>
@@ -167,9 +169,7 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
           <tr className="border-y border-[#d8dbe8] text-left text-[10.5px] tracking-[0.04em] text-[#5a6078] uppercase">
             <th className="py-2 pr-2 font-semibold">#</th>
             <th className="py-2 pr-2 font-semibold">Description</th>
-            <th className="py-2 pr-2 font-semibold">SAC</th>
-            <th className="py-2 pr-2 text-right font-semibold">Taxable</th>
-            <th className="py-2 pr-2 text-right font-semibold">GST</th>
+            {gst && <><th className="py-2 pr-2 font-semibold">SAC</th><th className="py-2 pr-2 text-right font-semibold">Taxable</th><th className="py-2 pr-2 text-right font-semibold">GST</th></>}
             <th className="py-2 text-right font-semibold">Amount</th>
           </tr>
         </thead>
@@ -178,9 +178,13 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
             <tr key={i} className="border-b border-[#eceef5] align-top">
               <td className="py-2 pr-2">{i + 1}</td>
               <td className="py-2 pr-2">{l.description}{l.discountMinor > 0 && <span className="block text-[10.5px] text-[#5a6078]">Credit applied {money(l.discountMinor)}</span>}</td>
-              <td className="py-2 pr-2 font-mono">{l.sac}</td>
-              <td className="py-2 pr-2 text-right tabular-nums">{money(l.taxableMinor)}</td>
-              <td className="py-2 pr-2 text-right tabular-nums">{pct(l.taxRate)}<span className="block text-[10.5px] text-[#5a6078]">{money(l.cgstMinor + l.sgstMinor + l.igstMinor)}</span></td>
+              {gst && (
+                <>
+                  <td className="py-2 pr-2 font-mono">{l.sac}</td>
+                  <td className="py-2 pr-2 text-right tabular-nums">{money(l.taxableMinor)}</td>
+                  <td className="py-2 pr-2 text-right tabular-nums">{pct(l.taxRate)}<span className="block text-[10.5px] text-[#5a6078]">{money(l.cgstMinor + l.sgstMinor + l.igstMinor)}</span></td>
+                </>
+              )}
               <td className="py-2 text-right tabular-nums">{money(l.totalMinor)}</td>
             </tr>
           ))}
@@ -190,10 +194,10 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
         <dl className="grid w-[80mm] grid-cols-[1fr_auto] gap-x-4 gap-y-1 tabular-nums">
           <dt>Subtotal</dt><dd className="text-right">{money(inv.subtotalMinor)}</dd>
           {inv.creditAppliedMinor > 0 && <><dt>Credit applied</dt><dd className="text-right">− {money(inv.creditAppliedMinor)}</dd></>}
-          <dt>Taxable value</dt><dd className="text-right">{money(inv.taxableMinor)}</dd>
-          {inv.interState
+          {gst && <><dt>Taxable value</dt><dd className="text-right">{money(inv.taxableMinor)}</dd></>}
+          {gst && (inv.interState
             ? <><dt>IGST</dt><dd className="text-right">{money(inv.igstMinor)}</dd></>
-            : <><dt>CGST</dt><dd className="text-right">{money(inv.cgstMinor)}</dd><dt>SGST</dt><dd className="text-right">{money(inv.sgstMinor)}</dd></>}
+            : <><dt>CGST</dt><dd className="text-right">{money(inv.cgstMinor)}</dd><dt>SGST</dt><dd className="text-right">{money(inv.sgstMinor)}</dd></>)}
           {inv.roundOffMinor !== 0 && <><dt>Round off</dt><dd className="text-right">{money(inv.roundOffMinor)}</dd></>}
           <dt className="border-t border-[#d8dbe8] pt-1 font-semibold">Total</dt><dd className="border-t border-[#d8dbe8] pt-1 text-right font-semibold">{money(inv.totalMinor)}</dd>
         </dl>
@@ -203,6 +207,7 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
       {inv.status === 'void' && inv.voidReason && <p className="mt-3">Void: {inv.voidReason}</p>}
       <footer className="mt-6 border-t border-[#d8dbe8] pt-3 text-[10.5px] text-[#5a6078]">
         GoDevsFlow subscription services supplied by {s.legalName ?? 'TeamGoDevs'}. This is TeamGoDevs’ invoice to you; it is not recorded in your organisation’s own books.
+        {!gst && ' The seller is not registered under GST, and no GST is charged.'}
       </footer>
     </article>
   );

@@ -1,6 +1,8 @@
 import { formatMoney } from '@godevsflow/shared/money';
 
 export const money = (minor: number | undefined | null) => (minor == null ? '—' : formatMoney(BigInt(minor)));
+/** Behind a price of ours: whether GST comes on top. The rate is the server's; it is 0 while TeamGoDevs is not registered. */
+export const plusGst = (gstRate?: number) => (gstRate ? ' + GST' : '');
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 const dateTimeFmt = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });

@@ -38,6 +38,11 @@ describe('the plans on the homepage', () => {
     cleanup();
     expect(show({ catalog: catalog('starter', 'growth') }).container.textContent).toContain('₹999');
     cleanup();
+    // GST is named only when the server says that it is charged.
+    expect(show({ catalog: { ...catalog('starter'), gstRate: 0 } }).container.textContent).toContain('No GST is added.');
+    cleanup();
+    expect(show({ catalog: { ...catalog('starter'), gstRate: 1800 } }).container.textContent).toContain('exclude GST');
+    cleanup();
     // Nothing published: no amount is made up.
     expect(show({ catalog: catalog() }).container.textContent).not.toMatch(/₹/);
   });
