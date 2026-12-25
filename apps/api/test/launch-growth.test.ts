@@ -41,7 +41,7 @@ describe('an order of which the rest is not coming', () => {
     const o = await businessOrg();
     const po = await order(o, 6);
     expect((await post(o.token, `/purchase-orders/${po.id}/cancel`)).status).toBe(409);
-    const both = await Promise.all([post(o.token, `/purchase-orders/${po.id}/close`, { reason: 'Out of stock' }), post(o.token, `/purchase-orders/${po.id}/close`)]);
+    const both = await Promise.all([post(o.token, `/purchase-orders/${po.id}/close`, { reason: 'Out of stock' }), post(o.token, `/purchase-orders/${po.id}/close`, { reason: 'Out of stock' })]);
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
     const closed = (await get(o.token, `/purchase-orders/${po.id}`)).body;
     expect(closed).toMatchObject({ status: 'closed', lines: [{ qtyMilli: 10_000, receivedQtyMilli: 6_000 }] });

@@ -228,7 +228,7 @@ function Counter({ scope }: { scope: string }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 flex-1 content-start gap-4 p-4 lg:min-h-0 lg:content-stretch lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 flex-1 content-start gap-4 p-4 lg:min-h-0 lg:content-stretch lg:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]">
         {/* left: scanner + cart */}
         <section className="glass flex flex-col rounded-panel lg:min-h-0">
           <Scanner inputRef={scanRef} onAdd={addProduct} />
@@ -245,7 +245,7 @@ function Counter({ scope }: { scope: string }) {
               <table className="w-full text-left">
                 <thead className="sticky top-0 z-[1] bg-sunken">
                   <tr className="text-[12px] font-medium text-ink-3">
-                    <th className="w-8 px-4 py-2">#</th><th className="py-2">Item</th><th className="w-[150px] py-2 text-center">Qty</th><th className="w-[120px] py-2 text-right">Rate</th><th className="w-[80px] py-2 text-right">Disc %</th><th className="w-[120px] py-2 pr-4 text-right">Amount</th><th className="w-10" />
+                    <th className="w-8 px-3 py-2">#</th><th className="py-2">Item</th><th className="w-[140px] py-2 text-center">Qty</th><th className="w-[110px] py-2 text-right">Rate</th><th className="w-[68px] py-2 text-right">Disc %</th><th className="w-[104px] py-2 pr-3 text-right">Amount</th><th className="w-9" />
                   </tr>
                 </thead>
                 <tbody>
@@ -253,7 +253,7 @@ function Counter({ scope }: { scope: string }) {
                     {bill.lines.map((l, i) => (
                       <motion.tr key={l.key} layout initial={{ opacity: 0, backgroundColor: 'rgba(81,70,229,0.12)' }} animate={{ opacity: 1, backgroundColor: 'rgba(81,70,229,0)' }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.35 }}
                         onClick={() => setSelected(l.key)} className={cn('border-b border-line align-middle', selected === l.key && 'bg-brand-soft/50')}>
-                        <td className="px-4 py-2.5 text-[12px] text-ink-3 tabular">{i + 1}</td>
+                        <td className="px-3 py-2.5 text-[12px] text-ink-3 tabular">{i + 1}</td>
                         <td className="py-2.5 pr-2">
                           <p className="text-[14px] font-medium">{l.product.name}</p>
                           <p className="text-2xs text-ink-3">
@@ -284,10 +284,10 @@ function Counter({ scope }: { scope: string }) {
                               if (!/^\d{0,2}(\.\d{0,2})?$/.test(t)) return;
                               patchLine(l.key, { discountRate: t ? Math.round(Number(t) * 100) : 0 });
                             }}
-                            className="ml-auto h-9 w-[64px] rounded-control border border-line-strong bg-solid/90 px-2 text-right tabular focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />
+                            className="ml-auto h-9 w-14 rounded-control border border-line-strong bg-solid/90 px-2 text-right tabular focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none" />
                         </td>
-                        <td className="py-2 pr-4 text-right text-[14px] font-semibold tabular">{calc ? money(calc.lines[i]?.totalMinor) : '—'}</td>
-                        <td className="pr-3"><button aria-label={`Remove ${l.product.name}`} onClick={() => removeLine(l.key)} className="rounded-[8px] p-1.5 text-ink-3 hover:bg-danger-soft hover:text-danger"><Trash2 className="size-4" /></button></td>
+                        <td className="py-2 pr-3 text-right text-[14px] font-semibold tabular">{calc ? money(calc.lines[i]?.totalMinor) : '—'}</td>
+                        <td className="pr-2"><button aria-label={`Remove ${l.product.name}`} onClick={() => removeLine(l.key)} className="rounded-[8px] p-1.5 text-ink-3 hover:bg-danger-soft hover:text-danger"><Trash2 className="size-4" /></button></td>
                       </motion.tr>
                     ))}
                   </AnimatePresence>
@@ -640,7 +640,7 @@ function PaymentDialog({ open, onClose, bill, ready, problem, totalEstimate, nee
           {onCredit > 0 ? `Save — ${money(onCredit)} on credit` : 'Complete sale'}
         </Button>
       </>}>
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1fr)_190px]">
         <form className="space-y-2.5" onSubmit={(e) => (e.preventDefault(), !creditBlocked && !sending && ready && void submit())}>
           {METHODS.map((m) => (
             <div key={m.id} className={cn('flex items-center gap-3 rounded-control border p-2.5 transition', (amounts[m.id] ?? 0) > 0 ? 'border-brand/40 bg-brand-soft/50' : 'border-line bg-solid')}>
@@ -649,7 +649,7 @@ function PaymentDialog({ open, onClose, bill, ready, problem, totalEstimate, nee
               <MoneyInput aria-label={`${m.label} amount`} className="flex-1" autoFocus={m.id === 'cash'} value={amounts[m.id] ?? null} onChange={(v) => setAmounts((a) => ({ ...a, [m.id]: v }))} />
               {m.id !== 'cash' && (
                 <>
-                  <Input aria-label={`${m.label} reference`} className="w-32" placeholder="Ref / UTR" value={refs[m.id] ?? ''} onChange={(e) => setRefs((r) => ({ ...r, [m.id]: e.target.value }))} />
+                  <Input aria-label={`${m.label} reference`} className="w-24 shrink-0" placeholder="Ref / UTR" value={refs[m.id] ?? ''} onChange={(e) => setRefs((r) => ({ ...r, [m.id]: e.target.value }))} />
                   <button type="button" className="text-[12px] font-medium text-brand hover:underline" onClick={() => setAmounts((a) => ({ ...a, cash: null, [m.id]: totalEstimate }))}>Full</button>
                 </>
               )}
