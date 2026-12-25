@@ -24,7 +24,7 @@ To give the backend its own folder as well, move the file once: `mv .env apps/ap
 |---|---|---|---|
 | `NODE_ENV`, `DATABASE_URL`, `JWT_SECRET`, `PLATFORM_JWT_SECRET`, `MFA_ENCRYPTION_KEY`, `CORS_ORIGINS`, `APP_PUBLIC_URL`, `TRUST_PROXY`, `DOCUMENT_STORAGE`, `S3_…` | Yes, **with new values** | No | No |
 | `BREVO_API_KEY`, `SMTP_…`, `RAZORPAY_…`, `WHATSAPP_…` | Yes, when the function is used. For tests only test keys | No | No |
-| `BUSINESS_TIMEZONE`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `DEPLOYMENT_MODE`, `LOG_LEVEL`, `AUTH_RATE_LIMIT`, `REGISTER_RATE_LIMIT`, `API_RATE_LIMIT`, `JOBS_WORKER`, `REDIS_URL`, `API_DOCS` | Leave out: the defaults are right (`render.yaml` sets the time zone) | No | No |
+| `BUSINESS_TIMEZONE`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`, `DEPLOYMENT_MODE`, `LOG_LEVEL`, `AUTH_RATE_LIMIT`, `REGISTER_RATE_LIMIT`, `API_RATE_LIMIT`, `JOBS_WORKER`, `JOBS_REST_AFTER_MINUTES`, `REDIS_URL`, `API_DOCS` | Leave out: the defaults are right (`render.yaml` sets the time zone) | No | No |
 | `PORT` | Leave out: Render sets it | No | No |
 | **`DATABASE_MIGRATE_URL`** | **Never:** it opens every customer's data | No | No |
 | `SEED_PASSWORD` | Never: demo accounts only | No | No |

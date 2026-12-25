@@ -111,6 +111,7 @@ office or VPN addresses: it publishes the full route map, although every route s
 |---|---|---|
 | `REDIS_URL` | yes for more than one instance | BullMQ queues and repeatable schedules, and shared rate-limit counters. Unset = jobs and schedules run in-process, which is only correct for a single instance |
 | `JOBS_WORKER` | no | `1` (default) processes jobs and schedules; set `0` on request-only replicas that should enqueue but not process |
+| `JOBS_REST_AFTER_MINUTES` | no | Only without Redis. After this many minutes without a request under `/api/`, default 10, the timed jobs rest, so that a database such as Neon can sleep. They go on within a minute of the next request, and run once every six hours meanwhile. `0` = never rest |
 
 Health endpoints: `/healthz` is liveness (process up, no dependency checks); `/readyz` checks PostgreSQL;
 `/health` reports PostgreSQL and Redis (`database`, `redis`, `jobs` mode) and returns 503 if either is down — point load

@@ -78,6 +78,8 @@ export const envSchema = z.object({
   RECEIPT_PHOTOS_TOTAL_MB: z.coerce.number().int().min(1).default(2048),
 
   // ---- SaaS billing (platform work package) ----
+  /** Without Redis: minutes without a request after which the timed jobs rest, so that the database can sleep. 0: they never rest. See lib/jobs/idle.ts. */
+  JOBS_REST_AFTER_MINUTES: z.coerce.number().int().min(0).default(10),
   /** Minutes between in-process subscription renewal runs; 0 turns the timer off (always off in tests). */
   SAAS_RENEWAL_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(60),
   /** Razorpay, for subscription payments. Until all three are set, paying is refused clearly (see payment-adapters.ts). */

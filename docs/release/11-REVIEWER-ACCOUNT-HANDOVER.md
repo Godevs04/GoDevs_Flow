@@ -1,6 +1,8 @@
 # 11 · Reviewer accounts
 
-**Status:** the script works on a test database. The accounts do not exist on a public server yet, because there is none.
+**Status:** made on the live server on 25 December 2026, 08:31. All five accounts sign in. **Still open: the trial ends on 8 January 2027.**
+
+No plan is on sale yet, so the public sign-up would refuse. The business was made with the code that sets up businesses for TeamGoDevs, on the Growth plan; the rest went through the normal API. Before it, the database was saved to `~/GoDevsFlow-backups/neondb-2026-12-25T02-53-51-329Z` (08:23 to 08:27). It was restored into a local database and every table matched.
 
 ## Create them
 

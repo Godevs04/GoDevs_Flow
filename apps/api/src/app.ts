@@ -54,6 +54,7 @@ import { storefrontRouter } from './modules/ecommerce/storefront.routes';
 // --- background jobs, exports & health (jobs package) ---
 import { jobFilesRouter, jobsRouter } from './modules/jobs/jobs.routes';
 import { jobsMode } from './lib/jobs/queue';
+import { noteRequest } from './lib/jobs/idle';
 import { redisStatus } from './lib/redis';
 // ---- SaaS billing, marketplace & support access (platform work package) ----
 import { gatewayWebhookRouter } from './modules/platform/gateway-webhook.routes';
@@ -74,6 +75,10 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
+  app.use((req, _res, next) => {
+    noteRequest(req.path);
+    next();
+  });
 
   app.use(helmet({ contentSecurityPolicy: { useDefaults: true }, crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(
