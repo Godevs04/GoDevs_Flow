@@ -1,72 +1,91 @@
+<p align="center">
+  <a href="https://godevsflow.com"><img src="docs/readme/banner.jpg" alt="GoDevsFlow: bills, stock and money in one place" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://godevsflow.com"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://godevsflow.com/contact"><b>Contact</b></a> &nbsp;·&nbsp;
+  <a href="https://godevsflow.com/support"><b>Support</b></a> &nbsp;·&nbsp;
+  <a href="https://godevsflow.com/privacy"><b>Privacy</b></a> &nbsp;·&nbsp;
+  <a href="LICENSE"><b>Licence</b></a>
+</p>
+
 # GoDevsFlow
 
-Modular, multi-tenant business platform (ERP · POS · inventory · accounts · HRM) by **TeamGoDevs**.
-India-first (GST, ₹, Indian number grouping), international-ready.
+GoDevsFlow is business software for shops and growing companies in India. Make a bill, and the stock, the cash and the
+customer's account are updated with it. It runs in the browser, with a phone app for Android and iPhone.
 
-> **Status: Phase 1 (platform foundation) complete.** Business modules (POS, inventory, accounting, HRM, industry packs)
-> are catalogued but **not yet implemented**; the platform refuses to publish or activate them until they ship.
-> See [`docs/08-implementation-checklist.md`](docs/08-implementation-checklist.md) for the real status.
+It is built and owned by **TeamGoDevs**.
 
-## Repository
+## See it
 
-```
-apps/api          Express 5 + Prisma 7 / PostgreSQL 17 API (modular monolith)
-apps/web          React 19 + Vite SPA: customer app (/app) and platform console (/platform-admin)
-packages/shared   Permission catalogue & evaluator, module catalogue, money (bigint), Zod schemas
-tests/e2e         Playwright browser tests against the running stack
-infrastructure/   Nginx config;  Dockerfiles live beside each app
-docs/             Architecture, schema, API, RBAC matrix, testing, deployment, QA reports
-scripts/          Dev database setup, backup/restore, doc generators, probes
-```
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/billing.jpg" alt="Billing counter with four items and the total"><br><b>Billing counter.</b> Scan or type a name. Take cash, UPI or card, or a part of each.</td>
+    <td width="50%"><img src="docs/readme/home.jpg" alt="Home page with today's sales, bills and money to collect"><br><b>Home page.</b> Today's sales, who owes you and whom you owe.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/readme/reorder.jpg" alt="List of items that are running low, by supplier"><br><b>What to reorder.</b> Items that run low, grouped by supplier.</td>
+    <td><img src="docs/readme/gst.jpg" alt="GST summary for the month"><br><b>GST summary.</b> Collected from your bills, ready to check with your accountant.</td>
+  </tr>
+</table>
 
-## Developer setup
+<p align="center"><img src="docs/readme/phone.jpg" alt="Four screens of the phone app: home, new sale, checkout and invoice" width="100%"></p>
 
-Requirements: Node 22, pnpm 10 (`corepack enable`), PostgreSQL 17 (`brew install postgresql@17 && brew services start postgresql@17`), Chrome for E2E.
+<sub>The pictures show a demo shop. The names and numbers are examples.</sub>
 
-```bash
-pnpm install
-cp apps/api/.env.example apps/api/.env   # the API's settings; website and phone app need none on this computer
-pnpm dev:db                   # creates the app role and database, runs migrations + row-level security
-pnpm db:seed:reset            # synthetic demo organisations (refuses non-local / production targets)
-pnpm dev:api                  # http://127.0.0.1:4000  (/healthz, /readyz)
-pnpm dev:web                  # http://127.0.0.1:5173  (/app, /platform-admin)
-```
+## What it does
 
-Demo sign-ins are listed in `docs/local-dev-credentials.md`, which is created locally and never committed.
-
-## Checks
-
-```bash
-pnpm -r typecheck
-pnpm -r test                  # shared unit tests + API integration tests (PostgreSQL 17 on localhost; TEST_PG_ADMIN_URL overrides)
-AUTH_RATE_LIMIT=5000 REGISTER_RATE_LIMIT=5000 pnpm dev:api   # then, with dev:web running:
-pnpm db:seed:reset && pnpm test:e2e
-pnpm docs:rbac                # regenerate the RBAC matrix from code
-```
-
-## Documentation
-
-| # | Document |
+| Area | What you can do |
 |---|---|
-| 01 | [System architecture](docs/01-system-architecture.md) |
-| 02 | [Database schema](docs/02-database-schema.md) |
-| 03 | [API standards & inventory](docs/03-api-standards-and-inventory.md) |
-| 04 | [Modules, dependency map & screens](docs/04-modules-and-screens.md) |
-| 05 | [RBAC & permission matrix](docs/05-rbac-permission-matrix.md) (generated) |
-| 06 | [Design system](docs/06-design-system.md) |
-| 07 | [Testing strategy](docs/07-testing-strategy.md) |
-| 08 | [Implementation checklist](docs/08-implementation-checklist.md) |
-| 09 | [Risks & external dependencies](docs/09-risks-and-dependencies.md) |
-| 10 | [Deployment & environment configuration](docs/10-deployment.md) |
-| 11 | [QA report — Phase 1](docs/11-qa-report-phase-1.md) |
-| 12 | [System design](docs/12-system-design.md) |
-| 13 | [Data flow diagrams](docs/13-data-flow-diagrams.md) |
-| 14 | [Class and ER diagrams](docs/14-class-and-er-diagrams.md) |
-| 15 | [Sequence diagrams](docs/15-sequence-diagrams.md) |
-| 16 | [QA report — Phases 2 to 4](docs/16-qa-report-phase-2-4.md) |
-| 17 | [QA report — Phases 5 to 7](docs/17-qa-report-phase-5-7.md) |
-| 18 | [QA report — Gap-closure release](docs/18-qa-report-gap-closure.md) |
-| 19 | [API endpoint inventory](docs/19-api-endpoint-inventory.md) |
-| 20 | [PostgreSQL data layer](docs/20-postgresql-data-layer.md) |
-| 21 | [QA report — PostgreSQL data layer](docs/21-qa-report-postgresql.md) |
-| — | [Plain-SQL scripts: DDL, sample DML, checks, pgAdmin guide](database/README.md) |
+| **Sell** | Billing counter, barcode scanning, offers, bills on hold, returns with credit notes, quotations, printed and shared bills |
+| **Customers** | Purchase history, credit limits, money owed, loyalty points |
+| **Stock** | Stock by location, a ledger of every movement, transfers, counts, batches and expiry, price labels, reorder list |
+| **Buy** | Suppliers, goods receipts, supplier payments; purchase orders and approvals |
+| **Money** | Cash registers with a counted closing, expenses, cash and bank, profit and loss, GST summary |
+| **People** | Own sign-in for each person, roles, attendance, leave, salary |
+| **Control** | Several branches, approvals, two-step sign-in, a record of important changes |
+
+What you get depends on your plan.
+
+## Plans
+
+| | Starter | Growth |
+|---|---|---|
+| For | One shop | A growing business |
+| People | 3 | 15 |
+| Branches | 1 | 5 |
+| Stock locations | 2 | 10 |
+| Works on | Web | Web, Android and iPhone |
+
+Larger company? [Write to us](https://godevsflow.com/contact). Prices and what is open for sign-up are on [godevsflow.com](https://godevsflow.com).
+
+## How it is built
+
+One API serves the website and the phone app, so the same rules apply everywhere.
+
+| Part | Made with |
+|---|---|
+| Website | React, Vite, TypeScript |
+| Phone app | React Native with Expo |
+| API | Node.js, Express, Prisma |
+| Database | PostgreSQL, with each business kept apart by row-level security |
+| Payments | Razorpay |
+
+Amounts are kept in whole paise, never in rounded decimals. Posted bills are not edited: a correction is a new entry.
+
+For the team: [developer setup](docs/DEVELOPER-SETUP.md) and [system architecture](docs/01-system-architecture.md).
+
+## Owner
+
+**Kavinkumar K** · [@Kavin1421](https://github.com/Kavin1421) · TeamGoDevs
+
+- Questions and sales: [hi@godevsflow.com](mailto:hi@godevsflow.com)
+- Found a security problem? Please write to [hi@godevsflow.com](mailto:hi@godevsflow.com) and do not open a public issue.
+
+## Licence
+
+Copyright © 2026 Kavinkumar K, TeamGoDevs. All rights reserved.
+
+This is private, commercial software and not open source. You may read it here, but you may not use, copy, change, share
+or sell it without written permission. See [LICENSE](LICENSE).

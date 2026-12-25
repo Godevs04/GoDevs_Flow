@@ -2,6 +2,8 @@
   "name": "godevsflow",
   "private": true,
   "version": "0.1.0",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Kavinkumar K (https://github.com/Kavin1421), TeamGoDevs",
   "packageManager": "pnpm@10.12.1",
   "engines": {
     "node": ">=22"
