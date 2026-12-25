@@ -13,7 +13,7 @@ import {
 } from './billing.service';
 import { refreshLiveAccess } from '../../realtime';
 import { checkInvoice, settleAttention } from './online-payments.service';
-import { onlinePayment } from './payment-adapters';
+import { paymentOffer } from './payment-adapters';
 import { FOR_SALE } from './plans';
 import { activeGrant, readSupportResource, SUPPORT_RESOURCES } from './support-access';
 
@@ -39,11 +39,11 @@ const billingSettingsSchema = z.object({
   industryChangeMonths: z.number().int().min(1).max(60).optional(),
   industryChangeExtra: z.enum(['never', 'granted', 'always']).optional(),
   legalName: z.string().trim().min(2).max(120),
-  gstin: z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, 'Enter a valid GSTIN').optional().or(z.literal('').transform(() => undefined)),
-  pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Enter a valid PAN').optional().or(z.literal('').transform(() => undefined)),
+  gstin: z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, 'Enter a valid GSTIN').optional().or(z.literal('').transform(() => null)),
+  pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Enter a valid PAN').optional().or(z.literal('').transform(() => null)),
   state: stateName,
   address: z.object({ line1: z.string().max(120).optional(), line2: z.string().max(120).optional(), city: z.string().max(60).optional(), state: z.string().max(60).optional(), postalCode: z.string().max(10).optional() }).optional(),
-  email: z.email().optional().or(z.literal('').transform(() => undefined)),
+  email: z.email().optional().or(z.literal('').transform(() => null)),
   phone: z.string().trim().max(20).optional(),
   sac: z.string().trim().regex(/^\d{6}$/, 'SAC is 6 digits'),
   gstRate: z.number().int().min(0).max(2800),
@@ -65,7 +65,7 @@ platformOpsRouter.get('/billing/settings', async (_req, res) => {
 platformOpsRouter.put('/billing/settings', requirePlatformRole('super_admin'), async (req, res) => {
   const { address, bank, ...input } = parse(billingSettingsSchema, req.body);
   const before = await getBillingSettings();
-  // Fields left out (or sent empty) keep their current value, as before.
+  // Fields left out keep their value. An emptied GSTIN, PAN or email is removed: a seller without GST registration has none.
   const after = await db().platformBillingSettings.update({
     where: { key: 'default' },
     data: { ...input, ...(address ? { address: jsonValue(address) } : {}), ...(bank ? { bank: jsonValue(bank) } : {}) },
@@ -154,7 +154,7 @@ platformOpsRouter.get('/billing/online-payments', async (req, res) => {
   ]));
   // Messages that could not be worked on for a while mean that something is wrong with the connection.
   const stuckEvents = await db().gatewayEvent.count({ where: { handledAt: null, receivedAt: { lt: new Date(Date.now() - 15 * 60_000) } } });
-  res.json({ items: await withOrgNames(items), total, page: q.page, pageSize: q.pageSize, attention, stuckEvents, gateway: onlinePayment() });
+  res.json({ items: await withOrgNames(items), total, page: q.page, pageSize: q.pageSize, attention, stuckEvents, gateway: await paymentOffer() });
 });
 
 /** Asks Razorpay again about everything opened for an invoice. */

@@ -12,7 +12,7 @@ import { fail, offline, server, session, tokens, type Call } from './helpers';
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() }, useLocalSearchParams: () => ({}), useIsFocused: () => true }));
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
 const plan = (...switches: NonNullable<Session['entitlements']>['switches']): Partial<Session> => ({ entitlements: { switches, limits: {} } });
-const note = { benefit: 'Run the business from your phone.', dataNote: '', offers: [{ kind: 'plan', name: 'Growth', priceMonthlyMinor: 249900 }, { kind: 'addon', name: 'Phone extra' }], canDecide: true };
+const note = { benefit: 'Run the business from your phone.', dataNote: '', offers: [{ kind: 'plan', name: 'Growth', priceMonthlyMinor: 199900 }, { kind: 'addon', name: 'Phone extra' }], canDecide: true };
 const show = (ui: React.ReactElement) => render(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={queryClient}>{ui}</QueryClientProvider></SafeAreaProvider>);
 const enter = async (first: Partial<Session>, reply: (c: Call) => ReturnType<Parameters<typeof server>[0]>) => {
   server((c) => (c.path === '/auth/login' ? { status: 200, body: tokens(1, session(first)) } : c.path === '/auth/logout' ? { status: 204 } : reply(c)));
@@ -28,7 +28,7 @@ test('a plan without the phone app: says why, names the plan, shows no price and
   await show(<NotIncluded />);
   expect(await screen.findByText(/Run the business from your phone\. Included in Growth\./)).toBeTruthy();
   expect(screen.getByText(/all its records are safe/)).toBeTruthy();
-  expect(screen.queryByText(/₹|2,?499|price/i)).toBeNull();
+  expect(screen.queryByText(/₹|1,?999|price/i)).toBeNull();
   expect(screen.queryByRole('button', { name: /upgrade|buy|compare/i })).toBeNull();
   expect(screen.getByRole('button', { name: 'Delete account' })).toBeTruthy();
 });

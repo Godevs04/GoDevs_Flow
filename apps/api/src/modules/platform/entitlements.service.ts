@@ -27,18 +27,20 @@ const runningNow = (now: Date) => ({ OR: [{ endsAt: null }, { endsAt: { gt: now 
 /** The whole picture for the subscription page and for TeamGoDevs' page of a customer. */
 export async function entitlementOverview() {
   const now = new Date();
-  const [have, used, addons, overrides] = await Promise.all([
+  const [have, used, plans, extras, addons, overrides] = await Promise.all([
     loadEntitlements(undefined, now), currentUsage(),
+    db().subscriptionPlan.findMany({ where: FOR_SALE, select: { features: true } }),
+    db().addonDefinition.findMany({ where: ADDONS_FOR_SALE, select: { grants: true } }),
     db().addonSubscription.findMany({ where: runningNow(now), include: { addon: { select: { name: true, billing: true } } }, orderBy: { id: 'asc' } }),
     db().entitlementOverride.findMany({ where: runningNow(now), orderBy: { id: 'asc' } }),
   ]);
-  // Something that is not on sale is shown only to a business that has it.
-  const shown = FEATURE_IDS.filter((id) => featureDef(id).state === 'available' || (featureDef(id).state === 'preview' && (have.switches.includes(id) || Boolean(used[id]) || (featureDef(id).kind !== 'switch' && have.limits[id] !== 0))));
+  // What nobody can buy today, because no published plan or add-on brings it, is shown only to a business that has it.
+  const sold = (id: FeatureId) => featureDef(id).state === 'available' && (plans.some((p) => (p.features as FeatureValues)[id] === true) || extras.some((a) => (a.grants as AddonGrants)[id] === true));
+  const shown = FEATURE_IDS.filter((id) => featureDef(id).state !== 'planned' && (featureDef(id).kind === 'switch' ? have.switches.includes(id) || sold(id) : have.limits[id] !== 0 || Boolean(used[id])));
   return {
     period: usagePeriod(now),
-    features: shown.filter((id) => featureDef(id).kind === 'switch').map((id) => ({ id, name: featureDef(id).name, benefit: featureDef(id).benefit, group: featureDef(id).group, on: have.switches.includes(id), forSale: featureDef(id).state === 'available' })),
-    // An allowance the business does not have, and has not used, says nothing.
-    limits: shown.filter((id) => featureDef(id).kind !== 'switch' && (have.limits[id] !== 0 || used[id])).map((id) => ({
+    features: shown.filter((id) => featureDef(id).kind === 'switch').map((id) => ({ id, name: featureDef(id).name, benefit: featureDef(id).benefit, group: featureDef(id).group, on: have.switches.includes(id), forSale: sold(id) })),
+    limits: shown.filter((id) => featureDef(id).kind !== 'switch').map((id) => ({
       id, name: featureDef(id).name, unit: featureDef(id).unit!, kind: featureDef(id).kind, used: used[id] ?? 0, limit: have.limits[id] ?? null,
       level: limitLevel(used[id] ?? 0, have.limits[id]), atLimit: featureDef(id).atLimit ?? 'refuse',
     })),
@@ -53,6 +55,7 @@ export type Offer =
   /** Nothing on sale brings it: the team can help. */
   | { kind: 'contact' };
 
+const ADDONS_FOR_SALE = { status: 'active', publishedAt: { not: null }, billing: { not: 'contract' } } as const;
 const DATA_NOTE = 'Your existing records stay exactly as they are.';
 
 /**
@@ -64,7 +67,7 @@ export async function offersFor(feature: FeatureId): Promise<Offer[]> {
   const [sub, have, plans, addons] = await Promise.all([
     db().subscription.findFirst({ select: { planId: true, status: true } }), loadEntitlements(),
     db().subscriptionPlan.findMany({ where: FOR_SALE, orderBy: [{ priceMonthlyMinor: 'asc' }, { code: 'asc' }] }),
-    db().addonDefinition.findMany({ where: { status: 'active', publishedAt: { not: null }, billing: { not: 'contract' } }, orderBy: { code: 'asc' } }),
+    db().addonDefinition.findMany({ where: ADDONS_FOR_SALE, orderBy: { code: 'asc' } }),
   ]);
   const more = (v: unknown) => (f.kind === 'switch' ? v === true : v === null || (typeof v === 'number' && have.limits[feature] !== null && v > (have.limits[feature] ?? 0)));
   const inPlan = (p: (typeof plans)[number]) => {

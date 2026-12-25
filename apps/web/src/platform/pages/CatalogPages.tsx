@@ -47,8 +47,8 @@ function PlanDrawer({ plan, open, onClose, modules }: { plan?: Plan; open: boole
     mutationFn: async () => {
       const e: Record<string, string> = {};
       const monthly = toMinor(d!.monthly), annual = toMinor(d!.annual), setup = toMinor(d!.setup);
-      if (monthly === null) e.priceMonthlyMinor = 'Enter an amount like 2499 or 2499.00';
-      if (annual === null) e.priceAnnualMinor = 'Enter an amount like 24990';
+      if (monthly === null) e.priceMonthlyMinor = 'Enter an amount like 1999 or 1999.00';
+      if (annual === null) e.priceAnnualMinor = 'Enter an amount like 19990';
       if (setup === null) e.setupFeeMinor = 'Enter an amount';
       const features = featuresOf(d!.features, e);
       if (Object.keys(e).length) throw new ApiError(422, 'VALIDATION_FAILED', 'Check the highlighted fields', { fields: e });

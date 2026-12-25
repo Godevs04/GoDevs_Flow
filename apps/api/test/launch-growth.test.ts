@@ -116,9 +116,9 @@ describe('photos of items', () => {
 });
 
 describe('what is not on sale', () => {
-  it('is neither described nor offered: preview and planned features, and packs of other trades', async () => {
+  it('is neither described nor offered: features that are not built or in no plan, and packs of other trades', async () => {
     const o = await readyOrg();
-    for (const f of ['api.public_access', 'api.webhooks', 'ai.assistant', 'branding.white_label']) {
+    for (const f of ['portal.customer', 'automation.advanced', 'ai.assistant', 'branding.white_label']) {
       expect((await get(o.token, `/plan-offers/${f}`)).status, f).toBe(404);
       expect((await post(o.token, `/plan-offers/${f}/followed`)).status, f).toBe(404);
     }

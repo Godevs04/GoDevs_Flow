@@ -4,6 +4,8 @@ Checked on 24 December 2026 by reading the source in the working tree, which has
 
 Other people were changing the billing code on the same day. Its line numbers are those of 10:25 on 24 December, so function names are given too.
 
+> **Changed since:** on 25 December 2026 the prices were decided (₹999 and ₹1,999 a month) and the public API and webhooks were released: [what is ready](../saas-packaging/PROFESSIONAL_AND_ENTERPRISE_READINESS.md).
+
 ## In short
 
 - Only **Starter and Growth** can be bought alone. Professional and Enterprise are not offered by the product.

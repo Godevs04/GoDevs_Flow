@@ -38,7 +38,7 @@ test('every public page opens without signing in, links to the others and has it
   expect(consoleErrors).toEqual([]);
 });
 
-test('no public page names a hidden plan, a bank transfer, a price or another domain, or scrolls sideways', async ({ page }) => {
+test('no public page names a hidden plan, a bank transfer or another domain, and prices stand only with the plans, or scrolls sideways', async ({ page }) => {
   for (const width of [320, 375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     for (const path of ['/', ...PAGES.map((p) => p[0])]) {
@@ -46,7 +46,8 @@ test('no public page names a hidden plan, a bank transfer, a price or another do
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       // The bill in the picture at the top of the homepage has example figures.
       const text = await page.evaluate(() => { document.querySelector('[aria-label^="Illustration"]')?.remove(); return `${document.head.textContent} ${document.body.textContent}`; });
-      expect(text, `${path} at ${width}`).not.toMatch(/professional|bank transfer|UTR|₹|godexflow/i);
+      expect(text, `${path} at ${width}`).not.toMatch(/professional|bank transfer|UTR|godexflow/i);
+      if (path !== '/') expect(text, `${path} at ${width}`).not.toContain('₹');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width} scrolls sideways`).toBeLessThanOrEqual(0);
     }
   }

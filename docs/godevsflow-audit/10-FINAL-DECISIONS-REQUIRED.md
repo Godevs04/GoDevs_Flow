@@ -28,7 +28,7 @@ These need the product owner. Each recommendation is advice, not a decision alre
 
 | # | Decision | Notes |
 |---|---|---|
-| 13 | Prices of the four plans and add-ons | Seed prices (₹999, ₹2,499, ₹9,999 a month) are examples. Professional has none |
+| 13 | Prices of the four plans and add-ons | Decided 25 December 2026: Starter ₹999, Growth ₹1,999 a month. Professional and the add-ons have none. Enterprise is by agreement |
 | 14 | Limits per plan: users, branches, storage, API, AI, automation | Needs cost estimates for AI, messages and storage |
 | 15 | What happens at a limit | Block, charge extra, or warn. Suggest never blocking billing at the counter |
 | 16 | Existing customers when prices change | Suggest keeping old terms until renewal |

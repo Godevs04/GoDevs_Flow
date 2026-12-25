@@ -12,7 +12,7 @@ export type Offer =
 interface Note { feature: FeatureId; name: string; benefit: string; offers: Offer[]; dataNote: string; canDecide: boolean }
 export interface Recommendation { key: FeatureId; feature: FeatureId; state: string; reason: string; name: string; benefit: string; offers: Offer[]; dataNote: string }
 
-/** "Growth, ₹2,499.00 a month + GST". The price only when it is known to this person. */
+/** "Growth, ₹1,999.00 a month + GST". The price only when it is known to this person. */
 export function offerText(o: Offer) {
   if (o.kind === 'contact') return 'Write to us and we will help';
   const price = o.kind === 'addon' && o.billing === 'one_time' ? o.priceOnceMinor : o.priceMonthlyMinor;

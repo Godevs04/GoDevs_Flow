@@ -21,7 +21,7 @@ import { refreshLiveAccess } from '../../realtime';
 import { entitlementOverview, offerNote, recommendations } from './entitlements.service';
 import { isForSale } from './plans';
 import { startCheckout, verifyCheckout } from './online-payments.service';
-import { onlinePayment } from './payment-adapters';
+import { paymentOffer } from './payment-adapters';
 import { activeGrant, MAX_SUPPORT_HOURS } from './support-access';
 
 /**
@@ -35,7 +35,7 @@ const actorOf = (req: Request): Actor => ({ kind: 'tenant', id: req.auth!.userId
 const orgOf = (req: Request) => req.auth!.organizationId;
 /** What staff write down about a payment is not for the customer. */
 const ownPayments = { ...invoiceInclude.payments, omit: { attentionNote: true, attentionDoneBy: true } };
-const canPay = () => { const { ready, test } = onlinePayment(); return { ready, test }; };
+const canPay = async () => { const { ready, test } = await paymentOffer(); return { ready, test }; };
 
 // ---- subscription overview ----------------------------------------------------------
 
@@ -85,7 +85,7 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
     },
     nextRenewal,
     graceDays: settings.graceDays,
-    onlinePayment: canPay(),
+    onlinePayment: await canPay(),
   });
 });
 
@@ -288,7 +288,7 @@ tenantBillingRouter.get('/marketplace', requirePermission('core.module.view'), a
       quote, unavailableReason, openOrder: open ? { id: open.id, number: open.number, status: open.status, invoiceId: open.invoiceId } : null,
     });
   }
-  res.json({ interval, items, onlinePayment: canPay() });
+  res.json({ interval, items, onlinePayment: await canPay() });
 });
 
 tenantBillingRouter.get('/marketplace/orders', requirePermission('core.module.view'), async (_req, res) => {

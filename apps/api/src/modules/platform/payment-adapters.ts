@@ -1,5 +1,6 @@
 import { config } from '../../config';
 import { AppError } from '../../lib/errors';
+import { getBillingSettings } from './billing.service';
 
 /**
  * Whether customers can pay, and with real money. Subscriptions are paid online through Razorpay only.
@@ -27,8 +28,29 @@ export function onlinePayment(): OnlinePayment {
   return { ready: true, test };
 }
 
-export function requireOnlinePayment(): OnlinePayment {
+/** The made-up company of the demo data. No real invoice may carry it. */
+export const DEMO_SELLER = { gstin: '33AAKCT4821M1Z7', pan: 'AAKCT4821M', email: 'billing@teamgodevs.demo' } as const;
+
+/** Why invoices cannot go to real customers yet: they are tax documents and need the real seller. */
+export async function sellerProblem(): Promise<string | undefined> {
+  const s = await getBillingSettings();
+  if (s.gstin === DEMO_SELLER.gstin || s.pan === DEMO_SELLER.pan || s.email?.endsWith('.demo')) return 'The seller settings still hold the made-up company of the demo data';
+  if (s.updatedAt.getTime() === s.createdAt.getTime()) return 'The seller settings were never filled in';
+  if (!s.gstin && s.gstRate > 0) return 'The seller settings charge GST without a GSTIN. Enter the GSTIN, or set the GST rate to 0 if the business is not registered';
+  if (!s.email) return 'The seller settings have no billing email';
+  return undefined;
+}
+
+/** Whether a customer may start a payment. Real money also needs the real seller; news of money already paid does not. */
+export async function paymentOffer(): Promise<OnlinePayment> {
   const p = onlinePayment();
+  const problem = p.ready && !p.test ? await sellerProblem() : undefined;
+  return problem ? { ready: false, test: false, problem: `${problem} (Billing, Seller settings)` } : p;
+}
+
+function open(p: OnlinePayment): OnlinePayment {
   if (!p.ready) throw new AppError('INVALID_STATE', 'Online payment is not available yet. Your invoice stays open and nothing was charged. Please try again later or write to us.', { online: false });
   return p;
 }
+export const requireOnlinePayment = () => open(onlinePayment());
+export const requirePaymentOffer = async () => open(await paymentOffer());

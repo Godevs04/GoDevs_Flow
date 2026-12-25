@@ -28,10 +28,11 @@ State on 24 December 2026, after the launch work on the branch `phase-6/launch`.
 |---|---|---|---|---|---|---|---|---|
 | 11 | Razorpay test account and test keys | Payment was tested against a stand-in only | Your account | API settings | S | The sandbox list in [Billing and trial](BILLING_AND_TRIAL_AUDIT.md) is done: success, failure, cancelled, late, refund, repeated message | A key and its secret are in the owner's local settings; the webhook secret is missing | Owner, payments |
 | 12 | Razorpay approval of the business and live keys | No real money without it | 1, 7, 8 | API settings | S | One real payment and its refund | Waiting | Owner, payments |
-| 13 | Prices of Starter and Growth | ₹999 and ₹2,499 are drafts and are shown nowhere | Your decision | Console | S | Published in the console | Waiting | Owner |
+| 13 | Publish Starter and Growth | Prices are decided: ₹999 and ₹1,999 a month. On the live database Growth still has ₹2,499 | 6, seller details (14a) | Console | S | Published in the console | Waiting | Owner |
 | 14 | Rules: price at renewal, effect of a refund, trial ending before payment is open | The program follows them; today it uses the price of the day and leaves access after a refund to a person | Your decision | `billing.service.ts`, terms | S | Decided, and the terms say the same | Waiting | Owner, payments |
+| 14a | Real seller details: legal name, address, email, and GSTIN or a GST rate of 0 | The live database holds a made-up company with a made-up GSTIN. The server refuses to publish a plan or take real money until this is corrected | 8 | Console, Billing, Seller settings | S | The console shows no warning under Online payments | Waiting | Owner |
 | 15 | Invoice of TeamGoDevs checked by your accountant | It is a tax document | 8 | `saas-invoice.tsx`, numbering | S | Accepted in writing | Waiting | Owner |
-| 32 | Mails before a trial ends and for each renewal invoice; closing a business also cancels its subscription | A customer who does not sign in learns nothing today | 3, your approval | Billing, mail | M | Each mail is sent once, with tests | Not started | Payments |
+| 32 | Closing a business also cancels its subscription | Otherwise a renewal invoice can still be made in the 30 days before erasing | Your approval | Billing | S | Done, with a test | Not started. The mails before a trial ends and for each invoice are built | Payments |
 
 ## P1: soon after the start
 
@@ -55,7 +56,7 @@ Professional is not shown anywhere and cannot be bought. Its parts stay in the c
 
 | # | Task | Why it matters | Needs first | Affected | Size | Done when | Status | Workstream |
 |---|---|---|---|---|---|---|---|---|
-| 25 | Approve the public API and webhooks | They are built and are the core of the plan | Security check from outside, documentation for developers | `modules/integrations` | M | You approve them, and an outside developer has connected something | Built, not approved | Integrations |
+| 25 | Outside security check of the public API, and one pilot customer | Released on 25 December 2026 and in no published plan yet: [what is ready](../saas-packaging/PROFESSIONAL_AND_ENTERPRISE_READINESS.md) | A developer outside the team | `modules/integrations` | M | The check is done, and an outside developer has connected something | Released, not checked from outside | Integrations |
 | 26 | Several trades in one account | Larger businesses have more than one | 18 | Industry packs, entitlements | L | Two trades work side by side without mixing their items and reports | Not started | Product |
 | 27 | Sign-in through a company account, finer rights | Asked for by larger businesses | Customer demand | `modules/core` | L | To be specified | Not started | Product |
 

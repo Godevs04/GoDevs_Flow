@@ -125,7 +125,7 @@ const stateName = (code?: string) => INDIAN_STATES.find((s) => s.code === code)?
 const pct = (rate: number) => `${(rate / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`;
 const addr = (a?: Party['address']) => [a?.line1, a?.line2, [a?.city, a?.postalCode].filter(Boolean).join(' '), a?.state].filter(Boolean).join(', ');
 
-/** Printable A4 tax invoice. Plain colours so it prints and saves to PDF cleanly. */
+/** Printable A4 invoice; a tax invoice only when the seller has a GSTIN. Plain colours so it prints and saves to PDF cleanly. */
 export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
   const s = inv.seller ?? {};
   const b = inv.billTo ?? {};
@@ -140,7 +140,7 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
           {(s.email || s.phone) && <p className="text-[#5a6078]">{[s.email, s.phone].filter(Boolean).join(' · ')}</p>}
         </div>
         <div className="text-right">
-          <p className="text-[18px] font-semibold tracking-wide">TAX INVOICE</p>
+          <p className="text-[18px] font-semibold tracking-wide">{s.gstin ? 'TAX INVOICE' : 'INVOICE'}</p>
           <p className="font-mono">{inv.number}</p>
           <p>Issued {date(inv.issueDate)}</p>
           <p>Due {date(inv.dueDate)}</p>
@@ -158,7 +158,7 @@ export function SaasInvoiceDocument({ inv }: { inv: SaasInvoice }) {
         <div className="text-right">
           <p className="text-[10px] font-semibold tracking-[0.08em] text-[#5a6078] uppercase">Supply</p>
           <p>Place of supply: {stateName(inv.placeOfSupply)}{inv.placeOfSupply ? ` (${inv.placeOfSupply})` : ''}</p>
-          <p>{inv.interState ? 'Inter-state supply — IGST' : 'Intra-state supply — CGST + SGST'}</p>
+          {s.gstin && <p>{inv.interState ? 'Inter-state supply — IGST' : 'Intra-state supply — CGST + SGST'}</p>}
           <p>{REASON_LABEL[inv.reason]}{from && to ? ` · ${date(from)} – ${date(to)}` : ''}</p>
         </div>
       </section>

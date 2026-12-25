@@ -6,7 +6,7 @@
 |---|---|---|
 | App identifier | `com.godevsflow.app`, on iPhone and Android. Replaces `in.godevsflow.app` | 24 December 2026 |
 | Subscriptions | Start only after a verified payment, or by contract | 24 December 2026 |
-| Prices and limits | ₹999 and ₹2,499 are drafts. Not approved | 24 December 2026 |
+| Prices | Starter ₹999, Growth ₹1,999 a month. The app shows none. Limits are not decided | 25 December 2026 |
 | Apple account type, and the new app record | | |
 | Google account type | Personal, if Google allows it | 23 December 2026 |
 | Apple payment route | Option A, subject to legal advice | 23 December 2026 |

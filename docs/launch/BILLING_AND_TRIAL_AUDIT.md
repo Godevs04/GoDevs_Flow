@@ -1,6 +1,6 @@
 # Billing and trial audit
 
-Date: 24 December 2026. For the business owner.
+Date: 24 December 2026, corrected on 25 December. For the business owner.
 
 ## Result
 
@@ -88,7 +88,7 @@ You need a verified Razorpay business account. The secrets belong on the API ser
 1. Do the same in **Live mode**, with new keys (`rzp_live_`), a new webhook secret and a new webhook.
 2. The live webhook address is `https://api.godevsflow.com/api/v1/webhooks/razorpay`.
 3. Leave `RAZORPAY_ALLOW_TEST_KEY` at `0`.
-4. Fill in **Billing → Seller settings**, above all the legal name, GSTIN and billing email.
+4. Fill in **Billing → Seller settings**: legal name, address, billing email, and the GSTIN. **Without GST registration leave the GSTIN empty and set the GST rate to 0**; the invoice is then not called a tax invoice. The server takes no real money and publishes no plan while the demo company stands there, while nothing was ever filled in, or while GST is charged without a GSTIN.
 5. **Pay one real invoice yourself, then refund it.** Check the plan, the invoice, the mails, the console and your bank before customers pay.
 
 **Test and live keys cannot be mixed up by accident.** The production server refuses a test key, because plans would start without money. Any other server refuses a live key, because it would take real money for a test.
@@ -103,9 +103,9 @@ Found by reading the code.
 |---|---|
 | Trial length | Comes from the plan (14 days). It ends at that hour; there are no extra days |
 | After the trial | Paid features pause. Signing in, the data and paying stay open |
-| Reminder before the trial ends | On the screen only. **No mail is sent** |
+| Reminder before the trial ends | On the screen, and a mail 3 days and 1 day before |
 | Second trial | The same person can sign up again and get another trial |
-| Renewal invoice | Shown in the app. **No mail is sent**, so a customer who does not sign in may miss it |
+| Renewal invoice | Shown in the app, with a mail when it is made and when it is overdue |
 | Closing a business | The owner asks for it, has 30 days to change their mind, then the data is erased. Our tax invoices and payment records are kept |
 | Subscription while closing | **It is not cancelled.** A renewal invoice can still be made in those 30 days. Nothing is collected by itself |
 | Erasing | A person has to start it on the server after the 30 days. It does not run by itself |
@@ -135,7 +135,6 @@ Corrected: the pages no longer speak of bank transfers, and the privacy page nam
 | Who makes refunds, and up to what amount? | One named person, in the Razorpay dashboard |
 | May Enterprise customers pay by bank transfer? | Large companies often insist. It would need a small, separate step for super admins |
 | Automatic yearly or monthly payment (card or UPI mandate)? | Not built, as you decided. Without it every renewal depends on the customer paying in time |
-| Mail before the trial ends and for each renewal invoice? | Yes, before paid launch |
 | Should closing a business also cancel its subscription? | Yes |
 | May somebody have more than one free trial? | Allow it at first and watch it |
 | What happens to old reported bank transfers? | Look through them once and close them, after giving back money that did arrive |

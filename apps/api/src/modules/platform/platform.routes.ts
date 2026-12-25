@@ -18,6 +18,8 @@ import { authenticatePlatform, requirePlatformRole, type PlatformAuth } from '..
 import { authLimiter, requireClientHeader } from '../../middleware/security';
 import { industryHistory } from '../core/industry-change.service';
 import { applyPlanEntitlements, callOffChange, getAccount, inOrgTx, keptPlan, lockSubscription, planConflicts, refuseConflict, tenantAudit, tenantExists, withLimits } from './billing.service';
+import { config } from '../../config';
+import { sellerProblem } from './payment-adapters';
 import { testMail } from './mail-templates';
 import { mailConfigured, mailReport, sendSystemMail } from './system-mail';
 import { refreshLiveAccess } from '../../realtime';
@@ -408,6 +410,9 @@ platformRouter.post('/plans/:id/publish', requirePlatformRole('super_admin'), as
   if (confirmName !== plan.name) throw new AppError('VALIDATION_FAILED', `Type ${plan.name} to publish it`, { fields: { confirmName: 'Does not match' } });
   if (plan.publishedAt) throw conflict('This plan is already published');
   assertPublishable(plan);
+  // Choosing a plan makes an invoice, so the seller on it has to be real first.
+  const seller = config.isProd ? await sellerProblem() : undefined;
+  if (seller) throw conflict(`${seller}. Correct them under Billing, Seller settings, then publish ${plan.name}.`);
   // Only what was checked above is published: an edit in between makes this find nothing.
   const [p] = await db().subscriptionPlan.updateManyAndReturn({ where: { id, updatedAt: plan.updatedAt }, data: { publishedAt: new Date() } });
   if (!p) throw conflict('The plan was changed just now. Check it and publish again.');

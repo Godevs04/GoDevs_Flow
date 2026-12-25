@@ -75,7 +75,7 @@ const PLANS = [
   },
   {
     code: 'growth', name: 'Growth', description: 'Multi-branch operations with purchasing and accounts.',
-    priceMonthlyMinor: 249_900, priceAnnualMinor: 2_499_000, trialDays: 14,
+    priceMonthlyMinor: 199_900, priceAnnualMinor: 1_999_000, trialDays: 14,
     includedModules: [...BUSINESS, 'hrm', 'documents'], limits: { users: 15, branches: 5, warehouses: 10 }, features: APPROVED_FEATURES.growth, selfService: true,
   },
   {

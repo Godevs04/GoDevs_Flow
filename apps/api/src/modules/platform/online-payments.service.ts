@@ -8,7 +8,7 @@ import { defineJob, enqueue } from '../../lib/jobs/queue';
 import { withoutTenant } from '../../lib/tenant-context';
 import { refreshLiveAccess } from '../../realtime';
 import { confirmPayment, getBillingSettings, inOrg, inOrgTx, jsonValue, loadInvoice, lockInvoice, lockSubscription, platformEvent, tenantAudit, type Actor, type SaasInvoiceRow } from './billing.service';
-import { onlinePayment, requireOnlinePayment } from './payment-adapters';
+import { onlinePayment, requireOnlinePayment, requirePaymentOffer } from './payment-adapters';
 import {
   checkoutSigned, createOrder, fetchOrder, fetchOrderPayments, fetchPayment, fetchRefunds, GatewayError, isOrderId, isPaymentId, webhookSigned, type GatewayPayment, type GatewayRefund,
 } from './razorpay';
@@ -74,7 +74,7 @@ const settledState = (inv: SaasInvoiceRow): 'paid' | 'pending' | null => (inv.st
  * about it, so a payment whose message got lost is found instead of made a second time.
  */
 export async function startCheckout(organizationId: string, invoiceId: string, actor: Actor): Promise<CheckoutStart> {
-  const gateway = requireOnlinePayment();
+  const gateway = await requirePaymentOffer();
   return inOrg(organizationId, async () => {
     const load = async () => { const inv = await loadInvoice(invoiceId); if (!inv) throw notFound('Invoice'); return inv; };
     let inv = await load();

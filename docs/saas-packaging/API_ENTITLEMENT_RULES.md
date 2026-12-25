@@ -1,6 +1,6 @@
 # Public API
 
-State: **built and tested, not for sale.** Only businesses with Enterprise or an exception have it. Address: `/api/public/v1`, separate from the apps' own `/api/v1`: a key does not work there, and a session does not work here.
+State: **released for sale on 25 December 2026, in no published plan yet.** Only businesses with Enterprise or an exception have it. Address: `/api/public/v1`, separate from the apps' own `/api/v1`: a key does not work there, and a session does not work here.
 
 | Rule | How |
 |---|---|

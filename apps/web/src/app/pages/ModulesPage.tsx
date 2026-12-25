@@ -182,7 +182,7 @@ function MarketCell({ m, item, interval, canBuy, onBuy }: { m: ModuleRow; item?:
   }
   return (
     <div className="flex items-center gap-2">
-      <span className="text-[12px] text-ink-3 tabular">{item.priceMinor > 0 ? `${money(item.priceMinor)}/${interval === 'annual' ? 'yr' : 'mo'} add-on` : 'Free add-on'}</span>
+      {item.priceMinor > 0 && <span className="text-[12px] text-ink-3 tabular">{money(item.priceMinor)}/{interval === 'annual' ? 'yr' : 'mo'} add-on</span>}
       {canBuy && item.quote && <Button size="sm" icon={<ShoppingCart className="size-3.5" />} onClick={() => onBuy(item)}>Buy</Button>}
       {item.unavailableReason && <span className="text-[12px] text-warning">{item.unavailableReason}</span>}
     </div>

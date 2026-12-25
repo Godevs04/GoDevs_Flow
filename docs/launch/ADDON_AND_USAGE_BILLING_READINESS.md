@@ -43,7 +43,7 @@ Modules such as payroll are sold in a separate way, on the Modules page. That al
 | **Reading bills from photos (OCR)** | No | No | No | No | Everything. Only a name in the list | **No** |
 | **WhatsApp messages** | Yes | Yes, when sent | No. The customer is only told | Yes, but there is nothing to buy while plans are unlimited | An account with a provider, an amount for each plan, and a decision on what happens at the end of it | **No** |
 | **SMS** | No | No | No | No | Everything | **No** |
-| **API requests** | Yes | Yes | Yes, refused at the limit, also at the same moment | No. Publishing is blocked | Your approval of the API. It belongs to Professional, which stays hidden | **No** |
+| **API requests** | Yes | Yes | Yes, refused at the limit, also at the same moment | Yes, since 25 December 2026 | A price, and a plan with the API on sale | **No** |
 | **Automatic workflow runs** | Yes | Yes | No. The customer is only told | Yes, but there is nothing to buy while plans are unlimited | An amount for each plan and a decision on what happens at the end of it | **No** |
 | **Custom integrations** | No | No | No | No | It is project work, not a product. Offer and invoice by hand | **No**, by enquiry |
 | **Dedicated servers** | No | No | No | No | Not built. It cannot be switched on even by contract | **No**, by enquiry |

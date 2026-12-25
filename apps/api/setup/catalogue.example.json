@@ -50,8 +50,8 @@
       "code": "starter",
       "name": "Starter",
       "description": "Billing, stock and purchasing, with simple money screens.",
-      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
-      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1",
+      "priceMonthlyMinor": 99900,
+      "priceAnnualMinor": 999000,
       "trialDays": 14,
       "includedModules": [
         "catalog",
@@ -70,8 +70,8 @@
       "code": "growth",
       "name": "Growth",
       "description": "Billing, stock, purchasing, accounts and staff.",
-      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
-      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1",
+      "priceMonthlyMinor": 199900,
+      "priceAnnualMinor": 1999000,
       "trialDays": 14,
       "includedModules": [
         "catalog",

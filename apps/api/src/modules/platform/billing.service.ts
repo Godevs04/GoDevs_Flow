@@ -828,6 +828,8 @@ export async function marketplaceQuote(organizationId: string, moduleId: string,
     const unavailable = toBuy.filter((m) => !defs.some((d) => d.moduleId === m && d.lifecycle === 'published'));
     // Packs of other trades are not sold before they were proven with real businesses.
     if (!INDUSTRY_PACKS_READY) unavailable.push(...toBuy.filter((m) => getModule(m)?.category === 'industry' && !unavailable.includes(m)));
+    // Without a price a module is not for sale by itself. It comes with a plan and is never given away.
+    if (!unavailable.length && defs.some((d) => priceFor(d, 'monthly') <= 0 || priceFor(d, 'annual') <= 0)) throw conflict('Not sold separately. It comes with a larger plan.');
     if (unavailable.length) throw conflict(`Needs ${unavailable.map((m) => getModule(m)?.name ?? m).join(', ')}, which is not available to buy yet`);
     const suspendedDeps = chain.filter((m) => entitled.get(m)?.status === 'suspended');
     if (suspendedDeps.length) throw conflict(`Needs ${suspendedDeps.map((m) => getModule(m)?.name ?? m).join(', ')}, which TeamGoDevs has suspended for your organisation`);
