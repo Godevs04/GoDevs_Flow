@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New app icon, drawn again as shapes so that it is sharp and the arrow is complete. On iPhone also for dark and tinted home screens, on Android also in one colour
+- An animated opening of about two seconds when the app starts. A tap ends it, and a phone set to less motion shows a still picture instead
 - Write and change purchase orders: supplier, items by scan or search, packs, rates, expected date and note, saved as a draft or sent for approval. An unfinished order stays on the phone, and after a lost reply the same order is finished, never made twice
 - What to reorder fills an order for each supplier, with the suggested quantities
 - Add and edit suppliers, also while choosing one for an order or a delivery

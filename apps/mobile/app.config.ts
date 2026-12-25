@@ -36,10 +36,12 @@ const config: ExpoConfig = {
   runtimeVersion: { policy: 'appVersion' },
   orientation: 'default',
   userInterfaceStyle: 'light',
+  // Every icon comes from docs/release/store-images/sources/make-icons.mjs.
   icon: './assets/brand/icon-1024.png',
   backgroundColor: '#f8fafc',
   ios: {
     bundleIdentifier: id,
+    icon: { light: './assets/brand/icon-1024.png', dark: './assets/brand/icon-dark-1024.png', tinted: './assets/brand/icon-tinted-1024.png' },
     buildNumber: '1',
     supportsTablet: true,
     config: { usesNonExemptEncryption: false },
@@ -62,7 +64,7 @@ const config: ExpoConfig = {
   android: {
     package: id,
     versionCode: 1,
-    adaptiveIcon: { foregroundImage: './assets/brand/adaptive-foreground.png', backgroundColor: '#ffffff' },
+    adaptiveIcon: { foregroundImage: './assets/brand/adaptive-foreground.png', backgroundImage: './assets/brand/adaptive-background.png', monochromeImage: './assets/brand/adaptive-monochrome.png', backgroundColor: '#00915a' },
     // Everything the app stores is tied to a session on this phone; none of it belongs in a cloud backup.
     allowBackup: false,
     blockedPermissions: ['android.permission.RECORD_AUDIO', 'android.permission.SYSTEM_ALERT_WINDOW'],
@@ -74,7 +76,8 @@ const config: ExpoConfig = {
     'expo-sharing',
     'expo-status-bar',
     '@react-native-community/datetimepicker',
-    ['expo-splash-screen', { backgroundColor: '#ffffff', image: './assets/brand/symbol.png', imageWidth: 96 }],
+    // The opening (src/ui/opening.tsx) goes on from this picture: keep the colour and the width the same in both.
+    ['expo-splash-screen', { backgroundColor: '#082327', image: './assets/brand/opening-start.png', imageWidth: 240 }],
     // Both plugins write the same Info.plist key. `false` in either one deletes it, and Face ID then fails.
     ['expo-secure-store', { configureAndroidBackup: false, faceIDPermission: FACE_ID }],
     ['expo-local-authentication', { faceIDPermission: FACE_ID }],

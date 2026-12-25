@@ -4,7 +4,7 @@ These add to the app's own cases in [docs/mobile/06](../mobile/06-TEST-CASES.md)
 
 | ID | Case | Expected | Result |
 |---|---|---|---|
-| REL-01 | Open the app for the first time | Correct icon and splash, then sign-in | Pass, simulator |
+| REL-01 | Open the app for the first time | Correct icon and opening without a flash, then sign-in | Pass, iPhone simulator, 25 December 2026. Android: open |
 | REL-02 | Phone's secure storage fails | Sign-in with a message, never stuck on the splash screen | Pass, automated |
 | REL-03 | Each of the five review accounts signs in | Each sees only its own screens | Pass, API |
 | REL-04 | Owner bills two items for cash | Invoice saved | Pass, iPhone and iPad simulator |

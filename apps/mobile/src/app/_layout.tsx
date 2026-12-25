@@ -5,8 +5,8 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/api/hooks';
 import { useServer } from '@/api/wake';
@@ -18,6 +18,7 @@ import { loadPendingReceipt } from '@/features/receiving/submit';
 import { loadCart } from '@/features/sales/cart';
 import { loadPending } from '@/features/sales/submit';
 import { lock, restore, useAppClosed, useSession } from '@/session/store';
+import { Opening } from '@/ui/opening';
 import { ServerNotice } from '@/ui/server-notice';
 import { ToastHost } from '@/ui/sheet';
 import { color, font } from '@/ui/theme';
@@ -30,9 +31,13 @@ export default function RootLayout() {
   const status = useSession((s) => s.status);
   // A server that has to start first takes too long for a splash screen without words.
   const slow = useServer((s) => s.state === 'starting');
-  const ready = (fonts || !!fontError) && (status !== 'restoring' || slow);
+  const still = useStill();
+  const ready = (fonts || !!fontError) && (status !== 'restoring' || slow) && still !== null;
+  // Plays once each time the app starts, never on coming back to it.
+  const [opening, setOpening] = useState(true);
+  const drawn = useCallback(() => void SplashScreen.hideAsync(), []);
+  const opened = useCallback(() => { drawn(); setOpening(false); }, [drawn]);
   useEffect(() => { void restore(); }, []);
-  useEffect(() => { if (ready) void SplashScreen.hideAsync(); }, [ready]);
   // Once the app has been shown, keep the tree mounted: only the very first restore waits behind the splash screen.
   const [shown, setShown] = useState(false);
   if (ready && !shown) setShown(true);
@@ -40,8 +45,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <StatusBar style="dark" />
-        <Root />
+        <StatusBar style={opening ? 'light' : 'dark'} />
+        <Root bar={opening ? 'light' : 'dark'} />
+        {opening ? <Opening still={still === true} onDrawn={drawn} onEnd={opened} /> : null}
         <ServerNotice />
         <ToastHost />
       </QueryClientProvider>
@@ -49,7 +55,8 @@ export default function RootLayout() {
   );
 }
 
-function Root() {
+/** `bar`: the colour of the clock and battery. On an iPhone the screens decide it, not `StatusBar`. */
+function Root({ bar }: { bar: 'light' | 'dark' }) {
   const status = useSession((s) => s.status);
   const lockOn = useSession((s) => s.biometric);
   const org = useSession((s) => s.session?.organization.id);
@@ -71,7 +78,7 @@ function Root() {
   }, []);
   return (
     <View style={s.fill}>
-      <Stack screenOptions={{ headerTintColor: color.brand, headerTitleStyle: { fontFamily: font.semibold, color: color.ink }, headerStyle: { backgroundColor: color.surface }, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.canvas } }}>
+      <Stack screenOptions={{ statusBarStyle: bar, headerTintColor: color.brand, headerTitleStyle: { fontFamily: font.semibold, color: color.ink }, headerStyle: { backgroundColor: color.surface }, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.canvas } }}>
         <Stack.Protected guard={status === 'signed-out'}><Stack.Screen name="sign-in" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
         <Stack.Protected guard={status === 'locked' || status === 'restore-failed' || status === 'restoring'}><Stack.Screen name="unlock" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
         <Stack.Protected guard={inside && closed}><Stack.Screen name="not-included" options={{ headerShown: false, animation: 'fade' }} /></Stack.Protected>
@@ -140,6 +147,13 @@ function Root() {
       {cover ? <View style={s.cover} /> : null}
     </View>
   );
+}
+
+/** Whether the phone is set to less motion; null until it has answered. No answer counts as less motion. */
+function useStill() {
+  const [still, setStill] = useState<boolean | null>(null);
+  useEffect(() => { AccessibilityInfo.isReduceMotionEnabled().then(setStill, () => setStill(true)); }, []);
+  return still;
 }
 
 /** With app lock on, business figures are hidden from the app switcher. */
