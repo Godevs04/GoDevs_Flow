@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { db, Prisma, rawQuery } from '../src/db/client';
 import { drainJobs } from '../src/lib/jobs/queue';
 import { runWithTenant, withoutTenant } from '../src/lib/tenant-context';
@@ -50,6 +50,8 @@ beforeAll(async () => {
   reader = await createPlatformUser('support');
 });
 afterAll(() => { setDeliveryAdapter('email', null); useStorage(null); rmSync(dir, { recursive: true, force: true }); });
+// A mail that is still on its way must not arrive in the next test.
+afterEach(() => drainJobs());
 beforeEach(() => { mails = []; setDeliveryAdapter('email', { channel: 'email', name: 'none', configured: false, send: async () => { throw new Error('not configured'); } }); });
 
 async function colleague(owner: string, role = 'cashier') {

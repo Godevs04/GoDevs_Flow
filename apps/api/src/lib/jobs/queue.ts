@@ -12,6 +12,7 @@
 import { Queue, Worker, type Job, type KeepJobs } from 'bullmq';
 import { pino } from 'pino';
 import { config } from '../../config';
+import { afterCommitRunning } from '../after-commit';
 import { outsideContext } from '../tenant-context';
 import { mayRunNow, noteStart } from './idle';
 
@@ -246,12 +247,12 @@ export async function clearRedisSchedules() {
   for (const name of schedules.keys()) await queue.removeJobScheduler(`${SCHEDULE_PREFIX}${name}`);
 }
 
-/** Waits for in-process jobs (including retries and jobs they queue) to settle. For tests and shutdown. */
+/** Waits for in-process jobs (including retries and jobs they queue), and for work that is still about to queue one. For tests and shutdown. */
 export async function drainJobs() {
   // setImmediate-started jobs register on the next tick
   await new Promise((r) => setImmediate(r));
-  while (inflight.size) {
-    await Promise.allSettled([...inflight]);
+  for (let left; (left = [...inflight, ...afterCommitRunning()]).length;) {
+    await Promise.allSettled(left);
     await new Promise((r) => setImmediate(r));
   }
 }

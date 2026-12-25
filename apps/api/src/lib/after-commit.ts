@@ -12,19 +12,23 @@ import { currentTx } from './tenant-context';
 
 const logger = pino({ name: 'after-commit', level: config.isTest ? 'silent' : config.LOG_LEVEL });
 
+/** Callbacks outside a transaction that have not ended yet. */
+const running = new Set<Promise<void>>();
+export const afterCommitRunning = () => [...running];
+
 export function afterCommit(job: () => unknown) {
   const tx = currentTx();
   if (tx) {
     tx.afterCommit.push(job);
     return;
   }
-  setImmediate(() => {
-    void (async () => {
-      try {
-        await job();
-      } catch (err) {
-        logger.error({ err }, 'post-commit callback failed');
-      }
-    })();
-  });
+  const p: Promise<void> = (async () => {
+    await new Promise((r) => setImmediate(r));
+    try {
+      await job();
+    } catch (err) {
+      logger.error({ err }, 'post-commit callback failed');
+    }
+  })().finally(() => running.delete(p));
+  running.add(p);
 }
