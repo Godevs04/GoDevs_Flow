@@ -122,7 +122,7 @@ Hidden on the website, at sign-up and among the upgrades. Tested. The internal p
 
 - **Website:** the pages answer. `/pricing` and `/questions` gave "not found"; in this branch they lead to the prices on the home page and to the questions page. No invented customers, numbers or awards were found.
 - **Vercel:** the free plan is meant for non-commercial use. Check the terms before you sell (assumed, not confirmed with Vercel).
-- **Phone app:** version 1.0.0 (5) for iPhone and 1.0.0 (4) for Android exist. Small improvements since then can wait. No new build is needed. No build was started.
+- **Phone app:** version 1.0.0 (5) for iPhone and 1.0.0 (4) for Android exist. Build 6 for iPhone was ordered on 26 December with the owner's yes: a layout fix for the iPhone Duo and clearer messages for refused sales. No new Android build.
 - **App Store:** version 1.0 (5) came back with guideline 2.1, a request for information. The sign-in given to Apple was a limited employee account, and the notes held one sentence. Both are corrected. Next: the video and the [reply](../release/19-APP-REVIEW-REPLY.md).
 - **Two faults found on the billing screen on 26 December and fixed in this branch:** on a laptop the item names were squeezed, and in the payment window the UPI amount was cut off, so 421 looked like 42.
 

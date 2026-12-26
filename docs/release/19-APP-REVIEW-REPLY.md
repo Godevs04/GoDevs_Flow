@@ -1,6 +1,6 @@
 # 19 · Reply to App Review, guideline 2.1
 
-Apple asked for more information on version 1.0 (build 5). This is an information request; no fault in the app was named. No new build is needed for it.
+Apple asked for more information on version 1.0 (build 5). This is an information request; no fault in the app was named. Apple did not ask for a new build. The owner chose to send a newer one, build 6, with the iPhone Duo layout fix and clearer messages for refused sales.
 
 **Two causes found on 26 December 2026:** the notes field held one sentence instead of our [review notes](10-APP-REVIEW-NOTES.md), and the sign-in given to Apple was the Employee account, which sees only attendance and leave.
 
@@ -14,7 +14,7 @@ The notes and the Owner sign-in are filled in already. Do not attach a video fro
 
 ## The video, two to three minutes
 
-Before: install build 5 from TestFlight, update iOS to the newest version, switch on Do Not Disturb, and sign out of the app. Close the app completely. On the web, sign in as the Owner of **GoDevsFlow Review Demo**, open Users and add a user called "Recording Test" with the role Employee. Never delete one of the five prepared accounts: Apple needs them.
+Before: install build 6 from TestFlight (it must be the same build that is sent to Apple), update iOS to the newest version, switch on Do Not Disturb, and sign out of the app. Close the app completely. On the web, sign in as the Owner of **GoDevsFlow Review Demo**, open Users and add a user called "Recording Test" with the role Employee. Never delete one of the five prepared accounts: Apple needs them.
 
 Start the recording from Control Centre (the round record button), with the microphone off.
 
