@@ -173,7 +173,13 @@ Earlier the same day one API test depended on luck. The test was corrected.
 
 The failed website request did not come back in 12 more tries at once. The cause is not known; it can also be the line of the computer that measured.
 
-**Not run:** a real Razorpay payment, a heavy load test (it would stop the free server while Apple is testing), the nightly backup job, and the full list on real phones.
+**Heavy load, on this computer, 26 December:** 40 people at once for 40 seconds, half of them selling the same item. 855 sales and 3,880 reads, no error. Half of the sales took less than 0.9 s, 95 of 100 less than 1.8 s. Afterwards every bill had its own number, the stock was right to the piece, and debit and credit were equal. The free server on live is much weaker, so these times do not hold there.
+
+**Phone app, iPhone simulator, 26 December:** eight journeys passed: sale, offers, new item with a photo, delivery, the same delivery twice, cash shift, a plan without the app, and deleting an account. Two of them stopped at first, because the scripts did not choose a branch and did not expect a notice of a new iPhone. The scripts were corrected; the app was not changed.
+
+**What Apple's reviewer needs, on live, read only:** all five sign-ins work, and so do the help and legal pages. One purchase order waits for approval.
+
+**Not run:** a real Razorpay payment, a heavy load test on live (it would stop the free server while Apple is testing), the nightly backup job, and the full list on real phones.
 
 ## 13. AWS costs
 

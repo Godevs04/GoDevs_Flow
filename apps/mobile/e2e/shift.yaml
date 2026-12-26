@@ -7,6 +7,9 @@ appId: com.godevsflow.app.dev
 - tapOn: "Cash shift.*"
 - extendedWaitUntil: { visible: "Start your shift", timeout: 15000 }
 - waitForAnimationToEnd
+- runFlow:
+    when: { visible: "Choose a branch" }
+    commands: [{ tapOn: "Indiranagar.*" }, { waitForAnimationToEnd: {} }]
 - tapOn: { text: "Register", index: -1 }
 - eraseText: 40
 - inputText: "Phone counter"
