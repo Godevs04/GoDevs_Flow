@@ -10,6 +10,7 @@ import { registerSchedule } from '../../lib/jobs/queue';
 import { clearExpiredFiles } from './runs.service';
 import { checkOnlinePayments } from '../platform/online-payments.service';
 import { runRenewals } from '../platform/billing.service';
+import { remindClosures } from '../platform/closure-watch';
 import { remindTrials } from '../platform/customer-mail';
 import { watchSystemMail } from '../platform/system-mail';
 import { releaseExpiredHolds } from '../ecommerce/ecommerce.service';
@@ -36,6 +37,8 @@ export function registerCoreSchedules() {
   registerSchedule('saas.online-payments', FIVE_MINUTES, () => checkOnlinePayments());
   /** Free trials: a mail before the end and at the end, each once. */
   registerSchedule('saas.trial-reminders', 60 * 60_000, () => remindTrials());
+  /** Closed businesses whose 30 days are over: a person has to erase them, and is told once. */
+  registerSchedule('accounts.closures-due', 6 * 60 * 60_000, () => remindClosures());
   /** Our own mail: raises an alarm in the log when it keeps failing, and forgets old records. */
   registerSchedule('mail.watch', 60 * 60_000, () => watchSystemMail());
   /** SaaS subscriptions: renewal invoices, past-due, suspension after grace (idempotent per period). 0 turns it off. */

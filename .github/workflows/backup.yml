@@ -1,0 +1,55 @@
+# Every night: an encrypted copy of the live database, kept away from the database's own host.
+# Off until the repository variable BACKUP_ENABLED is "true". Set-up and the way back: docs/infrastructure/NIGHTLY_BACKUP.md
+# The logs of a public repository can be read by anybody, so only the last line of the program is shown.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 2:00 at night in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Encrypted database backup
+    if: vars.BACKUP_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter .
+      - name: PostgreSQL 18 client tools, age and rclone
+        run: |
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18 age rclone
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Back up, encrypt, copy and compare
+        env:
+          DATABASE_MIGRATE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BACKUP_REMOTE: "offsite:${{ secrets.BACKUP_S3_BUCKET }}/database"
+          BACKUP_KEEP_DAYS: "30"
+          BACKUP_PING_URL: ${{ secrets.BACKUP_PING_URL }}
+          RCLONE_CONFIG_OFFSITE_TYPE: s3
+          RCLONE_CONFIG_OFFSITE_PROVIDER: Cloudflare
+          RCLONE_CONFIG_OFFSITE_REGION: auto
+          RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET: "true"
+          RCLONE_CONFIG_OFFSITE_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+        run: |
+          log="$RUNNER_TEMP/backup.log"
+          if node scripts/ops-backup.mjs backup > "$log" 2>&1; then grep '^✓ godevsflow-' "$log" | tail -1
+          else echo "::error::The backup failed. Run it on your computer to see why: docs/infrastructure/NIGHTLY_BACKUP.md"; rm -f "$log"; exit 1; fi
+          rm -f "$log"

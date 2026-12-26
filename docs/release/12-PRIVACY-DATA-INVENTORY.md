@@ -47,7 +47,7 @@ After closure TeamGoDevs keeps its own invoices, payments and platform log for t
 
 ## Work this needs from TeamGoDevs
 
-- **Each week:** run `pnpm --filter @godevsflow/api accounts:purge` to list closures, then again with `--confirm <reference>` for each one marked READY. It is not automatic. If nobody runs it, the promise in the privacy policy is broken.
+- **Each week:** run `pnpm --filter @godevsflow/api accounts:purge` to list closures, then again with `--confirm <reference>` for each one marked READY. It is not automatic. The billing email gets one message when the 30 days of a business are over. If nobody acts on it, the promise in the privacy policy is broken.
 - **Backups:** the policy says old backups are overwritten. Set a retention period when hosting is chosen.
-- **Email:** none is configured, so confirmations appear on screen only. Someone must read `hi@godevsflow.com`.
+- **Email:** someone must read `hi@godevsflow.com` and the billing email.
 - **Law:** confirm the terms, the business's legal name and address, and the grievance contact required in India.
