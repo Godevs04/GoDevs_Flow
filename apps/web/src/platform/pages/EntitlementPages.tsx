@@ -29,7 +29,7 @@ export function AddonsPage() {
   const [editing, setEditing] = useState<Addon | 'new' | null>(null);
   return (
     <div>
-      <PageHeader title="Add-ons" description="Extra users, branches, storage and features on top of a plan. Prices exclude GST. Modules have their own catalogue." actions={isSuper && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>New add-on</Button>} />
+      <PageHeader title="Add-ons" description="Extra users, branches, storage and features on top of a plan. Prices are without GST. Modules have their own catalogue." actions={isSuper && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>New add-on</Button>} />
       <Panel flush>
         {q.isLoading ? <TableSkeleton cols={6} /> : q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !q.data!.items.length ? <EmptyState title="No add-ons yet" body="Make one, set its price, and publish it when customers may buy it." /> : (
           <Table>

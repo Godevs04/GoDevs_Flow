@@ -14,6 +14,7 @@ import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import {
   addInterval, confirmPayment, createMarketplaceOrder, DAY_MS, getBillingSettings, issueInvoice, marketplaceQuote, priceFor, type Actor, type Interval,
 } from '../../modules/platform/billing.service';
+import { DEMO_SELLER } from '../../modules/platform/payment-adapters';
 import { getModule } from '@godevsflow/shared/modules';
 
 const ADMIN: Actor = { kind: 'platform', name: 'TeamGoDevs Admin' };
@@ -32,9 +33,9 @@ async function seedSettings() {
     where: { key: 'default' },
     update: {},
     create: {
-      key: 'default', legalName: 'TeamGoDevs Technologies Private Limited', gstin: '33AAKCT4821M1Z7', pan: 'AAKCT4821M', state: 'Tamil Nadu',
+      key: 'default', legalName: 'TeamGoDevs Technologies Private Limited', gstin: DEMO_SELLER.gstin, pan: DEMO_SELLER.pan, state: 'Tamil Nadu',
       address: { line1: '4th Floor, Tidel Park', line2: 'Peelamedu', city: 'Coimbatore', state: 'Tamil Nadu', postalCode: '641014', country: 'IN' },
-      email: 'billing@teamgodevs.demo', phone: '+91 422 400 1200', sac: '998315', gstRate: 1800, invoicePrefix: 'TGD', paymentTermsDays: 7, graceDays: 7,
+      email: DEMO_SELLER.email, phone: '+91 422 400 1200', sac: '998315', gstRate: 1800, invoicePrefix: 'TGD', paymentTermsDays: 7, graceDays: 7,
       bank: { accountName: 'TeamGoDevs Technologies Pvt Ltd', bankName: 'Demo Bank, Coimbatore', accountNumber: '50200012345678', ifsc: 'DEMO0001234', upiId: 'teamgodevs@demobank' },
     },
   });

@@ -15,3 +15,5 @@ docs/pdf/.*.html
 apps/api/src/generated
 apps/api/src/db/schema-meta.generated.ts
 .neon
+# Marketing videos and what they are made from. Kept on the owner's computer only.
+/promo-videos/

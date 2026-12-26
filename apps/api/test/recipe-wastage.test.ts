@@ -31,6 +31,10 @@ describe('recipe wastage and food-cost variance', () => {
     expect(sale.status).toBe(201);
     expect(await onHand(o.token, onion.id)).toBe(9_400);
     expect(await onHand(o.token, paneer.id)).toBe(4_400);
+    // Nobody ordered paneer by name, so a refusal says which dish needs it.
+    const many = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: dish.id, qtyMilli: 40_000 }], payments: [{ method: 'cash', amountMinor: 1_050_000 }] });
+    expect(many.status).toBe(409);
+    expect(many.body.error).toMatchObject({ code: 'INSUFFICIENT_STOCK', message: 'Not enough stock of Paneer (used in Paneer butter masala): 4.400 available, 6 needed' });
     // A second bill, then voided: it must not count as theoretical usage.
     await openTill(o.token, o.branchId);
     const s2 = await api().post('/api/v1/sales').set(auth(o.token)).send({ branchId: o.branchId, lines: [{ productId: dish.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 30_000 }], tenderedMinor: 30_000 });

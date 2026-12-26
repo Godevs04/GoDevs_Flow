@@ -46,7 +46,8 @@ test('a plan is saved as a draft and stays off the website', async ({ page, cons
   await page.getByRole('row').filter({ hasText: 'starter' }).first().click();
   const d = page.getByRole('dialog', { name: 'Edit Starter' });
   await expect(d.getByLabel('Android and iPhone app')).not.toBeChecked();
-  await expect(d.getByText('Not approved for sale: a plan with it cannot be published').first()).toBeVisible();
+  await expect(d.getByLabel('Public API')).not.toBeChecked();
+  await expect(d.getByLabel('Webhooks')).not.toBeChecked();
   await shot(page, 'p5-03-plan-features');
   await d.getByRole('button', { name: 'Cancel' }).click();
   const seen = JSON.stringify(await (await page.request.get('/api/v1/public/catalog')).json());
@@ -70,7 +71,7 @@ test('Starter: a page outside the plan explains itself, and the subscription pag
   // During the trial there is nothing to add it to yet.
   await expect(page.getByText(extra)).toBeVisible();
   await expect(page.getByText('These can be added once your subscription has started.')).toBeVisible();
-  // Not on sale, so not offered.
+  // In no plan on sale, so not mentioned.
   await expect(page.getByText(/Public API|Webhooks/)).toHaveCount(0);
   await shot(page, 'p5-05-subscription-use');
   await page.goto('/app/settings');

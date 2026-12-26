@@ -64,6 +64,45 @@ HELP
 A GoDevsFlow account is needed. What you see depends on your business's plan and your role. An internet connection is needed.
 ```
 
+## Release notes for Google Play, version 1.0.0
+
+At most 500 characters for each language. `en-IN` must be the language of the store listing; change it when the listing uses another one, such as `en-GB`.
+
+For the internal and the closed test:
+
+```text
+<en-IN>
+First test version of GoDevsFlow for Android.
+
+Please try:
+• The opening animation and the new icon
+• Sign in and app lock
+• A sale with the barcode scanner, then share the invoice
+• Receiving goods, with a photo of the bill
+• Your usual daily work
+
+Please use sample data only. Tell us what went wrong, on which screen and on which phone: Profile > Help & support, or hi@godevsflow.com.
+</en-IN>
+```
+
+For everyone, when the app goes public:
+
+```text
+<en-IN>
+Welcome to the first version of GoDevsFlow for Android.
+
+• Bill customers by name or barcode, with GST worked out for you
+• Share or print the invoice
+• Check stock, low stock and expiry
+• Write purchase orders and receive goods
+• See today's sales, dues and expenses
+• Approve requests, mark attendance and ask for leave
+• Lock the app with your fingerprint or passcode
+
+Sign in with your GoDevsFlow account. What you see depends on your plan and your role.
+</en-IN>
+```
+
 ## Do not claim
 
 Push notifications, offline billing, restaurant or clinic screens, employee payslips, password reset, or card payments through the phone. The app does not have them.

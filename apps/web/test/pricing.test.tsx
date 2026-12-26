@@ -31,11 +31,19 @@ describe('the plans on the homepage', () => {
     expect(screen.getAllByRole('link', { name: 'Contact sales' }).length).toBeGreaterThan(0);
   });
 
-  it('show no price and no limit until the owner has approved them', () => {
-    expect(PRICES_APPROVED).toBe(false);
-    const { container } = show({ catalog: catalog('starter', 'growth') });
+  it('show the published prices and limits, and none where they are not approved', () => {
+    expect(PRICES_APPROVED).toBe(true);
+    const { container } = show({ catalog: catalog('starter', 'growth'), showPrices: false });
     expect(container.textContent).not.toMatch(/₹|\d+ (user|branch|stock location)/);
     cleanup();
-    expect(show({ catalog: catalog('starter', 'growth'), showPrices: true }).container.textContent).toContain('₹999');
+    expect(show({ catalog: catalog('starter', 'growth') }).container.textContent).toContain('₹999');
+    cleanup();
+    // GST is named only when the server says that it is charged.
+    expect(show({ catalog: { ...catalog('starter'), gstRate: 0 } }).container.textContent).toContain('No GST is added.');
+    cleanup();
+    expect(show({ catalog: { ...catalog('starter'), gstRate: 1800 } }).container.textContent).toContain('exclude GST');
+    cleanup();
+    // Nothing published: no amount is made up.
+    expect(show({ catalog: catalog() }).container.textContent).not.toMatch(/₹/);
   });
 });

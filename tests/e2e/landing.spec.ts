@@ -2,7 +2,7 @@ import { expect, PASSWORD, shot, test } from './fixtures';
 
 const stamp = Date.now().toString(36).slice(-5).toUpperCase();
 
-test('the homepage compares the plans without unapproved prices, keeps every link inside GoDevsFlow and starts a trial on the chosen plan', async ({ page, consoleErrors }) => {
+test('the homepage compares the plans with their prices, keeps every link inside GoDevsFlow and starts a trial on the chosen plan', async ({ page, consoleErrors }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('kept in one place');
   await expect(page.getByRole('link', { name: 'Sign in' }).first()).toHaveAttribute('href', '/login');
@@ -10,13 +10,15 @@ test('the homepage compares the plans without unapproved prices, keeps every lin
   await page.getByRole('button', { name: 'Pricing' }).click();
   await expect(page.getByRole('heading', { name: 'Choose the plan that grows with your business.' })).toBeVisible();
   for (const name of ['Starter', 'Growth', 'Enterprise']) await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
-  // The owner has not approved prices and limits: none is on the page, also not for a module.
-  await expect(page.getByText('Pricing available soon').first()).toBeVisible();
-  for (const id of ['#pricing', '#products', '#faq']) {
-    const section = page.locator('section', { has: page.locator(id) });
-    await expect(section).not.toContainText(/₹\s?\d/);
-    await expect(section).not.toContainText(/\d+ (users|branches|stock locations)/);
-  }
+  // The approved prices, a month and a year. No limit of a plan is said anywhere but on its card.
+  const cards = page.getByRole('list', { name: 'Plans' });
+  await expect(cards).toContainText('₹999');
+  await expect(cards).toContainText('₹1,999');
+  await expect(cards.getByRole('listitem').filter({ hasText: 'Contact sales' })).not.toContainText('₹');
+  await page.getByRole('button', { name: 'Yearly' }).click();
+  await expect(cards).toContainText('₹19,990');
+  await page.getByRole('button', { name: 'Monthly' }).click();
+  await expect(page.locator('section', { has: page.locator('#faq') })).not.toContainText(/₹\s?\d|\d+ (users|branches|stock locations)/);
   await shot(page, '30-landing-pricing');
 
   const hrefs = await page.$$eval('a[href]', (as) => as.map((a) => a.getAttribute('href') ?? ''));

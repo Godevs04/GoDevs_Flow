@@ -40,6 +40,19 @@ f31689a26592e3668c89e152f1afb9be9cd3458ed6996f241781153ce18c848e
 
 These files are on this computer only and Git ignores them. They protect against a mistake, not against losing the computer.
 
+## 25 December 2026: a live backup restored, and one step without a backup
+
+| Backup in `~/GoDevsFlow-backups/` | Taken (UTC) | Read back | Result |
+|---|---|---|---|
+| `neondb-2026-12-25T02-53-51-329Z` (**live, Neon**) | 02:53:51 | The same evening, into an empty PostgreSQL 18 on this computer, in 1.5 seconds | Every table matches (rows and content). 20 migrations. The copy was then removed |
+| `godevsflow-2026-12-25T18-23-06-028Z` (this computer) | 18:23:06 | Compared with the running database | Every table matches. 21 migrations |
+
+SHA-256: `0e2fd42d18323f9eeaaf463631639a83d8980479bf401ef0c1d3225955abadc5` and `087cad7d6efe72bdda4d58cfd396e38cf8cf4bef8e160353a84b2e060072f5a7`.
+
+**A mistake:** at 18:21 UTC the migrations `system_mails` and `agreed_prices` reached the development database on this computer before a new backup was taken. A test meant for an empty database was started with `DATABASE_URL`, but `prisma.config.ts` prefers `DATABASE_MIGRATE_URL` from `.env`. Both migrations only add things; nothing was lost, and the backup above was taken right after. **Live was not touched.** For a test, always set `DATABASE_MIGRATE_URL` itself.
+
+**Still missing:** no backup runs by itself. Every one so far was started by hand and lies on one computer.
+
 ## The same for the server, later
 
 ```

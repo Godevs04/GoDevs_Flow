@@ -42,7 +42,8 @@ async function shop(planCode = 'starter') {
 }
 type Shop = Awaited<ReturnType<typeof shop>>;
 const as = <T,>(s: Shop, fn: () => Promise<T>) => runWithTenant({ organizationId: s.org }, fn);
-const sub = (s: Shop) => as(s, () => db().subscription.findFirstOrThrow());
+// Entries only: rows with money carry a printing helper of Prisma's that is never equal to another one.
+const sub = (s: Shop) => as(s, async () => { const r = await db().subscription.findFirstOrThrow(); return Object.fromEntries(Object.entries(r)) as typeof r; });
 const credit = (s: Shop) => as(s, async () => Number((await db().saasBillingAccount.findFirst())?.creditMinor ?? 0));
 const invoices = (s: Shop) => as(s, () => db().saasInvoice.findMany({ include: { lines: { orderBy: { lineNo: 'asc' } } }, orderBy: { id: 'asc' } }));
 const has = async (s: Shop) => (await good(call('get', '/auth/me', s.t))).entitlements.switches as string[];

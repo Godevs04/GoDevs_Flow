@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { featureDef, type AddonGrants, type FeatureId } from '@godevsflow/shared/entitlements';
 import { postOnce, tenantApi } from '../../lib/api';
-import { date, money } from '../../lib/format';
+import { date, money, plusGst } from '../../lib/format';
 import { useCan } from '../../lib/session';
 import { Button, Dialog, ErrorState, Field, Input, Panel, RecommendationCard, Skeleton, toast, useRecommendations } from '../../ui';
 
@@ -69,7 +69,7 @@ interface CatalogueAddon { id: string; name: string; description: string | null;
 export const grantsText = (g: AddonGrants) => (Object.entries(g) as [FeatureId, true | number][]).map(([id, v]) => (v === true ? featureDef(id).name : `+${count(v)} ${featureDef(id).unit}`)).join(', ');
 
 /** Extra capacity and features: what the business has, and what it can buy on top of its plan. */
-export function ExtrasPanel({ interval, canBuy, onDone }: { interval: 'monthly' | 'annual'; canBuy: boolean; onDone: () => Promise<void> }) {
+export function ExtrasPanel({ interval, canBuy, gstRate, onDone }: { interval: 'monthly' | 'annual'; canBuy: boolean; gstRate: number; onDone: () => Promise<void> }) {
   const mine = useQuery({ queryKey: ['billing', 'entitlements'], queryFn: () => tenantApi.get<Entitlements>('/billing/entitlements') });
   const shop = useQuery({ queryKey: ['billing', 'addon-catalogue'], queryFn: () => tenantApi.get<{ items: CatalogueAddon[] }>('/billing/addon-catalogue') });
   const manage = useCan()('core.subscription.manage');
@@ -104,7 +104,7 @@ export function ExtrasPanel({ interval, canBuy, onDone }: { interval: 'monthly' 
               <li key={a.id} className="flex items-start gap-2">
                 <span className="flex-1"><span className="font-medium">{a.name}</span>
                   <span className="block text-[12px] text-ink-3">{a.description ?? grantsText(a.grants)}</span>
-                  {price !== null && <span className="block text-[12px] text-ink-2">{money(price)} {a.billing === 'one_time' ? `once${a.validDays ? `, for ${a.validDays} days` : ''}` : interval === 'annual' ? 'a year' : 'a month'} + GST</span>}
+                  {price !== null && <span className="block text-[12px] text-ink-2">{money(price)} {a.billing === 'one_time' ? `once${a.validDays ? `, for ${a.validDays} days` : ''}` : interval === 'annual' ? 'a year' : 'a month'}{plusGst(gstRate)}</span>}
                 </span>
                 {manage && canBuy && <Button size="sm" onClick={() => setBuying(a)}>Add</Button>}
               </li>
@@ -137,7 +137,7 @@ function BuyDialog({ addon, onClose, onDone }: { addon: CatalogueAddon; onClose:
           <ul className="flex flex-col gap-1 rounded-control border border-line p-3">
             <li className="flex justify-between gap-4"><span>{q.charge.description}</span><span className="tabular">{money(q.charge.amountMinor)}</span></li>
             {q.totals.creditAppliedMinor > 0 && <li className="flex justify-between text-positive"><span>Credit applied</span><span className="tabular">− {money(q.totals.creditAppliedMinor)}</span></li>}
-            <li className="flex justify-between"><span>GST</span><span className="tabular">{money(q.totals.taxMinor)}</span></li>
+            {q.totals.taxMinor > 0 && <li className="flex justify-between"><span>GST</span><span className="tabular">{money(q.totals.taxMinor)}</span></li>}
             <li className="flex justify-between border-t border-line pt-1 font-semibold"><span>To pay now</span><span className="tabular">{money(q.totals.totalMinor)}</span></li>
           </ul>
         )}

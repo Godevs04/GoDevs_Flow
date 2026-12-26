@@ -62,7 +62,7 @@ const recordCounts = async () => {
 async function planned(to: Industry) {
   const org = await db().organization.findFirstOrThrow({ select: { id: true, industry: true } });
   if (org.industry === to) throw new AppError('VALIDATION_FAILED', `Your business is already set up as ${nameOf(to)}`, { fields: { industry: 'Choose another kind of business' } });
-  const sub = await db().subscription.findFirst({ select: { planId: true, features: true, usersLimit: true, branchesLimit: true, warehousesLimit: true } });
+  const sub = await db().subscription.findFirst({ select: { planId: true, features: true, usersLimit: true, branchesLimit: true, warehousesLimit: true, priceMonthlyMinor: true, priceAnnualMinor: true } });
   // As this customer has it, not as it is sold today.
   const plan = sub ? await loadKeptPlan(sub) : null;
   if (!plan) throw notFound('Subscription');

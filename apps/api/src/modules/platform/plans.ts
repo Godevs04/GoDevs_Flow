@@ -5,13 +5,14 @@ import type { Prisma } from '../../db/client';
 export const FOR_SALE = { status: 'active', publishedAt: { not: null }, selfService: true } satisfies Prisma.SubscriptionPlanWhereInput;
 export const isForSale = (p: { status: string; publishedAt: Date | null; selfService: boolean }) => p.status === 'active' && p.publishedAt !== null && p.selfService;
 
-/** What a subscription keeps of its plan, so that a later change of the plan does not take anything away. */
-export const copyOfPlan = (p: { features: Prisma.JsonValue; usersLimit: number | null; branchesLimit: number | null; warehousesLimit: number | null }) =>
-  ({ features: p.features as Prisma.InputJsonValue, usersLimit: p.usersLimit, branchesLimit: p.branchesLimit, warehousesLimit: p.warehousesLimit });
+interface Copy { features: Prisma.JsonValue; usersLimit: number | null; branchesLimit: number | null; warehousesLimit: number | null }
 
-type Copy = Parameters<typeof copyOfPlan>[0];
+/** What a subscription keeps of its plan, so that a later change of the plan neither takes anything away nor changes the agreed price. */
+export const copyOfPlan = (p: Copy & { priceMonthlyMinor: number; priceAnnualMinor: number }) =>
+  ({ features: p.features as Prisma.InputJsonValue, usersLimit: p.usersLimit, branchesLimit: p.branchesLimit, warehousesLimit: p.warehousesLimit, priceMonthlyMinor: p.priceMonthlyMinor, priceAnnualMinor: p.priceAnnualMinor });
+
 /** What `plan` has more of than the customer's copy, merged into it; null when there is nothing to add. */
-export function addedTo(copy: Copy, plan: Copy): ReturnType<typeof copyOfPlan> | null {
+export function addedTo(copy: Copy, plan: Copy): Omit<ReturnType<typeof copyOfPlan>, 'priceMonthlyMinor' | 'priceAnnualMinor'> | null {
   const more = (a: number | null | undefined, b: number | null | undefined) => (a === null || b === null ? null : Math.max(a ?? 0, b ?? 0));
   const features = { ...(copy.features as FeatureValues) } as Record<string, boolean | number | null>;
   for (const [id, v] of Object.entries(plan.features as Record<string, boolean | number | null>)) {

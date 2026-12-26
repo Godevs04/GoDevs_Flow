@@ -1,6 +1,6 @@
 # AWS with startup credits
 
-For the owner and developers. Read on AWS's pages on 24 December 2026. **Nothing was applied for, and no account was opened.**
+For the owner and developers. Read on AWS's pages on 24 and 25 December 2026. Monthly costs are in the [AWS plan](AWS_MIGRATION_PLAN.md#cost-considerations). **Nothing was applied for, and no account was opened.**
 
 ## In short
 

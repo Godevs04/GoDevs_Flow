@@ -91,7 +91,7 @@ Needed for the public trial:
 
 Needed for the paid start:
 
-7. Prices. ₹999 and ₹2,499 are drafts and are shown nowhere.
+7. Prices. **Decided on 25 December 2026:** Starter ₹999, Growth ₹1,999 a month. The website shows them once the plans are published.
 8. Which price applies at a renewal after a price change?
 9. Does access end after a full refund, and who may refund?
 10. May Enterprise customers pay by bank transfer? Today they cannot.

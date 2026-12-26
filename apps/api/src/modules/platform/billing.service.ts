@@ -120,6 +120,9 @@ export async function getBillingSettings() {
   return db().platformBillingSettings.upsert({ where: { key: 'default' }, update: {}, create: { key: 'default' } });
 }
 
+/** GST on TeamGoDevs' own invoices. Without a GSTIN there is none, whatever rate is saved: only a registered seller may charge it. */
+export const gstRateOf = (s: { gstin: string | null; gstRate: number }) => (s.gstin ? s.gstRate : 0);
+
 /** Gap-free TeamGoDevs numbering: the counter row stays locked until the issuing transaction ends. */
 async function nextPlatformNumber(series: string, date: Date) {
   if (!currentTx()) throw new Error('nextPlatformNumber must run inside inTransaction');
@@ -222,7 +225,7 @@ export async function priceCharges(organizationId: string, charges: Charge[], cr
   const gross = positive.reduce((a, c) => a + c.amountMinor, 0);
   const creditApplied = Math.max(0, Math.min(creditMinor, gross));
   const calc = positive.length
-    ? calculateDocument(positive.map((c) => ({ qtyMilli: 1000, unitPriceMinor: c.amountMinor, taxRate: settings.gstRate })), { interState, billDiscountMinor: creditApplied, roundToRupee: true })
+    ? calculateDocument(positive.map((c) => ({ qtyMilli: 1000, unitPriceMinor: c.amountMinor, taxRate: gstRateOf(settings) })), { interState, billDiscountMinor: creditApplied, roundToRupee: true })
     : null;
   return { settings, org, orgAddress, interState, sellerCode, buyerCode, creditApplied, positive, calc };
 }
@@ -382,6 +385,7 @@ const SYSTEM: Actor = { kind: 'system', name: 'GoDevsFlow billing' };
 const runningAddon = (now: Date) => ({ OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
 
 type Brings = Pick<PlanRow, 'features' | 'usersLimit' | 'branchesLimit' | 'warehousesLimit'>;
+type Kept = Brings & { priceMonthlyMinor: number | null; priceAnnualMinor: number | null };
 const valueIn = (p: Brings, id: FeatureId) => (id === 'users' ? p.usersLimit : id === 'branches' ? p.branchesLimit : id === 'warehouses' ? p.warehousesLimit : (p.features as FeatureValues)[id]);
 /** An add-on that only switches on what the plan has, or adds to what is unlimited, brings nothing. */
 const coveredBy = (plan: Brings, grants: AddonGrants) => (Object.entries(grants) as [FeatureId, true | number][]).every(([id, v]) => valueIn(plan, id) === (v === true ? true : null));
@@ -471,8 +475,11 @@ export async function addonCharges(organizationId: string, interval: Interval, s
 }
 
 /** The plan as this customer has it: its own copy may have more or less than the plan has today. */
-export const keptPlan = (plan: PlanRow, sub: Brings): PlanRow => ({ ...plan, features: sub.features, usersLimit: sub.usersLimit, branchesLimit: sub.branchesLimit, warehousesLimit: sub.warehousesLimit });
-export const loadKeptPlan = async (sub: Brings & { planId: string }) => {
+export const keptPlan = (plan: PlanRow, sub: Kept): PlanRow => ({
+  ...plan, features: sub.features, usersLimit: sub.usersLimit, branchesLimit: sub.branchesLimit, warehousesLimit: sub.warehousesLimit,
+  priceMonthlyMinor: sub.priceMonthlyMinor ?? plan.priceMonthlyMinor, priceAnnualMinor: sub.priceAnnualMinor ?? plan.priceAnnualMinor,
+});
+export const loadKeptPlan = async (sub: Kept & { planId: string }) => {
   const plan = await loadPlan(sub.planId);
   return plan && keptPlan(plan, sub);
 };
@@ -563,7 +570,7 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
       const oldInterval = sub.interval;
       const whole = sub.currentPeriodEnd.getTime() - sub.currentPeriodStart.getTime();
       const remaining = Math.max(0, sub.currentPeriodEnd.getTime() - now.getTime());
-      const oldPrice = currentPlan ? priceFor(currentPlan, oldInterval) : 0;
+      const oldPrice = currentPlan ? priceFor(keptPlan(currentPlan, sub), oldInterval) : 0;
       if (oldInterval === interval) {
         const diffMinor = prorate(priceFor(plan, interval), remaining, whole) - prorate(oldPrice, remaining, whole);
         if (diffMinor > 0) {
@@ -828,6 +835,8 @@ export async function marketplaceQuote(organizationId: string, moduleId: string,
     const unavailable = toBuy.filter((m) => !defs.some((d) => d.moduleId === m && d.lifecycle === 'published'));
     // Packs of other trades are not sold before they were proven with real businesses.
     if (!INDUSTRY_PACKS_READY) unavailable.push(...toBuy.filter((m) => getModule(m)?.category === 'industry' && !unavailable.includes(m)));
+    // Without a price a module is not for sale by itself. It comes with a plan and is never given away.
+    if (!unavailable.length && defs.some((d) => priceFor(d, 'monthly') <= 0 || priceFor(d, 'annual') <= 0)) throw conflict('Not sold separately. It comes with a larger plan.');
     if (unavailable.length) throw conflict(`Needs ${unavailable.map((m) => getModule(m)?.name ?? m).join(', ')}, which is not available to buy yet`);
     const suspendedDeps = chain.filter((m) => entitled.get(m)?.status === 'suspended');
     if (suspendedDeps.length) throw conflict(`Needs ${suspendedDeps.map((m) => getModule(m)?.name ?? m).join(', ')}, which TeamGoDevs has suspended for your organisation`);

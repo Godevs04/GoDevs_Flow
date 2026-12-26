@@ -56,7 +56,7 @@ const SCREENS: Record<string, FC> = {
 };
 
 describe('what the public pages say', () => {
-  it.each(Object.keys(PAGES).flatMap((p) => [[p, 'computer'], [p, 'phone']]))('%s on a %s names no hidden plan, bank transfer, price or other domain', async (path, device) => {
+  it.each(Object.keys(PAGES).flatMap((p) => [[p, 'computer'], [p, 'phone']]))('%s on a %s names no hidden plan, bank transfer or other domain, and prices only with the plans', async (path, device) => {
     wide = device === 'computer';
     const { container } = show(SCREENS[path]!, path);
     if (path === '/') await screen.findByText('Counter', { selector: 'button span' });
@@ -64,7 +64,8 @@ describe('what the public pages say', () => {
     // The bill in the picture at the top of the homepage has example figures.
     container.querySelector('[aria-label^="Illustration"]')?.remove();
     const links = [...container.querySelectorAll('a')].map((a) => a.href).join(' ');
-    expect(`${container.textContent} ${links}`).not.toMatch(/professional|bank transfer|\bUTR\b|₹|godexflow/i);
+    expect(`${container.textContent} ${links}`).not.toMatch(/professional|bank transfer|\bUTR\b|godexflow/i);
+    if (path !== '/') expect(container.textContent).not.toContain('₹');
   });
 
   it('and the files behind them do not either, whatever the switches say', () => {
@@ -73,10 +74,11 @@ describe('what the public pages say', () => {
     for (const f of files) expect(read(f), f).not.toMatch(/\bprofessional\b|bank transfer|\bUTR\b|godexflow|24\/7/i);
   });
 
-  it('a module that no public plan includes is not offered', async () => {
+  it('a module that no public plan includes stands only among the add-ons, with its price', async () => {
     show(LandingPage);
     await screen.findByText('Counter', { selector: 'button span' });
-    expect(screen.queryByText('Payroll')).toBeNull();
+    expect(screen.queryByText('Payroll', { selector: 'button span' })).toBeNull();
+    expect(screen.getByText('Payroll').closest('li')!.textContent).toBe('Payroll₹1 / mo');
   });
 });
 

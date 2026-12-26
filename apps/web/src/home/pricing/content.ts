@@ -13,7 +13,7 @@ import type { FEATURES, FeatureId } from '@godevsflow/shared/entitlements';
  * Has the owner approved the prices and limits in the console? While false the page shows no amount, no
  * monthly/yearly switch and no number of users, branches or stock locations. When true it shows the published ones.
  */
-export const PRICES_APPROVED: boolean = false;
+export const PRICES_APPROVED: boolean = true;
 /** Can the phone app be installed from the App Store and Google Play? While false the page says that it is still to come. */
 export const APP_IN_STORES: boolean = false;
 /**
@@ -184,7 +184,7 @@ export const COMPARISON: readonly { group: string; rows: readonly Capability[] }
       {
         id: 'integrations', name: 'Links to other software', summary: 'Work with the systems you already use',
         tip: 'With Starter and Growth you bring in your item list and take out your reports as CSV files, which open in Excel. Growth also imports bank statements. A direct link to another system is made only by agreement, under Enterprise.',
-        cells: feature('api.public_access', 'preview', { starter: limited('CSV files', 'Items in, reports out'), growth: limited('CSV files', 'And bank statements'), enterprise: agreement() }),
+        cells: feature('api.public_access', 'available', { starter: limited('CSV files', 'Items in, reports out'), growth: limited('CSV files', 'And bank statements'), enterprise: agreement() }),
       },
       {
         id: 'database', name: 'Dedicated database', summary: 'Kept apart from other customers',
@@ -222,7 +222,7 @@ export const TEXT = {
   priceAgreedNote: 'We work it out with you.',
   enquiryNote: 'Tell us what you need. It takes a minute.',
   addonsNote: 'Added to a plan from inside the app. Some modules need others, which then join the order.',
-  priceTerms: 'All prices are in rupees and exclude GST.',
+  priceTerms: (gstRate?: number) => (gstRate ? 'All prices are in rupees and exclude GST.' : 'All prices are in rupees. No GST is added.'),
 
   /** The third fact under the headline of the homepage. */
   heroFact: ONLINE_PAYMENTS_LIVE ? 'Pay online, inside the app' : 'Works in your web browser',

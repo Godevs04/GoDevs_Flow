@@ -10,7 +10,12 @@ export interface CatalogModule {
   moduleId: string; name: string; description: string | null; category: string | null; industries: string[];
   dependencies: string[]; priceMonthlyMinor: number; priceAnnualMinor: number;
 }
-export interface Catalog { defaultPlan: string; plans: CatalogPlan[]; modules: CatalogModule[] }
+export interface Catalog {
+  defaultPlan: string;
+  /** GST that comes on top of the prices, in basis points. 0: the seller charges none. */
+  gstRate?: number;
+  plans: CatalogPlan[]; modules: CatalogModule[];
+}
 
 /** The catalogue request, as the page's query reports it. */
 export interface CatalogState { catalog?: Catalog; loading: boolean; failed: boolean }

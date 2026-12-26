@@ -1,18 +1,73 @@
 name: CI
 
+# Five parts: 1 Validate, 2 Backend, 3 Web and console, 4 Mobile, 5 Summary. They run side by side, and 2 to 4 only when
+# something they depend on has changed; on main everything runs. Nothing here deploys, and nothing holds a production secret.
 on:
   push:
-    branches: [main, "phase-*/**", "launch/**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
+# A newer push to the same request makes the older run pointless. Runs on main are never cut short.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
-  verify:
+  changes:
+    name: What changed
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.pick.outputs.backend }}
+      web: ${{ steps.pick.outputs.web }}
+      mobile: ${{ steps.pick.outputs.mobile }}
+      image: ${{ steps.pick.outputs.image }}
+      browser: ${{ steps.pick.outputs.browser }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - id: pick
+        run: node scripts/ci-changes.mjs >> "$GITHUB_OUTPUT"
+        env:
+          # For a request, HEAD is the merge into main, so its first parent is main. Everything else runs in full.
+          EVERYTHING: ${{ github.event_name != 'pull_request' }}
+
+  validate:
+    name: 1. Validate (types, style, generated files, packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/ci-changes.mjs --test
+      - run: pnpm -r typecheck
+      - name: Lint (type-aware rules need more memory than Node's default on this machine)
+        run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+      - run: pnpm --filter @godevsflow/api docs:openapi --check
+      - name: Plain-SQL scripts (database/sql) match the schema
+        run: node apps/api/scripts/export-sql.mjs --check
+      - run: pnpm --filter @godevsflow/shared test
+      - name: Dependency audit (high and above)
+        run: pnpm audit --audit-level high
+
+  backend:
+    name: 2. Backend CI (tests ${{ matrix.part }} of 2)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:18
@@ -35,14 +90,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r typecheck
-      - name: Lint (type-aware rules need more memory than Node's default on this machine)
-        run: pnpm lint
-        env:
-          NODE_OPTIONS: --max-old-space-size=5120
-      - run: pnpm --filter @godevsflow/api docs:openapi --check
-      - name: Plain-SQL scripts (database/sql) match the schema
-        run: node apps/api/scripts/export-sql.mjs --check
       - name: PostgreSQL 18 client tools (backup drill in the database tests)
         run: |
           sudo apt-get install -y postgresql-common
@@ -50,6 +97,7 @@ jobs:
           sudo apt-get install -y postgresql-client-18
           echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Migrations reproduce the schema
+        if: matrix.part == 1
         working-directory: apps/api
         env:
           DATABASE_MIGRATE_URL: postgresql://postgres:postgres@localhost:5432/postgres
@@ -57,26 +105,16 @@ jobs:
         run: |
           psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE gdf_shadow'
           node_modules/.bin/prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema --exit-code
-      - run: pnpm -r test
-      - run: pnpm -r build
-      - name: Dependency audit (high and above)
-        run: pnpm audit --audit-level high
-
-  # Types, lint and Jest for the mobile app already run in `verify` through `pnpm -r`. This proves both bundles build.
-  mobile-bundle:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @godevsflow/mobile exec expo install --check
-      - run: pnpm --filter @godevsflow/mobile export:check
+      - run: pnpm --filter @godevsflow/api db:generate
+      - run: pnpm --filter @godevsflow/api exec vitest run --shard=${{ matrix.part }}/2
+      - if: matrix.part == 1
+        run: pnpm --filter @godevsflow/api build
 
   # Builds the production images and runs them together: migrate twice, start, /readyz, encrypted backup and restore.
   image:
+    name: 2. Backend CI (production image)
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -88,8 +126,26 @@ jobs:
           done
       - run: infrastructure/production/smoke-test.sh
 
+  web:
+    name: 3. Web and console CI (tests, build)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @godevsflow/web test
+      - run: pnpm --filter @godevsflow/web build
+
+  # The whole product in a real browser: web app, console and API together.
   e2e:
-    needs: verify
+    name: 3. Web and console CI (browser tests)
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -139,3 +195,33 @@ jobs:
             tests/e2e/screenshots
             api.log
             web.log
+
+  mobile:
+    name: 4. Mobile CI (tests, both bundles)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @godevsflow/mobile test
+      - run: pnpm --filter @godevsflow/mobile exec expo install --check
+      - run: pnpm --filter @godevsflow/mobile export:check
+
+  # The one check to require before a merge: it fails when any part failed or was stopped. A part that had nothing to do is fine.
+  summary:
+    name: 5. CI summary
+    needs: [changes, validate, backend, image, web, e2e, mobile]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r '"| Part | Result |", "|---|---|", (to_entries[] | "| \(.key) | \(if .value.result == "skipped" then "not needed" else .value.result end) |")' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$RESULTS" | jq -e '.changes.result == "success" and .validate.result == "success" and all(.[]; .result == "success" or .result == "skipped")' > /dev/null

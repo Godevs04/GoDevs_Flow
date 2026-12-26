@@ -10,7 +10,7 @@
  *
  * The administrator comes from SETUP_ADMIN_EMAIL, SETUP_ADMIN_NAME and SETUP_ADMIN_PASSWORD, or is asked for.
  * The password is never accepted on the command line, where other users of the machine could read it.
- * Start from setup/catalogue.example.json: prices and limits are deliberately left for you to fill in.
+ * Start from setup/catalogue.example.json: the plans have their approved prices; limits and module prices are left for you to fill in.
  */
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';

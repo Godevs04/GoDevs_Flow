@@ -133,14 +133,32 @@ describe('plans', () => {
   });
 
   it('cannot be published with features that are not approved, also not by a later edit', async () => {
-    const pro = await good(call('post', '/platform/plans', staff, plan({ name: 'Professional', features: APPROVED_FEATURES.professional })));
-    const r = await call('post', `/platform/plans/${pro.id}/publish`, staff, { confirmName: 'Professional' });
-    expect([r.status, r.body.error.details.features]).toEqual([409, ['api.public_access', 'api.webhooks', 'api.calls']]);
+    // The console refuses to save an unfinished feature, so this one is written past it.
+    const odd = await good(call('post', '/platform/plans', staff, plan({ name: 'Too early' })));
+    await db().subscriptionPlan.update({ where: { id: odd.id }, data: { features: { 'ai.assistant': true } } });
+    const r = await call('post', `/platform/plans/${odd.id}/publish`, staff, { confirmName: 'Too early' });
+    expect([r.status, r.body.error.details.features]).toEqual([409, ['ai.assistant']]);
     const p = await good(call('post', '/platform/plans', staff, plan({ name: 'Plain' })));
     await good(call('post', `/platform/plans/${p.id}/publish`, staff, { confirmName: 'Plain' }));
-    expect((await call('patch', `/platform/plans/${p.id}`, staff, { features: { 'api.public_access': true } })).status).toBe(409);
+    expect((await call('patch', `/platform/plans/${p.id}`, staff, { features: { 'portal.customer': true } })).status).toBe(422);
     expect((await call('post', '/platform/plans', staff, plan({ features: { 'ai.assistant': true } }))).status).toBe(422);
     expect((await call('post', '/platform/plans', staff, plan({ features: { nonsense: true } }))).status).toBe(422);
+  });
+
+  it('may be sold with the public API and webhooks, and nobody else gets them', async () => {
+    const pro = await good(call('post', '/platform/plans', staff, plan({ name: 'With API', features: APPROVED_FEATURES.professional })));
+    expect((await api().get(`${V}/public/catalog`)).body.plans.some((x: Json) => x.code === pro.code)).toBe(false);
+    await good(call('post', `/platform/plans/${pro.id}/publish`, staff, { confirmName: 'With API' }));
+    const shown = (await api().get(`${V}/public/catalog`)).body.plans.find((x: Json) => x.code === pro.code);
+    expect(shown.features.map((f: Json) => f.id)).toEqual(expect.arrayContaining(['api.public_access', 'api.webhooks']));
+    const s = await paying('growth');
+    const api_ = async () => (await call('get', '/billing/entitlements', s.t)).body.features.find((f: Json) => f.id === 'api.public_access');
+    expect((await api_()).on).toBe(false);
+    expect((await call('get', '/plan-offers/api.public_access', s.t)).body.offers).toMatchObject([{ kind: 'plan', name: 'With API' }]);
+    await good(call('post', `/platform/plans/${pro.id}/unpublish`, staff));
+    expect((await call('get', '/plan-offers/api.public_access', s.t)).body.offers).toEqual([{ kind: 'contact' }]);
+    // In no plan on sale: not mentioned.
+    expect(await api_()).toBeUndefined();
   });
 
   it('leave their customers alone when archived or reduced, and give additions only on request', async () => {
@@ -233,7 +251,7 @@ describe('add-ons', () => {
     expect((await call('post', '/billing/addon-orders', s.t, { addonId: covered })).status).toBe(409);
     const draft = await good(call('post', '/platform/addons', staff, addon()));
     expect((await call('post', '/billing/addon-orders', s.t, { addonId: draft.id })).status).toBe(404);
-    for (const over of [{ priceMonthlyMinor: null }, { billing: 'contract' }, { grants: { 'api.calls': 1000 } }]) {
+    for (const over of [{ priceMonthlyMinor: null }, { billing: 'contract' }]) {
       const a = await good(call('post', '/platform/addons', staff, addon(over)));
       expect((await call('post', `/platform/addons/${a.id}/publish`, staff, { confirmName: a.name })).status).toBe(409);
     }

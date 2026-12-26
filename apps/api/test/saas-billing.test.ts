@@ -17,6 +17,8 @@ let proId = '';
 let miniId = '';
 
 beforeAll(async () => {
+  // A registered seller: these tests cover the invoices with GST. Without a GSTIN there is none (launch-online-payments).
+  await db().platformBillingSettings.create({ data: { gstin: '33AAAAA0000A1Z5', gstRate: 1800 } });
   const prices: Record<string, [number, number]> = { catalog: [0, 0], crm: [0, 0], inventory: [49_900, 499_000], pos: [49_900, 499_000], purchasing: [39_900, 399_000], accounting: [59_900, 599_000], hrm: [29_900, 299_000], payroll: [39_900, 399_000] };
   for (const [moduleId, [m, a]] of Object.entries(prices)) await db().moduleDefinition.update({ where: { moduleId }, data: { lifecycle: 'published', priceMonthlyMinor: m, priceAnnualMinor: a } });
   const growth = await db().subscriptionPlan.update({ where: { code: 'growth' }, data: { setupFeeMinor: 99_900 } });
@@ -386,6 +388,12 @@ describe('marketplace checkout', () => {
     const o = await paidOrg();
     expect((await api().post('/api/v1/marketplace/orders').set(auth(o.token)).send({ moduleId: 'inventory' })).status).toBe(409);
     expect((await api().post('/api/v1/marketplace/orders').set(auth(o.token)).send({ moduleId: 'teleport' })).status).toBe(404);
+    // A module nobody has given a price is not given away.
+    const was = (await db().moduleDefinition.findUnique({ where: { moduleId: 'projects' } }))!;
+    await db().moduleDefinition.update({ where: { moduleId: 'projects' }, data: { lifecycle: 'published', priceMonthlyMinor: 0, priceAnnualMinor: 0 } });
+    const unpriced = await api().post('/api/v1/marketplace/orders').set(auth(o.token)).send({ moduleId: 'projects' });
+    expect([unpriced.status, unpriced.body.error.message]).toEqual([409, expect.stringContaining('Not sold separately')]);
+    await db().moduleDefinition.update({ where: { moduleId: 'projects' }, data: { lifecycle: was.lifecycle, priceMonthlyMinor: was.priceMonthlyMinor, priceAnnualMinor: was.priceAnnualMinor } });
     expect((await api().post('/api/v1/marketplace/orders').set(auth(o.token)).send({ moduleId: 'core' })).status).toBe(404);
   });
 });
@@ -483,5 +491,9 @@ describe('dedicated deployments', () => {
     expect((await api().put('/api/v1/platform/billing/settings').set(auth(op)).send(body)).status).toBe(403);
     expect((await api().put('/api/v1/platform/billing/settings').set(auth(sa)).send({ ...body, gstin: 'BAD' })).status).toBe(422);
     expect((await api().put('/api/v1/platform/billing/settings').set(auth(sa)).send(body)).status).toBe(200);
+    // Left out: kept. Emptied: removed.
+    const { gstin: _gstin, ...without } = body;
+    expect((await api().put('/api/v1/platform/billing/settings').set(auth(sa)).send(without)).body.gstin).toBe(body.gstin);
+    expect((await api().put('/api/v1/platform/billing/settings').set(auth(sa)).send({ ...body, gstin: '' })).body.gstin).toBeNull();
   });
 });

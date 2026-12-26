@@ -301,10 +301,10 @@ function Suite({ catalog, loading }: { catalog?: Catalog; loading: boolean }) {
                     ))}
                   </dd>
                 </div>
-                {PRICES_APPROVED && <div>
+                {PRICES_APPROVED && mod.priceMonthlyMinor > 0 && <div>
                   <dt className="text-[13px] font-semibold text-ink-3">On its own</dt>
                   <dd className="mt-1.5 text-[13.5px] text-ink-2">
-                    {mod.priceMonthlyMinor > 0 ? <><span className="text-[17px] font-semibold text-ink">{rupees(mod.priceMonthlyMinor)}</span> a month</> : 'Free with every plan'}
+                    <span className="text-[17px] font-semibold text-ink">{rupees(mod.priceMonthlyMinor)}</span> a month
                   </dd>
                 </div>}
                 {mod.industries.length > 0 && !mod.industries.includes('*') && (

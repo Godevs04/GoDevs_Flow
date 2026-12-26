@@ -302,7 +302,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
             // Net quantity per portion × portions, grossed up for the expected preparation wastage.
             const q = grossWithWastage(Math.round((ing.qtyMilli * l.qtyMilli) / 1000), ing.wastageRate);
             if (q <= 0) continue;
-            await moveStock(ctx, { productId: ip.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -q, type: 'sale', unitCostMinor: ip.avgCostMinor, valueMinor: costOf(ip, q), ref, reason: `Recipe: ${p.name}`, productName: ip.name, allowNegative: ctx.settings.negativeStock === 'allow' });
+            await moveStock(ctx, { productId: ip.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -q, type: 'sale', unitCostMinor: ip.avgCostMinor, valueMinor: costOf(ip, q), ref, reason: `Recipe: ${p.name}`, productName: `${ip.name} (used in ${p.name})`, allowNegative: ctx.settings.negativeStock === 'allow' });
             lineDoc.costMinor += costOf(ip, q);
           }
         } else if (p.tracking === 'batch') {

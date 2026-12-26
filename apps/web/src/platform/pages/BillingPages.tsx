@@ -331,7 +331,7 @@ function SettingsTab() {
       <fieldset disabled={!editable} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Legal name" error={errors.legalName}>{(p) => <Input {...p} value={d.legalName} onChange={set('legalName')} />}</Field>
         <Field label="Registered state" hint="Same-state tenants get CGST + SGST; others get IGST." error={errors.state}>{(p) => <Input {...p} value={d.state} onChange={set('state')} />}</Field>
-        <Field label="GSTIN" optional error={errors.gstin}>{(p) => <Input {...p} value={d.gstin ?? ''} onChange={set('gstin')} className="font-mono" />}</Field>
+        <Field label="GSTIN" optional hint="Leave it empty if the seller is not registered. No GST is then charged." error={errors.gstin}>{(p) => <Input {...p} value={d.gstin ?? ''} onChange={set('gstin')} className="font-mono" />}</Field>
         <Field label="PAN" optional error={errors.pan}>{(p) => <Input {...p} value={d.pan ?? ''} onChange={set('pan')} className="font-mono" />}</Field>
         <Field label="Address line" optional>{(p) => <Input {...p} value={d.address?.line1 ?? ''} onChange={setAddr('line1')} />}</Field>
         <Field label="City" optional>{(p) => <Input {...p} value={d.address?.city ?? ''} onChange={setAddr('city')} />}</Field>
@@ -339,7 +339,7 @@ function SettingsTab() {
         <Field label="Phone" optional>{(p) => <Input {...p} value={d.phone ?? ''} onChange={set('phone')} />}</Field>
         <div className="grid grid-cols-3 gap-3 md:col-span-2">
           <Field label="SAC" error={errors.sac}>{(p) => <Input {...p} value={d.sac} onChange={set('sac')} className="font-mono" />}</Field>
-          <Field label="GST rate (basis points)" hint="1800 = 18%" error={errors.gstRate}>{(p) => <Input {...p} value={String(d.gstRate)} onChange={(e) => setD({ ...d, gstRate: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
+          <Field label="GST rate (basis points)" hint="1800 = 18%. Used only with a GSTIN." error={errors.gstRate}>{(p) => <Input {...p} value={String(d.gstRate)} onChange={(e) => setD({ ...d, gstRate: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
           <Field label="Invoice prefix" error={errors.invoicePrefix}>{(p) => <Input {...p} value={d.invoicePrefix} onChange={set('invoicePrefix')} className="font-mono" />}</Field>
           <Field label="Payment terms (days)" error={errors.paymentTermsDays}>{(p) => <Input {...p} value={String(d.paymentTermsDays)} onChange={(e) => setD({ ...d, paymentTermsDays: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
           <Field label="Grace period (days)" hint="After the due date, before suspension" error={errors.graceDays}>{(p) => <Input {...p} value={String(d.graceDays)} onChange={(e) => setD({ ...d, graceDays: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>

@@ -36,7 +36,7 @@ export function PricingSection({ catalog, loading, failed, showPrices = PRICES_A
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[13px] text-ink-3">{TEXT.priceTerms}</p>
+            <p className="mt-2 text-[13px] text-ink-3">{TEXT.priceTerms(catalog.gstRate)}</p>
           </div>
         )}
       </div>

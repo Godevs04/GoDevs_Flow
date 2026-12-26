@@ -38,7 +38,7 @@ Details for each record: [infrastructure](../domain-migration/INFRASTRUCTURE_DEP
 
 | Decision | Needed before |
 |---|---|
-| Prices, and limits of users, branches and storage. ₹999 and ₹2,499 are drafts only | Launch |
+| Limits of users, branches and storage. Prices were decided on 25 December: ₹999 and ₹1,999 | Launch |
 | Signing out after a quick reload: allow the last key once more for about 10 seconds? Usual, but it loosens a security rule | Comfort |
 | Days of the trial left when someone pays early. Today: lost, the paid period starts with the confirmation | Launch |
 | Supplier's payments by branch, as for customers. Today: whole business | Pilot with several branches |

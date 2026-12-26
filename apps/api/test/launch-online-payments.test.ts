@@ -10,7 +10,7 @@ import { setDeliveryAdapter, type OutgoingMessage } from '../src/modules/customi
 import { registerCoreSchedules } from '../src/modules/jobs/schedules';
 import { addInterval, runRenewals } from '../src/modules/platform/billing.service';
 import { checkOnlinePayments } from '../src/modules/platform/online-payments.service';
-import { onlinePayment } from '../src/modules/platform/payment-adapters';
+import { DEMO_SELLER, onlinePayment, paymentOffer } from '../src/modules/platform/payment-adapters';
 import { createOrder } from '../src/modules/platform/razorpay';
 import { openPayment, payLater, payOnline, razorpay, tell, useFakeRazorpay } from './fake-razorpay';
 import { api, auth, createPlatformUser, login, PASSWORD, registerOrg, roleId, testDb, useDatabase } from './helpers';
@@ -63,7 +63,8 @@ async function asking(industry?: string): Promise<Shop> {
   return { t: o.token, org: o.orgId, email: o.email, id: invoice.id, number: invoice.number, totalMinor: invoice.totalMinor };
 }
 const as = <T,>(s: Shop, fn: () => Promise<T>) => runWithTenant({ organizationId: s.org }, fn);
-const sub = (s: Shop) => as(s, () => db().subscription.findFirstOrThrow());
+// Entries only: rows with money carry a printing helper of Prisma's that is never equal to another one.
+const sub = (s: Shop) => as(s, async () => { const r = await db().subscription.findFirstOrThrow(); return Object.fromEntries(Object.entries(r)) as typeof r; });
 const orders = (s: Shop) => as(s, () => db().saasOnlineOrder.findMany({ orderBy: { id: 'asc' } }));
 const payments = (s: Shop) => as(s, () => db().saasPayment.findMany({ include: { refunds: true }, orderBy: { id: 'asc' } }));
 const invoice = (s: Shop, id = s.id) => as(s, () => db().saasInvoice.findUniqueOrThrow({ where: { id } }));
@@ -123,6 +124,31 @@ describe('the settings', () => {
     await set({ isProd: true, RAZORPAY_KEY_ID: live }, () => expect(onlinePayment()).toEqual({ ready: true, test: false }));
     await set({ RAZORPAY_KEY_ID: live }, () => expect(onlinePayment().ready).toBe(false));
     await set({ RAZORPAY_KEY_ID: 'something' }, () => expect(onlinePayment().ready).toBe(false));
+  });
+
+  it('real money needs the real seller: no payment and no published plan with demo details or GST without a GSTIN', async () => {
+    const s = await asking();
+    const staff = await createPlatformUser();
+    const live = { isProd: true, RAZORPAY_KEY_ID: 'rzp_live_FakeKeyForTests' };
+    const real = { legalName: 'Kavin Traders', state: 'Tamil Nadu', sac: '998315', gstRate: 1800, invoicePrefix: 'TGD', paymentTermsDays: 7, graceDays: 7, email: 'billing@teamgodevs.test' };
+    const offer = async (seller: object) => {
+      await good(call('put', '/platform/billing/settings', staff, { ...real, ...seller }));
+      return await set(live, () => paymentOffer()) as Awaited<ReturnType<typeof paymentOffer>>;
+    };
+    expect(await offer({ gstin: DEMO_SELLER.gstin })).toMatchObject({ ready: false, problem: expect.stringContaining('made-up company') });
+    await set(live, async () => {
+      expect([(await checkout(s)).status, (await good(call('get', '/billing/overview', s.t))).onlinePayment]).toEqual([409, { ready: false, test: false }]);
+      const p = await good(call('post', '/platform/plans', staff, { code: `p${randomUUID().slice(0, 8)}`, name: 'Waiting', status: 'active', priceMonthlyMinor: 100, priceAnnualMinor: 1000, trialDays: 14, includedModules: ['catalog'], limits: { users: 1, branches: 1, warehouses: 1 }, features: {} }));
+      const r = await call('post', `/platform/plans/${p.id}/publish`, staff, { confirmName: 'Waiting' });
+      expect([r.status, r.body.error.message]).toEqual([409, expect.stringContaining('Seller settings')]);
+    });
+    // Emptying the field removes the number, and then GST may not be charged.
+    expect(await offer({ gstin: '' })).toMatchObject({ ready: false, problem: expect.stringContaining('without a GSTIN') });
+    expect(await offer({ gstin: '', gstRate: 0 })).toEqual({ ready: true, test: false });
+    expect(await offer({ gstin: '33ABCDE1234F1Z5' })).toEqual({ ready: true, test: false });
+    expect(await offer({ gstin: '', gstRate: 1800 })).toMatchObject({ ready: false });
+    // A test payment needs none of this.
+    expect(await paymentOffer()).toEqual({ ready: true, test: true });
   });
 
   it('errors of the connection carry no secret', async () => {

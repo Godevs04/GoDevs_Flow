@@ -11,7 +11,7 @@ import { idParam, parse } from '../../lib/http';
 import { uuid } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import {
-  addInterval, addonCharges, addonQuote, callOffChange, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, invoiceInclude, jsonValue, keptPlan, marketplaceQuote, priceCharges, priceFor,
+  addInterval, addonCharges, addonQuote, callOffChange, cancelMarketplaceOrder, changePlan, createAddonOrder, createMarketplaceOrder, getAccount, getBillingSettings, gstRateOf, invoiceInclude, jsonValue, keptPlan, marketplaceQuote, priceCharges, priceFor,
   quotePlanChange, setAddonRemoval, setExtraRemoval, setCancelAtPeriodEnd, spendableCredit, waitingChange, withLimits, type Actor, type Charge,
 } from './billing.service';
 import { featureDef, isFeature } from '@godevsflow/shared/entitlements';
@@ -21,7 +21,7 @@ import { refreshLiveAccess } from '../../realtime';
 import { entitlementOverview, offerNote, recommendations } from './entitlements.service';
 import { isForSale } from './plans';
 import { startCheckout, verifyCheckout } from './online-payments.service';
-import { onlinePayment } from './payment-adapters';
+import { paymentOffer } from './payment-adapters';
 import { activeGrant, MAX_SUPPORT_HOURS } from './support-access';
 
 /**
@@ -35,7 +35,7 @@ const actorOf = (req: Request): Actor => ({ kind: 'tenant', id: req.auth!.userId
 const orgOf = (req: Request) => req.auth!.organizationId;
 /** What staff write down about a payment is not for the customer. */
 const ownPayments = { ...invoiceInclude.payments, omit: { attentionNote: true, attentionDoneBy: true } };
-const canPay = () => { const { ready, test } = onlinePayment(); return { ready, test }; };
+const canPay = async () => { const { ready, test } = await paymentOffer(); return { ready, test }; };
 
 // ---- subscription overview ----------------------------------------------------------
 
@@ -58,7 +58,7 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
   if (sub && plan && (sub.status === 'active' || sub.status === 'past_due') && !account.cancelAtPeriodEnd) {
     const start = sub.currentPeriodEnd;
     const end = addInterval(start, interval);
-    const charges: Charge[] = [{ kind: 'plan', description: `${plan.name} plan`, amountMinor: priceFor(plan, interval) }, ...(await addonCharges(organizationId, interval, start, end, keptPlan(plan, sub)))];
+    const charges: Charge[] = [{ kind: 'plan', description: `${plan.name} plan`, amountMinor: priceFor(keptPlan(plan, sub), interval) }, ...(await addonCharges(organizationId, interval, start, end, keptPlan(plan, sub)))];
     const priced = await priceCharges(organizationId, charges, account.creditMinor);
     nextRenewal = { on: start, periodEnd: end, charges, totalMinor: priced.calc?.totalMinor ?? 0, creditAppliedMinor: priced.creditApplied };
   }
@@ -85,7 +85,9 @@ tenantBillingRouter.get('/billing/overview', requirePermission('core.subscriptio
     },
     nextRenewal,
     graceDays: settings.graceDays,
-    onlinePayment: canPay(),
+    /** GST added to the prices, in basis points; 0 when the seller is not registered. */
+    gstRate: gstRateOf(settings),
+    onlinePayment: await canPay(),
   });
 });
 
@@ -288,7 +290,7 @@ tenantBillingRouter.get('/marketplace', requirePermission('core.module.view'), a
       quote, unavailableReason, openOrder: open ? { id: open.id, number: open.number, status: open.status, invoiceId: open.invoiceId } : null,
     });
   }
-  res.json({ interval, items, onlinePayment: canPay() });
+  res.json({ interval, items, onlinePayment: await canPay() });
 });
 
 tenantBillingRouter.get('/marketplace/orders', requirePermission('core.module.view'), async (_req, res) => {

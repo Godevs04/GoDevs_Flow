@@ -13,6 +13,9 @@ export function useBranch() {
   return { branches, id, name: branches.find((b) => b.id === id)?.name ?? (session?.branchAccess.all ? 'All branches' : 'All your branches') };
 }
 
+/** The main branch is where most of the stock and the bills are, so a list says which one it is. */
+const about = (b: { code: string; isDefault: boolean }) => (b.isDefault ? `${b.code} · Main branch` : b.code);
+
 /** Shows which branch the figures belong to, and changes it. */
 export function BranchPicker() {
   const { branches, id, name } = useBranch();
@@ -27,7 +30,7 @@ export function BranchPicker() {
       <BottomSheet open={open} title="Branch" onClose={() => setOpen(false)}>
         <Panel>
           <ListItem first title="All branches you can see" onPress={() => pick(null)} badge={id === null ? <Txt v="caption" c={color.brand}>Selected</Txt> : undefined} />
-          {branches.map((b) => <ListItem key={b.id} title={b.name} sub={b.code} onPress={() => pick(b.id)} badge={id === b.id ? <Txt v="caption" c={color.brand}>Selected</Txt> : undefined} />)}
+          {branches.map((b) => <ListItem key={b.id} title={b.name} sub={about(b)} onPress={() => pick(b.id)} badge={id === b.id ? <Txt v="caption" c={color.brand}>Selected</Txt> : undefined} />)}
         </Panel>
       </BottomSheet>
     </>
@@ -40,7 +43,7 @@ export function NeedBranch({ what }: { what: string }) {
   return (
     <Panel title="Choose a branch">
       <Txt v="small" c={color.ink3} style={s.pad}>{what}</Txt>
-      {branches.length ? branches.map((b) => <ListItem key={b.id} title={b.name} sub={b.code} chevron onPress={() => void chooseBranch(b.id)} />) : <Button kind="quiet" label="No branch is assigned to you" disabled onPress={() => undefined} />}
+      {branches.length ? branches.map((b) => <ListItem key={b.id} title={b.name} sub={about(b)} chevron onPress={() => void chooseBranch(b.id)} />) : <Button kind="quiet" label="No branch is assigned to you" disabled onPress={() => undefined} />}
     </Panel>
   );
 }

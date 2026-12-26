@@ -23,7 +23,7 @@ model PlatformBillingSettings {
   id                   String              @id @default(uuid(7)) @db.Uuid
   /// Always 'default': one row.
   key                  String              @unique @default("default")
-  legalName            String              @default("TeamGoDevs Technologies Private Limited")
+  legalName            String              @default("TeamGoDevs")
   gstin                String?
   pan                  String?
   /// TeamGoDevs' registered state: decides CGST+SGST (same state) vs IGST (other states).
@@ -34,8 +34,8 @@ model PlatformBillingSettings {
   phone                String?
   /// SAC for IT design and development services (SaaS supply).
   sac                  String              @default("998315")
-  /// Basis points (1800 = 18%).
-  gstRate              Int                 @default(1800)
+  /// Basis points (1800 = 18%). Used only when there is a GSTIN.
+  gstRate              Int                 @default(0)
   invoicePrefix        String              @default("TGD")
   paymentTermsDays     Int                 @default(7)
   graceDays            Int                 @default(7)

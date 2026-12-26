@@ -13,7 +13,7 @@ Working today unless marked. "Not built" means no one can be given it, and no pl
 | Purchase orders | No | Yes | Yes | Yes |
 | Approval workflows | No | Yes | Yes | Yes |
 | Staff records and documents | No | Yes | Yes | Yes |
-| Public API, keys, webhooks | No | No | Built, waiting for your approval | Built, waiting for your approval |
+| Public API, keys, webhooks | No | No | Yes | Yes |
 | More than one industry | No | No | Not built | Not built |
 | Advanced analytics, advanced automation | No | No | Not built | Not built |
 | Customer and supplier portals | No | No | Not built | Not built |
@@ -31,4 +31,4 @@ Users, branches and stock locations have limits in every plan. The numbers in th
 | Growth: selected advanced reports | All reports of a module come with the module. Choose which are "advanced", then they can become a feature |
 | Growth: selected basic automation | Workflows run in every plan; only approval steps need Growth |
 | Growth: enhanced customisation | Custom fields, invoice designs and workflows are the same in every plan |
-| Professional: portals, advanced analytics and automation | Not built, so Professional stays hidden |
+| Professional: portals, advanced analytics and automation | Not built. [What is ready](PROFESSIONAL_AND_ENTERPRISE_READINESS.md) |

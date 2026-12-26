@@ -92,7 +92,7 @@ export function TermsPage() {
       <Section title="Subscription, billing and renewal">
         <List items={[
           'A new business may start with a free trial. No payment details are needed.',
-          'Plans are charged monthly or yearly in advance, in Indian rupees, plus GST. Prices are shown before you order.',
+          'Plans are charged monthly or yearly in advance, in Indian rupees. You see the full amount, with GST if it applies, before you order.',
           ONLINE_PAYMENTS_LIVE
             ? 'Subscriptions are paid online, in the web app, through our payment provider Razorpay. A paid plan starts once the payment is confirmed, not before.'
             : 'Paid plans are not open yet. When they are, subscriptions are paid online, in the web app, through our payment provider Razorpay. A paid plan starts once the payment is confirmed, not before.',

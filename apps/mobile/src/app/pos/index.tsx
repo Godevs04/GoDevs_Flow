@@ -15,6 +15,7 @@ import { NeedBranch, useBranch } from '@/ui/BranchPicker';
 import { TextInput } from '@/ui/inputs';
 import { Screen } from '@/ui/screen';
 import { BottomSheet, ConfirmationDialog, toast } from '@/ui/sheet';
+import { useSidePadding } from '@/ui/sides';
 import { EmptyState, PermissionDeniedState } from '@/ui/states';
 import { color, space } from '@/ui/theme';
 
@@ -25,6 +26,8 @@ export default function Pos() {
   const { lines } = useCart();
   const pending = usePending((s) => s.pending);
   const { bottom } = useSafeAreaInsets();
+  const edges = useSidePadding();
+  const sides = useSidePadding(space.lg);
   const [serialFor, setSerialFor] = useState<Found['product'] | CartLine['product'] | null>(null);
   const [weigh, setWeigh] = useState<Found['product'] | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -46,10 +49,10 @@ export default function Pos() {
 
   return (
     <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 96 : 0}>
-      <View style={s.where}><Txt v="small" c={color.ink3} style={s.flex}>Billing from {branch.name}</Txt><OffersToday branchId={branchId} /></View>
-      <ProductSearch sellable price onPick={pick} />
+      <View style={[s.where, sides]}><Txt v="small" c={color.ink3} style={s.flex}>Billing from {branch.name}</Txt><OffersToday branchId={branchId} /></View>
+      <View style={[s.flex, edges]}><ProductSearch sellable price onPick={pick} /></View>
       {lines.length ? (
-        <View style={[s.bar, { paddingBottom: bottom + space.md }]}>
+        <View style={[s.bar, sides, { paddingBottom: bottom + space.md }]}>
           <Button kind="secondary" label={`Cart, ${count.toLocaleString('en-IN')} ${count === 1 ? 'item' : 'items'}`} onPress={() => setCartOpen(true)} style={s.flex} />
           <Button label="Checkout" onPress={() => router.push('/pos/checkout')} style={s.flex} />
         </View>
@@ -123,8 +126,8 @@ function LineSheet({ line, onClose }: { line: CartLine; onClose: () => void }) {
   );
 }
 const s = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: color.canvas }, flex: { flex: 1 }, where: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.md },
-  bar: { flexDirection: 'row', gap: space.md, padding: space.lg, paddingTop: space.md, backgroundColor: color.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.lineStrong },
+  fill: { flex: 1, backgroundColor: color.canvas }, flex: { flex: 1 }, where: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: space.md },
+  bar: { flexDirection: 'row', gap: space.md, paddingTop: space.md, backgroundColor: color.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.lineStrong },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.lg, paddingRight: space.sm, paddingVertical: space.sm, minHeight: 64 }, divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.lineStrong },
   stepper: { flexDirection: 'row', alignItems: 'center' }, qty: { minWidth: 28, textAlign: 'center' }, actions: { flexDirection: 'row', gap: space.md },
 });

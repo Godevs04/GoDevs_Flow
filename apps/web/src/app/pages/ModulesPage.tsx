@@ -145,7 +145,7 @@ export function ModulesPage() {
         {buy?.item.quote && (
           <div className="flex flex-col gap-2 text-[13px]">
             {buy.item.quote.moduleIds.length > 1 && <p>It needs {buy.item.quote.moduleIds.filter((x) => x !== buy.m.moduleId).map((x) => names.get(x) ?? getModule(x)?.name ?? x).join(', ')}, which {buy.item.quote.moduleIds.length > 2 ? 'are' : 'is'} added to the same order.</p>}
-            <p>This period (prorated): <span className="font-medium tabular">{money(buy.item.quote.amountMinor)}</span> + GST = <span className="font-semibold tabular">{money(buy.item.quote.totalMinor)}</span>. After that it renews with your subscription.</p>
+            <p>This period (prorated): {buy.item.quote.totalMinor !== buy.item.quote.amountMinor && <><span className="font-medium tabular">{money(buy.item.quote.amountMinor)}</span>, with GST </>}<span className="font-semibold tabular">{money(buy.item.quote.totalMinor)}</span>. After that it renews with your subscription.</p>
             <p className="text-ink-3">You get an invoice to pay online. The module switches on as soon as the payment has arrived.</p>
           </div>
         )}
@@ -182,7 +182,7 @@ function MarketCell({ m, item, interval, canBuy, onBuy }: { m: ModuleRow; item?:
   }
   return (
     <div className="flex items-center gap-2">
-      <span className="text-[12px] text-ink-3 tabular">{item.priceMinor > 0 ? `${money(item.priceMinor)}/${interval === 'annual' ? 'yr' : 'mo'} add-on` : 'Free add-on'}</span>
+      {item.priceMinor > 0 && <span className="text-[12px] text-ink-3 tabular">{money(item.priceMinor)}/{interval === 'annual' ? 'yr' : 'mo'} add-on</span>}
       {canBuy && item.quote && <Button size="sm" icon={<ShoppingCart className="size-3.5" />} onClick={() => onBuy(item)}>Buy</Button>}
       {item.unavailableReason && <span className="text-[12px] text-warning">{item.unavailableReason}</span>}
     </div>
