@@ -43,7 +43,14 @@ export type Attention =
   /** It cannot be used at the moment, for the reason in `attentionNote`. It is tried again by itself. */
   | 'waiting'
   /** Used, and given back later. Whether access ends is decided by a person. */
-  | 'refunded';
+  | 'refunded'
+  /** The customer's bank asks for the money back. It has to be answered in Razorpay's dashboard, by a date shown there. */
+  | 'disputed'
+  /** The bank decided for the customer: the money is gone. Whether access ends is decided by a person. */
+  | 'dispute_lost';
+
+/** The payment did start something. All other reasons mean that it was not used. */
+const USED: ReadonlySet<string | null> = new Set<Attention | null>([null, 'refunded', 'disputed', 'dispute_lost']);
 
 type OnlineOrder = NonNullable<Awaited<ReturnType<typeof orderOf>>>;
 type PaymentRow = Omit<SaasInvoiceRow['payments'][number], 'refunds'>;
@@ -193,7 +200,7 @@ async function takeIn(order: OnlineOrder, p: GatewayPayment, askRefunds = false)
     }
     if (used) await refreshLiveAccess(order.organizationId);
     const now = await db().saasPayment.findUniqueOrThrow({ where: { id } });
-    return now.status === 'rejected' ? 'failed' : now.status === 'submitted' ? 'pending' : now.attention && now.attention !== 'refunded' ? 'unused' : 'paid';
+    return now.status === 'rejected' ? 'failed' : now.status === 'submitted' ? 'pending' : !USED.has(now.attention) ? 'unused' : 'paid';
   });
 }
 
@@ -269,18 +276,57 @@ async function recordRefunds(inv: SaasInvoiceRow, payment: PaymentRow, refunds: 
   if (!finished.length) return;
   const back = (await db().saasPaymentRefund.findMany({ where: { paymentId: payment.id, status: 'processed' } })).reduce((n, r) => n + r.amountMinor, 0);
   const all = back >= payment.amountMinor;
-  const wasUsed = payment.status === 'confirmed' && (!payment.attention || payment.attention === 'refunded');
+  const wasUsed = payment.status === 'confirmed' && USED.has(payment.attention);
   await db().saasPayment.update({
     where: { id: payment.id },
     data: {
       refundedMinor: Math.min(back, payment.amountMinor),
-      ...(wasUsed ? { attention: 'refunded', attentionDoneAt: null, attentionDoneBy: Prisma.DbNull }
+      // An open dispute stays the more urgent of the two.
+      ...(wasUsed ? { attention: payment.attention === 'disputed' && !payment.attentionDoneAt ? 'disputed' : 'refunded', attentionDoneAt: null, attentionDoneBy: Prisma.DbNull }
         // Money that was not used and is back needs nobody any more.
         : payment.status === 'confirmed' && all && !payment.attentionDoneAt ? { attentionDoneAt: new Date(), attentionDoneBy: jsonValue({ name: GATEWAY.name, note: 'Refunded in full' }) } : {}),
     },
   });
   if (wasUsed) await tellStaff(`Refund for invoice ${inv.number}`, 'The payment had started something. Decide whether access goes on: nothing was switched off.');
   await mailBusiness(inv.organizationId, refundMail(inv, rupees(finished.reduce((n, r) => n + r.amount, 0), payment.currency)));
+}
+
+const DISPUTE_SAYS: Record<string, string> = {
+  created: 'was disputed by the customer’s bank', under_review: 'is disputed, and our answer is being looked at', action_required: 'is disputed, and the bank asks for better proof',
+  won: 'is no longer disputed: decided for us', lost: 'was taken back by the customer’s bank', closed: 'is no longer disputed: closed',
+};
+
+/**
+ * Shows staff that a bank asks for a payment back, and what came of it. Nothing is switched off by itself: a dispute can be
+ * a mistake, and it is answered in Razorpay's dashboard. When messages change places, the payment rather stays on the list.
+ */
+function recordDispute(order: OnlineOrder, gatewayPaymentId: string, step: string) {
+  const { organizationId, invoiceId } = order;
+  return inOrgTx(organizationId, async () => {
+    await lockInvoice(organizationId, invoiceId);
+    const pay = await db().saasPayment.findUnique({ where: { gatewayPaymentId } });
+    if (!pay) return;
+    const inv = (await loadInvoice(invoiceId))!;
+    const over = step === 'won' || step === 'closed';
+    // After a loss, "closed" is only the end of the file; the money does not come back.
+    if (over && pay.attention === 'disputed' && !pay.attentionDoneAt) {
+      await db().saasPayment.update({ where: { id: pay.id }, data: { attentionDoneAt: new Date(), attentionDoneBy: jsonValue({ name: GATEWAY.name, note: step === 'won' ? 'Dispute won' : 'Dispute closed' }) } });
+    } else if (!over) {
+      const open = { attentionDoneAt: null, attentionDoneBy: Prisma.DbNull };
+      await db().saasPayment.update({
+        where: { id: pay.id },
+        data: pay.status === 'confirmed' && USED.has(pay.attention)
+          ? { attention: step === 'lost' ? 'dispute_lost' : 'disputed', attentionNote: null, ...open }
+          // The first reason still holds: the money was never used.
+          : { attentionNote: `The payment ${DISPUTE_SAYS[step]}.`, ...(pay.attention ? open : {}) },
+      });
+    }
+    const what = `The payment of ${rupees(pay.amountMinor, pay.currency)} for ${inv.number} (${pay.reference}) ${DISPUTE_SAYS[step]}`;
+    // For our own record only. The customer talks to the bank.
+    await platformEvent(GATEWAY, { action: `billing.dispute_${step}`, entity: 'saasInvoice', entityId: invoiceId, organizationId, summary: what });
+    const next = over ? '' : step === 'lost' ? ' Decide whether access goes on: nothing was switched off.' : ' Answer it in the Razorpay dashboard before the date shown there. Without an answer the money is lost.';
+    await tellStaff(`Dispute about invoice ${inv.number}`, `${what}.${next}`);
+  });
 }
 
 /** Uses money that has arrived for its invoice, once. True when the invoice was paid with it. Runs as the tenant. */
@@ -369,7 +415,10 @@ export async function checkInvoice(invoiceId: string) {
 
 // ---------------------------------------------------------------- webhooks
 
-const HANDLED = new Set(['payment.authorized', 'payment.captured', 'payment.failed', 'order.paid', 'refund.created', 'refund.processed', 'refund.failed']);
+const DISPUTE = 'payment.dispute.';
+/** The same list is to be ticked in Razorpay's dashboard: docs/launch/RAZORPAY_GO_LIVE.md. */
+export const HANDLED: ReadonlySet<string> = new Set(['payment.authorized', 'payment.captured', 'payment.failed', 'order.paid', 'refund.created', 'refund.processed', 'refund.failed',
+  ...['created', 'under_review', 'action_required', 'won', 'lost', 'closed'].map((x) => DISPUTE + x)]);
 const CAPTURED = new Set(['payment.captured', 'order.paid']);
 const entity = (body: unknown, name: string) => ((body as { payload?: Record<string, { entity?: Record<string, unknown> } | undefined> } | null)?.payload?.[name]?.entity ?? {});
 
@@ -410,6 +459,7 @@ async function workOn(e: { type: string; gatewayOrderId: string | null; gatewayP
   const ours = order;
   await takeIn(ours, p, e.type.startsWith('refund.'));
   await inOrg(ours.organizationId, () => planNextCheck(ours.id));
+  if (e.type.startsWith(DISPUTE)) await recordDispute(ours, p.id, e.type.slice(DISPUTE.length));
   if (CAPTURED.has(e.type) && p.status !== 'captured' && !p.captured) throw new GatewayError('unreachable', 'Razorpay does not show the payment as captured yet');
   return 'done';
 }

@@ -16,7 +16,13 @@ appId: com.godevsflow.app.dev
 - extendedWaitUntil: { visible: "Collections", timeout: 15000 }
 - waitForAnimationToEnd
 # The first picture. The system's photo picker gives its pictures no usable names.
-- tapOn: { point: "17%,23%" }
+- runFlow:
+    when: { notVisible: "Private Access to Photos" }
+    commands: [{ tapOn: { point: "17%,23%" } }]
+# On a new phone a notice of the system stands above the pictures.
+- runFlow:
+    when: { visible: "Private Access to Photos" }
+    commands: [{ tapOn: { point: "17%,42%" } }]
 - extendedWaitUntil: { visible: "Change photo", timeout: 20000 }
 - tapOn: { text: "Name", index: -1 }
 - inputText: "Test lemon tea"

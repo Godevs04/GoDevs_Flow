@@ -1,5 +1,7 @@
 # 10 · App review notes
 
+**For the App Store, use the newer text in [19](19-APP-REVIEW-REPLY.md).** It answers Apple's questions of December 2026.
+
 Paste the text below into App Store Connect and Play Console. Enter the emails and passwords in the consoles only, from the [secure handover](11-REVIEWER-ACCOUNT-HANDOVER.md).
 
 > GoDevsFlow is the companion app for businesses that already use the GoDevsFlow web service. Accounts are created by a business on the web; the app has no sign-up.

@@ -1,6 +1,6 @@
 # What is still to be done
 
-State on 24 December 2026, after the launch work on the branch `phase-6/launch`. Numbers 31 to 34 were added later. Finished work is not listed; it is in the [launch plan](GO_DEVSFLOW_LAUNCH_MASTER_PLAN.md).
+State on 24 December 2026, after the launch work on the branch `phase-6/launch`. Numbers 31 to 34 were added later; 32 is finished. The newest state is in the [final review](FINAL_PRODUCTION_REVIEW.md). Finished work is not listed; it is in the [launch plan](GO_DEVSFLOW_LAUNCH_MASTER_PLAN.md).
 
 **Size** says how much changes, not how long it takes: **S** is one place, **M** is one area with server, web, phone and tests, **L** is several areas or a new part of the product. **Owner** in the last column means that only you can do or decide it.
 
@@ -11,7 +11,7 @@ State on 24 December 2026, after the launch work on the branch `phase-6/launch`.
 | 1 | Buy `godevsflow.com` and set its DNS records | Nothing can be reached without it | Your purchase | DNS | S | The checks in the [domain checklist](DOMAIN_PURCHASE_AND_SETUP_CHECKLIST.md) pass | Not started | Owner |
 | 2 | Open Vercel and Render on their free plans and put the first version there, for internal tests. **Before customers:** plans that allow them, or AWS | The product runs only on a developer's computer today | Your approval to deploy. For customers: 1, Singapore, and about 64 US dollars a month or AWS credits | [Hosting without spending](../infrastructure/ZERO_COST_HOSTING_PLAN.md) | M | The tests in the hosting guides pass on the real addresses | Prepared and rehearsed. The database was tested on Neon; nothing is deployed | Owner, infrastructure |
 | 3 | A mailbox for `hi@godevsflow.com` and an account that sends mail | New passwords, address confirmation, enquiries and support all depend on it | 1 | `SMTP_*`, `APP_PUBLIC_URL` | S | A real mail arrives in Gmail and Outlook, not in spam, and an answer comes back | Built and tested with a stand-in, no real mail sent | Owner, infrastructure |
-| 4 | A place for nightly backups, and one restore from it | Customers' books must survive the loss of an account. Neon keeps 6 hours on the free plan, 7 days on Launch | 2, storage account | `scripts/db-backup.mjs`, `scripts/ops-backup.mjs` | S | A restore from the remote copy was done and logged | Built, not running anywhere | Owner, infrastructure |
+| 4 | A place for nightly backups, and one restore from it | Customers' books must survive the loss of an account. Neon keeps 6 hours on the free plan, 7 days on Launch | 2, storage account | `scripts/db-backup.mjs`, `scripts/ops-backup.mjs` | S | A restore from the remote copy was done and logged | Built. The [nightly job](../infrastructure/NIGHTLY_BACKUP.md) waits for the bucket and the keys | Owner, infrastructure |
 | 5 | Monitoring with somebody who is told | Without it customers find a failure first | 2 | Health addresses | S | A stopped server causes a message to a named person | Addresses exist, no service chosen | Owner, infrastructure |
 | 6 | Limits of Starter and Growth: users, branches, stock locations, storage | The setup refuses to publish the plans without them | Your decision | `setup/catalogue.example.json` | S | The plans are published in the console and shown on the website | Waiting | Owner |
 | 7 | Privacy notice, terms and refund rules checked by a lawyer | The texts are drafts in plain words, not legal advice | Company facts in 8 | `home/legal.tsx` | S | The lawyer has approved the exact texts on the website | Waiting | Owner |
@@ -28,11 +28,10 @@ State on 24 December 2026, after the launch work on the branch `phase-6/launch`.
 |---|---|---|---|---|---|---|---|---|
 | 11 | Razorpay test account and test keys | Payment was tested against a stand-in only | Your account | API settings | S | The sandbox list in [Billing and trial](BILLING_AND_TRIAL_AUDIT.md) is done: success, failure, cancelled, late, refund, repeated message | A key and its secret are in the owner's local settings; the webhook secret is missing | Owner, payments |
 | 12 | Razorpay approval of the business and live keys | No real money without it | 1, 7, 8 | API settings | S | One real payment and its refund | Waiting | Owner, payments |
-| 13 | Publish Starter and Growth | Prices are decided: ₹999 and ₹1,999 a month. On the live database Growth still has ₹2,499 | 6, seller details (14a) | Console | S | Published in the console | Waiting | Owner |
-| 14 | Rules: price at renewal, effect of a refund, trial ending before payment is open | The program follows them; today it uses the price of the day and leaves access after a refund to a person | Your decision | `billing.service.ts`, terms | S | Decided, and the terms say the same | Waiting | Owner, payments |
+| 13 | Publish Starter and Growth | Prices are decided: ₹999 and ₹1,999 a month. They are on the live database since 26 December 2026 | 6, seller details (14a) | Console | S | Published in the console | Waiting | Owner |
+| 14 | Rules: price at renewal, effect of a refund, trial ending before payment is open | The program follows them; today it uses the price of the day and leaves access after a refund to a person | Your decision | `billing.service.ts`, terms | S | Decided, and the terms say the same | Partly: existing customers keep their price. Open: access after a refund stays with a person | Owner, payments |
 | 14a | Real seller details: legal name, address, email, and GSTIN or a GST rate of 0 | The live database holds a made-up company with a made-up GSTIN. The server refuses to publish a plan or take real money until this is corrected | 8 | Console, Billing, Seller settings | S | The console shows no warning under Online payments | Waiting | Owner |
 | 15 | Invoice of TeamGoDevs checked by your accountant | It is a tax document | 8 | `saas-invoice.tsx`, numbering | S | Accepted in writing | Waiting | Owner |
-| 32 | Closing a business also cancels its subscription | Otherwise a renewal invoice can still be made in the 30 days before erasing | Your approval | Billing | S | Done, with a test | Not started. The mails before a trial ends and for each invoice are built | Payments |
 
 ## P1: soon after the start
 
@@ -78,7 +77,6 @@ Not to be started without a separate decision: AI assistant, reading bills from 
 - After a lost reply, adding a supplier twice is possible. Items, orders, sales and receipts are protected.
 - Emptying an optional field is now really saved for customers and suppliers. Other records, such as patients or projects, should be checked for the same fault.
 - The first page view on a slow phone loads about 600 KB. Good enough to start; smaller is better.
-- The strict content rules of the website only report at present. Switch them on after some weeks without a report that matters.
 - Fields in the forms are about 39 px high on phones; 44 is comfortable.
 - Files that customers send to support are checked for their type, not for viruses.
 - Mail that customers send to the support address does not become a request in the console.
