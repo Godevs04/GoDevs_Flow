@@ -1,6 +1,6 @@
 /**
  * Document storage behind a small adapter interface: local disk (default) or S3-compatible object
- * storage (`DOCUMENT_STORAGE=s3`: AWS S3, MinIO, Cloudflare R2, DigitalOcean Spaces…). Keys are generated here (tenant id + random 128-bit name, no extension and
+ * storage (`DOCUMENT_STORAGE=s3`). Ours is Sevalla's bucket, which is Cloudflare R2; the client library is Amazon's, the store is not. Keys are generated here (tenant id + random 128-bit name, no extension and
  * no user input), so a filename can never steer the path, and files live outside any static folder.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -114,11 +114,38 @@ class S3Storage implements StorageAdapter {
   }
 }
 
+/** Stands in for a bucket whose address was not entered. */
+class NoAddress implements StorageAdapter {
+  readonly kind = 'none';
+  private async refuse(): Promise<never> {
+    throw Object.assign(new Error('S3_ENDPOINT is not set'), { name: 'NoAddress' });
+  }
+  put() { return this.refuse(); }
+  open() { return this.refuse(); }
+  exists() { return this.refuse(); }
+  remove() { return this.refuse(); }
+}
+
+/** What to look at when the bucket refuses, for the log. Names of settings only, never their values. */
+const LOOK_AT: Record<string, string> = {
+  NoAddress: 'S3_ENDPOINT is missing: enter the address from the Settings page of the bucket in Sevalla',
+  InvalidAccessKeyId: 'S3_ACCESS_KEY_ID is not known to the bucket',
+  InvalidArgument: 'S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY may be exchanged: the shorter one is the ID',
+  SignatureDoesNotMatch: 'S3_SECRET_ACCESS_KEY does not belong to S3_ACCESS_KEY_ID',
+  AccessDenied: 'the keys may not use this bucket: check S3_BUCKET and both keys',
+  Unauthorized: 'the keys may not use this bucket: check both keys',
+  NoSuchBucket: 'S3_BUCKET is not the name of a bucket at this address',
+  InvalidRegionName: 'S3_REGION must be auto',
+  ENOTFOUND: 'S3_ENDPOINT names a server that does not exist',
+};
+
 type S3Settings = Pick<typeof config, 'S3_BUCKET' | 'S3_REGION' | 'S3_ENDPOINT' | 'S3_FORCE_PATH_STYLE' | 'S3_ACCESS_KEY_ID' | 'S3_SECRET_ACCESS_KEY'>;
 
 /** `requestHandler` and `stepMs` are for tests. */
 export function s3FromSettings(s: S3Settings, o: { requestHandler?: S3ClientConfig['requestHandler']; stepMs?: number } = {}): StorageAdapter {
   if (!s.S3_BUCKET) throw new Error('DOCUMENT_STORAGE=s3 needs S3_BUCKET');
+  // The client goes to Amazon when it is given no address. Our files do not belong there, so then it is not made at all.
+  if (!s.S3_ENDPOINT) return new NoAddress();
   const client = () => new S3Client({
     region: s.S3_REGION,
     endpoint: s.S3_ENDPOINT,
@@ -150,7 +177,7 @@ function guarded(a: StorageAdapter): StorageAdapter {
       return await work();
     } catch (err) {
       const e = err as { name?: string; code?: string; message?: string; $metadata?: { httpStatusCode?: number; requestId?: string } };
-      const why = { step, key, name: e.name, code: e.code, reason: e.message, status: e.$metadata?.httpStatusCode, requestId: e.$metadata?.requestId };
+      const why = { step, key, name: e.name, code: e.code, reason: e.message, status: e.$metadata?.httpStatusCode, requestId: e.$metadata?.requestId, lookAt: LOOK_AT[e.name ?? ''] ?? LOOK_AT[e.code ?? ''] };
       if (step === 'open' && (e.name === 'NoSuchKey' || e.code === 'ENOENT')) {
         log.error(why, 'a stored file is missing');
         throw notFound('File');

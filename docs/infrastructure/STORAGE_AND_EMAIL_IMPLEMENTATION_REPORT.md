@@ -82,7 +82,7 @@ Nothing was bought or upgraded. Sevalla charges for each GB stored and has no fr
 
 ## Moving to AWS
 
-Only settings change: another `S3_ENDPOINT` or none, and the same `BREVO_API_KEY` or an SMTP server. Existing files must be copied to the new bucket with the same names.
+Only settings change: another `S3_ENDPOINT` (always needed), and the same `BREVO_API_KEY` or an SMTP server. Existing files must be copied to the new bucket with the same names.
 
 ## Who did what
 

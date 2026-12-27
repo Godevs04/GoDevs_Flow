@@ -34,7 +34,7 @@ Leave out when Brevo's API is used: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP
 | `BREVO_API_KEY` | the same |
 | `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | `SMTP_FROM` holds both |
 | `BREVO_REPLY_TO` | `SMTP_REPLY_TO` |
-| `R2_…` | `S3_…`, because the same code also works with Amazon S3 |
+| `R2_…` | `S3_…`. R2 speaks the S3 language, and the names come from there. **Amazon is not used** |
 
 New names were not added where one existed: two names for one thing are filled in differently sooner or later.
 
