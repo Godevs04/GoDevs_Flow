@@ -29,6 +29,7 @@ the running application, using the synthetic demo businesses that ship with the 
 | Online seller | [Online store and documents](20-online-store-and-documents.md) |
 | Wholesale sales and godown staff | [Quotations and dispatch](21-wholesale-quotations-dispatch.md) |
 | Boutique, small supermarket or electronics shop, starting out | [Your trade](23-your-trade.md) |
+| Shoe shop, or dairy and packaged food shop (not open for customers yet) | [Shoe shop and dairy shop](../industry-packs/05-USER-GUIDE.md) |
 | Admin shaping the software to the business | [Customisation](22-customisation.md) |
 | TeamGoDevs platform operator | [Platform console](13-platform-console.md) |
 

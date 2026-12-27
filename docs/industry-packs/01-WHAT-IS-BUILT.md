@@ -1,7 +1,7 @@
 # What is built
 
 Status words: **Existing** worked before and is used as it was. **Extended** is an existing part that can do more. **New** was built
-now. **Not built** is said plainly. **Your decision** is ready but closed until you decide.
+now. **Not built** is said plainly.
 
 ## 1. Footwear, retail and wholesale
 
@@ -24,8 +24,8 @@ now. **Not built** is said plainly. **Your decision** is ready but closed until 
 | Size exchange on the original bill, price difference both ways | Extended | The original bill is never changed |
 | State of returned goods: good, damaged, to be checked | New | "To be checked" goes to quarantine and cannot be sold |
 | Return rules: days, reasons, ways to pay back, other branch | New | In Settings, part "Returns, dates and sizes". Going beyond them needs a right |
-| Price lists with quantity steps and a smallest order | New, **your decision** | Off in every plan until you decide |
-| Sales orders with held stock and part delivery | New, **your decision** | Off in every plan until you decide |
+| Price lists with quantity steps and a smallest order | New | Growth. On Starter every call is refused |
+| Sales orders with held stock and part delivery | New | Growth. On Starter every call is refused |
 | Credit limit, amounts owed, delivery papers | Existing | A delivery checks the limit like any bill |
 | Transfer: ask, agree, send, receive with missing or damaged goods | Extended | The direct transfer still works |
 | Offers | Existing | |

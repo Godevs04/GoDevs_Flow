@@ -52,7 +52,30 @@ the fault with a new version instead.
 
 ## 4. Settings and environment
 
-No environment variable is new or changed. No new package is needed at run time. No plan, price or limit was changed.
+No environment variable is new or changed. No new package is needed at run time. No price and no limit was changed.
+
+**Plans.** By your decision of 27 December 2026 Growth includes price lists, dealer prices and sales orders, at the present ₹1,999 a month or
+₹19,990 a year. Starter does not. Professional stays hidden and got nothing new.
+
+- The code only knows the rule. The plan record on live is **not** changed by it: until you say yes, Growth customers on live do not have the two functions.
+- To open them, the live plan record of Growth gets the two switches. New subscriptions then have them. Existing customers keep their own
+  copy of the plan and get them only if you also press "give to present customers" for the plan. Their price does not change either way.
+- "Advanced wholesale" for Professional is not defined yet, and nothing like it is built. Everything built here, quantity steps and the smallest order too, counts as basic.
+- The pricing page of the website does not mention the two functions yet. It should do so only after the plan record on live has them.
+
+## 4a. What could behave differently for shops that are live today
+
+Nothing has to be changed by anybody, and no old address was removed. These differences can be noticed:
+
+| What | Difference |
+|---|---|
+| Days until an expiry date | One more than before, because the last day counts. Lists by days include the same batches |
+| Stock list | A style that only groups its sizes is left out when it has no stock of its own. The sizes are listed as before |
+| Transfers | Three new states: asked for, agreed, refused. The phone app that is out now shows such a transfer under "All" but has no button for it |
+| Batches | A batch that was stopped or recalled cannot be sold, also not by the older phone app |
+| Returns | The rules of a shop start empty (no limit, no inspection), so nothing is refused until a shop sets them |
+| Roles | New rights for quarantine, orders and price lists. New businesses get them. Existing businesses keep their roles as they are until an owner accepts the suggestion in Settings; an owner has every right at once |
+| Going down to Starter, or changing the trade | Waits while sales orders are open |
 
 ## 5. Blockers before a customer uses the packs
 
@@ -66,7 +89,7 @@ No environment variable is new or changed. No new package is needed at run time.
 | # | Question | What happens until then |
 |---|---|---|
 | 1 | When are the two trades opened? | Closed |
-| 2 | Which plan contains price lists and sales orders, and at which price? | No plan has them |
+| 2 | Decided: Growth has price lists and sales orders. When is the live plan record changed, and do present Growth customers get them too? | Nobody on live has them |
 | 3 | For how many days are goods taken back in a new shop? | No limit; each shop can set it |
 | 4 | Is there a message or mail when goods are about to expire? | Only shown on the home page and in the list |
 
@@ -87,7 +110,7 @@ No environment variable is new or changed. No new package is needed at run time.
 | Server, website, phone and browser tests | Done, see 03 |
 | Rehearsal with a copy of the live data | Done |
 | Way back tried | Done |
-| Checks on GitHub | **Open**, the branch is not pushed |
+| Checks on GitHub | See the merge request |
 | Fresh backup and live migration | **Open**, yes needed |
 | Trial with real shops | **Open** |
 | Real iPhone and Android phone | **Open** |

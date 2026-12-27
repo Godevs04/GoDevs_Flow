@@ -117,7 +117,7 @@ erDiagram
 | Changing `createSale`, `createReturn` or `moveStock` breaks another trade | Only optional inputs are added; without them the code path is unchanged; the full existing test set must pass |
 | A new batch state is ignored somewhere | The one function that picks batches filters it, and `moveStock` refuses a sale from a batch that is not active |
 | A trade opens to the public too early | New trades have the status `pilot`; signup offers them only when TeamGoDevs opens them in the console |
-| Wholesale functions given away by mistake | Price lists and sales orders are entitlement features in state `preview`: off for every plan until you decide |
+| Wholesale functions given away by mistake | Price lists and sales orders are entitlement features with a switch of their own. They were off for every plan until your decision of 27 December 2026: Growth has them, Starter does not |
 | Existing customers get a new setup | Nothing is applied by itself; setup still needs a click |
 | Migration on live | Only new tables and new empty columns. Backup, copy test, row counts and your yes come first |
 
@@ -140,5 +140,5 @@ Order inside each phase: shared rules, database, server, tests, web, phone.
 ## 9. Decisions only the owner can make
 
 1. When footwear and dairy open for signup.
-2. In which plan price lists and sales orders belong, and at what price. Until then they stay off.
+2. In which plan price lists and sales orders belong, and at what price. **Decided on 27 December 2026:** Growth, at its present price.
 3. The number of return days a new shop starts with. The software starts with "no limit set".

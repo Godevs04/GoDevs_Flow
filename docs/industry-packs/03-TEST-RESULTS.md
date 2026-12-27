@@ -6,7 +6,7 @@ Run on 27 December 2026 on the development computer, with PostgreSQL 17 and 18. 
 
 | What | Passed | Failed | Skipped |
 |---|---|---|---|
-| Server, complete | 820 | 0 | 3 |
+| Server, complete | 822 | 0 | 3 |
 | Website, unit | 99 | 0 | 0 |
 | Shared rules | 121 | 0 | 0 |
 | Phone app | 232 | 0 | 0 |
@@ -16,8 +16,7 @@ Run on 27 December 2026 on the development computer, with PostgreSQL 17 and 18. 
 **Skipped:** two speed tests that run only on request, and the job queue on Redis, which GoDevsFlow does not use. The speed test of the packs was
 run by itself (section 6). The older speed test with many items was not run again for this work.
 
-The server, website and browser tests were run completely on the final code. The phone app and the shared rules were not changed after their run.
-The checks on GitHub have not run, because the branch is not pushed.
+Everything was run completely again after the plan decision of 27 December 2026. The results of the checks on GitHub are in the merge request.
 
 ## 2. One business and another
 
@@ -31,8 +30,11 @@ The checks on GitHub have not run, because the branch is not pushed.
 
 | Case | Result |
 |---|---|
-| Starter and Growth | Price lists and sales orders refused on every direct call; a price list left on a customer has no effect |
-| The feature is agreed for one business | Works for that business |
+| Starter | Price lists and sales orders refused on every direct call; a price list left on a customer has no effect |
+| Growth | Price lists, dealer prices and sales orders work |
+| From Growth to Starter, or to another trade, with an open sales order | Waits until the order is delivered, closed or cancelled |
+| A trade without a wholesale part | Is not told that it gains or loses these functions |
+| A function is agreed for one business, whatever its plan | Works for that business |
 | Suspended, cancelled, or trial over | Every new address refused, reading too; the account stays open so the owner can pay; after paying everything is back |
 | Trade not opened by TeamGoDevs | Not offered, and a direct request is refused |
 | Business of another trade | Keeps its trade and settings |

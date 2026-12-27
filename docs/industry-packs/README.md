@@ -1,7 +1,7 @@
 # Footwear and dairy packs
 
 Branch `phase-7/footwear-dairy`, on top of request 11. Written 27 December 2026. **Nothing here is on the live system.** No live
-database was changed, nothing was deployed, no app was built and no plan or price was touched.
+database was changed, nothing was deployed, no app was built, and no live plan, price or subscription was touched.
 
 | Read this | For |
 |---|---|
