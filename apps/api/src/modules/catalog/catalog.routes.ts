@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { barcodeForms, barcodeProblem, ean13, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
-import { productDetails, variantCodes } from '@godevsflow/shared/industry';
+import { experienceFor, productDetails, variantCodes } from '@godevsflow/shared/industry';
 import { rupees } from '../../lib/csv';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
@@ -15,7 +15,7 @@ import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { ctxFrom } from '../../lib/context';
 import { branchScope } from '../../lib/list';
-import { readProductSheet, saveProductSheet } from './product-import';
+import { readProductSheet, saveProductSheet, type SheetTrade, writeProductSheet } from './product-import';
 import { ProductKind } from '../../generated/prisma/enums';
 import { customFromBody } from '../customization/custom-fields';
 import { assertItemMrp, itemsAboveMrp, packMrpProblem } from './mrp';
@@ -225,6 +225,20 @@ catalogRouter.get('/products', requirePermission('catalog.product.view'), async 
   res.json({ items: items.map((i) => ({ ...productOut(i), stockMilli: (by.get(i.id) ?? 0) + (family.get(i.id)?.stock ?? 0), variantCount: family.get(i.id)?.count ?? 0 })), total, page: p, limit });
 });
 
+/** What the trade adds to the item sheet. Other trades keep the columns they always had. */
+async function sheetTrade(): Promise<SheetTrade> {
+  const item = experienceFor((await db().organization.findFirst({ select: { industry: true } }))?.industry)?.newItem;
+  return { sizes: Boolean(item?.variants.length) && item?.details !== 'food', footwear: item?.details === 'footwear', unit: item?.details === 'footwear' ? item.unit : undefined };
+}
+
+catalogRouter.get('/products/export', requirePermission('catalog.product.view'), async (req, res) => {
+  const csv = await writeProductSheet({ trade: await sheetTrade(), cost: evaluate(req.auth!, 'catalog.price.view').allowed, archived: req.query.status === 'archived' });
+  await audit(req, { action: 'product.exported', entity: 'product', summary: 'Item list downloaded' });
+  res.setHeader('content-type', 'text/csv; charset=utf-8');
+  res.setHeader('content-disposition', 'attachment; filename="godevsflow-items.csv"');
+  res.send(csv);
+});
+
 /** Brands in use, for filters and for typing the same name again. */
 catalogRouter.get('/products/brands', requirePermission('catalog.product.view'), async (req, res) => {
   const rows = await rawQuery<{ brand: string }>(Prisma.sql`SELECT DISTINCT brand FROM products WHERE "organizationId" = ${req.auth!.organizationId}::uuid AND status = 'active' AND brand IS NOT NULL ORDER BY brand LIMIT 500`);
@@ -357,7 +371,7 @@ catalogRouter.post('/products/import', requirePermission('catalog.product.create
   const input = parse(z.object({ csv: z.string().min(1, 'The file is empty').max(900_000, 'The file is too large. Split it into smaller files.'), commit: z.boolean().default(false), warehouseId: uuid.optional() }), req.body);
   const allowed = { stock: evaluate(req.auth!, 'inventory.adjustment.create').allowed, categories: evaluate(req.auth!, 'catalog.category.manage').allowed };
   if (input.warehouseId && !(await db().warehouse.findFirst({ where: { id: input.warehouseId, archivedAt: null, ...branchScope({ auth: req.auth, query: {} }) }, select: { id: true } }))) throw notFound('Stock location');
-  const sheet = await readProductSheet(input.csv, { ...allowed, warehouse: Boolean(input.warehouseId) });
+  const sheet = await readProductSheet(input.csv, { ...allowed, warehouse: Boolean(input.warehouseId), trade: await sheetTrade() });
   if (!input.commit) return void res.json({ ...sheet.report, created: 0 });
   const created = await saveProductSheet(await ctxFrom(req), req.auth!.organizationId, sheet, input.warehouseId).catch((e: unknown) => { throw isDuplicateKey(e) ? conflict('An item with one of these codes was added meanwhile. Check the file again.') : e; });
   await audit(req, { action: 'product.imported', entity: 'product', summary: `${created} items added from a file${sheet.report.problems.length ? `, ${sheet.report.problems.length} rows left out` : ''}` });

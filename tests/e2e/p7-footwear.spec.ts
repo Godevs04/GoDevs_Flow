@@ -178,6 +178,26 @@ test.describe.serial('a shoe shop', () => {
   });
 });
 
+test('brings in a list with sizes from a spreadsheet, and gives the list back', async ({ page, consoleErrors: _ }) => {
+  await tenantLogin(page, OWNER);
+  await page.goto('/app/products');
+  await page.getByRole('button', { name: 'Import' }).click();
+  const box = dialog(page, /^Bring in your/);
+  const row = (n: number, more = '') => `Peak ${tag},Black,${n},5,1999,2499${more}`;
+  const csv = ['Style,Colour,Size,GST,Price,MRP', row(7), row(8), row(9), row(8)].join('\n');
+  await box.getByLabel('Choose the CSV file').setInputFiles({ name: 'styles.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(box.getByText('sizes of 1 style')).toBeVisible();
+  await expect(box.getByText(`Peak ${tag} — Black / 8 is already in your list`)).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/p7-import-sizes.png` });
+  await box.getByRole('button', { name: /^Add 3/ }).click();
+  await expect(box).toHaveCount(0);
+  await page.getByPlaceholder('Name, SKU, barcode or generic').fill(`Peak ${tag}`);
+  await expect(page.getByText('3 sizes and colours')).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download' }).click()]);
+  const text = await (await import('node:fs/promises')).readFile(await file.path(), 'utf8');
+  expect(text.split('\r\n').filter((l) => l.startsWith(`Peak ${tag},Black,`))).toHaveLength(3);
+});
+
 test('a dealer order takes the agreed price, keeps the stock and is delivered in two parts', async ({ page, consoleErrors: _ }) => {
   await tenantLogin(page, OWNER);
   await page.goto('/app/sales-orders');

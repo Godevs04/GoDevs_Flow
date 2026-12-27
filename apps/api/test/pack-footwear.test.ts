@@ -2,7 +2,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { businessOrg, login, openTill, PASSWORD, product, roleId, useDatabase } from './helpers';
-import { booksAgree, cash, get, made, patch, post, read, refused, secondBranch, stock, trade, type Json, type Org } from './pack-kit';
+import { db } from '../src/db/client';
+import { booksAgree, cash, get, inTenant, made, patch, post, read, refused, secondBranch, stock, trade, type Json, type Org } from './pack-kit';
 
 useDatabase();
 let o: Org; let two: { branchId: string; warehouseId: string }; let style: Json; const pair: Record<string, Json> = {};
@@ -177,5 +178,47 @@ describe('reports', () => {
     expect(back.reduce((a: number, r: Json) => a + r.exchanged, 0)).toBe(3000);
     const age = (await get(o.token, '/reports/stock-ageing')).rows;
     for (const r of age) expect(r.a + r.b + r.c + r.d).toBe(r.qty);
+  });
+});
+
+describe('a list from a spreadsheet', () => {
+  const shoes = (x: Org) => inTenant(x, () => db().organization.updateMany({ data: { industry: 'footwear' } }));
+  beforeAll(() => shoes(o));
+  const HEAD = 'Style,Colour,Size,Article number,SKU,Barcode,Category,Brand,GST,Price,MRP,Cost,Opening stock';
+  const send = (rows: string[], commit = false) => made(post(o.token, '/products/import', { csv: [HEAD, ...rows].join('\n'), warehouseId: o.warehouseId, commit }));
+  it('rows of one name become one style with its sizes, codes and stock; the same file adds nothing twice', async () => {
+    const rows = ['Trekker,Black,7,TR-9,,,Sports,Peak,5,1999,2499,1100,3', 'Trekker,Black,8,TR-9,,,Sports,Peak,5,1999,2499,1100,5', 'trekker,Tan,8,TR-9,TREK-TAN-8,8901111111116,Sports,Peak,5,2099,2499,1100,', 'Laces,,,,,,Accessories,,5,50,,20,10',
+      'Trekker,Black,8,,,,,,5,1999,,,', 'Trekker,,,,,,,,5,1999,,,', 'Runner,Black,7,,,,,,0,1499,,,', 'Runner,Black,12,,,,,,0,1499,1799,800,2', 'Trekker,Black,9,,,,,,5,3000,2499,,'];
+    const look = await send(rows);
+    expect(look).toMatchObject({ rows: 9, ready: 5, styles: 2, created: 0, withStock: 4 });
+    expect(look.problems.map((p: Json) => [p.line, p.problem.split(/[.,]/)[0]])).toEqual([[6, 'Trekker — Black / 8 is already in your list'], [7, 'This name is a style with sizes'], [8, 'Runner — Black / 7 is already in your list'], [10, 'The price is higher than the MRP']]);
+    expect((await send(rows, true)).created).toBe(5);
+    const head = (await get(o.token, '/products?q=trekker&designs=true')).items;
+    expect(head).toHaveLength(1);
+    expect(head[0]).toMatchObject({ name: 'Trekker', variantCount: 3, stockMilli: 8000, brand: 'Peak', details: { footwear: { articleNo: 'TR-9' } } });
+    const grid = await get(o.token, `/products/${head[0].id}/grid`);
+    expect(grid.axes).toEqual([{ name: 'Colour', values: ['Black', 'Tan'] }, { name: 'Size', values: ['7', '8'] }]);
+    expect(grid.variants.map((v: Json) => v.sku).sort()).toEqual([`${head[0].sku}-BLK-07`, `${head[0].sku}-BLK-08`, 'TREK-TAN-8'].sort());
+    expect((await get(o.token, '/products/lookup?code=8901111111116')).product).toMatchObject({ name: 'trekker — Tan / 8', salePriceMinor: 209_900 });
+    expect((await get(o.token, `/products/${style.id}/grid`)).variants.map((v: Json) => v.sku)).toContain('RUN-BLK-12');
+    expect((await send(rows, true)).created).toBe(0);
+    await booksAgree(o);
+  });
+  it('the downloaded list names each size and can be brought into another shop; cost only for those who may see it', async () => {
+    const file = await read(o.token, '/products/export');
+    expect(file.status).toBe(200);
+    const lines = file.text.replace(/^\ufeff/, '').split('\r\n');
+    expect(lines[0]).toBe('Name,Colour,Size,Article number,SKU,Barcode,Category,Brand,Unit,HSN,GST,Price,MRP,Cost,Reorder level,Track by,PLU,Warranty months');
+    expect(lines.filter((l: string) => l.startsWith('Trekker,'))).toHaveLength(3);
+    const other = await businessOrg({ name: 'Second shop' });
+    await shoes(other);
+    const r = await made(post(other.token, '/products/import', { csv: file.text, commit: true }));
+    expect(r.problems).toEqual([]);
+    expect(r.created).toBe(lines.length - 1);
+    expect((await get(other.token, '/products?q=trekker&designs=true')).items[0].variantCount).toBe(3);
+    // The next item typed in by hand gets a code of its own.
+    const next = await product(other.token, { name: 'Shoe horn', salePriceMinor: 5000 });
+    expect(file.text).not.toContain(next.sku);
+    expect(file.text).not.toContain(next.barcode);
   });
 });

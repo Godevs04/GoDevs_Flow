@@ -3,7 +3,7 @@ import { Attachments } from '../documents/Attachments';
 import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { AlertTriangle, Archive, Barcode, Boxes, Copy, FileSpreadsheet, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
+import { AlertTriangle, Archive, Barcode, Boxes, Copy, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { GST_SLABS } from '@godevsflow/shared/billing';
@@ -19,6 +19,7 @@ import { useWords } from '../../pages/trade';
 import { useBatches, useTradeRules } from './common';
 import { CopyDialog, DesignPanel, VariantDialog } from './DesignPanel';
 import { cleanDetails, DetailFields, detailRows } from './DetailFields';
+import { downloadFile } from '../sell/shared';
 import { ImportDialog } from './ImportDialog';
 import { ItemThumb, PhotoPanel } from './ItemPhoto';
 import { PacksPanel } from './PacksPanel';
@@ -58,6 +59,7 @@ export function ProductsPage() {
   const [pageNo, setPageNo] = useState(1);
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [importing, setImporting] = useState(false);
+  const exporting = useMutation({ mutationFn: () => downloadFile('/products/export', {}, 'godevsflow-items.csv'), onError: toast.error });
   const w = useWords();
   const dq = useDebounced(q);
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: Category[] }>('/categories') });
@@ -77,6 +79,7 @@ export function ProductsPage() {
         description="Everything you sell, stock, cook with or produce — with live stock across your warehouses."
         actions={<>
           <Button icon={<Tag className="size-4" />} onClick={() => navigate('/app/products/labels')}>Labels</Button>
+          <Button icon={<Download className="size-4" />} loading={exporting.isPending} onClick={() => exporting.mutate()}>Download</Button>
           {can('catalog.product.create') && <Button icon={<FileSpreadsheet className="size-4" />} onClick={() => setImporting(true)}>Import</Button>}
           {can('catalog.product.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>New {w.item.toLowerCase()}</Button>}
         </>}
@@ -144,7 +147,7 @@ export function ProductsPage() {
         )}
         {list.data && <Pager page={pageNo} total={list.data.total} limit={list.data.limit} onPage={setPageNo} />}
       </Panel>
-      {importing && <ImportDialog items={w.items.toLowerCase()} onClose={() => setImporting(false)} />}
+      {importing && <ImportDialog items={w.items.toLowerCase()} sized={sized} footwear={setup?.newItem.details === 'footwear'} onClose={() => setImporting(false)} />}
       <ProductDrawer product={editing} onClose={() => setEditing(null)} categories={cats.data?.items ?? []} />
     </>
   );
