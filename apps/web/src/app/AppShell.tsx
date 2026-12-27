@@ -48,7 +48,7 @@ export function NavIcon({ name, className }: { name: string; className?: string 
 /** Sidebar groups follow how a business works, not how the code is split. */
 export const MODULE_GROUP: Record<string, string> = {
   pos: 'Sell', crm: 'Sell', wholesale: 'Sell', restaurant: 'Restaurant', retail: 'Boutique', pharmacy: 'Pharmacy', electronics: 'Electronics', services: 'Service desk',
-  catalog: 'Stock', inventory: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
+  catalog: 'Stock', inventory: 'Stock', supermarket: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
   hotel: 'Hotel',
   ecommerce: 'Online store', documents: 'Administration',
   education: 'Education', 'real-estate': 'Real estate',

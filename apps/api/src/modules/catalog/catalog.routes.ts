@@ -21,6 +21,7 @@ import { customFromBody } from '../customization/custom-fields';
 import { assertItemMrp, itemsAboveMrp, packMrpProblem } from './mrp';
 import { assertFreeBarcode, barcodeOwner } from './packs.routes';
 import { lookUpBarcode } from './barcode-provider';
+import { designIds } from './designs';
 import { duplicateProductField, productIn, productOut, RECIPE_INCLUDE, recipeOut } from './product-view';
 
 export const catalogRouter = Router();
@@ -201,7 +202,8 @@ catalogRouter.get('/products', requirePermission('catalog.product.view'), async 
     let picked = await db().product.findMany({ where: { ...where, ...(low ? { trackInventory: true, reorderLevelMilli: { gt: 0 } } : {}) }, select: { id: true, reorderLevelMilli: true }, orderBy });
     if (low) {
       const held = await stockByProduct(picked.map((x) => x.id), at);
-      picked = picked.filter((x) => (held.get(x.id) ?? 0) <= x.reorderLevelMilli);
+      const designs = await designIds(req.auth!.organizationId);
+      picked = picked.filter((x) => (held.get(x.id) ?? 0) <= x.reorderLevelMilli && !(designs.has(x.id) && !held.get(x.id)));
     }
     if (inStock) {
       const held = await stockByProduct(picked.map((x) => x.id), at);

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { designIds } from '../catalog/designs';
 import { costOf, stockTotals } from '../inventory/costing';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
@@ -36,12 +37,13 @@ reportsRouter.get('/dashboard', requirePermission('pos.sale.view'), async (req, 
       SELECT SUM("balanceMinor") AS total, SUM("balanceMinor") FILTER (WHERE "dueDate" < ${now}) AS overdue
       FROM purchase_receipts WHERE "organizationId" = ${org}::uuid AND kind = 'receipt' AND "balanceMinor" > 0`),
     (async () => {
-      const [watched, held] = await Promise.all([
+      const [watched, held, designs] = await Promise.all([
         rawQuery<{ id: string; name: string; unit: string; level: bigint }>(Prisma.sql`
           SELECT id, name, unit, "reorderLevelMilli" AS level FROM products WHERE "organizationId" = ${org}::uuid AND status = 'active' AND "reorderLevelMilli" > 0 ORDER BY name, id`),
         stockTotals({ branchIds: branchIdsFor(req) }),
+        designIds(org),
       ]);
-      return watched.map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: held.get(p.id) ?? 0, reorderLevelMilli: n(p.level) })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli).slice(0, 8);
+      return watched.filter((p) => held.get(p.id) || !designs.has(p.id)).map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: held.get(p.id) ?? 0, reorderLevelMilli: n(p.level) })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli).slice(0, 8);
     })(),
     db().salesInvoice.findMany({ where: { ...scope, status: { not: 'void' } }, select: { id: true, number: true, date: true, totalMinor: true, kind: true, status: true, customerName: true, createdByName: true }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 8 }),
     db().registerShift.findMany({ where: { ...scope, status: 'open' }, select: { id: true, register: true, openedByName: true, openedAt: true } }),

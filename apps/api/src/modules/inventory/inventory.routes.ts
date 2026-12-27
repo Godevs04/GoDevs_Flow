@@ -11,6 +11,7 @@ import { minor, uuid, optDay, optStr } from '../../lib/z';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { StockMovementType } from '../../generated/prisma/enums';
+import { designIds } from '../catalog/designs';
 import { productOut } from '../catalog/product-view';
 import { costOf, stockTotals } from './costing';
 import { reservedAt } from './reservations.service';
@@ -36,7 +37,7 @@ inventoryRouter.get('/stock', requirePermission('inventory.stock.view'), async (
   // Totals need every item, so only what they are made of is read for all; the rest is loaded for the page asked for.
   const org = req.auth!.organizationId;
   const category = uid(req.query.categoryId);
-  const onHand = await stockTotals({ warehouseIds: whIds });
+  const [onHand, designs] = await Promise.all([stockTotals({ warehouseIds: whIds }), designIds(org)]);
   let rows = (await rawQuery<{ id: string; cost: bigint; fine: bigint | null; level: bigint }>(Prisma.sql`
     SELECT p.id, p."avgCostMinor" AS cost, p."avgCostMilli" AS fine, p."reorderLevelMilli" AS level
     FROM products p
@@ -46,6 +47,7 @@ inventoryRouter.get('/stock', requirePermission('inventory.stock.view'), async (
     const qtyMilli = onHand.get(r.id) ?? 0;
     return { id: r.id, qtyMilli, valueMinor: costOf({ avgCostMinor: r.cost, avgCostMilli: r.fine }, qtyMilli), low: Number(r.level) > 0 && qtyMilli <= Number(r.level) };
   });
+  rows = rows.filter((r) => r.qtyMilli !== 0 || !designs.has(r.id));
   if (req.query.filter === 'low') rows = rows.filter((r) => r.low);
   if (req.query.filter === 'out') rows = rows.filter((r) => r.qtyMilli <= 0);
   if (req.query.filter === 'negative') rows = rows.filter((r) => r.qtyMilli < 0);
@@ -183,13 +185,14 @@ inventoryRouter.get('/stock/transfers', requirePermission('inventory.transfer.vi
   const scope: Prisma.StockTransferWhereInput = a.all ? {} : { OR: [{ fromBranchId: { in: [...a.branchIds] } }, { toBranchId: { in: [...a.branchIds] } }] };
   const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : undefined;
   const where: Prisma.StockTransferWhereInput = { ...scope, ...(status ? { status: TRANSFER_STATUSES.includes(status) ? (status as 'in_transit') : { in: [] } } : {}) };
-  const [items, total] = await Promise.all([
+  const [items, total, open] = await Promise.all([
     db().stockTransfer.findMany({ where, include: { lines: { orderBy: { lineNo: 'asc' } } }, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }),
     db().stockTransfer.count({ where }),
+    db().stockTransfer.groupBy({ by: ['status'], where: { ...scope, status: { in: ['requested', 'approved', 'in_transit'] } }, _count: { _all: true } }),
   ]);
   const names = await warehouseNames(items.flatMap((t) => [t.fromWarehouseId, t.toWarehouseId]));
   const mine = (id: string) => a.all || a.branchIds.includes(id);
-  res.json({ items: items.map((t) => ({ ...withLines(t), fromName: names.get(t.fromWarehouseId), toName: names.get(t.toWarehouseId), mySide: { from: mine(t.fromBranchId), to: mine(t.toBranchId) } })), total, page: p, limit });
+  res.json({ items: items.map((t) => ({ ...withLines(t), fromName: names.get(t.fromWarehouseId), toName: names.get(t.toWarehouseId), mySide: { from: mine(t.fromBranchId), to: mine(t.toBranchId) } })), total, page: p, limit, open: Object.fromEntries(open.map((o) => [o.status, o._count._all])) });
 });
 
 inventoryRouter.post('/stock/transfers', requirePermission('inventory.transfer.create'), async (req, res) => {

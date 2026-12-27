@@ -28,7 +28,7 @@ export function TransfersPage() {
   const [mode, setMode] = useState<'send' | 'ask'>('send');
   const list = useQuery({
     queryKey: ['stock-transfers', status, pageNo],
-    queryFn: () => tenantApi.get<{ items: Transfer[]; total: number; limit: number }>('/stock/transfers', { status: status === 'all' ? undefined : status, page: pageNo }),
+    queryFn: () => tenantApi.get<{ items: Transfer[]; total: number; limit: number; open?: Record<string, number> }>('/stock/transfers', { status: status === 'all' ? undefined : status, page: pageNo }),
     placeholderData: (p) => p,
   });
   const close = () => {
@@ -42,7 +42,7 @@ export function TransfersPage() {
         actions={can('inventory.transfer.create') && <><Button icon={<HandHelping className="size-4" />} onClick={() => (setMode('ask'), setOpen(true))}>Ask for stock</Button><Button variant="primary" icon={<Truck className="size-4" />} onClick={() => (setMode('send'), setOpen(true))}>New transfer</Button></>} />
       <Panel flush>
         <div className="border-b border-line px-4 py-3">
-          <Tabs value={status} onChange={(v) => (setStatus(v), setPageNo(1))} items={[{ value: 'requested', label: 'Asked for' }, { value: 'approved', label: 'To send' }, { value: 'in_transit', label: 'In transit' }, { value: 'received', label: 'Received' }, { value: 'cancelled', label: 'Cancelled' }, { value: 'all', label: 'All' }]} />
+          <Tabs value={status} onChange={(v) => (setStatus(v), setPageNo(1))} items={[{ value: 'requested', label: 'Asked for', count: list.data?.open?.requested }, { value: 'approved', label: 'To send', count: list.data?.open?.approved }, { value: 'in_transit', label: 'In transit', count: list.data?.open?.in_transit }, { value: 'received', label: 'Received' }, { value: 'cancelled', label: 'Cancelled' }, { value: 'all', label: 'All' }]} />
         </div>
         {list.isLoading ? <TableSkeleton cols={5} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data?.items.length ? (
           <EmptyState icon={<Truck className="size-6" />} title={status === 'in_transit' ? 'Nothing on the road' : 'No transfers here'}
