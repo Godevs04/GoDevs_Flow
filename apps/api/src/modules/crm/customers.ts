@@ -8,6 +8,7 @@ import { isDuplicateKey } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
 import { minor, optStr, uuid } from '../../lib/z';
 import { evaluate } from '@godevsflow/shared/permissions';
+import { hasAdvanced } from './dealer-terms';
 import { customFromBody } from '../customization/custom-fields';
 
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -42,14 +43,24 @@ export async function assertPriceList(req: Request, priceListId: string | null |
   if (priceListId && !(await db().priceList.findFirst({ where: { id: priceListId, archivedAt: null }, select: { id: true } }))) throw new AppError('VALIDATION_FAILED', 'Choose a price list', { fields: { priceListId: 'Not found' } });
 }
 
+/**
+ * Where orders over the credit limit need an approval (advanced wholesale), the limit and the days may only be changed by
+ * whoever gives that approval. Otherwise anybody could raise the limit and need no approval.
+ */
+export function assertCredit(req: Request, input: { creditLimitMinor?: number; creditDays?: number }, before = { creditLimitMinor: 0, creditDays: 0 }) {
+  if ((input.creditLimitMinor ?? before.creditLimitMinor) === before.creditLimitMinor && (input.creditDays ?? before.creditDays) === before.creditDays) return;
+  if (hasAdvanced({ heldBack: req.auth!.heldBack ?? [] }) && !evaluate(req.auth!, 'wholesale.credit.approve').allowed) throw new AppError('FORBIDDEN', 'Only somebody who may approve credit can change the credit limit or the credit days', { permission: 'wholesale.credit.approve' });
+}
+
 /** Adds a customer, for the apps and for the public API alike. */
 export async function createCustomer(req: Request, input: z.infer<typeof customerSchema>) {
   await assertPriceList(req, input.priceListId);
+  assertCredit(req, input);
   const custom = await customFromBody(req, 'customer');
   const { address, measurements, ...rest } = input;
   const c = await db().customer
     .create({ data: { ...rest, address: jsonValue(address), measurements: jsonValue(measurements), stateCode: stateOf(input), ...(custom && { custom: custom as Prisma.InputJsonValue }) } })
     .catch(dupPhone);
-  await audit(req, { action: 'customer.created', entity: 'customer', entityId: c.id, summary: `Customer ${c.name} added` });
+  await audit(req, { action: 'customer.created', entity: 'customer', entityId: c.id, summary: `Customer ${c.name} added${c.creditLimitMinor ? `, credit limit ₹${(c.creditLimitMinor / 100).toFixed(2)}` : ''}${c.creditDays ? `, ${c.creditDays} credit days` : ''}` });
   return c;
 }

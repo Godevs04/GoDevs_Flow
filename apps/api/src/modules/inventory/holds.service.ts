@@ -89,11 +89,16 @@ export async function receiptsFor(h: { productId: string; warehouseId: string; b
 }
 
 /** Keeps a whole batch back, recalls it, or lets it go again. It counts from the next sale on, at every branch. */
-export async function setBatchStatus(ctx: Ctx, batchId: string, input: { status: 'active' | 'quarantined' | 'recalled'; reason: string }) {
+export async function setBatchStatus(ctx: Ctx, batchId: string, input: { status: 'active' | 'quarantined' | 'recalled'; reason: string }, mine?: string[]) {
   return inTransaction(async (tx) => {
     const before = await tx.batch.findUnique({ where: { id: batchId } });
     if (!before) throw notFound('Batch');
     if (before.status === input.status) throw new AppError('INVALID_STATE', 'The batch already has this status');
+    // It counts at every branch. Who sees only some of them may stop goods they have or had, and release only what no other branch holds.
+    if (mine) {
+      const at = await tx.stockBalance.findMany({ where: { batchId }, select: { warehouseId: true, qtyMilli: true } });
+      if (input.status === 'active' ? at.some((x) => x.qtyMilli !== 0 && !mine.includes(x.warehouseId)) : !at.some((x) => mine.includes(x.warehouseId))) throw new AppError('FORBIDDEN', 'This batch is at a branch you have no access to. Ask somebody who sees all branches.', { allBranches: true });
+    }
     const n = await tx.batch.updateMany({ where: { id: batchId, status: before.status }, data: { status: input.status, statusReason: input.reason, statusAt: new Date(), statusBy: ctx.userId } });
     if (n.count !== 1) throw new AppError('CONFLICT', 'The batch changed meanwhile. Reload and try again.');
     return { before, batch: (await tx.batch.findUnique({ where: { id: batchId } }))! };

@@ -10,7 +10,7 @@ import { optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { deliver } from '../customization/notify.service';
 import { notifyRolesWith } from '../customization/workflow.service';
-import { decide, listSchema, restore, saveList, type Saved } from './price-lists.service';
+import { decide, listSchema, mustWait, restore, saveList, type Saved } from './price-lists.service';
 
 export const priceListsRouter = Router();
 const sameName = (e: unknown): never => { throw isDuplicateKey(e) ? new AppError('VALIDATION_FAILED', 'A price list with this name exists', { fields: { name: 'Already exists' } }) : e; };
@@ -53,7 +53,9 @@ priceListsRouter.put('/price-lists/:id', manage, async (req, res) => {
 });
 priceListsRouter.delete('/price-lists/:id', manage, async (req, res) => {
   const id = idParam(req, 'id', 'Price list');
-  const using = await db().customer.count({ where: { priceListId: id, archivedAt: null } });
+  // Taking a list away changes prices as much as changing it does.
+  if (mustWait(await ctxFrom(req))) throw new AppError('FORBIDDEN', 'Price changes need an approval here. Ask somebody who approves them to remove the list.', { permission: 'wholesale.pricelist.approve' });
+  const using = await db().customer.count({ where: { archivedAt: null, OR: [{ priceListId: id }, { listAssignments: { some: { priceListId: id } } }] } });
   if (using) throw new AppError('INVALID_STATE', `${using} ${using === 1 ? 'customer has' : 'customers have'} this list. Give them another one first.`);
   const classes = await db().priceListAssignment.findMany({ where: { priceListId: id, dealerClass: { archivedAt: null } }, select: { dealerClass: { select: { name: true } } } });
   if (classes.length) throw new AppError('INVALID_STATE', `This list is for ${classes.map((c) => c.dealerClass!.name).join(', ')}. Take the class off the list first.`);

@@ -78,7 +78,8 @@ holdsRouter.post('/stock/batches/:id/status', requirePermission('inventory.hold.
   const input = parse(z.object({ status: z.enum(['active', 'quarantined', 'recalled']), reason }), req.body);
   // Anybody in charge of stock may stop a batch. Letting it go again is a decision.
   if (input.status === 'active' && !evaluate(req.auth!, 'inventory.hold.approve').allowed) throw new AppError('FORBIDDEN', 'You cannot release a batch', { permission: 'inventory.hold.approve' });
-  const { before, batch } = await setBatchStatus(await ctxFrom(req), idParam(req, 'id', 'Batch'), input);
+  const mine = req.auth!.branchAccess.all ? undefined : (await db().warehouse.findMany({ where: branchScope({ auth: req.auth, query: {} }), select: { id: true } })).map((w) => w.id);
+  const { before, batch } = await setBatchStatus(await ctxFrom(req), idParam(req, 'id', 'Batch'), input, mine);
   await audit(req, { action: `stock.batch_${input.status === 'active' ? 'released' : input.status}`, entity: 'batch', entityId: batch.id, changes: { status: { from: before.status, to: batch.status } }, summary: `Batch ${batch.batchNo} ${input.status === 'active' ? 'released for sale' : input.status === 'recalled' ? 'recalled' : 'put in quarantine'}: ${input.reason}` });
   res.json(batch);
 });

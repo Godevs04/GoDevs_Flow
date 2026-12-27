@@ -78,7 +78,7 @@ async function freeName(name: string) {
   const old = await db().priceList.findFirst({ where: { name, archivedAt: { not: null } }, select: { id: true } });
   if (old) await db().priceList.update({ where: { id: old.id }, data: { name: `${name}~${Date.now()}` } });
 }
-const mustWait = (ctx: Ctx) => hasAdvanced(ctx) && ctx.settings.trade.wholesale.approvePrices && !ctx.can('wholesale.pricelist.approve');
+export const mustWait = (ctx: Ctx) => hasAdvanced(ctx) && ctx.settings.trade.wholesale.approvePrices && !ctx.can('wholesale.pricelist.approve');
 const nextVersion = async (id: string) => ((await db().priceListVersion.aggregate({ where: { priceListId: id }, _max: { version: true } }))._max.version ?? 0) + 1;
 const by = (ctx: Ctx) => ({ createdBy: ctx.userId ?? null, createdByName: ctx.userName ?? null });
 

@@ -147,7 +147,7 @@ export function createApp() {
   v1.use(jobFilesRouter);
   // Every route below requires a tenant session; tenant context is bound for the rest of the request.
   v1.use(authenticate);
-  v1.use(['/products', '/stock', '/serials', '/sales'], hideCosts);
+  v1.use(['/products', '/stock', '/serials', '/sales', '/sales-orders', '/quotations'], hideCosts);
   v1.use(
     accountRouter, orgRouter, usersRouter, adminRouter,
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,

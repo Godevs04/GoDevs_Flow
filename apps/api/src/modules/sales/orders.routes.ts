@@ -82,7 +82,9 @@ ordersRouter.post('/sales-orders/:id/confirm', requirePermission('wholesale.orde
   res.json(o);
 });
 ordersRouter.post('/sales-orders/:id/hold', requirePermission('wholesale.order.create'), async (req, res) => {
-  res.json(await holdMore(await ctxFrom(req), await inScope(req)));
+  const o = await holdMore(await ctxFrom(req), await inScope(req));
+  await audit(req, { action: 'sales_order.stock_kept', entity: 'salesOrder', entityId: o.id, branchId: o.branchId, summary: `Sales order ${o.number}: free stock kept for it` });
+  res.json(o);
 });
 /** Makes a bill, so it needs the right to bill as well. */
 ordersRouter.post('/sales-orders/:id/deliver', requirePermission('wholesale.order.create'), requirePermission('pos.sale.create'), async (req, res) => {

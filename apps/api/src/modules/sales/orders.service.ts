@@ -226,7 +226,9 @@ export async function returnFromOrder(ctx: Ctx, id: string, input: OrderReturnIn
   return inTransaction(async () => {
     const o = await lockOrder(id);
     if (input.idempotencyKey) {
-      const before = await db().salesInvoice.findMany({ where: { kind: 'credit_note', idempotencyKey: { startsWith: `${input.idempotencyKey}:` } }, select: { id: true }, orderBy: { id: 'asc' } });
+      // Only credit notes of this order's own bills: the key comes from the client and says nothing about whose return it was.
+      const own = await db().salesInvoice.findMany({ where: { sourceKind: 'sales_order', sourceId: id, kind: 'invoice' }, select: { id: true } });
+      const before = await db().salesInvoice.findMany({ where: { kind: 'credit_note', originalInvoiceId: { in: own.map((b) => b.id) }, idempotencyKey: { in: own.map((b) => `${input.idempotencyKey}:${b.id}`) } }, select: { id: true }, orderBy: { id: 'asc' } });
       if (before.length) return { order: o, notes: await Promise.all(before.map(async (n) => (await loadInvoice(n.id))!)), replayed: true };
     }
     const bills = await db().salesInvoice.findMany({ where: { sourceKind: 'sales_order', sourceId: id, kind: 'invoice', status: { not: 'void' } }, orderBy: [{ date: 'desc' }, { id: 'desc' }], select: { id: true, lines: { orderBy: { lineNo: 'asc' }, select: { lineNo: true, productId: true, qtyMilli: true, returnedQtyMilli: true } } } });
