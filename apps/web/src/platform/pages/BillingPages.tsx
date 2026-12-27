@@ -7,7 +7,7 @@ import { ApiError, platformApi } from '../../lib/api';
 import { date, money } from '../../lib/format';
 import { usePlatform } from '../../lib/session';
 import {
-  Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, toast, Tr, useDebounced, type Tone,
+  Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, Panel, Select, Skeleton, StatTile, Table, TableSkeleton, Tabs, Td, Th, toast, Tr, useDebounced, type Tone,
 } from '../../ui';
 import { InvoicePrintView, InvoiceStatusBadge, paidHow, PaymentBadge, paymentMoney, PaymentsList, REASON_LABEL, type SaasInvoice, type SaasPayment } from '../saas-invoice';
 
@@ -306,38 +306,55 @@ function OrdersTab() {
 }
 
 interface BillingSettings {
-  legalName: string; gstin?: string; pan?: string; state: string; email?: string; phone?: string; sac: string; gstRate: number; invoicePrefix: string; paymentTermsDays: number; graceDays: number; industryChangeMonths: number; industryChangeExtra: 'never' | 'granted' | 'always';
-  address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string };
-  bank?: object;
+  legalName: string; gstin?: string | null; pan?: string | null; state: string; email?: string | null; phone?: string | null; sac: string; gstRate: number; invoicePrefix: string; paymentTermsDays: number; graceDays: number; industryChangeMonths: number; industryChangeExtra: 'never' | 'granted' | 'always';
+  address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string } | null;
+  bank?: object | null;
 }
 
-function SettingsTab() {
+/** 18%, in basis points: the rate offered when the seller becomes registered. */
+const GST_18 = 1800;
+
+export function SettingsTab() {
   const role = usePlatform((s) => s.user?.role);
   const editable = role === 'super_admin';
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: ['p', 'billing', 'settings'], queryFn: () => platformApi.get<BillingSettings>('/billing/settings') });
   const [d, setD] = useState<BillingSettings | null>(null);
+  const [registered, setRegistered] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
-    if (settings.data) setD(settings.data);
+    if (!settings.data) return;
+    setD(settings.data);
+    setRegistered(Boolean(settings.data.gstin));
   }, [settings.data]);
   const save = useMutation({
     mutationFn: () => {
       const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, address, bank } = d!; // Bank details from before online payment are kept, but shown to nobody.
-      return platformApi.put('/billing/settings', { legalName, gstin: gstin ?? '', pan: pan ?? '', state, email: email ?? '', phone, sac, gstRate: Number(gstRate), invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), industryChangeMonths: Number(industryChangeMonths), industryChangeExtra, address, bank });
+      return platformApi.put('/billing/settings', { legalName, gstin: (registered && gstin) || '', pan: pan ?? '', state, email: email ?? '', phone: phone ?? '', sac, gstRate: registered ? Number(gstRate) : 0, invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), industryChangeMonths: Number(industryChangeMonths), industryChangeExtra, address: address ?? undefined, bank: bank ?? undefined });
     },
     onSuccess: async () => (setErrors({}), await qc.invalidateQueries({ queryKey: ['p', 'billing', 'settings'] }), toast.success('Billing settings saved. New invoices use them.')),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   if (settings.isLoading || !d) return settings.isError ? <Panel><ErrorState error={settings.error} onRetry={() => settings.refetch()} /></Panel> : <Skeleton className="h-64 w-full" />;
+  // Without a GSTIN the server charges no GST, so a forgotten number would quietly switch GST off.
+  const submit = () => (registered && !d.gstin?.trim() ? setErrors({ gstin: 'Enter the GSTIN, or switch GST off' }) : save.mutate());
   const set = (k: keyof BillingSettings) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
   const setAddr = (k: keyof NonNullable<BillingSettings['address']>) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, address: { ...d.address, [k]: e.target.value } });
   return (
-    <Panel title="TeamGoDevs as the seller" actions={editable ? <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save settings</Button> : <span className="text-[12px] text-ink-3">Only super admins can edit</span>}>
+    <Panel title="TeamGoDevs as the seller" actions={editable ? <Button variant="primary" loading={save.isPending} onClick={submit}>Save settings</Button> : <span className="text-[12px] text-ink-3">Only super admins can edit</span>}>
       <fieldset disabled={!editable} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Legal name" error={errors.legalName}>{(p) => <Input {...p} value={d.legalName} onChange={set('legalName')} />}</Field>
-        <Field label="Registered state" hint="Same-state tenants get CGST + SGST; others get IGST." error={errors.state}>{(p) => <Input {...p} value={d.state} onChange={set('state')} />}</Field>
-        <Field label="GSTIN" optional hint="Leave it empty if the seller is not registered. No GST is then charged." error={errors.gstin}>{(p) => <Input {...p} value={d.gstin ?? ''} onChange={set('gstin')} className="font-mono" />}</Field>
+        <Field label="Registered state" hint="With GST: same-state tenants get CGST + SGST; others get IGST." error={errors.state}>{(p) => <Input {...p} value={d.state} onChange={set('state')} />}</Field>
+        <div className="flex flex-col gap-3 rounded-lg border border-line p-3 md:col-span-2">
+          <Checkbox checked={registered} onChange={(e) => (setRegistered(e.target.checked), setErrors({}), e.target.checked && !d.gstRate && setD({ ...d, gstRate: GST_18 }))}
+            label="Registered under GST" description={registered ? 'New invoices are tax invoices, and GST comes on top of the prices. Invoices made before stay as they are.' : 'No GST is charged, and no invoice shows any. Switch this on when you have your GSTIN.'} />
+          {registered && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field label="GSTIN" error={errors.gstin}>{(p) => <Input {...p} value={d.gstin ?? ''} onChange={set('gstin')} className="font-mono" />}</Field>
+              <Field label="GST rate (basis points)" hint={`${d.gstRate / 100}% on every plan and add-on. 1800 = 18%.`} error={errors.gstRate}>{(p) => <Input {...p} value={String(d.gstRate)} onChange={(e) => setD({ ...d, gstRate: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
+            </div>
+          )}
+        </div>
         <Field label="PAN" optional error={errors.pan}>{(p) => <Input {...p} value={d.pan ?? ''} onChange={set('pan')} className="font-mono" />}</Field>
         <Field label="Address line" optional>{(p) => <Input {...p} value={d.address?.line1 ?? ''} onChange={setAddr('line1')} />}</Field>
         <Field label="City" optional>{(p) => <Input {...p} value={d.address?.city ?? ''} onChange={setAddr('city')} />}</Field>
@@ -345,7 +362,6 @@ function SettingsTab() {
         <Field label="Phone" optional>{(p) => <Input {...p} value={d.phone ?? ''} onChange={set('phone')} />}</Field>
         <div className="grid grid-cols-3 gap-3 md:col-span-2">
           <Field label="SAC" error={errors.sac}>{(p) => <Input {...p} value={d.sac} onChange={set('sac')} className="font-mono" />}</Field>
-          <Field label="GST rate (basis points)" hint="1800 = 18%. Used only with a GSTIN." error={errors.gstRate}>{(p) => <Input {...p} value={String(d.gstRate)} onChange={(e) => setD({ ...d, gstRate: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
           <Field label="Invoice prefix" error={errors.invoicePrefix}>{(p) => <Input {...p} value={d.invoicePrefix} onChange={set('invoicePrefix')} className="font-mono" />}</Field>
           <Field label="Payment terms (days)" error={errors.paymentTermsDays}>{(p) => <Input {...p} value={String(d.paymentTermsDays)} onChange={(e) => setD({ ...d, paymentTermsDays: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
           <Field label="Grace period (days)" hint="After the due date, before suspension" error={errors.graceDays}>{(p) => <Input {...p} value={String(d.graceDays)} onChange={(e) => setD({ ...d, graceDays: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>

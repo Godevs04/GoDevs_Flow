@@ -93,6 +93,20 @@ SHA-256: `89cb29833853504983d5384ddc9ee36511b23c2d924300f83ed86ff24d5e4034`.
 
 As the owner instructed, TeamGoDevs is not registered for GST: the made-up GSTIN was removed from the seller settings and the rate stays 0. It was tried on the copy first. The legal name, PAN and billing email are still those of the demo company, so the plans were **not** published.
 
+## 27 December 2026, 04:59 UTC: before Starter and Growth went on sale
+
+| Backup | Time (UTC) | Restored | Result |
+|---|---|---|---|
+| `neondb-2026-12-27T04-59-36-742Z` (**live, Neon**) | 04:59:36 | Right after, into an empty PostgreSQL 18 on this computer | Every table matches (rows and content) |
+
+With the owner's approval, in one step, after a trial on the copy:
+
+- The rest of the demo company left the seller settings: legal name, address, phone, PAN, email and bank details. The seller is now "TeamGoDevs", Tamil Nadu, hi@godevsflow.com, without a GSTIN and with a GST rate of 0.
+- Starter (₹999) and Growth (₹1,999) were published. The live website offers both with a 14-day trial, and says that no GST is added.
+- Checked in the same step: no subscription, invoice, price or other plan changed.
+
+Open: "Private Limited" is left out of the name until the company is registered. The owner adds the address. The website says that paid plans are open (`ONLINE_PAYMENTS_LIVE`) only after one real payment and one refund have worked.
+
 **Do not use** the two folders `neondb-2026-12-26T14-37-30-057Z` and `neondb-2026-12-26T14-48-46-101Z`: those backups were interrupted and are not complete.
 
 ## The same for the server, later
