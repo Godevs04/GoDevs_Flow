@@ -84,10 +84,8 @@ export interface OrgSpec {
   name: string;
   legalName: string;
   industry: string;
-  plan: 'growth' | 'enterprise';
+  plan: 'growth' | 'professional' | 'enterprise';
   modules: string[];
-  /** Features agreed beside the plan, for functions no plan on sale has yet. */
-  agreed?: string[];
   /** The shop looks at returned goods first, so every return says in which state they are. */
   inspectsReturns?: boolean;
   ownerEmail: string;

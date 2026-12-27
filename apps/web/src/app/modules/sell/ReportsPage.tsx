@@ -42,6 +42,13 @@ const REPORTS = [
   { key: 'losses', label: 'Damaged, expired and corrected', permission: 'inventory.stock.view', dated: true, only: true, about: 'Stock that was written off or corrected, by reason.' },
   { key: 'suppliers', label: 'Suppliers compared', permission: 'purchasing.receipt.view', dated: true, only: true, about: 'What each supplier delivered, what was refused and what went back.' },
   { key: 'buy-sell', label: 'Bought against sold', permission: 'purchasing.receipt.view', dated: true, only: true, about: 'Items of which you buy more than you sell, and the other way round.' },
+  { key: 'dealer-sales', label: 'Sales by dealer', permission: 'wholesale.report.view', dated: true, about: 'What each dealer bought and returned, how often they buy and what it earned.' },
+  { key: 'dealer-dues', label: 'What dealers owe', permission: 'wholesale.report.view', dated: false, about: 'Dues by how late they are, counted from the credit days agreed with each dealer.' },
+  { key: 'price-list-sales', label: 'Sales by price list', permission: 'wholesale.report.view', dated: true, about: 'What was sold at the prices of each list.' },
+  { key: 'dealer-items', label: 'Dealer sales by item', permission: 'wholesale.report.view', dated: true, about: 'Which items and categories dealers buy.' },
+  { key: 'order-fulfilment', label: 'Orders fulfilled', permission: 'wholesale.report.view', dated: true, about: 'How much of what was ordered went out, and how much of it by the promised day.' },
+  { key: 'open-orders', label: 'Orders to deliver', permission: 'wholesale.report.view', dated: false, about: 'Confirmed orders with goods still to go, by promised day.' },
+  { key: 'back-orders', label: 'Back orders', permission: 'wholesale.report.view', dated: false, about: 'Items that orders wait for, beside what is free and on the way.' },
   { key: 'warranty-ending', label: 'Warranty ending', permission: 'electronics.warranty.view', dated: false, about: 'Units you sold whose warranty ends within 30 days, with the customer to call.' },
 ] as const;
 /** The trade's own reports come first; those marked `only` appear just for trades that use them. */

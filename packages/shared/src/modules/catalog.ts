@@ -107,7 +107,7 @@ export const MODULE_CATALOG: ModuleDef[] = [
   },
   {
     id: 'wholesale', name: 'Wholesale & distribution', description: 'Wholesale price tier, credit limits, credit sales, outstanding tracking, and dispatch with delivery challans, e-way bill check and proof of delivery.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing', 'crm'], industries: ['wholesale', 'footwear'], implemented: true,
-    nav: [{ path: '/app/sales-orders', label: 'Sales orders', icon: 'ClipboardCheck', permission: 'wholesale.order.view' }, { path: '/app/price-lists', label: 'Price lists', icon: 'Tags', permission: 'wholesale.pricelist.view' }, { path: '/app/dispatch', label: 'Dispatch', icon: 'Truck', permission: 'wholesale.dispatch.view' }],
+    nav: [{ path: '/app/sales-orders', label: 'Sales orders', icon: 'ClipboardCheck', permission: 'wholesale.order.view' }, { path: '/app/price-lists', label: 'Price lists', icon: 'Tags', permission: 'wholesale.pricelist.view' }, { path: '/app/dealers', label: 'Dealer classes', icon: 'Handshake', permission: 'wholesale.dealer.view' }, { path: '/app/back-orders', label: 'Back orders', icon: 'PackageSearch', permission: 'wholesale.backorder.view' }, { path: '/app/dispatch', label: 'Dispatch', icon: 'Truck', permission: 'wholesale.dispatch.view' }],
   },
   {
     id: 'pharmacy', name: 'Pharmacy', description: 'Medicine details, batch and expiry control (FEFO), prescription register.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing'], industries: ['pharmacy'], implemented: true,

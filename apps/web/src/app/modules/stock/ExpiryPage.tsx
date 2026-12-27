@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { AlarmClock, CalendarClock, CalendarX2, PackageMinus } from 'lucide-react';
+import { AlarmClock, Bell, CalendarClock, CalendarX2, PackageMinus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { tenantApi } from '../../../lib/api';
@@ -8,6 +8,7 @@ import { date, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, EmptyState, ErrorState, PageHeader, Panel, SearchInput, StatTile, Table, TableSkeleton, Tabs, Td, Th, qty } from '../../../ui';
 import { BATCH_STATUS, BatchDrawer } from './BatchDrawer';
+import { ExpiryNoticesDialog } from './ExpiryNotices';
 import { WarehouseSelect, useTradeRules, type BatchRow } from './common';
 
 function band(days: number | null, near: number) {
@@ -27,6 +28,7 @@ export function ExpiryPage() {
   const [warehouseId, setWarehouseId] = useState('');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [notices, setNotices] = useState(false);
   const near = useTradeRules().nearExpiryDays;
   const medicines = useTenant((s) => s.session?.organization.industry) === 'pharmacy';
   const list = useQuery({
@@ -42,7 +44,7 @@ export function ExpiryPage() {
   return (
     <>
       <PageHeader title="Batches & expiry" description="Sell first what expires first. Billing already picks the earliest batch (FEFO); this screen is for pulling stock off the shelf in time."
-        actions={can('inventory.adjustment.create') && expired.length > 0 && <Button variant="danger" icon={<PackageMinus className="size-4" />} onClick={() => navigate('/app/stock/adjustments?new=1&reason=expiry')}>Write off expired</Button>} />
+        actions={<><Button icon={<Bell className="size-4" />} onClick={() => setNotices(true)}>Notices</Button>{can('inventory.adjustment.create') && expired.length > 0 && <Button variant="danger" icon={<PackageMinus className="size-4" />} onClick={() => navigate('/app/stock/adjustments?new=1&reason=expiry')}>Write off expired</Button>}</>} />
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatTile label="Expired, still in stock" tone="danger" icon={<CalendarX2 className="size-4" />} value={expired.length} sub={showValue ? `${money(sum(expired))} at cost` : 'batches'} />
         <StatTile label={`Expiring within ${near} days`} tone="warning" icon={<AlarmClock className="size-4" />} value={soon.length} sub={showValue ? `${money(sum(soon))} at cost` : 'batches'} />
@@ -83,6 +85,7 @@ export function ExpiryPage() {
         )}
       </Panel>
       <BatchDrawer id={open} onClose={() => setOpen(null)} />
+      {notices && <ExpiryNoticesDialog onClose={() => setNotices(false)} />}
     </>
   );
 }

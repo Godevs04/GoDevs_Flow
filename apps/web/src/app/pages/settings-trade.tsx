@@ -17,7 +17,8 @@ export function TradeSettingsPanel() {
   const q = useQuery({ queryKey: ['business-settings'], queryFn: () => tenantApi.get<{ tradeConfig: TradeConfig }>('/settings/business') });
   const [d, setD] = useState<TradeConfig | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => { if (q.data) setD(q.data.tradeConfig); }, [q.data]);
+  const [days, setDays] = useState('');
+  useEffect(() => { if (q.data) { setD(q.data.tradeConfig); setDays(q.data.tradeConfig.expiryNotices.days.join(', ')); } }, [q.data]);
   const save = useMutation({
     mutationFn: () => tenantApi.patch('/settings/business', { tradeConfig: { ...d!, returns: { ...d!.returns, reasons: d!.returns.reasons.map((r) => r.trim()).filter(Boolean) } } }),
     onSuccess: () => { setErrors({}); toast.success('Rules saved'); void qc.invalidateQueries({ queryKey: ['business-settings'] }); void qc.invalidateQueries({ queryKey: ['trade-rules'] }); },
@@ -42,6 +43,12 @@ export function TradeSettingsPanel() {
             {errors['tradeConfig.returns.methods'] && <p role="alert" className="mt-1 text-[12.5px] text-danger">{errors['tradeConfig.returns.methods']}</p>}
           </fieldset>
           <Field label="Reasons to choose from" optional className="md:col-span-3" hint="With commas between them. Another reason may still be typed.">{(f) => <Input {...f} value={r.reasons.join(', ')} onChange={(e) => setR({ reasons: e.target.value.split(',').map((x) => x.replace(/^ /, '')) })} />}</Field>
+          <Checkbox className="md:col-span-3" checked={d.expiryNotices.enabled} onChange={(e) => setD({ ...d, expiryNotices: { ...d.expiryNotices, enabled: e.target.checked } })} label="Send notices about batches that expire" description="Once per batch for each step. Who is told is chosen under Batches & expiry, Notices." />
+          {d.expiryNotices.enabled && <>
+            <Field label="Days before the last day" hint="With commas between them, up to six" error={errors['tradeConfig.expiryNotices.days']}>{(f) => <Input {...f} inputMode="numeric" value={days} onChange={(e) => { setDays(e.target.value); setD({ ...d, expiryNotices: { ...d.expiryNotices, days: [...new Set(e.target.value.split(',').map((x) => Math.floor(Number(x))).filter((n) => n > 0))].sort((a, b) => b - a) } }); }} />}</Field>
+            <Checkbox className="self-center md:col-span-2" checked={d.expiryNotices.onExpiry} onChange={(e) => setD({ ...d, expiryNotices: { ...d.expiryNotices, onExpiry: e.target.checked } })} label="And once more when the last day is over" />
+          </>}
+          {can('wholesale.dealer.view') && <Checkbox className="md:col-span-3" checked={d.wholesale.approvePrices} onChange={(e) => setD({ ...d, wholesale: { ...d.wholesale, approvePrices: e.target.checked } })} label="Changes of price lists need approval" description="A change waits until somebody who may approve prices says yes. Until then the old prices count." />}
           {shoes && <Field label="Shoe sizes are in" hint="For new designs. Each design can have its own.">{(f) => <Select {...f} value={d.sizeSystem} onChange={(e) => setD({ ...d, sizeSystem: e.target.value as TradeConfig['sizeSystem'] })}>{SIZE_SYSTEMS.map((s) => <option key={s}>{s}</option>)}</Select>}</Field>}
         </fieldset>
       )}

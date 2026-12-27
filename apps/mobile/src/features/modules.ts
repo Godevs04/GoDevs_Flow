@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import { BadgeCheck, Boxes, ClipboardList, ShieldAlert, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, IndianRupee, Landmark, PackageCheck, PackagePlus, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
+import { BadgeCheck, Boxes, ClipboardList, ShieldAlert, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, Handshake, IndianRupee, Landmark, PackageCheck, PackagePlus, PackageSearch, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
 
 export interface Entry { label: string; about: string; href: Href; icon: LucideIcon; needs: string | string[] }
 /** Everything the app can open. An entry appears only when its module is active and the role allows it. */
@@ -8,6 +8,9 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
     { label: 'New sale', about: 'Bill items and take payment', href: '/pos', icon: ScanBarcode, needs: 'pos.sale.create' },
     { label: 'Sales', about: 'Invoices, returns and sharing', href: '/sales', icon: ReceiptText, needs: 'pos.sale.view' },
     { label: 'Sales orders', about: 'Orders of dealers, delivered in parts', href: '/sales-orders', icon: ClipboardList, needs: 'wholesale.order.view' },
+    { label: 'Price lists', about: 'Prices agreed with dealers', href: '/price-lists', icon: Tags, needs: 'wholesale.pricelist.view' },
+    { label: 'Dealer classes', about: 'Common terms for groups of dealers', href: '/dealers', icon: Handshake, needs: 'wholesale.dealer.view' },
+    { label: 'Back orders', about: 'What orders still wait for', href: '/back-orders', icon: PackageSearch, needs: 'wholesale.backorder.view' },
     { label: 'Cash shift', about: 'Open, count and close your drawer', href: '/shift', icon: Wallet, needs: 'pos.register.view' },
     { label: 'Customers', about: 'Contacts, balances and receipts', href: '/customers', icon: Users, needs: 'crm.customer.view' },
   ] },
@@ -33,7 +36,7 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
     { label: 'Money', about: 'In, out, dues and GST', href: '/money', icon: IndianRupee, needs: 'accounting.summary.view' },
     { label: 'Expenses', about: 'Record and review spending', href: '/expenses', icon: WalletCards, needs: 'accounting.expense.view' },
     { label: 'Financial summary', about: 'Profit, cash and bank', href: '/finance', icon: Landmark, needs: 'accounting.report.view' },
-    { label: 'Reports', about: 'Sales, payments and stock', href: '/reports', icon: ChartColumn, needs: ['pos.report.view', 'purchasing.receipt.view', 'inventory.valuation.view', 'crm.customer.view'] },
+    { label: 'Reports', about: 'Sales, payments and stock', href: '/reports', icon: ChartColumn, needs: ['pos.report.view', 'purchasing.receipt.view', 'inventory.valuation.view', 'crm.customer.view', 'wholesale.report.view'] },
   ] },
   { title: 'People', entries: [
     { label: 'Employees', about: 'Staff directory', href: '/employees', icon: UsersRound, needs: 'hrm.employee.view' },

@@ -1,3 +1,4 @@
+import { DealerPanel } from './DealersPage';
 import { usePriceLists } from './PriceListsPage';
 import { customPayload, useCustomFieldDefs } from '../customize/api';
 import { Attachments } from '../documents/Attachments';
@@ -175,7 +176,7 @@ export function CustomerDetailPage() {
   const isOwner = useIsOwner();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'bills' | 'receipts' | 'statement' | 'measurements'>('bills');
+  const [tab, setTab] = useState<'bills' | 'receipts' | 'statement' | 'dealer' | 'measurements'>('bills');
   const [cancelling, setCancelling] = useState<{ id: string; number: string; amountMinor: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -219,10 +220,11 @@ export function CustomerDetailPage() {
             { value: 'bills', label: 'Bills', count: invoices.length },
             { value: 'receipts', label: 'Payments', count: receipts.length },
             { value: 'statement', label: 'Statement' },
+            ...(can('wholesale.dealer.view') ? [{ value: 'dealer' as const, label: 'Dealer' }] : []),
             ...(measurements.length ? [{ value: 'measurements' as const, label: 'Measurements' }] : []),
           ]} />
         </div>
-        {branches.limited && tab !== 'measurements' && <p className="border-b border-line px-4 py-2 text-[12.5px] text-ink-3">{tab === 'statement' ? 'Entries of your branches only, so the last balance can differ from what they owe in all.' : 'Your branches only.'}</p>}
+        {branches.limited && tab !== 'measurements' && tab !== 'dealer' && <p className="border-b border-line px-4 py-2 text-[12.5px] text-ink-3">{tab === 'statement' ? 'Entries of your branches only, so the last balance can differ from what they owe in all.' : 'Your branches only.'}</p>}
         {tab === 'bills' && (!invoices.length ? <EmptyState title="No bills yet" body="Bills for this customer will be listed here." /> : (
           <Table>
             <thead><tr><Th>Bill</Th><Th>Date</Th><Th>Items</Th><Th>Status</Th><Th align="right">Total</Th><Th align="right">Due</Th></tr></thead>
@@ -260,6 +262,7 @@ export function CustomerDetailPage() {
             ))}</tbody>
           </Table>
         ))}
+        {tab === 'dealer' && <DealerPanel customerId={c.id} />}
         {tab === 'measurements' && <div className="p-4"><Meta items={measurements.map(([k, v]) => [k, v])} /></div>}
       </Panel>
       <CustomerDrawer customer={editing ? c : null} onClose={() => setEditing(false)} />

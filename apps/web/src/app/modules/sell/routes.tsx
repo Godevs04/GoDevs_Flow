@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { Gate } from '../../Gate';
 import { CustomerDetailPage, CustomersPage } from './CustomersPage';
+import { BackOrdersPage, DealersPage } from './DealersPage';
 import { DispatchPage } from './DispatchPage';
 import { ChallanPrintPage } from './print/ChallanPrintPage';
 import { PrintDesignerPage } from './print/PrintDesignerPage';
@@ -23,6 +24,8 @@ export const sellRoutes: RouteObject[] = [
   { path: 'offers', element: <Gate permission="pos.promotion.view"><OffersPage /></Gate> },
   { path: 'sales-orders', element: <Gate permission="wholesale.order.view"><SalesOrdersPage /></Gate> },
   { path: 'price-lists', element: <Gate permission="wholesale.pricelist.view"><PriceListsPage /></Gate> },
+  { path: 'dealers', element: <Gate permission="wholesale.dealer.view"><DealersPage /></Gate> },
+  { path: 'back-orders', element: <Gate permission="wholesale.backorder.view"><BackOrdersPage /></Gate> },
   { path: 'dispatch', element: <Gate permission="wholesale.dispatch.view"><DispatchPage /></Gate> },
   { path: 'print/challan/:id', element: <Gate permission="wholesale.dispatch.view"><ChallanPrintPage /></Gate> },
   { path: 'registers', element: <Gate permission="pos.register.view"><RegistersPage /></Gate> },

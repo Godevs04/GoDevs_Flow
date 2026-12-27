@@ -1,21 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardCheck, PackageCheck, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import { ClipboardCheck, PackageCheck, Pencil, Plus, Printer, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
-import { countOf, date, money } from '../../../lib/format';
+import { countOf, date, dateTime, money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, PartyPicker, ProductPicker, QtyInput, RateInput, SearchInput, Select, Skeleton, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast, useDebounced, type PartyLite, type ProductLite } from '../../../ui';
 import { statusTone, SerialPicker } from '../stock/common';
 import { SizeQtyDialog, isDesign } from '../stock/sizes';
+import { ReasonField, ReturnLines, toReturn, useReturnRules, type Back, type ReturnBill } from './ReturnLines';
 import { METHOD_LABEL, type Invoice } from './shared';
 
 type Status = 'draft' | 'confirmed' | 'part_fulfilled' | 'fulfilled' | 'closed' | 'cancelled';
 export const ORDER_STATUS: Record<Status, string> = { draft: 'Draft', confirmed: 'Confirmed', part_fulfilled: 'Partly delivered', fulfilled: 'Delivered', closed: 'Closed short', cancelled: 'Cancelled' };
-interface Head { id: string; number: string; date: string; status: Status; branchId: string; warehouseId: string; customerId: string; customerName: string; customerPhone?: string | null; customerRef?: string | null; promisedAt?: string | null; note?: string | null; endReason?: string | null; totalMinor: number }
-interface OLine { productId: string; name: string; sku: string; unit: string; qtyMilli: number; fulfilledQtyMilli: number; heldQtyMilli: number; freeMilli: number; unitPriceMinor: number; discountRate: number; taxRate: number; totalMinor: number; tracking: 'none' | 'batch' | 'serial' }
+interface Head { id: string; number: string; date: string; status: Status; branchId: string; warehouseId: string; customerId: string; customerName: string; customerPhone?: string | null; customerRef?: string | null; promisedAt?: string | null; note?: string | null; endReason?: string | null; creditApprovedByName?: string | null; quotationId?: string | null; totalMinor: number }
+interface OLine { productId: string; name: string; sku: string; unit: string; qtyMilli: number; fulfilledQtyMilli: number; returnedQtyMilli?: number; heldQtyMilli: number; freeMilli: number; unitPriceMinor: number; discountRate: number; taxRate: number; totalMinor: number; tracking: 'none' | 'batch' | 'serial' }
 interface Order extends Head { subtotalMinor: number; discountMinor: number; taxMinor: number; lines: OLine[] }
-interface Detail { order: Order; bills: { id: string; number: string; date: string; totalMinor: number; balanceMinor: number; status: string }[]; customer: (PartyLite & { balanceMinor: number; creditLimitMinor: number }) | null }
+interface Challan { id: string; number: string; status: string; dispatchedAt?: string | null; deliveredAt?: string | null; receivedBy?: string | null; transporter?: string | null; vehicleNo?: string | null; lrNumber?: string | null }
+interface Detail { challans?: Challan[]; credit?: { owedMinor: number; onOrderMinor: number; limitMinor: number; leftMinor: number | null } | null; history?: { id: string; at: string; summary: string; actorName?: string | null }[]; order: Order; bills: { id: string; number: string; date: string; totalMinor: number; balanceMinor: number; status: string }[]; customer: (PartyLite & { balanceMinor: number; creditLimitMinor: number }) | null }
 const REFRESH = ['sales-orders', 'sales-order', 'stock', 'product', 'products', 'sales', 'customers', 'customer', 'dashboard'];
 const useRefresh = () => { const qc = useQueryClient(); return () => REFRESH.forEach((k) => void qc.invalidateQueries({ queryKey: [k] })); };
 const left = (l: OLine) => l.qtyMilli - l.fulfilledQtyMilli;
@@ -77,6 +79,7 @@ function OrderDrawer({ id, onClose, onEdit }: { id: string | null; onClose: () =
   const q = useQuery({ queryKey: ['sales-order', id], queryFn: () => tenantApi.get<Detail>(`/sales-orders/${id}`), enabled: Boolean(id) });
   const [delivering, setDelivering] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [returning, setReturning] = useState(false);
   const act = useMutation({
     mutationFn: (what: 'confirm' | 'hold') => tenantApi.post<Order>(`/sales-orders/${id}/${what}`),
     onSuccess: (o, what) => {
@@ -90,24 +93,29 @@ function OrderDrawer({ id, onClose, onEdit }: { id: string | null; onClose: () =
   const live = o?.status === 'confirmed' || o?.status === 'part_fulfilled';
   const may = can('wholesale.order.create');
   const short = o?.lines.some((l) => l.heldQtyMilli < left(l));
+  const back = can('wholesale.dealer.view') && can('pos.sale.refund') && o?.lines.some((l) => l.fulfilledQtyMilli > (l.returnedQtyMilli ?? 0));
+  const { credit, challans, history } = q.data ?? {};
   return (
     <Drawer open={Boolean(id)} onClose={onClose} width={720} title={o?.number ?? 'Sales order'} subtitle={o ? `${o.customerName}, ${date(o.date)}` : undefined}
-      footer={o && may && <>
-        {(live || o.status === 'draft') && <Button variant="danger" className="mr-auto" onClick={() => setEnding(true)}>{o.status === 'part_fulfilled' ? 'Close the rest' : 'Cancel order'}</Button>}
-        {o.status === 'draft' && <><Button icon={<Pencil className="size-4" />} onClick={() => onEdit(o)}>Change</Button><Button variant="primary" loading={act.isPending} onClick={() => act.mutate('confirm')}>Confirm and keep stock</Button></>}
-        {live && short && <Button loading={act.isPending} onClick={() => act.mutate('hold')}>Keep new stock</Button>}
-        {live && can('pos.sale.create') && <Button variant="primary" icon={<PackageCheck className="size-4" />} onClick={() => setDelivering(true)}>Deliver and bill</Button>}
+      footer={o && (may || back) && <>
+        {may && (live || o.status === 'draft') && <Button variant="danger" className="mr-auto" onClick={() => setEnding(true)}>{o.status === 'part_fulfilled' ? 'Close the rest' : 'Cancel order'}</Button>}
+        {back && <Button icon={<Undo2 className="size-4" />} onClick={() => setReturning(true)}>Goods came back</Button>}
+        {may && o.status === 'draft' && <><Button icon={<Pencil className="size-4" />} onClick={() => onEdit(o)}>Change</Button><Button variant="primary" loading={act.isPending} onClick={() => act.mutate('confirm')}>Confirm and keep stock</Button></>}
+        {may && live && short && <Button loading={act.isPending} onClick={() => act.mutate('hold')}>Keep new stock</Button>}
+        {may && live && can('pos.sale.create') && <Button variant="primary" icon={<PackageCheck className="size-4" />} onClick={() => setDelivering(true)}>Deliver and bill</Button>}
       </>}>
       {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !o ? <Skeleton className="h-60 w-full" /> : (
         <div className="space-y-4 text-[13px]">
           <div className="flex flex-wrap items-center gap-2"><Badge tone={statusTone(o.status)}>{ORDER_STATUS[o.status]}</Badge>{o.promisedAt && <span className="text-ink-2">Promised for {date(o.promisedAt)}</span>}{o.customerRef && <span className="text-ink-2">Their ref. {o.customerRef}</span>}</div>
           {(o.note || o.endReason) && <p className="text-ink-2">{[o.note, o.endReason].filter(Boolean).join(' · ')}</p>}
+          {credit && (live || o.status === 'draft') && <p className={credit.leftMinor !== null && credit.leftMinor < o.totalMinor && o.status === 'draft' ? 'text-warning' : 'text-ink-2'}>{credit.leftMinor === null ? 'No credit limit: bills of this order must be paid at once.' : `Room for credit before this order: ${money(credit.leftMinor)} of ${money(credit.limitMinor)}. Owed ${money(credit.owedMinor)}, on other orders ${money(credit.onOrderMinor)}.`}</p>}
+          {o.creditApprovedByName && <p className="text-ink-2">Over the credit limit, approved by {o.creditApprovedByName}.</p>}
           <div className="overflow-x-auto"><table className="w-full">
             <thead><tr className="text-left text-[12px] text-ink-3"><th className="py-1.5 font-medium">Item</th>{['Ordered', 'Delivered', 'Kept', 'Free', 'Rate', 'Amount'].map((h) => <th key={h} className="py-1.5 pl-3 text-right font-medium">{h}</th>)}</tr></thead>
             <tbody>{o.lines.map((l) => (
               <tr key={l.productId} className="border-t border-line tabular">
                 <td className="py-2"><Link to={`/app/products/${l.productId}`} className="font-medium hover:text-brand">{l.name}</Link><span className="block font-mono text-2xs text-ink-3">{l.sku}</span></td>
-                <td className="py-2 pl-3 text-right">{qty(l.qtyMilli)}</td><td className="py-2 pl-3 text-right">{qty(l.fulfilledQtyMilli)}</td>
+                <td className="py-2 pl-3 text-right">{qty(l.qtyMilli)}</td><td className="py-2 pl-3 text-right">{qty(l.fulfilledQtyMilli)}{!!l.returnedQtyMilli && <span className="block text-2xs text-ink-3">{qty(l.returnedQtyMilli)} came back</span>}</td>
                 <td className={`py-2 pl-3 text-right ${live && l.heldQtyMilli < left(l) ? 'font-medium text-warning' : ''}`}>{qty(l.heldQtyMilli)}</td><td className="py-2 pl-3 text-right text-ink-3">{qty(l.freeMilli)}</td>
                 <td className="py-2 pl-3 text-right">{money(l.unitPriceMinor)}{l.discountRate ? <span className="block text-2xs text-ink-3">−{l.discountRate / 100}%</span> : null}</td><td className="py-2 pl-3 text-right font-medium">{money(l.totalMinor)}</td>
               </tr>
@@ -117,8 +125,11 @@ function OrderDrawer({ id, onClose, onEdit }: { id: string | null; onClose: () =
           {!!q.data!.bills.length && <section><h3 className="mb-1 font-semibold">Deliveries</h3><ul className="divide-y divide-line">{q.data!.bills.map((b) => (
             <li key={b.id} className="flex items-center gap-3 py-2"><Link to={`/app/sales/${b.id}`} className="font-mono font-medium text-brand hover:underline">{b.number}</Link><span className="text-ink-3">{date(b.date)}{b.status === 'void' ? ', void' : ''}</span><span className="ml-auto text-right tabular">{money(b.totalMinor)}{b.balanceMinor > 0 && <span className="block text-2xs text-warning">{money(b.balanceMinor)} still owed</span>}</span><Link to={`/app/print/sale/${b.id}`} aria-label={`Print ${b.number}`} className="text-ink-3 hover:text-brand"><Printer className="size-4" /></Link></li>
           ))}</ul></section>}
+          {!!challans?.length && <section><h3 className="mb-1 font-semibold">On the way</h3><ul className="divide-y divide-line">{challans.map((c) => <li key={c.id} className="flex flex-wrap items-center gap-x-3 py-2"><span className="font-mono font-medium">{c.number}</span><Badge tone={c.deliveredAt ? 'positive' : 'info'}>{c.deliveredAt ? `Arrived ${date(c.deliveredAt)}` : c.dispatchedAt ? `Left ${date(c.dispatchedAt)}` : 'To be sent'}</Badge><span className="text-ink-3">{[c.transporter, c.vehicleNo, c.lrNumber && `LR ${c.lrNumber}`, c.receivedBy && `received by ${c.receivedBy}`].filter(Boolean).join(', ')}</span></li>)}</ul></section>}
+          {!!history?.length && <details><summary className="cursor-pointer font-semibold">History</summary><ol className="mt-1 space-y-1">{history.map((h) => <li key={h.id} className="text-ink-2"><span className="text-ink-3">{dateTime(h.at)}{h.actorName && `, ${h.actorName}`}:</span> {h.summary}</li>)}</ol></details>}
         </div>
       )}
+      {o && returning && <OrderReturnDialog o={o} onClose={() => setReturning(false)} />}
       {o && delivering && <DeliverDialog detail={q.data!} onClose={() => setDelivering(false)} />}
       {o && ending && <EndDialog o={o} onClose={() => setEnding(false)} />}
     </Drawer>
@@ -133,6 +144,36 @@ function EndDialog({ o, onClose }: { o: Order; onClose: () => void }) {
     <Dialog open onClose={onClose} tone="danger" title={o.status === 'part_fulfilled' ? `Close the rest of ${o.number}?` : `Cancel ${o.number}?`} footer={<><Button onClick={onClose}>Back</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={end.isPending} onClick={() => end.mutate()}>{o.status === 'part_fulfilled' ? 'Close order' : 'Cancel order'}</Button></>}>
       <p className="text-[13px]">What was kept for this order is free to sell again. Bills already made stay as they are.</p>
       <Field label="Reason" className="mt-3">{(f) => <Input {...f} data-autofocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+    </Dialog>
+  );
+}
+
+/** Goods of the order that come back, whichever delivery they were in. The server makes the credit notes. */
+function OrderReturnDialog({ o, onClose }: { o: Order; onClose: () => void }) {
+  const refresh = useRefresh();
+  const rules = useReturnRules();
+  const [back, setBack] = useState<Back>({});
+  const [reason, setReason] = useState('');
+  const methods = (['store_credit', 'cash', 'upi', 'card', 'bank'] as const).filter(rules.allows);
+  const [method, setMethod] = useState<string>(methods[0] ?? 'store_credit');
+  const [error, setError] = useState('');
+  const bill = { id: o.id, number: o.number, branchId: o.branchId, customerId: o.customerId, balanceMinor: 0, lines: o.lines.map((l) => ({ ...l, qtyMilli: l.fulfilledQtyMilli })) } as unknown as ReturnBill;
+  const lines = toReturn(back);
+  const wrong = lines.some((l) => l.qtyMilli > o.lines[l.index]!.fulfilledQtyMilli - (o.lines[l.index]!.returnedQtyMilli ?? 0) || (rules.inspect && !l.condition));
+  const save = useMutation({
+    mutationFn: () => postOnce<{ creditNotes: { number: string; totalMinor: number }[] }>(`/sales-orders/${o.id}/return`, { lines, refundMethod: method, reason }),
+    onSuccess: (r) => { toast.success(`Credit note ${r.creditNotes.map((n) => n.number).join(', ')} for ${money(r.creditNotes.reduce((a, n) => a + n.totalMinor, 0))}`); refresh(); onClose(); },
+    onError: (e) => setError((e as Error).message),
+  });
+  return (
+    <Dialog open wide onClose={onClose} title={`Goods back from ${o.number}`} footer={<><Button onClick={onClose}>Back</Button><Button variant="primary" disabled={!lines.length || wrong || reason.trim().length < 3} loading={save.isPending} onClick={() => (setError(''), save.mutate())}>Take back</Button></>}>
+      <p className="mb-3 text-[13px]">What is still owed on the bills goes down first. Only the rest is given back.</p>
+      <ReturnLines inv={bill} back={back} onChange={setBack} each={rules.each} inspect={rules.inspect} />
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Field label="Give the rest back as">{(f) => <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>{methods.map((m) => <option key={m} value={m}>{m === 'store_credit' ? 'Store credit' : METHOD_LABEL[m]}</option>)}</Select>}</Field>
+        <ReasonField value={reason} onChange={setReason} reasons={rules.reasons} />
+      </div>
+      {error && <p role="alert" className="mt-3 rounded-control bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
     </Dialog>
   );
 }

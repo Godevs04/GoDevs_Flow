@@ -22,7 +22,7 @@ import { NotificationBell } from './modules/customize/NotificationBell';
 import { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
 import { Wordmark } from '../ui/brand';
 import { ConfirmEmailBar } from './account-links-pages';
-import { BadgePercent, DoorOpen, ShieldAlert, Star } from 'lucide-react';
+import { BadgePercent, DoorOpen, PackageSearch, ShieldAlert, Star } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -65,7 +65,7 @@ GROUP_ORDER.splice(GROUP_ORDER.indexOf('Service desk'), 0, 'Workshop', 'Transpor
 GROUP_ORDER.splice(GROUP_ORDER.indexOf('Administration'), 0, 'Education', 'Real estate');
 GROUP_ORDER.splice(GROUP_ORDER.indexOf('Sell') + 1, 0, 'Online store');
 // HR completeness: reviews and exits nav icons.
-Object.assign(NAV_ICONS, { Star, DoorOpen });
+Object.assign(NAV_ICONS, { Star, DoorOpen, PackageSearch });
 /** Screens that need the whole canvas (counter, kitchen, order taking). */
 const FULL_BLEED = [/^\/app\/pos/, /^\/app\/kitchen/, /^\/app\/restaurant\/order/];
 

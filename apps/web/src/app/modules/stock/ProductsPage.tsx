@@ -21,11 +21,11 @@ import { CopyDialog, DesignPanel, VariantDialog } from './DesignPanel';
 import { cleanDetails, DetailFields, detailRows } from './DetailFields';
 import { downloadFile } from '../sell/shared';
 import { ImportDialog } from './ImportDialog';
-import { ItemThumb, PhotoPanel } from './ItemPhoto';
+import { ItemThumb, PhotoPanel, type Photo } from './ItemPhoto';
 import { PacksPanel } from './PacksPanel';
 
 export interface Category { id: string; name: string; productCount?: number; nonReturnable?: boolean }
-export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown>; nonReturnable?: boolean; imageUrl?: string | null; details?: ProductDetails | null; minAdvertisedMinor?: number | null; variantCount?: number };
+export type Product = Omit<ProductLite, "wholesalePriceMinor" | "warrantyMonths" | "mrpMinor"> & { photos?: Photo[]; brand?: string; mrpMinor?: number | null; wholesalePriceMinor?: number | null; warrantyMonths?: number | null; reorderQtyMilli?: number; pluCode?: string | null; description?: string; variantGroupId?: string; custom?: Record<string, unknown>; nonReturnable?: boolean; imageUrl?: string | null; details?: ProductDetails | null; minAdvertisedMinor?: number | null; variantCount?: number };
 
 const KIND_LABEL: Record<string, string> = {
   standard: 'Stock item', service: 'Service', menu_item: 'Menu item', ingredient: 'Ingredient', raw_material: 'Raw material', finished_good: 'Finished good', semi_finished: 'Semi-finished', medicine: 'Medicine',
@@ -387,7 +387,7 @@ export function ProductDetailPage() {
             ...(p.menu?.station ? [['Station', p.menu.station] as [string, React.ReactNode]] : []),
           ]} />
         </Panel>
-        <PhotoPanel id={p.id} name={p.name} url={p.imageUrl} />
+        <PhotoPanel id={p.id} name={p.name} photos={p.photos ?? []} />
         <CustomFieldsPanel entity="product" values={p.custom} />
         <Attachments entityType="product" entityId={p.id} title="Files (spec sheets, photos, certificates)" />
         </div>

@@ -9,7 +9,7 @@ const shoe = (name: string, brand: string, cat: string, group: keyof typeof UK, 
 };
 
 export const nadai: OrgSpec = {
-  key: 'nadai', seed: 1901, name: 'Nadai Footwear', legalName: 'Nadai Footwear', industry: 'footwear', plan: 'enterprise', agreed: ['wholesale.price_lists', 'wholesale.sales_orders'],
+  key: 'nadai', seed: 1901, name: 'Nadai Footwear', legalName: 'Nadai Footwear', industry: 'footwear', plan: 'professional',
   inspectsReturns: true,
   modules: ['pos', 'purchasing', 'wholesale', 'accounting', 'hrm', 'payroll'],
   ownerEmail: 'owner@nadaifootwear.demo', ownerName: 'Selvakumar P', phone: '0422 412 6070', email: 'shop@nadaifootwear.demo', pan: 'AAFFN2190K', gstin: '33AAFFN2190K1Z5',
@@ -59,6 +59,7 @@ export const nadai: OrgSpec = {
   extra: footwearHistory,
 };
 
+const iso = (d: Date) => d.toLocaleDateString('en-CA');
 async function footwearHistory(h: H) {
   const id = (name: string, colour: string, size: string) => h.products.get(`${name} — ${colour} / ${size}`)!.id;
   const [main, gp] = [h.wh.get('MAIN-ST')!, h.wh.get('GP-ST')!];
@@ -72,6 +73,15 @@ async function footwearHistory(h: H) {
     { productId: h.products.get('City Oxford')!.id, minQtyMilli: 0, priceMinor: 182_000 }, { productId: h.products.get('Aruvi Sandal')!.id, minQtyMilli: 0, priceMinor: 49_500 },
   ] });
   for (const c of ['Pollachi Shoe Mart', 'Erode Foot Palace']) await h.owner.patch(`/customers/${h.customers.get(c)!.id}`, { priceListId: list.id });
+
+  // Terms by class: a discount where no price is agreed, more of it for sports shoes in quantity.
+  const cat = new Map((await h.owner.get<{ items: { id: string; name: string }[] }>('/categories')).items.map((c) => [c.name, c.id]));
+  const gold = await h.owner.post<{ id: string }>('/dealer-classes', { name: 'Gold dealers', note: 'More than 5 lakh a year', discountRate: 500, creditDays: 45 });
+  const fresh = await h.owner.post<{ id: string }>('/dealer-classes', { name: 'New dealers', note: 'First six months', discountRate: 200, creditLimitMinor: 5_000_000, creditDays: 15 });
+  await h.owner.put(`/customers/${h.customers.get('Erode Foot Palace')!.id}/dealer-terms`, { dealerClassId: gold.id, discountRate: null, branchIds: [] });
+  await h.owner.put(`/customers/${h.customers.get('Ooty Walkers')!.id}/dealer-terms`, { dealerClassId: fresh.id, discountRate: null, branchIds: [mainBranch] });
+  await h.owner.post('/price-lists', { name: 'Gold season offer', note: 'Until the end of the season', priority: 10, startsAt: iso(h.day(-20, 9)), endsAt: iso(h.day(60, 9)), items: [{ productId: h.products.get('Runner')!.id, minQtyMilli: 0, priceMinor: 132_000 }],
+    rules: [{ categoryId: cat.get('Sports')!, minQtyMilli: 24_000, discountRate: 1200 }, { categoryId: cat.get('Women')!, minQtyMilli: 0, discountRate: 800 }], classIds: [gold.id] });
 
   // The branch opens with a mix from the main store.
   h.at(h.day(-24, 9, 30), 'first stock of the branch', async () => {
@@ -94,6 +104,11 @@ async function footwearHistory(h: H) {
     await h.owner.post(`/sales-orders/${o.id}/deliver`, { lines: [0, 1].map((index) => ({ index, qtyMilli: 6000 })), payments: [] });
   });
   h.at(h.today(0.4), 'second dealer order', () => h.owner.post('/sales-orders', { branchId: mainBranch, customerId: h.customers.get('Erode Foot Palace')!.id, customerRef: 'EFP-77', lines: ['7', '8', '9'].map((s) => ({ productId: id('Aruvi Sandal', 'Brown', s), qtyMilli: 4000 })) }));
+  // More pairs than there are: what is missing waits as a back order.
+  h.at(h.day(-2, 15, 10), 'order of a new dealer', async () => {
+    const o = await h.owner.post<{ id: string }>('/sales-orders', { branchId: mainBranch, customerId: h.customers.get('Ooty Walkers')!.id, customerRef: 'OW-9', promisedAt: iso(h.day(6, 10)), lines: [{ productId: id('Malar Flat', 'Beige', '6'), qtyMilli: 30_000 }, { productId: id('Aruvi Sandal', 'Brown', '8'), qtyMilli: 4000 }] });
+    await h.owner.post(`/sales-orders/${o.id}/confirm`, {});
+  });
   // Another size for a pair bought two days before.
   h.at(h.day(-3, 17, 5), 'size exchange', async () => {
     const line = (size: string) => [{ productId: id('City Oxford', 'Black', size), qtyMilli: 1000 }];

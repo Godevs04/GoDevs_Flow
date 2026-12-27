@@ -1,22 +1,23 @@
 import { Camera, Images } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking } from 'react-native';
-import { getPhoto, type Photo } from '@/lib/photo';
+import { getPhotos, type Photo } from '@/lib/photo';
 import { errorText } from '@/session/store';
 import { ListItem, Notice, Panel, TextLink } from './base';
 import { BottomSheet } from './sheet';
 
+type Hand = { onPhoto: (p: Photo) => void; many?: undefined; onPhotos?: undefined } | { /** How many may be chosen at once. */ many: number; onPhotos: (p: Photo[]) => void; onPhoto?: undefined };
 /** Asks where the picture comes from and hands it over ready to send. */
-export function PhotoSheet({ open, title, name, max, onClose, onPhoto }: { open: boolean; title: string; name: string; max?: number; onClose: () => void; onPhoto: (p: Photo) => void }) {
+export function PhotoSheet({ open, title, name, max, onClose, ...hand }: { open: boolean; title: string; name: string; max?: number; onClose: () => void } & Hand) {
   const [problem, setProblem] = useState<'camera' | string | null>(null);
   const close = () => { setProblem(null); onClose(); };
   const take = async (from: 'camera' | 'library') => {
     try {
-      const r = await getPhoto(from, name, max);
+      const r = await getPhotos(from, name, hand.many ?? 1, max);
       if (r === 'no-camera') return setProblem('camera');
       if (r === 'cancelled') return;
       close();
-      onPhoto(r);
+      if (hand.onPhotos) hand.onPhotos(r); else if (r[0]) hand.onPhoto(r[0]);
     } catch (e) {
       setProblem(errorText(e));
     }

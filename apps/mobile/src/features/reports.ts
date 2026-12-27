@@ -30,6 +30,13 @@ export const REPORTS = [
   { key: 'losses', label: 'Damaged, expired and corrected', about: 'Stock written off or corrected, by reason', needs: 'inventory.stock.view', ranged: true, only: true },
   { key: 'suppliers', label: 'Suppliers compared', about: 'Delivered, refused and sent back', needs: 'purchasing.receipt.view', ranged: true, only: true },
   { key: 'buy-sell', label: 'Bought against sold', about: 'Items you buy more of than you sell', needs: 'purchasing.receipt.view', ranged: true, only: true },
+  { key: 'dealer-sales', label: 'Sales by dealer', about: 'What each dealer bought, returned and earned you', needs: 'wholesale.report.view', ranged: true },
+  { key: 'dealer-dues', label: 'What dealers owe', about: 'By how late it is, from the agreed credit days', needs: 'wholesale.report.view', ranged: false },
+  { key: 'price-list-sales', label: 'Sales by price list', about: 'What was sold at the prices of each list', needs: 'wholesale.report.view', ranged: true },
+  { key: 'dealer-items', label: 'Dealer sales by item', about: 'Which items and categories dealers buy', needs: 'wholesale.report.view', ranged: true },
+  { key: 'order-fulfilment', label: 'Orders fulfilled', about: 'How much went out, and how much of it in time', needs: 'wholesale.report.view', ranged: true },
+  { key: 'open-orders', label: 'Orders to deliver', about: 'Confirmed orders with goods still to go', needs: 'wholesale.report.view', ranged: false },
+  { key: 'back-orders', label: 'Back orders', about: 'Items that orders wait for', needs: 'wholesale.report.view', ranged: false },
   { key: 'warranty-ending', label: 'Warranty ending', about: 'Units you sold, with the customer to call', needs: 'electronics.warranty.view', ranged: false },
 ] as const;
 
