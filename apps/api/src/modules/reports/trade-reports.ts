@@ -4,6 +4,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import type { TenantAuth } from '../../middleware/auth';
 import { costOf } from '../inventory/costing';
 import { branchSql, n, orgOf, range, result, type ReportInput, type ReportResult } from './report-kit';
+import { STOCK_TRADE_REPORTS } from './stock-trade-reports';
 
 /** Reports a trade needs every day. They read the same bills, stock and serials as every other report, inside the person's branches. */
 
@@ -152,6 +153,7 @@ export const TRADE_REPORTS = {
   reorder: { label: 'What to reorder', permission: 'inventory.stock.view', build: buildReorder },
   expiring: { label: 'Expiring stock', permission: 'inventory.stock.view', build: buildExpiring },
   'warranty-ending': { label: 'Warranty ending', permission: 'electronics.warranty.view', build: buildWarrantyEnding },
+  ...STOCK_TRADE_REPORTS,
 } satisfies Record<string, TradeReport>;
 
 // ---------------------------------------------------------------- home figures

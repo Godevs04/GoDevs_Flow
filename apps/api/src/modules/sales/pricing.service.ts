@@ -48,6 +48,32 @@ export interface PricedLine {
   calc: CalcLineInput;
 }
 
+const runningOffer = (p: Priced, now: Date) => { const o = offerOf(p); return o?.priceMinor != null && (!o.from || o.from <= now) && (!o.to || o.to >= now); };
+
+/**
+ * The prices agreed with a customer, by line. A price on an item counts that item's units; a price on a design counts the units
+ * of all its sizes and colours together, so a carton of mixed sizes reaches the carton price. The item's own price comes first.
+ */
+async function agreedPrices(ctx: Ctx, priceListId: string | null | undefined, lines: { p: ProductRow | undefined; qtyMilli: number }[], now: Date): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (!priceListId || ctx.heldBack.includes('wholesale.pricelist.')) return out;
+  const list = await db().priceList.findFirst({ where: { id: priceListId, archivedAt: null, AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gte: now } }] }] }, select: { id: true } });
+  if (!list) return out;
+  const designOf = (p: ProductRow) => p.variantGroupId ?? p.id;
+  const ids = [...new Set(lines.flatMap(({ p }) => (p ? [p.id, designOf(p)] : [])))];
+  const steps = await db().priceListItem.findMany({ where: { priceListId: list.id, productId: { in: ids } }, orderBy: { minQtyMilli: 'desc' } });
+  if (!steps.length) return out;
+  const total = (match: (p: ProductRow) => boolean) => lines.reduce((a, l) => a + (l.p && match(l.p) ? l.qtyMilli : 0), 0);
+  lines.forEach(({ p }, i) => {
+    if (!p) return;
+    const ofItem = steps.find((s) => s.productId === p.id && s.minQtyMilli <= total((x) => x.id === p.id));
+    const ofDesign = steps.find((s) => s.productId === designOf(p) && s.minQtyMilli <= total((x) => designOf(x) === designOf(p)));
+    const step = ofItem ?? ofDesign;
+    if (step) out.set(i, step.priceMinor);
+  });
+  return out;
+}
+
 const overMrp = (message: string, i: number) => new AppError('VALIDATION_FAILED', `${message} Lower the price, or correct the item.`, { fields: { [`lines.${i}.unitPriceMinor`]: 'Above MRP' }, mrp: true });
 
 /** Checks a line against the MRP of the batches it is taken from (or the item's, where a batch has none). A pack may cost what its units may cost together. */
@@ -69,7 +95,7 @@ async function runningOffers(at: Date) {
 }
 
 export async function priceLines(ctx: Ctx, input: {
-  branchId: string; lines: PriceLineInput[]; customer: { priceTier?: string | null } | null; billDiscountMinor?: number;
+  branchId: string; lines: PriceLineInput[]; customer: { priceTier?: string | null; priceListId?: string | null } | null; billDiscountMinor?: number;
 }, o: {
   /** Refuse a price the person may not set. Off for totals that other modules only display. */
   checkPrices?: boolean;
@@ -86,6 +112,10 @@ export async function priceLines(ctx: Ctx, input: {
   const byId = new Map((await db().product.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.productId))] } } })).map((p) => [p.id, p]));
   const packs = await loadPacks(input.lines);
   const mayPrice = o.trustedPrices || ctx.can('catalog.price.edit');
+  const agreed = await agreedPrices(ctx, input.customer?.priceListId, input.lines.map((l) => {
+    const size = (l.unitId ? packs.get(l.unitId)?.sizeMilli : undefined) ?? l.pack?.packSizeMilli;
+    return { p: byId.get(l.productId), qtyMilli: size ? Math.round((l.qtyMilli * size) / 1000) : l.qtyMilli };
+  }), now);
   const takes: OfferLine['takes'][] = [];
 
   const lines: PricedLine[] = [];
@@ -94,8 +124,12 @@ export async function priceLines(ctx: Ctx, input: {
     if (o.checkPrices && p?.status !== 'active') throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} is not available`, { fields: { [`lines.${i}.productId`]: 'Item not found' } });
     const unit = p ? packOf(packs, l, 'forSale', i, p.name) : null;
     const pack = unit ? { packUnitId: unit.id, packName: unit.name, packSizeMilli: unit.sizeMilli } : l.pack ?? null;
-    const unitList = p ? priceFor(p, tier, now) : 0;
-    const list = pack ? unit?.salePriceMinor ?? perPack(unitList, pack.packSizeMilli) : unitList;
+    // An agreed price comes before the wholesale price. A running offer still wins when it is lower.
+    const own = agreed.get(i);
+    const usual = p ? priceFor(p, tier, now) : 0;
+    const unitList = own === undefined ? usual : p && runningOffer(p, now) ? Math.min(own, usual) : own;
+    const fromList = own !== undefined && unitList === own;
+    const list = pack ? (fromList ? null : unit?.salePriceMinor) ?? perPack(unitList, pack.packSizeMilli) : unitList;
     const price = l.unitPriceMinor ?? list;
     if (o.checkPrices && price !== list && list !== 0 && !mayPrice) throw new AppError('FORBIDDEN', `You cannot change the price of ${p!.name}`, { permission: 'catalog.price.edit' });
     const { taxRate, cessRate } = saleRates(registered, (o.trustedPrices || o.trustedRates) && l.taxRate != null ? l.taxRate : p?.taxRate ?? 0, p?.cessRate ?? 0);
@@ -117,9 +151,8 @@ export async function priceLines(ctx: Ctx, input: {
         assertBatchMrp(p, calc, from ?? [{ batchNo: 'any', mrpMinor: pack ? null : p.mrpMinor }], i, pack?.packSizeMilli);
       }
     }
-    const itemOffer = p ? offerOf(p) : null;
-    const onItemOffer = itemOffer?.priceMinor != null && unitList === itemOffer.priceMinor && (!itemOffer.from || itemOffer.from <= now) && (!itemOffer.to || itemOffer.to >= now);
-    takes.push(!p || pack || o.trustedPrices || price !== list || l.discountRate || l.discountMinor || onItemOffer ? 'none' : tier === 'wholesale' && p.wholesalePriceMinor ? 'wholesale' : 'any');
+    const onItemOffer = !fromList && p ? runningOffer(p, now) && unitList === offerOf(p)!.priceMinor : false;
+    takes.push(!p || pack || o.trustedPrices || price !== list || l.discountRate || l.discountMinor || onItemOffer ? 'none' : fromList || (tier === 'wholesale' && p.wholesalePriceMinor) ? 'wholesale' : 'any');
     lines.push({
       p, qtyMilli, calc, offerDiscountMinor: 0, listPriceMinor: pack ? perUnit(list, pack.packSizeMilli) : list,
       unitPriceMinor: pack ? perUnit(price, pack.packSizeMilli) : price, pack: pack && { ...pack, packQtyMilli: l.qtyMilli, packPriceMinor: price },

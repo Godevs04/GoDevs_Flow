@@ -63,7 +63,7 @@ export const MODULE_CATALOG: ModuleDef[] = [
   },
   {
     id: 'inventory', name: 'Inventory', description: 'Stock ledger, batches, serials, transfers, adjustments, counts and valuation.', category: 'operations', version: '1.0.0', dependencies: ['catalog'], industries: ALL, implemented: true,
-    nav: [{ path: '/app/stock', label: 'Stock', icon: 'Boxes', permission: 'inventory.stock.view' }, { path: '/app/reorder', label: 'What to reorder', icon: 'ShoppingCart', permission: 'inventory.stock.view' }, { path: '/app/stock/movements', label: 'Stock ledger', icon: 'ArrowLeftRight', permission: 'inventory.stock.view' }, { path: '/app/stock/adjustments', label: 'Adjustments', icon: 'SlidersHorizontal', permission: 'inventory.adjustment.view' }, { path: '/app/stock/transfers', label: 'Transfers', icon: 'Truck', permission: 'inventory.transfer.view' }, { path: '/app/stock/counts', label: 'Stock counts', icon: 'ClipboardCheck', permission: 'inventory.count.view' }],
+    nav: [{ path: '/app/stock', label: 'Stock', icon: 'Boxes', permission: 'inventory.stock.view' }, { path: '/app/reorder', label: 'What to reorder', icon: 'ShoppingCart', permission: 'inventory.stock.view' }, { path: '/app/stock/movements', label: 'Stock ledger', icon: 'ArrowLeftRight', permission: 'inventory.stock.view' }, { path: '/app/stock/adjustments', label: 'Adjustments', icon: 'SlidersHorizontal', permission: 'inventory.adjustment.view' }, { path: '/app/stock/quarantine', label: 'Quarantine', icon: 'ShieldAlert', permission: 'inventory.hold.view' }, { path: '/app/stock/transfers', label: 'Transfers', icon: 'Truck', permission: 'inventory.transfer.view' }, { path: '/app/stock/counts', label: 'Stock counts', icon: 'ClipboardCheck', permission: 'inventory.count.view' }],
   },
   {
     id: 'accounting', name: 'Finance & accounting', description: 'Double-entry ledger, journals, expenses, statements, bank reconciliation, fixed assets and year-end close.', category: 'finance', version: '1.0.0', dependencies: [], industries: ALL, implemented: true,
@@ -102,12 +102,12 @@ export const MODULE_CATALOG: ModuleDef[] = [
     nav: [{ path: '/app/alterations', label: 'Alterations', icon: 'Scissors', permission: 'retail.alteration.view' }],
   },
   {
-    id: 'supermarket', name: 'Supermarket', description: 'Weighed-item barcodes, batch expiry, replenishment and department reports.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing'], industries: ['supermarket'], implemented: true,
-    nav: [],
+    id: 'supermarket', name: 'Supermarket', description: 'Weighed-item barcodes, batch expiry, replenishment and department reports.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing'], industries: ['supermarket', 'dairy'], implemented: true,
+    nav: [{ path: '/app/expiry', label: 'Batches & expiry', icon: 'CalendarClock', permission: 'inventory.stock.view' }],
   },
   {
-    id: 'wholesale', name: 'Wholesale & distribution', description: 'Wholesale price tier, credit limits, credit sales, outstanding tracking, and dispatch with delivery challans, e-way bill check and proof of delivery.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing', 'crm'], industries: ['wholesale'], implemented: true,
-    nav: [{ path: '/app/dispatch', label: 'Dispatch', icon: 'Truck', permission: 'wholesale.dispatch.view' }],
+    id: 'wholesale', name: 'Wholesale & distribution', description: 'Wholesale price tier, credit limits, credit sales, outstanding tracking, and dispatch with delivery challans, e-way bill check and proof of delivery.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing', 'crm'], industries: ['wholesale', 'footwear'], implemented: true,
+    nav: [{ path: '/app/sales-orders', label: 'Sales orders', icon: 'ClipboardCheck', permission: 'wholesale.order.view' }, { path: '/app/price-lists', label: 'Price lists', icon: 'Tags', permission: 'wholesale.pricelist.view' }, { path: '/app/dispatch', label: 'Dispatch', icon: 'Truck', permission: 'wholesale.dispatch.view' }],
   },
   {
     id: 'pharmacy', name: 'Pharmacy', description: 'Medicine details, batch and expiry control (FEFO), prescription register.', category: 'industry', version: '1.0.0', dependencies: ['pos', 'purchasing'], industries: ['pharmacy'], implemented: true,
@@ -182,7 +182,7 @@ export const MODULE_CATALOG: ModuleDef[] = [
 export const INDUSTRIES = [
   'restaurant', 'retail', 'boutique', 'supermarket', 'wholesale', 'pharmacy', 'electronics', 'manufacturing',
   'hotel', 'healthcare', 'salon', 'automobile', 'construction', 'education', 'logistics', 'real-estate',
-  'services', 'agriculture', 'ecommerce', 'other',
+  'services', 'agriculture', 'ecommerce', 'footwear', 'dairy', 'other',
 ] as const;
 export type Industry = (typeof INDUSTRIES)[number];
 

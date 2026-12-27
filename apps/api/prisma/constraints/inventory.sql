@@ -36,3 +36,14 @@ ALTER TABLE stock_reservations DROP CONSTRAINT IF EXISTS stock_reservations_qty_
 ALTER TABLE stock_reservations ADD CONSTRAINT stock_reservations_qty_chk CHECK ("qtyMilli" > 0);
 ALTER TABLE reserved_stock DROP CONSTRAINT IF EXISTS reserved_stock_qty_chk;
 ALTER TABLE reserved_stock ADD CONSTRAINT reserved_stock_qty_chk CHECK ("qtyMilli" >= 0);
+
+-- Quarantine: goods put aside stay in stock but cannot be sold until somebody decides.
+ALTER TABLE stock_holds DROP CONSTRAINT IF EXISTS stock_holds_chk;
+ALTER TABLE stock_holds ADD CONSTRAINT stock_holds_chk CHECK ("qtyMilli" > 0 AND (status = 'open') = ("decidedAt" IS NULL));
+ALTER TABLE batches DROP CONSTRAINT IF EXISTS batches_status_chk;
+ALTER TABLE batches ADD CONSTRAINT batches_status_chk CHECK (status = 'active' OR ("statusReason" IS NOT NULL AND "statusAt" IS NOT NULL));
+ALTER TABLE stock_transfer_lines DROP CONSTRAINT IF EXISTS stock_transfer_lines_received_chk;
+ALTER TABLE stock_transfer_lines ADD CONSTRAINT stock_transfer_lines_received_chk CHECK (
+  coalesce("requestedQtyMilli", 1) > 0 AND coalesce("receivedQtyMilli", 0) >= 0 AND coalesce("damagedQtyMilli", 0) >= 0
+  AND coalesce("receivedQtyMilli", 0) + coalesce("damagedQtyMilli", 0) <= "qtyMilli"
+);

@@ -38,3 +38,6 @@ ALTER TABLE supplier_payment_allocations ADD CONSTRAINT supplier_payment_allocat
 -- this holds even if two servers, or code that forgets to ask, save the same bill at once. Cancelled receipts do not count.
 CREATE UNIQUE INDEX IF NOT EXISTS purchase_receipts_bill_uq ON purchase_receipts ("organizationId", "supplierId", "billKey", "billYear", "billPart")
   WHERE kind = 'receipt' AND status = 'posted' AND "billKey" IS NOT NULL;
+
+ALTER TABLE purchase_receipt_lines DROP CONSTRAINT IF EXISTS purchase_receipt_lines_rejected_chk;
+ALTER TABLE purchase_receipt_lines ADD CONSTRAINT purchase_receipt_lines_rejected_chk CHECK (coalesce("rejectedQtyMilli", 0) >= 0);

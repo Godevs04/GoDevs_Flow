@@ -26,6 +26,11 @@ export interface PurchaseLineInput {
   batchNo?: string;
   expiryDate?: string;
   mfgDate?: string;
+  packedDate?: string;
+  bestBeforeDate?: string;
+  /** Came but was refused at the door, in the item's own unit: not in stock, not on the bill, still to come on the order. */
+  rejectedQtyMilli?: number;
+  rejectReason?: string;
   mrpMinor?: number;
   salePriceMinor?: number;
   serialNos?: string[];
@@ -47,6 +52,8 @@ export interface ReceiptInput {
   farmGate?: boolean;
   alikeSupplierIds?: string[];
 }
+
+const day = (v: string | undefined) => (v ? new Date(v) : null);
 
 async function supplierContext(supplierId: string, sellerState?: string | null) {
   const supplier = await db().supplier.findFirst({ where: { id: supplierId, archivedAt: null } });
@@ -97,6 +104,12 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       const p = products.get(l.productId)!;
       if (p.tracking === 'batch' && !l.batchNo?.trim()) throw new AppError('VALIDATION_FAILED', `Enter the batch number for ${p.name}`, { fields: { [`lines.${i}.batchNo`]: 'Required' } });
       if (p.kind === 'medicine' && !l.expiryDate) throw new AppError('VALIDATION_FAILED', `Enter the expiry date for ${p.name}`, { fields: { [`lines.${i}.expiryDate`]: 'Required' } });
+      const until = l.expiryDate ?? l.bestBeforeDate;
+      const least = ctx.settings.trade.minDaysOnReceipt;
+      if (least !== null && until && p.tracking === 'batch') {
+        const days = Math.floor((new Date(`${until.slice(0, 10)}T23:59:59`).getTime() - Date.now()) / 86_400_000);
+        if (days < least && !ctx.can('inventory.hold.approve')) throw new AppError('VALIDATION_FAILED', days < 0 ? `${p.name} has already expired. Refuse it, or ask a manager to take it in.` : `${p.name} has only ${days} days left; your shop takes in goods with at least ${least}. Refuse it, or ask a manager to take it in.`, { fields: { [`lines.${i}.expiryDate`]: 'Too close to its date' } });
+      }
       const whole = wholeQtyError(p, l.qtyMilli) ?? wholeQtyError(p, l.freeQtyMilli ?? 0);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
       if (p.tracking === 'serial' && (l.serialNos?.length ?? 0) * 1000 !== l.qtyMilli + (l.freeQtyMilli ?? 0)) throw new AppError('VALIDATION_FAILED', `Enter one serial number per unit of ${p.name}`, { fields: { [`lines.${i}.serialNos`]: 'Serial count must match quantity' } });
@@ -144,7 +157,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
         await updateAverageCost(ctx, p.id, totalQty, unitCost, { valueMinor: c.taxableMinor });
         let batchId: string | undefined;
         if (p.tracking === 'batch') {
-          const b = await upsertBatch(ctx, p.id, { batchNo: l.batchNo!, expiryDate: l.expiryDate ? new Date(l.expiryDate) : null, mfgDate: l.mfgDate ? new Date(l.mfgDate) : null, mrpMinor: l.mrpMinor, costMinor: unitCost });
+          const b = await upsertBatch(ctx, p.id, { batchNo: l.batchNo!, expiryDate: l.expiryDate ? new Date(l.expiryDate) : null, mfgDate: day(l.mfgDate), packedDate: day(l.packedDate), bestBeforeDate: day(l.bestBeforeDate), supplierId: supplier.id, mrpMinor: l.mrpMinor, costMinor: unitCost });
           batchId = b.id;
         }
         const serials = p.tracking === 'serial' ? await receiveSerials(ctx, p.id, warehouse.id, l.serialNos ?? [], unitCost, { receiptId, number, supplierName: supplier.name }) : undefined;
@@ -166,6 +179,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
         lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: l.qtyMilli, freeQtyMilli: l.freeQtyMilli ?? 0, unitPriceMinor: l.unitPriceMinor, ...(bought[i]!.pack ?? {}),
         discountRate: l.discountRate, cessRate: p.cessRate ?? 0, priceIncludesTax: false, ...c,
         batchNo: l.batchNo?.trim().toUpperCase(), expiryDate: l.expiryDate ? new Date(l.expiryDate) : undefined, mfgDate: l.mfgDate ? new Date(l.mfgDate) : undefined,
+        packedDate: day(l.packedDate), bestBeforeDate: day(l.bestBeforeDate), rejectedQtyMilli: l.rejectedQtyMilli ?? 0, rejectReason: l.rejectedQtyMilli ? l.rejectReason ?? null : null,
         mrpMinor: l.mrpMinor, salePriceMinor: l.salePriceMinor, serialNos: l.serialNos?.map((x) => x.trim().toUpperCase()) ?? [],
       });
       // The received quantity fills the order's lines for this item in turn.

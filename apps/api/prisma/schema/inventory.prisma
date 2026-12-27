@@ -2,18 +2,36 @@
 // physical counts and reservations. Quantities are milli-units (1000 = 1 unit). Balances and ledger
 // quantities are BigInt (a single location can hold more than 2.1 million units of a cheap item).
 
+enum BatchStatus {
+  active
+  /// Kept back for a check. Not sold until released.
+  quarantined
+  /// Called back by the maker or an authority. Only somebody who may approve can undo it, with a reason.
+  recalled
+}
+
 model Batch {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
-  productId      String    @db.Uuid
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  productId      String      @db.Uuid
   batchNo        String
-  expiryDate     DateTime? @db.Timestamptz(3)
-  mfgDate        DateTime? @db.Timestamptz(3)
+  expiryDate     DateTime?   @db.Timestamptz(3)
+  mfgDate        DateTime?   @db.Timestamptz(3)
   mrpMinor       BigInt?
   costMinor      BigInt?
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  packedDate     DateTime?   @db.Timestamptz(3)
+  bestBeforeDate DateTime?   @db.Timestamptz(3)
+  /// Whoever delivered it first.
+  supplierId     String?     @db.Uuid
+  status         BatchStatus @default(active)
+  statusReason   String?
+  statusAt       DateTime?   @db.Timestamptz(3)
+  statusBy       String?     @db.Uuid
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
 
+  supplier  Supplier?       @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  holds     StockHold[]
   product   Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
   balances  StockBalance[]
   movements StockMovement[]
@@ -209,6 +227,10 @@ enum StockTransferStatus {
   in_transit
   received
   cancelled
+  /// Asked for by the receiving place. No stock has moved.
+  requested
+  approved
+  rejected
 }
 
 model StockTransfer {
@@ -227,6 +249,13 @@ model StockTransfer {
   createdBy       String?             @db.Uuid
   receivedBy      String?             @db.Uuid
   receivedAt      DateTime?           @db.Timestamptz(3)
+  requestedBy     String?             @db.Uuid
+  requestedAt     DateTime?           @db.Timestamptz(3)
+  decidedBy       String?             @db.Uuid
+  decidedAt       DateTime?           @db.Timestamptz(3)
+  /// Why it was refused, or what differed on arrival.
+  decisionNote    String?
+  dispatchedAt    DateTime?           @db.Timestamptz(3)
   createdAt       DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime            @updatedAt @db.Timestamptz(3)
 
@@ -248,18 +277,23 @@ model StockTransfer {
 }
 
 model StockTransferLine {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
-  transferId     String   @db.Uuid
-  lineNo         Int
-  productId      String   @db.Uuid
-  name           String
-  sku            String?
-  batchId        String?  @db.Uuid
-  batchNo        String?
-  serialNos      String[] @default([])
-  qtyMilli       Int
-  unitCostMinor  BigInt   @default(0)
+  id                String   @id @default(uuid(7)) @db.Uuid
+  organizationId    String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  transferId        String   @db.Uuid
+  lineNo            Int
+  productId         String   @db.Uuid
+  name              String
+  sku               String?
+  batchId           String?  @db.Uuid
+  batchNo           String?
+  serialNos         String[] @default([])
+  qtyMilli          Int
+  /// What was asked for, when the transfer began as a request.
+  requestedQtyMilli Int?
+  /// Counted on arrival. Empty: everything came.
+  receivedQtyMilli  Int?
+  damagedQtyMilli   Int?
+  unitCostMinor     BigInt   @default(0)
 
   transfer StockTransfer @relation(fields: [organizationId, transferId], references: [organizationId, id], onDelete: Cascade)
   product  Product       @relation(fields: [organizationId, productId], references: [organizationId, id])
@@ -325,6 +359,9 @@ model StockCountLine {
 enum StockHolderKind {
   online_order
   job_card
+  sales_order
+  /// Kept back for a check (StockHold).
+  quality_hold
 }
 
 enum StockReservationStatus {
@@ -343,6 +380,8 @@ model StockReservation {
   /// The holder's id (online order or job card; polymorphic, see kind).
   orderId        String                 @db.Uuid
   kind           StockHolderKind        @default(online_order)
+  /// Set when units of one batch are held.
+  batchId        String?                @db.Uuid
   /// Human label of the holder (order or job number), shown when a sale is refused.
   label          String?
   qtyMilli       BigInt
@@ -359,6 +398,55 @@ model StockReservation {
   @@index([organizationId, productId, warehouseId, status])
   @@index([organizationId, status, expiresAt])
   @@map("stock_reservations")
+}
+
+enum StockHoldStatus {
+  open
+  /// Fit for sale again.
+  released
+  written_off
+  returned_to_supplier
+}
+
+/// Units kept back for a check: returned goods, damaged packs, one part of a batch. They are on hand and in the books, but reserved, so nothing can sell them.
+model StockHold {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  number         String
+  productId      String          @db.Uuid
+  warehouseId    String          @db.Uuid
+  branchId       String          @db.Uuid
+  batchId        String?         @db.Uuid
+  qtyMilli       BigInt
+  reason         String
+  status         StockHoldStatus @default(open)
+  /// Where the goods came from (polymorphic): a credit note, or nothing when put aside by hand.
+  refKind        String?
+  refId          String?         @db.Uuid
+  refNumber      String?
+  createdBy      String?         @db.Uuid
+  decidedBy      String?         @db.Uuid
+  decidedAt      DateTime?       @db.Timestamptz(3)
+  decisionNote   String?
+  /// The adjustment or debit note that ended it.
+  resultKind     String?
+  resultId       String?         @db.Uuid
+  resultNumber   String?
+  idempotencyKey String?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  product   Product   @relation(fields: [organizationId, productId], references: [organizationId, id])
+  warehouse Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
+  branch    Branch    @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  batch     Batch?    @relation(fields: [organizationId, batchId], references: [organizationId, id])
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, createdAt(sort: Desc)])
+  @@index([organizationId, batchId])
+  @@map("stock_holds")
 }
 
 /// Running reserved total per item and location (the sum of active StockReservation rows).

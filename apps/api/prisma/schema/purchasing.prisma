@@ -216,6 +216,11 @@ model PurchaseReceiptLine {
   batchNo          String?
   expiryDate       DateTime? @db.Timestamptz(3)
   mfgDate          DateTime? @db.Timestamptz(3)
+  packedDate       DateTime? @db.Timestamptz(3)
+  bestBeforeDate   DateTime? @db.Timestamptz(3)
+  /// Came but was refused at the door. Not in stock, not on the bill, and still to come on the order.
+  rejectedQtyMilli Int       @default(0)
+  rejectReason     String?
   mrpMinor         BigInt?
   salePriceMinor   BigInt?
   serialNos        String[]  @default([])

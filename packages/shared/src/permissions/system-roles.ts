@@ -303,10 +303,11 @@ SYSTEM_ROLES.push({
  * receives goods, and the salesperson checks warranties. New businesses get these; roles of existing ones are not changed.
  */
 const INDUSTRY_GRANTS: Record<string, string[]> = {
-  branch_manager: ['pos.promotion.view', 'pos.promotion.manage', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit', 'purchasing.supplier.create'],
-  store_manager: ['pos.promotion.view', 'pos.promotion.manage', 'purchasing.supplier.view', 'purchasing.supplier.create', 'purchasing.receipt.view', 'purchasing.receipt.create', 'services.job.create', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit', 'accounting.expense.view', 'accounting.expense.create'],
+  branch_manager: ['inventory.hold.view', 'inventory.hold.create', 'inventory.hold.approve', 'pos.return.approve', 'wholesale.order.view', 'wholesale.order.create', 'wholesale.order.approve', 'wholesale.pricelist.view', 'pos.promotion.view', 'pos.promotion.manage', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit', 'purchasing.supplier.create'],
+  store_manager: ['inventory.hold.view', 'inventory.hold.create', 'wholesale.order.view', 'wholesale.order.create', 'wholesale.pricelist.view', 'pos.promotion.view', 'pos.promotion.manage', 'purchasing.supplier.view', 'purchasing.supplier.create', 'purchasing.receipt.view', 'purchasing.receipt.create', 'services.job.create', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit', 'accounting.expense.view', 'accounting.expense.create'],
   inventory_manager: ['purchasing.supplier.view', 'purchasing.receipt.create', 'electronics.warranty.view', 'electronics.claim.view', 'electronics.claim.create', 'electronics.claim.edit'],
-  sales_executive: ['pos.register.view', 'electronics.warranty.view', 'services.job.view', 'services.job.create', 'inventory.stock.view', 'retail.alteration.view', 'retail.alteration.create'],
+  sales_executive: ['wholesale.order.view', 'wholesale.order.create', 'pos.register.view', 'electronics.warranty.view', 'services.job.view', 'services.job.create', 'inventory.stock.view', 'retail.alteration.view', 'retail.alteration.create'],
+  warehouse_manager: ['inventory.hold.view', 'inventory.hold.create', 'wholesale.order.view'],
   cashier: ['electronics.warranty.view', 'retail.alteration.view'],
 };
 for (const role of SYSTEM_ROLES) role.permissions.push(...(INDUSTRY_GRANTS[role.key] ?? []).filter((p) => !role.permissions.includes(p)));

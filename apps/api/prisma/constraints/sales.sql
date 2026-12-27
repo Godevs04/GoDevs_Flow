@@ -74,3 +74,12 @@ ALTER TABLE delivery_challans ADD CONSTRAINT delivery_challans_chk CHECK (
 );
 ALTER TABLE delivery_challan_lines DROP CONSTRAINT IF EXISTS delivery_challan_lines_qty_chk;
 ALTER TABLE delivery_challan_lines ADD CONSTRAINT delivery_challan_lines_qty_chk CHECK ("qtyMilli" > 0 AND "valueMinor" >= 0 AND "lineIndex" >= 0);
+
+ALTER TABLE sales_orders DROP CONSTRAINT IF EXISTS sales_orders_chk;
+ALTER TABLE sales_orders ADD CONSTRAINT sales_orders_chk CHECK ("totalMinor" >= 0);
+-- Never more delivered or kept than was ordered.
+ALTER TABLE sales_order_lines DROP CONSTRAINT IF EXISTS sales_order_lines_chk;
+ALTER TABLE sales_order_lines ADD CONSTRAINT sales_order_lines_chk CHECK (
+  "qtyMilli" > 0 AND "unitPriceMinor" >= 0 AND "discountRate" BETWEEN 0 AND 10000 AND "taxRate" BETWEEN 0 AND 10000 AND "totalMinor" >= 0
+  AND "fulfilledQtyMilli" >= 0 AND "heldQtyMilli" >= 0 AND "fulfilledQtyMilli" + "heldQtyMilli" <= "qtyMilli"
+);

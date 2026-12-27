@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { ordersInPlan } from '@godevsflow/shared/billing';
+import { readTradeConfig, tradeConfigSchema } from '@godevsflow/shared/industry';
 import { defaultSettings, paperSchema, templateSettingsSchema, type PaperPreset } from '@godevsflow/shared/printing';
 import { db, inTransaction, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
@@ -87,6 +88,8 @@ const settingsSchema = z.object({
   upiId: z.string().trim().regex(/^[\w.-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,64}$/, 'Enter a UPI ID like shop@bank').optional().or(z.literal('')),
   invoiceTerms: z.string().max(1200).optional(),
   requirePurchaseOrder: z.boolean().optional(),
+  /** Size system, returns, expiry warnings. Sent as a whole. */
+  tradeConfig: tradeConfigSchema.optional(),
   /** Invoice / credit-note number rules; see modules/sales/numbering.ts. Existing numbers never change. */
   numberRules: z.array(z.object({
     series: z.enum(NUMBER_SERIES), branchId: uuid.nullable().optional(), pad: z.number().int().min(1).max(8).default(DEFAULT_PAD),
@@ -96,7 +99,13 @@ const settingsSchema = z.object({
 
 printingRouter.get('/settings/business', requirePermission('core.organization.view'), async (_req, res) => {
   const s = (await db().businessSettings.findFirst()) ?? (await db().businessSettings.upsert({ where: { organizationId: _req.auth!.organizationId }, update: {}, create: {} }));
-  res.json(s);
+  res.json({ ...s, tradeConfig: readTradeConfig(s.tradeConfig) });
+});
+
+/** The trade rules every screen needs (size system, returns, expiry warning). Nothing private is in them, so any signed-in member may read them. */
+printingRouter.get('/settings/trade', async (_req, res) => {
+  const s = await db().businessSettings.findFirst({ select: { tradeConfig: true } });
+  res.json(readTradeConfig(s?.tradeConfig));
 });
 
 printingRouter.patch('/settings/business', requirePermission('core.organization.configure'), async (req, res) => {
@@ -114,7 +123,7 @@ printingRouter.patch('/settings/business', requirePermission('core.organization.
   if (input.requirePurchaseOrder && !before?.requirePurchaseOrder && !ordersInPlan(req.auth!.heldBack)) throw new AppError('VALIDATION_FAILED', 'Your plan has no purchase orders, so goods could not be received at all.', { fields: { requirePurchaseOrder: 'Not in your plan' } });
   const data = { ...input, ...(input.numberRules ? { numberRules: input.numberRules as Prisma.InputJsonValue } : {}) };
   const s = await db().businessSettings.upsert({ where: { organizationId: req.auth!.organizationId }, update: data, create: data });
-  const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => (before as Record<string, unknown> | null)?.[k] !== v).map(([k, v]) => [k, { from: (before as Record<string, unknown> | null)?.[k] ?? null, to: v }]));
+  const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => (typeof v === 'object' ? JSON.stringify(k === 'tradeConfig' ? readTradeConfig(before?.tradeConfig) : (before as Record<string, unknown> | null)?.[k]) !== JSON.stringify(v) : (before as Record<string, unknown> | null)?.[k] !== v)).map(([k, v]) => [k, { from: (before as Record<string, unknown> | null)?.[k] ?? null, to: v }]));
   if (Object.keys(changes).length) await audit(req, { action: 'settings.updated', entity: 'businessSettings', changes, summary: `Billing settings changed: ${Object.keys(changes).join(', ')}` });
   res.json(s);
 });

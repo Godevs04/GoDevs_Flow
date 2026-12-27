@@ -1,0 +1,181 @@
+/** A shoe shop from the size run to the exchange, with a branch: every pair is in the stock ledger and every rupee in the books. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { businessOrg, login, openTill, PASSWORD, product, roleId, useDatabase } from './helpers';
+import { booksAgree, cash, get, made, patch, post, read, refused, secondBranch, stock, trade, type Json, type Org } from './pack-kit';
+
+useDatabase();
+let o: Org; let two: { branchId: string; warehouseId: string }; let style: Json; const pair: Record<string, Json> = {};
+let supplier: Json; let po: Json;
+const line = (key: string, pairs: number, price = 80_000) => ({ productId: pair[key].id, qtyMilli: pairs * 1000, unitPriceMinor: price });
+
+beforeAll(async () => {
+  o = await businessOrg({ name: 'ABC Footwear' });
+  two = await secondBranch(o);
+  await openTill(o.token, o.branchId);
+  style = await product(o.token, { name: 'Runner', sku: 'RUN', brand: 'Swift', unit: 'pair', salePriceMinor: 149_900, mrpMinor: 179_900, wholesalePriceMinor: 110_000, minAdvertisedMinor: 129_900, taxRate: 0, details: { footwear: { articleNo: 'SW-101', type: 'Sports', group: 'men', sizeSystem: 'UK', upper: 'Mesh', season: 'Summer' } } });
+  const v = await made(post(o.token, `/products/${style.id}/variants`, { attributes: { Colour: ['Black', 'Blue'], Size: ['6', '7', '8', '9', '10'] } }));
+  expect(v.created).toBe(10);
+  for (const p of v.items) pair[`${p.attributes.Colour} ${p.attributes.Size}`] = p;
+  supplier = await made(post(o.token, '/suppliers', { name: 'Agra Shoes' }));
+});
+
+describe('a design with its sizes', () => {
+  it('has one code for each pair, found by size, colour, article number and barcode', async () => {
+    expect(new Set(Object.values(pair).map((p) => p.sku)).size).toBe(10);
+    expect(pair['Black 7'].sku).toBe('RUN-BLK-07');
+    expect((await get(o.token, '/products?size=8&colour=black')).items.map((p: Json) => p.id)).toEqual([pair['Black 8'].id]);
+    expect((await get(o.token, '/products?q=SW-101&designs=true')).items).toHaveLength(1);
+    expect((await get(o.token, `/products/lookup?code=${pair['Blue 9'].barcode}`)).product.id).toBe(pair['Blue 9'].id);
+    const grid = await get(o.token, `/products/${style.id}/grid`);
+    expect(grid.axes).toEqual([{ name: 'Colour', values: ['Black', 'Blue'] }, { name: 'Size', values: ['6', '7', '8', '9', '10'] }]);
+  });
+  it('adding the same sizes again makes nothing twice; a code cannot be used twice', async () => {
+    const again = await made(post(o.token, `/products/${style.id}/variants`, { attributes: { Size: ['10', '11'], Colour: ['black'] } }));
+    expect(again.items.map((p: Json) => p.attributes.Size)).toEqual(['11']);
+    await refused(patch(o.token, `/products/${style.id}/grid`, { items: [{ id: pair['Blue 6'].id, sku: 'RUN-BLK-07' }] }) as never, 422);
+    await made(post(o.token, `/products/${again.items[0].id}/archive`));
+  });
+  it('prices change for many sizes at once, never above the MRP or below the advertised minimum', async () => {
+    const all = (price: number) => ({ items: ['8', '9'].map((s) => ({ id: pair[`Blue ${s}`].id, salePriceMinor: price })) });
+    await refused(patch(o.token, `/products/${style.id}/grid`, all(190_000)) as never, 422);
+    await refused(patch(o.token, `/products/${style.id}/grid`, all(100_000)) as never, 422);
+    expect(await made(patch(o.token, `/products/${style.id}/grid`, all(159_900)) as never)).toEqual({ updated: 2 });
+    await made(patch(o.token, `/products/${style.id}/grid`, all(149_900)) as never);
+  });
+  it('is copied with its sizes and without its stock', async () => {
+    const c = await made(post(o.token, `/products/${style.id}/copy`, { name: 'Walker', articleNo: 'SW-102' }));
+    const g = await get(o.token, `/products/${c.id}/grid`);
+    expect([g.variants.length, g.main.details.footwear.articleNo, g.main.details.footwear.upper, g.main.stock.onHand]).toEqual([10, 'SW-102', 'Mesh', 0]);
+    await made(post(o.token, `/products/${c.id}/archive`, { variants: true }));
+    expect((await get(o.token, '/products?q=Walker')).total).toBe(0);
+  });
+  it('keeps the usual mix of a carton', async () => {
+    const sizes = [{ size: '6', qty: 1 }, { size: '7', qty: 2 }, { size: '8', qty: 4 }, { size: '9', qty: 3 }, { size: '10', qty: 2 }];
+    const r = await made(post(o.token, '/size-runs', { name: 'Men 12', sizes }));
+    expect(r).toMatchObject({ name: 'Men 12', sizes });
+    await refused(post(o.token, '/size-runs', { name: 'Men 12', sizes }), 422);
+  });
+});
+
+describe('buying', () => {
+  it('ordered 5/10/20/15/10, delivered 5/10/18/15/8: only what came is in stock, the rest stays open', async () => {
+    const sizes = ['6', '7', '8', '9', '10'];
+    const [ordered, came] = [[5, 10, 20, 15, 10], [5, 10, 18, 15, 8]];
+    po = await made(post(o.token, '/purchase-orders', { supplierId: supplier.id, branchId: o.branchId, lines: sizes.map((s, i) => line(`Black ${s}`, ordered[i]!)) }));
+    await made(post(o.token, `/purchase-orders/${po.id}/approve`));
+    expect(await stock(o, pair['Black 8'].id)).toBe(0);
+    const rc = await made(post(o.token, '/purchases', { supplierId: supplier.id, branchId: o.branchId, supplierInvoiceNo: 'AG-1', purchaseOrderId: po.id, lines: sizes.map((s, i) => ({ ...line(`Black ${s}`, came[i]!), ...(s === '8' ? { rejectedQtyMilli: 1000, rejectReason: 'Sole open' } : {}) })) }));
+    expect(rc.totalMinor).toBe(56 * 80_000);
+    expect(await Promise.all(sizes.map((s) => stock(o, pair[`Black ${s}`].id)))).toEqual(came);
+    const after = await get(o.token, `/purchase-orders/${po.id}`);
+    expect(after.status).toBe('partially_received');
+    expect(after.lines.map((l: Json) => (l.qtyMilli - l.receivedQtyMilli) / 1000)).toEqual([0, 0, 2, 0, 2]);
+    // More than ordered is refused.
+    await refused(post(o.token, '/purchases', { supplierId: supplier.id, branchId: o.branchId, supplierInvoiceNo: 'AG-2', purchaseOrderId: po.id, lines: [line('Black 8', 3)] }), 422);
+    await booksAgree(o);
+  });
+});
+
+describe('selling, exchange and return', () => {
+  let bill: Json;
+  const sell = (key: string, n = 1) => made(post(o.token, '/sales', { branchId: o.branchId, lines: [{ productId: pair[key].id, qtyMilli: n * 1000 }], payments: cash(149_900 * n) }));
+  it('UK 8 is exchanged for UK 9: both sizes are right, the bill stays as it was', async () => {
+    bill = await sell('Black 8');
+    expect(await stock(o, pair['Black 8'].id)).toBe(17);
+    const swap = { returned: [{ index: 0, qtyMilli: 1000, condition: 'saleable' }], lines: [{ productId: pair['Black 9'].id, qtyMilli: 1000 }] };
+    const look = await made(post(o.token, `/sales/${bill.id}/exchange/preview`, swap));
+    expect(look).toMatchObject({ creditMinor: 149_900, totalMinor: 149_900, toPayMinor: 0, toGiveBackMinor: 0 });
+    const x = await made(post(o.token, `/sales/${bill.id}/exchange`, { ...swap, reason: 'Different size', payments: [], refundMethod: 'cash' }));
+    expect([await stock(o, pair['Black 8'].id), await stock(o, pair['Black 9'].id)]).toEqual([18, 14]);
+    const old = await get(o.token, `/sales/${bill.id}`);
+    expect(old.invoice ?? old).toMatchObject({ number: bill.number, totalMinor: bill.totalMinor });
+    expect(x.sale.totalMinor).toBe(149_900);
+    await booksAgree(o);
+  });
+  it('the difference is paid when the other pair costs more, and given back when it costs less', async () => {
+    await made(post(o.token, '/purchases', { supplierId: supplier.id, branchId: o.branchId, supplierInvoiceNo: 'AG-3', lines: [line('Blue 8', 4), line('Blue 9', 4)] }));
+    await made(patch(o.token, `/products/${style.id}/grid`, { items: [{ id: pair['Blue 8'].id, salePriceMinor: 169_900 }, { id: pair['Blue 9'].id, salePriceMinor: 139_900 }] }) as never);
+    const [a, b] = [await sell('Black 8'), await sell('Black 8')];
+    const to = (id: string) => ({ returned: [{ index: 0, qtyMilli: 1000 }], lines: [{ productId: id, qtyMilli: 1000 }], reason: 'Different colour' });
+    const up = await made(post(o.token, `/sales/${a.id}/exchange`, { ...to(pair['Blue 8'].id), payments: cash(20_000) }));
+    expect(up.sale).toMatchObject({ totalMinor: 169_900, balanceMinor: 0 });
+    const down = await made(post(o.token, `/sales/${b.id}/exchange`, { ...to(pair['Blue 9'].id), payments: [], refundMethod: 'cash' }));
+    expect(down.sale).toMatchObject({ totalMinor: 139_900, balanceMinor: 0 });
+    expect(await stock(o, pair['Black 8'].id)).toBe(18);
+    await booksAgree(o);
+  });
+  it('a pair to be looked at goes to quarantine and cannot be sold until it is decided', async () => {
+    const s = await sell('Black 6', 5);
+    expect(await stock(o, pair['Black 6'].id)).toBe(0);
+    await made(post(o.token, `/sales/${s.id}/return`, { lines: [{ index: 0, qtyMilli: 1000, condition: 'quarantine' }], refundMethod: 'cash', reason: 'Defect' }));
+    expect(await stock(o, pair['Black 6'].id)).toBe(1);
+    await refused(post(o.token, '/sales', { branchId: o.branchId, lines: [{ productId: pair['Black 6'].id, qtyMilli: 1000 }], payments: cash(149_900) }), 409);
+    const h = (await get(o.token, '/stock/holds?status=open')).items[0];
+    await made(post(o.token, `/stock/holds/${h.id}/decide`, { action: 'write_off', reason: 'damage', note: 'Sole open' }));
+    expect(await stock(o, pair['Black 6'].id)).toBe(0);
+    await refused(post(o.token, `/stock/holds/${h.id}/decide`, { action: 'release' }), 409);
+    // A damaged pair never comes back to the shelf.
+    await made(post(o.token, `/sales/${s.id}/return`, { lines: [{ index: 0, qtyMilli: 1000, condition: 'damaged' }], refundMethod: 'cash', reason: 'Defect' }));
+    expect(await stock(o, pair['Black 6'].id)).toBe(0);
+    await booksAgree(o);
+  });
+  it('the rules of the shop hold, and a manager may go beyond them', async () => {
+    await trade(o, { returns: { methods: ['store_credit'], inspect: true } });
+    const email = `c-${randomUUID().slice(0, 8)}@example.test`;
+    await made(post(o.token, '/users', { name: 'Counter', email, password: PASSWORD, roleIds: [await roleId(o.token, 'sales_executive')], branchAccess: { all: false, branchIds: [o.branchId] } }));
+    const staff = await login(email);
+    const s = await sell('Black 7', 2);
+    const back = (x: object) => ({ lines: [{ index: 0, qtyMilli: 1000, ...x }], refundMethod: 'cash', reason: 'Changed mind' });
+    expect((await refused(post(o.token, `/sales/${s.id}/return`, back({})), 422)).message).toMatch(/Look at the goods/);
+    const no = await read(staff, `/sales/${s.id}`);
+    if (no.status === 200) await refused(post(staff, `/sales/${s.id}/return`, back({ condition: 'saleable' })), 403);
+    await made(post(o.token, `/sales/${s.id}/return`, back({ condition: 'saleable' })));
+    await trade(o, { returns: { methods: ['cash', 'store_credit'], inspect: false } });
+  });
+  it('a pair bought here is handed in at the other branch when the business allows it', async () => {
+    const buyer = await made(post(o.token, '/customers', { name: 'Asha', phone: '9876500009' }));
+    const s = await made(post(o.token, '/sales', { branchId: o.branchId, customerId: buyer.id, lines: [{ productId: pair['Black 7'].id, qtyMilli: 1000 }], payments: cash(149_900) }));
+    const back = { atBranchId: two.branchId, lines: [{ index: 0, qtyMilli: 1000, condition: 'saleable' }], refundMethod: 'store_credit', reason: 'Different size' };
+    await refused(post(o.token, `/sales/${s.id}/return`, back), 403);
+    await trade(o, { returns: { otherBranch: true } });
+    expect((await get(o.token, `/sales/for-return?number=${encodeURIComponent(s.number)}&branchId=${two.branchId}`)).lines[0].name).toMatch(/Runner/);
+    const here = await stock(o, pair['Black 7'].id, o.warehouseId);
+    await made(post(o.token, `/sales/${s.id}/return`, back));
+    expect([await stock(o, pair['Black 7'].id, o.warehouseId), await stock(o, pair['Black 7'].id, two.warehouseId)]).toEqual([here, 1]);
+    await booksAgree(o);
+  });
+});
+
+describe('between branches', () => {
+  it('asked for, agreed, sent and received with a pair missing', async () => {
+    const before = await stock(o, pair['Black 9'].id);
+    const t = await made(post(o.token, '/stock/transfers/request', { fromWarehouseId: o.warehouseId, toWarehouseId: two.warehouseId, lines: [{ productId: pair['Black 9'].id, qtyMilli: 4000 }] }));
+    expect([t.status, await stock(o, pair['Black 9'].id, two.warehouseId)]).toEqual(['requested', 0]);
+    await refused(post(o.token, `/stock/transfers/${t.id}/dispatch`), 409);
+    await made(post(o.token, `/stock/transfers/${t.id}/decide`, { approve: true, lines: [{ index: 0, qtyMilli: 3000 }] }));
+    await made(post(o.token, `/stock/transfers/${t.id}/dispatch`));
+    const grid = await get(o.token, `/products/${style.id}/grid`);
+    expect(grid.variants.find((v: Json) => v.id === pair['Black 9'].id).stock.inTransit).toBe(3000);
+    const r = await made(post(o.token, `/stock/transfers/${t.id}/receive`, { lines: [{ index: 0, receivedQtyMilli: 2000, damagedQtyMilli: 0 }], note: 'One pair missing' }));
+    expect(r.adjustments).toHaveLength(1);
+    expect([await stock(o, pair['Black 9'].id, two.warehouseId), await stock(o, pair['Black 9'].id)]).toEqual([2, before - 1]);
+    await refused(post(o.token, `/stock/transfers/${t.id}/receive`), 409);
+    await booksAgree(o);
+  });
+});
+
+describe('reports', () => {
+  it('every report of the trade opens and agrees with the stock', async () => {
+    const { experienceFor } = await import('@godevsflow/shared/industry');
+    for (const key of experienceFor('footwear')!.reports) await get(o.token, `/reports/${key}`);
+    const sizes = (await get(o.token, '/reports/sizes')).rows;
+    expect(sizes.map((r: Json) => r.name)).toEqual(['6', '7', '8', '9', '10']);
+    expect(sizes.find((r: Json) => r.name === '8').qty / 1000).toBe((await stock(o, pair['Black 8'].id)) + (await stock(o, pair['Blue 8'].id)));
+    expect((await get(o.token, '/reports/suppliers')).rows[0]).toMatchObject({ name: 'Agra Shoes', refused: 1000 });
+    const back = (await get(o.token, '/reports/returns')).rows;
+    expect(back.reduce((a: number, r: Json) => a + r.exchanged, 0)).toBe(3000);
+    const age = (await get(o.token, '/reports/stock-ageing')).rows;
+    for (const r of age) expect(r.a + r.b + r.c + r.d).toBe(r.qty);
+  });
+});

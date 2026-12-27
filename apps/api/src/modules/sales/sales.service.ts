@@ -14,6 +14,8 @@ import { allocateBatches, moveStock, sellSerials } from '../inventory/stock.serv
 import { drawerMove, lockOpenShift, needsOpenShift, openShiftOf } from './cash-drawer';
 import { documentNumber } from './numbering';
 import { assertBatchMrp, priceLines } from './pricing.service';
+import { createHold, type HoldInput } from '../inventory/holds.service';
+import { undoOrderBill } from './orders.service';
 import { customerColumns, INVOICE_INCLUDE, invoiceOut, receiptOut } from './views';
 
 export { priceFor } from './pricing.service';
@@ -400,9 +402,14 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
   });
 }
 
+/** `condition` is what the inspection found. Left out, `restock` decides for the whole return, as before. */
+export interface ReturnLine { index: number; qtyMilli: number; condition?: 'saleable' | 'damaged' | 'quarantine' }
+/** Where the goods are handed in, when that is not where they were bought. The credit note belongs to the branch of the bill. */
+export interface ReturnPlace { branchId: string; warehouseId: string }
+
 export interface ReturnInput {
   /** `index` is the 0-based position of the invoice line (its 1-based lineNo - 1). */
-  lines: { index: number; qtyMilli: number }[];
+  lines: ReturnLine[];
   refundMethod: 'cash' | 'upi' | 'card' | 'bank' | 'store_credit' | 'adjust_balance';
   reason: string;
   restock?: boolean;
@@ -413,6 +420,7 @@ export interface ReturnInput {
   allowNonReturnable?: boolean;
   /** The value pays for other goods in the same transaction (createExchange), so it needs no customer on file. */
   exchange?: boolean;
+  at?: ReturnPlace;
 }
 
 /** Sales return → credit note. Restores stock (to the original batches/serials), reverses revenue, tax and cost proportionally.
@@ -432,7 +440,9 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       where: { originalInvoiceId: inv.id, kind: 'credit_note', status: { not: 'void' } },
       select: { status: true, totalMinor: true, paidMinor: true, payments: { select: { method: true, amountMinor: true } }, lines: { select: { productId: true, batches: { select: { batchId: true, qtyMilli: true } } } } },
     });
-    const { warehouseId, branchId, customerId } = inv;
+    const { branchId, customerId } = inv;
+    const place = input.at ?? { branchId, warehouseId: inv.warehouseId };
+    const warehouseId = place.warehouseId;
     if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Choose the items being returned');
 
     const restock = input.restock !== false;
@@ -469,7 +479,7 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
     const pointsBack = Math.min(Math.max(0, total - due - Math.max(0, inv.paidMinor - pointsPaid - moneyBefore)), Math.max(0, pointsPaid - pointsBefore));
     const money = total - due - pointsBack;
     // The refund leaves the drawer of the person giving it.
-    const shift = await openShiftOf(ctx, branchId);
+    const shift = await openShiftOf(ctx, place.branchId);
     if (input.atCounter && input.refundMethod === 'cash' && money > 0 && !shift) throw needsOpenShift('giving cash back, or refund another way');
     if (input.refundMethod === 'store_credit' && !customerId && !input.exchange) throw new AppError('VALIDATION_FAILED', 'Store credit needs a customer on the original invoice');
 
@@ -481,6 +491,7 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
     const productIds = picked.map((x) => x.l.productId).filter((x): x is string => Boolean(x));
     const products = new Map((await tx.product.findMany({ where: { id: { in: productIds } } })).map((p) => [p.id, p]));
     let costBack = 0;
+    const holds: HoldInput[] = [];
     // Units of each batch sold on this bill and not returned yet, so every unit goes back to a batch it came from.
     const batchLeft = new Map<string, number>();
     for (const l of inv.lines) for (const b of l.batches) batchLeft.set(b.batchId, (batchLeft.get(b.batchId) ?? 0) + b.qtyMilli);
@@ -490,24 +501,29 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       const p = l.productId ? products.get(l.productId) : undefined;
       let serials: string[] = [];
       const batches: LineBatch[] = [];
-      if (restock && p && p.kind !== 'service' && p.trackInventory && p.kind !== 'menu_item') {
+      const back = r.condition ? r.condition !== 'damaged' : restock;
+      if (r.condition === 'quarantine' && l.serialNos.length) throw new AppError('VALIDATION_FAILED', `${l.name} has a serial number. Choose fit for sale or damaged.`, { fields: { [`lines.${r.index}.condition`]: 'Has a serial number' } });
+      if (back && p && p.kind !== 'service' && p.trackInventory && p.kind !== 'menu_item') {
         if (l.serialNos.length) {
           const already = l.returnedQtyMilli / 1000;
           serials = l.serialNos.slice(already, already + r.qtyMilli / 1000);
           for (const sn of serials) await tx.serial.updateMany({ where: { productId: p.id, serialNo: sn, status: 'sold' }, data: { status: 'in_stock', warehouseId, sale: Prisma.DbNull, warrantyUntil: null } });
-          await moveStock(ctx, { productId: p.id, warehouseId, branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round(cost / (r.qtyMilli / 1000)), ref, serialNos: serials });
+          await moveStock(ctx, { productId: p.id, warehouseId, branchId: place.branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round(cost / (r.qtyMilli / 1000)), ref, serialNos: serials });
         } else if (l.batches.length) {
           let left = r.qtyMilli;
           for (const b of l.batches) {
             const q = Math.min(left, b.qtyMilli, batchLeft.get(b.batchId) ?? 0);
             if (q <= 0) continue;
             batchLeft.set(b.batchId, (batchLeft.get(b.batchId) ?? 0) - q);
-            await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId: b.batchId, qtyMilli: q, type: 'sale_return', unitCostMinor: Math.round((cost * 1000) / r.qtyMilli), valueMinor: Math.round((cost * q) / r.qtyMilli), ref });
+            await moveStock(ctx, { productId: p.id, warehouseId, branchId: place.branchId, batchId: b.batchId, qtyMilli: q, type: 'sale_return', unitCostMinor: Math.round((cost * 1000) / r.qtyMilli), valueMinor: Math.round((cost * q) / r.qtyMilli), ref });
             batches.push({ batchId: b.batchId, batchNo: b.batchNo, expiryDate: b.expiryDate, qtyMilli: q });
             left -= q;
           }
         } else {
-          await moveStock(ctx, { productId: p.id, warehouseId, branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round((cost * 1000) / r.qtyMilli), valueMinor: cost, ref });
+          await moveStock(ctx, { productId: p.id, warehouseId, branchId: place.branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round((cost * 1000) / r.qtyMilli), valueMinor: cost, ref });
+        }
+        if (r.condition === 'quarantine') {
+          for (const b of batches.length ? batches : [{ batchId: undefined, qtyMilli: r.qtyMilli }]) holds.push({ warehouseId, productId: p.id, batchId: b.batchId, qtyMilli: b.qtyMilli, reason: `Returned: ${input.reason}`.slice(0, 300), ref });
         }
         costBack += cost;
       }
@@ -515,7 +531,7 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       const guard = await tx.salesInvoiceLine.updateMany({ where: { id: l.id, returnedQtyMilli: { lte: l.qtyMilli - r.qtyMilli } }, data: { returnedQtyMilli: { increment: r.qtyMilli } } });
       if (guard.count !== 1) throw new AppError('INVALID_STATE', `${l.name} was already returned`);
       const c = calc.lines[i]!;
-      lines.push({ lineNo: i + 1, productId: l.productId, name: l.name, sku: l.sku, hsn: l.hsn, unit: l.unit, qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, cessRate: l.cessRate, priceIncludesTax: l.priceIncludesTax, ...c, offerDiscountMinor: Math.min(offer, c.discountMinor), costMinor: restock ? cost : 0, batches, serialNos: serials });
+      lines.push({ lineNo: i + 1, returnCondition: r.condition ?? null, productId: l.productId, name: l.name, sku: l.sku, hsn: l.hsn, unit: l.unit, qtyMilli: r.qtyMilli, unitPriceMinor: l.unitPriceMinor, cessRate: l.cessRate, priceIncludesTax: l.priceIncludesTax, ...c, offerDiscountMinor: Math.min(offer, c.discountMinor), costMinor: back ? cost : 0, batches, serialNos: serials });
     }
 
     if (due > 0) {
@@ -572,12 +588,13 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       ],
     });
     if (costBack > 0) await postJournal(ctx, { memo: `Stock back from ${number}`, source: ref, postingKey: `return-cost:${cnId}`, branchId, lines: [{ account: '1200', debit: costBack }, { account: '5000', credit: costBack }] });
+    for (const h of holds) await createHold(ctx, h);
     return (await loadInvoice(cnId))!;
   });
 }
 
 export interface ExchangeInput {
-  returned: { index: number; qtyMilli: number }[];
+  returned: ReturnLine[];
   reason: string;
   restock?: boolean;
   lines: SaleLineInput[];
@@ -588,6 +605,8 @@ export interface ExchangeInput {
   /** The total of the new goods the customer was shown. */
   expectedTotalMinor?: number;
   idempotencyKey?: string;
+  /** The new goods are taken from here too, and billed by this branch. */
+  at?: ReturnPlace;
 }
 
 /** The credit note's own key, so a repeated request finds it also when the new bill was not paid out of it. */
@@ -601,11 +620,12 @@ export async function createExchange(ctx: Ctx, invoiceId: string, input: Exchang
   return inTransaction(async (tx) => {
     const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, select: { branchId: true, warehouseId: true, customerId: true } });
     if (!inv) throw notFound('Invoice');
-    const credit = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: input.reason, restock: input.restock, exchange: true, idempotencyKey: input.idempotencyKey && exchangeNoteKey(input.idempotencyKey) });
-    const total = (await quoteSale(ctx, { branchId: inv.branchId, warehouseId: inv.warehouseId, customerId: inv.customerId ?? undefined, lines: input.lines }, { applyOffers: true, checkPrices: true })).totalMinor;
+    const credit = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: input.reason, restock: input.restock, at: input.at, exchange: true, idempotencyKey: input.idempotencyKey && exchangeNoteKey(input.idempotencyKey) });
+    const place = input.at ?? inv;
+    const total = (await quoteSale(ctx, { branchId: place.branchId, warehouseId: place.warehouseId, customerId: inv.customerId ?? undefined, lines: input.lines }, { applyOffers: true, checkPrices: true })).totalMinor;
     const used = Math.min(credit.balanceMinor, total);
     const sale = await createSale(ctx, {
-      branchId: inv.branchId, warehouseId: inv.warehouseId, customerId: inv.customerId ?? undefined, lines: input.lines, applyAdvance: true, applyOffers: true, expectedTotalMinor: input.expectedTotalMinor, exchangeNoteId: credit.id,
+      branchId: place.branchId, warehouseId: place.warehouseId, customerId: inv.customerId ?? undefined, lines: input.lines, applyAdvance: true, applyOffers: true, expectedTotalMinor: input.expectedTotalMinor, exchangeNoteId: credit.id,
       payments: [...(used > 0 ? [{ method: 'credit_note', amountMinor: used, creditNoteId: credit.id }] : []), ...input.payments],
       notes: `Exchange, ${credit.number}`, idempotencyKey: input.idempotencyKey,
     });
@@ -613,7 +633,7 @@ export async function createExchange(ctx: Ctx, invoiceId: string, input: Exchang
     if (rest > 0 && input.refundMethod === 'store_credit' && !inv.customerId) throw new AppError('VALIDATION_FAILED', 'Store credit needs a customer on the original bill. Give the difference back another way.', { fields: { refundMethod: 'Choose cash, UPI, card or bank' } });
     if (rest > 0 && input.refundMethod !== 'store_credit') {
       // The credit note carries the drawer it was made in, so cash given back here is counted in that shift like any refund.
-      if (input.refundMethod === 'cash' && !(await openShiftOf(ctx, inv.branchId))) throw needsOpenShift('giving cash back, or refund another way');
+      if (input.refundMethod === 'cash' && !(await openShiftOf(ctx, place.branchId))) throw needsOpenShift('giving cash back, or refund another way');
       const paidOut = await tx.salesInvoice.updateMany({ where: { id: credit.id, balanceMinor: rest }, data: { balanceMinor: 0 } });
       if (paidOut.count !== 1) throw new AppError('CONFLICT', 'The credit note changed while saving; try again');
       await tx.salesInvoicePayment.create({ data: { invoiceId: credit.id, lineNo: credit.payments.length + 1, method: input.refundMethod, amountMinor: rest } });
@@ -629,13 +649,13 @@ export async function createExchange(ctx: Ctx, invoiceId: string, input: Exchang
 class PreviewDone extends Error { constructor(readonly value: { creditMinor: number; totalMinor: number; toPayMinor: number; toGiveBackMinor: number }) { super('preview'); } }
 
 /** What an exchange would come to. It makes the real credit note and then undoes it, so the figure can never differ from the saved one. */
-export async function previewExchange(ctx: Ctx, invoiceId: string, input: Pick<ExchangeInput, 'returned' | 'lines'>) {
+export async function previewExchange(ctx: Ctx, invoiceId: string, input: Pick<ExchangeInput, 'returned' | 'lines' | 'at'>) {
   try {
     return await inTransaction(async (tx) => {
       const inv = await tx.salesInvoice.findFirst({ where: { id: invoiceId, kind: 'invoice' }, select: { branchId: true, customerId: true } });
       if (!inv) throw notFound('Invoice');
-      const { balanceMinor: creditMinor } = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: 'Preview', exchange: true });
-      const { totalMinor } = input.lines.length ? await quoteSale(ctx, { branchId: inv.branchId, customerId: inv.customerId ?? undefined, lines: input.lines }, { applyOffers: true, checkPrices: true }) : { totalMinor: 0 };
+      const { balanceMinor: creditMinor } = await createReturn(ctx, invoiceId, { lines: input.returned, refundMethod: 'store_credit', reason: 'Preview', exchange: true, at: input.at });
+      const { totalMinor } = input.lines.length ? await quoteSale(ctx, { branchId: input.at?.branchId ?? inv.branchId, ...(input.at ? { warehouseId: input.at.warehouseId } : {}), customerId: inv.customerId ?? undefined, lines: input.lines }, { applyOffers: true, checkPrices: true }) : { totalMinor: 0 };
       throw new PreviewDone({ creditMinor, totalMinor, toPayMinor: Math.max(0, totalMinor - creditMinor), toGiveBackMinor: Math.max(0, creditMinor - totalMinor) });
     });
   } catch (e) {
@@ -710,6 +730,8 @@ async function undoSourceBilling(_ctx: Ctx, inv: { id: string; sourceKind?: stri
     const path = '../education/fees';
     const fees = (await import(path)) as { undoFeeReceipt?: (invoiceId: string) => Promise<unknown> };
     await fees.undoFeeReceipt?.(inv.id);
+  } else if (kind === 'sales_order') {
+    await undoOrderBill(inv.id);
   }
 }
 

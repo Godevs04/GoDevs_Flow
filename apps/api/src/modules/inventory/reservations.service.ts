@@ -20,7 +20,7 @@ import { AppError } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { requireTenant } from '../../lib/tenant-context';
 
-export type HolderKind = 'online_order' | 'job_card';
+export type HolderKind = 'online_order' | 'job_card' | 'sales_order' | 'quality_hold';
 
 const fmtQty = (milli: number) => (milli % 1000 === 0 ? String(milli / 1000) : (milli / 1000).toFixed(3));
 
@@ -49,26 +49,36 @@ export async function reservedAt(_ctx: unknown, warehouseIds: string[], productI
   });
 }
 
+/** Units of single batches that are held, per batch, at one stock location. */
+export async function heldByBatch(productId: string, warehouseId: string, batchId?: string) {
+  const rows = await db().stockReservation.groupBy({ by: ['batchId'], where: { productId, warehouseId, status: 'active', batchId: batchId ?? { not: null } }, _sum: { qtyMilli: true } });
+  return new Map(rows.map((r) => [r.batchId!, Number(r._sum.qtyMilli ?? 0)]));
+}
+
 /** Sum of the item's balance rows at the location, locking them until the transaction ends. */
-async function lockedOnHand(orgId: string, productId: string, warehouseId: string) {
-  const rows = await rawQuery<{ qtyMilli: bigint }>(Prisma.sql`
-    SELECT "qtyMilli" FROM stock_balances
+async function lockedOnHand(orgId: string, productId: string, warehouseId: string, batchId?: string | null) {
+  const rows = await rawQuery<{ qtyMilli: bigint; batchId: string | null }>(Prisma.sql`
+    SELECT "qtyMilli", "batchId" FROM stock_balances
     WHERE "organizationId" = ${orgId}::uuid AND "productId" = ${productId}::uuid AND "warehouseId" = ${warehouseId}::uuid
     FOR UPDATE`);
-  return rows.reduce((a, r) => a + Number(r.qtyMilli), 0);
+  return { all: rows.reduce((a, r) => a + Number(r.qtyMilli), 0), ofBatch: rows.filter((r) => r.batchId === batchId).reduce((a, r) => a + Number(r.qtyMilli), 0) };
 }
 
 /**
  * Holds `qtyMilli` of an item for a holder. Fails (and the caller's transaction aborts) when the
  * location does not have that much free stock. Items that are services or not stocked are ignored.
  */
-export async function reserve(_ctx: Ctx, h: { kind: HolderKind; holderId: string; label?: string; warehouseId: string; productId: string; qtyMilli: number; productName?: string }) {
+export async function reserve(_ctx: Ctx, h: { kind: HolderKind; holderId: string; label?: string; warehouseId: string; productId: string; qtyMilli: number; productName?: string; /** Holds units of this batch only. */ batchId?: string | null }) {
   if (!Number.isSafeInteger(h.qtyMilli) || h.qtyMilli <= 0) throw new AppError('VALIDATION_FAILED', 'Quantity must be more than zero');
   const orgId = requireTenant().organizationId;
   return inTransaction(async (tx) => {
     const p = await tx.product.findUnique({ where: { id: h.productId }, select: { kind: true, trackInventory: true, name: true } });
     if (!p || p.kind === 'service' || !p.trackInventory) return null;
-    const onHand = await lockedOnHand(orgId, h.productId, h.warehouseId);
+    const { all: onHand, ofBatch } = await lockedOnHand(orgId, h.productId, h.warehouseId, h.batchId);
+    if (h.batchId) {
+      const free = Math.max(0, ofBatch - ((await heldByBatch(h.productId, h.warehouseId, h.batchId)).get(h.batchId) ?? 0));
+      if (free < h.qtyMilli) throw new AppError('INSUFFICIENT_STOCK', `Only ${fmtQty(free)} of this batch of ${h.productName ?? p.name} is free in stock`, { productId: h.productId, availableMilli: free });
+    }
     const [counter] = await rawQuery<{ qtyMilli: bigint }>(Prisma.sql`
       INSERT INTO reserved_stock (id, "organizationId", "productId", "warehouseId", "qtyMilli", "updatedAt")
       VALUES (${newId()}::uuid, ${orgId}::uuid, ${h.productId}::uuid, ${h.warehouseId}::uuid, ${h.qtyMilli}, now())
@@ -79,7 +89,7 @@ export async function reserve(_ctx: Ctx, h: { kind: HolderKind; holderId: string
       const free = Math.max(0, onHand - (total - h.qtyMilli));
       throw new AppError('INSUFFICIENT_STOCK', `Only ${fmtQty(free)} of ${h.productName ?? p.name} is free in stock`, { productId: h.productId, availableMilli: free });
     }
-    return tx.stockReservation.create({ data: { productId: h.productId, warehouseId: h.warehouseId, orderId: h.holderId, kind: h.kind, label: h.label, qtyMilli: h.qtyMilli } });
+    return tx.stockReservation.create({ data: { productId: h.productId, warehouseId: h.warehouseId, orderId: h.holderId, kind: h.kind, label: h.label, qtyMilli: h.qtyMilli, batchId: h.batchId ?? null } });
   });
 }
 
@@ -109,18 +119,25 @@ export const RESERVATION_GUARDED = new Set(['sale', 'transfer_out', 'purchase_re
  * when what is left on hand at the location is less than what is reserved there. Writing the counter
  * row makes this serialise with a concurrent reservation of the same item.
  */
-export async function assertNotReserved(_ctx: unknown, m: { productId: string; warehouseId: string; movedMilli: number; productName?: string }) {
+export async function assertNotReserved(_ctx: unknown, m: { productId: string; warehouseId: string; movedMilli: number; productName?: string; batchId?: string | null; batchLeftMilli?: number }) {
   const orgId = requireTenant().organizationId;
   const [counter] = await rawQuery<{ qtyMilli: bigint }>(Prisma.sql`
     UPDATE reserved_stock SET "touchedAt" = now()
     WHERE "organizationId" = ${orgId}::uuid AND "productId" = ${m.productId}::uuid AND "warehouseId" = ${m.warehouseId}::uuid AND "qtyMilli" > 0
     RETURNING "qtyMilli"`);
   if (!counter) return;
+  if (m.batchId && m.batchLeftMilli !== undefined) {
+    const held = (await heldByBatch(m.productId, m.warehouseId, m.batchId)).get(m.batchId) ?? 0;
+    if (m.batchLeftMilli < held) {
+      const free = Math.max(0, m.batchLeftMilli + m.movedMilli - held);
+      throw new AppError('INSUFFICIENT_STOCK', `${fmtQty(held)} of this batch of ${m.productName ?? 'the item'} is in quarantine; only ${fmtQty(free)} is free`, { productId: m.productId, reservedMilli: held, availableMilli: free });
+    }
+  }
   const reserved = Number(counter.qtyMilli);
   const left = Number((await db().stockBalance.aggregate({ where: { productId: m.productId, warehouseId: m.warehouseId }, _sum: { qtyMilli: true } }))._sum.qtyMilli ?? 0);
   if (left >= reserved) return;
   const holds = await db().stockReservation.findMany({ where: { productId: m.productId, warehouseId: m.warehouseId, status: 'active' }, select: { label: true, kind: true }, take: 5 });
-  const who = holds.map((h) => h.label ?? (h.kind === 'job_card' ? 'a workshop job' : 'an online order')).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+  const who = holds.map((h) => h.label ?? ({ job_card: 'a workshop job', online_order: 'an online order', sales_order: 'a sales order', quality_hold: 'a check' }[h.kind])).filter((v, i, a) => a.indexOf(v) === i).join(', ');
   const name = m.productName ?? (await db().product.findUnique({ where: { id: m.productId }, select: { name: true } }))?.name ?? 'item';
   const free = Math.max(0, left + m.movedMilli - reserved);
   throw new AppError('INSUFFICIENT_STOCK', `${fmtQty(reserved)} of ${name} is reserved${who ? ` for ${who}` : ''}; only ${fmtQty(free)} is free to sell or move`, { productId: m.productId, reservedMilli: reserved, availableMilli: free });

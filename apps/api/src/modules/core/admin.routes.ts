@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { experienceFor } from '@godevsflow/shared/industry';
+import { experienceFor, mayChoose } from '@godevsflow/shared/industry';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { evaluate, SYSTEM_ROLES } from '@godevsflow/shared/permissions';
 import { db, inTransaction } from '../../db/client';
@@ -10,6 +10,7 @@ import { UUID_RE } from '../../lib/z';
 import { AppError } from '../../lib/errors';
 import { requireAnyPermission, requireOwner, requirePermission } from '../../middleware/auth';
 import { refreshLiveAccess } from '../../realtime';
+import { getBillingSettings } from '../platform/billing.service';
 import { applyExperience, applyRoles, setupGuide, setupReview } from './experience.service';
 import { changeIndustry, changeRule, industryHistory, previewIndustryChange } from './industry-change.service';
 import { assertCanGrant } from './users.routes';
@@ -116,8 +117,8 @@ adminRouter.post('/setup/industry', requirePermission('core.module.configure'), 
 const industryBody = z.object({ industry: z.enum(INDUSTRIES) });
 
 adminRouter.get('/setup/industry/change', requireOwner('core.organization.configure'), async (_req, res) => {
-  const [rule, history] = await Promise.all([changeRule(), industryHistory()]);
-  res.json({ rule, history, choices: INDUSTRIES.map((key) => ({ key, name: experienceFor(key)?.name ?? null, ready: Boolean(experienceFor(key)) })) });
+  const [rule, history, { openIndustries }] = await Promise.all([changeRule(), industryHistory(), getBillingSettings()]);
+  res.json({ rule, history, choices: INDUSTRIES.filter((key) => mayChoose(key, openIndustries)).map((key) => ({ key, name: experienceFor(key)?.name ?? null, about: experienceFor(key)?.about ?? null, ready: Boolean(experienceFor(key)) })) });
 });
 
 adminRouter.post('/setup/industry/preview', requireOwner('core.organization.configure'), async (req, res) => {

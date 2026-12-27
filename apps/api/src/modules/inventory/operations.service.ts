@@ -1,3 +1,4 @@
+import { wholeQtyError } from '@godevsflow/shared/billing';
 import { db, inTransaction, type Prisma } from '../../db/client';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
@@ -6,7 +7,7 @@ import { nextNumber } from '../../lib/sequence';
 import { postJournal } from '../accounting/ledger.service';
 import { strip } from '../sales/views';
 import { costOf } from './costing';
-import { cleanSerials, moveStock, shiftSerials, updateAverageCost, upsertBatch, warehouseOf } from './stock.service';
+import { allocateBatches, cleanSerials, moveStock, shiftSerials, updateAverageCost, upsertBatch, warehouseOf } from './stock.service';
 
 export interface AdjustmentInput {
   warehouseId: string;
@@ -107,59 +108,155 @@ export async function createAdjustment(ctx: Ctx, input: AdjustmentInput, _extra:
   });
 }
 
-/** Two-step transfer: dispatch takes stock out now; the receiving location confirms receipt. */
-export async function dispatchTransfer(ctx: Ctx, input: { fromWarehouseId: string; toWarehouseId: string; note?: string; idempotencyKey?: string; lines: { productId: string; qtyMilli: number; batchId?: string; serialNos?: string[] }[] }) {
-  if (input.fromWarehouseId === input.toWarehouseId) throw new AppError('VALIDATION_FAILED', 'Choose two different locations', { fields: { toWarehouseId: 'Must differ from the source' } });
-  return inTransaction(async (tx) => {
-    const from = await warehouseOf(ctx, input.fromWarehouseId);
-    const to = await warehouseOf(ctx, input.toWarehouseId);
-    if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Add at least one item');
-    const products = await productsById(input.lines.map((l) => l.productId));
-    const number = await nextNumber('TRF', { scope: await branchCode(from.branchId), fyStartMonth: ctx.settings.fyStartMonth });
-    const id = newId();
-    const ref = { kind: 'stock_transfer', id, number };
-    const lines = [];
-    for (const [i, l] of input.lines.entries()) {
-      const p = products.get(l.productId);
-      if (!p) throw new AppError('VALIDATION_FAILED', 'Item not found');
-      const serialNos = serialsFor(p, l.qtyMilli, l.serialNos);
-      if (p.tracking === 'batch' && !l.batchId) throw new AppError('VALIDATION_FAILED', `Choose the batch of ${p.name} to send`);
-      const batchId = l.batchId;
-      if (serialNos) await shiftSerials(ctx, p.id, serialNos, { status: 'in_stock', warehouseId: from.id }, { status: 'in_transit', movedBy: { kind: 'stock_transfer', id, number } }, `in stock at ${from.name}`);
-      await moveStock(ctx, { productId: p.id, warehouseId: from.id, branchId: from.branchId, batchId, qtyMilli: -l.qtyMilli, type: 'transfer_out', unitCostMinor: p.avgCostMinor, ref, productName: p.name, allowNegative: false, serialNos });
-      const batchNo = batchId ? (await tx.batch.findUnique({ where: { id: batchId }, select: { batchNo: true } }))?.batchNo : undefined;
-      lines.push({ lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, batchId, batchNo, serialNos: serialNos ?? [], qtyMilli: l.qtyMilli, unitCostMinor: p.avgCostMinor });
+type SendLine = { productId: string; qtyMilli: number; batchId?: string; serialNos?: string[]; requestedQtyMilli?: number };
+
+/** Takes the goods out of the sending location. Without a batch, the one that expires first is chosen. Returns the lines as they left. */
+async function sendGoods(ctx: Ctx, from: { id: string; name: string; branchId: string }, ref: { kind: string; id: string; number: string }, input: SendLine[]) {
+  if (!input.length) throw new AppError('VALIDATION_FAILED', 'Add at least one item');
+  const products = await productsById(input.map((l) => l.productId));
+  const lines = [];
+  for (const l of input) {
+    const p = products.get(l.productId);
+    if (!p) throw new AppError('VALIDATION_FAILED', 'Item not found');
+    const serialNos = serialsFor(p, l.qtyMilli, l.serialNos);
+    if (serialNos) await shiftSerials(ctx, p.id, serialNos, { status: 'in_stock', warehouseId: from.id }, { status: 'in_transit', movedBy: ref }, `in stock at ${from.name}`);
+    const parts: { batchId?: string; batchNo?: string; qtyMilli: number }[] = p.tracking !== 'batch' ? [{ qtyMilli: l.qtyMilli }]
+      : l.batchId ? [{ batchId: l.batchId, batchNo: (await db().batch.findFirst({ where: { id: l.batchId, productId: p.id }, select: { batchNo: true } }))?.batchNo, qtyMilli: l.qtyMilli }]
+        : await allocateBatches(ctx, p.id, from.id, l.qtyMilli, { productName: p.name });
+    for (const [n, x] of parts.entries()) {
+      if (p.tracking === 'batch' && !x.batchNo) throw new AppError('VALIDATION_FAILED', `Batch not found for ${p.name}`);
+      await moveStock(ctx, { productId: p.id, warehouseId: from.id, branchId: from.branchId, batchId: x.batchId, qtyMilli: -x.qtyMilli, type: 'transfer_out', unitCostMinor: p.avgCostMinor, ref, productName: p.name, allowNegative: false, serialNos });
+      lines.push({ lineNo: lines.length + 1, productId: p.id, name: p.name, sku: p.sku, batchId: x.batchId, batchNo: x.batchNo, serialNos: serialNos ?? [], qtyMilli: x.qtyMilli, unitCostMinor: p.avgCostMinor, requestedQtyMilli: n === 0 ? l.requestedQtyMilli : undefined });
     }
+  }
+  return lines;
+}
+
+async function twoPlaces(ctx: Ctx, input: { fromWarehouseId: string; toWarehouseId: string }) {
+  if (input.fromWarehouseId === input.toWarehouseId) throw new AppError('VALIDATION_FAILED', 'Choose two different locations', { fields: { toWarehouseId: 'Must differ from the source' } });
+  return { from: await warehouseOf(ctx, input.fromWarehouseId), to: await warehouseOf(ctx, input.toWarehouseId) };
+}
+const places = ({ from, to }: Awaited<ReturnType<typeof twoPlaces>>) => ({ fromWarehouseId: from.id, toWarehouseId: to.id, fromBranchId: from.branchId, toBranchId: to.branchId });
+
+/** Two-step transfer: dispatch takes stock out now; the receiving location confirms receipt. */
+export async function dispatchTransfer(ctx: Ctx, input: { fromWarehouseId: string; toWarehouseId: string; note?: string; idempotencyKey?: string; lines: SendLine[] }) {
+  return inTransaction(async (tx) => {
+    const at = await twoPlaces(ctx, input);
+    const number = await nextNumber('TRF', { scope: await branchCode(at.from.branchId), fyStartMonth: ctx.settings.fyStartMonth });
+    const id = newId();
+    const lines = await sendGoods(ctx, at.from, { kind: 'stock_transfer', id, number }, input.lines);
     const t = await tx.stockTransfer.create({
-      data: { id, number, fromWarehouseId: from.id, toWarehouseId: to.id, fromBranchId: from.branchId, toBranchId: to.branchId, note: input.note, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, lines: { create: lines } },
+      data: { id, number, ...places(at), note: input.note, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, dispatchedAt: new Date(), lines: { create: lines } },
       include: LINES,
     });
     return withLines(t);
   });
 }
 
-/** Flips a transfer out of `in_transit` exactly once (conditional update) and returns it with lines. */
-async function closeTransfer(id: string, data: { status: 'received' | 'cancelled'; receivedBy?: string; receivedAt?: Date }, refusal: string) {
-  const r = await db().stockTransfer.updateMany({ where: { id, status: 'in_transit' }, data });
+/** A place asks another for goods. Nothing moves until the other side has agreed and sent them. */
+export async function requestTransfer(ctx: Ctx, input: { fromWarehouseId: string; toWarehouseId: string; note?: string; idempotencyKey?: string; lines: { productId: string; qtyMilli: number }[] }) {
+  return inTransaction(async (tx) => {
+    const at = await twoPlaces(ctx, input);
+    const products = await productsById(input.lines.map((l) => l.productId));
+    const seen = new Set<string>();
+    const lines = input.lines.map((l, i) => {
+      const p = products.get(l.productId);
+      if (!p || p.status !== 'active' || !p.trackInventory) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} is not kept in stock`, { fields: { [`lines.${i}.productId`]: 'Not a stock item' } });
+      if (seen.has(p.id)) throw new AppError('VALIDATION_FAILED', `${p.name} is on the request twice`, { fields: { [`lines.${i}.productId`]: 'Twice' } });
+      seen.add(p.id);
+      const whole = wholeQtyError(p, l.qtyMilli);
+      if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
+      return { lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, qtyMilli: l.qtyMilli, requestedQtyMilli: l.qtyMilli };
+    });
+    const number = await nextNumber('TRF', { scope: await branchCode(at.from.branchId), fyStartMonth: ctx.settings.fyStartMonth });
+    const t = await tx.stockTransfer.create({ data: { id: newId(), number, status: 'requested', ...places(at), note: input.note, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, requestedBy: ctx.userId, requestedAt: new Date(), lines: { create: lines } }, include: LINES });
+    return withLines(t);
+  });
+}
+
+/** Moves a transfer from one state to the next exactly once (conditional update) and returns it with lines. */
+async function stepTransfer(id: string, from: TransferState[], data: Prisma.StockTransferUncheckedUpdateManyInput, refusal: string) {
+  const r = await db().stockTransfer.updateMany({ where: { id, status: { in: from } }, data });
   if (r.count !== 1) throw new AppError('INVALID_STATE', refusal);
   return (await db().stockTransfer.findUnique({ where: { id }, include: LINES }))!;
 }
+type TransferState = 'requested' | 'approved' | 'in_transit';
 
-export async function receiveTransfer(ctx: Ctx, id: string) {
-  return inTransaction(async () => {
-    const t = await closeTransfer(id, { status: 'received', receivedBy: ctx.userId, receivedAt: new Date() }, 'This transfer is not in transit');
+/** The sending place agrees, possibly to less than was asked for. */
+export async function decideTransfer(ctx: Ctx, id: string, d: { approve: boolean; note?: string; lines?: { index: number; qtyMilli: number }[] }) {
+  return inTransaction(async (tx) => {
+    const t = await stepTransfer(id, ['requested'], { status: d.approve ? 'approved' : 'rejected', decidedBy: ctx.userId, decidedAt: new Date(), decisionNote: d.note ?? null }, 'This request was already decided');
+    if (d.approve && d.lines) {
+      for (const x of d.lines) {
+        const l = t.lines[x.index];
+        if (!l) throw new AppError('VALIDATION_FAILED', `Line ${x.index + 1} does not exist`);
+        if (x.qtyMilli > (l.requestedQtyMilli ?? l.qtyMilli)) throw new AppError('VALIDATION_FAILED', `Only ${(l.requestedQtyMilli ?? l.qtyMilli) / 1000} of ${l.name} was asked for`, { fields: { [`lines.${x.index}.qtyMilli`]: 'More than asked for' } });
+        if (x.qtyMilli > 0) await tx.stockTransferLine.update({ where: { id: l.id }, data: { qtyMilli: x.qtyMilli } });
+        else await tx.stockTransferLine.delete({ where: { id: l.id } });
+      }
+      if (!(await tx.stockTransferLine.count({ where: { transferId: id } }))) throw new AppError('VALIDATION_FAILED', 'Nothing is left to send. Refuse the request instead.');
+    }
+    return withLines((await tx.stockTransfer.findUnique({ where: { id }, include: LINES }))!);
+  });
+}
+
+/** Sends the goods of an agreed request. `lines` names batches and serial numbers, or a smaller quantity. */
+export async function sendTransfer(ctx: Ctx, id: string, picks?: { index: number; qtyMilli: number; batchId?: string; serialNos?: string[] }[]) {
+  return inTransaction(async (tx) => {
+    const t = await stepTransfer(id, ['approved'], { status: 'in_transit', dispatchedAt: new Date() }, 'Only an agreed request can be sent');
+    const from = await warehouseOf(ctx, t.fromWarehouseId);
+    const chosen = picks ?? t.lines.map((l, index) => ({ index, qtyMilli: l.qtyMilli }) as NonNullable<typeof picks>[number]);
+    for (const [index, l] of t.lines.entries()) {
+      if (chosen.filter((c) => c.index === index).reduce((a, c) => a + c.qtyMilli, 0) > l.qtyMilli) throw new AppError('VALIDATION_FAILED', `Only ${l.qtyMilli / 1000} of ${l.name} was agreed`);
+    }
+    const lines = await sendGoods(ctx, from, { kind: 'stock_transfer', id: t.id, number: t.number }, chosen.filter((c) => c.qtyMilli > 0).map((c, n, all) => {
+      const l = t.lines[c.index];
+      if (!l) throw new AppError('VALIDATION_FAILED', `Line ${c.index + 1} does not exist`);
+      return { productId: l.productId, qtyMilli: c.qtyMilli, batchId: c.batchId, serialNos: c.serialNos, requestedQtyMilli: all.findIndex((x) => x.index === c.index) === n ? l.requestedQtyMilli ?? undefined : undefined };
+    }));
+    await tx.stockTransferLine.deleteMany({ where: { transferId: id } });
+    await tx.stockTransferLine.createMany({ data: lines.map((l) => ({ ...l, transferId: id })) });
+    return withLines((await tx.stockTransfer.findUnique({ where: { id }, include: LINES }))!);
+  });
+}
+
+/**
+ * Receives a transfer. What is missing or damaged is received with the rest and written off in the same step, so the stock
+ * ledger shows the goods arriving and the loss beside each other, and the loss reaches the accounts.
+ */
+export async function receiveTransfer(ctx: Ctx, id: string, count?: { lines: { index: number; receivedQtyMilli: number; damagedQtyMilli?: number }[]; note?: string }) {
+  return inTransaction(async (tx) => {
+    const t = await stepTransfer(id, ['in_transit'], { status: 'received', receivedBy: ctx.userId, receivedAt: new Date(), ...(count?.note ? { decisionNote: count.note } : {}) }, 'This transfer is not in transit');
     const to = await warehouseOf(ctx, t.toWarehouseId);
     for (const l of t.lines) {
       if (l.serialNos.length) await shiftSerials(ctx, l.productId, l.serialNos, { status: 'in_transit' }, { status: 'in_stock', warehouseId: to.id, movedBy: null }, 'on this transfer');
       await moveStock(ctx, { productId: l.productId, warehouseId: to.id, branchId: to.branchId, batchId: l.batchId, qtyMilli: l.qtyMilli, type: 'transfer_in', unitCostMinor: l.unitCostMinor, ref: { kind: 'stock_transfer', id: t.id, number: t.number } });
     }
-    return withLines(t);
+    const losses = { damage: [] as AdjustmentInput['lines'], other: [] as AdjustmentInput['lines'] };
+    for (const c of count?.lines ?? []) {
+      const l = t.lines[c.index];
+      if (!l) throw new AppError('VALIDATION_FAILED', `Line ${c.index + 1} does not exist`);
+      const damaged = c.damagedQtyMilli ?? 0;
+      const missing = l.qtyMilli - c.receivedQtyMilli - damaged;
+      if (missing < 0) throw new AppError('VALIDATION_FAILED', `${l.name}: only ${l.qtyMilli / 1000} was sent. Send back or adjust anything extra.`, { fields: { [`lines.${c.index}.receivedQtyMilli`]: 'More than was sent' } });
+      if ((missing || damaged) && l.serialNos.length) throw new AppError('VALIDATION_FAILED', `${l.name} has serial numbers. Receive all of it, then adjust the number that is missing or damaged.`, { fields: { [`lines.${c.index}.receivedQtyMilli`]: 'Has serial numbers' } });
+      if (damaged) losses.damage.push({ productId: l.productId, qtyMilli: -damaged, batchId: l.batchId ?? undefined });
+      if (missing) losses.other.push({ productId: l.productId, qtyMilli: -missing, batchId: l.batchId ?? undefined });
+      await tx.stockTransferLine.update({ where: { id: l.id }, data: { receivedQtyMilli: c.receivedQtyMilli, damagedQtyMilli: damaged } });
+    }
+    const adjustments = [];
+    if (losses.damage.length) adjustments.push(await createAdjustment(ctx, { warehouseId: to.id, reason: 'damage', note: `Damaged on transfer ${t.number}`, lines: losses.damage }));
+    if (losses.other.length) adjustments.push(await createAdjustment(ctx, { warehouseId: to.id, reason: 'other', note: `Missing on transfer ${t.number}`, lines: losses.other }));
+    return { ...withLines((await tx.stockTransfer.findUnique({ where: { id }, include: LINES }))!), adjustments: adjustments.map((a) => ({ id: a.id, number: a.number, reason: a.reason })) };
   });
 }
 
+/** Calls back goods on the way, or withdraws a request nobody has sent yet. */
 export async function cancelTransfer(ctx: Ctx, id: string) {
-  return inTransaction(async () => {
-    const t = await closeTransfer(id, { status: 'cancelled' }, 'Only transfers in transit can be cancelled');
+  return inTransaction(async (tx) => {
+    const before = await tx.stockTransfer.findUnique({ where: { id }, select: { status: true } });
+    if (before && ['requested', 'approved'].includes(before.status)) return withLines(await stepTransfer(id, ['requested', 'approved'], { status: 'cancelled' }, 'This request changed meanwhile. Reload and try again.'));
+    const t = await stepTransfer(id, ['in_transit'], { status: 'cancelled' }, 'Only transfers in transit can be cancelled');
     const from = await warehouseOf(ctx, t.fromWarehouseId);
     for (const l of t.lines) {
       if (l.serialNos.length) await shiftSerials(ctx, l.productId, l.serialNos, { status: 'in_transit' }, { status: 'in_stock', warehouseId: from.id, movedBy: null }, 'on this transfer');

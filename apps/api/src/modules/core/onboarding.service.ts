@@ -7,6 +7,7 @@ import { newId } from '../../lib/ids';
 import { runWithTenant } from '../../lib/tenant-context';
 import { copyOfPlan, FOR_SALE } from '../platform/plans';
 import { applyExperience, switchOnPlan } from './experience.service';
+import { assertTradeOpen } from './industry-change.service';
 
 export const DEFAULT_PLAN_CODE = 'growth';
 
@@ -22,6 +23,7 @@ function slugify(name: string) {
  * lets it insert its own organisation row and nothing else).
  */
 export async function registerOrganization(input: RegisterInput, opts: { planCode?: string; /** For businesses that TeamGoDevs sets up: any active plan, also one arranged by contract. Never from a request. */ arranged?: boolean } = {}) {
+  if (!opts.arranged) await assertTradeOpen(input.organization.industry);
   const passwordHash = await hashPassword(input.owner.password);
   const plan = await db().subscriptionPlan.findFirst({ where: { code: opts.planCode ?? DEFAULT_PLAN_CODE, ...(opts.arranged ? { status: 'active' } : FOR_SALE) } });
   if (!plan && opts.planCode) throw new AppError('VALIDATION_FAILED', 'That plan is not available. Choose another plan.', { fields: { planCode: 'This plan is not available' } });

@@ -53,10 +53,12 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'adjustment', label: 'Stock adjustments', actions: ['view', 'create', 'approve'] },
     { key: 'transfer', label: 'Stock transfers', actions: ['view', 'create', 'approve'] },
     { key: 'count', label: 'Physical counts', actions: ['view', 'create', 'approve'] },
+    { key: 'hold', label: 'Quarantine & batch recall', actions: ['view', 'create', 'approve'] },
     { key: 'valuation', label: 'Stock valuation', actions: ['view', 'export'], sensitive: true },
   ],
   pos: [
     { key: 'sale', label: 'Sales billing', actions: ['view', 'create', 'void', 'refund', 'print', 'export'] },
+    { key: 'return', label: 'Returns outside the shop\'s policy', actions: ['approve'] },
     { key: 'discount', label: 'Manual discounts above limit', actions: ['approve'] },
     { key: 'promotion', label: 'Offers', actions: ['view', 'manage'] },
     { key: 'register', label: 'Cash register & shifts', actions: ['view', 'manage'] },
@@ -125,6 +127,8 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
   wholesale: [
     { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },
     { key: 'dispatch', label: 'Dispatch & delivery challans', actions: ['view', 'create', 'manage'] },
+    { key: 'order', label: 'Sales orders', actions: ['view', 'create', 'approve'] },
+    { key: 'pricelist', label: 'Price lists', actions: ['view', 'manage'] },
   ],
   hotel: [
     { key: 'room', label: 'Room types, rooms & tariffs', actions: ['view', 'manage'] },

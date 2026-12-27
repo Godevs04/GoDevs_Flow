@@ -6,7 +6,8 @@ import { audit } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { isDuplicateKey } from '../../lib/http';
 import { jsonValue } from '../../lib/json';
-import { minor, optStr } from '../../lib/z';
+import { minor, optStr, uuid } from '../../lib/z';
+import { evaluate } from '@godevsflow/shared/permissions';
 import { customFromBody } from '../customization/custom-fields';
 
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -19,6 +20,8 @@ export const customerSchema = z.object({
   address: z.object({ line1: optStr(160), line2: optStr(160), city: optStr(80), state: optStr(80), postalCode: optStr(12) }).optional(),
   group: optStr(60),
   priceTier: z.enum(['retail', 'wholesale']).default('retail'),
+  /** Agreed prices; they come before the wholesale price. */
+  priceListId: uuid.nullable().optional(),
   creditLimitMinor: minor.default(0),
   creditDays: z.number().int().min(0).max(365).default(0),
   measurements: z.record(z.string().trim().max(40), z.string().trim().max(40)).optional(),
@@ -32,8 +35,16 @@ export function dupPhone(e: unknown): never {
   throw e;
 }
 
+/** Agreed prices are given by whoever looks after the price lists, not by anybody who may edit a customer. */
+export async function assertPriceList(req: Request, priceListId: string | null | undefined, before: string | null = null) {
+  if (priceListId === undefined || (priceListId ?? null) === before) return;
+  if (!evaluate(req.auth!, 'wholesale.pricelist.manage').allowed) throw new AppError('FORBIDDEN', 'You cannot change the price list of a customer', { permission: 'wholesale.pricelist.manage' });
+  if (priceListId && !(await db().priceList.findFirst({ where: { id: priceListId, archivedAt: null }, select: { id: true } }))) throw new AppError('VALIDATION_FAILED', 'Choose a price list', { fields: { priceListId: 'Not found' } });
+}
+
 /** Adds a customer, for the apps and for the public API alike. */
 export async function createCustomer(req: Request, input: z.infer<typeof customerSchema>) {
+  await assertPriceList(req, input.priceListId);
   const custom = await customFromBody(req, 'customer');
   const { address, measurements, ...rest } = input;
   const c = await db().customer

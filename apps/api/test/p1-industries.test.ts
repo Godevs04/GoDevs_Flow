@@ -2,7 +2,7 @@
 import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { experienceModules, INDUSTRY_EXPERIENCES } from '@godevsflow/shared/industry';
+import { experienceModules, INDUSTRY_EXPERIENCES, PILOT_INDUSTRIES } from '@godevsflow/shared/industry';
 import { SYSTEM_ROLES } from '@godevsflow/shared/permissions';
 import { db, Prisma } from '../src/db/client';
 import { runWithTenant } from '../src/lib/tenant-context';
@@ -18,6 +18,8 @@ const BASE = ['catalog', 'inventory', 'crm', 'pos', 'purchasing'];
 
 beforeAll(async () => {
   await db().moduleDefinition.updateMany({ where: { implemented: true }, data: { lifecycle: 'published' } });
+  // Trades TeamGoDevs has not opened yet are tested as opened ones; staying closed is tested in pack-safety.
+  await db().platformBillingSettings.upsert({ where: { key: 'default' }, update: { openIndustries: [...PILOT_INDUSTRIES] }, create: { key: 'default', openIndustries: [...PILOT_INDUSTRIES] } });
   await db().subscriptionPlan.updateMany({ where: { code: 'growth' }, data: { includedModules: [...BASE, 'accounting', 'hrm', 'documents'], usersLimit: 20 } });
   await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', features: APPROVED_FEATURES.starter, publishedAt: new Date(), priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos'], usersLimit: 20, branchesLimit: 2, warehousesLimit: 3 } });
 });
@@ -127,7 +129,8 @@ describe('what Starter holds back', () => {
     await ok(post(s.token, '/billing/change-plan', { planId: starter, interval: 'monthly' }));
     const me = (await get(s.token, '/auth/me')).body;
     expect(me.activeModules).toEqual(expect.arrayContaining(['electronics', 'services', 'purchasing']));
-    expect(me.heldBack).toEqual(['purchasing.order.']);
+    // Price lists and sales orders are in no plan yet.
+    expect([...me.heldBack].sort()).toEqual(['purchasing.order.', 'wholesale.order.', 'wholesale.pricelist.']);
   });
 
   it('a plan set by TeamGoDevs keeps the industry too', async () => {

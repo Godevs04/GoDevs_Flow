@@ -8,16 +8,18 @@ import { idParam, inTransaction, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, wordsSql } from '../../lib/list';
 import { once } from '../../lib/once';
 import { minor, uuid, optDay, optStr } from '../../lib/z';
+import { evaluate } from '@godevsflow/shared/permissions';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { StockMovementType } from '../../generated/prisma/enums';
 import { productOut } from '../catalog/product-view';
 import { costOf, stockTotals } from './costing';
 import { reservedAt } from './reservations.service';
-import { cancelTransfer, createAdjustment, dispatchTransfer, findAdjustmentByKey, findTransferByKey, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
+import { cancelTransfer, createAdjustment, decideTransfer, dispatchTransfer, requestTransfer, sendTransfer, findAdjustmentByKey, findTransferByKey, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
 import { movementOut } from './stock.service';
 
 export const inventoryRouter = Router();
 
+const TRANSFER_STATUSES = ['requested', 'approved', 'rejected', 'in_transit', 'received', 'cancelled'];
 const SERIAL_STATUSES = ['in_stock', 'sold', 'returned_to_supplier', 'in_transit', 'damaged', 'written_off'];
 
 /** Warehouses the user can see (through branch access). */
@@ -92,7 +94,8 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
   const horizon = new Date(Date.now() + days * 86_400_000);
   const bal = await db().stockBalance.findMany({ where: { warehouseId: { in: whs.map((w) => w.id) }, batchId: { not: null }, qtyMilli: { gt: 0 } } });
   const batches = await db().batch.findMany({
-    where: { id: { in: bal.map((b) => b.batchId!) }, ...(req.query.all === 'true' ? {} : { expiryDate: { lte: horizon } }) },
+    where: { id: { in: bal.map((b) => b.batchId!) }, ...(req.query.all === 'true' ? {} : { OR: [{ expiryDate: { lte: horizon } }, { expiryDate: null, bestBeforeDate: { lte: horizon } }, { status: { not: 'active' as const } }] }) },
+    include: { supplier: { select: { id: true, name: true } } },
     orderBy: { expiryDate: { sort: 'asc', nulls: 'last' } },
   });
   const productRows = await db().product.findMany({
@@ -102,10 +105,12 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
   const products = new Map(productRows.map((x) => [x.id, productOut(x)]));
   const wn = new Map(whs.map((w) => [w.id, w.name]));
   const now = Date.now();
+  const heldRows = await db().stockHold.groupBy({ by: ['batchId', 'warehouseId'], where: { status: 'open', batchId: { in: batches.map((b) => b.id) }, warehouseId: { in: whs.map((w) => w.id) } }, _sum: { qtyMilli: true } });
+  const heldAt = new Map(heldRows.map((h) => [`${h.batchId}:${h.warehouseId}`, Number(h._sum.qtyMilli ?? 0)]));
   const items = batches.flatMap((b) => bal.filter((x) => x.batchId === b.id).map((x) => ({
-    batchId: b.id, batchNo: b.batchNo, expiryDate: b.expiryDate, mrpMinor: b.mrpMinor, product: products.get(b.productId), qtyMilli: x.qtyMilli,
+    batchId: b.id, batchNo: b.batchNo, expiryDate: b.expiryDate, bestBeforeDate: b.bestBeforeDate, packedDate: b.packedDate, mfgDate: b.mfgDate, status: b.status, statusReason: b.statusReason, supplier: b.supplier, quarantinedMilli: heldAt.get(`${b.id}:${x.warehouseId}`) ?? 0, mrpMinor: b.mrpMinor, product: products.get(b.productId), qtyMilli: x.qtyMilli,
     warehouseId: x.warehouseId, warehouseName: wn.get(x.warehouseId),
-    daysLeft: b.expiryDate ? Math.floor((b.expiryDate.getTime() - now) / 86_400_000) : null,
+    daysLeft: b.expiryDate ?? b.bestBeforeDate ? Math.floor(((b.expiryDate ?? b.bestBeforeDate)!.getTime() - now) / 86_400_000) : null,
     valueMinor: products.has(b.productId) ? costOf(products.get(b.productId)!, x.qtyMilli) : 0,
   })));
   res.json({ items, horizonDays: days });
@@ -163,17 +168,28 @@ inventoryRouter.post('/stock/adjustments', requirePermission('inventory.adjustme
 
 // ---- transfers
 
+const warehouseNames = async (ids: string[]) => new Map((await db().warehouse.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true } })).map((w) => [w.id, w.name]));
+
+/** Names of every place goods may come from. A person of one branch asks another for goods, so names are shown, never its stock. */
+inventoryRouter.get('/stock/transfer-places', requirePermission('inventory.transfer.create'), async (req, res) => {
+  const a = req.auth!.branchAccess;
+  const rows = await db().warehouse.findMany({ where: { archivedAt: null, branch: { archivedAt: null } }, select: { id: true, name: true, branchId: true, branch: { select: { name: true } } }, orderBy: { name: 'asc' } });
+  res.json({ items: rows.map((w) => ({ id: w.id, name: w.name, branchName: w.branch.name, mine: a.all || a.branchIds.includes(w.branchId) })) });
+});
+
 inventoryRouter.get('/stock/transfers', requirePermission('inventory.transfer.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);
   const a = req.auth!.branchAccess;
   const scope: Prisma.StockTransferWhereInput = a.all ? {} : { OR: [{ fromBranchId: { in: [...a.branchIds] } }, { toBranchId: { in: [...a.branchIds] } }] };
   const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : undefined;
-  const where: Prisma.StockTransferWhereInput = { ...scope, ...(status ? { status: ['in_transit', 'received', 'cancelled'].includes(status) ? (status as 'in_transit') : { in: [] } } : {}) };
+  const where: Prisma.StockTransferWhereInput = { ...scope, ...(status ? { status: TRANSFER_STATUSES.includes(status) ? (status as 'in_transit') : { in: [] } } : {}) };
   const [items, total] = await Promise.all([
     db().stockTransfer.findMany({ where, include: { lines: { orderBy: { lineNo: 'asc' } } }, orderBy: [{ date: 'desc' }, { id: 'desc' }], skip, take: limit }),
     db().stockTransfer.count({ where }),
   ]);
-  res.json({ items: items.map(withLines), total, page: p, limit });
+  const names = await warehouseNames(items.flatMap((t) => [t.fromWarehouseId, t.toWarehouseId]));
+  const mine = (id: string) => a.all || a.branchIds.includes(id);
+  res.json({ items: items.map((t) => ({ ...withLines(t), fromName: names.get(t.fromWarehouseId), toName: names.get(t.toWarehouseId), mySide: { from: mine(t.fromBranchId), to: mine(t.toBranchId) } })), total, page: p, limit });
 });
 
 inventoryRouter.post('/stock/transfers', requirePermission('inventory.transfer.create'), async (req, res) => {
@@ -190,23 +206,71 @@ async function transferAt(req: Request, id: string, side: 'fromBranchId' | 'toBr
   if (!(await db().stockTransfer.findFirst({ where: { id, ...branchScope(req, side) }, select: { id: true } }))) throw notFound('Transfer');
 }
 
-inventoryRouter.post('/stock/transfers/:id/receive', requirePermission('inventory.transfer.approve'), async (req, res) => {
+const requestLine = z.object({ productId: uuid, qtyMilli: z.number().int().positive() });
+/** The branch that needs goods asks; the branch that has them decides and sends. */
+inventoryRouter.post('/stock/transfers/request', requirePermission('inventory.transfer.create'), async (req, res) => {
+  const input = parse(z.object({ fromWarehouseId: uuid, toWarehouseId: uuid, note: optStr(300), lines: z.array(requestLine).min(1).max(300) }), req.body);
+  if (!(await visibleWarehouses({ auth: req.auth, query: {} })).some((w) => w.id === input.toWarehouseId)) throw notFound('Receiving location');
+  const { row: t, replayed } = await once(req, findTransferByKey, async (idempotencyKey) => requestTransfer(await ctxFrom(req), { ...input, idempotencyKey }));
+  if (!replayed) await audit(req, { action: 'stock.transfer_requested', entity: 'stockTransfer', entityId: t.id, summary: `Transfer ${t.number} requested, ${t.lines.length} item(s)` });
+  res.status(201).json(t);
+});
+
+inventoryRouter.post('/stock/transfers/:id/decide', requirePermission('inventory.transfer.approve'), async (req, res) => {
   const id = idParam(req, 'id', 'Transfer');
+  const input = parse(z.object({ approve: z.boolean(), note: optStr(300), lines: z.array(z.object({ index: z.number().int().min(0), qtyMilli: z.number().int().min(0) })).max(300).optional() }).refine((d) => d.approve || (d.note?.length ?? 0) >= 3, { message: 'Say why it is refused', path: ['note'] }), req.body);
   const t = await inTransaction(async () => {
-    await transferAt(req, id, 'toBranchId');
-    return receiveTransfer(await ctxFrom(req), id);
+    await transferAt(req, id, 'fromBranchId');
+    return decideTransfer(await ctxFrom(req), id, input);
   });
-  await audit(req, { action: 'stock.transfer_received', entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} received` });
+  await audit(req, { action: `stock.transfer_${input.approve ? 'approved' : 'rejected'}`, entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} ${input.approve ? 'agreed' : `refused: ${input.note}`}` });
   res.json(t);
 });
 
-inventoryRouter.post('/stock/transfers/:id/cancel', requirePermission('inventory.transfer.approve'), async (req, res) => {
+inventoryRouter.post('/stock/transfers/:id/dispatch', requirePermission('inventory.transfer.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Transfer');
+  const input = parse(z.object({ lines: z.array(z.object({ index: z.number().int().min(0), qtyMilli: z.number().int().min(0), batchId: uuid.optional(), serialNos: serialNosSchema })).min(1).max(600).optional() }), req.body ?? {});
   const t = await inTransaction(async () => {
     await transferAt(req, id, 'fromBranchId');
+    return sendTransfer(await ctxFrom(req), id, input.lines);
+  });
+  await audit(req, { action: 'stock.transfer_dispatched', entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} dispatched` });
+  res.json(t);
+});
+
+inventoryRouter.get('/stock/transfers/:id', requirePermission('inventory.transfer.view'), async (req, res) => {
+  const a = req.auth!.branchAccess;
+  const t = await db().stockTransfer.findFirst({ where: { id: idParam(req, 'id', 'Transfer'), ...(a.all ? {} : { OR: [{ fromBranchId: { in: [...a.branchIds] } }, { toBranchId: { in: [...a.branchIds] } }] }) }, include: { lines: { orderBy: { lineNo: 'asc' } } } });
+  if (!t) throw notFound('Transfer');
+  const names = await warehouseNames([t.fromWarehouseId, t.toWarehouseId]);
+  // Which side the person is on decides what they can do next.
+  res.json({ ...withLines(t), fromName: names.get(t.fromWarehouseId), toName: names.get(t.toWarehouseId), mySide: { from: a.all || a.branchIds.includes(t.fromBranchId), to: a.all || a.branchIds.includes(t.toBranchId) } });
+});
+
+inventoryRouter.post('/stock/transfers/:id/receive', requirePermission('inventory.transfer.approve'), async (req, res) => {
+  const id = idParam(req, 'id', 'Transfer');
+  /** Left out: everything arrived as sent. */
+  const count = parse(z.object({ note: optStr(300), lines: z.array(z.object({ index: z.number().int().min(0), receivedQtyMilli: z.number().int().min(0), damagedQtyMilli: z.number().int().min(0).default(0) })).max(600).refine((a) => new Set(a.map((x) => x.index)).size === a.length, 'A line is there twice').optional() }), req.body ?? {});
+  const t = await inTransaction(async () => {
+    await transferAt(req, id, 'toBranchId');
+    return receiveTransfer(await ctxFrom(req), id, count.lines ? { lines: count.lines, note: count.note } : undefined);
+  });
+  await audit(req, { action: 'stock.transfer_received', entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} received${t.adjustments.length ? `, with differences written off (${t.adjustments.map((a) => a.number).join(', ')})` : ''}` });
+  res.json(t);
+});
+
+inventoryRouter.post('/stock/transfers/:id/cancel', requireAnyPermission(['inventory.transfer.approve', 'inventory.transfer.create']), async (req, res) => {
+  const id = idParam(req, 'id', 'Transfer');
+  const t = await inTransaction(async () => {
+    // A request may be withdrawn by whoever asked. Goods on the way are called back by the sender, with the right to approve.
+    const asked = await db().stockTransfer.findFirst({ where: { id, status: { in: ['requested', 'approved'] }, ...branchScope(req, 'toBranchId') }, select: { id: true } });
+    if (!asked) {
+      if (!evaluate(req.auth!, 'inventory.transfer.approve').allowed) throw new AppError('FORBIDDEN', 'You cannot cancel transfers', { permission: 'inventory.transfer.approve' });
+      await transferAt(req, id, 'fromBranchId');
+    }
     return cancelTransfer(await ctxFrom(req), id);
   });
-  await audit(req, { action: 'stock.transfer_cancelled', entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} cancelled; stock returned to source` });
+  await audit(req, { action: 'stock.transfer_cancelled', entity: 'stockTransfer', entityId: id, summary: `Transfer ${t.number} cancelled${t.dispatchedAt || !t.requestedAt ? '; stock returned to source' : ''}` });
   res.json(t);
 });
 
