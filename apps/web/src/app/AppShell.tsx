@@ -22,7 +22,7 @@ import { NotificationBell } from './modules/customize/NotificationBell';
 import { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
 import { Wordmark } from '../ui/brand';
 import { ConfirmEmailBar } from './account-links-pages';
-import { BadgePercent, DoorOpen, Star } from 'lucide-react';
+import { BadgePercent, DoorOpen, ShieldAlert, Star } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -38,7 +38,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
 };
 Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
 // ---- SaaS billing & support access (platform work package) ----
-Object.assign(NAV_ICONS, { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, BadgePercent });
+Object.assign(NAV_ICONS, { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, BadgePercent, ShieldAlert });
 
 export function NavIcon({ name, className }: { name: string; className?: string }) {
   const Icon = NAV_ICONS[name] ?? Circle;

@@ -8,7 +8,7 @@ import { money } from '../../../lib/format';
 import { useTenant } from '../../../lib/session';
 import { Button, Checkbox, EmptyState, Field, Input, PageHeader, Panel, ProductPicker, Select } from '../../../ui';
 import { Barcode } from '../sell/print/InvoiceDocument';
-import { contentLabel, pricePerUnit } from '@godevsflow/shared/industry';
+import { contentLabel, pricePerUnit, variantLabel } from '@godevsflow/shared/industry';
 import { SizeQtyDialog, isDesign } from './sizes';
 import type { Product } from './ProductsPage';
 
@@ -45,7 +45,7 @@ export function LabelsPage() {
         <div key={i} style={{ padding: '1.2mm 2mm', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', overflow: 'hidden', lineHeight: 1.15 }}>
           {withShop && !small && <div style={{ ...text, fontSize: '6.5pt' }}>{shop}</div>}
           <div style={{ ...text, fontSize: small ? '6pt' : '7.5pt', fontWeight: 600 }}>{x.attributes ? x.name.split(' — ')[0] : x.name}{contentLabel(x.details?.food) && !x.name.includes(contentLabel(x.details?.food)) ? `, ${contentLabel(x.details?.food)}` : ''}</div>
-          {x.attributes && <div style={{ ...text, fontSize: small ? '7pt' : '9pt', fontWeight: 700 }}>{Object.values(x.attributes).join(' / ')}</div>}
+          {x.attributes && <div style={{ ...text, fontSize: small ? '7pt' : '9pt', fontWeight: 700 }}>{variantLabel(x)}</div>}
           <Barcode value={x.barcode || x.sku} heightMm={small ? 7 : p.h > 30 ? 12 : 8.5} />
           <div style={{ fontSize: small ? '5.5pt' : '6.5pt', fontFamily: 'monospace' }}>{x.barcode || x.sku}</div>
           <div style={{ fontSize: small ? '7pt' : '9pt', fontWeight: 700 }}>{withMrp && x.mrpMinor ? <span style={{ fontWeight: 400, fontSize: '0.8em' }}>MRP {money(x.mrpMinor)} · </span> : null}{money(x.salePriceMinor)}{eachOf(x) && <span style={{ fontWeight: 400, fontSize: '0.75em' }}> · {eachOf(x)}</span>}</div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutTheSame, compareSizes, contentLabel, convertContent, experienceFor, isColourAxis, isSizeAxis, mayChoose, PILOT_INDUSTRIES, pricePerUnit, productDetails, readTradeConfig, SIZE_SYSTEMS, tradeConfigSchema, USUAL_SIZES, variantCodes } from '../src/industry';
+import { aboutTheSame, compareSizes, contentLabel, convertContent, experienceFor, isColourAxis, isSizeAxis, mayChoose, PILOT_INDUSTRIES, pricePerUnit, productDetails, readTradeConfig, SIZE_SYSTEMS, tradeConfigSchema, USUAL_SIZES, variantCodes, variantLabel } from '../src/industry';
 import { LAUNCH_INDUSTRIES } from '../src/billing/plans';
 
 describe('shoe sizes', () => {
@@ -67,4 +67,10 @@ describe('trades that are being tried', () => {
     }
     expect(mayChoose('retail')).toBe(true);
   });
+});
+
+it('writes a size as the name does, whatever order the attributes come back in', () => {
+  expect(variantLabel({ name: 'Runner — Black / 7', attributes: { Size: '7', Colour: 'Black' } })).toBe('Black / 7');
+  expect(variantLabel({ name: 'Renamed', attributes: { Size: '7', Colour: 'Black' } })).toBe('Black / 7');
+  expect(variantLabel({ name: 'Shoe polish' })).toBe('Shoe polish');
 });

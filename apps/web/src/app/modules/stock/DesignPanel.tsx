@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Copy, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { aboutTheSame, isSizeAxis, SIZE_NOTE, SIZE_SYSTEMS, USUAL_SIZES, type FootwearDetails, type SizeGroup, type SizeSystem } from '@godevsflow/shared/industry';
+import { aboutTheSame, isSizeAxis, SIZE_NOTE, SIZE_SYSTEMS, USUAL_SIZES, type FootwearDetails, type SizeGroup, type SizeSystem, variantLabel } from '@godevsflow/shared/industry';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
@@ -65,7 +65,7 @@ function GridEditor({ grid, onClose }: { grid: Grid; onClose: () => void }) {
     onError: (e) => { if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); toast.error(e); },
   });
   const wrong = (id: string) => { const i = changed.findIndex((c) => c.id === id); return i < 0 ? [] : Object.entries(errors).filter(([k]) => k.startsWith(`items.${i}.`)).map(([, v]) => v); };
-  const label = (id: string) => Object.values(grid.variants.find((v) => v.id === id)!.attributes).join(' / ');
+  const label = (id: string) => variantLabel(grid.variants.find((v) => v.id === id)!);
   return (
     <Dialog open wide onClose={onClose} title={`Prices and codes of ${grid.main.name}`}
       footer={<><span className="mr-auto text-[13px] text-ink-2">{changed.length ? `${changed.length} changed` : 'Nothing changed yet'}</span><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!changed.length} loading={save.isPending} onClick={() => save.mutate()}>Save</Button></>}>

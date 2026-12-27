@@ -1,5 +1,5 @@
 import { effectivePrice } from '@godevsflow/shared/billing';
-import { experienceFor } from '@godevsflow/shared/industry';
+import { experienceFor, variantLabel } from '@godevsflow/shared/industry';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -67,7 +67,7 @@ function Form({ detail: { product: p, variants } }: { detail: ProductDetail }) {
         </View></Panel>
       ) : <Button kind="secondary" label="Set different prices" onPress={() => setPricing(true)} /> : null}
       {combos.length && !problem ? <Panel title="What will be added">{combos.slice(0, 30).map((c, i) => <ListItem key={c.join('/')} first={!i} title={c.join(' / ')} value={money(priceOf(c))} />)}{combos.length > 30 ? <ListItem title={`and ${combos.length - 30} more`} /> : null}</Panel> : null}
-      {variants.length ? <Panel title="Already there">{variants.slice(0, 30).map((v, i) => <ListItem key={v.id} first={!i} title={Object.values(v.attributes ?? {}).join(' / ') || v.name} value={money(effectivePrice(v))} />)}</Panel> : null}
+      {variants.length ? <Panel title="Already there">{variants.slice(0, 30).map((v, i) => <ListItem key={v.id} first={!i} title={variantLabel(v)} value={money(effectivePrice(v))} />)}</Panel> : null}
     </Screen>
   );
 }

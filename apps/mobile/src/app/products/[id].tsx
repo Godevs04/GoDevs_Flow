@@ -1,3 +1,4 @@
+import { variantLabel } from '@godevsflow/shared/industry';
 import { effectivePrice } from '@godevsflow/shared/billing';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Pencil } from 'lucide-react-native';
@@ -62,7 +63,7 @@ export default function ProductScreen() {
             </View></Panel>
             {live.length ? <Panel title="Batches">{live.map((b, i) => <ListItem key={b.id} first={!i} title={b.batchNo} sub={b.expiryDate ? `Expires ${date(b.expiryDate)}` : 'No expiry date'} value={qty(qtyOf(b.id), p.unit)} />)}</Panel> : null}
             {serials.length ? <Panel title={`Serial numbers in stock (${serials.length})`}>{serials.slice(0, 50).map((x, i) => <ListItem key={x.id} first={!i} title={x.serialNo} sub={place(x.warehouseId)} />)}</Panel> : null}
-            {variants.length ? <Panel title="Variants" action={mayAdd(p) ? <TextLink label="Add more" onPress={() => add(p.id)} /> : undefined}>{variants.map((x, i) => <ListItem key={x.id} first={!i} lead={<Thumb url={x.imageUrl} />} title={x.attributes ? Object.values(x.attributes).join(' / ') : x.name} sub={x.sku} meta={x.trackInventory === false ? null : `${qty(x.stockMilli ?? 0, x.unit)} in stock`} value={money(x.salePriceMinor)} chevron onPress={() => router.push({ pathname: '/products/[id]', params: { id: x.id } })} />)}</Panel>
+            {variants.length ? <Panel title="Variants" action={mayAdd(p) ? <TextLink label="Add more" onPress={() => add(p.id)} /> : undefined}>{variants.map((x, i) => <ListItem key={x.id} first={!i} lead={<Thumb url={x.imageUrl} />} title={variantLabel(x)} sub={x.sku} meta={x.trackInventory === false ? null : `${qty(x.stockMilli ?? 0, x.unit)} in stock`} value={money(x.salePriceMinor)} chevron onPress={() => router.push({ pathname: '/products/[id]', params: { id: x.id } })} />)}</Panel>
               : mayAdd(p) ? <Button kind="secondary" label="Add sizes, colours or other variants" onPress={() => add(p.id)} /> : null}
             {p.trackInventory && can('inventory.stock.view') ? <Button kind="secondary" label="Stock movements" onPress={() => router.push({ pathname: '/stock/movements', params: { productId: p.id, name: p.name } })} /> : null}
             {can('catalog.product.delete') ? <Archive product={p} /> : null}

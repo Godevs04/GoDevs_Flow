@@ -7,9 +7,9 @@ import { AlertTriangle, Archive, Barcode, Boxes, Copy, FileSpreadsheet, PackageP
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { GST_SLABS } from '@godevsflow/shared/billing';
-import { experienceFor, type ProductDetails } from '@godevsflow/shared/industry';
+import { experienceFor, type ProductDetails, variantLabel } from '@godevsflow/shared/industry';
 import { ApiError, tenantApi } from '../../../lib/api';
-import { money } from '../../../lib/format';
+import { date, money } from '../../../lib/format';
 import { useCan, useChargesGst, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, QtyInput, SearchInput, Select, Table,
@@ -316,6 +316,8 @@ export function ProductDetailPage() {
   if (detail.isLoading) return <Panel><TableSkeleton rows={4} /></Panel>;
   if (detail.isError) return <ErrorState error={detail.error} onRetry={() => detail.refetch()} />;
   const { product: p, stock, serials, variants } = detail.data!;
+  // One line for a location, however many batches lie there.
+  const places = [...stock.reduce((m, x) => m.set(x.warehouseId, (m.get(x.warehouseId) ?? 0) + x.qtyMilli), new Map<string, number>())].map(([warehouseId, qtyMilli]) => ({ warehouseId, qtyMilli }));
   const batches = (batchStock.data?.items ?? []).filter((b) => b.product?.id === p.id);
   const whName = new Map((whs.data?.items ?? []).map((w) => [w.id, `${w.name}`]));
   const total = stock.reduce((a, s) => a + s.qtyMilli, 0);
@@ -331,13 +333,13 @@ export function ProductDetailPage() {
         </>} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
-          <Panel title="Stock by location" flush>
+          {(!!stock.length || !variants.length || !!p.attributes) && <Panel title="Stock by location" flush>
             {!stock.length ? <EmptyState icon={<PackagePlus className="size-6" />} title="No stock recorded" body="Receive a purchase or post an opening-stock adjustment." /> : (
               <Table><thead><tr><Th>Warehouse</Th><Th align="right">On hand</Th></tr></thead>
-                <tbody>{stock.map((s) => <Tr key={s.warehouseId}><Td>{whName.get(s.warehouseId) ?? '…'}</Td><Td align="right" className="font-medium">{qty(s.qtyMilli, p.unit)}</Td></Tr>)}
+                <tbody>{places.map((s) => <Tr key={s.warehouseId}><Td>{whName.get(s.warehouseId) ?? '…'}</Td><Td align="right" className="font-medium">{qty(s.qtyMilli, p.unit)}</Td></Tr>)}
                   <Tr><Td className="font-semibold">Total</Td><Td align="right" className="font-semibold">{qty(total, p.unit)}</Td></Tr></tbody></Table>
             )}
-          </Panel>
+          </Panel>}
           {!!variants.length && !p.attributes && <DesignPanel id={p.id} />}
           {p.kind !== 'service' && p.kind !== 'menu_item' && <PacksPanel product={p} />}
           {p.tracking === 'batch' && (
@@ -346,7 +348,7 @@ export function ProductDetailPage() {
                 <Table><thead><tr><Th>Batch</Th><Th>Expiry</Th><Th align="right">Qty</Th></tr></thead>
                   <tbody>{batches.map((b) => {
                     const days = b.expiryDate ? Math.ceil((new Date(b.expiryDate).getTime() - Date.now()) / 86_400_000) : null;
-                    return <Tr key={`${b.batchId}-${b.warehouseId}`}><Td className="font-mono whitespace-nowrap">{b.batchNo}<span className="ml-2 font-sans text-2xs text-ink-3">{b.warehouseName}</span></Td><Td>{b.expiryDate ? new Date(b.expiryDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '—'} {days !== null && days < 90 && <Badge tone={days < 0 ? 'danger' : 'warning'}>{days < 0 ? 'expired' : `${days} d`}</Badge>}</Td><Td align="right">{qty(b.qtyMilli, p.unit)}</Td></Tr>;
+                    return <Tr key={`${b.batchId}-${b.warehouseId}`}><Td className="font-mono whitespace-nowrap">{b.batchNo}<span className="ml-2 font-sans text-2xs text-ink-3">{b.warehouseName}</span></Td><Td>{b.expiryDate ? (p.drug ? new Date(b.expiryDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : date(b.expiryDate)) : '—'} {days !== null && days < 90 && <Badge tone={days < 0 ? 'danger' : 'warning'}>{days < 0 ? 'expired' : `${days} d`}</Badge>}</Td><Td align="right">{qty(b.qtyMilli, p.unit)}</Td></Tr>;
                   })}</tbody></Table>
               )}
             </Panel>
@@ -359,7 +361,7 @@ export function ProductDetailPage() {
           {!!variants.length && !!p.attributes && (
             <Panel title="Other sizes and colours" flush>
               <Table><thead><tr><Th>Variant</Th><Th>SKU</Th><Th align="right">In stock</Th><Th align="right">Price</Th></tr></thead>
-                <tbody>{variants.map((v) => <Tr key={v.id} onClick={() => navigate(`/app/products/${v.id}`)}><Td>{v.attributes ? Object.values(v.attributes).join(' / ') : v.name}</Td><Td className="font-mono whitespace-nowrap text-ink-2">{v.sku}</Td><Td align="right">{v.trackInventory === false ? '—' : qty(v.stockMilli ?? 0, v.unit)}</Td><Td align="right">{money(v.salePriceMinor)}</Td></Tr>)}</tbody></Table>
+                <tbody>{variants.map((v) => <Tr key={v.id} onClick={() => navigate(`/app/products/${v.id}`)}><Td>{variantLabel(v)}</Td><Td className="font-mono whitespace-nowrap text-ink-2">{v.sku}</Td><Td align="right">{v.trackInventory === false ? '—' : qty(v.stockMilli ?? 0, v.unit)}</Td><Td align="right">{money(v.salePriceMinor)}</Td></Tr>)}</tbody></Table>
             </Panel>
           )}
         </div>
@@ -370,7 +372,7 @@ export function ProductDetailPage() {
             ['GST', pct(p.taxRate)],
             ['MRP', p.mrpExempt ? 'Does not apply' : money(p.mrpMinor ?? undefined)],
             ['Wholesale', money(p.wholesalePriceMinor ?? undefined)],
-            ...((p.avgCostMinor ?? p.purchasePriceMinor) !== undefined ? [['Average cost', money(p.avgCostMinor ?? p.purchasePriceMinor)] as [string, React.ReactNode]] : []),
+            ...((p.avgCostMinor ?? p.purchasePriceMinor) !== undefined && (!!p.avgCostMinor || !variants.length || !!p.attributes) ? [['Average cost', money(p.avgCostMinor ?? p.purchasePriceMinor)] as [string, React.ReactNode]] : []),
             ['HSN / SAC', p.hsn || '—'],
             ['Unit', p.unit],
             ['Reorder at', p.reorderLevelMilli ? qty(p.reorderLevelMilli, p.unit) : '—'],

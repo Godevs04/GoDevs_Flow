@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, dateTime } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
-import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, Pager, Panel, ProductPicker, QtyInput, Select, Skeleton, Table, TableSkeleton, Tabs, Td, Th, qty, toast, type ProductLite } from '../../../ui';
+import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, PageHeader, Pager, Panel, ProductPicker, QtyInput, Select, Skeleton, Table, TableSkeleton, Tabs, Td, Th, qty, toast, type ProductLite } from '../../../ui';
 import { BatchSelect, WarehouseSelect, useDefaultWarehouse } from './common';
 
 export interface Hold {
@@ -69,7 +69,7 @@ function HoldDialog({ onClose }: { onClose: () => void }) {
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
   });
   return (
-    <Dialog open onClose={onClose} title="Keep goods back" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!product || !n || reason.trim().length < 3 || (product.tracking === 'batch' && !batchId)} loading={save.isPending} onClick={() => save.mutate()}>Keep back</Button></>}>
+    <Drawer open onClose={onClose} title="Keep goods back" subtitle="They stay in stock, but nobody can sell them until you decide." footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!product || !n || reason.trim().length < 3 || (product.tracking === 'batch' && !batchId)} loading={save.isPending} onClick={() => save.mutate()}>Keep back</Button></>}>
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Field label="Item" className="sm:col-span-2" error={errors.productId}>{(f) => <ProductPicker id={f.id} value={product} onChange={(p) => (setProduct(p), setBatchId(''))} />}</Field>
         <Field label="Location" error={errors.warehouseId}>{(f) => <WarehouseSelect id={f.id} value={warehouseId} onChange={setWh} />}</Field>
@@ -77,7 +77,7 @@ function HoldDialog({ onClose }: { onClose: () => void }) {
         {product?.tracking === 'batch' && <Field label="Batch" className="sm:col-span-2" error={errors.batchId}>{(f) => <BatchSelect id={f.id} productId={product.id} warehouseId={warehouseId} value={batchId} onChange={setBatchId} />}</Field>}
         <Field label="Reason" className="sm:col-span-2" error={errors.reason}>{(f) => <Input {...f} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Sole came off, torn pack, waiting for the supplier" />}</Field>
       </div>
-    </Dialog>
+    </Drawer>
   );
 }
 

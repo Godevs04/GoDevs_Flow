@@ -72,3 +72,14 @@ export function variantCodes(combos: readonly Record<string, string>[], base: st
     return sku;
   });
 }
+
+/** "Black / 7", in the order of the item's name. The stored attributes keep no order of their own. */
+export function variantLabel(item: { name: string; attributes?: Record<string, string> | null }): string {
+  const values = Object.values(item.attributes ?? {}).filter(Boolean);
+  if (!values.length) return item.name;
+  const tail = item.name.includes(' — ') ? item.name.slice(item.name.lastIndexOf(' — ') + 3) : '';
+  const same = [...values].sort().join(' / ') === tail.split(' / ').sort().join(' / ');
+  if (same) return tail;
+  const keys = Object.keys(item.attributes!).filter((k) => item.attributes![k]);
+  return keys.sort((a, b) => Number(isSizeAxis(a)) - Number(isSizeAxis(b))).map((k) => item.attributes![k]).join(' / ');
+}
