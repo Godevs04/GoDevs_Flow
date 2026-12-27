@@ -155,9 +155,9 @@ instance (screens still refresh on their polling fallback).
 |---|---|
 | `DOCUMENT_STORAGE` | `local` (default, server disk) or `s3` |
 | `DOCUMENT_STORAGE_DIR` | Folder for `local`. Required in production, on a disk that is kept and backed up |
-| `S3_BUCKET`, `S3_REGION` (default `ap-south-1`) | Required for `s3` |
-| `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE=1` | For S3-compatible stores (MinIO, Cloudflare R2, DigitalOcean Spaces) |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Leave both empty to use the instance / task role |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION` (default `auto`) | For `s3`. The bucket is Sevalla's (Cloudflare R2). Without `S3_ENDPOINT` nothing is stored |
+| `S3_FORCE_PATH_STYLE=1` | Only for stores that want the bucket in the path (MinIO). Not for Sevalla |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | From the Settings page of the bucket in Sevalla. The ID is the shorter one |
 | `RECEIPT_PHOTOS_PER_RECEIPT` (6), `RECEIPT_PHOTO_MAX_MB` (5), `RECEIPT_PHOTOS_TOTAL_MB` (2048) | Limits for pictures of supplier bills. The total is for each organisation without the Documents module |
 
 Keep the bucket private (no public access) with default encryption on; files are served through signed links

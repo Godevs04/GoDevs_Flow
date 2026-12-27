@@ -50,7 +50,7 @@ services:
       # Not documented by Render. Measure it after the first start, as RENDER_BACKEND_DEPLOYMENT.md describes.
       - key: TRUST_PROXY
         sync: false
-      # Files: a private S3-compatible bucket, never the disk of this server: it is emptied at every start, so also after every
+      # Files: our private bucket at Sevalla (Cloudflare R2; not Amazon), never the disk of this server: it is emptied at every start, so also after every
       # sleep. Until a bucket is chosen, enter `no-bucket-yet` for S3_BUCKET: the API runs, and uploads fail with an error.
       - key: DOCUMENT_STORAGE
         value: s3

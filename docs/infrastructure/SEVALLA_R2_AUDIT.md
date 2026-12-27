@@ -27,8 +27,8 @@ Bucket `godevsflow-storage-6qgmr`. Sources: Sevalla on [connecting](https://docs
 
 | Topic | Right value | In our code |
 |---|---|---|
-| Address, `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` | Taken from the setting |
-| Region, `S3_REGION` | `auto`. R2 also accepts `us-east-1` | **Must be entered.** Without it the API uses `ap-south-1`, which R2 does not list |
+| Address, `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` | Taken from the setting. Without it uploads are refused and the log says so. Until 28 December 2026 the client then went to Amazon |
+| Region, `S3_REGION` | `auto`. R2 also accepts `us-east-1` | `auto` is also the default since 28 December 2026 |
 | Bucket, `S3_BUCKET` | The **bucket name**, not the display name | Taken from the setting |
 | Bucket in the address or in the path | [Cloudflare's own example](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/) has it in the address | The same. Leave `S3_FORCE_PATH_STYLE` at `0` |
 | Extra checksums | Sevalla advises to send them only when required | **Now set so.** The signature already covers the SHA-256 of each file |
@@ -161,7 +161,7 @@ One run before that had 3 failures with status 500, in tests that send several r
 
 ## For developers
 
-- `documents/storage.ts` is the only file that knows S3. Amazon S3 on AWS needs other settings, no other code; there, leave both keys empty and use the role of the server.
+- `documents/storage.ts` is the only file that knows S3. Amazon S3 on AWS would need other settings, no other code: `S3_ENDPOINT=https://s3.<region>.amazonaws.com`, the region, and no keys, because the role of the server gives access.
 - `storage()` turns every failure into `StorageUnavailable` (503) and logs step, key, name and status, never the request. Use `discard(key)` for a file no record names, and `sendStream` for every download.
 - Send the file **before** opening a transaction.
 - A job that meets `StorageUnavailable` is not tried a second time, because `runs.service.ts` treats it as a final answer.

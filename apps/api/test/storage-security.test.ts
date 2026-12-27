@@ -5,12 +5,12 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, get as httpGet, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { db } from '../src/db/client';
 import { currentTx, runWithTenant } from '../src/lib/tenant-context';
 import { signLink } from '../src/modules/documents/documents.routes';
-import { newStorageKey, s3FromSettings, sha256, storage, useStorage, type StorageAdapter } from '../src/modules/documents/storage';
+import { log, newStorageKey, s3FromSettings, sha256, storage, useStorage, type StorageAdapter } from '../src/modules/documents/storage';
 import { api, app, auth, businessOrg, createPlatformUser, login, PASSWORD, product, roleId, useDatabase } from './helpers';
 
 useDatabase();
@@ -265,6 +265,41 @@ describe('when the bucket fails', () => {
       expect(Date.now() - from, kind).toBeLessThan(3_000);
     }
     expect(await o.records()).toEqual([0, 0, 0, 0]);
+  });
+
+  it('without an address nothing is sent anywhere, above all not to Amazon, and the log names the setting', async () => {
+    const o = await shop();
+    const sent: unknown[] = [];
+    useStorage(s3FromSettings({ ...SETTINGS, S3_ENDPOINT: undefined }, { requestHandler: { handle: async (r: unknown) => { sent.push(r); throw new Error('sent'); } } as never }));
+    const error = vi.spyOn(log, 'error');
+    try {
+      for (const [kind, [method, path]] of Object.entries(o.ways)) {
+        const r = await send(o.token, method, path);
+        expect([r.status, r.body.error.message], kind).toEqual([503, says]);
+      }
+      expect(sent).toEqual([]);
+      expect(JSON.stringify(error.mock.calls)).toContain('S3_ENDPOINT is missing');
+    } finally {
+      error.mockRestore();
+    }
+    expect(await o.records()).toEqual([0, 0, 0, 0]);
+  });
+
+  it('the log says which setting to look at, never its value', async () => {
+    const o = await shop();
+    const error = vi.spyOn(log, 'error');
+    try {
+      mode = 'no bucket';
+      await send(o.token, ...o.ways.photo!);
+      mode = 'refused';
+      await send(o.token, ...o.ways.photo!);
+      const said = JSON.stringify(error.mock.calls);
+      expect(said).toContain('S3_BUCKET is not the name of a bucket');
+      expect(said).toContain('the keys may not use this bucket');
+      expect(said).not.toMatch(/test-secret|test-id/);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('downloads say it too, and a file that is gone is "not found"', async () => {

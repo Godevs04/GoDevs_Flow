@@ -23,6 +23,7 @@ async function main() {
   const pay = onlinePayment();
   if (!pay.ready || pay.test) logger.warn({ problem: pay.problem }, pay.ready ? 'online payment runs with a TEST key: no real money' : 'online payment is off');
   await startJobs();
+  if (config.DOCUMENT_STORAGE === 's3' && !config.S3_ENDPOINT) logger.error('S3_ENDPOINT is not set: photos and files cannot be stored. Enter the address of the Sevalla bucket');
   server.listen(config.PORT, () => logger.info({ port: config.PORT, mode: config.DEPLOYMENT_MODE }, 'GoDevsFlow API listening'));
 
   let stopping = false;

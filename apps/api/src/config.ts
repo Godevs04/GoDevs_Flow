@@ -65,8 +65,10 @@ export const envSchema = z.object({
   DOCUMENT_STORAGE: z.enum(['local', 's3']).default('local'),
   /** Folder for `local` storage. Unset: `<repo>/.data/documents`, for development only. */
   DOCUMENT_STORAGE_DIR: z.string().optional(),
+  /** Our bucket is Sevalla's (Cloudflare R2). `S3_` is the name of the language it speaks, not of Amazon's service. */
   S3_BUCKET: z.string().optional(),
-  S3_REGION: z.string().default('ap-south-1'),
+  S3_REGION: z.string().default('auto'),
+  /** The address of the bucket. Without it nothing is stored: the client would otherwise go to Amazon by itself. */
   S3_ENDPOINT: z.string().url().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
@@ -116,11 +118,12 @@ export function productionProblems(raw: Record<string, string | undefined>): str
   if ((raw.BREVO_API_KEY || raw.SMTP_HOST) && !/^[^@]*[^@\s<]+@[^@\s>]+\.[^@\s>]+>?$/.test(raw.SMTP_FROM?.trim() ?? '')) out.push('SMTP_FROM must be the address emails are sent from, for example hi@godevsflow.com');
   if (raw.DOCUMENT_STORAGE === 's3') {
     if (!raw.S3_BUCKET) out.push('S3_BUCKET must be set when DOCUMENT_STORAGE=s3');
-    // On AWS itself neither is needed: the server's own role gives access. Any other store has an address and keys.
+    // A missing address does not keep the server from starting: only uploads stop, and the log says why (documents/storage.ts).
     if (raw.S3_ENDPOINT) {
       if (!isHttps(raw.S3_ENDPOINT)) out.push('S3_ENDPOINT must be an https address');
-      if (!raw.S3_ACCESS_KEY_ID || !raw.S3_SECRET_ACCESS_KEY) out.push('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together with S3_ENDPOINT');
-      if (raw.S3_ENDPOINT.includes('.r2.cloudflarestorage.com') && raw.S3_REGION !== 'auto') out.push('S3_REGION must be auto for this bucket');
+      // On AWS the server's own role gives access, without keys.
+      if (!/\.amazonaws\.com\/?$/.test(raw.S3_ENDPOINT) && (!raw.S3_ACCESS_KEY_ID || !raw.S3_SECRET_ACCESS_KEY)) out.push('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together with S3_ENDPOINT');
+      if (raw.S3_ENDPOINT.includes('.r2.cloudflarestorage.com') && (raw.S3_REGION || 'auto') !== 'auto') out.push('S3_REGION must be auto for this bucket');
     }
   } else if (!raw.DOCUMENT_STORAGE_DIR) out.push('DOCUMENT_STORAGE_DIR must name a folder that is kept and backed up, or set DOCUMENT_STORAGE=s3');
   return out;
