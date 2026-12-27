@@ -11,6 +11,7 @@ import { db, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { chargesGst } from '../../lib/gst';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
@@ -256,8 +257,10 @@ quotationsRouter.post('/quotations/:id/convert', requirePermission('pos.sale.cre
   const q = await db().quotation.findFirst({ where: { id, ...branchScope(req) }, include: QUOTATION_INCLUDE });
   if (!q) throw notFound('Quotation');
   const current = new Map((await db().product.findMany({ where: { id: { in: q.lines.map((l) => l.productId) } }, select: { id: true, taxRate: true } })).map((p) => [p.id, p.taxRate ?? 0]));
+  // Without a GSTIN the bill carries no GST at either rate, so there is nothing to choose.
+  const registered = await chargesGst(q.branchId);
   const rateChanges = q.lines.flatMap((l, index) => {
-    const now = current.get(l.productId);
+    const now = registered ? current.get(l.productId) : undefined;
     return now != null && now !== (l.taxRate ?? 0) ? [{ index, name: l.name, quotedRate: l.taxRate ?? 0, currentRate: now }] : [];
   });
   const useQuoted = input.taxRates === 'quoted';

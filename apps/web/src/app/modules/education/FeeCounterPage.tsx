@@ -19,7 +19,7 @@ export function FeeCounterPage() {
   const studentId = params.get('student');
   return (
     <>
-      <PageHeader title="Fee counter" description="Each collection is a paid tax invoice in the payer's name, posted to the books as it is saved." />
+      <PageHeader title="Fee counter" description="Each collection is a paid invoice in the payer's name, posted to the books as it is saved." />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_1fr]">
         <StudentFinder selected={studentId} onPick={(id) => setParams(id ? { student: id } : {})} />
         {studentId ? <Collect key={studentId} studentId={studentId} /> : <Panel><EmptyState icon={<IndianRupee className="size-6" />} title="Find a student" body="Search by name, admission number or the guardian's phone. Students with dues are listed first." /></Panel>}

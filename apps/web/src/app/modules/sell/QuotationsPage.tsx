@@ -8,7 +8,7 @@ import { Link } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, indiaDay, money } from '../../../lib/format';
-import { useCan, useTenant } from '../../../lib/session';
+import { useCan, useChargesGst, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, ProductPicker, QtyInput, RateInput, MoneyInput, SearchInput, Skeleton,
   StatTile, Table, TableSkeleton, Tabs, Td, Th, toast, useDebounced, pct, type PartyLite, type Pack, type ProductLite, type Tone,
@@ -110,6 +110,7 @@ function quotedLine(l: QLine): ELine {
 }
 
 function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose: () => void; onSaved: (id: string) => void }) {
+  const gst = useChargesGst();
   const qc = useQueryClient();
   const can = useCan();
   const branchId = useTenant((s) => s.branchId);
@@ -181,14 +182,14 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
           <div className="glass rounded-panel p-4 text-[13px]">
             {preview.isError ? <p className="text-danger">{(preview.error as Error).message}</p> : !p ? <p className="text-ink-3">Pick a customer and items to see the total.</p> : (
               <div className="space-y-1">
-                <div className="flex justify-between"><span className="text-ink-3">Taxable value</span><span className="tabular">{money(p.taxableMinor)}</span></div>
-                {p.interState ? <div className="flex justify-between"><span className="text-ink-3">IGST</span><span className="tabular">{money(p.igstMinor)}</span></div> : <>
+                {gst && <div className="flex justify-between"><span className="text-ink-3">Taxable value</span><span className="tabular">{money(p.taxableMinor)}</span></div>}
+                {!gst ? null : p.interState ? <div className="flex justify-between"><span className="text-ink-3">IGST</span><span className="tabular">{money(p.igstMinor)}</span></div> : <>
                   <div className="flex justify-between"><span className="text-ink-3">CGST</span><span className="tabular">{money(p.cgstMinor)}</span></div>
                   <div className="flex justify-between"><span className="text-ink-3">SGST</span><span className="tabular">{money(p.sgstMinor)}</span></div>
                 </>}
                 {!!p.roundOffMinor && <div className="flex justify-between"><span className="text-ink-3">Round off</span><span className="tabular">{money(p.roundOffMinor)}</span></div>}
                 <div className="flex justify-between border-t border-line pt-1.5 text-[16px] font-semibold"><span>Quotation total</span><span className="tabular">{money(p.totalMinor)}</span></div>
-                <p className="pt-1 text-2xs text-ink-3">{p.interState ? 'Inter-state supply: IGST' : 'Intra-state supply: CGST + SGST'}</p>
+                {gst && <p className="pt-1 text-2xs text-ink-3">{p.interState ? 'Inter-state supply: IGST' : 'Intra-state supply: CGST + SGST'}</p>}
               </div>
             )}
           </div>
@@ -202,6 +203,7 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
 const copyable = (x: Quote) => ['accepted', 'declined', 'cancelled', 'converted'].includes(x.status) || Boolean(x.expired);
 
 function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onClose: () => void; onRevise: (q: Quote) => void; onOpen: (id: string) => void }) {
+  const gst = useChargesGst();
   const can = useCan();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['quotations', 'one', id], queryFn: () => tenantApi.get<Quote>(`/quotations/${id}`), enabled: Boolean(id) });
@@ -252,7 +254,7 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
             <thead><tr><Th>Item</Th><Th align="right">Qty</Th><Th align="right">Rate</Th><Th align="right">Disc</Th><Th align="right">Amount</Th></tr></thead>
             <tbody>{x.lines.map((l, i) => (
               <tr key={i} className="border-b border-line/70">
-                <Td><span className="font-medium">{l.name}</span><span className="block text-2xs text-ink-3">{l.hsn ? `HSN ${l.hsn} · ` : ''}GST {pct(l.taxRate)}</span></Td>
+                <Td><span className="font-medium">{l.name}</span><span className="block text-2xs text-ink-3">{[l.hsn && `HSN ${l.hsn}`, (gst || x.taxMinor > 0) && `GST ${pct(l.taxRate)}`].filter(Boolean).join(' · ')}</span></Td>
                 <Td align="right" className="tabular"><LineQty l={l} /></Td>
                 <Td align="right" className="tabular">{lineRate(l)}{!l.packName && l.listPriceMinor != null && l.listPriceMinor !== l.unitPriceMinor && <span className="block text-2xs text-ink-3 line-through">{money(l.listPriceMinor)}</span>}</Td>
                 <Td align="right" className="tabular text-ink-2">{l.discountRate ? pct(l.discountRate) : '—'}</Td>
@@ -261,8 +263,10 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
             ))}</tbody>
           </Table>
           <div className="ml-auto w-72 space-y-1 text-[13px]">
-            <div className="flex justify-between"><span className="text-ink-3">Taxable value</span><span className="tabular">{money(x.taxableMinor)}</span></div>
-            <div className="flex justify-between"><span className="text-ink-3">GST</span><span className="tabular">{money(x.taxMinor)}</span></div>
+            {(gst || x.taxMinor > 0) && <>
+              <div className="flex justify-between"><span className="text-ink-3">Taxable value</span><span className="tabular">{money(x.taxableMinor)}</span></div>
+              <div className="flex justify-between"><span className="text-ink-3">GST</span><span className="tabular">{money(x.taxMinor)}</span></div>
+            </>}
             <div className="flex justify-between border-t border-line pt-1.5 text-[16px] font-semibold"><span>Total</span><span className="tabular">{money(x.totalMinor)}</span></div>
           </div>
           {x.terms && <p className="rounded-control bg-sunken/60 p-3 text-[12.5px] whitespace-pre-line text-ink-2">{x.terms}</p>}

@@ -7,6 +7,7 @@ import {
 } from '../../lib/auth-tokens';
 import { audit } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
+import { sellerGstin } from '../../lib/gst';
 import { isDuplicateKey, parse } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/auth';
@@ -53,7 +54,7 @@ export async function sessionPayload(auth: TenantAuth) {
     db().subscription.findFirst(),
     db().branch.findMany({
       where: { archivedAt: null, ...(auth.branchAccess.all ? {} : { id: { in: [...auth.branchAccess.branchIds] } }) },
-      select: { id: true, name: true, code: true, isDefault: true },
+      select: { id: true, name: true, code: true, isDefault: true, gstin: true },
       orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
     }),
     db().businessSettings.findFirst({ select: { requirePurchaseOrder: true } }),
@@ -75,7 +76,8 @@ export async function sessionPayload(auth: TenantAuth) {
     entitlements: auth.entitlements,
     /** Goods come in against an order only. The server refuses anything else; the screens use this to say so first. */
     requirePurchaseOrder: Boolean(settings?.requirePurchaseOrder) && ordersInPlan(auth.heldBack),
-    branches,
+    /** `chargesGst`: false hides GST where the person sells. The server decides what is billed. */
+    branches: branches.map(({ gstin, ...b }) => ({ ...b, chargesGst: Boolean(sellerGstin({ gstin }, org)) })),
     // Org navigation customisation only hides/reorders what the user may already open.
     navigation: applyNavigation(navigationFor(auth, org!.industry), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
   };

@@ -16,3 +16,7 @@ export function applyServerErrors<T extends FieldValues>(e: unknown, setError: U
   toast.error(e);
   return false;
 }
+
+/** Fields that were emptied, as "": a form parses them to undefined, which would never reach the server. */
+export const cleared = <K extends string>(v: Partial<Record<K, unknown>>, keys: readonly K[]) =>
+  Object.fromEntries(keys.filter((k) => v[k] === undefined).map((k) => [k, ''])) as Partial<Record<K, ''>>;

@@ -77,13 +77,14 @@ export function useDatabase() {
 }
 
 let seq = 0;
-export async function registerOrg(overrides: { name?: string; email?: string; industry?: string } = {}) {
+/** Registered for GST in Tamil Nadu unless `gstin` is '' : only a business with a GSTIN is billed with tax. */
+export async function registerOrg(overrides: { name?: string; email?: string; industry?: string; gstin?: string } = {}) {
   seq++;
   const email = overrides.email ?? `owner${seq}-${randomUUID().slice(0, 6)}@example.test`;
   const res = await api()
     .post('/api/v1/auth/register')
     .send({
-      organization: { name: overrides.name ?? `Test Org ${seq}`, industry: overrides.industry ?? 'other', city: 'Coimbatore', state: 'Tamil Nadu' },
+      organization: { name: overrides.name ?? `Test Org ${seq}`, industry: overrides.industry ?? 'other', city: 'Coimbatore', state: 'Tamil Nadu', gstin: overrides.gstin ?? '33AAACT1234F1Z5' },
       owner: { name: `Owner ${seq}`, email, password: PASSWORD },
     });
   if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
@@ -142,10 +143,10 @@ export async function roleId(token: string, key: string) {
 }
 
 /** Registers an organisation with every implemented business module active (as a paid plan would). */
-export async function businessOrg(state = 'Tamil Nadu') {
+export async function businessOrg(overrides: Parameters<typeof registerOrg>[0] = {}) {
   const { MODULE_CATALOG } = await import('@godevsflow/shared/modules');
   const { runWithTenant } = await import('../src/lib/tenant-context');
-  const o = await registerOrg();
+  const o = await registerOrg(overrides);
   const ids = MODULE_CATALOG.filter((m) => m.implemented && m.id !== 'core').map((m) => m.id);
   await runWithTenant({ organizationId: o.orgId }, async () => {
     for (const moduleId of ids) {
@@ -159,7 +160,6 @@ export async function businessOrg(state = 'Tamil Nadu') {
   const b = await api().get('/api/v1/branches').set(auth(o.token));
   const branch = b.body.items[0];
   const w = await api().get('/api/v1/warehouses').set(auth(o.token));
-  void state;
   return { ...o, branchId: branch.id as string, warehouseId: w.body.items[0].id as string };
 }
 

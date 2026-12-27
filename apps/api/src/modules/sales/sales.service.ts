@@ -287,7 +287,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       const lineDoc = {
         lineNo: i + 1, productId: p.id, name: l.name?.trim() || p.name, sku: p.sku, hsn: p.hsn, unit: p.unit,
         qtyMilli: l.qtyMilli, unitPriceMinor: pl.unitPriceMinor, mrpMinor: p.mrpMinor, ...(pl.pack ?? {}), offerDiscountMinor: pl.offerDiscountMinor, discountRate: l.discountRate ?? null,
-        cessRate: p.cessRate, priceIncludesTax: p.priceIncludesTax, ...c,
+        cessRate: pl.calc.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax, ...c,
         costMinor: 0, batches: [] as LineBatch[], serialNos: [] as string[],
         note: l.note ?? null, staffId: l.staffId ?? null, lineRef: l.lineRef ?? null, nonReturnable: nonReturnable(p),
       };

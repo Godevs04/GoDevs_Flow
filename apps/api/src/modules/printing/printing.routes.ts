@@ -5,6 +5,7 @@ import { defaultSettings, paperSchema, templateSettingsSchema, type PaperPreset 
 import { db, inTransaction, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
+import { sellerGstin } from '../../lib/gst';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, uid } from '../../lib/list';
 import { uuid } from '../../lib/z';
@@ -258,7 +259,7 @@ printingRouter.get('/print/sales/:id', requirePermission('pos.sale.view'), async
   const terms = [settings?.invoiceTerms, noReturn.length ? `Non-returnable: ${noReturn.join(', ')}.` : ''].filter(Boolean).join('\n') || undefined;
   res.json({
     invoice: inv, template: tv, customFields,
-    seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: branch?.gstin ?? org?.gstin, phone: branch?.phone ?? org?.phone, email: org?.email, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl },
+    seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: sellerGstin(branch, org), phone: branch?.phone ?? org?.phone, email: org?.email, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl },
     upiId: settings?.upiId, terms,
   });
 });
@@ -270,7 +271,7 @@ printingRouter.get('/print/sales/:id/escpos', requirePermission('pos.sale.print'
   const { org, branch, settings } = await sellerContext(req.auth!.organizationId, inv.branchId);
   const a = addressOf(branch, org) as { line1?: string; city?: string } | null | undefined;
   const bytes = receiptBytes({
-    org: { name: org?.name ?? '', gstin: branch?.gstin ?? org?.gstin ?? undefined, phone: branch?.phone ?? org?.phone ?? undefined, address: [a?.line1, a?.city].filter(Boolean).join(', ') },
+    org: { name: org?.name ?? '', gstin: sellerGstin(branch, org), phone: branch?.phone ?? org?.phone ?? undefined, address: [a?.line1, a?.city].filter(Boolean).join(', ') },
     invoice: { number: inv.number, date: inv.date, kind: inv.kind, customer: inv.customer ?? undefined, lines: inv.lines.map((l) => ({ name: l.name, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, totalMinor: l.totalMinor, note: l.note ?? undefined })), subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, cgstMinor: inv.cgstMinor, sgstMinor: inv.sgstMinor, igstMinor: inv.igstMinor, cessMinor: inv.cessMinor, roundOffMinor: inv.roundOffMinor, totalMinor: inv.totalMinor, payments: inv.payments.map((p) => ({ method: p.method, amountMinor: p.amountMinor })), changeMinor: inv.changeMinor ?? 0 },
     upi: settings?.upiId ?? undefined,
   }, cols, { openDrawer: req.query.drawer === 'true' });

@@ -10,7 +10,7 @@ import { GST_SLABS } from '@godevsflow/shared/billing';
 import { experienceFor } from '@godevsflow/shared/industry';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
-import { useCan, useTenant } from '../../../lib/session';
+import { useCan, useChargesGst, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, QtyInput, SearchInput, Select, Table,
   TableSkeleton, Tabs, Td, Th, Tr, pct, qty, toast, useDebounced, type ProductLite,
@@ -142,6 +142,7 @@ type Draft = Omit<Partial<Product>, 'menu' | 'drug'> & { menu?: { station?: stri
 const blank: Draft = { name: '', kind: 'standard', unit: 'pcs', taxRate: 1800, priceIncludesTax: true, salePriceMinor: 0, purchasePriceMinor: 0, trackInventory: true, tracking: 'none', reorderLevelMilli: 0 };
 
 export function ProductDrawer({ product, onClose, categories }: { product: Product | 'new' | null; onClose: () => void; categories: Category[] }) {
+  const chargesGst = useChargesGst();
   const qc = useQueryClient();
   const industry = useTenant((s) => s.session?.organization.industry);
   const activeModules = useTenant((s) => s.session?.activeModules ?? []);
@@ -203,7 +204,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         <Field label="Brand" optional error={errors.brand}>{(f) => <Input {...f} value={d.brand ?? ''} onChange={(e) => set({ brand: e.target.value })} />}</Field>
         <Field label="Description" optional error={errors.description}>{(f) => <Input {...f} value={d.description ?? ''} onChange={(e) => set({ description: e.target.value })} />}</Field>
         <Field label="Selling price" error={errors.salePriceMinor}>{(f) => <MoneyInput {...f} value={d.salePriceMinor} onChange={(v) => set({ salePriceMinor: v ?? 0 })} />}</Field>
-        <Field label="GST rate">{(f) => (
+        <Field label="GST rate" hint={chargesGst ? undefined : 'Kept for later: a business without a GSTIN charges no GST'}>{(f) => (
           <Select {...f} value={d.taxRate} onChange={(e) => set({ taxRate: Number(e.target.value) })}>
             {GST_SLABS.map((r) => <option key={r} value={r}>{pct(r)}</option>)}
           </Select>

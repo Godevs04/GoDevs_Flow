@@ -162,7 +162,7 @@ export function BookingDetailPage() {
                 })}
               </tbody>
             </Table>
-            <p className="px-4 py-2 text-2xs text-ink-3">Each demand note is a tax invoice to the buyer, posted to receivables. Receipts are recorded on the buyer's account and settle the chosen demand.</p>
+            <p className="px-4 py-2 text-2xs text-ink-3">Each demand note is an invoice to the buyer, posted to receivables. Receipts are recorded on the buyer's account and settle the chosen demand.</p>
           </Panel>
           <Panel flush title="Money received">
             {!collections.length && !creditNotes.length ? <p className="p-4 text-[13px] text-ink-3">Nothing received yet.</p> : (
@@ -333,7 +333,7 @@ function DemandDialog({ booking, row, onClose, onDone }: { booking: Booking; row
           </div>
         )}
         <Field label="Payable within">{(p) => <Select {...p} value={days} onChange={(e) => setDays(e.target.value)}>{['7', '15', '21', '30', '45'].map((d) => <option key={d} value={d}>{d} days</option>)}</Select>}</Field>
-        <p className="text-2xs text-ink-3">Raised as a tax invoice to {booking.customer.name}; the amount is added to their account until received.</p>
+        <p className="text-2xs text-ink-3">Raised as an invoice to {booking.customer.name}; the amount is added to their account until received.</p>
       </div>
     </Dialog>
   );

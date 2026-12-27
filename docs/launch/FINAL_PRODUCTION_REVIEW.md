@@ -35,8 +35,9 @@
 
 - TeamGoDevs is not registered for GST. In the code the GSTIN is empty, GST is 0 % and the document is called an invoice, not a tax invoice. Tested.
 - The website adds "plus GST" to prices only when a GSTIN is set. Tested.
-- **Live is not corrected yet:** the seller there is the demo company with an invented GSTIN and 18 %. Four demo invoices carry it. Posted invoices cannot be edited; they belong to demo shops.
-- The GST that customers put on their own bills is a separate thing and works. Their accountant checks before filing.
+- **On live since 27 December 2026:** the invented GSTIN is gone and the rate is 0 %. The legal name, PAN and billing email are still those of the demo company. Four old demo invoices carry the invented GSTIN; posted invoices cannot be edited, and they belong to demo shops.
+- **Our customers' own bills:** the server adds GST only when the branch or the business has a GSTIN. Without one there is no GST on bills, quotations or the online shop, and no tax invoice. The rate and HSN stay on the items. This is on the branch `phase-6/gst-registration` and not live yet.
+- Still open: the composition scheme, and the GST on purchases of a shop without a GSTIN ([known issues](../release/16-KNOWN-ISSUES.md)). Each customer's accountant checks before filing.
 
 ## 4. Starter and Growth
 
@@ -156,6 +157,8 @@ Types and code style: no findings in all four parts.
 
 **27 December, after the bill fix (address, title without a GSTIN):** API 769 passed, 0 failed, 2 skipped; website 95 passed. The phone app and the shared rules did not change.
 
+**27 December, after the GST rule for our customers' bills:** API 775 passed, 0 failed, 2 skipped (they need Redis); website 95 passed; phone app 212 passed; browser journeys 74 passed. Two payment journeys and the new GST journey failed at first: the strict content rule refused our stand-in for Razorpay (they passed with its address allowed), and the new test clicked the wrong line (corrected).
+
 These are the final runs. Before them, six tests failed for reasons outside the program:
 
 - **Four API tests:** the test database had too few connections for both halves at once. With more connections, both halves were run again in full and passed.
@@ -215,9 +218,9 @@ Credits of $1,000 would pay the server and logs for about 19 months. Neon is cou
 | No GST for TeamGoDevs in the code | Ready |
 | New CI checks | Ready. Passed on GitHub |
 | Prices and database change on live | Done on 26 December 2026 |
-| Seller's details on live | Blocked: needs the owner's legal name, address and billing email |
-| Merging this branch | Requires owner approval. It goes live by itself |
-| Publishing Starter and Growth | Requires owner approval |
+| Seller's details on live | GSTIN removed, GST 0 %. Blocked: needs the owner's legal name, address and billing email |
+| Merging a branch | Requires owner approval. It goes live by itself |
+| Publishing Starter and Growth | Approved on 27 December 2026. Blocked until the seller's details are real |
 | Switching off the two demo staff accounts | Requires owner approval |
 | Trials for the public | Blocked until the plans are published |
 | Real payments | Blocked until the Razorpay account is approved |

@@ -8,7 +8,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { dateTime, money } from '../../../lib/format';
-import { useCan, useTenant } from '../../../lib/session';
+import { useCan, useChargesGst, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, SearchInput, Select, StatTile, Table, TableSkeleton,
   Td, Th, Tr, pct, qty, toast, useDebounced,
@@ -113,13 +113,16 @@ export function SaleDetailPage() {
   const can = useCan();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<'return' | 'exchange' | 'void' | 'pay' | null>(null);
+  const chargesGst = useChargesGst();
   const detail = useQuery({ queryKey: ['sale', id], queryFn: () => tenantApi.get<{ invoice: Invoice; returns: { id: string; number: string; date: string; totalMinor: number; status: string }[] }>(`/sales/${id}`) });
   if (detail.isLoading) return <Panel><TableSkeleton rows={6} /></Panel>;
   if (detail.isError) return <><PageHeader title="Bill" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
   const { invoice: inv, returns } = detail.data!;
   const isCn = inv.kind === 'credit_note';
   const returnable = !isCn && inv.status !== 'void' && inv.lines.some((l) => !l.nonReturnable && l.qtyMilli > (l.returnedQtyMilli ?? 0));
-  const tax = inv.interState ? [['IGST', inv.igstMinor]] : [['CGST', inv.cgstMinor], ['SGST', inv.sgstMinor]];
+  // A shop without a GSTIN shows no GST, except on a bill that did carry it.
+  const gst = chargesGst || inv.taxMinor > 0;
+  const tax = !gst ? [] : inv.interState ? [['IGST', inv.igstMinor]] : [['CGST', inv.cgstMinor], ['SGST', inv.sgstMinor]];
   return (
     <>
       <PageHeader
@@ -144,7 +147,7 @@ export function SaleDetailPage() {
         <div className="space-y-4">
           <Panel flush title={`${inv.lines.length} item${inv.lines.length === 1 ? '' : 's'}`}>
             <Table>
-              <thead><tr><Th>Item</Th><Th align="right">Qty</Th><Th align="right">Rate</Th><Th align="right">Disc.</Th><Th align="right">GST</Th><Th align="right">Taxable</Th><Th align="right">Amount</Th></tr></thead>
+              <thead><tr><Th>Item</Th><Th align="right">Qty</Th><Th align="right">Rate</Th><Th align="right">Disc.</Th>{gst && <><Th align="right">GST</Th><Th align="right">Taxable</Th></>}<Th align="right">Amount</Th></tr></thead>
               <tbody>
                 {inv.lines.map((l, i) => (
                   <Tr key={i}>
@@ -157,15 +160,14 @@ export function SaleDetailPage() {
                     <Td align="right"><LineQty l={l} /></Td>
                     <Td align="right">{lineRate(l)}</Td>
                     <Td align="right" className="text-ink-2">{l.discountMinor ? money(l.discountMinor) : '—'}{!!l.offerDiscountMinor && <span className="block text-2xs text-positive">offer {money(l.offerDiscountMinor)}</span>}</Td>
-                    <Td align="right" className="text-ink-2">{pct(l.taxRate)}</Td>
-                    <Td align="right" className="text-ink-2">{money(l.taxableMinor)}</Td>
+                    {gst && <><Td align="right" className="text-ink-2">{pct(l.taxRate)}</Td><Td align="right" className="text-ink-2">{money(l.taxableMinor)}</Td></>}
                     <Td align="right" className="font-medium">{money(l.totalMinor)}</Td>
                   </Tr>
                 ))}
               </tbody>
             </Table>
           </Panel>
-          {!!inv.taxSummary?.length && (
+          {gst && !!inv.taxSummary?.length && (
             <Panel flush title="GST summary">
               <Table>
                 <thead><tr><Th>Rate</Th><Th align="right">Taxable</Th>{inv.interState ? <Th align="right">IGST</Th> : <><Th align="right">CGST</Th><Th align="right">SGST</Th></>}{!!inv.cessMinor && <Th align="right">Cess</Th>}</tr></thead>
@@ -186,7 +188,7 @@ export function SaleDetailPage() {
         <div className="space-y-4">
           <Panel title="Totals">
             <dl className="space-y-1.5 text-[13px] tabular">
-              {([['Subtotal', inv.subtotalMinor], ...(inv.discountMinor ? [['Discount', -inv.discountMinor]] : []), ['Taxable value', inv.taxableMinor], ...tax, ...(inv.cessMinor ? [['Cess', inv.cessMinor]] : []), ...(inv.roundOffMinor ? [['Round off', inv.roundOffMinor]] : [])] as [string, number][]).map(([k, v]) => (
+              {([['Subtotal', inv.subtotalMinor], ...(inv.discountMinor ? [['Discount', -inv.discountMinor]] : []), ...(gst ? [['Taxable value', inv.taxableMinor]] : []), ...tax, ...(inv.cessMinor ? [['Cess', inv.cessMinor]] : []), ...(inv.roundOffMinor ? [['Round off', inv.roundOffMinor]] : [])] as [string, number][]).map(([k, v]) => (
                 <div key={k} className="flex justify-between"><dt className="text-ink-3">{k}</dt><dd>{money(v)}</dd></div>
               ))}
               <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><dt className="font-semibold">{isCn ? 'Credit total' : 'Grand total'}</dt><dd className="text-[20px] font-semibold tracking-tight">{money(inv.totalMinor)}</dd></div>

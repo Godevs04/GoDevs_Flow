@@ -56,11 +56,12 @@ function JobDocument({ d, estimate }: { d: Payload; estimate: boolean }) {
   const labour = d.lines.filter((l) => l.kind === 'labour');
   const t = d.totals;
   const tax = t ? t.cgstMinor + t.sgstMinor + t.igstMinor : 0;
+  const gst = Boolean(seller.gstin) || tax > 0;
   const table = (rows: PrintLine[], heading: string) => (
     <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '6px' }}>
       <thead><tr style={{ borderTop: '1px solid #111', borderBottom: '1px solid #111', fontSize: '8.5pt', textAlign: 'left' }}>
         <th style={cell}>#</th><th style={cell}>{heading}</th><th style={cell}>HSN/SAC</th><th style={{ ...cell, textAlign: 'right' }}>Qty</th>
-        {estimate && <><th style={{ ...cell, textAlign: 'right' }}>Rate</th><th style={{ ...cell, textAlign: 'right' }}>GST</th><th style={{ ...cell, textAlign: 'right' }}>Amount</th></>}
+        {estimate && <><th style={{ ...cell, textAlign: 'right' }}>Rate</th>{gst && <th style={{ ...cell, textAlign: 'right' }}>GST</th>}<th style={{ ...cell, textAlign: 'right' }}>Amount</th></>}
         {!estimate && <th style={cell}>Done</th>}
       </tr></thead>
       <tbody>{rows.map((l, i) => (
@@ -69,7 +70,7 @@ function JobDocument({ d, estimate }: { d: Payload; estimate: boolean }) {
           <td style={cell}>{l.name}{l.warrantyCovered && <span style={{ fontSize: '8pt', color: '#555' }}> (warranty — no charge)</span>}</td>
           <td style={cell}>{l.hsn ?? ''}</td>
           <td style={{ ...cell, textAlign: 'right' }}>{qty(l.qtyMilli, l.unit)}</td>
-          {estimate && <><td style={{ ...cell, textAlign: 'right' }}>{money(l.unitPriceMinor)}</td><td style={{ ...cell, textAlign: 'right' }}>{l.taxRate / 100}%</td><td style={{ ...cell, textAlign: 'right' }}>{money(l.warrantyCovered ? 0 : l.amountMinor)}</td></>}
+          {estimate && <><td style={{ ...cell, textAlign: 'right' }}>{money(l.unitPriceMinor)}</td>{gst && <td style={{ ...cell, textAlign: 'right' }}>{l.taxRate / 100}%</td>}<td style={{ ...cell, textAlign: 'right' }}>{money(l.warrantyCovered ? 0 : l.amountMinor)}</td></>}
           {!estimate && <td style={cell}>☐</td>}
         </tr>
       ))}</tbody>
@@ -122,8 +123,8 @@ function JobDocument({ d, estimate }: { d: Payload; estimate: boolean }) {
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
           <table style={{ borderCollapse: 'collapse', minWidth: '45%' }}>
             <tbody>
-              <tr><td style={cell}>Taxable value</td><td style={{ ...cell, textAlign: 'right' }}>{money(t.taxableMinor)}</td></tr>
-              {t.igstMinor ? <tr><td style={cell}>IGST</td><td style={{ ...cell, textAlign: 'right' }}>{money(t.igstMinor)}</td></tr> : <>
+              {gst && <tr><td style={cell}>Taxable value</td><td style={{ ...cell, textAlign: 'right' }}>{money(t.taxableMinor)}</td></tr>}
+              {!gst ? null : t.igstMinor ? <tr><td style={cell}>IGST</td><td style={{ ...cell, textAlign: 'right' }}>{money(t.igstMinor)}</td></tr> : <>
                 <tr><td style={cell}>CGST</td><td style={{ ...cell, textAlign: 'right' }}>{money(t.cgstMinor)}</td></tr>
                 <tr><td style={cell}>SGST</td><td style={{ ...cell, textAlign: 'right' }}>{money(t.sgstMinor)}</td></tr></>}
               {!!t.roundOffMinor && <tr><td style={cell}>Round off</td><td style={{ ...cell, textAlign: 'right' }}>{money(t.roundOffMinor)}</td></tr>}
@@ -134,13 +135,13 @@ function JobDocument({ d, estimate }: { d: Payload; estimate: boolean }) {
           </table>
         </div>
       )}
-      {estimate && t && <p style={{ marginTop: '4px', fontSize: '9pt' }}>Amount in words: {amountInWords(t.totalMinor)} (GST {money(tax)} included)</p>}
+      {estimate && t && <p style={{ marginTop: '4px', fontSize: '9pt' }}>Amount in words: {amountInWords(t.totalMinor)}{gst ? ` (GST ${money(tax)} included)` : ''}</p>}
       {!estimate && !!j.advances?.length && (
         <p style={{ marginTop: '8px' }}>Advance received: {j.advances.map((a) => `${money(a.amountMinor)} (${a.method}, receipt ${a.number}, ${date(a.at)})`).join('; ')}</p>
       )}
       <div style={{ marginTop: '10px', fontSize: '8.5pt', color: '#333' }}>
         {estimate
-          ? <p>This is an estimate, not a tax invoice. Prices are inclusive of GST as shown and are valid for 7 days. Additional work found during repair will be done only after your approval.{j.estimate?.status === 'approved' && j.estimate.decidedBy ? ` Approved by ${j.estimate.decidedBy}${j.estimate.via ? ` via ${j.estimate.via.replace('_', ' ')}` : ''}${j.estimate.decidedAt ? ` on ${date(j.estimate.decidedAt)}` : ''}.` : ''}</p>
+          ? <p>This is an estimate, not {gst ? 'a tax invoice' : 'a bill'}. Prices {gst ? 'are inclusive of GST as shown and ' : ''}are valid for 7 days. Additional work found during repair will be done only after your approval.{j.estimate?.status === 'approved' && j.estimate.decidedBy ? ` Approved by ${j.estimate.decidedBy}${j.estimate.via ? ` via ${j.estimate.via.replace('_', ' ')}` : ''}${j.estimate.decidedAt ? ` on ${date(j.estimate.decidedAt)}` : ''}.` : ''}</p>
           : <p>I authorise the above work and road testing of the vehicle. Valuables left in the vehicle are at the owner's risk. Parts replaced will be returned on request. Vehicles not collected within 3 days of intimation may attract parking charges.</p>}
         {d.terms && <p style={{ whiteSpace: 'pre-line' }}>{d.terms}</p>}
       </div>

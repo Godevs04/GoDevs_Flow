@@ -86,7 +86,7 @@ function Shell({ info, children, cartCount, onCart }: { info?: StoreInfo; childr
       <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
       {info && (
         <footer className="mx-auto max-w-6xl px-4 pb-8 text-2xs text-ink-3">
-          Sold by {info.seller.legalName}{info.seller.city ? `, ${info.seller.city}` : ''}{info.seller.gstin ? ` · GSTIN ${info.seller.gstin}` : ''} · Prices include GST.{info.returnPolicy ? ` Returns: ${info.returnPolicy}` : ''}
+          Sold by {info.seller.legalName}{info.seller.city ? `, ${info.seller.city}` : ''}{info.seller.gstin ? ` · GSTIN ${info.seller.gstin} · Prices include GST` : ''}.{info.returnPolicy ? ` Returns: ${info.returnPolicy}` : ''}
         </footer>
       )}
     </div>
@@ -154,13 +154,13 @@ export function StorefrontPage() {
             ))}
           </ul>
         )}
-      {open && <ItemDialog item={open} onClose={() => setOpen(null)} onAdd={(key, qty) => (cart.add(key, qty), toast.success(`${open.title} added to cart`), setOpen(null))} />}
+      {open && <ItemDialog item={open} gst={Boolean(info.data?.seller.gstin)} onClose={() => setOpen(null)} onAdd={(key, qty) => (cart.add(key, qty), toast.success(`${open.title} added to cart`), setOpen(null))} />}
       {cartOpen && <CartDrawer slug={slug} info={s} cart={cart} onClose={() => setCartOpen(false)} />}
     </Shell>
   );
 }
 
-function ItemDialog({ item, onClose, onAdd }: { item: Item; onClose: () => void; onAdd: (key: string, qty: number) => void }) {
+function ItemDialog({ item, gst, onClose, onAdd }: { item: Item; gst: boolean; onClose: () => void; onAdd: (key: string, qty: number) => void }) {
   const [key, setKey] = useState(item.variants.find((v) => v.available > 0)?.key ?? item.variants[0]!.key);
   const [qty, setQty] = useState(1);
   const [img, setImg] = useState(0);
@@ -175,7 +175,7 @@ function ItemDialog({ item, onClose, onAdd }: { item: Item; onClose: () => void;
         </div>
         <div className="space-y-3 text-[13.5px]">
           <p className="text-[22px] font-semibold tabular">{money(v.priceMinor)} {v.mrpMinor && <span className="text-[14px] font-normal text-ink-3 line-through">{money(v.mrpMinor)}</span>}</p>
-          <p className="text-2xs text-ink-3">Inclusive of GST</p>
+          {gst && <p className="text-2xs text-ink-3">Inclusive of GST</p>}
           {item.variants.length > 1 && (
             <div role="radiogroup" aria-label="Choose an option" className="flex flex-wrap gap-1.5">
               {item.variants.map((x) => (
@@ -233,7 +233,7 @@ function CartDrawer({ slug, info, cart, onClose }: { slug: string; info: StoreIn
   const blocked = !q || q.issues.length > 0 || !q.lines.every((l) => l.ok);
   const err = (k: string) => errors[`customer.${k}`] || errors[`address.${k}`] || undefined;
   return (
-    <Drawer open onClose={onClose} width={480} title={step === 'cart' ? 'Your cart' : 'Checkout'} subtitle={step === 'checkout' ? 'Pay on delivery or online. Prices include GST.' : undefined}
+    <Drawer open onClose={onClose} width={480} title={step === 'cart' ? 'Your cart' : 'Checkout'} subtitle={step === 'checkout' ? 'Pay on delivery or online.' : undefined}
       footer={items.length ? (
         <div className="flex w-full items-center gap-2">
           <span className="mr-auto text-[13px]">Total <b className="text-[16px] tabular">{q ? money(q.totalMinor) : '—'}</b></span>
@@ -314,7 +314,7 @@ function Totals({ q }: { q: Quote }) {
       <div className="flex justify-between"><dt>Shipping</dt><dd className="tabular">{q.shippingMinor ? money(q.shippingMinor) : 'Free'}</dd></div>
       {!!q.roundOffMinor && <div className="flex justify-between text-ink-3"><dt>Round off</dt><dd className="tabular">{money(q.roundOffMinor)}</dd></div>}
       <div className="flex justify-between border-t border-line pt-1 text-[15px] font-semibold"><dt>Total</dt><dd className="tabular">{money(q.totalMinor)}</dd></div>
-      <p className="text-2xs text-ink-3">Includes GST of {money(q.taxMinor)}</p>
+      {q.taxMinor > 0 && <p className="text-2xs text-ink-3">Includes GST of {money(q.taxMinor)}</p>}
     </dl>
   );
 }

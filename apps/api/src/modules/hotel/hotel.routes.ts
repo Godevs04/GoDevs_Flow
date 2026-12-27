@@ -326,7 +326,8 @@ hotelRouter.get('/hotel/reservations/:id/registration-card', requirePermission('
       idProof: s.idProof?.number ? { type: s.idProof.type, number: showId && s.idProof.type !== 'aadhaar' ? s.idProof.number : maskId(s.idProof.number) } : undefined,
       deposits: s.deposits.map((d) => ({ number: d.number, amountMinor: d.amountMinor, method: d.method, at: d.at })), depositMinor: s.depositMinor, depositLeftMinor: depositLeft(s),
     },
-    gst: { tariffMinor: tariff, taxRate: slabRate(settings.gstSlabs, tariff) ?? product?.taxRate ?? 0, sac: product?.hsn },
+    // A hotel without a GSTIN charges none, so its card names none.
+    gst: !seller.gstin ? null : { tariffMinor: tariff, taxRate: slabRate(settings.gstSlabs, tariff) ?? product?.taxRate ?? 0, sac: product?.hsn },
   });
 });
 

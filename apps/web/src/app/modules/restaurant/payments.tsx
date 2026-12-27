@@ -3,6 +3,7 @@ import { tenantApi } from '../../../lib/api';
 import { Banknote, CreditCard, Landmark, Plus, Smartphone, Trash2 } from 'lucide-react';
 import { money } from '../../../lib/format';
 import { cn } from '../../../lib/cn';
+import { useChargesGst } from '../../../lib/session';
 import { Button, Input, MoneyInput } from '../../../ui';
 
 export type PayMethod = 'cash' | 'upi' | 'card' | 'bank' | 'other';
@@ -76,11 +77,12 @@ export function useBillQuote(path: string, body: Record<string, unknown>, enable
 }
 
 export function QuoteBreakup({ q, label = 'To collect' }: { q: BillQuote | undefined; label?: string }) {
-  if (!q) return <p className="text-[12px] text-ink-3">Working out tax…</p>;
+  const gst = useChargesGst() || Boolean(q?.taxMinor);
+  if (!q) return <p className="text-[12px] text-ink-3">Working out the total…</p>;
   return (
     <div className="space-y-0.5 text-[13px]">
-      <div className="flex justify-between"><span className="text-ink-3">Taxable value</span><span className="tabular">{money(q.taxableMinor)}</span></div>
-      {q.interState ? (
+      {gst && <div className="flex justify-between"><span className="text-ink-3">Taxable value</span><span className="tabular">{money(q.taxableMinor)}</span></div>}
+      {!gst ? null : q.interState ? (
         <div className="flex justify-between"><span className="text-ink-3">IGST</span><span className="tabular">{money(q.igstMinor)}</span></div>
       ) : (
         <div className="flex justify-between"><span className="text-ink-3">CGST + SGST</span><span className="tabular">{money(q.cgstMinor + q.sgstMinor)}</span></div>

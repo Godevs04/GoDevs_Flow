@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { type z } from 'zod';
 import { branchSchema, warehouseSchema, WAREHOUSE_TYPES } from '@godevsflow/shared/schemas';
 import { tenantApi } from '../../lib/api';
-import { applyServerErrors } from '../../lib/forms';
+import { applyServerErrors, cleared } from '../../lib/forms';
 import { useCan } from '../../lib/session';
 import { PlanNotes } from './plan-usage';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, Table, Td, Th, toast, Tr } from '../../ui';
@@ -35,7 +35,7 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
 
   const save = handleSubmit(async (v) => {
     try {
-      if (branch) await tenantApi.patch(`/branches/${branch.id}`, v);
+      if (branch) await tenantApi.patch(`/branches/${branch.id}`, { ...v, ...cleared(v, ['gstin', 'phone']) });
       else await tenantApi.post('/branches', v);
       await qc.invalidateQueries({ queryKey: ['branches'] });
       toast.success(branch ? 'Branch updated' : `Branch ${v.name} created`);
@@ -67,7 +67,7 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
           <Field label="Code" error={e.code?.message} hint="Used in document numbers">{(p) => <Input {...p} {...register('code')} className="font-mono uppercase" maxLength={16} />}</Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="GSTIN" optional error={e.gstin?.message}>{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
+          <Field label="GSTIN" optional error={e.gstin?.message} hint="Empty: the organisation’s GSTIN is used">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
           <Field label="Phone" optional error={e.phone?.message}>{(p) => <Input {...p} {...register('phone')} type="tel" />}</Field>
         </div>
         <Field label="Address" optional error={e.address?.line1?.message}>{(p) => <Input {...p} {...register('address.line1')} placeholder="Street, building" />}</Field>

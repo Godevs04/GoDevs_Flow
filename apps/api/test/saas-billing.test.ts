@@ -99,7 +99,7 @@ describe('subscription invoices', () => {
   });
 
   it('uses IGST when the tenant is in another state', async () => {
-    const o = await registerOrg();
+    const o = await registerOrg({ gstin: '' });
     await inTenant(o.orgId, async () => {
       const org = await db().organization.findUniqueOrThrow({ where: { id: o.orgId } });
       await db().organization.update({ where: { id: o.orgId }, data: { address: { ...(org.address as Record<string, string>), state: 'Karnataka' } } });

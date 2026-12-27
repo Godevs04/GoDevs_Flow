@@ -101,7 +101,7 @@ function Pay({ branchId, branchName }: { branchId: string; branchName: string })
 }
 
 export function Totals({ q }: { q: Omit<Preview, 'lines' | 'offers'> }) {
-  const rows: [string, number][] = [['Subtotal', q.subtotalMinor], ['Discount', -q.discountMinor], ['Taxable value', q.taxableMinor], ['CGST', q.cgstMinor], ['SGST', q.sgstMinor], ['IGST', q.igstMinor], ['Cess', q.cessMinor], ['Round-off', q.roundOffMinor]];
+  const rows: [string, number][] = [['Subtotal', q.subtotalMinor], ['Discount', -q.discountMinor], ['Taxable value', q.cgstMinor + q.sgstMinor + q.igstMinor + q.cessMinor ? q.taxableMinor : 0], ['CGST', q.cgstMinor], ['SGST', q.sgstMinor], ['IGST', q.igstMinor], ['Cess', q.cessMinor], ['Round-off', q.roundOffMinor]];
   return <Panel><View style={s.pad}>{rows.filter(([l, v]) => v !== 0 || l === 'Subtotal').map(([l, v]) => <Field key={l} label={l} value={money(v)} />)}<Field label="Total" value={money(q.totalMinor)} strong /></View></Panel>;
 }
 const s = StyleSheet.create({ pad: { paddingVertical: space.sm }, form: { padding: space.lg, gap: space.md }, group: { gap: space.md } });

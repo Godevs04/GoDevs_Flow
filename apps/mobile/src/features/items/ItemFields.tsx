@@ -20,6 +20,7 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => <
 /** The same details as on the website, the everyday ones first. */
 export function ItemFields({ f, set, errors, defs, productId, prices, cost }: Props) {
   const modules = useSession((x) => x.session?.activeModules ?? []);
+  const noGst = useSession((x) => { const all = x.session?.branches ?? []; return all.length > 0 && all.every((b) => b.chargesGst === false); });
   const brands = useApi<{ items: string[] }>('/products/brands').data?.items ?? [];
   const service = f.kind === 'service';
   const goods = !service && f.kind !== 'menu_item';
@@ -50,7 +51,7 @@ export function ItemFields({ f, set, errors, defs, productId, prices, cost }: Pr
             {cost ? rupees('cost', 'purchasePriceMinor', 'Purchase price (optional)', 'Before GST. Used until real purchase cost is known') : null}
           </>
         ) : <Txt v="small" c={color.ink3}>Your role cannot change prices.</Txt>}
-        <SelectField label="GST rate" value={String(f.taxRate)} onChange={(v) => set({ taxRate: Number(v) })} options={[...new Set([...GST_SLABS, f.taxRate])].sort((a, b) => a - b).map((r) => ({ value: String(r), label: percent(r) }))} />
+        <SelectField label="GST rate" hint={noGst ? 'Kept for later: a business without a GSTIN charges no GST' : undefined} value={String(f.taxRate)} onChange={(v) => set({ taxRate: Number(v) })} options={[...new Set([...GST_SLABS, f.taxRate])].sort((a, b) => a - b).map((r) => ({ value: String(r), label: percent(r) }))} />
         <TextInput label={service ? 'SAC (optional)' : 'HSN (optional)'} value={f.hsn} onChangeText={(hsn) => set({ hsn })} keyboardType="number-pad" maxLength={8} error={errors.hsn} />
       </Group>
       <Group title={service ? 'Unit' : 'Stock'}>
