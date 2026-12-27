@@ -10,6 +10,7 @@ import { useWords } from '@/features/home/Trade';
 import { categoryOptions, useCategories } from '@/features/items/CategoryField';
 import { Thumb } from '@/features/items/Thumb';
 import { lookup } from '@/features/sales/ProductSearch';
+import { isDesign, useNewItem } from '@/features/trade';
 import { money, qty } from '@/lib/format';
 import { useCan } from '@/session/store';
 import { Button, IconButton, ListItem, StatusBadge, Txt } from '@/ui/base';
@@ -35,7 +36,10 @@ export default function Products() {
   const [sheet, setSheet] = useState<'scan' | 'filter' | null>(null);
   const [unknown, setUnknown] = useState<string | null>(null);
   const term = useDebounced(q.trim());
-  const list = useList<Product>('/products', { q: term, categoryId: f.categoryId || undefined, brand: f.brand || undefined, sort: f.sort, low: show === 'low' || undefined, status: show === 'archived' ? 'archived' : undefined });
+  // As on the web: one line for each style with the stock of all its sizes. A search and "Low stock" look at the single sizes.
+  const setup = useNewItem();
+  const styles = !!setup?.variants?.length && setup.details !== 'food' && !term && show !== 'low';
+  const list = useList<Product>('/products', { designs: styles || undefined, q: term, categoryId: f.categoryId || undefined, brand: f.brand || undefined, sort: f.sort, low: show === 'low' || undefined, status: show === 'archived' ? 'archived' : undefined });
   const add = can('catalog.product.create');
   const used = [f.categoryId, f.brand, f.sort !== 'name'].filter(Boolean).length;
   const open = (id: string) => router.push({ pathname: '/products/[id]', params: { id } });
@@ -76,8 +80,10 @@ export default function Products() {
 
 function Row({ p, onPress }: { p: Product; onPress: () => void }) {
   const held = p.stockMilli ?? 0;
-  const stock = !p.trackInventory ? null : held <= 0 ? { label: 'Out of stock', tone: 'danger' as const } : p.reorderLevelMilli && held <= p.reorderLevelMilli ? { label: 'Low', tone: 'warning' as const } : null;
-  return <ListItem lead={<Thumb url={p.imageUrl} />} title={p.name} sub={[p.sku, p.brand].filter(Boolean).join(' · ')} meta={p.trackInventory ? `${qty(held, p.unit)} in stock` : null} value={money(effectivePrice(p))} badge={stock ? <StatusBadge {...stock} /> : undefined} onPress={onPress} />;
+  // The heading of a style holds no stock itself, so it is never "out of stock" in a list of sizes.
+  const heading = isDesign(p) && !p.variantCount && held <= 0;
+  const stock = !p.trackInventory || heading ? null : held <= 0 ? { label: 'Out of stock', tone: 'danger' as const } : p.reorderLevelMilli && held <= p.reorderLevelMilli ? { label: 'Low', tone: 'warning' as const } : null;
+  return <ListItem lead={<Thumb url={p.imageUrl} />} title={p.name} sub={[p.variantCount ? `${p.variantCount} sizes and colours` : p.sku, p.brand].filter(Boolean).join(' · ')} meta={heading ? 'Sizes and colours are listed on their own' : p.trackInventory ? `${qty(held, p.unit)} in stock` : null} value={money(effectivePrice(p))} badge={stock ? <StatusBadge {...stock} /> : undefined} onPress={onPress} />;
 }
 
 function FilterSheet({ open, f, set, onClose }: { open: boolean; f: typeof plain; set: (f: typeof plain) => void; onClose: () => void }) {

@@ -1,3 +1,4 @@
+import { readTradeConfig, type TradeConfig } from '@godevsflow/shared/industry';
 import type { Request } from 'express';
 import { db } from '../db/client';
 
@@ -13,6 +14,8 @@ export interface Settings {
   requirePurchaseOrder: boolean;
   upiId?: string;
   invoiceTerms?: string;
+  /** Settings of the trade; always complete. */
+  trade: TradeConfig;
 }
 
 /**
@@ -42,6 +45,7 @@ export async function loadSettings(): Promise<Settings> {
     requirePurchaseOrder: s?.requirePurchaseOrder ?? false,
     upiId: s?.upiId ?? undefined,
     invoiceTerms: s?.invoiceTerms ?? undefined,
+    trade: readTradeConfig(s?.tradeConfig),
   };
 }
 

@@ -111,6 +111,10 @@ model Product {
   /// [{ name, priceMinor }]: add-on choices shown when ordering, read and written whole.
   menuModifiers       Json?
   description         String?
+  /// Facts of the trade, { footwear?: {…}, food?: {…} }, checked by packages/shared/src/industry/details.ts. Never money or stock.
+  details             Json?
+  /// The list price and an offer may not go below this (agreed with the brand). A discount at the counter is a separate right.
+  minAdvertisedMinor  BigInt?
   /// Not accepted back on returns (its category can also be non-returnable); printed on invoice terms.
   nonReturnable       Boolean         @default(false)
   /// Org-defined custom field values (validated against the customisation config).
@@ -191,6 +195,11 @@ model Product {
   harvestLines            HarvestLine[]
   supplierClaims          SupplierClaim[]
 
+  // wholesale prices, sales orders, quarantine
+  priceListItems  PriceListItem[]
+  salesOrderLines SalesOrderLine[]
+  stockHolds      StockHold[]
+
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, id])
   @@unique([organizationId, sku])
@@ -264,4 +273,20 @@ model ProductUnit {
   @@unique([productId, name])
   @@unique([organizationId, barcode])
   @@map("product_units")
+}
+
+/// A usual mix of sizes in a carton ("Men 6-10, 12 pairs"), used to fill an order. It is only a template: stock is always kept per size.
+model SizeRun {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  name           String
+  /// [{ size: "7", qty: 2 }] in the order they are shown.
+  sizes          Json
+  archivedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("size_runs")
 }

@@ -1,4 +1,5 @@
 import type { Entitlements } from '@godevsflow/shared/entitlements';
+import type { ProductDetails } from '@godevsflow/shared/industry';
 /** Response shapes of the existing API, limited to the fields the app reads. Money is in paise, quantities in thousandths. */
 export interface NavEntry { path: string; label: string; icon: string; permission: string; moduleId: string }
 /** `chargesGst` is false for a branch without a GSTIN: its bills carry no GST. */
@@ -59,7 +60,7 @@ export interface Product {
   salePriceMinor: number; wholesalePriceMinor?: number | null; offer?: { priceMinor?: number | null; from?: string | null; to?: string | null } | null; mrpMinor: number | null; mrpExempt?: boolean; packs?: Pack[]; tracking: 'none' | 'batch' | 'serial'; trackInventory: boolean; isWeighed: boolean;
   reorderLevelMilli: number; brand: string | null; hsn: string | null; description: string | null; attributes: Record<string, string> | null;
   drug: { genericName?: string; schedule?: string; manufacturer?: string; composition?: string; packSize?: string } | null; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] } | null; stockMilli?: number;
-  status?: 'active' | 'archived'; categoryId?: string | null; imageUrl?: string | null; variantGroupId?: string | null; reorderQtyMilli?: number; pluCode?: string | null; warrantyMonths?: number | null; nonReturnable?: boolean; custom?: Record<string, unknown> | null;
+  status?: 'active' | 'archived'; categoryId?: string | null; imageUrl?: string | null; variantGroupId?: string | null; /** Only in the list of styles: how many sizes and colours it has. */ variantCount?: number; details?: ProductDetails | null; minAdvertisedMinor?: number | null; reorderQtyMilli?: number; pluCode?: string | null; warrantyMonths?: number | null; nonReturnable?: boolean; custom?: Record<string, unknown> | null;
   /** Left out by the server for people who may not see what goods cost. */
   purchasePriceMinor?: number; avgCostMinor?: number;
 }
@@ -68,7 +69,7 @@ export interface ProductDetail {
   product: Product;
   stock: { warehouseId: string; batchId: string | null; qtyMilli: number }[];
   reserved: { id: string; warehouseId: string; qtyMilli: number }[];
-  batches: { id: string; batchNo: string; expiryDate: string | null; mrpMinor: number | null }[];
+  batches: { id: string; batchNo: string; expiryDate: string | null; bestBeforeDate?: string | null; status?: BatchStatus; mrpMinor: number | null }[];
   serials: { id: string; serialNo: string; warehouseId: string }[];
   variants: { id: string; name: string; sku: string; salePriceMinor: number; unit?: string; attributes?: Record<string, string> | null; trackInventory?: boolean; stockMilli?: number; imageUrl?: string | null }[];
 }
@@ -76,8 +77,30 @@ export interface Warehouse { id: string; name: string; code: string; branchId: s
 export interface StockRow { id: string; name: string; sku: string; unit: string; tracking: string; qtyMilli: number; reservedMilli: number; availableMilli: number; reorderLevelMilli: number; low: boolean; byWarehouse: Record<string, number> }
 export interface StockPage extends Page<StockRow> { summary: { items: number; low: number; out: number }; warehouses: Warehouse[] }
 export interface Movement { id: string; date: string; type: string; qtyMilli: number; balanceAfterMilli: number; reason: string | null; ref: { kind: string; id?: string; number?: string } | null; product?: { id: string; name: string; sku: string; unit: string }; batchNo?: string; warehouseName?: string }
-export interface BatchRow { batchId: string; batchNo: string; expiryDate: string | null; daysLeft: number | null; qtyMilli: number; warehouseId: string; warehouseName: string; product?: { id: string; name: string; unit: string } }
-export interface Transfer { id: string; number: string; date: string; status: 'in_transit' | 'received' | 'cancelled'; fromWarehouseId: string; toWarehouseId: string; fromWarehouseName?: string; toWarehouseName?: string; note: string | null; lines: { productId: string; name?: string; productName?: string; qtyMilli: number }[] }
+export type BatchStatus = 'active' | 'quarantined' | 'recalled';
+export interface BatchRow { status?: BatchStatus; statusReason?: string | null; bestBeforeDate?: string | null; quarantinedMilli?: number; batchId: string; batchNo: string; expiryDate: string | null; daysLeft: number | null; qtyMilli: number; warehouseId: string; warehouseName: string; product?: { id: string; name: string; unit: string } }
+export type TransferStatus = 'requested' | 'approved' | 'rejected' | 'in_transit' | 'received' | 'cancelled';
+export interface Transfer {
+  id: string; number: string; date: string; status: TransferStatus; fromWarehouseId: string; toWarehouseId: string; note: string | null;
+  /** Names come with the transfer, since a person may not see the other location. */
+  fromName?: string; toName?: string; mySide?: { from: boolean; to: boolean };
+  lines: { productId: string; name?: string; productName?: string; batchNo?: string | null; serialNos?: string[]; qtyMilli: number; receivedQtyMilli?: number; damagedQtyMilli?: number }[];
+}
+/** Goods that are here but not for sale until somebody has decided. */
+export interface Hold {
+  id: string; number: string; createdAt: string; status: 'open' | 'released' | 'written_off' | 'returned_to_supplier'; qtyMilli: number; reason: string; note?: string | null; resultNumber?: string | null;
+  product: { id: string; name: string; sku: string; unit: string }; warehouse: { id: string; name: string }; batch?: { id: string; batchNo: string; expiryDate?: string | null } | null;
+}
+
+export type SalesOrderStatus = 'draft' | 'confirmed' | 'part_fulfilled' | 'fulfilled' | 'closed' | 'cancelled';
+export interface SalesOrder { id: string; number: string; date: string; status: SalesOrderStatus; branchId: string; warehouseId: string; customerId: string; customerName: string; customerPhone?: string | null; customerRef?: string | null; promisedAt?: string | null; note?: string | null; endReason?: string | null; totalMinor: number }
+export interface SalesOrderRow extends SalesOrder { orderedMilli: number; deliveredMilli: number; keptMilli: number }
+export interface SalesOrderLine { productId: string; name: string; sku: string; unit: string; qtyMilli: number; fulfilledQtyMilli: number; heldQtyMilli: number; freeMilli: number; unitPriceMinor: number; totalMinor: number; tracking: 'none' | 'batch' | 'serial' }
+export interface SalesOrderDetail {
+  order: SalesOrder & { subtotalMinor: number; discountMinor: number; taxMinor: number; lines: SalesOrderLine[] };
+  bills: { id: string; number: string; date: string; totalMinor: number; balanceMinor: number; status: string }[];
+  customer: { id: string; name: string; phone: string | null; balanceMinor: number; creditLimitMinor: number } | null;
+}
 
 export interface Party { id: string; name: string; phone: string | null; email: string | null; gstin: string | null; balanceMinor: number; address: { line1?: string; city?: string; state?: string; postalCode?: string } | null }
 export interface Supplier extends Party { paymentTermsDays: number; notes?: string | null; custom?: Record<string, unknown> | null }

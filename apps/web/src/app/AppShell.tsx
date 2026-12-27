@@ -22,7 +22,7 @@ import { NotificationBell } from './modules/customize/NotificationBell';
 import { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, ChevronsUpDown, ChevronRight as Crumb, Settings } from 'lucide-react';
 import { Wordmark } from '../ui/brand';
 import { ConfirmEmailBar } from './account-links-pages';
-import { BadgePercent, DoorOpen, Star } from 'lucide-react';
+import { BadgePercent, DoorOpen, ShieldAlert, Star } from 'lucide-react';
 
 /** Explicit map keeps the bundle to the icons modules actually declare. Extend when modules add nav icons. */
 const NAV_ICONS: Record<string, LucideIcon> = {
@@ -38,7 +38,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
 };
 Object.assign(NAV_ICONS, { CalendarPlus, Stethoscope, HeartPulse, Hospital, ChartColumn, CalendarDays, Ticket, UserRound, Percent });
 // ---- SaaS billing & support access (platform work package) ----
-Object.assign(NAV_ICONS, { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, BadgePercent });
+Object.assign(NAV_ICONS, { CreditCard, Headset, LifeBuoy, Undo2, ShoppingCart, BadgePercent, ShieldAlert });
 
 export function NavIcon({ name, className }: { name: string; className?: string }) {
   const Icon = NAV_ICONS[name] ?? Circle;
@@ -48,7 +48,7 @@ export function NavIcon({ name, className }: { name: string; className?: string 
 /** Sidebar groups follow how a business works, not how the code is split. */
 export const MODULE_GROUP: Record<string, string> = {
   pos: 'Sell', crm: 'Sell', wholesale: 'Sell', restaurant: 'Restaurant', retail: 'Boutique', pharmacy: 'Pharmacy', electronics: 'Electronics', services: 'Service desk',
-  catalog: 'Stock', inventory: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
+  catalog: 'Stock', inventory: 'Stock', supermarket: 'Stock', purchasing: 'Buy', manufacturing: 'Production', accounting: 'Money', hrm: 'People', payroll: 'People', core: 'Administration',
   hotel: 'Hotel',
   ecommerce: 'Online store', documents: 'Administration',
   education: 'Education', 'real-estate': 'Real estate',

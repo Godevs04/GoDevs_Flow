@@ -9,7 +9,9 @@ import { OffersPage } from './OffersPage';
 import { QuotationsPage } from './QuotationsPage';
 import { RegistersPage } from './RegistersPage';
 import { ReportsPage } from './ReportsPage';
+import { PriceListsPage } from './PriceListsPage';
 import { SaleDetailPage, SalesPage } from './SalesPages';
+import { SalesOrdersPage } from './SalesOrdersPage';
 
 /** Routes for the "sell" area, mounted under /app. Each entry wraps its page in <Gate permission>. Add new screens (e.g. pos) to this array. */
 export const sellRoutes: RouteObject[] = [
@@ -19,6 +21,8 @@ export const sellRoutes: RouteObject[] = [
   { path: 'quotations', element: <Gate permission="pos.quotation.view"><QuotationsPage /></Gate> },
   { path: 'print/quotation/:id', element: <Gate permission="pos.quotation.view"><PrintSalePage source="quotation" /></Gate> },
   { path: 'offers', element: <Gate permission="pos.promotion.view"><OffersPage /></Gate> },
+  { path: 'sales-orders', element: <Gate permission="wholesale.order.view"><SalesOrdersPage /></Gate> },
+  { path: 'price-lists', element: <Gate permission="wholesale.pricelist.view"><PriceListsPage /></Gate> },
   { path: 'dispatch', element: <Gate permission="wholesale.dispatch.view"><DispatchPage /></Gate> },
   { path: 'print/challan/:id', element: <Gate permission="wholesale.dispatch.view"><ChallanPrintPage /></Gate> },
   { path: 'registers', element: <Gate permission="pos.register.view"><RegistersPage /></Gate> },

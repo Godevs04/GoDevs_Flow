@@ -16,6 +16,7 @@ import { nextNumber } from '../../lib/sequence';
 import { currentTenant } from '../../lib/tenant-context';
 import { optStr, UUID_RE, uuid } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
+import { designIds } from '../catalog/designs';
 import { navActive } from '../core/navigation';
 import { archiveConfig, getConfig, history, KIND_LABEL, rollbackConfig, saveConfig } from './config.service';
 import { customFieldDefs } from './custom-fields';
@@ -443,7 +444,8 @@ const WIDGET_DATA: Record<Exclude<WidgetType, 'business_pulse'>, (req: Request, 
     const prods = await db().product.findMany({ where: { status: 'active', reorderLevelMilli: { gt: 0 } }, select: { id: true, name: true, reorderLevelMilli: true, unit: true } });
     const bal = prods.length ? await db().stockBalance.groupBy({ by: ['productId'], where: { productId: { in: prods.map((p) => p.id) } }, _sum: { qtyMilli: true } }) : [];
     const m = new Map(bal.map((b) => [b.productId, Number(b._sum.qtyMilli ?? 0)]));
-    const low = prods.map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: m.get(p.id) ?? 0, reorderLevelMilli: p.reorderLevelMilli ?? 0 })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli);
+    const designs = await designIds(orgId());
+    const low = prods.filter((p) => m.get(p.id) || !designs.has(p.id)).map((p) => ({ id: p.id, name: p.name, unit: p.unit, qtyMilli: m.get(p.id) ?? 0, reorderLevelMilli: p.reorderLevelMilli ?? 0 })).filter((p) => p.qtyMilli <= p.reorderLevelMilli).sort((a, b) => a.qtyMilli - b.qtyMilli);
     return { count: low.length, items: low.slice(0, 10) };
   },
   async receivables() {

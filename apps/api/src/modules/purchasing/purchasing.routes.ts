@@ -250,7 +250,7 @@ purchasingRouter.post('/purchase-orders/:id/close', requirePermission('purchasin
 
 const receiptLine = z.object({
   productId: uuid, qtyMilli, unitId: uuid.optional(), freeQtyMilli: z.number().int().min(0).optional(), unitPriceMinor: minor, discountRate: rate.optional(), taxRate: rate.optional(),
-  batchNo: optStr(40), expiryDate: optDay, mfgDate: optDay, mrpMinor: minor.optional(), salePriceMinor: minor.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(1000).optional(),
+  batchNo: optStr(40), expiryDate: optDay, mfgDate: optDay, packedDate: optDay, bestBeforeDate: optDay, rejectedQtyMilli: z.number().int().min(0).max(1_000_000_000).optional(), rejectReason: optStr(200), mrpMinor: minor.optional(), salePriceMinor: minor.optional(), serialNos: z.array(z.string().trim().min(1).max(40)).max(1000).optional(),
 });
 
 /** The person's word that goods which look already entered are another delivery. */

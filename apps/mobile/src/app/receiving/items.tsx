@@ -2,9 +2,11 @@ import { router, Stack } from 'expo-router';
 import { Plus, ScanLine } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { addItem, againstOrder, clearDraft, estimate, isEmpty, lineErrors, unitOf, unitsOf, useDraft, type RLine } from '@/features/receiving/draft';
+import type { Product } from '@/api/types';
+import { addItem, againstOrder, clearDraft, enteredSizes, estimate, isEmpty, lineErrors, setSizes, unitOf, unitsOf, useDraft, type RLine } from '@/features/receiving/draft';
 import { LineSheet } from '@/features/receiving/LineSheet';
-import { lookup, ProductSearch, type Found } from '@/features/sales/ProductSearch';
+import { lookup, ProductSearch, SizeSheet, type Found, type Many } from '@/features/sales/ProductSearch';
+import { isDesign } from '@/features/trade';
 import { money, qty } from '@/lib/format';
 import { Button, ListItem, Notice, Panel, StatusBadge, TextLink, Txt } from '@/ui/base';
 import { Scanner } from '@/ui/Scanner';
@@ -20,7 +22,7 @@ export function LineRow({ l, first, over, extra, onPress }: { l: RLine; first?: 
   const est = estimate([l]);
   const badge: { label: string; tone: Tone } | null = over ? { label: 'More than ordered', tone: 'danger' } : missing ? { label: left ? 'Enter quantity' : missing, tone: 'warning' } : extra ? { label: 'Not on the order', tone: 'info' } : null;
   const n = l.item.tracking === 'serial' ? qty(l.serials.length * 1000, l.item.unit) : `${l.qty || '0'} ${unitOf(l)}`;
-  return <ListItem first={first} title={l.item.name} sub={`${n}${l.free && Number(l.free) ? ` (${l.item.tracking === 'serial' ? '' : '+'}${l.free} free)` : ''}${l.packId ? `, ${qty(unitsOf(l), l.item.unit)}` : ''}${l.rate ? ` at ₹${l.rate}` : ''}`} meta={l.batchNo ? `Batch ${l.batchNo}` : null} value={est ? money(est.totalMinor) : undefined} badge={badge ? <StatusBadge {...badge} /> : undefined} chevron={!!onPress} onPress={onPress} />;
+  return <ListItem first={first} title={l.item.name} sub={`${n}${l.free && Number(l.free) ? ` (${l.item.tracking === 'serial' ? '' : '+'}${l.free} free)` : ''}${l.packId ? `, ${qty(unitsOf(l), l.item.unit)}` : ''}${l.rate ? ` at ₹${l.rate}` : ''}`} meta={[l.batchNo ? `Batch ${l.batchNo}` : '', l.refused && Number(l.refused) ? `${l.refused} not accepted` : ''].filter(Boolean).join(' · ') || null} value={est ? money(est.totalMinor) : undefined} badge={badge ? <StatusBadge {...badge} /> : undefined} chevron={!!onPress} onPress={onPress} />;
 }
 
 export default function ReceivingItems() {
@@ -28,12 +30,16 @@ export default function ReceivingItems() {
   const [sheet, setSheet] = useState<'scan' | 'search' | 'discard' | null>(null);
   const [line, setLine] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [style, setStyle] = useState<Product | null>(null);
   if (!d.supplier) return <Screen><EmptyState title="No receipt is open" action={{ label: 'Receive goods', onPress: () => router.replace('/receiving') }} /></Screen>;
   const { over, extra } = againstOrder(d);
   const total = estimate(d.lines);
   const bad = d.lines.filter((l) => Object.keys(lineErrors(l)).length || over.has(l.item.id));
+  const many: Many = { start: enteredSizes(d.lines), action: 'This is what came', onDone: (picks) => { setSizes(picks); setSheet(null); } };
+  const sizes = (p: Product) => { setSheet(null); setStyle(p); return null; };
   /** Null closes the scanner or the search; a text keeps it open for the next item. */
   const take = (f: Found): string | null => {
+    if (isDesign(f.product)) return sizes(f.product);
     const r = addItem(f.product, f.unitId, f.serialNo);
     if (typeof r === 'string') return r;
     if (r.counted) return r.text;
@@ -42,6 +48,7 @@ export default function ReceivingItems() {
     return null;
   };
   const pick = (f: Found) => {
+    if (isDesign(f.product)) return sizes(f.product);
     const r = addItem(f.product, f.unitId);
     if (typeof r === 'string') { setProblem(r); return r; }
     setSheet(null);
@@ -66,8 +73,9 @@ export default function ReceivingItems() {
       <Scanner open={sheet === 'scan'} keepOpen title="Scan items" onClose={() => setSheet(null)} onCode={async (c) => take(await lookup(c))} />
       <BottomSheet open={sheet === 'search'} title="Find item" scroll={false} onClose={() => setSheet(null)}>
         {problem ? <View style={s.pad}><Notice tone="danger">{problem}</Notice></View> : null}
-        <ProductSearch price={false} onPick={pick} />
+        <ProductSearch price={false} many={many} onPick={pick} />
       </BottomSheet>
+      {style ? <SizeSheet product={style} many={many} onClose={() => setStyle(null)} onPick={(product) => { pick({ product }); }} /> : null}
       {line ? <LineSheet key={line} lineKey={line} onClose={() => setLine(null)} onOpen={setLine} /> : null}
       <ConfirmationDialog open={sheet === 'discard'} danger title="Discard this receipt?" body="What you entered is removed from this phone. Nothing has been saved, and stock has not changed." confirm="Discard" onClose={() => setSheet(null)} onConfirm={() => { setSheet(null); router.back(); clearDraft(); }} />
     </>

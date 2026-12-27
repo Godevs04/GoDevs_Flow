@@ -1,3 +1,4 @@
+import type { ProductDetails } from '@godevsflow/shared/industry';
 import type { Api } from './http';
 import type { Rng } from './rng';
 
@@ -16,6 +17,8 @@ export interface ProductSpec {
   tracking?: 'batch' | 'serial';
   /** Shelf life in days for batch items (expiry = receipt date + shelf). */
   shelf?: number;
+  /** Keeps for a few days only: it comes with the trade's own deliveries, never as opening stock. */
+  fresh?: boolean;
   mrp?: number;
   wholesale?: number;
   reorder?: number;
@@ -34,6 +37,8 @@ export interface ProductSpec {
   /** Quantity per sale line in units [min, max]; weighed items use fractional values. */
   q?: [number, number];
   variants?: Record<string, string[]>;
+  /** Facts of the trade: article number of a shoe, net content of a pack. */
+  details?: ProductDetails;
 }
 
 export interface CustomerSpec {
@@ -81,6 +86,10 @@ export interface OrgSpec {
   industry: string;
   plan: 'growth' | 'enterprise';
   modules: string[];
+  /** Features agreed beside the plan, for functions no plan on sale has yet. */
+  agreed?: string[];
+  /** The shop looks at returned goods first, so every return says in which state they are. */
+  inspectsReturns?: boolean;
   ownerEmail: string;
   ownerName: string;
   phone: string;

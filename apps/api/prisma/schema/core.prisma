@@ -365,6 +365,10 @@ model Branch {
   // hrm and payroll
   supplierClaims    SupplierClaim[]
 
+  // quarantine and sales orders
+  stockHolds  StockHold[]
+  salesOrders SalesOrder[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@map("branches")
@@ -402,6 +406,8 @@ model Warehouse {
   stockCounts       StockCount[]
   stockReservations StockReservation[]
   reservedStock     ReservedStock[]
+  stockHolds        StockHold[]
+  salesOrders       SalesOrder[]
   salesInvoices     SalesInvoice[]
   purchaseOrders    PurchaseOrder[]
   purchaseReceipts  PurchaseReceipt[]
@@ -684,6 +690,8 @@ model BusinessSettings {
   defaultTemplates         Json                @default("{}")
   /// [{ series: 'INV' | 'CN', branchId?, pattern, pad }]: per-tenant numbering rules (modules/sales/numbering.ts).
   numberRules              Json                @default("[]")
+  /// Settings of the trade: size system, return policy, near-expiry days (packages/shared/src/industry/config.ts). Read through readTradeConfig.
+  tradeConfig              Json                @default("{}")
   createdAt                DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt                DateTime            @updatedAt @db.Timestamptz(3)
 

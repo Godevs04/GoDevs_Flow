@@ -31,6 +31,12 @@ export async function loadEntitlements(sub?: Sub | null, now = new Date(), witho
   });
 }
 
+/** Whether a feature means anything to this business: one that belongs to a module needs the module. Runs as the tenant. */
+export async function meantForUs(): Promise<(id: FeatureId) => boolean> {
+  const own = new Set((await db().moduleEntitlement.findMany({ select: { moduleId: true } })).map((e) => e.moduleId));
+  return (id) => { const m = featureDef(id).module; return !m || own.has(m); };
+}
+
 /** Paths that a phone may still use when the plan has no phone app: the account itself, why the app is closed, and leaving. */
 const OPEN_ON_PHONE = [/^\/api\/v1\/auth\//, /^\/api\/v1\/account\/(deletion|business-closure)(\/cancel)?$/, /^\/api\/v1\/plan-offers\/mobile\.access$/];
 export const openOnPhone = (path: string) => OPEN_ON_PHONE.some((r) => r.test(path));

@@ -67,7 +67,7 @@ export function PagedList<T>({ query, render, id = (x) => (x as { id: string }).
       style={s.fill} data={items} keyExtractor={id} refreshControl={pull} renderItem={({ item }) => <View style={s.item}>{render(item)}</View>}
       contentContainerStyle={[sides, { paddingBottom: bottom + space.xl }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       windowSize={7} initialNumToRender={12} onEndReached={more} onEndReachedThreshold={0.6}
-      ListHeaderComponent={<View style={s.listHead}>{header}{query.isError && items.length ? <Stale /> : null}{total > 0 ? <Txt v="small" c={color.ink3}>{total.toLocaleString('en-IN')} {total === 1 ? noun.replace(' and ', ' or ').replace(/s\b/g, '') : noun}</Txt> : null}</View>}
+      ListHeaderComponent={<View style={s.listHead}>{header}{query.isError && items.length ? <Stale /> : null}{total > 0 ? <Txt v="small" c={color.ink3}>{total.toLocaleString('en-IN')} {total === 1 ? noun.replace(' and ', ' or ').replace(/ies\b/g, 'y').replace(/s\b/g, '') : noun}</Txt> : null}</View>}
       ListEmptyComponent={<View style={s.listEmpty}>{query.isError ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : query.isPending ? <Skeleton rows={8} /> : empty}</View>}
       ListFooterComponent={query.isFetchingNextPage ? <ActivityIndicator color={color.brand} style={s.more} /> : undefined}
     />

@@ -45,6 +45,8 @@ model PlatformBillingSettings {
   industryChangeMonths Int                 @default(12)
   /// What happens beyond that.
   industryChangeExtra  IndustryChangeExtra @default(granted)
+  /// Trades still in trial (registry status "pilot") that may be chosen at signup and when changing trade.
+  openIndustries       String[]            @default([])
   createdAt            DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime            @updatedAt @db.Timestamptz(3)
 

@@ -21,3 +21,6 @@ ALTER TABLE products ADD CONSTRAINT products_offer_chk CHECK ("offerFrom" IS NUL
 
 ALTER TABLE recipe_ingredients DROP CONSTRAINT IF EXISTS recipe_ingredients_qty_chk;
 ALTER TABLE recipe_ingredients ADD CONSTRAINT recipe_ingredients_qty_chk CHECK ("qtyMilli" > 0 AND "wastageRate" BETWEEN 0 AND 9000);
+
+ALTER TABLE products DROP CONSTRAINT IF EXISTS products_min_advertised_chk;
+ALTER TABLE products ADD CONSTRAINT products_min_advertised_chk CHECK (coalesce("minAdvertisedMinor", 0) >= 0);

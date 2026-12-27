@@ -2,8 +2,10 @@ import { experienceFor, wordsFor, type InsightKey } from '@godevsflow/shared/ind
 import { evaluate } from '@godevsflow/shared/permissions';
 import { db, Prisma, rawQuery } from '../../db/client';
 import type { TenantAuth } from '../../middleware/auth';
+import { isDesignSql } from '../catalog/designs';
 import { costOf } from '../inventory/costing';
 import { branchSql, n, orgOf, range, result, type ReportInput, type ReportResult } from './report-kit';
+import { STOCK_TRADE_REPORTS } from './stock-trade-reports';
 
 /** Reports a trade needs every day. They read the same bills, stock and serials as every other report, inside the person's branches. */
 
@@ -86,14 +88,14 @@ export async function buildReorder(input: ReportInput): Promise<ReportResult> {
   const canBuy = evaluate(input.auth, 'purchasing.receipt.view').allowed;
   const rows = await rawQuery<{ id: string; name: string; sku: string; unit: string; level: bigint; lot: bigint; qty: bigint; coming: bigint; supplierId: string | null; supplier: string | null; price: bigint | null }>(Prisma.sql`
     SELECT x.*, last."supplierId", last."supplierName" AS supplier, last."unitPriceMinor" AS price FROM (
-      SELECT p.id, p.name, p.sku, p.unit, p."organizationId", p."reorderLevelMilli" AS level, p."reorderQtyMilli" AS lot,
+      SELECT p.id, p.name, p.sku, p.unit, p."organizationId", p."reorderLevelMilli" AS level, p."reorderQtyMilli" AS lot, ${isDesignSql} AS design,
         COALESCE((SELECT SUM(b."qtyMilli") FROM stock_balances b WHERE b."organizationId" = p."organizationId" AND b."productId" = p.id ${branchSql(input, 'b')}), 0) AS qty,
         COALESCE((SELECT SUM(GREATEST(ol."qtyMilli" - ol."receivedQtyMilli", 0)) FROM purchase_order_lines ol JOIN purchase_orders o ON o.id = ol."orderId" AND o."organizationId" = ol."organizationId"
           WHERE ol."organizationId" = p."organizationId" AND ol."productId" = p.id AND o.status IN ('pending_approval', 'approved', 'partially_received') ${branchSql(input, 'o')}), 0) AS coming
       FROM products p WHERE p."organizationId" = ${orgOf(input)}::uuid AND p.status = 'active' AND p."trackInventory" AND p."reorderLevelMilli" > 0) x
     LEFT JOIN LATERAL (SELECT r."supplierId", r."supplierName", rl."unitPriceMinor" FROM purchase_receipt_lines rl JOIN purchase_receipts r ON r.id = rl."receiptId" AND r."organizationId" = rl."organizationId"
       WHERE rl."organizationId" = x."organizationId" AND rl."productId" = x.id AND r.kind = 'receipt' AND r.status = 'posted' ${branchSql(input, 'r')} ORDER BY r.date DESC, r.id DESC LIMIT 1) last ON true
-    WHERE x.qty + x.coming <= x.level ORDER BY last."supplierName" NULLS LAST, x.name LIMIT 2000`);
+    WHERE x.qty + x.coming <= x.level AND NOT (x.design AND x.qty = 0 AND x.coming = 0) ORDER BY last."supplierName" NULLS LAST, x.name LIMIT 2000`);
   return result('reorder', [
     { key: 'name', label: 'Item' }, { key: 'sku', label: 'SKU' }, { key: 'qty', label: 'In stock', qty: true }, { key: 'level', label: 'Reorder at', qty: true }, { key: 'coming', label: 'On order', qty: true }, { key: 'suggested', label: 'Buy', qty: true }, { key: 'unit', label: 'Unit' },
     ...(canBuy ? [{ key: 'supplier', label: 'Last supplier' }, { key: 'price', label: 'Last price', money: true }] : []),
@@ -152,6 +154,7 @@ export const TRADE_REPORTS = {
   reorder: { label: 'What to reorder', permission: 'inventory.stock.view', build: buildReorder },
   expiring: { label: 'Expiring stock', permission: 'inventory.stock.view', build: buildExpiring },
   'warranty-ending': { label: 'Warranty ending', permission: 'electronics.warranty.view', build: buildWarrantyEnding },
+  ...STOCK_TRADE_REPORTS,
 } satisfies Record<string, TradeReport>;
 
 // ---------------------------------------------------------------- home figures

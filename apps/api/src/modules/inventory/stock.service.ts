@@ -5,7 +5,7 @@ import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
 import { averageAfter } from './costing';
 import { requireTenant } from '../../lib/tenant-context';
-import { assertNotReserved, RESERVATION_GUARDED } from './reservations.service';
+import { assertNotReserved, heldByBatch, RESERVATION_GUARDED } from './reservations.service';
 
 type MovementType = StockMovementType;
 /** The document a stock movement belongs to. Stored as refKind / refId / refNumber. */
@@ -20,6 +20,15 @@ export async function warehouseOf(_ctx: Ctx, warehouseId: string) {
 export interface BalanceRow { id: string; productId: string; warehouseId: string; branchId: string; batchId: string | null; qtyMilli: number }
 type RawBalance = Omit<BalanceRow, 'qtyMilli'> & { qtyMilli: bigint };
 const balanceOut = (r: RawBalance): BalanceRow => ({ ...r, qtyMilli: Number(r.qtyMilli) });
+
+/** Movements by which goods reach a customer or go into a product. A batch kept back may still be moved, returned to its supplier or written off. */
+const USES_GOODS = new Set<MovementType>(['sale', 'production_issue', 'service_consumption']);
+const STATUS_WORD = { quarantined: 'in quarantine', recalled: 'recalled' } as const;
+export const keptBack = (b: { batchNo: string; status: 'quarantined' | 'recalled'; statusReason: string | null }) => new AppError('INVALID_STATE', `Batch ${b.batchNo} is ${STATUS_WORD[b.status]}${b.statusReason ? ` (${b.statusReason})` : ''} and cannot be sold`, { batchNo: b.batchNo, batchStatus: b.status });
+async function assertBatchActive(batchId: string) {
+  const b = await db().batch.findUnique({ where: { id: batchId }, select: { batchNo: true, status: true, statusReason: true } });
+  if (b && b.status !== 'active') throw keptBack({ ...b, status: b.status });
+}
 
 /**
  * The single write path for stock. Applies a signed quantity to one balance row atomically and
@@ -39,6 +48,7 @@ export async function moveStock(ctx: Ctx, m: {
   if (!Number.isSafeInteger(m.qtyMilli) || m.qtyMilli === 0) throw new AppError('VALIDATION_FAILED', 'Quantity must be a non-zero whole number of milli-units');
   const orgId = requireTenant().organizationId;
   const batchId = m.batchId ?? null;
+  if (batchId && m.qtyMilli < 0 && USES_GOODS.has(m.type)) await assertBatchActive(batchId);
   const allowNegative = m.allowNegative ?? (ctx.settings.negativeStock === 'allow' && !batchId);
   return inTransaction(async (tx) => {
     let bal: BalanceRow;
@@ -64,7 +74,7 @@ export async function moveStock(ctx: Ctx, m: {
       bal = balanceOut(row);
     }
     // Reserved units (confirmed online orders, parts on open workshop jobs) are not for sale.
-    if (m.qtyMilli < 0 && !m.ignoreReservations && RESERVATION_GUARDED.has(m.type)) await assertNotReserved(ctx, { productId: m.productId, warehouseId: m.warehouseId, movedMilli: -m.qtyMilli, productName: m.productName });
+    if (m.qtyMilli < 0 && !m.ignoreReservations && RESERVATION_GUARDED.has(m.type)) await assertNotReserved(ctx, { productId: m.productId, warehouseId: m.warehouseId, movedMilli: -m.qtyMilli, productName: m.productName, batchId, batchLeftMilli: bal.qtyMilli });
     const unitCost = m.unitCostMinor ?? 0;
     await tx.stockMovement.create({
       data: {
@@ -115,13 +125,18 @@ export async function undoAverageCost(productId: string, qtyMilli: number, value
 }
 
 /** Finds or creates a batch row for a receipt. */
-export async function upsertBatch(_ctx: Ctx, productId: string, b: { batchNo: string; expiryDate?: Date | null; mfgDate?: Date | null; mrpMinor?: number; costMinor?: number }) {
+export async function upsertBatch(_ctx: Ctx, productId: string, b: { batchNo: string; expiryDate?: Date | null; mfgDate?: Date | null; packedDate?: Date | null; bestBeforeDate?: Date | null; supplierId?: string; mrpMinor?: number; costMinor?: number }) {
   const batchNo = b.batchNo.trim().toUpperCase();
   const set = { ...(b.mrpMinor != null ? { mrpMinor: b.mrpMinor } : {}), ...(b.costMinor != null ? { costMinor: b.costMinor } : {}) };
+  const where = { organizationId_productId_batchNo: { organizationId: requireTenant().organizationId, productId, batchNo } };
+  // Dates that were left out the first time are filled in. Dates that are there stay: they are what is printed on the goods already in stock.
+  const known = await db().batch.findUnique({ where, select: { expiryDate: true, mfgDate: true, packedDate: true, bestBeforeDate: true, supplierId: true } });
+  const dates = { expiryDate: b.expiryDate ?? null, mfgDate: b.mfgDate ?? null, packedDate: b.packedDate ?? null, bestBeforeDate: b.bestBeforeDate ?? null, supplierId: b.supplierId ?? null };
+  const missing = known ? Object.fromEntries(Object.entries(dates).filter(([k, v]) => v && !known[k as keyof typeof known])) : {};
   return db().batch.upsert({
-    where: { organizationId_productId_batchNo: { organizationId: requireTenant().organizationId, productId, batchNo } },
-    update: set,
-    create: { productId, batchNo, expiryDate: b.expiryDate ?? null, mfgDate: b.mfgDate ?? null, ...set },
+    where,
+    update: { ...set, ...missing },
+    create: { productId, batchNo, ...dates, ...set },
   });
 }
 
@@ -130,6 +145,8 @@ const startOfToday = () => {
   d.setHours(0, 0, 0, 0);
   return d;
 };
+/** Whole days until a date on the pack: 0 on that day itself, when it may still be sold, and below 0 from the day after. */
+export const daysUntil = (date: Date) => Math.floor((date.getTime() - startOfToday().getTime()) / 86_400_000);
 
 /**
  * First-expiry-first-out allocation for batch-tracked items. Expired batches are never sold.
@@ -140,11 +157,16 @@ export async function allocateBatches(_ctx: Ctx, productId: string, warehouseId:
   const batches = await db().batch.findMany({ where: { id: { in: balances.map((b) => b.batchId!).filter(Boolean) } } });
   const byId = new Map(batches.map((b) => [b.id, b]));
   const today = startOfToday();
+  const back = opts.batchId ? byId.get(opts.batchId) : undefined;
+  if (back && back.status !== 'active') throw keptBack({ ...back, status: back.status });
+  const held = balances.length ? await heldByBatch(productId, warehouseId) : new Map<string, number>();
+  // First to expire goes first. This is our suggestion for the shelf, not a rule of law; the same stock always gives the same choice.
+  const until = (b: (typeof batches)[number]) => (b.expiryDate ?? b.bestBeforeDate)?.getTime() ?? Infinity;
   const usable = balances
-    .map((bal) => ({ bal, batch: byId.get(bal.batchId!)! }))
-    .filter((x) => x.batch && !(x.batch.expiryDate && x.batch.expiryDate < today))
-    .sort((a, b) => (a.batch.expiryDate?.getTime() ?? Infinity) - (b.batch.expiryDate?.getTime() ?? Infinity));
-  if (opts.batchId && balances.length && !usable.length) throw new AppError('INVALID_STATE', `Batch ${byId.get(opts.batchId)?.batchNo ?? ''} has expired and cannot be sold`);
+    .map((bal) => ({ bal: { ...bal, qtyMilli: bal.qtyMilli - (held.get(bal.batchId!) ?? 0) }, batch: byId.get(bal.batchId!)! }))
+    .filter((x) => x.batch && x.batch.status === 'active' && x.bal.qtyMilli > 0 && !(x.batch.expiryDate && x.batch.expiryDate < today))
+    .sort((a, b) => { const [x, y] = [until(a.batch), until(b.batch)]; return x === y ? (a.batch.id < b.batch.id ? -1 : 1) : x - y; });
+  if (back?.expiryDate && back.expiryDate < today) throw new AppError('INVALID_STATE', `Batch ${back.batchNo} has expired and cannot be sold`);
   const out: { batchId: string; batchNo: string; expiryDate?: Date | null; mrpMinor: number | null; qtyMilli: number }[] = [];
   let left = qtyMilli;
   for (const { bal, batch } of usable) {

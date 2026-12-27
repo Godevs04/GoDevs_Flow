@@ -18,6 +18,8 @@ model Customer {
   stateCode        String?
   group            String?
   priceTier        PriceTier @default(retail)
+  /// Agreed prices of this customer. They come before the wholesale price of the item.
+  priceListId      String?   @db.Uuid
   creditLimitMinor BigInt    @default(0)
   creditDays       Int       @default(0)
   loyaltyPoints    Int       @default(0)
@@ -35,6 +37,8 @@ model Customer {
   receipts          CustomerReceipt[]
   quotations        Quotation[]
   challans          DeliveryChallan[]
+  priceList         PriceList?         @relation(fields: [organizationId, priceListId], references: [organizationId, id])
+  salesOrders       SalesOrder[]
   // hotel
   hotelReservations HotelReservation[]
 
@@ -103,8 +107,48 @@ model Supplier {
   raBills      RaBill[]
   labourSheets LabourSheet[]
   claims       SupplierClaim[]
+  batches      Batch[]
 
   @@unique([organizationId, id])
   @@index([organizationId, name])
   @@map("suppliers")
+}
+
+/// Agreed prices for one customer or a group of customers. The list is chosen on the customer.
+model PriceList {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  name             String
+  note             String?
+  startsAt         DateTime? @db.Timestamptz(3)
+  endsAt           DateTime? @db.Timestamptz(3)
+  /// Smallest order in units, over all items. Empty: none.
+  minOrderQtyMilli BigInt?
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  items     PriceListItem[]
+  customers Customer[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("price_lists")
+}
+
+/// The price of an item from a quantity on. On a design it counts for all its sizes and colours together.
+model PriceListItem {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  priceListId    String @db.Uuid
+  productId      String @db.Uuid
+  minQtyMilli    BigInt @default(0)
+  priceMinor     BigInt
+
+  priceList PriceList @relation(fields: [organizationId, priceListId], references: [organizationId, id], onDelete: Cascade)
+  product   Product   @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([priceListId, productId, minQtyMilli])
+  @@index([organizationId, productId])
+  @@map("price_list_items")
 }

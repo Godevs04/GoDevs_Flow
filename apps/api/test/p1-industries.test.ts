@@ -2,7 +2,7 @@
 import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { experienceModules, INDUSTRY_EXPERIENCES } from '@godevsflow/shared/industry';
+import { experienceModules, INDUSTRY_EXPERIENCES, PILOT_INDUSTRIES } from '@godevsflow/shared/industry';
 import { SYSTEM_ROLES } from '@godevsflow/shared/permissions';
 import { db, Prisma } from '../src/db/client';
 import { runWithTenant } from '../src/lib/tenant-context';
@@ -18,6 +18,8 @@ const BASE = ['catalog', 'inventory', 'crm', 'pos', 'purchasing'];
 
 beforeAll(async () => {
   await db().moduleDefinition.updateMany({ where: { implemented: true }, data: { lifecycle: 'published' } });
+  // Trades TeamGoDevs has not opened yet are tested as opened ones; staying closed is tested in pack-safety.
+  await db().platformBillingSettings.upsert({ where: { key: 'default' }, update: { openIndustries: [...PILOT_INDUSTRIES] }, create: { key: 'default', openIndustries: [...PILOT_INDUSTRIES] } });
   await db().subscriptionPlan.updateMany({ where: { code: 'growth' }, data: { includedModules: [...BASE, 'accounting', 'hrm', 'documents'], usersLimit: 20 } });
   await db().subscriptionPlan.create({ data: { code: 'starter', name: 'Starter', features: APPROVED_FEATURES.starter, publishedAt: new Date(), priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, trialDays: 14, includedModules: ['catalog', 'inventory', 'crm', 'pos'], usersLimit: 20, branchesLimit: 2, warehousesLimit: 3 } });
 });
@@ -127,7 +129,34 @@ describe('what Starter holds back', () => {
     await ok(post(s.token, '/billing/change-plan', { planId: starter, interval: 'monthly' }));
     const me = (await get(s.token, '/auth/me')).body;
     expect(me.activeModules).toEqual(expect.arrayContaining(['electronics', 'services', 'purchasing']));
-    expect(me.heldBack).toEqual(['purchasing.order.']);
+    // Price lists and sales orders begin with Growth.
+    expect([...me.heldBack].sort()).toEqual(['purchasing.order.', 'wholesale.order.', 'wholesale.pricelist.']);
+  });
+
+  it('a shop that also sells to dealers gets sales orders with Growth; moving down or changing the trade waits until open ones are finished', async () => {
+    const s = await shop('footwear');
+    const p = await product(s.token, { name: 'Sandal', salePriceMinor: 200_000, taxRate: 500 });
+    const c = await ok(post(s.token, '/customers', { name: 'Salem Stores', phone: '9876512345', priceTier: 'wholesale' }));
+    const order = await ok(post(s.token, '/sales-orders', { branchId: s.branchId, customerId: c.id, lines: [{ productId: p.id, qtyMilli: 1000 }] }));
+    const starter = (await db().subscriptionPlan.findFirstOrThrow({ where: { code: 'starter' } })).id;
+    for (const m of ['accounting', 'hrm', 'documents']) await ok(post(s.token, `/modules/${m}/deactivate`));
+    const q = await ok(post(s.token, '/billing/quote', { planId: starter, interval: 'monthly' }));
+    expect(q.losses).toEqual(expect.arrayContaining(['Price lists', 'Sales orders']));
+    const blocked = await post(s.token, '/billing/change-plan', { planId: starter, interval: 'monthly' });
+    expect([blocked.status, blocked.body.error.message]).toEqual([409, expect.stringContaining('sales orders')]);
+    expect((await ok(post(s.token, '/setup/industry/preview', { industry: 'boutique' }))).blockers).toMatchObject([{ count: 1, message: 'sales orders not finished' }]);
+    await ok(post(s.token, `/sales-orders/${order.id}/end`, { reason: 'Not needed' }));
+    await ok(post(s.token, '/billing/change-plan', { planId: starter, interval: 'monthly' }));
+    expect((await get(s.token, '/sales-orders')).body.error).toMatchObject({ code: 'PLAN_REQUIRED', details: { feature: 'wholesale.sales_orders' } });
+  });
+
+  it('a trade without a wholesale part is not told about price lists and sales orders', async () => {
+    const s = await shop('boutique', 'starter');
+    const names = (await ok(get(s.token, '/billing/entitlements'))).features.map((f: Json) => f.name);
+    expect(names).toContain('Purchase orders');
+    expect(names).not.toContain('Sales orders');
+    const growth = (await db().subscriptionPlan.findFirstOrThrow({ where: { code: 'growth' } })).id;
+    expect((await ok(post(s.token, '/billing/quote', { planId: growth, interval: 'monthly' }))).gains).not.toContain('Price lists');
   });
 
   it('a plan set by TeamGoDevs keeps the industry too', async () => {

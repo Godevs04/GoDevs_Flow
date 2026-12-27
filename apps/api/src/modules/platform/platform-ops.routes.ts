@@ -1,4 +1,5 @@
 import { Router, type Request } from 'express';
+import { PILOT_INDUSTRIES } from '@godevsflow/shared/industry';
 import { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { diff, platformAudit } from '../../lib/audit';
@@ -38,6 +39,8 @@ const billingSettingsSchema = z.object({
   /** One change of industry is free in this many months after the trial; `industryChangeExtra` decides about more. */
   industryChangeMonths: z.number().int().min(1).max(60).optional(),
   industryChangeExtra: z.enum(['never', 'granted', 'always']).optional(),
+  /** Trades built but not yet offered, that may be chosen from now on. */
+  openIndustries: z.array(z.enum(PILOT_INDUSTRIES)).max(20).transform((v) => [...new Set(v)]).optional(),
   legalName: z.string().trim().min(2).max(120),
   gstin: z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/, 'Enter a valid GSTIN').optional().or(z.literal('').transform(() => null)),
   pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}\d{4}[A-Z]$/, 'Enter a valid PAN').optional().or(z.literal('').transform(() => null)),
@@ -70,7 +73,7 @@ platformOpsRouter.put('/billing/settings', requirePlatformRole('super_admin'), a
     where: { key: 'default' },
     data: { ...input, ...(address ? { address: jsonValue(address) } : {}), ...(bank ? { bank: jsonValue(bank) } : {}) },
   });
-  await platformAudit(req, { action: 'billing.settings_updated', entity: 'billingSettings', summary: 'SaaS billing settings updated', changes: diff(before, after, ['legalName', 'gstin', 'state', 'sac', 'gstRate', 'invoicePrefix', 'paymentTermsDays', 'graceDays', 'industryChangeMonths', 'industryChangeExtra']) });
+  await platformAudit(req, { action: 'billing.settings_updated', entity: 'billingSettings', summary: 'SaaS billing settings updated', changes: diff(before, after, ['openIndustries', 'legalName', 'gstin', 'state', 'sac', 'gstRate', 'invoicePrefix', 'paymentTermsDays', 'graceDays', 'industryChangeMonths', 'industryChangeExtra']) });
   res.json(after);
 });
 

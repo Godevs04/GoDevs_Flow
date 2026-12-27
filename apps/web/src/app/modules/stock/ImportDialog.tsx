@@ -7,7 +7,7 @@ import { Badge, Button, Dialog, Field, toast } from '../../../ui';
 import { saveBlob } from '../sell/shared';
 import { useDefaultWarehouse, WarehouseSelect } from './common';
 
-interface Report { rows: number; ready: number; created: number; newCategories: string[]; withStock: number; problems: { line: number; name: string; problem: string }[] }
+interface Report { rows: number; ready: number; styles: number; created: number; newCategories: string[]; withStock: number; problems: { line: number; name: string; problem: string }[] }
 const HEADINGS = ['Name', 'SKU', 'Barcode', 'Category', 'Brand', 'Unit', 'HSN', 'GST', 'Price', 'MRP', 'Cost', 'Reorder level', 'Opening stock', 'Track by', 'PLU', 'Warranty months'];
 const MAX_BYTES = 800_000;
 
@@ -18,7 +18,7 @@ async function textOf(file: File) {
 }
 
 /** Check first, then add. The server reads the file both times, so what was checked is what is saved. */
-export function ImportDialog({ items, onClose }: { items: string; onClose: () => void }) {
+export function ImportDialog({ items, sized, footwear, onClose }: { items: string; /** The trade sells by size: colour and size are columns. */ sized?: boolean; footwear?: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const can = useCan();
   const input = useRef<HTMLInputElement>(null);
@@ -30,7 +30,7 @@ export function ImportDialog({ items, onClose }: { items: string; onClose: () =>
     mutationFn: (x: { csv: string; warehouseId: string; commit: boolean }) => tenantApi.post<Report>('/products/import', { csv: x.csv, warehouseId: x.warehouseId || undefined, commit: x.commit }),
     onSuccess: (r, x) => {
       if (!x.commit) return;
-      toast.success(`${r.created.toLocaleString('en-IN')} ${items} added`);
+      toast.success(`${r.created.toLocaleString('en-IN')} ${r.styles ? 'items' : items} added`);
       ['products', 'categories', 'stock', 'setup-guide', 'stock-movements'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     },
@@ -46,14 +46,16 @@ export function ImportDialog({ items, onClose }: { items: string; onClose: () =>
     setFile({ name: f.name, csv: await textOf(f) });
   };
   const r = send.data;
+  const headings = [HEADINGS[0], ...(sized ? ['Colour', 'Size'] : []), ...(footwear ? ['Article number'] : []), ...HEADINGS.slice(1)];
   return (
     <Dialog open onClose={onClose} title={`Bring in your ${items}`} wide
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!file || !r?.ready || send.isPending} loading={send.isPending && send.variables?.commit} onClick={() => send.mutate({ csv: file!.csv, warehouseId, commit: true })}>Add {r?.ready ? r.ready.toLocaleString('en-IN') : ''} {items}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!file || !r?.ready || send.isPending} loading={send.isPending && send.variables?.commit} onClick={() => send.mutate({ csv: file!.csv, warehouseId, commit: true })}>Add {r?.ready ? r.ready.toLocaleString('en-IN') : ''} {r?.styles ? 'items' : items}</Button></>}>
       <p className="text-[13px]">Use a list from your old billing program or a spreadsheet, saved as CSV. Only the name is needed. Nothing is saved until you press Add, and {items} you already have are never changed.</p>
+      {sized && <p className="mt-2 text-[13px]">Give each size its own row, with the same name and its own colour and size. Rows with the same name become one style. New sizes of a style you already have are added to it.</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input ref={input} type="file" accept=".csv,text/csv,text/plain" className="sr-only" aria-label="Choose the CSV file" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
         <Button icon={<FileSpreadsheet className="size-4" />} onClick={() => input.current?.click()}>{file ? 'Choose another file' : 'Choose a file'}</Button>
-        <Button variant="ghost" icon={<Download className="size-4" />} onClick={() => saveBlob(new Blob([`\ufeff${HEADINGS.join(',')}\r\n`], { type: 'text/csv' }), 'godevsflow-items.csv')}>Empty sheet with headings</Button>
+        <Button variant="ghost" icon={<Download className="size-4" />} onClick={() => saveBlob(new Blob([`\ufeff${headings.join(',')}\r\n`], { type: 'text/csv' }), 'godevsflow-items.csv')}>Empty sheet with headings</Button>
         {file && <span className="truncate text-[13px] text-ink-3">{file.name}</span>}
       </div>
       {can('inventory.adjustment.create') && (
@@ -64,6 +66,7 @@ export function ImportDialog({ items, onClose }: { items: string; onClose: () =>
         <div className="mt-4 space-y-3" aria-live="polite">
           <div className="flex flex-wrap gap-2">
             <Badge tone="positive">{r.ready.toLocaleString('en-IN')} ready</Badge>
+            {!!r.styles && <Badge tone="accent">sizes of {r.styles.toLocaleString('en-IN')} {r.styles === 1 ? 'style' : 'styles'}</Badge>}
             {!!r.withStock && <Badge tone="info">{r.withStock.toLocaleString('en-IN')} with opening stock</Badge>}
             {!!r.newCategories.length && <Badge tone="accent">{r.newCategories.length} new groups</Badge>}
             {!!r.problems.length && <Badge tone="warning">{r.problems.length.toLocaleString('en-IN')} left out</Badge>}

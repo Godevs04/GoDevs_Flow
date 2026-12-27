@@ -4,14 +4,15 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api, ApiError } from '@/api/client';
 import { useApi, useWrite, writeError } from '@/api/hooks';
-import type { PurchaseDoc } from '@/api/types';
-import { clearOrder, orderBody, orderItem, orderLineErrors, orderTotal, setOrder, useOrder, type OLine, type Order, type OrderDraft } from '@/features/orders/draft';
+import type { Product, PurchaseDoc } from '@/api/types';
+import { clearOrder, orderBody, orderItem, orderLineErrors, orderTotal, setOrder, setOrderSizes, useOrder, type OLine, type Order, type OrderDraft } from '@/features/orders/draft';
 import { OrderLineSheet } from '@/features/orders/OrderLineSheet';
 import { confirmOrder, submitOrder, usePendingOrder } from '@/features/orders/submit';
-import { lineFields, packOf, unitOf } from '@/features/receiving/draft';
+import { enteredSizes, lineFields, packOf, unitOf } from '@/features/receiving/draft';
 import { Estimate } from '@/features/receiving/Estimate';
 import { SupplierSheet } from '@/features/receiving/SupplierSheet';
-import { lookup, ProductSearch, type Found } from '@/features/sales/ProductSearch';
+import { lookup, ProductSearch, SizeSheet, type Found, type Many } from '@/features/sales/ProductSearch';
+import { isDesign } from '@/features/trade';
 import { useWarehouses } from '@/features/stock';
 import { isoDay, money, qty, toMilli } from '@/lib/format';
 import { errorText, useCan, useSession } from '@/session/store';
@@ -73,7 +74,10 @@ function Form({ d, branchId }: { d: OrderDraft; branchId: string }) {
   const fields = failure?.details?.fields ?? {};
   const refused = lineFields(fields, d.lines);
   const set = (x: Partial<OrderDraft>) => { setOrder(x); if (save.isError) save.reset(); };
+  const [style, setStyle] = useState<Product | null>(null);
+  const many: Many = { start: enteredSizes(d.lines), action: 'Put on the order', onDone: (picks) => { setOrderSizes(picks); if (save.isError) save.reset(); setSheet(null); } };
   const add = (f: Found, close: boolean) => {
+    if (isDesign(f.product)) { setSheet(null); setStyle(f.product); return null; }
     const r = orderItem(f.product, f.unitId);
     if (typeof r === 'string') return r;
     if (!close) return r.text;
@@ -115,8 +119,9 @@ function Form({ d, branchId }: { d: OrderDraft; branchId: string }) {
       <Scanner open={sheet === 'scan'} keepOpen title="Scan items" onClose={() => setSheet(null)} onCode={async (c) => add(await lookup(c), false)} />
       <BottomSheet open={sheet === 'search'} title="Find item" scroll={false} onClose={() => setSheet(null)}>
         {problem ? <View style={s.pad}><Notice tone="danger">{problem}</Notice></View> : null}
-        <ProductSearch price={false} onPick={(f) => { const r = add(f, true); setProblem(r); return r; }} />
+        <ProductSearch price={false} many={many} onPick={(f) => { const r = add(f, true); setProblem(r); return r; }} />
       </BottomSheet>
+      {style ? <SizeSheet product={style} many={many} onClose={() => setStyle(null)} onPick={(product) => { add({ product }, true); }} /> : null}
       {line ? <OrderLineSheet key={line} lineKey={line} refused={refused[line]} onClose={() => { setLine(null); if (save.isError) save.reset(); }} /> : null}
       <ConfirmationDialog open={sheet === 'discard'} danger title={edit ? 'Discard these changes?' : 'Discard this order?'} body={edit ? `${edit.number} stays as it was saved.` : 'What you entered is removed from this phone. Nothing has been saved.'} confirm="Discard" onClose={() => setSheet(null)} onConfirm={() => { setSheet(null); router.back(); clearOrder(); }} />
     </>

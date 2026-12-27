@@ -1,3 +1,4 @@
+import type { ProductDetails } from '@godevsflow/shared/industry';
 import { useQuery } from '@tanstack/react-query';
 import { animate, motion, useMotionValue, useTransform } from 'motion/react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search, TrendingDown, TrendingUp, X } from 'lucide-react';
@@ -190,7 +191,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, { value: number | null | 
 );
 
 /** Quantity input in milli-units (3 decimals). */
-export const QtyInput = forwardRef<HTMLInputElement, { value: number | null | undefined; onChange: (milli: number | null) => void; invalid?: boolean; className?: string; unit?: string; id?: string; 'aria-label'?: string; autoFocus?: boolean; onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> }>(
+export const QtyInput = forwardRef<HTMLInputElement, { value: number | null | undefined; onChange: (milli: number | null) => void; invalid?: boolean; disabled?: boolean; className?: string; unit?: string; id?: string; 'aria-label'?: string; autoFocus?: boolean; onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> }>(
   function QtyInput({ value, onChange, invalid, className, unit, ...rest }, ref) {
     const [text, setText] = useState(value == null ? '' : toDecimalString(BigInt(value), 3).replace(/\.?0+$/, ''));
     const last = useRef(value);
@@ -323,7 +324,7 @@ export function EntityPicker<T extends { id: string }>({ path, value, onChange, 
 /** A case, box or bundle an item is bought or sold in. */
 export interface Pack { id: string; name: string; sizeMilli: number; barcode?: string | null; salePriceMinor?: number | null; mrpMinor?: number | null; forPurchase: boolean; forSale: boolean }
 
-export interface ProductLite { packs?: Pack[]; mrpExempt?: boolean; id: string; name: string; sku: string; barcode?: string; unit: string; salePriceMinor: number; mrpMinor?: number; purchasePriceMinor?: number; avgCostMinor?: number; taxRate: number; priceIncludesTax: boolean; kind: string; tracking: 'none' | 'batch' | 'serial'; stockMilli?: number; hsn?: string; trackInventory?: boolean; drug?: { schedule?: string; genericName?: string }; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] }; attributes?: Record<string, string>; categoryId?: string; isWeighed?: boolean; wholesalePriceMinor?: number; offer?: { priceMinor: number } | null; warrantyMonths?: number; status?: string; reorderLevelMilli?: number; cessRate?: number }
+export interface ProductLite { packs?: Pack[]; mrpExempt?: boolean; id: string; name: string; sku: string; barcode?: string; unit: string; salePriceMinor: number; mrpMinor?: number; purchasePriceMinor?: number; avgCostMinor?: number; taxRate: number; priceIncludesTax: boolean; kind: string; tracking: 'none' | 'batch' | 'serial'; stockMilli?: number; hsn?: string; trackInventory?: boolean; drug?: { schedule?: string; genericName?: string }; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] }; attributes?: Record<string, string>; /** Set on a design and on its sizes: the id of the design. */ variantGroupId?: string | null; variantCount?: number; details?: ProductDetails | null; categoryId?: string; isWeighed?: boolean; wholesalePriceMinor?: number; offer?: { priceMinor: number } | null; warrantyMonths?: number; status?: string; reorderLevelMilli?: number; cessRate?: number }
 
 export function ProductPicker({ value, onChange, kinds, id, invalid, placeholder = 'Search item, SKU or barcode', className }: { value: ProductLite | null; onChange: (p: ProductLite | null) => void; kinds?: string; id?: string; invalid?: boolean; placeholder?: string; className?: string }) {
   return (
@@ -338,7 +339,7 @@ export function ProductPicker({ value, onChange, kinds, id, invalid, placeholder
   );
 }
 
-export interface PartyLite { id: string; name: string; phone?: string; gstin?: string; balanceMinor?: number; creditLimitMinor?: number; priceTier?: string; loyaltyPoints?: number; measurements?: Record<string, string> }
+export interface PartyLite { id: string; name: string; phone?: string; gstin?: string; priceListId?: string | null; balanceMinor?: number; creditLimitMinor?: number; priceTier?: string; loyaltyPoints?: number; measurements?: Record<string, string> }
 
 export function PartyPicker({ kind, value, onChange, id, invalid, placeholder, footer }: { kind: 'customers' | 'suppliers'; value: PartyLite | null; onChange: (p: PartyLite | null) => void; id?: string; invalid?: boolean; placeholder?: string; footer?: PickerProps<PartyLite>['footer'] }) {
   return (

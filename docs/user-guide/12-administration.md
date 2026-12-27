@@ -101,7 +101,7 @@ sends you. These invoices are for your subscription; they are not part of your o
   arrives come back as credit.
 - **Downgrading** happens at once and turns the unused difference into credit on your next invoice. The preview says what you gain,
   what you lose and what is in the way: too many users, branches or stock locations, open purchase orders,
-  approval workflows still switched on, or a module in use. You clear these yourself; nothing is removed for
+  open sales orders, approval workflows still switched on, or a module in use. You clear these yourself; nothing is removed for
   you, and your records stay.
 - **What you use** — users, branches, stock locations and files against your plan, and this month's workflow
   runs and messages. What you have goes on working when a limit is full; only adding more stops.

@@ -10,13 +10,17 @@ import { keepOnPhone } from '@/lib/kept';
 import { qty, toMilli, toMinor } from '@/lib/format';
 
 /** The part of an item a purchase line needs, with the packs it is bought in. */
-export type Item = Pick<Product, 'id' | 'name' | 'sku' | 'unit' | 'kind' | 'tracking' | 'taxRate'> & { packs: Pick<Pack, 'id' | 'name' | 'sizeMilli'>[] };
+export type Item = Pick<Product, 'id' | 'name' | 'sku' | 'unit' | 'kind' | 'tracking' | 'taxRate'> & { packs: Pick<Pack, 'id' | 'name' | 'sizeMilli'>[]; /** Days from packing to expiry, when the item has it. */ shelfLifeDays?: number };
 export interface RLine {
   key: string; item: Item;
   /** Bought in this pack: quantity, free quantity and rate are then in packs. */
   packId: string | null;
   qty: string; free: string; rate: string; discount: string; taxRate: number;
   batchNo: string; expiry: string; mrp: string; price: string; serials: string[];
+  /** Left out in a draft started before the app knew these. */
+  packed?: string; bestBefore?: string;
+  /** Came, but was not accepted: not in stock, not paid for, and still open on the order. */
+  refused?: string; refusedWhy?: string;
 }
 /** What the order asked for, in the item's own unit. */
 export interface Ordered { productId: string; name: string; unit: string; orderedMilli: number; beforeMilli: number }
@@ -32,7 +36,7 @@ export const useDraft = create<Draft>(() => blank);
 export const loadDraft = keepOnPhone('receiving', useDraft, blank, (d) => !d.supplier);
 export const clearDraft = () => useDraft.setState(blank, true);
 
-export const itemOf = (p: Product): Item => ({ id: p.id, name: p.name, sku: p.sku, unit: p.unit, kind: p.kind, tracking: p.tracking, taxRate: p.taxRate, packs: (p.packs ?? []).filter((x) => x.forPurchase).map(({ id, name, sizeMilli }) => ({ id, name, sizeMilli })) });
+export const itemOf = (p: Product): Item => ({ id: p.id, name: p.name, sku: p.sku, unit: p.unit, kind: p.kind, tracking: p.tracking, taxRate: p.taxRate, packs: (p.packs ?? []).filter((x) => x.forPurchase).map(({ id, name, sizeMilli }) => ({ id, name, sizeMilli })), ...(p.details?.food?.shelfLifeDays ? { shelfLifeDays: p.details.food.shelfLifeDays } : {}) });
 export const rupees = (v: number | null | undefined) => (v == null ? '' : String(v / 100));
 const emptyLine = (item: Item): RLine => ({ key: Crypto.randomUUID(), item, packId: null, qty: '', free: '', rate: '', discount: '', taxRate: item.taxRate, batchNo: '', expiry: '', mrp: '', price: '', serials: [] });
 
@@ -41,10 +45,11 @@ export const unitOf = (l: Pick<RLine, 'item' | 'packId'>) => packOf(l)?.name ?? 
 const amount = (text: string) => (text.trim() ? toMilli(text) ?? 0 : 0);
 /** In the unit chosen on the line. Items with serial numbers are counted by their numbers. */
 const qtyOf = (l: RLine) => (l.item.tracking === 'serial' ? Math.max(0, l.serials.length * 1000 - amount(l.free)) : amount(l.qty));
+const refusedOf = (l: RLine) => amount(l.refused ?? '');
 /** Paid-for units of the item itself, whatever pack they came in. */
 export const unitsOf = (l: RLine) => Math.round((qtyOf(l) * (packOf(l)?.sizeMilli ?? 1000)) / 1000);
 /** Nothing of this item came, so the line is left out. */
-export const isEmpty = (l: RLine) => !qtyOf(l) && !amount(l.free) && !l.serials.length && (!l.qty.trim() || Number(l.qty) === 0);
+export const isEmpty = (l: RLine) => !refusedOf(l) && !qtyOf(l) && !amount(l.free) && !l.serials.length && (!l.qty.trim() || Number(l.qty) === 0);
 
 export function startDirect(supplier: { id: string; name: string }, branchId: string, today: string) {
   useDraft.setState({ ...blank, supplier, branchId, billDate: today }, true);
@@ -78,9 +83,31 @@ export function choosePack(l: RLine, packId: string | null) {
 }
 /** A second batch of the same item, at the same rate. */
 export function addBatch(l: RLine) {
-  const line = { ...l, key: Crypto.randomUUID(), qty: '', free: '', batchNo: '', expiry: '', mrp: '', price: '', serials: [] };
+  const line = { ...l, key: Crypto.randomUUID(), qty: '', free: '', batchNo: '', expiry: '', packed: '', bestBefore: '', refused: '', refusedWhy: '', mrp: '', price: '', serials: [] };
   useDraft.setState((d) => ({ lines: d.lines.flatMap((x) => (x.key === l.key ? [x, line] : [x])) }));
   return line.key;
+}
+
+/** Whole sizes of a style that are counted loose, as entered so far. */
+export const enteredSizes = (lines: { item: { id: string }; packId: string | null; qty: string }[]) => Object.fromEntries(lines.filter((l) => !l.packId).map((l) => [l.item.id, amount(l.qty)]));
+/** The size table of a style: each size gets its quantity. A size set to nothing leaves the receipt, or stays open on the order. */
+export function setSizes(picks: { product: Product; qtyMilli: number }[]) {
+  const { lines, order } = useDraft.getState();
+  let next = [...lines];
+  for (const { product: p, qtyMilli } of picks) {
+    const at = next.find((l) => l.item.id === p.id && !l.packId);
+    const qty = qtyMilli ? String(qtyMilli / 1000) : '';
+    if (at) next = qty || order?.lines.some((o) => o.productId === p.id) ? next.map((l) => (l === at ? { ...l, qty: qty || '0' } : l)) : next.filter((l) => l !== at);
+    else if (qty) next.push({ ...emptyLine(itemOf(p)), qty, rate: rupees(p.purchasePriceMinor || null) });
+  }
+  useDraft.setState({ lines: next });
+}
+/** The day the goods expire, from the day they were packed. */
+export function expiryFrom(packed: string, days?: number) {
+  if (!day(packed) || !packed || !days) return '';
+  const d = new Date(`${packed}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 export type Added = { key: string; /** Counted already, so the next label can be scanned. */ counted: boolean; text: string };
@@ -125,10 +152,13 @@ export function lineErrors(l: RLine): Record<string, string> {
   const counted = !!l.packId || needsWholeQty(l.item);
   const whole = (v: string) => v.trim() && (toMilli(v) ?? 0) % 1000 !== 0;
   if (l.item.tracking === 'serial') { if (!l.serials.length) e.serialNos = 'Scan each unit'; else if (!qtyOf(l)) e.serialNos = 'At least one unit must be paid for'; }
-  else if (!toMilli(l.qty)) e.qtyMilli = 'Enter how many came';
+  else if (!toMilli(l.qty)) e.qtyMilli = refusedOf(l) ? 'Enter how many you keep, or receive nothing of it' : 'Enter how many came';
   else if (counted && whole(l.qty)) e.qtyMilli = `Whole ${unitOf(l)} only`;
   if (l.free.trim() && Number(l.free) !== 0 && !toMilli(l.free)) e.freeQtyMilli = 'Enter a number';
   else if (counted && whole(l.free)) e.freeQtyMilli = 'Whole numbers only';
+  if ((l.refused ?? '').trim() && Number(l.refused) !== 0 && !refusedOf(l)) e.rejectedQtyMilli = 'Enter a number';
+  else if (counted && whole(l.refused ?? '')) e.rejectedQtyMilli = 'Whole numbers only';
+  if (refusedOf(l) && (l.refusedWhy ?? '').trim().length < 3) e.rejectReason = 'Say why it was not accepted';
   if (toMinor(l.rate) === null) e.unitPriceMinor = 'Enter the rate before GST';
   const off = l.discount.trim() ? toMinor(l.discount) : 0;
   if (off === null || off > 10_000) e.discountRate = 'Enter a percentage up to 100';
@@ -183,8 +213,10 @@ export function receiptBody(d: OpenDraft, opts: { prices: boolean; mayPay: boole
     supplierInvoiceNo: d.billNo.trim() || undefined, supplierInvoiceDate: d.billDate || undefined, note: [d.note.trim(), missing].filter(Boolean).join('\n').slice(0, NOTE) || undefined,
     lines: d.lines.filter((l) => !isEmpty(l)).map((l) => ({
       productId: l.item.id, unitId: l.packId ?? undefined, qtyMilli: qtyOf(l), freeQtyMilli: amount(l.free) || undefined, unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) || undefined, taxRate: l.taxRate,
-      ...(l.item.tracking === 'batch' ? { batchNo: l.batchNo.trim(), expiryDate: l.expiry || undefined, ...(opts.prices ? { mrpMinor: toMinor(l.mrp) || undefined, salePriceMinor: toMinor(l.price) || undefined } : {}) } : {}),
+      ...(l.item.tracking === 'batch' ? { batchNo: l.batchNo.trim(), expiryDate: l.expiry || undefined, packedDate: l.packed || undefined, bestBeforeDate: l.bestBefore || undefined, ...(opts.prices ? { mrpMinor: toMinor(l.mrp) || undefined, salePriceMinor: toMinor(l.price) || undefined } : {}) } : {}),
       ...(l.item.tracking === 'serial' ? { serialNos: l.serials } : {}),
+      // Always in units of the item itself, whatever pack it came in.
+      ...(refusedOf(l) ? { rejectedQtyMilli: Math.round((refusedOf(l) * (packOf(l)?.sizeMilli ?? 1000)) / 1000), rejectReason: (l.refusedWhy ?? '').trim() || undefined } : {}),
     })),
     paid: paid ? { method: d.pay.method, amountMinor: paid, reference: d.pay.reference.trim() || undefined, ...(d.pay.method === 'cash' && opts.drawer ? { fromDrawer: d.pay.fromDrawer } : {}) } : undefined,
   };

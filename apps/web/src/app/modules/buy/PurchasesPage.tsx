@@ -17,7 +17,7 @@ import { WarehouseSelect, isoDay, useWarehouses } from '../stock/common';
 import { DrawerChoice, useCashQuestion } from '../cash';
 import { useShiftAt } from '../sell/CashShift';
 import { LineQty, lineRate, type PackedLine } from '../packs';
-import { EstimateBox, PurchaseLines, isReady, lineBody, newPLine, serialsOf, useBuyList, type PLine } from './lines';
+import { EstimateBox, PurchaseLines, arrivalOf, isReady, lineBody, newPLine, serialsOf, useBuyList, type PLine } from './lines';
 import type { PurchaseOrder } from './PurchaseOrdersPage';
 import { BillPhotos } from './BillPhotos';
 import { useSameDelivery, type SeparateFrom } from './SameDelivery';
@@ -164,7 +164,7 @@ export function NewPurchasePage() {
         paid: paidNow && paidAmount ? { method: paidMethod, amountMinor: paidAmount, reference: paidRef || undefined, fromDrawer: paidMethod === 'cash' && shift === 'open' ? fromDrawer : undefined, ...said.cash } : undefined,
         separateFrom: said.separateFrom,
         lines: lines.filter(isReady).map((l) => ({
-          ...lineBody(l), freeQtyMilli: l.freeQtyMilli || undefined,
+          ...lineBody(l), freeQtyMilli: l.freeQtyMilli || undefined, ...arrivalOf(l),
           ...(l.product!.tracking === 'batch' ? { batchNo: l.batchNo || undefined, expiryDate: l.expiryDate || undefined, mrpMinor: l.mrpMinor ?? undefined, salePriceMinor: l.salePriceMinor ?? undefined } : {}),
           ...(l.product!.tracking === 'serial' ? { serialNos: serialsOf(l) } : {}),
         })),

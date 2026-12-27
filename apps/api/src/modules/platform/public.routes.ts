@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { getModule } from '@godevsflow/shared/modules';
+import { experienceFor, mayChoose } from '@godevsflow/shared/industry';
+import { getModule, INDUSTRIES } from '@godevsflow/shared/modules';
 import { INDUSTRY_PACKS_READY } from '@godevsflow/shared/billing';
 import { FEATURE_IDS, featureDef, type FeatureValues } from '@godevsflow/shared/entitlements';
 import { db } from '../../db/client';
@@ -46,5 +47,7 @@ publicRouter.get('/public/catalog', async (_req, res) => {
       includedModules: p.includedModules.filter((m) => onSale.has(m)),
     })),
     modules: packs,
+    /** Kinds of business that can sign up now. */
+    industries: INDUSTRIES.filter((i) => mayChoose(i, seller.openIndustries)).map((key) => ({ key, name: experienceFor(key)?.name ?? null, about: experienceFor(key)?.about ?? null })),
   });
 });

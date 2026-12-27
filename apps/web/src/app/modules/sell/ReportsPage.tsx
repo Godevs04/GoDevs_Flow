@@ -31,6 +31,17 @@ const REPORTS = [
   { key: 'size-gaps', label: 'Size gaps', permission: 'inventory.stock.view', dated: false, only: true, about: 'Designs where a size or colour has run out while others are still in stock.' },
   { key: 'reorder', label: 'What to reorder', permission: 'inventory.stock.view', dated: false, about: 'Items at or below their reorder level, less what is already on order.' },
   { key: 'expiring', label: 'Expiring stock', permission: 'inventory.stock.view', dated: false, only: true, about: 'Batches that expire within 30 days, or already have.' },
+  { key: 'sizes', label: 'Sizes', permission: 'pos.report.view', dated: true, only: true, about: 'Which sizes sell, beside what is in stock in that size.' },
+  { key: 'size-curve', label: 'Sizes by design', permission: 'pos.report.view', dated: true, only: true, about: 'For each design: what sold and what is left in every size.' },
+  { key: 'colours', label: 'Colours', permission: 'pos.report.view', dated: true, only: true, about: 'Which colours sell, beside what is in stock in that colour.' },
+  { key: 'margins', label: 'Margin by item', permission: 'pos.report.view', also: 'catalog.price.view', dated: true, only: true, about: 'What each item earned after its cost.' },
+  { key: 'returns', label: 'Returns and exchanges', permission: 'pos.report.view', dated: true, only: true, about: 'What comes back, how often, and in what state.' },
+  { key: 'channels', label: 'Wholesale and retail', permission: 'pos.report.view', dated: true, only: true, about: 'Dealers and walk-in customers compared.' },
+  { key: 'stock-ageing', label: 'Age of stock', permission: 'inventory.stock.view', dated: false, only: true, about: 'How long the goods have been here, counted from the last deliveries.' },
+  { key: 'batches', label: 'Stock by batch', permission: 'inventory.stock.view', dated: false, only: true, about: 'Every batch in stock with its dates, supplier and state.' },
+  { key: 'losses', label: 'Damaged, expired and corrected', permission: 'inventory.stock.view', dated: true, only: true, about: 'Stock that was written off or corrected, by reason.' },
+  { key: 'suppliers', label: 'Suppliers compared', permission: 'purchasing.receipt.view', dated: true, only: true, about: 'What each supplier delivered, what was refused and what went back.' },
+  { key: 'buy-sell', label: 'Bought against sold', permission: 'purchasing.receipt.view', dated: true, only: true, about: 'Items of which you buy more than you sell, and the other way round.' },
   { key: 'warranty-ending', label: 'Warranty ending', permission: 'electronics.warranty.view', dated: false, about: 'Units you sold whose warranty ends within 30 days, with the customer to call.' },
 ] as const;
 /** The trade's own reports come first; those marked `only` appear just for trades that use them. */
@@ -39,7 +50,7 @@ function useReports() {
   const industry = useTenant((s) => s.session?.organization.industry);
   const mine = experienceFor(industry)?.reports ?? [];
   const place = (k: string) => (mine.includes(k) ? mine.indexOf(k) : mine.length);
-  return REPORTS.filter((r) => can(r.permission) && (!('only' in r) || mine.includes(r.key))).map((r) => (r.key === 'departments' ? { ...r, label: `${wordsFor(industry).category} sales` } : r)).sort((a, b) => place(a.key) - place(b.key));
+  return REPORTS.filter((r) => can(r.permission) && (!('also' in r) || can(r.also)) && (!('only' in r) || mine.includes(r.key))).map((r) => (r.key === 'departments' ? { ...r, label: `${wordsFor(industry).category} sales` } : r)).sort((a, b) => place(a.key) - place(b.key));
 }
 
 const PRESETS = [

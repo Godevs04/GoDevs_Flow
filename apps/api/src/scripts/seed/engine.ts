@@ -103,6 +103,7 @@ async function createTenant(spec: OrgSpec, password: string) {
         planId: plan!.id, planCode: spec.plan, status: trial ? 'trialing' : 'active', interval: trial ? 'monthly' : 'annual',
         currentPeriodStart: start, currentPeriodEnd: trial ? dayAt(9, 10) : end, trialEndsAt: trial ? dayAt(9, 10) : null,
         ...copyOfPlan(plan!),
+        ...(spec.agreed ? { features: { ...(plan!.features as Record<string, boolean>), ...Object.fromEntries(spec.agreed.map((f) => [f, true])) } } : {}),
       },
     });
     for (const moduleId of moduleClosure(spec.modules)) {
@@ -214,7 +215,7 @@ async function masterData(h: H) {
       taxRate: p.gst * 100, priceIncludesTax: p.incl ?? true, salePriceMinor: rs(p.price), mrpMinor: p.mrp ? rs(p.mrp) : undefined, wholesalePriceMinor: p.wholesale ? rs(p.wholesale) : undefined,
       purchasePriceMinor: rs(p.cost), tracking: p.tracking ?? 'none', reorderLevelMilli: units(p.reorder ?? 0), reorderQtyMilli: units((p.reorder ?? 0) * 2),
       trackInventory: p.kind === 'menu_item' || p.kind === 'service' ? false : true,
-      isWeighed: Boolean(p.plu), pluCode: p.plu, warrantyMonths: p.warranty, drug: p.drug, offer: p.offer ? { priceMinor: rs(p.offer), from: dayAt(-60, 0).toISOString().slice(0, 10), to: dayAt(30, 0).toISOString().slice(0, 10) } : undefined,
+      isWeighed: Boolean(p.plu), pluCode: p.plu, warrantyMonths: p.warranty, details: p.details, drug: p.drug, offer: p.offer ? { priceMinor: rs(p.offer), from: dayAt(-60, 0).toISOString().slice(0, 10), to: dayAt(30, 0).toISOString().slice(0, 10) } : undefined,
       menu: p.menu ? { station: p.menu.station, foodType: p.menu.foodType, modifiers: (p.menu.modifiers ?? []).map((m) => ({ name: m.name, priceMinor: rs(m.price) })) } : undefined,
     };
     const doc = await owner.post<H['products'] extends Map<string, infer D> ? D : never>('/products', body);
@@ -302,6 +303,7 @@ function scheduleCommon(h: H) {
       warehouseId: target, reason: 'opening', note: 'Opening stock carried over from the previous billing system',
       lines: stockable.flatMap((p) => {
         const s = h.spec4.get(p.id)!;
+        if (s.fresh) return [];
         const whole = needsWholeQty({ unit: p.unit, kind: p.kind });
         const raw = (s.open ?? 0) * share;
         const qty = units(Math.max(s.q?.[0] ?? 1, whole ? Math.round(raw) : Math.round(raw * 1000) / 1000));
@@ -340,7 +342,7 @@ function scheduleCommon(h: H) {
     const s = suppliers[i % suppliers.length]!;
     const lines = [...h.products.values()].filter((p) => {
       const ps = h.spec4.get(p.id)!;
-      return p.kind !== 'service' && p.kind !== 'menu_item' && (ps.open ?? 0) + (ps.tracking === 'serial' ? 1 : 0) > 0 && (s.supplies.includes(ps.cat ?? '') || s.supplies.includes(ps.name) || s.supplies.includes(p.name as string));
+      return p.kind !== 'service' && p.kind !== 'menu_item' && !ps.fresh && (ps.open ?? 0) + (ps.tracking === 'serial' ? 1 : 0) > 0 && (s.supplies.includes(ps.cat ?? '') || s.supplies.includes(ps.name) || s.supplies.includes(p.name as string));
     }).slice(0, 28);
     if (!lines.length) return;
     const viaPo = i === 0 || i === 3;
@@ -499,7 +501,7 @@ function scheduleCounter(h: H, branchId: string) {
       // Cash is given back from the drawer that is open at the counter, so the owner takes a drawer of their own for it.
       const cash = !inv.invoice.customerId;
       const drawer = cash ? await h.owner.post<Doc>('/registers/open', { branchId, register: 'Counter 2', openingFloatMinor: rs(5000) }) : null;
-      await h.owner.post(`/sales/${candidate.id}/return`, { lines: [{ index: i, qtyMilli: 1000 }], refundMethod: inv.invoice.customerId ? 'store_credit' : 'cash', reason: d === -21 ? 'Customer changed mind — unopened, returned within 3 days' : 'Size/variant exchange requested by customer' });
+      await h.owner.post(`/sales/${candidate.id}/return`, { lines: [{ index: i, qtyMilli: 1000, ...(spec.inspectsReturns ? { condition: 'saleable' } : {}) }], refundMethod: inv.invoice.customerId ? 'store_credit' : 'cash', reason: d === -21 ? 'Customer changed mind — unopened, returned within 3 days' : 'Size/variant exchange requested by customer' });
       if (drawer) {
         const v = await h.owner.get<{ expectedCashMinor: number }>(`/registers/${drawer.id}`);
         await h.owner.post(`/registers/${drawer.id}/close`, { countedCashMinor: v.expectedCashMinor });

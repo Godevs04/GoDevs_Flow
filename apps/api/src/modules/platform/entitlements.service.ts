@@ -6,7 +6,7 @@ import {
   COLUMN_LIMITS, FEATURE_IDS, featureDef, isFeature, limitLevel, type AddonGrants, type FeatureId, type FeatureValues, type LimitLevel,
 } from '@godevsflow/shared/entitlements';
 import { db } from '../../db/client';
-import { loadEntitlements, usagePeriod } from '../../lib/entitlements';
+import { loadEntitlements, meantForUs, usagePeriod } from '../../lib/entitlements';
 import { storedBytes } from '../documents/room';
 import { getBillingSettings, gstRateOf } from './billing.service';
 import { FOR_SALE } from './plans';
@@ -28,8 +28,8 @@ const runningNow = (now: Date) => ({ OR: [{ endsAt: null }, { endsAt: { gt: now 
 /** The whole picture for the subscription page and for TeamGoDevs' page of a customer. */
 export async function entitlementOverview() {
   const now = new Date();
-  const [have, used, plans, extras, addons, overrides] = await Promise.all([
-    loadEntitlements(undefined, now), currentUsage(),
+  const [have, used, ours, plans, extras, addons, overrides] = await Promise.all([
+    loadEntitlements(undefined, now), currentUsage(), meantForUs(),
     db().subscriptionPlan.findMany({ where: FOR_SALE, select: { features: true } }),
     db().addonDefinition.findMany({ where: ADDONS_FOR_SALE, select: { grants: true } }),
     db().addonSubscription.findMany({ where: runningNow(now), include: { addon: { select: { name: true, billing: true } } }, orderBy: { id: 'asc' } }),
@@ -37,7 +37,7 @@ export async function entitlementOverview() {
   ]);
   // What nobody can buy today, because no published plan or add-on brings it, is shown only to a business that has it.
   const sold = (id: FeatureId) => featureDef(id).state === 'available' && (plans.some((p) => (p.features as FeatureValues)[id] === true) || extras.some((a) => (a.grants as AddonGrants)[id] === true));
-  const shown = FEATURE_IDS.filter((id) => featureDef(id).state !== 'planned' && (featureDef(id).kind === 'switch' ? have.switches.includes(id) || sold(id) : have.limits[id] !== 0 || Boolean(used[id])));
+  const shown = FEATURE_IDS.filter((id) => featureDef(id).state !== 'planned' && ours(id) && (featureDef(id).kind === 'switch' ? have.switches.includes(id) || sold(id) : have.limits[id] !== 0 || Boolean(used[id])));
   return {
     period: usagePeriod(now),
     features: shown.filter((id) => featureDef(id).kind === 'switch').map((id) => ({ id, name: featureDef(id).name, benefit: featureDef(id).benefit, group: featureDef(id).group, on: have.switches.includes(id), forSale: sold(id) })),

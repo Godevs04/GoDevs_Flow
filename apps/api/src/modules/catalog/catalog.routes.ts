@@ -1,24 +1,27 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { barcodeForms, barcodeProblem, ean13, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
+import { experienceFor, productDetails, variantCodes } from '@godevsflow/shared/industry';
+import { rupees } from '../../lib/csv';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
-import { bumpCounter, withoutNulls } from '../../lib/json';
-import { uid, page, searchWords } from '../../lib/list';
+import { bumpCounter, jsonValue, withoutNulls } from '../../lib/json';
+import { uid, page, searchText, searchWords } from '../../lib/list';
 import { once } from '../../lib/once';
 import { optStr, minor, uuid, rate } from '../../lib/z';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { ctxFrom } from '../../lib/context';
 import { branchScope } from '../../lib/list';
-import { readProductSheet, saveProductSheet } from './product-import';
+import { readProductSheet, saveProductSheet, type SheetTrade, writeProductSheet } from './product-import';
 import { ProductKind } from '../../generated/prisma/enums';
 import { customFromBody } from '../customization/custom-fields';
 import { assertItemMrp, itemsAboveMrp, packMrpProblem } from './mrp';
 import { assertFreeBarcode, barcodeOwner } from './packs.routes';
 import { lookUpBarcode } from './barcode-provider';
+import { designIds } from './designs';
 import { duplicateProductField, productIn, productOut, RECIPE_INCLUDE, recipeOut } from './product-view';
 
 export const catalogRouter = Router();
@@ -101,13 +104,24 @@ export const productSchema = z.object({
   description: optStr(1000),
   /** Returns refuse this item; it is named in the invoice terms. */
   nonReturnable: z.boolean().optional(),
+  /** Facts of the trade. They never hold a price or a quantity. */
+  details: productDetails.optional().nullable(),
+  /** The list price and an offer may not go below this. */
+  minAdvertisedMinor: minor.optional().nullable(),
 });
+
+/** What a brand asked not to advertise below. A discount given at the counter is a separate right. */
+export function assertAdvertised(p: { minAdvertisedMinor?: number | null; salePriceMinor?: number | null; offerPriceMinor?: number | null }, field = 'salePriceMinor') {
+  if (!p.minAdvertisedMinor) return;
+  if ((p.salePriceMinor ?? 0) < p.minAdvertisedMinor) throw new AppError('VALIDATION_FAILED', `The price is below the lowest advertised price of ₹${rupees(p.minAdvertisedMinor)}`, { fields: { [field]: 'Below the lowest advertised price' } });
+  if (p.offerPriceMinor != null && p.offerPriceMinor < p.minAdvertisedMinor) throw new AppError('VALIDATION_FAILED', `The offer is below the lowest advertised price of ₹${rupees(p.minAdvertisedMinor)}`, { fields: { offer: 'Below the lowest advertised price' } });
+}
 
 /** Packs in use, smallest first. */
 const PACKS = { where: { archivedAt: null }, orderBy: { sizeMilli: 'asc' } } as const;
 
 const skuOf = (n: number, prefix = 'SKU') => `${prefix}-${String(n).padStart(5, '0')}`;
-async function nextSku(orgId: string, prefix = 'SKU') {
+export async function nextSku(orgId: string, prefix = 'SKU') {
   return skuOf(await bumpCounter(orgId, `sku:${prefix}`), prefix);
 }
 
@@ -130,7 +144,7 @@ function checkProduct(merged: Pick<ProductInput, 'tracking' | 'isWeighed'>) {
   if (merged.tracking === 'serial' && merged.isWeighed) throw new AppError('VALIDATION_FAILED', 'Serialised items cannot be weighed', { fields: { isWeighed: 'Not with serial tracking' } });
 }
 
-function dupError(e: unknown): never {
+export function dupError(e: unknown): never {
   if (isDuplicateKey(e)) {
     const key = duplicateProductField(e) ?? 'sku';
     throw new AppError('VALIDATION_FAILED', `Another item already uses this ${key === 'pluCode' ? 'PLU code' : key}`, { fields: { [key]: 'Already in use' } });
@@ -156,7 +170,8 @@ const SORTS: Record<string, Prisma.ProductOrderByWithRelationInput> = { name: { 
 
 catalogRouter.get('/products', requirePermission('catalog.product.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req, 500);
-  const where: Prisma.ProductWhereInput = { status: req.query.status === 'archived' ? 'archived' : 'active', ...searchWords(req, ['name', 'sku', 'barcode', 'brand', 'drugGenericName']) };
+  const words: Prisma.ProductWhereInput = searchWords(req, ['name', 'sku', 'barcode', 'brand', 'drugGenericName']);
+  const where: Prisma.ProductWhereInput = { status: req.query.status === 'archived' ? 'archived' : 'active' };
   const category = uid(req.query.categoryId);
   // A main category includes what is filed under its subcategories.
   if (category) where.categoryId = { in: [category, ...(await db().category.findMany({ where: { parentId: category }, select: { id: true } })).map((c) => c.id)] };
@@ -164,18 +179,35 @@ catalogRouter.get('/products', requirePermission('catalog.product.view'), async 
   const at = inPlaces(await placesOf(req), uid(req.query.warehouseId));
   const kinds = (Object.values(ProductKind) as string[]);
   if (typeof req.query.kind === 'string' && req.query.kind) where.kind = { in: req.query.kind.split(',').filter((k) => kinds.includes(k)) as ProductInput['kind'][] };
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 40) : undefined);
+  const [size, colour, article] = [text(req.query.size), text(req.query.colour), searchText(req)];
+  const isOneOf = (names: string[], v: string) => ({ OR: names.map((n) => ({ attributes: { path: [n], equals: v } })) });
+  const also: Prisma.ProductWhereInput[] = [];
+  if (size) also.push(isOneOf(['Size', 'size', 'UK', 'EU', 'US'], size));
+  if (colour) also.push({ OR: ['Colour', 'colour', 'Color', 'color'].map((n) => ({ attributes: { path: [n], string_contains: colour, mode: 'insensitive' as const } })) });
+  // Designs only: the sizes and colours are left out and counted with their design.
+  const designs = req.query.designs === 'true';
+  if (designs) also.push({ OR: [{ variantGroupId: null }, { attributes: { equals: Prisma.DbNull } }] });
+  if (article) also.push({ OR: [words, { details: { path: ['footwear', 'articleNo'], string_contains: article, mode: 'insensitive' } }] });
+  if (also.length) where.AND = also;
   if (req.query.sellable === 'true') where.kind = { notIn: ['raw_material', 'ingredient'] };
   const orderBy = [SORTS[String(req.query.sort)] ?? SORTS.name!, { id: 'asc' as const }];
   const low = req.query.low === 'true';
+  const inStock = req.query.available === 'true';
   const above = req.query.aboveMrp === 'true' ? await itemsAboveMrp() : null;
   if (above && above.length <= 1_000) where.id = { in: above };
   let items, total;
-  if (low || (above && above.length > 1_000)) {
+  if (low || inStock || (above && above.length > 1_000)) {
     // Worked out from stock or from several prices, so the items are picked first and only the page asked for is loaded.
     let picked = await db().product.findMany({ where: { ...where, ...(low ? { trackInventory: true, reorderLevelMilli: { gt: 0 } } : {}) }, select: { id: true, reorderLevelMilli: true }, orderBy });
     if (low) {
       const held = await stockByProduct(picked.map((x) => x.id), at);
-      picked = picked.filter((x) => (held.get(x.id) ?? 0) <= x.reorderLevelMilli);
+      const designs = await designIds(req.auth!.organizationId);
+      picked = picked.filter((x) => (held.get(x.id) ?? 0) <= x.reorderLevelMilli && !(designs.has(x.id) && !held.get(x.id)));
+    }
+    if (inStock) {
+      const held = await stockByProduct(picked.map((x) => x.id), at);
+      picked = picked.filter((x) => (held.get(x.id) ?? 0) > 0);
     }
     if (above) {
       const ids = new Set(above);
@@ -185,7 +217,26 @@ catalogRouter.get('/products', requirePermission('catalog.product.view'), async 
     items = await db().product.findMany({ where: { id: { in: picked.slice(skip, skip + limit).map((x) => x.id) } }, include: { packs: PACKS }, orderBy });
   } else [items, total] = await Promise.all([db().product.findMany({ where, include: { packs: PACKS }, orderBy, skip, take: limit }), db().product.count({ where })]);
   const by = await stockByProduct(items.map((i) => i.id), at);
-  res.json({ items: items.map((i) => ({ ...productOut(i), stockMilli: by.get(i.id) ?? 0 })), total, page: p, limit });
+  if (!designs) return void res.json({ items: items.map((i) => ({ ...productOut(i), stockMilli: by.get(i.id) ?? 0 })), total, page: p, limit });
+  const sizes = await db().product.findMany({ where: { variantGroupId: { in: items.map((i) => i.id) }, status: 'active' }, select: { id: true, variantGroupId: true } });
+  const held = await stockByProduct(sizes.map((v) => v.id), at);
+  const family = new Map<string, { count: number; stock: number }>();
+  for (const v of sizes) if (v.id !== v.variantGroupId) { const f = family.get(v.variantGroupId!) ?? { count: 0, stock: 0 }; f.count++; f.stock += held.get(v.id) ?? 0; family.set(v.variantGroupId!, f); }
+  res.json({ items: items.map((i) => ({ ...productOut(i), stockMilli: (by.get(i.id) ?? 0) + (family.get(i.id)?.stock ?? 0), variantCount: family.get(i.id)?.count ?? 0 })), total, page: p, limit });
+});
+
+/** What the trade adds to the item sheet. Other trades keep the columns they always had. */
+async function sheetTrade(): Promise<SheetTrade> {
+  const item = experienceFor((await db().organization.findFirst({ select: { industry: true } }))?.industry)?.newItem;
+  return { sizes: Boolean(item?.variants.length) && item?.details !== 'food', footwear: item?.details === 'footwear', unit: item?.details === 'footwear' ? item.unit : undefined };
+}
+
+catalogRouter.get('/products/export', requirePermission('catalog.product.view'), async (req, res) => {
+  const csv = await writeProductSheet({ trade: await sheetTrade(), cost: evaluate(req.auth!, 'catalog.price.view').allowed, archived: req.query.status === 'archived' });
+  await audit(req, { action: 'product.exported', entity: 'product', summary: 'Item list downloaded' });
+  res.setHeader('content-type', 'text/csv; charset=utf-8');
+  res.setHeader('content-disposition', 'attachment; filename="godevsflow-items.csv"');
+  res.send(csv);
 });
 
 /** Brands in use, for filters and for typing the same name again. */
@@ -253,13 +304,15 @@ catalogRouter.post('/products', requirePermission('catalog.product.create'), asy
   const input = parse(productSchema, req.body);
   checkProduct(input);
   assertItemMrp({ ...input, offerPriceMinor: input.offer?.priceMinor });
+  assertAdvertised({ ...input, offerPriceMinor: input.offer?.priceMinor });
   const orgId = req.auth!.organizationId;
   const custom = await customFromBody(req, 'product');
-  const { menu, attributes, ...rest } = input;
+  const { menu, attributes, details, ...rest } = input;
   const add = async (idempotencyKey?: string) => db().product.create({ data: {
     ...productIn({ ...rest, menu: menu ?? undefined }),
     ...(input.kind === 'service' ? { trackInventory: false, tracking: 'none' as const } : {}),
     ...(attributes ? { attributes } : {}),
+    ...(details ? { details: jsonValue(details) } : {}),
     ...(custom ? { custom: custom as Prisma.InputJsonValue } : {}),
     sku: input.sku?.toUpperCase() || (await nextSku(orgId, input.kind === 'service' ? 'SRV' : 'SKU')),
     barcode: input.barcode ?? (input.kind !== 'service' && !input.isWeighed ? await nextBarcode(orgId) : undefined),
@@ -292,28 +345,23 @@ catalogRouter.post('/products/:id/variants', requirePermission('catalog.product.
   if (combos.length > 200) throw new AppError('VALIDATION_FAILED', 'That would create more than 200 variants');
   const priceOf = (c: Record<string, string>) => Math.max(0, base.salePriceMinor + Object.values(c).reduce((a, v) => a + (input.priceDeltaMinor?.[v] ?? 0), 0));
   for (const c of combos) assertItemMrp({ ...base, name: `${base.name} — ${Object.values(c).join(' / ')}`, salePriceMinor: priceOf(c) }, 'priceDeltaMinor');
-  const created = [];
   const { id: _id, organizationId: _org, createdAt: _c, updatedAt: _u, sku, barcode: _b, attributes: _a, variantGroupId: _v, imageKey: _i, imageMime: _m, imageBytes: _s, idempotencyKey: _k, ...copied } = base;
-  const rest = withoutNulls(copied, ['menuModifiers', 'custom']) as Omit<typeof copied, 'menuModifiers' | 'custom'> & { menuModifiers?: Prisma.InputJsonValue; custom?: Prisma.InputJsonValue };
-  await db().product.update({ where: { id }, data: { variantGroupId: id } });
-  for (const c of combos) {
-    const suffix = Object.values(c).map((v) => v.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase()).join('-');
-    try {
-      // Each variant in its own transaction so an existing combination (unique SKU) is skipped cleanly.
-      const p = await inTransaction((tx) =>
-        tx.product.create({ data: { ...rest, name: `${base.name} — ${Object.values(c).join(' / ')}`, sku: `${sku}-${suffix}`, barcode: undefined, attributes: c, variantGroupId: id, salePriceMinor: priceOf(c) } }),
-      );
-      created.push(productOut(p));
-    } catch (e) {
-      if (!isDuplicateKey(e)) throw e; // existing combination: skip
-    }
-  }
-  // Barcodes only for variants actually created, so a skipped combination does not burn a number.
-  for (const p of created) {
-    const code = await nextBarcode(orgId);
-    await db().product.update({ where: { id: p.id }, data: { barcode: code } });
-    (p as { barcode: string | null }).barcode = code;
-  }
+  const rest = withoutNulls(copied, ['menuModifiers', 'custom', 'details']) as Omit<typeof copied, 'menuModifiers' | 'custom' | 'details'> & { menuModifiers?: Prisma.InputJsonValue; custom?: Prisma.InputJsonValue; details?: Prisma.InputJsonValue };
+  const keyOf = (a: unknown) => JSON.stringify(Object.entries((a ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), String(v).toLowerCase()]).sort());
+  // All of them or none. A combination the design already has, also an archived one, is left as it is.
+  const created = await inTransaction(async (tx) => {
+    await rawQuery(Prisma.sql`SELECT id FROM products WHERE id = ${id}::uuid AND "organizationId" = ${orgId}::uuid FOR UPDATE`);
+    const have = new Set((await tx.product.findMany({ where: { variantGroupId: id, id: { not: id } }, select: { attributes: true } })).map((v) => keyOf(v.attributes)));
+    const fresh = combos.filter((c) => !have.has(keyOf(c)));
+    await tx.product.update({ where: { id }, data: { variantGroupId: id } });
+    if (!fresh.length) return [];
+    const taken = new Set((await tx.product.findMany({ where: { sku: { startsWith: `${sku}-` } }, select: { sku: true } })).map((p) => p.sku));
+    const codes = variantCodes(fresh, sku, taken);
+    const bars = await takeCodes(orgId, 'barcode', fresh.length);
+    const made = [];
+    for (const [n, c] of fresh.entries()) made.push(productOut(await tx.product.create({ data: { ...rest, name: `${base.name} — ${Object.values(c).join(' / ')}`, sku: codes[n]!, barcode: bars[n], attributes: c, variantGroupId: id, salePriceMinor: priceOf(c) } })));
+    return made;
+  }).catch(dupError);
   await audit(req, { action: 'product.variants_created', entity: 'product', entityId: id, summary: `${created.length} variants of ${base.name} created` });
   res.status(201).json({ created: created.length, items: created });
 });
@@ -323,7 +371,7 @@ catalogRouter.post('/products/import', requirePermission('catalog.product.create
   const input = parse(z.object({ csv: z.string().min(1, 'The file is empty').max(900_000, 'The file is too large. Split it into smaller files.'), commit: z.boolean().default(false), warehouseId: uuid.optional() }), req.body);
   const allowed = { stock: evaluate(req.auth!, 'inventory.adjustment.create').allowed, categories: evaluate(req.auth!, 'catalog.category.manage').allowed };
   if (input.warehouseId && !(await db().warehouse.findFirst({ where: { id: input.warehouseId, archivedAt: null, ...branchScope({ auth: req.auth, query: {} }) }, select: { id: true } }))) throw notFound('Stock location');
-  const sheet = await readProductSheet(input.csv, { ...allowed, warehouse: Boolean(input.warehouseId) });
+  const sheet = await readProductSheet(input.csv, { ...allowed, warehouse: Boolean(input.warehouseId), trade: await sheetTrade() });
   if (!input.commit) return void res.json({ ...sheet.report, created: 0 });
   const created = await saveProductSheet(await ctxFrom(req), req.auth!.organizationId, sheet, input.warehouseId).catch((e: unknown) => { throw isDuplicateKey(e) ? conflict('An item with one of these codes was added meanwhile. Check the file again.') : e; });
   await audit(req, { action: 'product.imported', entity: 'product', summary: `${created} items added from a file${sheet.report.problems.length ? `, ${sheet.report.problems.length} rows left out` : ''}` });
@@ -332,7 +380,8 @@ catalogRouter.post('/products/import', requirePermission('catalog.product.create
 
 catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), async (req, res) => {
   const id = idParam(req, 'id', 'Product');
-  const input = parsePatch(productSchema.partial(), req.body);
+  /** `toVariants`: facts of the design are written to its sizes and colours as well; their prices, codes and stock are not touched. */
+  const input = parsePatch(productSchema.partial().extend({ toVariants: z.boolean().optional() }), req.body);
   const before = await db().product.findUnique({ where: { id } });
   if (!before) throw notFound('Product');
   if (input.tracking && input.tracking !== before.tracking && (await db().stockBalance.findFirst({ where: { productId: id, qtyMilli: { not: 0 } }, select: { id: true } }))) {
@@ -346,10 +395,11 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
   checkProduct({ tracking: merged.tracking, isWeighed: merged.isWeighed });
   // An item already above its MRP can still be renamed or moved; changing a price has to put it right.
   const offerPriceMinor = input.offer === undefined ? before.offerPriceMinor : input.offer?.priceMinor ?? null;
-  const touched = (['salePriceMinor', 'mrpMinor', 'wholesalePriceMinor', 'mrpExempt', 'taxRate', 'cessRate', 'priceIncludesTax', 'kind'] as const).some((f) => input[f] !== undefined && input[f] !== before[f]);
+  const touched = (['salePriceMinor', 'mrpMinor', 'wholesalePriceMinor', 'mrpExempt', 'taxRate', 'cessRate', 'priceIncludesTax', 'kind', 'minAdvertisedMinor'] as const).some((f) => input[f] !== undefined && input[f] !== before[f]);
   if (touched || offerPriceMinor !== before.offerPriceMinor) {
     const now = { ...before, ...input, offerPriceMinor } as typeof before;
     assertItemMrp(now);
+    assertAdvertised(now);
     for (const u of await db().productUnit.findMany({ where: { productId: id, archivedAt: null, forSale: true } })) {
       const e = packMrpProblem(now, u);
       if (e) throw new AppError('VALIDATION_FAILED', `${e} Change the pack first.`, { fields: { mrpMinor: 'Below a pack price' }, mrp: true });
@@ -357,20 +407,30 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
   }
   if (input.barcode && input.barcode !== before.barcode) await assertFreeBarcode(input.barcode, { productId: id });
   const custom = await customFromBody(req, 'product', before);
-  const { menu, attributes, ...rest } = input;
+  const { menu, attributes, details, toVariants, ...rest } = input;
   const data = {
     ...productIn({ ...rest, ...(menu !== undefined ? { menu } : {}) }),
     // A service never holds stock; the CHECK on products enforces it too.
     ...(merged.kind === 'service' ? { trackInventory: false, tracking: 'none' as const } : {}),
     ...(attributes !== undefined ? { attributes: attributes ?? Prisma.DbNull } : {}),
+    ...(details !== undefined ? { details: jsonValue(details) } : {}),
     ...(custom ? { custom: custom as Prisma.InputJsonValue } : {}),
     ...(input.sku !== undefined ? { sku: input.sku.toUpperCase() } : {}),
     // Sent but empty means cleared.
     ...Object.fromEntries((['brand', 'description', 'barcode', 'hsn'] as const).filter((f) => f in input && !input[f]).map((f) => [f, null])),
   } as Prisma.ProductUncheckedUpdateInput;
   try {
-    const p = await db().product.update({ where: { id }, data });
-    const changes = diff(before as unknown as Record<string, unknown>, p as unknown as Record<string, unknown>, ['name', 'salePriceMinor', 'mrpMinor', 'mrpExempt', 'taxRate', 'hsn', 'tracking', 'reorderLevelMilli']);
+    const p = await inTransaction(async (tx) => {
+      const saved = await tx.product.update({ where: { id }, data });
+      if (toVariants && (saved.variantGroupId ?? id) === id) {
+        const shared = Object.fromEntries((['brand', 'categoryId', 'hsn', 'taxRate', 'cessRate', 'priceIncludesTax', 'description', 'minAdvertisedMinor', 'nonReturnable', 'details'] as const).filter((f) => f in data).map((f) => [f, (data as Record<string, unknown>)[f]]));
+        const family = await tx.product.findMany({ where: { variantGroupId: id, id: { not: id } } });
+        for (const v of family) { const now = { ...v, ...shared, details: null } as typeof v; assertItemMrp(now); assertAdvertised(now); }
+        if (family.length && Object.keys(shared).length) await tx.product.updateMany({ where: { id: { in: family.map((v) => v.id) } }, data: shared });
+      }
+      return saved;
+    });
+    const changes = diff(before as unknown as Record<string, unknown>, p as unknown as Record<string, unknown>, ['name', 'salePriceMinor', 'mrpMinor', 'mrpExempt', 'taxRate', 'hsn', 'tracking', 'reorderLevelMilli', 'minAdvertisedMinor']);
     if (Object.keys(changes).length) await audit(req, { action: 'product.updated', entity: 'product', entityId: id, changes, summary: `Item ${p.name} updated` });
     res.json(productOut(p));
   } catch (e) {
@@ -380,8 +440,9 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
 
 catalogRouter.post('/products/:id/archive', requirePermission('catalog.product.delete'), async (req, res) => {
   const id = idParam(req, 'id', 'Product');
-  const restore = Boolean((req.body as { restore?: unknown } | undefined)?.restore);
-  const r = await db().product.updateMany({ where: { id }, data: { status: restore ? 'active' : 'archived' } });
+  const body = (req.body ?? {}) as { restore?: unknown; variants?: unknown };
+  const restore = Boolean(body.restore);
+  const r = await db().product.updateMany({ where: body.variants === true ? { OR: [{ id }, { variantGroupId: id }] } : { id }, data: { status: restore ? 'active' : 'archived' } });
   if (!r.count) throw notFound('Product');
   const p = productOut((await db().product.findUnique({ where: { id } }))!);
   await audit(req, { action: req.body?.restore ? 'product.restored' : 'product.archived', entity: 'product', entityId: id, summary: `Item ${p.name} ${req.body?.restore ? 'restored' : 'archived'}` });

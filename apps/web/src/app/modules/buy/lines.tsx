@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { Plus, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { GST_SLABS, calculateDocument, rateIn } from '@godevsflow/shared/billing';
 import { tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
 import { Button, Input, MoneyInput, ProductPicker, QtyInput, RateInput, Select, pct, qty, type Pack, type ProductLite } from '../../../ui';
 import { PackSelect } from '../packs';
+import { SizeQtyDialog, isDesign } from '../stock/sizes';
 
 export interface PLine {
   key: number;
@@ -23,17 +24,35 @@ export interface PLine {
   mrpMinor: number | null;
   salePriceMinor: number | null;
   serialText: string;
+  packedDate: string;
+  bestBeforeDate: string;
+  /** Came, but was not accepted. It never enters the stock and is not paid. */
+  rejectedQtyMilli: number | null;
+  rejectReason: string;
+  refusing?: boolean;
   /** For receipts against an order: how much is still pending. */
   pendingMilli?: number;
 }
 
-export const newPLine = (): PLine => ({ key: Math.random(), product: null, pack: null, qtyMilli: null, freeQtyMilli: null, unitPriceMinor: null, discountRate: 0, taxRate: 0, batchNo: '', expiryDate: '', mrpMinor: null, salePriceMinor: null, serialText: '' });
+export const newPLine = (): PLine => ({ key: Math.random(), product: null, pack: null, qtyMilli: null, freeQtyMilli: null, unitPriceMinor: null, discountRate: 0, taxRate: 0, batchNo: '', expiryDate: '', mrpMinor: null, salePriceMinor: null, serialText: '', packedDate: '', bestBeforeDate: '', rejectedQtyMilli: null, rejectReason: '' });
 
 export const serialsOf = (l: PLine) => l.serialText.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
 /** Units of the item on a line, whatever pack it is bought in. */
 export const unitsOf = (l: PLine) => (((l.qtyMilli ?? 0) + (l.freeQtyMilli ?? 0)) * (l.pack?.sizeMilli ?? 1000)) / 1000;
 /** What a line sends to the server. */
 export const lineBody = (l: PLine) => ({ productId: l.product!.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate });
+/** Dates and refused goods of a line, for a receipt. */
+export const arrivalOf = (l: PLine) => ({
+  ...(l.product!.tracking === 'batch' ? { packedDate: l.packedDate || undefined, bestBeforeDate: l.bestBeforeDate || undefined } : {}),
+  ...(l.rejectedQtyMilli ? { rejectedQtyMilli: Math.round((l.rejectedQtyMilli * (l.pack?.sizeMilli ?? 1000)) / 1000), rejectReason: l.rejectReason || undefined } : {}),
+});
+/** The expiry date that follows from the packing date, when the item says how long it keeps. */
+function expiryFrom(packed: string, days?: number) {
+  if (!packed || !days) return '';
+  const d = new Date(`${packed}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 export const isReady = (l: PLine) => Boolean(l.product && l.qtyMilli && l.unitPriceMinor != null);
 
 /** What the reorder page hands over: the items to buy and how many. */
@@ -61,6 +80,7 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
   const qtyRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const upd = (key: number, patch: Partial<PLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const add = () => onChange([...lines, newPLine()]);
+  const [sizing, setSizing] = useState<{ key: number; id: string } | null>(null);
   const receipt = mode === 'receipt';
   const cols = receipt ? 'grid-cols-[minmax(220px,2.2fr)_110px_90px_120px_80px_96px_110px_32px]' : 'grid-cols-[minmax(220px,2.4fr)_120px_130px_90px_96px_120px_32px]';
 
@@ -87,6 +107,7 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                     <div>
                       <ProductPicker value={l.product} invalid={Boolean(err('productId'))} kinds="standard,finished_good,ingredient,raw_material,semi_finished,medicine"
                         onChange={(p) => {
+                          if (isDesign(p)) return setSizing({ key: l.key, id: p!.id });
                           upd(l.key, { product: p, pack: null, unitPriceMinor: p ? (p.purchasePriceMinor ?? l.unitPriceMinor) : null, taxRate: p?.taxRate ?? 0, mrpMinor: p?.mrpMinor ?? null, salePriceMinor: p?.salePriceMinor ?? null });
                           if (p) requestAnimationFrame(() => qtyRefs.current[l.key]?.focus());
                         }} />
@@ -110,11 +131,23 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                   {needBatch && (
                     <div className="mt-2 grid grid-cols-4 gap-2 pl-1 sm:max-w-[720px]">
                       <Input aria-label="Batch number" placeholder="Batch no." className="font-mono" invalid={Boolean(err('batchNo'))} value={l.batchNo} onChange={(e) => upd(l.key, { batchNo: e.target.value })} />
-                      <label className="relative"><span className="pointer-events-none absolute -top-1.5 left-2 bg-solid px-1 text-2xs text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
+                      <label className="relative"><span className="pointer-events-none absolute -top-1 left-2 bg-solid px-1 text-2xs leading-none text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
                       <MoneyInput aria-label="MRP" placeholder={`MRP per ${l.product?.unit ?? 'unit'}`} value={l.mrpMinor} onChange={(v) => upd(l.key, { mrpMinor: v })} />
                       <MoneyInput aria-label="Selling price" placeholder={`Price per ${l.product?.unit ?? 'unit'}`} value={l.salePriceMinor} onChange={(v) => upd(l.key, { salePriceMinor: v })} />
                     </div>
                   )}
+                  {needBatch && (
+                    <div className="mt-2 grid grid-cols-4 gap-2 pl-1 sm:max-w-[720px]">
+                      <DateBox label="Packed" value={l.packedDate} onChange={(packedDate) => upd(l.key, { packedDate, expiryDate: l.expiryDate || expiryFrom(packedDate, l.product?.details?.food?.shelfLifeDays) })} />
+                      <DateBox label="Best before" value={l.bestBeforeDate} onChange={(bestBeforeDate) => upd(l.key, { bestBeforeDate })} />
+                    </div>
+                  )}
+                  {receipt && l.product && (l.refusing || l.rejectedQtyMilli ? (
+                    <div className="mt-2 flex max-w-[720px] items-center gap-2 pl-1">
+                      <QtyInput className="w-32" aria-label="Quantity not accepted" unit={l.pack?.name ?? l.product.unit} value={l.rejectedQtyMilli} onChange={(v) => upd(l.key, { rejectedQtyMilli: v })} />
+                      <Input aria-label="Why it was not accepted" placeholder="Why: damaged, wrong size, short date" value={l.rejectReason} onChange={(e) => upd(l.key, { rejectReason: e.target.value })} />
+                    </div>
+                  ) : <button type="button" className="mt-1 pl-1 text-[12px] text-ink-3 hover:text-brand" onClick={() => upd(l.key, { refusing: true })}>Some not accepted?</button>)}
                   {needSerial && (
                     <div className="mt-2 pl-1">
                       <textarea aria-label="Serial numbers" rows={2} value={l.serialText} onChange={(e) => upd(l.key, { serialText: e.target.value })}
@@ -134,8 +167,17 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
         <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={add}>Add line</Button>
         <span className="text-[12px] text-ink-3">Enter in the rate box adds the next line.{warehouseLabel ? ` Stock goes into ${warehouseLabel}.` : ''}</span>
       </div>
+      {sizing && <SizeQtyDialog productId={sizing.id} action={receipt ? 'Add to the receipt' : 'Add to the order'} onClose={() => setSizing(null)} onDone={(picks) => {
+        const from = lines.find((l) => l.key === sizing.key);
+        onChange([...lines.filter((l) => l.key !== sizing.key && l.product), ...picks.map(({ product: p, qtyMilli }) => ({ ...newPLine(), product: p, qtyMilli, unitPriceMinor: p.purchasePriceMinor ?? from?.unitPriceMinor ?? null, taxRate: p.taxRate, mrpMinor: p.mrpMinor ?? null, salePriceMinor: p.salePriceMinor }))]);
+        setSizing(null);
+      }} />}
     </div>
   );
+}
+
+function DateBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return <label className="relative"><span className="pointer-events-none absolute -top-1 left-2 bg-solid px-1 text-2xs leading-none text-ink-3">{label}</span><Input aria-label={label} type="date" value={value} onChange={(e) => onChange(e.target.value)} /></label>;
 }
 
 /** Estimated totals; IGST vs CGST/SGST is decided by the server from both parties' states. */

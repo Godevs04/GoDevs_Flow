@@ -1,0 +1,45 @@
+import { z } from 'zod';
+import { SIZE_SYSTEMS } from './sizes';
+
+/**
+ * Settings a business makes for its trade. Every value has a safe start, so a business that never opens the page works as before:
+ * no return limit, no return at another branch. Kept as one checked object; each change is written to the audit log.
+ */
+export const REFUND_METHODS = ['cash', 'upi', 'card', 'bank', 'store_credit'] as const;
+
+export const tradeConfigSchema = z.strictObject({
+  sizeSystem: z.enum(SIZE_SYSTEMS).default('UK'),
+  returns: z.strictObject({
+    /** Days after the bill in which goods are taken back. Empty: no limit. Later needs the right to approve. */
+    days: z.number().int().min(0).max(3650).nullable().default(null),
+    /** Reasons to choose from. Another may still be typed. */
+    reasons: z.array(z.string().trim().min(2).max(60)).max(20).default(['Different size', 'Different colour', 'Defect', 'Changed mind']),
+    /** Ways money may be given back without approval. */
+    methods: z.array(z.enum(REFUND_METHODS)).min(1, 'Choose at least one way to give money back').default([...REFUND_METHODS]),
+    /** The person must say what state the goods are in. */
+    inspect: z.boolean().default(false),
+    /** Goods bought at one branch may come back at another one under the same GST registration. */
+    otherBranch: z.boolean().default(false),
+  }).prefault({}),
+  /** From how many days before its date a batch counts as "expires soon". */
+  nearExpiryDays: z.number().int().min(1).max(365).default(30),
+  /** Fewest days a batch must still have when it is received. Empty: no check; 0: expired goods are refused. */
+  minDaysOnReceipt: z.number().int().min(0).max(3650).nullable().default(null),
+});
+export type TradeConfig = z.infer<typeof tradeConfigSchema>;
+
+/** What is stored may be older than the software: unknown or broken parts fall back to the safe start. */
+export function readTradeConfig(stored: unknown): TradeConfig {
+  const start = tradeConfigSchema.parse({});
+  if (!stored || typeof stored !== 'object') return start;
+  const whole = tradeConfigSchema.safeParse(stored);
+  if (whole.success) return whole.data;
+  const s = stored as Record<string, unknown>;
+  const shape = tradeConfigSchema.shape;
+  const out: Record<string, unknown> = { ...start };
+  for (const k of Object.keys(shape) as (keyof typeof shape)[]) {
+    const r = shape[k].safeParse(s[k]);
+    if (s[k] !== undefined && r.success) out[k] = r.data;
+  }
+  return out as TradeConfig;
+}

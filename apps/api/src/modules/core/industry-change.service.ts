@@ -1,4 +1,4 @@
-import { experienceFor, experienceModules, modulesToActivate, wordsFor } from '@godevsflow/shared/industry';
+import { experienceFor, experienceModules, mayChoose, modulesToActivate, wordsFor } from '@godevsflow/shared/industry';
 import { getModule, requiredChain, type INDUSTRIES } from '@godevsflow/shared/modules';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { IndustryChangeBasis } from '../../generated/prisma/enums';
@@ -41,6 +41,7 @@ async function openWorkIn(modules: string[]): Promise<OpenWork[]> {
   const checks: Record<string, [() => Promise<number>, string][]> = {
     retail: [[() => db().alteration.count({ where: { status: { in: ['received', 'in_progress', 'ready'] } } }), 'alteration or stitching orders not delivered']],
     electronics: [[() => db().supplierClaim.count({ where: { status: { not: 'closed' } } }), 'claims with suppliers not closed']],
+    wholesale: [[() => db().salesOrder.count({ where: { status: { in: ['draft', 'confirmed', 'part_fulfilled'] } } }), 'sales orders not finished']],
     services: [
       [() => db().jobCard.count({ where: { status: { notIn: ['delivered', 'cancelled'] } } }), 'job cards not delivered'],
       [() => db().appointment.count({ where: { status: { in: ['booked', 'confirmed', 'arrived'] } } }), 'appointments still to come'],
@@ -59,7 +60,13 @@ const recordCounts = async () => {
   return { bills, items, customers, stockMovements, journals };
 };
 
+/** A trade that is still in trial can be chosen only when TeamGoDevs has opened it. */
+export async function assertTradeOpen(industry: string) {
+  if (!mayChoose(industry, (await getBillingSettings()).openIndustries)) throw new AppError('VALIDATION_FAILED', `${nameOf(industry)} is not open yet. Ask TeamGoDevs from Help if you would like to try it.`, { fields: { 'organization.industry': 'Not open yet', industry: 'Not open yet' } });
+}
+
 async function planned(to: Industry) {
+  await assertTradeOpen(to);
   const org = await db().organization.findFirstOrThrow({ select: { id: true, industry: true } });
   if (org.industry === to) throw new AppError('VALIDATION_FAILED', `Your business is already set up as ${nameOf(to)}`, { fields: { industry: 'Choose another kind of business' } });
   const sub = await db().subscription.findFirst({ select: { planId: true, features: true, usersLimit: true, branchesLimit: true, warehousesLimit: true, priceMonthlyMinor: true, priceAnnualMinor: true } });
