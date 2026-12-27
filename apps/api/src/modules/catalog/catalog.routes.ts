@@ -23,6 +23,7 @@ import { assertFreeBarcode, barcodeOwner } from './packs.routes';
 import { lookUpBarcode } from './barcode-provider';
 import { designIds } from './designs';
 import { duplicateProductField, productIn, productOut, RECIPE_INCLUDE, recipeOut } from './product-view';
+import { photoList } from './photo';
 
 export const catalogRouter = Router();
 
@@ -297,7 +298,7 @@ catalogRouter.get('/products/:id', requirePermission('catalog.product.view'), as
   const reserved = await db().reservedStock.findMany({ where: { productId: id, qtyMilli: { gt: 0 }, ...at }, select: { id: true, warehouseId: true, qtyMilli: true } });
   const held = await stockByProduct(family.map((v) => v.id), at);
   const variants = family.map((v) => ({ ...productOut(v), stockMilli: held.get(v.id) ?? 0 }));
-  res.json({ product: productOut(product), stock, reserved, batches, serials, variants, recipe: recipe ? recipeOut(recipe) : null });
+  res.json({ product: productOut(product), photos: await photoList(req.auth!.organizationId, id), stock, reserved, batches, serials, variants, recipe: recipe ? recipeOut(recipe) : null });
 });
 
 catalogRouter.post('/products', requirePermission('catalog.product.create'), async (req, res) => {

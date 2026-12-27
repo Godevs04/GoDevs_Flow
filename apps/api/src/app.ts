@@ -35,6 +35,7 @@ import { salesRouter } from './modules/sales/sales.routes';
 import { packsRouter } from './modules/catalog/packs.routes';
 import { priceListsRouter } from './modules/crm/price-lists.routes';
 import { dealersRouter } from './modules/crm/dealers.routes';
+import { expiryNoticesRouter } from './modules/inventory/expiry-notices';
 import { holdsRouter } from './modules/inventory/holds.routes';
 import { gridRouter } from './modules/catalog/grid.routes';
 import { hideCosts } from './modules/catalog/costs';
@@ -150,7 +151,7 @@ export function createApp() {
   v1.use(
     accountRouter, orgRouter, usersRouter, adminRouter,
     catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, printingRouter, reportsRouter,
-    receiptFilesRouter, packsRouter, gridRouter, holdsRouter, priceListsRouter, dealersRouter, photoRouter, promotionsRouter, restaurantRouter, retailRouter, electronicsRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
+    receiptFilesRouter, packsRouter, gridRouter, expiryNoticesRouter, holdsRouter, priceListsRouter, dealersRouter, photoRouter, promotionsRouter, restaurantRouter, retailRouter, electronicsRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
     hotelRouter,
     healthcareRouter, salonRouter,
     projectsRouter, constructionRouter, agricultureRouter,
