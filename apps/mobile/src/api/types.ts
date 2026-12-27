@@ -60,7 +60,7 @@ export interface Product {
   salePriceMinor: number; wholesalePriceMinor?: number | null; offer?: { priceMinor?: number | null; from?: string | null; to?: string | null } | null; mrpMinor: number | null; mrpExempt?: boolean; packs?: Pack[]; tracking: 'none' | 'batch' | 'serial'; trackInventory: boolean; isWeighed: boolean;
   reorderLevelMilli: number; brand: string | null; hsn: string | null; description: string | null; attributes: Record<string, string> | null;
   drug: { genericName?: string; schedule?: string; manufacturer?: string; composition?: string; packSize?: string } | null; menu?: { station?: string; foodType?: string; modifiers?: { name: string; priceMinor: number }[] } | null; stockMilli?: number;
-  status?: 'active' | 'archived'; categoryId?: string | null; imageUrl?: string | null; variantGroupId?: string | null; /** Only in the list of styles: how many sizes and colours it has. */ variantCount?: number; details?: ProductDetails | null; minAdvertisedMinor?: number | null; reorderQtyMilli?: number; pluCode?: string | null; warrantyMonths?: number | null; nonReturnable?: boolean; custom?: Record<string, unknown> | null;
+  status?: 'active' | 'archived'; categoryId?: string | null; imageUrl?: string | null; /** Only on the item itself, the first one first. */ photos?: { id: string; url: string; first: boolean }[]; variantGroupId?: string | null; /** Only in the list of styles: how many sizes and colours it has. */ variantCount?: number; details?: ProductDetails | null; minAdvertisedMinor?: number | null; reorderQtyMilli?: number; pluCode?: string | null; warrantyMonths?: number | null; nonReturnable?: boolean; custom?: Record<string, unknown> | null;
   /** Left out by the server for people who may not see what goods cost. */
   purchasePriceMinor?: number; avgCostMinor?: number;
 }
@@ -93,12 +93,16 @@ export interface Hold {
 }
 
 export type SalesOrderStatus = 'draft' | 'confirmed' | 'part_fulfilled' | 'fulfilled' | 'closed' | 'cancelled';
-export interface SalesOrder { id: string; number: string; date: string; status: SalesOrderStatus; branchId: string; warehouseId: string; customerId: string; customerName: string; customerPhone?: string | null; customerRef?: string | null; promisedAt?: string | null; note?: string | null; endReason?: string | null; totalMinor: number }
+export interface SalesOrder { id: string; number: string; date: string; status: SalesOrderStatus; branchId: string; warehouseId: string; customerId: string; customerName: string; customerPhone?: string | null; customerRef?: string | null; promisedAt?: string | null; note?: string | null; endReason?: string | null; creditApprovedByName?: string | null; totalMinor: number }
 export interface SalesOrderRow extends SalesOrder { orderedMilli: number; deliveredMilli: number; keptMilli: number }
-export interface SalesOrderLine { productId: string; name: string; sku: string; unit: string; qtyMilli: number; fulfilledQtyMilli: number; heldQtyMilli: number; freeMilli: number; unitPriceMinor: number; totalMinor: number; tracking: 'none' | 'batch' | 'serial' }
+export interface SalesOrderLine { productId: string; name: string; sku: string; unit: string; qtyMilli: number; fulfilledQtyMilli: number; returnedQtyMilli?: number; heldQtyMilli: number; freeMilli: number; unitPriceMinor: number; totalMinor: number; tracking: 'none' | 'batch' | 'serial' }
 export interface SalesOrderDetail {
   order: SalesOrder & { subtotalMinor: number; discountMinor: number; taxMinor: number; lines: SalesOrderLine[] };
   bills: { id: string; number: string; date: string; totalMinor: number; balanceMinor: number; status: string }[];
+  challans?: { id: string; number: string; dispatchedAt: string | null; deliveredAt: string | null; receivedBy: string | null; transporter: string | null; vehicleNo: string | null }[];
+  /** Only with advanced wholesale. */
+  credit?: { owedMinor: number; onOrderMinor: number; limitMinor: number; leftMinor: number | null } | null;
+  history?: { id: string; at: string; summary: string; actorName: string | null }[];
   customer: { id: string; name: string; phone: string | null; balanceMinor: number; creditLimitMinor: number } | null;
 }
 

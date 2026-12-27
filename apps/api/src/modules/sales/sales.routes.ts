@@ -14,6 +14,7 @@ import { requirePermission } from '../../middleware/auth';
 import { branchContext, createExchange, exchangeNoteKey, createReturn, createSale, previewExchange, quoteSale, VOID_BLOCKED_SOURCES, voidSale, type ReturnPlace } from './sales.service';
 import { sellerGstin } from '../../lib/gst';
 import { ordersRouter } from './orders.routes';
+import { assertPolicy, returnLine } from './return-policy';
 import { assertNotPaidTwice, closeShift, correctShift, SHIFT_INCLUDE, shiftDetail, shiftOut } from './cash-drawer';
 import { INVOICE_INCLUDE, invoiceHead, invoiceOut } from './views';
 import { dispatchRouter } from './dispatch.routes';
@@ -121,8 +122,6 @@ salesRouter.get('/sales/:id', requirePermission('pos.sale.view'), async (req, re
   res.json({ invoice: invoiceOut(inv), returns });
 });
 
-const returnLine = z.object({ index: z.number().int().min(0), qtyMilli, /** What the inspection found; left out, `restock` decides. */ condition: z.enum(['saleable', 'damaged', 'quarantine']).optional() });
-
 /** Goods handed in at another branch than the one that sold them: allowed by the business, and only within one GST registration. */
 async function returnPlace(req: Request, soldAt: string, branchId: string): Promise<ReturnPlace> {
   const ctx = await ctxFrom(req);
@@ -142,24 +141,6 @@ async function returnable(req: Request, atBranchId?: string): Promise<{ id: stri
   const at = atBranchId && atBranchId !== inv.branchId ? await returnPlace(req, inv.branchId, atBranchId) : undefined;
   if (!at && !mine.all && !mine.branchIds.includes(inv.branchId)) throw notFound('Invoice');
   return { id, at };
-}
-
-/** The shop's own rules for taking goods back. Somebody with the right to approve may go beyond them; that is written to the log. */
-async function assertPolicy(req: Request, id: string, input: { lines: { condition?: string }[]; refundMethod?: string }): Promise<string | null> {
-  const { settings } = await ctxFrom(req);
-  const rule = settings.trade.returns;
-  if (rule.inspect && input.lines.some((l) => !l.condition)) throw new AppError('VALIDATION_FAILED', 'Look at the goods first and say whether each is fit for sale, damaged or to be checked', { fields: { 'lines.0.condition': 'Required' } });
-  const beyond: string[] = [];
-  if (rule.days !== null) {
-    const { date } = (await db().salesInvoice.findUnique({ where: { id }, select: { date: true } }))!;
-    const last = new Date(date.getFullYear(), date.getMonth(), date.getDate() + rule.days + 1);
-    if (new Date() >= last) beyond.push(`the ${rule.days} days for returns are over`);
-  }
-  if (input.refundMethod && input.refundMethod !== 'adjust_balance' && !(rule.methods as string[]).includes(input.refundMethod)) beyond.push(`money is not given back this way (${input.refundMethod.replace('_', ' ')})`);
-  if (!beyond.length) return null;
-  const why = beyond.join(', and ');
-  if (!evaluate(req.auth!, 'pos.return.approve').allowed) throw new AppError('FORBIDDEN', `${why[0]!.toUpperCase()}${why.slice(1)}. Ask a manager who may approve it.`, { permission: 'pos.return.approve' });
-  return why;
 }
 
 salesRouter.post('/sales/:id/return', requirePermission('pos.sale.refund'), async (req, res) => {

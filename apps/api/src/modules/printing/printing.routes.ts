@@ -125,7 +125,8 @@ printingRouter.patch('/settings/business', requirePermission('core.organization.
   const s = await db().businessSettings.upsert({ where: { organizationId: req.auth!.organizationId }, update: data, create: data });
   const changes = Object.fromEntries(Object.entries(input).filter(([k, v]) => (typeof v === 'object' ? JSON.stringify(k === 'tradeConfig' ? readTradeConfig(before?.tradeConfig) : (before as Record<string, unknown> | null)?.[k]) !== JSON.stringify(v) : (before as Record<string, unknown> | null)?.[k] !== v)).map(([k, v]) => [k, { from: (before as Record<string, unknown> | null)?.[k] ?? null, to: v }]));
   if (Object.keys(changes).length) await audit(req, { action: 'settings.updated', entity: 'businessSettings', changes, summary: `Billing settings changed: ${Object.keys(changes).join(', ')}` });
-  res.json(s);
+  // The same form as when it is read: the website puts this answer in place of the one it had.
+  res.json({ ...s, tradeConfig: readTradeConfig(s.tradeConfig) });
 });
 
 /** Invoice logo, stored as a small data URL on the organisation (raster only: SVG can carry script). */

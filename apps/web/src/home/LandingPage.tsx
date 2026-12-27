@@ -12,7 +12,7 @@ import { INDUSTRY_LABEL } from '../lib/format';
 import { BrandLogo, Wordmark } from '../ui/brand';
 import { catalogQuery } from './catalog-query';
 import { SiteLinks } from './layout';
-import { rupees, trialDaysOf, type Catalog, type CatalogModule as Mod } from './pricing/catalog';
+import { rupees, shownPlans, trialDaysOf, type Catalog, type CatalogModule as Mod } from './pricing/catalog';
 import { PRICES_APPROVED, TEXT } from './pricing/content';
 import { FinalCta } from './pricing/FinalCta';
 import { SectionHead } from './pricing/parts';
@@ -54,7 +54,7 @@ export function LandingPage() {
         <HowBuyingWorks />
         <PricingSection catalog={catalog.data} loading={catalog.isLoading} failed={catalog.isError} />
         <Foundations />
-        <PlanFAQ trialDays={trialDays} />
+        <PlanFAQ trialDays={trialDays} professional={shownPlans(catalog.data).includes('professional')} />
         <FinalCta trialDays={trialDays} />
       </main>
       <Footer />

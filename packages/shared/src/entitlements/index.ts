@@ -34,8 +34,9 @@ export interface FeatureDef {
 export const FEATURES = {
   'mobile.access': { name: 'Android and iPhone app', kind: 'switch', state: 'available', group: 'Apps', benefit: 'Run the business from your phone: sales, stock, barcode scanning, receiving goods and cash.' },
   'purchasing.orders': { name: 'Purchase orders', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Order from suppliers in writing, approve orders, and receive goods against them.', permissions: ['purchasing.order.'] },
-  'wholesale.price_lists': { name: 'Price lists', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Give each dealer the agreed price, also by quantity.', permissions: ['wholesale.pricelist.'], module: 'wholesale' },
+  'wholesale.price_lists': { name: 'Price lists', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Give each dealer the agreed price of every item.', permissions: ['wholesale.pricelist.'], module: 'wholesale' },
   'wholesale.sales_orders': { name: 'Sales orders', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Take orders, keep stock for them and deliver in parts.', permissions: ['wholesale.order.'], module: 'wholesale' },
+  'wholesale.advanced': { name: 'Advanced wholesale', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Dealer classes, quantity prices and discounts by category, approval of price changes, credit checks on orders, back orders and wholesale reports.', permissions: ['wholesale.dealer.', 'wholesale.backorder.', 'wholesale.report.', 'wholesale.pricelist.approve'], module: 'wholesale' },
   'automation.approvals': { name: 'Approval workflows', kind: 'switch', state: 'available', group: 'Automation', benefit: 'Send large orders or leave to the right person before they go through.' },
   users: { name: 'Users', kind: 'limit', state: 'available', group: 'Capacity', unit: 'users', benefit: 'Give more of your team their own sign-in and rights.' },
   branches: { name: 'Branches', kind: 'limit', state: 'available', group: 'Capacity', unit: 'branches', benefit: 'Manage more locations from one account.' },
@@ -134,7 +135,12 @@ export const heldBackPermissions = (e: Pick<Entitlements, 'switches'>): string[]
   FEATURE_IDS.flatMap((id) => (featureDef(id).permissions && !e.switches.includes(id) ? [...featureDef(id).permissions!] : []));
 
 /** The feature a held-back permission belongs to. */
-export const featureOfPermission = (permission: string) => FEATURE_IDS.find((id) => featureDef(id).permissions?.some((p) => permission.startsWith(p)));
+export function featureOfPermission(permission: string): FeatureId | undefined {
+  // One right of a resource can need more than the rest of it: the closest match decides.
+  let best: { id: FeatureId; length: number } | undefined;
+  for (const id of FEATURE_IDS) for (const p of featureDef(id).permissions ?? []) if (permission.startsWith(p) && p.length > (best?.length ?? 0)) best = { id, length: p.length };
+  return best?.id;
+}
 
 /**
  * The approved packaging, used to set up a new installation, the demo data and the tests. Amounts that nobody has
@@ -142,7 +148,7 @@ export const featureOfPermission = (permission: string) => FEATURE_IDS.find((id)
  */
 const COUNTED = { 'automation.runs': null, 'messages.email': null, 'messages.whatsapp': null } satisfies FeatureValues;
 const GROWTH = { 'mobile.access': true, 'purchasing.orders': true, 'wholesale.price_lists': true, 'wholesale.sales_orders': true, 'automation.approvals': true, 'storage.files_mb': null, ...COUNTED } satisfies FeatureValues;
-const PROFESSIONAL = { ...GROWTH, 'api.public_access': true, 'api.webhooks': true, 'api.calls': null } satisfies FeatureValues;
+const PROFESSIONAL = { ...GROWTH, 'wholesale.advanced': true, 'api.public_access': true, 'api.webhooks': true, 'api.calls': null } satisfies FeatureValues;
 export const APPROVED_FEATURES: Record<'starter' | 'growth' | 'professional' | 'enterprise', FeatureValues> = {
   starter: { 'storage.files_mb': null, ...COUNTED },
   growth: GROWTH,

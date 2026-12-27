@@ -112,8 +112,11 @@ test('neither shop can open the goods, batches, orders or reports of the other',
   expect((await shoes.call(`/stock/batches/${batch}`)).status).toBe(404);
   expect((await shoes.call(`/stock/batches/${batch}/status`, { method: 'POST', data: { status: 'recalled', reason: 'Not mine to stop' } })).status).toBe(404);
   expect((await food.call(`/products/${shoe}/grid`, { method: 'PATCH', data: { items: [{ id: shoe, salePriceMinor: 100 }] } })).status).toBe(404);
-  // Not part of this shop's agreement: refused by the server, not only hidden.
-  expect((await food.call('/price-lists', { method: 'POST', data: { name: 'x', items: [] } })).status).toBe(403);
   expect((await food.call('/products?q=Runner')).body.items).toHaveLength(0);
-  await shoes.close(); await food.close();
+  // Both of these demo shops may use dealer classes; a shop without them is refused by the server, not only in the menu.
+  // (What Growth has after switching wholesale on is in p5-entitlements.test.ts.)
+  const growth = await session('owner@vastra.demo');
+  expect((await growth.call('/dealer-classes')).status).toBe(403);
+  expect((await growth.call('/dealer-classes', { method: 'POST', data: { name: 'Gold' } })).status).toBe(403);
+  await shoes.close(); await food.close(); await growth.close();
 });

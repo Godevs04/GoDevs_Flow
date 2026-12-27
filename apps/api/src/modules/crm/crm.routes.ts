@@ -12,7 +12,7 @@ import { minor, uuid, optStr } from '../../lib/z';
 import { requireOwner, requirePermission } from '../../middleware/auth';
 import { findReceiptByKey, receivePayment, voidReceipt } from '../sales/sales.service';
 import { receiptOut } from '../sales/views';
-import { assertPriceList, createCustomer, customerSchema, dupPhone, stateOf } from './customers';
+import { assertCredit, assertPriceList, createCustomer, customerSchema, dupPhone, stateOf } from './customers';
 import { customFromBody } from '../customization/custom-fields';
 
 export const crmRouter = Router();
@@ -93,7 +93,7 @@ crmRouter.patch('/customers/:id', requirePermission('crm.customer.edit'), async 
   const input = parsePatch(customerSchema.partial(), req.body);
   const before = await db().customer.findUnique({ where: { id } });
   if (!before) throw notFound('Customer');
-  if ('creditLimitMinor' in input && input.creditLimitMinor !== before.creditLimitMinor && !(await import('@godevsflow/shared/permissions')).evaluate(req.auth!, 'crm.customer.edit').allowed) throw new AppError('FORBIDDEN', 'Not allowed');
+  assertCredit(req, input, before);
   await assertPriceList(req, input.priceListId, before.priceListId);
   const stateCode = stateOf({ gstin: 'gstin' in input ? input.gstin : before.gstin, address: 'address' in input ? input.address : before.address });
   const custom = await customFromBody(req, 'customer', before);
@@ -101,7 +101,7 @@ crmRouter.patch('/customers/:id', requirePermission('crm.customer.edit'), async 
   const c = await db().customer
     .update({ where: { id }, data: { ...rest, ...emptied(rest, ['phone', 'email', 'gstin', 'group', 'notes']), address: jsonValue(address), measurements: jsonValue(measurements), ...(custom && { custom: custom as Prisma.InputJsonValue }), stateCode } })
     .catch(dupPhone);
-  const changes = diff(before as never, c as never, ['name', 'phone', 'gstin', 'creditLimitMinor', 'priceTier', 'priceListId']);
+  const changes = diff(before as never, c as never, ['name', 'phone', 'gstin', 'creditLimitMinor', 'creditDays', 'priceTier', 'priceListId']);
   if (Object.keys(changes).length) await audit(req, { action: 'customer.updated', entity: 'customer', entityId: id, changes, summary: `Customer ${c.name} updated` });
   res.json(c);
 });

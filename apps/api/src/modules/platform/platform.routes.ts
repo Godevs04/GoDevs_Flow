@@ -17,7 +17,7 @@ import { UUID_RE } from '../../lib/z';
 import { authenticatePlatform, requirePlatformRole, type PlatformAuth } from '../../middleware/auth';
 import { authLimiter, requireClientHeader } from '../../middleware/security';
 import { industryHistory } from '../core/industry-change.service';
-import { applyPlanEntitlements, callOffChange, getAccount, inOrgTx, keptPlan, lockSubscription, planConflicts, refuseConflict, tenantAudit, tenantExists, withLimits } from './billing.service';
+import { applyPlanEntitlements, callOffChange, getAccount, grantPlanModules, inOrgTx, keptPlan, lockSubscription, planConflicts, refuseConflict, tenantAudit, tenantExists, withLimits } from './billing.service';
 import { config } from '../../config';
 import { sellerProblem } from './payment-adapters';
 import { testMail } from './mail-templates';
@@ -441,9 +441,10 @@ platformRouter.post('/plans/:id/apply-additions', requirePlatformRole('super_adm
       const s = await tx.subscription.findFirst({ where: { planId: id } });
       if (!s) return false;
       const next = addedTo(s, plan);
-      if (!next) return false;
-      await tx.subscription.update({ where: { id: s.id }, data: next });
-      return true;
+      if (next) await tx.subscription.update({ where: { id: s.id }, data: next });
+      // Modules the plan has gained can be switched on by the customer; what they bought or switched off stays as it is.
+      const granted = await grantPlanModules(plan);
+      return Boolean(next) || granted > 0;
     }));
     if (did) { changed++; await refreshLiveAccess(organizationId); }
   }

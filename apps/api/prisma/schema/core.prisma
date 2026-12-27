@@ -366,8 +366,10 @@ model Branch {
   supplierClaims    SupplierClaim[]
 
   // quarantine and sales orders
-  stockHolds  StockHold[]
-  salesOrders SalesOrder[]
+  stockHolds          StockHold[]
+  salesOrders         SalesOrder[]
+  dealerBranches      DealerBranch[]
+  expirySubscriptions ExpirySubscription[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -424,6 +426,7 @@ model Warehouse {
   cropCycles        CropCycle[]
   inputApplications InputApplication[]
   harvests          Harvest[]
+  expiryNotices     ExpiryNotice[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -510,6 +513,7 @@ model User {
   supportConversations SupportConversation[]
   supportMessages      SupportMessage[]
   supportCalls         SupportCall[]
+  expirySubscriptions  ExpirySubscription[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, email])

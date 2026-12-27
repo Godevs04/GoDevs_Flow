@@ -71,8 +71,9 @@ test('Starter: a page outside the plan explains itself, and the subscription pag
   // During the trial there is nothing to add it to yet.
   await expect(page.getByText(extra)).toBeVisible();
   await expect(page.getByText('These can be added once your subscription has started.')).toBeVisible();
-  // In no plan on sale, so not mentioned.
-  await expect(page.getByText(/Public API|Webhooks/)).toHaveCount(0);
+  // Professional is on sale and has it. What no plan on sale has is not mentioned.
+  await expect(page.getByText('Public API (not in your plan)')).toBeVisible();
+  await expect(page.getByText(/AI assistant|Customer portal/)).toHaveCount(0);
   await shot(page, 'p5-05-subscription-use');
   await page.goto('/app/settings');
   await expect(page.getByRole('link', { name: 'API and webhooks' })).toHaveCount(0);

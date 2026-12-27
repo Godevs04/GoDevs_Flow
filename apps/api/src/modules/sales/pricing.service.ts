@@ -7,6 +7,7 @@ import { db } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError } from '../../lib/errors';
 import { chargesGst, saleRates } from '../../lib/gst';
+import { dealerDiscount, hasAdvanced, less, listsFor, type PartyTerms, type RunningList } from '../crm/dealer-terms';
 import { loadPacks, packOf, perPack, perUnit, unitsIn, type LinePack } from '../catalog/packs';
 import type { ProductRow } from '../catalog/product-view';
 import { allocateBatches } from '../inventory/stock.service';
@@ -36,6 +37,8 @@ export interface PriceLineInput {
   discountMinor?: number;
   batchId?: string;
   taxRate?: number;
+  /** Where a trusted price came from (an order's line). */
+  priceListId?: string | null;
 }
 export interface PricedLine {
   p: ProductRow | undefined;
@@ -43,6 +46,8 @@ export interface PricedLine {
   qtyMilli: number;
   unitPriceMinor: number;
   listPriceMinor: number;
+  /** The price list the price is from, when it was left as it is. */
+  priceListId: string | null;
   pack: LinePack | null;
   offerDiscountMinor: number;
   calc: CalcLineInput;
@@ -50,26 +55,48 @@ export interface PricedLine {
 
 const runningOffer = (p: Priced, now: Date) => { const o = offerOf(p); return o?.priceMinor != null && (!o.from || o.from <= now) && (!o.to || o.to >= now); };
 
+type Customer = PartyTerms & { priceTier?: string | null };
+interface Agreed { priceMinor: number; listId: string | null }
+const parentsOf = async () => new Map((await db().category.findMany({ select: { id: true, parentId: true } })).map((c) => [c.id, c.parentId]));
+/** A category and those above it, the closest first. */
+const above = (parents: Map<string, string | null>, id: string | null) => { const out: string[] = []; for (let c = id; c && !out.includes(c); c = parents.get(c) ?? null) out.push(c); return out; };
+
 /**
  * The prices agreed with a customer, by line. A price on an item counts that item's units; a price on a design counts the units
- * of all its sizes and colours together, so a carton of mixed sizes reaches the carton price. The item's own price comes first.
+ * of all its sizes and colours together, so a carton of mixed sizes reaches the carton price; a category discount counts the
+ * units of the category. Which list and which price comes first is in crm/dealer-terms.ts.
  */
-async function agreedPrices(ctx: Ctx, priceListId: string | null | undefined, lines: { p: ProductRow | undefined; qtyMilli: number }[], now: Date): Promise<Map<number, number>> {
-  const out = new Map<number, number>();
-  if (!priceListId || ctx.heldBack.includes('wholesale.pricelist.')) return out;
-  const list = await db().priceList.findFirst({ where: { id: priceListId, archivedAt: null, AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: now } }] }, { OR: [{ endsAt: null }, { endsAt: { gte: now } }] }] }, select: { id: true } });
-  if (!list) return out;
+async function agreedPrices(ctx: Ctx, customer: Customer | null, lines: { p: ProductRow | undefined; qtyMilli: number }[], now: Date): Promise<Map<number, Agreed>> {
+  const out = new Map<number, Agreed>();
+  const [lists, rate] = await Promise.all([listsFor(ctx, customer, now), dealerDiscount(ctx, customer)]);
+  if (!lists.length && !rate) return out;
   const designOf = (p: ProductRow) => p.variantGroupId ?? p.id;
   const ids = [...new Set(lines.flatMap(({ p }) => (p ? [p.id, designOf(p)] : [])))];
-  const steps = await db().priceListItem.findMany({ where: { priceListId: list.id, productId: { in: ids } }, orderBy: { minQtyMilli: 'desc' } });
-  if (!steps.length) return out;
+  const steps = lists.length ? await db().priceListItem.findMany({ where: { priceListId: { in: lists.map((l) => l.id) }, productId: { in: ids }, ...(hasAdvanced(ctx) ? {} : { minQtyMilli: 0 }) }, orderBy: { minQtyMilli: 'desc' } }) : [];
+  const parents = lists.some((l) => l.rules.some((r) => r.categoryId)) ? await parentsOf() : new Map<string, string | null>();
   const total = (match: (p: ProductRow) => boolean) => lines.reduce((a, l) => a + (l.p && match(l.p) ? l.qtyMilli : 0), 0);
+  // Offers are for the counter: a discount for a dealer is taken from the price without them.
+  const usual = (p: ProductRow) => priceFor({ salePriceMinor: p.salePriceMinor, wholesalePriceMinor: p.wholesalePriceMinor }, customer?.priceTier, now);
+
+  const inList = (l: RunningList, p: ProductRow): number | undefined => {
+    const mine = steps.filter((s) => s.priceListId === l.id);
+    const step = mine.find((s) => s.productId === p.id && s.minQtyMilli <= total((x) => x.id === p.id))
+      ?? mine.find((s) => s.productId === designOf(p) && s.minQtyMilli <= total((x) => designOf(x) === designOf(p)));
+    if (step) return step.priceMinor;
+    for (const c of [...above(parents, p.categoryId), null]) {
+      const fits = l.rules.filter((r) => r.categoryId === c && r.minQtyMilli <= total((x) => c === null || above(parents, x.categoryId).includes(c)));
+      const rule = fits.sort((x, y) => y.minQtyMilli - x.minQtyMilli)[0];
+      if (rule) return less(usual(p), rule.discountRate);
+    }
+    return undefined;
+  };
   lines.forEach(({ p }, i) => {
     if (!p) return;
-    const ofItem = steps.find((s) => s.productId === p.id && s.minQtyMilli <= total((x) => x.id === p.id));
-    const ofDesign = steps.find((s) => s.productId === designOf(p) && s.minQtyMilli <= total((x) => designOf(x) === designOf(p)));
-    const step = ofItem ?? ofDesign;
-    if (step) out.set(i, step.priceMinor);
+    for (const l of lists) {
+      const priceMinor = inList(l, p);
+      if (priceMinor !== undefined) { out.set(i, { priceMinor, listId: l.id }); return; }
+    }
+    if (rate) out.set(i, { priceMinor: less(usual(p), rate), listId: null });
   });
   return out;
 }
@@ -95,7 +122,7 @@ async function runningOffers(at: Date) {
 }
 
 export async function priceLines(ctx: Ctx, input: {
-  branchId: string; lines: PriceLineInput[]; customer: { priceTier?: string | null; priceListId?: string | null } | null; billDiscountMinor?: number;
+  branchId: string; lines: PriceLineInput[]; customer: Customer | null; billDiscountMinor?: number;
 }, o: {
   /** Refuse a price the person may not set. Off for totals that other modules only display. */
   checkPrices?: boolean;
@@ -112,7 +139,7 @@ export async function priceLines(ctx: Ctx, input: {
   const byId = new Map((await db().product.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.productId))] } } })).map((p) => [p.id, p]));
   const packs = await loadPacks(input.lines);
   const mayPrice = o.trustedPrices || ctx.can('catalog.price.edit');
-  const agreed = await agreedPrices(ctx, input.customer?.priceListId, input.lines.map((l) => {
+  const agreed = await agreedPrices(ctx, input.customer, input.lines.map((l) => {
     const size = (l.unitId ? packs.get(l.unitId)?.sizeMilli : undefined) ?? l.pack?.packSizeMilli;
     return { p: byId.get(l.productId), qtyMilli: size ? Math.round((l.qtyMilli * size) / 1000) : l.qtyMilli };
   }), now);
@@ -125,7 +152,7 @@ export async function priceLines(ctx: Ctx, input: {
     const unit = p ? packOf(packs, l, 'forSale', i, p.name) : null;
     const pack = unit ? { packUnitId: unit.id, packName: unit.name, packSizeMilli: unit.sizeMilli } : l.pack ?? null;
     // An agreed price comes before the wholesale price. A running offer still wins when it is lower.
-    const own = agreed.get(i);
+    const own = agreed.get(i)?.priceMinor;
     const usual = p ? priceFor(p, tier, now) : 0;
     const unitList = own === undefined ? usual : p && runningOffer(p, now) ? Math.min(own, usual) : own;
     const fromList = own !== undefined && unitList === own;
@@ -155,6 +182,7 @@ export async function priceLines(ctx: Ctx, input: {
     takes.push(!p || pack || o.trustedPrices || price !== list || l.discountRate || l.discountMinor || onItemOffer ? 'none' : fromList || (tier === 'wholesale' && p.wholesalePriceMinor) ? 'wholesale' : 'any');
     lines.push({
       p, qtyMilli, calc, offerDiscountMinor: 0, listPriceMinor: pack ? perUnit(list, pack.packSizeMilli) : list,
+      priceListId: o.trustedPrices ? l.priceListId ?? null : fromList && price === list ? agreed.get(i)!.listId : null,
       unitPriceMinor: pack ? perUnit(price, pack.packSizeMilli) : price, pack: pack && { ...pack, packQtyMilli: l.qtyMilli, packPriceMinor: price },
     });
   }
@@ -163,12 +191,11 @@ export async function priceLines(ctx: Ctx, input: {
   if (o.applyOffers) {
     const running = await runningOffers(now);
     if (running.length) {
-      const parents = running.some((x) => x.items.some((t) => t.categoryId)) ? new Map((await db().category.findMany({ select: { id: true, parentId: true } })).map((c) => [c.id, c.parentId])) : new Map<string, string | null>();
-      const above = (id: string | null) => { const out: string[] = []; for (let c = id; c && !out.includes(c); c = parents.get(c) ?? null) out.push(c); return out; };
+      const parents = running.some((x) => x.items.some((t) => t.categoryId)) ? await parentsOf() : new Map<string, string | null>();
       const r = applyOffers(lines.map((x, i): OfferLine => {
         const gross = Math.round((x.calc.unitPriceMinor * x.calc.qtyMilli) / 1000);
         return {
-          productId: x.p?.id ?? '', variantGroupId: x.p?.variantGroupId, categoryIds: above(x.p?.categoryId ?? null), qtyMilli: x.calc.qtyMilli, unitPriceMinor: x.calc.unitPriceMinor,
+          productId: x.p?.id ?? '', variantGroupId: x.p?.variantGroupId, categoryIds: above(parents, x.p?.categoryId ?? null), qtyMilli: x.calc.qtyMilli, unitPriceMinor: x.calc.unitPriceMinor,
           taxRate: x.calc.taxRate, cessRate: x.calc.cessRate, priceIncludesTax: x.calc.priceIncludesTax, counted: Boolean(x.p && needsWholeQty(x.p)), takes: takes[i]!,
           manualDiscountMinor: Math.min(gross, Math.round((gross * (x.calc.discountRate ?? 0)) / 10_000) + (x.calc.discountMinor ?? 0)),
         };

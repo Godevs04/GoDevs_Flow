@@ -28,6 +28,9 @@ async function switchOn(wanted: string[], actorId: string | undefined) {
   return activated;
 }
 
+/** Dealer functions are what Professional is bought for, so they are on from the start, whatever the trade. On Growth the business switches them on when it sells to dealers. */
+export const switchOnDealers = async (plan: { features: unknown }, actorId?: string) => ((plan.features as Record<string, unknown> | null)?.['wholesale.advanced'] === true ? switchOn([...requiredChain('wholesale'), 'wholesale'].filter((m) => m !== 'core'), actorId) : []);
+
 /** For a new business of a trade without its own setup: everything its plan includes, so that it can start to work. Trade packs are left out. */
 export async function switchOnPlan(planModules: readonly string[], actorId: string) {
   const wanted = [...new Set(planModules.filter((m) => getModule(m)?.category !== 'industry').flatMap((m) => [...requiredChain(m), m]))].filter((m) => m !== 'core');

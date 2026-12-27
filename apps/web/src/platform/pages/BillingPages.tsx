@@ -329,8 +329,9 @@ export function SettingsTab() {
     setRegistered(Boolean(settings.data.gstin));
   }, [settings.data]);
   const save = useMutation({
-    mutationFn: () => {
-      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, openIndustries, address, bank } = d!; // Bank details from before online payment are kept, but shown to nobody.
+    // Given the values on screen: the ones known here are a moment older just after the form appears.
+    mutationFn: ({ d, registered }: { d: BillingSettings; registered: boolean }) => {
+      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, openIndustries, address, bank } = d; // Bank details from before online payment are kept, but shown to nobody.
       return platformApi.put('/billing/settings', { legalName, gstin: (registered && gstin) || '', pan: pan ?? '', state, email: email ?? '', phone: phone ?? '', sac, gstRate: registered ? Number(gstRate) : 0, invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), industryChangeMonths: Number(industryChangeMonths), industryChangeExtra, openIndustries, address: address ?? undefined, bank: bank ?? undefined });
     },
     onSuccess: async () => (setErrors({}), await qc.invalidateQueries({ queryKey: ['p', 'billing', 'settings'] }), toast.success('Billing settings saved. New invoices use them.')),
@@ -338,7 +339,7 @@ export function SettingsTab() {
   });
   if (settings.isLoading || !d) return settings.isError ? <Panel><ErrorState error={settings.error} onRetry={() => settings.refetch()} /></Panel> : <Skeleton className="h-64 w-full" />;
   // Without a GSTIN the server charges no GST, so a forgotten number would quietly switch GST off.
-  const submit = () => (registered && !d.gstin?.trim() ? setErrors({ gstin: 'Enter the GSTIN, or switch GST off' }) : save.mutate());
+  const submit = () => (registered && !d.gstin?.trim() ? setErrors({ gstin: 'Enter the GSTIN, or switch GST off' }) : save.mutate({ d, registered }));
   const set = (k: keyof BillingSettings) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, [k]: e.target.value });
   const setAddr = (k: keyof NonNullable<BillingSettings['address']>) => (e: React.ChangeEvent<HTMLInputElement>) => setD({ ...d, address: { ...d.address, [k]: e.target.value } });
   return (

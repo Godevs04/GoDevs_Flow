@@ -1,5 +1,7 @@
 # Release plan
 
+> **Newer decisions of 27 December 2026 come first:** Professional goes on sale, advanced wholesale belongs to it, and both migrations are released together. Use the [release runbook](../professional-wholesale/03-RELEASE-RUNBOOK.md). The parts below that say otherwise (sections 1, 4 and 6) are kept as a record.
+
 Nothing below has been done on the live system. Each step marked **yes needed** waits for your explicit yes.
 
 ## 1. Live migration
@@ -95,9 +97,8 @@ Nothing has to be changed by anybody, and no old address was removed. These diff
 
 ## 7. Known limits
 
-- Import and download of lists, price lists, usual mixes and the trade settings are changed on the website only.
+- Import and download of lists, usual mixes and the trade settings are changed on the website only.
 - The import does not take net content, shelf life or batches. Opening stock can be imported only for items without batches or serial numbers.
-- Pictures are added one at a time.
 - An order cannot be delivered with more than was ordered; the extra goods are received on their own.
 - The FSSAI number is checked for its 14 digits only. The software does not confirm that a licence is valid or that a label meets the law.
 - An outside security test has not been done.

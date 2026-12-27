@@ -61,7 +61,7 @@ async function dairyHistory(h: H) {
   const stock = h.user('stock@amirthamdairy.demo');
   const on = (d: number) => h.day(d, 12).toISOString().slice(0, 10);
   const supplier = (n: string) => h.suppliers.get(n)!.id;
-  await h.owner.patch('/settings/business', { tradeConfig: { sizeSystem: 'UK', returns: { days: 2, reasons: ['Date is over', 'Pack is open', 'Wrong product'], methods: ['cash', 'upi', 'store_credit'], inspect: true, otherBranch: false }, nearExpiryDays: 15, minDaysOnReceipt: 3 } });
+  await h.owner.patch('/settings/business', { tradeConfig: { sizeSystem: 'UK', returns: { days: 2, reasons: ['Date is over', 'Pack is open', 'Wrong product'], methods: ['cash', 'upi', 'store_credit'], inspect: true, otherBranch: false }, nearExpiryDays: 15, minDaysOnReceipt: 3, expiryNotices: { enabled: true, days: [15, 7, 3], onExpiry: true } } });
   type Row = { batchId: string; batchNo: string; product: { id: string } | null };
   const batches = async () => (await stock.get<{ items: Row[] }>('/stock/batches?all=true')).items;
   const batch = async (n: string) => (await batches()).find((x) => x.product?.id === id(n))?.batchId;

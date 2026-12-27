@@ -14,7 +14,7 @@ now. **Not built** is said plainly.
 | Import and export with sizes | New | One row for each size; rows of one name become one style. The list can be downloaded |
 | Copy a style | New | With its sizes, without stock |
 | Archive and search by size, colour, article number, barcode | Extended | |
-| Pictures | Existing | One for a style or for a size, added one at a time. **Many pictures in one step: not built** |
+| Pictures | Extended | Up to eight for a style or a size, several in one step, in any order |
 | Labels with colour and size | Extended | Three paper sizes; quantities from the size table |
 | Usual mixes of a carton | New | For example 6 to 10 as 1, 2, 3, 2, 1; fills the size table when ordering and receiving |
 | Stock by branch: free, held, quarantine, on the way | Extended | From the one stock ledger |
@@ -24,7 +24,8 @@ now. **Not built** is said plainly.
 | Size exchange on the original bill, price difference both ways | Extended | The original bill is never changed |
 | State of returned goods: good, damaged, to be checked | New | "To be checked" goes to quarantine and cannot be sold |
 | Return rules: days, reasons, ways to pay back, other branch | New | In Settings, part "Returns, dates and sizes". Going beyond them needs a right |
-| Price lists with quantity steps and a smallest order | New | Growth. On Starter every call is refused |
+| Price lists with one price for each item | New | Growth. On Starter every call is refused |
+| Dates, quantity steps, category discounts, smallest order, versions, dealer classes, back orders, dealer reports | New | Professional: [advanced wholesale](../professional-wholesale/02-ADVANCED-WHOLESALE.md) |
 | Sales orders with held stock and part delivery | New | Growth. On Starter every call is refused |
 | Credit limit, amounts owed, delivery papers | Existing | A delivery checks the limit like any bill |
 | Transfer: ask, agree, send, receive with missing or damaged goods | Extended | The direct transfer still works |
@@ -45,7 +46,7 @@ now. **Not built** is said plainly.
 | Expired, recalled or kept-back batch cannot be sold | Extended | Also not when it is chosen by hand |
 | Recall: where it came from, who bought it | New | |
 | Quarantine: put back, write off, send back to the supplier | New | Deciding needs its own right |
-| What expires soon | Extended | On the home page and under Batches & expiry, web and phone. **No separate message or mail: not built** |
+| What expires soon | Extended | On the home page and under Batches & expiry, web and phone; notices in the app and by mail, once for each batch and step |
 | Reports: batches, losses, bought against sold, expiring | New and existing | |
 | Processing, recipes, raw milk | Not built, as asked | |
 
@@ -60,7 +61,8 @@ now. **Not built** is said plainly.
 | Transfers in steps, with counting | Yes | Yes |
 | Quarantine, batches, recall | Yes | Yes |
 | Sales orders: take, confirm, deliver, end | Yes | Yes |
-| Price lists and usual mixes: keep | Yes | Used, but changed on the web only |
+| Price lists: keep | Yes | Yes |
+| Usual mixes: keep | Yes | Used, but changed on the web only |
 | Trade settings | Yes | Used, but changed on the web only |
 | Reports | Yes | Yes |
 

@@ -7,7 +7,7 @@ import { calculateDocument, stateCodeOf } from '@godevsflow/shared/billing';
 import { defaultSettings } from '@godevsflow/shared/printing';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { db, type Prisma } from '../../db/client';
+import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -15,11 +15,13 @@ import { chargesGst } from '../../lib/gst';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
-import { dateStr, minor, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
+import { dateStr, minor, optDay, uuid, optStr, PAY_METHOD, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { customFromBody } from '../customization/custom-fields';
 import { sellerOf } from '../printing/seller';
 import { linePack } from '../catalog/packs';
+import { requireFeature } from '../../lib/entitlements';
+import { createOrder, loadOrder } from './orders.service';
 import { priceLines, type PriceLineInput } from './pricing.service';
 import { branchContext, createSale, quoteSale } from './sales.service';
 import { customerColumns, INVOICE_INCLUDE, invoiceOut, QUOTATION_INCLUDE, quotationHead, quotationOut } from './views';
@@ -326,4 +328,43 @@ quotationsRouter.get('/print/quotations/:id', requirePermission('pos.quotation.v
     seller,
     terms: q.terms ?? terms,
   });
+});
+
+/**
+ * Makes a sales order of an accepted (or still open) quotation, once, at the quoted prices. The goods are billed when they go
+ * out. An order counts in the item's own unit: a quoted pack becomes its units, and what does not divide evenly stays exact
+ * through the discount of the line.
+ */
+quotationsRouter.post('/quotations/:id/order', requirePermission('pos.quotation.view'), requirePermission('wholesale.order.create'), requireFeature('wholesale.advanced'), async (req, res) => {
+  const id = idParam(req, 'id', 'Quotation');
+  const input = parse(z.object({ warehouseId: uuid.optional(), customerRef: optStr(60), promisedAt: optDay, note: optStr(500) }), req.body ?? {});
+  const order = await inTransaction(async (tx) => {
+    await rawQuery(Prisma.sql`SELECT id FROM quotations WHERE "organizationId" = ${req.auth!.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
+    const q = await tx.quotation.findFirst({ where: { id, ...branchScope(req) }, include: QUOTATION_INCLUDE });
+    if (!q) throw notFound('Quotation');
+    if (q.status === 'converted' && q.convertedOrderId) return { ...(await loadOrder(q.convertedOrderId)), replayed: true };
+    if (!['sent', 'accepted'].includes(q.status)) throw new AppError('INVALID_STATE', q.status === 'draft' ? 'Send the quotation to the customer first' : `A ${q.status} quotation cannot become an order`);
+    if (q.status === 'sent' && q.validUntil < startOfToday()) throw new AppError('INVALID_STATE', 'This quotation has expired. Revise the validity and prices first.');
+    // One line for each item: an order is delivered by item. Prices of the same item may differ; the discount keeps the total.
+    const lines = new Map<string, { productId: string; qtyMilli: number; unitPriceMinor: number; netMinor: number; name: string }>();
+    for (const l of q.lines) {
+      const was = lines.get(l.productId);
+      const net = l.grossMinor - l.discountMinor;
+      lines.set(l.productId, was ? { ...was, qtyMilli: was.qtyMilli + l.qtyMilli, unitPriceMinor: Math.max(was.unitPriceMinor, l.unitPriceMinor), netMinor: was.netMinor + net } : { productId: l.productId, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, netMinor: net, name: l.name });
+    }
+    const orderLines = [...lines.values()].map((l) => {
+      // The price is rounded up to the paisa so that the discount, never a surcharge, makes up the difference.
+      const unitPriceMinor = Math.max(l.unitPriceMinor, Math.ceil((l.netMinor * 1000) / l.qtyMilli));
+      return { productId: l.productId, qtyMilli: l.qtyMilli, unitPriceMinor, discountMinor: Math.round((unitPriceMinor * l.qtyMilli) / 1000) - l.netMinor };
+    });
+    const o = await createOrder(await ctxFrom(req), { branchId: q.branchId, warehouseId: input.warehouseId, customerId: q.customerId, customerRef: input.customerRef, promisedAt: input.promisedAt, note: input.note ?? q.notes?.slice(0, 500), lines: orderLines }, { id: q.id, number: q.number });
+    await tx.quotation.update({ where: { id }, data: { status: 'converted', convertedAt: new Date(), convertedOrderId: o.id, convertedOrderNumber: o.number, ...(q.decidedAt ? {} : { decidedAt: new Date() }) } });
+    return { ...o, replayed: false };
+  });
+  const { replayed, ...o } = order;
+  if (!replayed) {
+    await audit(req, { action: 'quotation.ordered', entity: 'quotation', entityId: id, branchId: o.branchId, summary: `Sales order ${o.number} made from quotation ${o.quotationNumber}` });
+    await audit(req, { action: 'sales_order.created', entity: 'salesOrder', entityId: o.id, branchId: o.branchId, summary: `Sales order ${o.number} for ${o.customerName} from quotation ${o.quotationNumber}` });
+  }
+  res.status(201).json(o);
 });

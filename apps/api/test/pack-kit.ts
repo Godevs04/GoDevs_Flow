@@ -48,4 +48,6 @@ export const agree = (o: Org, features: Record<string, unknown>) => inTenant(o, 
   const s = (await db().subscription.findFirst())!;
   await db().subscription.updateMany({ data: { features: { ...(s.features as object), ...features } as Json } });
 });
+/** What Growth has, and what Professional adds. */
 export const DEALERS = { 'wholesale.price_lists': true, 'wholesale.sales_orders': true };
+export const ADVANCED = { ...DEALERS, 'wholesale.advanced': true };

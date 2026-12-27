@@ -6,6 +6,7 @@ import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
+import { creditTerms } from '../crm/dealer-terms';
 import { customFieldDefs } from '../customization/custom-fields';
 import { saleCreatedAfterCommit, saleVoidedAfterCommit } from '../customization/hooks';
 import type { LinePack } from '../catalog/packs';
@@ -41,6 +42,8 @@ export interface SaleLineInput {
   lineRef?: string;
   /** GST rate to bill at instead of the item's current rate (hotel tariff slab, or the quoted rate on quotation conversion). Honoured only for trusted callers: `trustedRates` on quoteSale, `trustedPrices` on createSale. */
   taxRate?: number;
+  /** Internal, with trusted prices: the price list an order's price came from. */
+  priceListId?: string | null;
 }
 
 export interface SaleInput {
@@ -149,7 +152,7 @@ async function unusedAdvances(customerId: string) {
   return rows.map((r) => ({ id: r.id, leftMinor: r.amountMinor - r.allocations.reduce((a, x) => a + x.amountMinor, 0) })).filter((r) => r.leftMinor > 0);
 }
 
-const lockCustomer = async (customerId: string) => (await rawQuery<{ balanceMinor: bigint }>(Prisma.sql`
+export const lockCustomer = async (customerId: string) => (await rawQuery<{ balanceMinor: bigint }>(Prisma.sql`
   SELECT "balanceMinor" FROM customers WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${customerId}::uuid FOR UPDATE`))[0];
 
 type LineBatch = { batchId: string; batchNo: string; expiryDate?: Date | null; qtyMilli: number };
@@ -233,7 +236,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     const fromAdvance: { receiptId: string; amountMinor: number }[] = [];
     if (balance > 0) {
       if (!customer) throw new AppError('VALIDATION_FAILED', 'Select a customer to bill on credit', { fields: { customerId: 'Required for credit sales' } });
-      const limit = customer.creditLimitMinor;
+      const { limitMinor: limit } = await creditTerms(ctx, customer);
       // Lock the customer row and re-read the balance: two credit bills at once must not both fit under the limit.
       // The lock is held until this sale commits (its balance increase is part of the same transaction).
       const locked = await lockCustomer(customer.id);
@@ -291,7 +294,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
         qtyMilli: l.qtyMilli, unitPriceMinor: pl.unitPriceMinor, mrpMinor: p.mrpMinor, ...(pl.pack ?? {}), offerDiscountMinor: pl.offerDiscountMinor, discountRate: l.discountRate ?? null,
         cessRate: pl.calc.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax, ...c,
         costMinor: 0, batches: [] as LineBatch[], serialNos: [] as string[],
-        note: l.note ?? null, staffId: l.staffId ?? null, lineRef: l.lineRef ?? null, nonReturnable: nonReturnable(p),
+        note: l.note ?? null, staffId: l.staffId ?? null, lineRef: l.lineRef ?? null, nonReturnable: nonReturnable(p), priceListId: pl.priceListId,
       };
       // Menu items with a recipe consume ingredients whether or not the dish itself is stocked.
       const recipe = p.kind === 'menu_item' ? await tx.recipe.findFirst({ where: { productId: p.id }, include: { ingredients: { orderBy: { lineNo: 'asc' } } } }) : null;

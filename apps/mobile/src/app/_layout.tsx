@@ -98,6 +98,10 @@ function Root({ bar }: { bar: 'light' | 'dark' }) {
           <Stack.Screen name="sales-orders/index" options={{ title: 'Sales orders' }} />
           <Stack.Screen name="sales-orders/[id]" options={{ title: 'Sales order' }} />
           <Stack.Screen name="sales-orders/new" options={{ title: 'New sales order' }} />
+          <Stack.Screen name="price-lists/index" options={{ title: 'Price lists' }} />
+          <Stack.Screen name="price-lists/[id]" options={{ title: 'Price list' }} />
+          <Stack.Screen name="dealers" options={{ title: 'Dealer classes' }} />
+          <Stack.Screen name="back-orders" options={{ title: 'Back orders' }} />
           <Stack.Screen name="warranty" options={{ title: 'Warranty lookup' }} />
           <Stack.Screen name="supplier-claims/index" options={{ title: 'Supplier claims' }} />
           <Stack.Screen name="supplier-claims/new" options={{ title: 'New claim' }} />

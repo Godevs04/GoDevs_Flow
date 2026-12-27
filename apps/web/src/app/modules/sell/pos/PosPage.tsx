@@ -29,8 +29,8 @@ const METHODS = [
 /** What the server charges for the bill now, with the offers it gives. */
 interface Quote { subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; roundOffMinor: number; totalMinor: number; interState: boolean; offers: { promotionId: string; name: string; times: number; savingMinor: number }[]; lines: { unitPriceMinor: number; offerDiscountMinor: number; totalMinor: number }[] }
 const priceOf = (l: Pick<Line, 'product' | 'pack'>, tier?: string) => (l.pack ? packPrice(l.product, l.pack, tier) : effectivePrice(l.product, tier));
-/** A customer with a price list pays what the server finds there. A rate is sent only when somebody typed another one. */
-const byList = (bill: Pick<Bill, 'customer'>, l: Line) => Boolean(bill.customer?.priceListId) && l.unitPriceMinor === priceOf(l, bill.customer?.priceTier);
+/** A customer with agreed prices pays what the server finds for them. A rate is sent only when somebody typed another one. With dealer classes any customer can have agreed prices, so the server is always asked. */
+const byList = (bill: Pick<Bill, 'customer'>, l: Line) => Boolean(bill.customer && (bill.customer.priceListId || useTenant.getState().session?.entitlements?.switches.includes('wholesale.advanced'))) && l.unitPriceMinor === priceOf(l, bill.customer?.priceTier);
 const saleLines = (bill: Bill) => bill.lines.map((l) => ({ productId: l.product.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli, ...(byList(bill, l) ? {} : { unitPriceMinor: l.unitPriceMinor }), discountRate: l.discountRate || undefined }));
 
 // ---------------------------------------------------------------- page

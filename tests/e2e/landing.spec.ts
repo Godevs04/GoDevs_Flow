@@ -9,11 +9,13 @@ test('the homepage compares the plans with their prices, keeps every link inside
 
   await page.getByRole('button', { name: 'Pricing' }).click();
   await expect(page.getByRole('heading', { name: 'Choose the plan that grows with your business.' })).toBeVisible();
-  for (const name of ['Starter', 'Growth', 'Enterprise']) await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
+  for (const name of ['Starter', 'Growth', 'Professional', 'Enterprise']) await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
   // The approved prices, a month and a year. No limit of a plan is said anywhere but on its card.
   const cards = page.getByRole('list', { name: 'Plans' });
   await expect(cards).toContainText('₹999');
   await expect(cards).toContainText('₹1,999');
+  await expect(cards).toContainText('₹3,999');
+  await expect(cards).toContainText('30 users, 10 branches, 20 stock locations');
   await expect(cards.getByRole('listitem').filter({ hasText: 'Contact sales' })).not.toContainText('₹');
   await page.getByRole('button', { name: 'Yearly' }).click();
   await expect(cards).toContainText('₹19,990');
@@ -26,10 +28,10 @@ test('the homepage compares the plans with their prices, keeps every link inside
 
   // Only what can be bought leads to registration: Enterprise starts with the enquiry form.
   const { plans } = (await (await page.request.get('/api/v1/public/catalog')).json()) as { plans: { code: string }[] };
-  expect(plans.map((p) => p.code).filter((c) => !c.startsWith('e2e-'))).toEqual(['starter', 'growth']);
-  expect([...new Set(hrefs.filter((h) => h.startsWith('/register')))].sort()).toEqual(['/register', '/register?plan=growth', '/register?plan=starter']);
+  expect(plans.map((p) => p.code).filter((c) => !c.startsWith('e2e-'))).toEqual(['starter', 'growth', 'professional']);
+  expect([...new Set(hrefs.filter((h) => h.startsWith('/register')))].sort()).toEqual(['/register', '/register?plan=growth', '/register?plan=professional', '/register?plan=starter']);
   await expect(page.getByRole('link', { name: 'Contact sales' }).first()).toHaveAttribute('href', '/contact?about=enterprise');
-  await expect(page.getByRole('table').getByRole('columnheader')).toHaveText([/Feature/, /Starter/, /Growth/, /Enterprise/]);
+  await expect(page.getByRole('table').getByRole('columnheader')).toHaveText([/Feature/, /Starter/, /Growth/, /Professional/, /Enterprise/]);
   await expect(page.getByText(/every industry pack|one sitting|one working day/)).toHaveCount(0);
 
   // Registration with the plan carried over → a business that is ready to work.
@@ -70,6 +72,9 @@ test('on a phone the plans are compared one at a time, by touch or keyboard', as
   await expect(panel).toContainText('Mobile app');
   await expect(panel).toContainText('Standard support');
   await expect(page.getByText('only the part that is named')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('tab', { name: /Professional/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel).toContainText('Dealer classes');
   await page.keyboard.press('ArrowRight');
   await expect(tabs.getByRole('tab', { name: /Enterprise/ })).toHaveAttribute('aria-selected', 'true');
   await expect(panel).toContainText('Dedicated database');

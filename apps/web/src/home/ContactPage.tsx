@@ -6,7 +6,7 @@ import { PLANS } from './pricing/content';
 /** `?about=enterprise` (or a plan's name) comes from the plans on the homepage. */
 export function ContactPage() {
   const about = useSearchParams()[0].get('about');
-  const plan = about === 'starter' || about === 'growth' ? PLANS[about].name : null;
+  const plan = about === 'starter' || about === 'growth' || about === 'professional' ? PLANS[about].name : null;
   return (
     <TextPage title="Contact" intro="Ask a question, report a problem or tell us what an Enterprise agreement should cover.">
       <EnquiryForm kind={about === 'enterprise' ? 'enterprise' : 'general'} start={plan ? `My question is about ${plan}: ` : ''} />

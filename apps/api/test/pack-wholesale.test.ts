@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { businessOrg, login, PASSWORD, product, roleId, useDatabase } from './helpers';
-import { agree, booksAgree, cash, DEALERS, del, get, inTenant, made, post, put, refused, secondBranch, stock, type Json, type Org } from './pack-kit';
+import { ADVANCED, agree, booksAgree, cash, del, get, inTenant, made, post, put, refused, secondBranch, stock, type Json, type Org } from './pack-kit';
 import { db } from '../src/db/client';
 
 useDatabase();
@@ -12,7 +12,7 @@ const free = async (key: string) => { const g = await get(o.token, `/products/${
 
 beforeAll(async () => {
   o = await businessOrg({ name: 'ABC Footwear Wholesale' });
-  await agree(o, DEALERS);
+  await agree(o, ADVANCED);
   for (const [name, sku] of [['Runner', 'RUN'], ['Sandal', 'SAN']] as const) {
     const p = await product(o.token, { name, sku, unit: 'pair', salePriceMinor: 100_000, wholesalePriceMinor: 80_000, mrpMinor: 120_000, taxRate: 0 });
     if (sku === 'RUN') runner = p;

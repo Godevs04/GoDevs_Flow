@@ -70,7 +70,7 @@ describe('production setup', () => {
     const both = await Promise.all([runSetup({ admin, catalogue: filled() }), runSetup({ admin: { ...admin, email: 'other@example.test' }, catalogue: filled() })]);
     expect(both.filter((r) => r.adminCreated)).toHaveLength(1);
     expect(await db().platformUser.count()).toBe(1);
-    expect(await db().subscriptionPlan.count()).toBe(2);
+    expect(await db().subscriptionPlan.count()).toBe(3);
   });
 
   it('has no default password or price, and leaves nothing half done', async () => {
@@ -84,8 +84,8 @@ describe('production setup', () => {
   it('refuses plans that could not work or are not ready for sale', async () => {
     const withPlan = (fn: (c: Json) => void) => { const c = filled(); fn(c); return runSetup({ admin, catalogue: c }); };
     await expect(withPlan((c) => { c.plans[0].includedModules = ['catalog', 'crm', 'pos']; })).rejects.toThrow(/"pos" does not work without "inventory"/);
-    await expect(withPlan((c) => { c.plans.push({ ...c.plans[1], code: 'professional', name: 'Professional' }); })).rejects.toThrow(/Only starter and growth/);
-    await expect(withPlan((c) => { c.plans.pop(); })).rejects.toThrow(/"growth" plan/);
+    await expect(withPlan((c) => { c.plans.push({ ...c.plans[1], code: 'enterprise', name: 'Enterprise' }); })).rejects.toThrow(/Only starter, growth and professional/);
+    await expect(withPlan((c) => { c.plans.pop(); })).rejects.toThrow(/"professional" plan/);
     await expect(withPlan((c) => { delete c.modules.pos; })).rejects.toThrow(/not listed under modules/);
     expect(await db().subscriptionPlan.count()).toBe(0);
   });

@@ -15,6 +15,7 @@ const PAGES: Record<string, Href> = {
   '/app': '/', '/app/sales': '/sales', '/app/products': '/products', '/app/stock': '/stock', '/app/purchase-orders': '/purchase-orders', '/app/purchases': '/purchases',
   '/app/customers': '/customers', '/app/suppliers': '/suppliers', '/app/expenses': '/expenses', '/app/employees': '/employees', '/app/attendance': '/attendance',
   '/app/leave': '/leave', '/app/holidays': '/holidays', '/app/reimbursements': '/claims', '/app/reports': '/reports', '/app/approvals': '/approvals', '/app/help': '/help',
+  '/app/expiry': '/stock/expiring', '/app/sales-orders': '/sales-orders', '/app/price-lists': '/price-lists', '/app/dealers': '/dealers', '/app/back-orders': '/back-orders',
 };
 
 /**
@@ -25,6 +26,9 @@ export function mobileHref(link: string | null | undefined): Href | null {
   if (!link?.startsWith('/app')) return null;
   const [path = '', query = ''] = link.split('?');
   if (path === '/app/approvals' && /(^|&)box=tasks(&|$)/.test(query)) return { pathname: '/approvals', params: { box: 'tasks' } };
+  const named = new RegExp(`(?:^|&)(?:id|list)=(${ID})(?:&|$)`).exec(query)?.[1];
+  if (named && path === '/app/sales-orders') return { pathname: '/sales-orders/[id]', params: { id: named } };
+  if (named && path === '/app/price-lists') return { pathname: '/price-lists/[id]', params: { id: named } };
   for (const [re, to] of DETAIL) {
     const id = re.exec(path)?.[1];
     if (id) return to(id);

@@ -21,11 +21,11 @@ export function Questions({ items }: { items: readonly Question[] }) {
 
 const LINK = 'inline-flex items-center gap-1.5 py-[13px] font-semibold text-brand underline underline-offset-4 hover:text-brand-strong';
 
-export function PlanFAQ({ trialDays }: { trialDays?: number }) {
+export function PlanFAQ({ trialDays, professional }: { trialDays?: number; professional?: boolean }) {
   return (
     <section className="mx-auto max-w-[880px] px-6 py-20">
       <SectionHead id="faq" eyebrow={TEXT.faqEyebrow} title={TEXT.faqTitle} />
-      <div className="mt-8"><Questions items={planQuestions(trialDays)} /></div>
+      <div className="mt-8"><Questions items={planQuestions(trialDays, professional)} /></div>
       <p className="mt-2 flex flex-wrap items-center gap-x-6 text-[14.5px] text-ink-2">
         <Link to="/faq" className={LINK}>{TEXT.faqAll} <ArrowRight className="size-4" aria-hidden /></Link>
         <span>{TEXT.faqMore} <Link to="/contact" className={LINK}>{TEXT.faqWrite}</Link></span>

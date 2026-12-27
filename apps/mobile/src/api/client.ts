@@ -229,6 +229,7 @@ export const api = {
   get: <T>(path: string, q?: Query, signal?: AbortSignal) => request<T>(withQuery(path, q), { signal }),
   post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>) => request<T>(path, { method: 'POST', body, headers }),
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: 'PATCH', body }),
+  put: <T>(path: string, body: unknown) => request<T>(path, { method: 'PUT', body }),
   del: (path: string) => request<undefined>(path, { method: 'DELETE' }),
   download: (path: string) => request<Uint8Array>(path, { bytes: true }),
   upload: <T>(method: 'PUT' | 'POST', path: string, file: Upload, q?: Query) => request<T>(withQuery(path, q), { method, file }),

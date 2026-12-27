@@ -14,6 +14,7 @@ import { remindClosures } from '../platform/closure-watch';
 import { remindTrials } from '../platform/customer-mail';
 import { watchSystemMail } from '../platform/system-mail';
 import { releaseExpiredHolds } from '../ecommerce/ecommerce.service';
+import { sendExpiryNotices } from '../inventory/expiry-notices';
 import { runEscalations } from '../customization/workflow.service';
 import { clearOldApiRecords, sendDueWebhooks } from '../integrations/webhooks.service';
 import { runScheduledNightAudits } from '../hotel/night-audit';
@@ -27,6 +28,8 @@ export function registerCoreSchedules() {
   registerSchedule('hotel.night-audit', FIVE_MINUTES, () => runScheduledNightAudits());
   /** Online store: unpaid online-payment orders whose stock hold has lapsed give the stock back (idempotent). */
   registerSchedule('ecommerce.release-holds', 60_000, () => releaseExpiredHolds(new Date()));
+  /** Batches that expire: each step of each batch is told once, so an hourly look costs no message. */
+  registerSchedule('stock.expiry-notices', 60 * 60_000, () => sendExpiryNotices());
   /** Webhooks: messages whose next try is due. */
   registerSchedule('webhooks.due', 60_000, () => sendDueWebhooks());
   /** Public API: request log and finished messages older than a month. */

@@ -190,6 +190,68 @@ describe('plans', () => {
   });
 });
 
+describe('the new catalogue and customers who were there before', () => {
+  it('gives Growth customers the dealer functions at their old price, for this and the next period, and nothing of Professional', async () => {
+    // Growth as it was: without dealer functions, payroll and projects, and at a higher price.
+    const { 'wholesale.price_lists': _a, 'wholesale.sales_orders': _b, ...before } = APPROVED_FEATURES.growth;
+    const base = ['catalog', 'crm', 'inventory', 'pos', 'purchasing', 'accounting', 'hrm', 'documents'];
+    const growth = await good(call('post', '/platform/plans', staff, plan({ name: 'Growth before', features: before, includedModules: base, priceMonthlyMinor: 249_900, priceAnnualMinor: 2_499_000, limits: { users: 15, branches: 5, warehouses: 10 } })));
+    await good(call('post', `/platform/plans/${growth.id}/publish`, staff, { confirmName: 'Growth before' }));
+    const old = await shop('growth');
+    await start(old, '/billing/subscribe', { planId: growth.id, interval: 'monthly' });
+    const sub = (s: Shop) => as(s, () => db().subscription.findFirstOrThrow());
+    const agreed = await sub(old);
+    expect((await call('get', '/price-lists', old.t)).status).toBe(403);
+
+    // The new catalogue: the plan gets the additions and a new list price.
+    await good(call('patch', `/platform/plans/${growth.id}`, staff, { features: APPROVED_FEATURES.growth, includedModules: [...base, 'payroll', 'projects', 'wholesale'], priceMonthlyMinor: 199_900, priceAnnualMinor: 1_999_000 }));
+    expect((await call('get', '/price-lists', old.t)).status).toBe(403);
+    expect(await good(call('post', `/platform/plans/${growth.id}/apply-additions`, staff))).toEqual({ customers: 1, changed: 1 });
+    // The new modules wait to be switched on by the business itself; its menu does not change by itself.
+    expect((await good(call('get', '/modules', old.t))).items.filter((m: Json) => ['wholesale', 'payroll', 'projects'].includes(m.moduleId)).map((m: Json) => m.entitlement)).toMatchObject(Array(3).fill({ status: 'available', source: 'plan' }));
+    await good(call('post', '/modules/wholesale/activate', old.t));
+    for (const path of ['/price-lists', '/sales-orders']) expect([path, (await call('get', path, old.t)).status]).toEqual([path, 200]);
+    for (const path of ['/dealer-classes', '/back-orders', '/reports/dealer-sales']) expect([path, code(await call('get', path, old.t))]).toEqual([path, 'PLAN_REQUIRED']);
+
+    const now = await sub(old);
+    for (const k of ['planId', 'status', 'interval', 'priceMonthlyMinor', 'priceAnnualMinor', 'currentPeriodStart', 'currentPeriodEnd', 'usersLimit', 'branchesLimit', 'warehousesLimit'] as const) expect([k, now[k]]).toEqual([k, agreed[k]]);
+    // No bill for the additions, and the next period costs what was agreed.
+    const bills = () => as(old, () => db().saasInvoice.findMany({ orderBy: { createdAt: 'asc' }, include: { lines: true } }));
+    expect(await bills()).toHaveLength(1);
+    await runRenewals(new Date(agreed.currentPeriodEnd.getTime() + 60_000));
+    const all = await bills();
+    expect(all).toHaveLength(2);
+    expect(all.map((b) => Number(b.lines.find((l) => l.kind === 'plan')!.amountMinor))).toEqual([249_900, 249_900]);
+
+    // Somebody new pays the new price and has the same at once.
+    const fresh = await shop('growth');
+    await start(fresh, '/billing/subscribe', { planId: growth.id, interval: 'monthly' });
+    expect(Number((await sub(fresh)).priceMonthlyMinor)).toBe(199_900);
+    await good(call('post', '/modules/wholesale/activate', fresh.t));
+    expect((await call('get', '/sales-orders', fresh.t)).status).toBe(200);
+    await good(call('post', `/platform/plans/${growth.id}/unpublish`, staff));
+  });
+
+  it('Professional is bought like the others, opens the dealer functions, and going back to Growth keeps the records', async () => {
+    const pro = await good(call('post', '/platform/plans', staff, plan({ code: 'professional', name: 'Professional', features: APPROVED_FEATURES.professional, includedModules: ['catalog', 'crm', 'inventory', 'pos', 'purchasing', 'accounting', 'wholesale'], priceMonthlyMinor: 399_900, priceAnnualMinor: 3_999_000, limits: { users: 30, branches: 10, warehouses: 20 } })));
+    const s = await paying('growth');
+    // Not published: neither shown nor sold.
+    expect((await call('post', '/billing/change-plan', s.t, { planId: pro.id, interval: 'monthly' })).status).toBe(409);
+    await good(call('post', `/platform/plans/${pro.id}/publish`, staff, { confirmName: 'Professional' }));
+    expect((await api().get(`${V}/public/catalog`)).body.plans.find((p: Json) => p.code === 'professional')).toMatchObject({ priceMonthlyMinor: 399_900, usersLimit: 30, branchesLimit: 10, warehousesLimit: 20 });
+    expect((await call('get', '/dealer-classes', s.t)).status).toBe(403);
+    await start(s, '/billing/change-plan', { planId: pro.id, interval: 'monthly' });
+    const gold = await good(call('post', '/dealer-classes', s.t, { name: 'Gold', discountRate: 500 }));
+    const c = await good(call('post', '/customers', s.t, { name: 'Dealer', phone: '9876500000' }));
+    await good(call('put', `/customers/${c.id}/dealer-terms`, s.t, { dealerClassId: gold.id, discountRate: null, branchIds: [] }));
+    const now = await good(call('post', '/platform/plans', staff, plan({ name: 'Growth now', features: APPROVED_FEATURES.growth, includedModules: ['catalog', 'crm', 'inventory', 'pos', 'purchasing', 'accounting', 'wholesale'], limits: { users: 15, branches: 5, warehouses: 10 } })));
+    await good(call('put', `/platform/tenants/${s.org}/subscription`, staff, { planId: now.id, status: 'active', interval: 'monthly', currentPeriodEnd: new Date(Date.now() + 30 * DAY).toISOString(), reason: 'Smaller plan' }));
+    expect(code(await call('get', '/dealer-classes', s.t))).toBe('PLAN_REQUIRED');
+    expect(await as(s, () => db().dealerClass.count())).toBe(1);
+    await good(call('post', `/platform/plans/${pro.id}/unpublish`, staff));
+  });
+});
+
 describe('moving to a smaller plan', () => {
   it('lists every obstacle beforehand, refuses, and removes nothing', async () => {
     const s = await paying('growth');

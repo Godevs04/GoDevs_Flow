@@ -115,19 +115,71 @@ Under **Quarantine**: send back to the supplier, which lowers what you owe, or w
 
 ## Dealers
 
-For a shop that also sells to other shops. Price lists and sales orders come with the **Growth** plan; Starter does not have them.
+For a shop that also sells to other shops. **Growth** has one price for each item, sales orders and delivery in parts. **Professional** adds everything marked with P. Starter has none of it.
 
 ### 1. Agree a price
-**Price lists, New list.** Add styles with the dealer's price, also a lower one from a number of pairs, and the smallest order. Then open the
-customer and choose the list. From then on bills and orders of this customer use it by themselves.
+**Price lists, New price list.** Add styles with the dealer's price. Then open the customer and choose the list. From then on bills and orders of this customer use it by themselves.
 
-![A price list with quantity steps](../user-guide/screenshots/footwear-price-list.png)
+**P:** a list can also have dates, a smallest order, a lower price from a number of pairs, and discounts for a whole category. Give it to a class or to single dealers in the list itself.
 
-### 2. Take an order
-**Sales orders, New order.** When you confirm it, the pairs are kept for this customer and nobody else can sell them.
+![A price list with dates, discounts and a class](../user-guide/screenshots/dealers-price-list.png)
 
-### 3. Deliver
-Press **Deliver and bill**, also for a part. Each delivery makes an ordinary bill, and the credit limit of the customer is checked. What is
-missing stays open; **Close the rest** gives the kept pairs free again.
+![A price list on the phone](../user-guide/screenshots/phone-dealers-price-list.png)
+
+**P: Versions.** Every change is kept. Compare an older version with the prices of now, or use it again. In Settings you can ask for an approval: then a change waits until somebody with the right agrees.
+
+![An older version compared with now](../user-guide/screenshots/dealers-price-versions.png)
+
+### 2. P: Dealer classes
+**Dealer classes, New class.** For example Gold with 5% and 45 days. Then open the customer, part **Dealer**, and choose the class. A dealer's own terms come before those of the class.
+
+![Dealer classes](../user-guide/screenshots/dealers-classes.png)
+
+![The same on the phone](../user-guide/screenshots/phone-dealers-class.png)
+
+The same page shows how much credit is left after the open orders, what is overdue, and what the dealer buys most.
+
+![One dealer](../user-guide/screenshots/dealers-customer.png)
+
+### 3. Take an order
+**Sales orders, New order.** When you confirm it, the pairs are kept for this customer and nobody else can sell them. **P:** an accepted quotation becomes an order with one press, at the quoted prices.
+
+### 4. Deliver
+Press **Deliver and bill**, also for a part. Each delivery makes an ordinary bill, and the credit limit of the customer is checked. What is missing stays open; **Close the rest** gives the kept pairs free again.
 
 ![An order, partly delivered](../user-guide/screenshots/footwear-sales-order.png)
+
+![An order on the phone, with what is short](../user-guide/screenshots/phone-dealers-order.png)
+
+### 5. P: What dealers wait for
+**Back orders** shows what is missing, what is free and what suppliers still owe. When goods arrive, press **Keep free stock**: the earliest promise is served first.
+
+![Back orders](../user-guide/screenshots/dealers-back-orders.png)
+
+![Back orders on the phone](../user-guide/screenshots/phone-dealers-back-orders.png)
+
+### 6. P: Goods come back
+Open the order, **Goods came back**. Enter how many, their state and the reason. You get a credit note, and what the dealer owes goes down first.
+
+![Goods of an order come back](../user-guide/screenshots/dealers-goods-back.png)
+
+![The order afterwards, with its history](../user-guide/screenshots/dealers-order-history.png)
+
+### 7. P: Reports
+Sales by dealer, what dealers owe, sales by price list, dealer sales by item, orders fulfilled, orders to deliver and back orders.
+
+![Sales by dealer](../user-guide/screenshots/dealers-report.png)
+
+## Several photos of a style or pack
+
+Open the item, **Add photos**, and choose several at once. Look at them first and leave out what you do not want. The first photo is shown in lists and at the counter; **Make main photo** changes it. Eight photos fit.
+
+## Notices before goods expire
+
+In **Settings**, part "Returns, dates and sizes", switch the notices on and enter the days, for example 30, 15, 7. Then under **Batches & expiry, Notices** choose who is told, for which branch, in the app or by mail.
+
+Each batch is told once for each of these days, and once when its last day is over. An expired pack still cannot be sold.
+
+![Who is told](../user-guide/screenshots/dairy-expiry-notices.png)
+
+![Your own notices on the phone](../user-guide/screenshots/phone-dairy-expiry-notices.png)

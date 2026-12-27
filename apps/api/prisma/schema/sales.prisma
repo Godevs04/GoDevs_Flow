@@ -210,6 +210,8 @@ model SalesInvoiceLine {
   lineRef            String?
   /// Snapshot at sale time: the item (or its category) was non-returnable. Returns refuse the line.
   nonReturnable      Boolean          @default(false)
+  /// The price list the price came from. Kept for reports; the price itself is on the line.
+  priceListId        String?          @db.Uuid
 
   invoice SalesInvoice            @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
   product Product?                @relation(fields: [organizationId, productId], references: [organizationId, id])
@@ -490,6 +492,9 @@ model Quotation {
   convertedInvoiceId     String?         @db.Uuid
   convertedInvoiceNumber String?
   convertedAt            DateTime?       @db.Timestamptz(3)
+  /// Set instead of the invoice when it became a sales order.
+  convertedOrderId       String?         @db.Uuid
+  convertedOrderNumber   String?
   /// Set on a quotation made with "Copy to new quotation": API `copiedFrom: { id, number }`.
   copiedFromId           String?         @db.Uuid
   copiedFromNumber       String?
@@ -789,31 +794,37 @@ enum SalesOrderStatus {
 
 /// An order taken from a customer. Confirming it holds the stock that is free; each delivery makes an ordinary bill for what goes out.
 model SalesOrder {
-  id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
-  number         String
-  date           DateTime         @default(now()) @db.Timestamptz(3)
-  status         SalesOrderStatus @default(draft)
-  branchId       String           @db.Uuid
-  warehouseId    String           @db.Uuid
-  customerId     String           @db.Uuid
-  customerName   String
-  customerPhone  String?
-  customerRef    String?
-  promisedAt     DateTime?        @db.Timestamptz(3)
-  subtotalMinor  BigInt           @default(0)
-  discountMinor  BigInt           @default(0)
-  taxableMinor   BigInt           @default(0)
-  taxMinor       BigInt           @default(0)
-  totalMinor     BigInt           @default(0)
-  note           String?
-  closedReason   String?
-  idempotencyKey String?
-  createdBy      String?          @db.Uuid
-  createdByName  String?
-  confirmedAt    DateTime?        @db.Timestamptz(3)
-  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  organizationId       String           @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  number               String
+  date                 DateTime         @default(now()) @db.Timestamptz(3)
+  status               SalesOrderStatus @default(draft)
+  branchId             String           @db.Uuid
+  warehouseId          String           @db.Uuid
+  customerId           String           @db.Uuid
+  customerName         String
+  customerPhone        String?
+  customerRef          String?
+  promisedAt           DateTime?        @db.Timestamptz(3)
+  subtotalMinor        BigInt           @default(0)
+  discountMinor        BigInt           @default(0)
+  taxableMinor         BigInt           @default(0)
+  taxMinor             BigInt           @default(0)
+  totalMinor           BigInt           @default(0)
+  note                 String?
+  closedReason         String?
+  idempotencyKey       String?
+  createdBy            String?          @db.Uuid
+  createdByName        String?
+  confirmedAt          DateTime?        @db.Timestamptz(3)
+  /// The quotation it was made from.
+  quotationId          String?          @db.Uuid
+  quotationNumber      String?
+  /// Who let the order go over the dealer's credit limit.
+  creditApprovedBy     String?          @db.Uuid
+  creditApprovedByName String?
+  createdAt            DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime         @updatedAt @db.Timestamptz(3)
 
   branch    Branch           @relation(fields: [organizationId, branchId], references: [organizationId, id])
   warehouse Warehouse        @relation(fields: [organizationId, warehouseId], references: [organizationId, id])
@@ -825,6 +836,7 @@ model SalesOrder {
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, status, date(sort: Desc)])
   @@index([organizationId, customerId, date(sort: Desc)])
+  @@index([organizationId, quotationId])
   @@map("sales_orders")
 }
 
@@ -840,11 +852,15 @@ model SalesOrderLine {
   qtyMilli          Int
   unitPriceMinor    BigInt
   discountRate      Int     @default(0)
+  /// A fixed discount on the whole line, from a quotation. Deliveries take their share of it.
+  discountMinor     BigInt  @default(0)
   taxRate           Int     @default(0)
   totalMinor        BigInt  @default(0)
   fulfilledQtyMilli Int     @default(0)
   /// Held in stock for this line now.
   heldQtyMilli      Int     @default(0)
+  /// The price list the price came from. Kept for reports; the price itself is on the line.
+  priceListId       String? @db.Uuid
 
   order   SalesOrder @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Cascade)
   product Product    @relation(fields: [organizationId, productId], references: [organizationId, id])

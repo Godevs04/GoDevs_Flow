@@ -1,4 +1,5 @@
 import { experienceFor, wordsFor, type InsightKey } from '@godevsflow/shared/industry';
+import { WHOLESALE_REPORTS } from './wholesale-reports';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { db, Prisma, rawQuery } from '../../db/client';
 import type { TenantAuth } from '../../middleware/auth';
@@ -155,6 +156,7 @@ export const TRADE_REPORTS = {
   expiring: { label: 'Expiring stock', permission: 'inventory.stock.view', build: buildExpiring },
   'warranty-ending': { label: 'Warranty ending', permission: 'electronics.warranty.view', build: buildWarrantyEnding },
   ...STOCK_TRADE_REPORTS,
+  ...WHOLESALE_REPORTS,
 } satisfies Record<string, TradeReport>;
 
 // ---------------------------------------------------------------- home figures

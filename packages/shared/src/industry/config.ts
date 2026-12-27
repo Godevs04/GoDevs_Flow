@@ -23,6 +23,18 @@ export const tradeConfigSchema = z.strictObject({
   }).prefault({}),
   /** From how many days before its date a batch counts as "expires soon". */
   nearExpiryDays: z.number().int().min(1).max(365).default(30),
+  /** Notices about batches that expire. Off until somebody switches them on. */
+  expiryNotices: z.strictObject({
+    enabled: z.boolean().default(false),
+    /** So many days before the date a notice goes out, once for each. */
+    days: z.array(z.number().int().min(1).max(365)).max(6).default([30, 15, 7]).transform((a) => [...new Set(a)].sort((x, y) => y - x)),
+    /** And once more when the last day is over and stock is left. */
+    onExpiry: z.boolean().default(true),
+  }).prefault({}),
+  wholesale: z.strictObject({
+    /** Changes to a price list wait for somebody who may approve them. */
+    approvePrices: z.boolean().default(false),
+  }).prefault({}),
   /** Fewest days a batch must still have when it is received. Empty: no check; 0: expired goods are refused. */
   minDaysOnReceipt: z.number().int().min(0).max(3650).nullable().default(null),
 });

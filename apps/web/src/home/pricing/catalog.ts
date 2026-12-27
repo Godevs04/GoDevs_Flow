@@ -1,10 +1,11 @@
-import { PLAN_IDS, PLANS, TRIAL_DAYS } from './content';
+import { PLAN_IDS, PLANS, TRIAL_DAYS, WHEN_ON_SALE, type Capability, type Cell, type Needs, type PlanId } from './content';
 
 /** The published catalogue (`GET /api/v1/public/catalog`), as far as the homepage needs it. */
 export interface CatalogPlan {
   code: string; name: string; description: string | null;
   priceMonthlyMinor: number; priceAnnualMinor: number; setupFeeMinor: number; trialDays: number;
   usersLimit: number | null; branchesLimit: number | null; warehousesLimit: number | null; includedModules: string[];
+  features?: { id: string }[];
 }
 export interface CatalogModule {
   moduleId: string; name: string; description: string | null; category: string | null; industries: string[];
@@ -28,6 +29,24 @@ export function offerFor(code: string, { catalog, loading, failed }: CatalogStat
   if (plan) return { state: 'open', plan };
   if (catalog) return { state: 'closed' };
   return failed || !loading ? { state: 'failed' } : { state: 'loading' };
+}
+
+/** The plans the page shows now. */
+export const shownPlans = (catalog?: Catalog): readonly PlanId[] => PLAN_IDS.filter((id) => !WHEN_ON_SALE.includes(id) || catalog?.plans.some((p) => p.code === id));
+
+/** Whether the published plan has what a claim needs. Undefined: the plans are not loaded, or it is not one of them. */
+function has(needs: Needs | undefined, id: PlanId, catalog?: Catalog): boolean | undefined {
+  const plan = catalog?.plans.find((p) => p.code === id);
+  if (!needs || !plan) return undefined;
+  return 'module' in needs ? plan.includedModules.includes(needs.module) : plan.features?.some((f) => f.id === needs.feature);
+}
+export const pointsOf = (id: PlanId, catalog?: Catalog) => PLANS[id].points.filter((p) => has(p.needs, id, catalog) !== false);
+/** The server decides between "included" and "not included"; the words stay ours. */
+export function cellOf(row: Capability, id: PlanId, catalog?: Catalog): Cell {
+  const cell = row.cells[id];
+  const own = has(row.needs, id, catalog);
+  if (own === undefined || own === (cell.kind !== 'no')) return cell;
+  return { kind: own ? 'yes' : 'no' };
 }
 
 /** Days of the free trial, for texts that name no plan. Undefined when the plans on sale differ. */

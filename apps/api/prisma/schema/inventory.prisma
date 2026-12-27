@@ -30,11 +30,12 @@ model Batch {
   createdAt      DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
 
-  supplier  Supplier?       @relation(fields: [organizationId, supplierId], references: [organizationId, id])
-  holds     StockHold[]
-  product   Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
-  balances  StockBalance[]
-  movements StockMovement[]
+  supplier      Supplier?       @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  holds         StockHold[]
+  product       Product         @relation(fields: [organizationId, productId], references: [organizationId, id])
+  balances      StockBalance[]
+  movements     StockMovement[]
+  expiryNotices ExpiryNotice[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, productId, batchNo])
@@ -467,4 +468,44 @@ model ReservedStock {
   @@unique([organizationId, id])
   @@unique([organizationId, productId, warehouseId])
   @@map("reserved_stock")
+}
+
+/// Who is told about batches that expire. No branch: every branch the person may see.
+model ExpirySubscription {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  userId         String   @db.Uuid
+  branchId       String?  @db.Uuid
+  inApp          Boolean  @default(true)
+  email          Boolean  @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  user   User    @relation(fields: [organizationId, userId], references: [organizationId, id], onDelete: Cascade)
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, userId])
+  @@map("expiry_subscriptions")
+}
+
+/// One notice for one batch at one stock location and one step before its date. The unique key is what keeps a repeated run from telling twice.
+model ExpiryNotice {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  batchId        String   @db.Uuid
+  warehouseId    String   @db.Uuid
+  /// Days before the date; 0 is the day after which it may not be sold.
+  stepDays       Int
+  expiryDate     DateTime @db.Timestamptz(3)
+  qtyMilli       BigInt
+  /// How many people were told.
+  recipients     Int      @default(0)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  batch     Batch     @relation(fields: [organizationId, batchId], references: [organizationId, id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, batchId, warehouseId, stepDays, expiryDate])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("expiry_notices")
 }

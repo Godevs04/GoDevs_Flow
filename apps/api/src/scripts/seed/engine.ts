@@ -103,7 +103,6 @@ async function createTenant(spec: OrgSpec, password: string) {
         planId: plan!.id, planCode: spec.plan, status: trial ? 'trialing' : 'active', interval: trial ? 'monthly' : 'annual',
         currentPeriodStart: start, currentPeriodEnd: trial ? dayAt(9, 10) : end, trialEndsAt: trial ? dayAt(9, 10) : null,
         ...copyOfPlan(plan!),
-        ...(spec.agreed ? { features: { ...(plan!.features as Record<string, boolean>), ...Object.fromEntries(spec.agreed.map((f) => [f, true])) } } : {}),
       },
     });
     for (const moduleId of moduleClosure(spec.modules)) {

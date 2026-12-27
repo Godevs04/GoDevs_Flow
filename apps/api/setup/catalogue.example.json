@@ -28,6 +28,14 @@
       "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
       "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
     },
+    "payroll": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "projects": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
     "documents": {
       "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
       "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
@@ -41,6 +49,10 @@
       "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
     },
     "electronics": {
+      "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
+      "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
+    },
+    "wholesale": {
       "priceMonthlyMinor": "FILL IN: paise, 100 = ₹1",
       "priceAnnualMinor": "FILL IN: paise, 100 = ₹1"
     }
@@ -61,15 +73,15 @@
         "purchasing"
       ],
       "limits": {
-        "users": "FILL IN",
-        "branches": "FILL IN",
-        "warehouses": "FILL IN"
+        "users": 3,
+        "branches": 1,
+        "warehouses": 2
       }
     },
     {
       "code": "growth",
       "name": "Growth",
-      "description": "Billing, stock, purchasing, accounts and staff.",
+      "description": "Billing, stock, purchasing, accounts, staff, payroll, projects, dealer prices and sales orders.",
       "priceMonthlyMinor": 199900,
       "priceAnnualMinor": 1999000,
       "trialDays": 14,
@@ -81,12 +93,41 @@
         "pos",
         "purchasing",
         "hrm",
-        "documents"
+        "payroll",
+        "projects",
+        "documents",
+        "wholesale"
       ],
       "limits": {
-        "users": "FILL IN",
-        "branches": "FILL IN",
-        "warehouses": "FILL IN"
+        "users": 15,
+        "branches": 5,
+        "warehouses": 10
+      }
+    },
+    {
+      "code": "professional",
+      "name": "Professional",
+      "description": "Everything in Growth, with advanced wholesale, the public API and webhooks.",
+      "priceMonthlyMinor": 399900,
+      "priceAnnualMinor": 3999000,
+      "trialDays": 14,
+      "includedModules": [
+        "catalog",
+        "crm",
+        "inventory",
+        "accounting",
+        "pos",
+        "purchasing",
+        "hrm",
+        "payroll",
+        "projects",
+        "documents",
+        "wholesale"
+      ],
+      "limits": {
+        "users": 30,
+        "branches": 10,
+        "warehouses": 20
       }
     }
   ]

@@ -1,8 +1,10 @@
 # What each plan includes
 
+> **Changed on 27 December 2026:** Professional goes on sale; Growth also gets payroll, projects, price lists and sales orders. See [Plans](../professional-wholesale/01-PLANS.md).
+
 Working today unless marked. "Not built" means no one can be given it, and no plan with it can be saved or published. The source is `packages/shared/src/entitlements/index.ts`.
 
-| Capability | Starter | Growth | Professional (hidden) | Enterprise (enquiry) |
+| Capability | Starter | Growth | Professional | Enterprise (enquiry) |
 |---|---|---|---|---|
 | Web application | Yes | Yes | Yes | Yes |
 | Android and iPhone app | **No, refused by the server** | Yes | Yes | Yes |
@@ -13,6 +15,9 @@ Working today unless marked. "Not built" means no one can be given it, and no pl
 | Purchase orders | No | Yes | Yes | Yes |
 | Approval workflows | No | Yes | Yes | Yes |
 | Staff records and documents | No | Yes | Yes | Yes |
+| Payroll, projects | No | Yes | Yes | Yes |
+| Price lists, sales orders, delivery in parts | No | Yes | Yes | Yes |
+| Advanced wholesale | No | No | Yes | Yes |
 | Public API, keys, webhooks | No | No | Yes | Yes |
 | More than one industry | No | No | Not built | Not built |
 | Advanced analytics, advanced automation | No | No | Not built | Not built |

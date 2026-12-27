@@ -221,7 +221,7 @@ test('a dealer order takes the agreed price, keeps the stock and is delivered in
   const open = drawer(page, /^SO\//);
   await expect(open.getByText(`Their ref. EFP-${tag}`)).toBeVisible();
   await open.getByRole('button', { name: 'Confirm and keep stock' }).click();
-  await expect(open.getByText('Confirmed')).toBeVisible();
+  await expect(open.getByText('Confirmed', { exact: true })).toBeVisible();
   await open.getByRole('button', { name: 'Deliver and bill' }).click();
   const deliver = dialog(page, /^Deliver SO/);
   await deliver.getByLabel(/^Deliver City Oxford — Brown \/ 8/).fill('1');

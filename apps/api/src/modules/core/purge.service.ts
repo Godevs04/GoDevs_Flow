@@ -41,6 +41,7 @@ export async function purgeOrganization(c: Client, reference: string, files: Sto
       SELECT "storageKey" AS k FROM stored_document_versions WHERE "organizationId" = $1
       UNION ALL SELECT "storageKey" FROM support_files WHERE "organizationId" = $1
       UNION ALL SELECT "imageKey" FROM products WHERE "organizationId" = $1 AND "imageKey" IS NOT NULL
+      UNION ALL SELECT key FROM product_images WHERE "organizationId" = $1
       UNION SELECT "fileStorageKey" FROM job_runs WHERE "organizationId" = $1 AND "fileStorageKey" IS NOT NULL`, [org])).rows;
     for (const { k } of keys) await files.remove(k);
 

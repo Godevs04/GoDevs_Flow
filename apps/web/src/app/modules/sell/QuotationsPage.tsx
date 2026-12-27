@@ -4,7 +4,7 @@ import { LineQty, lineRate, PackSelect, type PackedLine } from '../packs';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, Ban, CheckCircle2, Copy, ExternalLink, FilePen, FileText, Plus, Printer, Send, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, indiaDay, money } from '../../../lib/format';
@@ -22,7 +22,7 @@ interface Quote {
   id: string; number: string; revision: number; date: string; validUntil: string; branchId: string; customerId: string; customer?: { name?: string; phone?: string; gstin?: string };
   interState: boolean; lines: QLine[]; subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number;
   roundOffMinor: number; totalMinor: number; billDiscountMinor?: number; notes?: string; terms?: string; status: Status; expired?: boolean; sentAt?: string; decidedAt?: string; declineReason?: string;
-  convertedInvoiceId?: string; convertedInvoiceNumber?: string; createdByName?: string; copiedFrom?: { id: string; number: string }; cancelledAt?: string;
+  convertedInvoiceId?: string; convertedInvoiceNumber?: string; convertedOrderId?: string | null; convertedOrderNumber?: string | null; createdByName?: string; copiedFrom?: { id: string; number: string }; cancelledAt?: string;
 }
 interface RateChange { index: number; name: string; quotedRate: number; currentRate: number }
 
@@ -83,7 +83,7 @@ export function QuotationsPage() {
                   <Td><span className="font-medium">{x.customer?.name}</span>{x.customer?.gstin && <span className="block font-mono text-2xs text-ink-3">{x.customer.gstin}</span>}</Td>
                   <Td className={cn('whitespace-nowrap', x.expired ? 'text-danger' : 'text-ink-2')}>{date(x.validUntil)}{x.expired && <Badge tone="danger" className="ml-1.5">expired</Badge>}</Td>
                   <Td align="right" className="font-medium tabular">{money(x.totalMinor)}</Td>
-                  <Td><Badge tone={STATUS[x.status].tone}>{STATUS[x.status].label}</Badge>{x.convertedInvoiceNumber && <span className="ml-1.5 font-mono text-2xs text-ink-3">{x.convertedInvoiceNumber}</span>}</Td>
+                  <Td><Badge tone={STATUS[x.status].tone}>{labelOf(x)}</Badge>{x.convertedOrderNumber && <span className="ml-1.5 font-mono text-2xs text-ink-3">{x.convertedOrderNumber}</span>}{x.convertedInvoiceNumber && <span className="ml-1.5 font-mono text-2xs text-ink-3">{x.convertedInvoiceNumber}</span>}</Td>
                 </motion.tr>
               ))}
             </tbody>
@@ -200,6 +200,7 @@ function QuoteEditor({ quote, onClose, onSaved }: { quote: Quote | null; onClose
 }
 
 /** Statuses a quotation can be copied from: it can no longer be edited (or has lapsed). */
+const labelOf = (x: Quote) => (x.convertedOrderId ? 'Ordered' : STATUS[x.status].label);
 const copyable = (x: Quote) => ['accepted', 'declined', 'cancelled', 'converted'].includes(x.status) || Boolean(x.expired);
 
 function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onClose: () => void; onRevise: (q: Quote) => void; onOpen: (id: string) => void }) {
@@ -222,6 +223,12 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
     onSuccess: (r) => { toast.success(`New quotation ${r.number} made from ${x?.number}`); invalidate(qc); onOpen(r.id); },
     onError: toast.error,
   });
+  const navigate = useNavigate();
+  const order = useMutation({
+    mutationFn: () => tenantApi.post<{ id: string; number: string }>(`/quotations/${id}/order`, {}),
+    onSuccess: (o) => { toast.success(`Sales order ${o.number} made`); invalidate(qc); void qc.invalidateQueries({ queryKey: ['sales-orders'] }); void navigate(`/app/sales-orders?id=${o.id}`); },
+    onError: toast.error,
+  });
   const edit = can('pos.quotation.edit');
   return (
     <Drawer open={id !== null} onClose={onClose} width={640} title={x ? `${x.number}${x.revision > 1 ? ` · R${x.revision}` : ''}` : 'Quotation'} subtitle={x?.customer?.name}
@@ -237,6 +244,8 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
           </>}
           {edit && ['draft', 'sent', 'accepted'].includes(x.status) && <Button variant="ghost" icon={<Ban className="size-4" />} onClick={() => setCancelling(true)}>Cancel quotation</Button>}
           {can('pos.quotation.create') && copyable(x) && <Button icon={<Copy className="size-4" />} loading={copy.isPending} onClick={() => copy.mutate()}>Copy to new quotation</Button>}
+          {['sent', 'accepted'].includes(x.status) && !x.expired && x.customer && can('wholesale.dealer.view') && can('wholesale.order.create') && <Button loading={order.isPending} onClick={() => order.mutate()}>Make sales order</Button>}
+          {x.convertedOrderId && <Link to={`/app/sales-orders?id=${x.convertedOrderId}`}><Button icon={<ExternalLink className="size-4" />}>Open {x.convertedOrderNumber}</Button></Link>}
           {x.status === 'accepted' && can('pos.sale.create') && <Button variant="primary" onClick={() => setConverting(true)}>Create invoice</Button>}
           {x.convertedInvoiceId && <Link to={`/app/sales/${x.convertedInvoiceId}`}><Button icon={<ExternalLink className="size-4" />}>Open {x.convertedInvoiceNumber}</Button></Link>}
         </div>
@@ -244,7 +253,7 @@ function QuoteDrawer({ id, onClose, onRevise, onOpen }: { id: string | null; onC
       {q.isLoading ? <Skeleton className="h-60" /> : q.isError ? <ErrorState error={q.error} /> : x && (
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={STATUS[x.status].tone}>{STATUS[x.status].label}</Badge>
+            <Badge tone={STATUS[x.status].tone}>{labelOf(x)}</Badge>
             {x.expired && <Badge tone="danger">Expired {date(x.validUntil)}. Revise to extend.</Badge>}
             {x.declineReason && <span className="text-[12.5px] text-ink-3">Reason: {x.declineReason}</span>}
             {x.copiedFrom && <span className="text-[12.5px] text-ink-3">Copied from <span className="font-mono">{x.copiedFrom.number}</span></span>}

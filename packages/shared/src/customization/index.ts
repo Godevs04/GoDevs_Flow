@@ -539,6 +539,7 @@ export const SYSTEM_EVENTS = {
   'approval.escalated': 'Approval escalated',
   'task.assigned': 'Task assigned',
   'form.submitted': 'Form submitted',
+  'stock.expiring': 'Stock expires',
 } as const;
 export type NotificationEvent = TriggerKey | keyof typeof SYSTEM_EVENTS;
 export const NOTIFICATION_EVENTS = [...TRIGGER_KEYS, ...(Object.keys(SYSTEM_EVENTS) as (keyof typeof SYSTEM_EVENTS)[])] as NotificationEvent[];
