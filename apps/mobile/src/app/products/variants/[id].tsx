@@ -1,5 +1,5 @@
 import { effectivePrice } from '@godevsflow/shared/billing';
-import { experienceFor, variantLabel } from '@godevsflow/shared/industry';
+import { compareSizes, experienceFor, isColourAxis, isSizeAxis, SIZE_GROUPS, USUAL_SIZES, variantLabel } from '@godevsflow/shared/industry';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -7,10 +7,11 @@ import { api } from '@/api/client';
 import { useApi, useWrite, writeError } from '@/api/hooks';
 import type { Product, ProductDetail } from '@/api/types';
 import { readAttributes, signedMinor, type Attribute } from '@/features/items/form';
+import { useNewItem, useTradeRules } from '@/features/trade';
 import { money } from '@/lib/format';
 import { useCan, useSession } from '@/session/store';
 import { Button, ListItem, Notice, Panel, TextLink, Txt } from '@/ui/base';
-import { TextInput } from '@/ui/inputs';
+import { FilterChips, TextInput } from '@/ui/inputs';
 import { Screen } from '@/ui/screen';
 import { toast } from '@/ui/sheet';
 import { ErrorState, PermissionDeniedState, Skeleton } from '@/ui/states';
@@ -34,6 +35,12 @@ function Form({ detail: { product: p, variants } }: { detail: ProductDetail }) {
     const usual = names.length ? names : experienceFor(industry)?.newItem.variants ?? [];
     return (usual.length ? usual : ['Size']).slice(0, 4).map((name) => ({ name, values: '' }));
   });
+  const shoes = useNewItem()?.details === 'footwear';
+  const rules = useTradeRules();
+  const system = p.details?.footwear?.sizeSystem ?? rules.sizeSystem;
+  const usual = SIZE_GROUPS.map((g) => ({ value: USUAL_SIZES[system][g].join(', '), label: `${{ men: 'Men', women: 'Women', unisex: 'Everyone', kids: 'Children' }[g]} ${USUAL_SIZES[system][g][0]} to ${USUAL_SIZES[system][g].at(-1)}` }));
+  // Sizes and colours that are there already, to add a new colour in the same sizes.
+  const known = (name: string) => [...new Set(variants.map((v) => v.attributes?.[name]).filter((v): v is string => !!v))].sort(isSizeAxis(name) ? compareSizes : undefined).join(', ');
   const [deltas, setDeltas] = useState<Record<string, string>>({});
   const [pricing, setPricing] = useState(false);
   const { attributes, combos, problem } = readAttributes(rows);
@@ -54,7 +61,9 @@ function Form({ detail: { product: p, variants } }: { detail: ProductDetail }) {
       {rows.map((r, i) => (
         <Panel key={i}><View style={s.group}>
           <TextInput label="What differs" hint="Size, colour, storage" value={r.name} onChangeText={(name) => upd(i, { name })} maxLength={30} />
-          <TextInput label="Values, with commas between" value={r.values} onChangeText={(v) => upd(i, { values: v })} placeholder={/colou?r/i.test(r.name) ? 'Red, Blue' : 'S, M, L'} autoCapitalize="words" />
+          <TextInput label="Values, with commas between" value={r.values} onChangeText={(v) => upd(i, { values: v })} placeholder={isColourAxis(r.name) ? 'Black, Brown' : shoes ? '6, 7, 8, 9, 10' : 'S, M, L'} autoCapitalize="words" />
+          {shoes && isSizeAxis(r.name) ? <FilterChips label={`Usual sizes in ${system}`} value={r.values} onChange={(v: string) => upd(i, { values: v })} options={usual} /> : null}
+          {known(r.name) && r.values !== known(r.name) ? <TextLink label={`Use the ones already there: ${known(r.name)}`} onPress={() => upd(i, { values: known(r.name) })} /> : null}
           {rows.length > 1 ? <TextLink label="Remove" onPress={() => setRows(rows.filter((_, j) => j !== i))} /> : null}
         </View></Panel>
       ))}

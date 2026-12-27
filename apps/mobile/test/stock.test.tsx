@@ -115,13 +115,23 @@ test.each([['Remove stock', 'Remove this stock?', -1500], ['Add stock', 'Add thi
   expect(b!.headers['idempotency-key']).toBe(a!.headers['idempotency-key']);
 });
 
-test('STK-015 items with batches or their own numbers are left to the website, with the reason', async () => {
-  await show(<Adjust />);
+test('STK-015 units with their own numbers are left to the website, with the reason; a batch is chosen here', async () => {
+  const milk = { product: items[1], stock: [{ warehouseId: 'w1', batchId: 'k1', qtyMilli: 4000 }, { warehouseId: 'w2', batchId: 'k2', qtyMilli: 9000 }], reserved: [], serials: [], variants: [], batches: [{ id: 'k1', batchNo: 'A-1', expiryDate: '2027-01-05', mrpMinor: null }, { id: 'k2', batchNo: 'B-2', expiryDate: null, mrpMinor: null }] };
+  await show(<Adjust />, (c) => (c.path === '/products/Milk' ? ok(milk) : c.path === '/stock/adjustments' ? ok({ number: 'ADJ-2' }, 201) : undefined));
   await places();
   await fireEvent.press(screen.getByText('Add an item'));
-  for (const [name, by] of [['Milk', 'batch'], ['Phone', 'serial']]) {
-    await fireEvent.press(await screen.findByText(name!));
-    expect(await screen.findByText(`${name} is tracked by ${by}. Use the web for this item.`)).toBeTruthy();
-  }
-  expect(screen.queryByLabelText(/^Milk/)).toBeNull();
+  await fireEvent.press(await screen.findByText('Phone'));
+  expect(await screen.findByText('Phone is tracked by serial. Use the web for this item.')).toBeTruthy();
+  await fireEvent.press(await screen.findByText('Milk'));
+  await pick('Location', 'Main store');
+  await pick('Reason', 'Expired');
+  await fireEvent.press(screen.getByText('Review adjustment'));
+  expect(screen.queryByText('Remove this stock?')).toBeNull();
+  await fireEvent.press(screen.getByLabelText(/^Batch, /));
+  expect(screen.queryByText('B-2')).toBeNull();
+  await fireEvent.press(await screen.findByText('A-1'));
+  await fireEvent.press(screen.getByText('Review adjustment'));
+  await fireEvent.press(await screen.findByText('Save adjustment'));
+  await waitFor(() => expect(posts('/stock/adjustments')).toHaveLength(1));
+  expect(posts('/stock/adjustments')[0]!.body).toEqual({ warehouseId: 'w1', reason: 'expiry', lines: [{ productId: 'Milk', qtyMilli: -1000, batchId: 'k1' }] });
 });

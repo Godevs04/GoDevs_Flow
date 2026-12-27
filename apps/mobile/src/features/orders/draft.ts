@@ -82,6 +82,17 @@ export function orderItem(p: Product, unitId?: string): { key: string; text: str
   return { key: l.key, text: `${p.name}: 1 ${unitOf(l)}` };
 }
 
+/** The size table of a style: each size gets its quantity, and one set to nothing leaves the order. */
+export function setOrderSizes(picks: { product: Product; qtyMilli: number }[]) {
+  let next = [...useOrder.getState().lines];
+  for (const { product: p, qtyMilli } of picks) {
+    const at = next.find((l) => l.item.id === p.id && !l.packId);
+    if (at) next = qtyMilli ? next.map((l) => (l === at ? { ...l, qty: String(qtyMilli / 1000) } : l)) : next.filter((l) => l !== at);
+    else if (qtyMilli) next.push({ ...emptyLine(itemOf(p)), qty: String(qtyMilli / 1000), rate: rupees(p.purchasePriceMinor || null) });
+  }
+  setOrder({ lines: next });
+}
+
 /** Field names are the server's, without the line number. */
 export function orderLineErrors(l: OLine): Record<string, string> {
   const e: Record<string, string> = {};

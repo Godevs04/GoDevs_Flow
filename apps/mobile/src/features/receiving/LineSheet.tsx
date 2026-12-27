@@ -9,7 +9,7 @@ import { DatePicker, FilterChips, SelectField, TextInput } from '@/ui/inputs';
 import { Scanner } from '@/ui/Scanner';
 import { BottomSheet, toast } from '@/ui/sheet';
 import { color, space } from '@/ui/theme';
-import { addBatch, addSerial, choosePack, lineErrors, packOf, removeLine, setLine, unitOf, unitsOf, useDraft, type RLine } from './draft';
+import { addBatch, addSerial, choosePack, expiryFrom, lineErrors, packOf, removeLine, setLine, unitOf, unitsOf, useDraft, type RLine } from './draft';
 
 const LOOSE = 'loose';
 /** Everything about one item received. Changes are kept as they are typed. */
@@ -34,16 +34,31 @@ export function LineSheet({ lineKey, refused = {}, onClose, onOpen }: { lineKey:
       {tracking === 'batch' ? (
         <>
           <TextInput label="Batch number" value={l.batchNo} onChangeText={(v) => set({ batchNo: v })} autoCapitalize="characters" autoCorrect={false} maxLength={40} error={e.batchNo} />
+          <DatePicker label="Packed on (optional)" value={l.packed ?? ''} onChange={(packed) => set({ packed, ...(l.expiry ? {} : { expiry: expiryFrom(packed, l.item.shelfLifeDays) }) })} error={e.packedDate} />
           <DatePicker label={l.item.kind === 'medicine' ? 'Expiry date' : 'Expiry date (optional)'} value={l.expiry} onChange={(v) => set({ expiry: v })} error={e.expiryDate} />
+          {l.item.kind === 'medicine' ? null : <DatePicker label="Best before (optional)" value={l.bestBefore ?? ''} onChange={(bestBefore) => set({ bestBefore })} error={e.bestBeforeDate} />}
         </>
       ) : null}
       <TextInput label={`Rate per ${unitOf(l)}, before GST`} prefix="₹" value={l.rate} onChangeText={(v) => set({ rate: v })} keyboardType="decimal-pad" selectTextOnFocus error={e.unitPriceMinor} />
+      <Refused l={l} e={e} set={set} />
       <More l={l} e={e} set={set} />
       <View style={s.links}>
         {tracking === 'batch' ? <TextLink label="Add another batch of this item" onPress={() => { setTried(true); if (!Object.keys(mine).length) onOpen(addBatch(l)); }} /> : null}
         <TextLink label={asked ? 'This did not come' : 'Remove this item'} onPress={() => { removeLine(l.key); onClose(); toast(`${l.item.name} left out`); }} />
       </View>
     </BottomSheet>
+  );
+}
+
+/** Damaged, short-dated or wrong goods that go straight back with the driver. */
+function Refused({ l, e, set }: { l: RLine; e: Record<string, string>; set: (x: Partial<RLine>) => void }) {
+  const [open, setOpen] = useState(!!l.refused);
+  if (!open && !e.rejectedQtyMilli && !e.rejectReason) return <TextLink label="Some of it was not accepted" onPress={() => setOpen(true)} />;
+  return (
+    <>
+      <TextInput label={`Not accepted, in ${unitOf(l)}`} hint="Not in the quantity above. It is not added to stock and stays open on the order" value={l.refused ?? ''} onChangeText={(refused) => set({ refused })} keyboardType="decimal-pad" error={e.rejectedQtyMilli} />
+      <TextInput label="Why" placeholder="Damaged, wrong size, short date" value={l.refusedWhy ?? ''} onChangeText={(refusedWhy) => set({ refusedWhy })} maxLength={200} error={e.rejectReason} />
+    </>
   );
 }
 

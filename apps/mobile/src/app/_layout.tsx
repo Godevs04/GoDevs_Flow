@@ -95,6 +95,9 @@ function Root({ bar }: { bar: 'light' | 'dark' }) {
           <Stack.Screen name="sales/[id]" options={{ title: 'Invoice' }} />
           <Stack.Screen name="sales/return/[id]" options={{ title: 'Return items' }} />
           <Stack.Screen name="sales/exchange/[id]" options={{ title: 'Exchange items' }} />
+          <Stack.Screen name="sales-orders/index" options={{ title: 'Sales orders' }} />
+          <Stack.Screen name="sales-orders/[id]" options={{ title: 'Sales order' }} />
+          <Stack.Screen name="sales-orders/new" options={{ title: 'New sales order' }} />
           <Stack.Screen name="warranty" options={{ title: 'Warranty lookup' }} />
           <Stack.Screen name="supplier-claims/index" options={{ title: 'Supplier claims' }} />
           <Stack.Screen name="supplier-claims/new" options={{ title: 'New claim' }} />
@@ -109,6 +112,7 @@ function Root({ bar }: { bar: 'light' | 'dark' }) {
           <Stack.Screen name="stock/index" options={{ title: 'Stock' }} />
           <Stack.Screen name="stock/movements" options={{ title: 'Stock movements' }} />
           <Stack.Screen name="stock/expiring" options={{ title: 'Batches and expiry' }} />
+          <Stack.Screen name="stock/quarantine" options={{ title: 'Quarantine' }} />
           <Stack.Screen name="stock/transfers" options={{ title: 'Transfers' }} />
           <Stack.Screen name="stock/transfer-new" options={{ title: 'New transfer' }} />
           <Stack.Screen name="stock/adjust" options={{ title: 'Adjust stock' }} />

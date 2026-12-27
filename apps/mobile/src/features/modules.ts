@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import { BadgeCheck, Boxes, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, IndianRupee, Landmark, PackageCheck, PackagePlus, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
+import { BadgeCheck, Boxes, ClipboardList, ShieldAlert, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, IndianRupee, Landmark, PackageCheck, PackagePlus, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
 
 export interface Entry { label: string; about: string; href: Href; icon: LucideIcon; needs: string | string[] }
 /** Everything the app can open. An entry appears only when its module is active and the role allows it. */
@@ -7,6 +7,7 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
   { title: 'Sell', entries: [
     { label: 'New sale', about: 'Bill items and take payment', href: '/pos', icon: ScanBarcode, needs: 'pos.sale.create' },
     { label: 'Sales', about: 'Invoices, returns and sharing', href: '/sales', icon: ReceiptText, needs: 'pos.sale.view' },
+    { label: 'Sales orders', about: 'Orders of dealers, delivered in parts', href: '/sales-orders', icon: ClipboardList, needs: 'wholesale.order.view' },
     { label: 'Cash shift', about: 'Open, count and close your drawer', href: '/shift', icon: Wallet, needs: 'pos.register.view' },
     { label: 'Customers', about: 'Contacts, balances and receipts', href: '/customers', icon: Users, needs: 'crm.customer.view' },
   ] },
@@ -14,7 +15,8 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
     { label: 'Products', about: 'Add items, prices, barcodes and photos', href: '/products', icon: Tags, needs: 'catalog.product.view' },
     { label: 'Stock', about: 'Quantities by location, low stock', href: '/stock', icon: Boxes, needs: 'inventory.stock.view' },
     { label: 'Batches and expiry', about: 'What expires soon', href: '/stock/expiring', icon: CalendarX2, needs: 'inventory.stock.view' },
-    { label: 'Transfers', about: 'Send and receive between locations', href: '/stock/transfers', icon: ArrowLeftRight, needs: 'inventory.transfer.view' },
+    { label: 'Quarantine', about: 'Goods that are here but not for sale', href: '/stock/quarantine', icon: ShieldAlert, needs: 'inventory.hold.view' },
+    { label: 'Transfers', about: 'Ask, send and receive between locations', href: '/stock/transfers', icon: ArrowLeftRight, needs: 'inventory.transfer.view' },
   ] },
   { title: 'Buy', entries: [
     { label: 'What to reorder', about: 'Items at or below their reorder level', href: { pathname: '/reports/[key]', params: { key: 'reorder' } }, icon: ShoppingBasket, needs: 'inventory.stock.view' },

@@ -3,6 +3,7 @@ import type { CustomFieldDef } from '@godevsflow/shared/customization';
 import { experienceFor } from '@godevsflow/shared/industry';
 import type { Product } from '@/api/types';
 import { toMilli, toMinor } from '@/lib/format';
+import { detailForm, readDetails, type DetailForm } from './details';
 
 export const KINDS = Object.entries({ standard: 'Stock item', service: 'Service', menu_item: 'Menu item', ingredient: 'Ingredient', raw_material: 'Raw material', finished_good: 'Finished good', semi_finished: 'Semi-finished', medicine: 'Medicine' }).map(([value, label]) => ({ value, label }));
 
@@ -12,7 +13,7 @@ export interface ItemForm {
   unit: string; trackInventory: boolean; tracking: 'none' | 'batch' | 'serial'; reorderLevel: string; reorderQty: string;
   isWeighed: boolean; pluCode: string; warrantyMonths: string; nonReturnable: boolean;
   generic: string; schedule: string; station: string; foodType: string;
-  custom: Record<string, unknown>;
+  custom: Record<string, unknown>; details: DetailForm;
 }
 const money = (v?: number | null) => (v == null ? '' : String(v / 100));
 const count = (v?: number | null) => (v ? String(v / 1000) : '');
@@ -20,8 +21,8 @@ const count = (v?: number | null) => (v ? String(v / 1000) : '');
 export function blankItem(industry: string | undefined, start: Partial<ItemForm> = {}): ItemForm {
   return {
     name: '', barcode: '', sku: '', kind: industry === 'restaurant' ? 'menu_item' : 'standard', categoryId: '', brand: '', description: '', salePrice: '', mrp: '', mrpExempt: false, wholesale: '', cost: '', taxRate: 1800, priceIncludesTax: true, hsn: '',
-    unit: 'pcs', trackInventory: true, tracking: experienceFor(industry)?.newItem.tracking ?? (industry === 'pharmacy' ? 'batch' : 'none'), reorderLevel: '', reorderQty: '', isWeighed: false, pluCode: '', warrantyMonths: '', nonReturnable: false,
-    generic: '', schedule: '', station: '', foodType: '', custom: {}, ...start,
+    unit: experienceFor(industry)?.newItem.unit ?? 'pcs', trackInventory: true, tracking: experienceFor(industry)?.newItem.tracking ?? (industry === 'pharmacy' ? 'batch' : 'none'), reorderLevel: '', reorderQty: '', isWeighed: false, pluCode: '', warrantyMonths: '', nonReturnable: false,
+    generic: '', schedule: '', station: '', foodType: '', custom: {}, details: detailForm(null), ...start,
   };
 }
 export function formOf(p: Product): ItemForm {
@@ -29,7 +30,7 @@ export function formOf(p: Product): ItemForm {
     name: p.name, barcode: p.barcode ?? '', sku: p.sku, kind: p.kind, categoryId: p.categoryId ?? '', brand: p.brand ?? '', description: p.description ?? '', salePrice: money(p.salePriceMinor), mrp: money(p.mrpMinor), mrpExempt: !!p.mrpExempt,
     wholesale: money(p.wholesalePriceMinor), cost: money(p.purchasePriceMinor), taxRate: p.taxRate, priceIncludesTax: p.priceIncludesTax, hsn: p.hsn ?? '', unit: p.unit, trackInventory: p.trackInventory, tracking: p.tracking, reorderLevel: count(p.reorderLevelMilli), reorderQty: count(p.reorderQtyMilli),
     isWeighed: p.isWeighed, pluCode: p.pluCode ?? '', warrantyMonths: p.warrantyMonths == null ? '' : String(p.warrantyMonths), nonReturnable: !!p.nonReturnable,
-    generic: p.drug?.genericName ?? '', schedule: p.drug?.schedule ?? '', station: p.menu?.station ?? '', foodType: p.menu?.foodType ?? '', custom: { ...p.custom },
+    generic: p.drug?.genericName ?? '', schedule: p.drug?.schedule ?? '', station: p.menu?.station ?? '', foodType: p.menu?.foodType ?? '', custom: { ...p.custom }, details: detailForm(p.details),
   };
 }
 
@@ -53,6 +54,8 @@ export function readItem(f: ItemForm, defs: readonly Pick<CustomFieldDef, 'key'>
   if (f.isWeighed && f.pluCode.trim() && !/^\d{6}$/.test(f.pluCode.trim())) errors.pluCode = 'PLU code is 6 digits';
   const months = f.warrantyMonths.trim() ? Number(f.warrantyMonths) : null;
   if (months !== null && !(Number.isInteger(months) && months >= 0 && months <= 240)) errors.warrantyMonths = 'Whole months, up to 240';
+  const facts = readDetails(f.details);
+  Object.assign(errors, facts.errors);
   const body = {
     name: f.name.trim(), barcode: f.barcode.trim(), sku: f.sku.trim() || undefined, kind: f.kind, categoryId: f.categoryId || null, brand: f.brand.trim(), description: f.description.trim(),
     salePriceMinor: price('salePriceMinor', f.salePrice, 0), mrpMinor: price('mrpMinor', f.mrp, null), mrpExempt: f.mrpExempt, wholesalePriceMinor: price('wholesalePriceMinor', f.wholesale, null), purchasePriceMinor: price('purchasePriceMinor', f.cost, 0),
@@ -60,7 +63,7 @@ export function readItem(f: ItemForm, defs: readonly Pick<CustomFieldDef, 'key'>
     reorderLevelMilli: number('reorderLevelMilli', f.reorderLevel), reorderQtyMilli: number('reorderQtyMilli', f.reorderQty), isWeighed: !service && f.isWeighed, pluCode: (!service && f.isWeighed && f.pluCode.trim()) || null, warrantyMonths: months, nonReturnable: f.nonReturnable,
     drug: f.generic.trim() || f.schedule || was?.drug ? { ...was?.drug, genericName: f.generic.trim() || undefined, schedule: f.schedule || undefined } : null,
     menu: f.kind === 'menu_item' ? { station: f.station.trim() || undefined, foodType: f.foodType || undefined, modifiers: was?.menu?.modifiers ?? [] } : null,
-    custom: customBody(defs, f.custom),
+    custom: customBody(defs, f.custom), details: facts.details,
   };
   return { body, errors };
 }

@@ -12,6 +12,7 @@ import { color, space } from '@/ui/theme';
 import { BarcodeField, type Suggestion } from './BarcodeField';
 import { CategoryField } from './CategoryField';
 import { CustomFields } from './CustomFields';
+import { DetailFields } from './details';
 import { KINDS, type ItemForm } from './form';
 
 type Props = { f: ItemForm; set: (p: Partial<ItemForm>) => void; errors: Record<string, string>; defs: CustomFieldDef[]; productId?: string; prices: boolean; cost: boolean };
@@ -64,6 +65,7 @@ export function ItemFields({ f, set, errors, defs, productId, prices, cost }: Pr
           </>
         )}
       </Group>
+      {goods ? <DetailFields value={f.details} onChange={(details) => set({ details })} errors={errors} /> : null}
       {defs.length ? <Group title="Your own details"><CustomFields defs={defs} value={f.custom} onChange={(custom) => set({ custom })} errors={errors} /></Group> : null}
       {more || late ? (
         <Group title="More details">
