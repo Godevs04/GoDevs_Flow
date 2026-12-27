@@ -30,7 +30,7 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
     mutationFn: (x: { csv: string; warehouseId: string; commit: boolean }) => tenantApi.post<Report>('/products/import', { csv: x.csv, warehouseId: x.warehouseId || undefined, commit: x.commit }),
     onSuccess: (r, x) => {
       if (!x.commit) return;
-      toast.success(`${r.created.toLocaleString('en-IN')} ${items} added`);
+      toast.success(`${r.created.toLocaleString('en-IN')} ${r.styles ? 'items' : items} added`);
       ['products', 'categories', 'stock', 'setup-guide', 'stock-movements'].forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     },
@@ -49,7 +49,7 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
   const headings = [HEADINGS[0], ...(sized ? ['Colour', 'Size'] : []), ...(footwear ? ['Article number'] : []), ...HEADINGS.slice(1)];
   return (
     <Dialog open onClose={onClose} title={`Bring in your ${items}`} wide
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!file || !r?.ready || send.isPending} loading={send.isPending && send.variables?.commit} onClick={() => send.mutate({ csv: file!.csv, warehouseId, commit: true })}>Add {r?.ready ? r.ready.toLocaleString('en-IN') : ''} {items}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!file || !r?.ready || send.isPending} loading={send.isPending && send.variables?.commit} onClick={() => send.mutate({ csv: file!.csv, warehouseId, commit: true })}>Add {r?.ready ? r.ready.toLocaleString('en-IN') : ''} {r?.styles ? 'items' : items}</Button></>}>
       <p className="text-[13px]">Use a list from your old billing program or a spreadsheet, saved as CSV. Only the name is needed. Nothing is saved until you press Add, and {items} you already have are never changed.</p>
       {sized && <p className="mt-2 text-[13px]">Give each size its own row, with the same name and its own colour and size. Rows with the same name become one style. New sizes of a style you already have are added to it.</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">

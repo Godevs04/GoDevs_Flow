@@ -76,14 +76,25 @@ describe('the plan decides', () => {
     }
     await agree(shoes, DEALERS);
   });
-  it('a suspended business can read but not write', async () => {
+  it.each([
+    ['suspended', { status: 'suspended' }],
+    ['cancelled', { status: 'cancelled' }],
+    ['trial over', { status: 'trialing', trialEndsAt: new Date(Date.now() - 1000) }],
+  ] as const)('%s: every new route is closed for reading and writing, the account itself stays open, and paying opens all again', async (_what, data) => {
     const o = await businessOrg();
+    await agree(o, DEALERS);
     const p = await product(o.token, { name: 'Pair', salePriceMinor: 1000 });
-    await inTenant(o, () => db().subscription.updateMany({ data: { status: 'suspended' } }));
-    const r = await post(o.token, '/size-runs', { name: 'Mix', sizes: [{ size: '8', qty: 1 }] });
-    expect(r.status, JSON.stringify(r.body)).toBeGreaterThanOrEqual(400);
-    const c = await post(o.token, `/products/${p.id}/copy`, { name: 'Copy' });
-    expect(c.status).toBeGreaterThanOrEqual(400);
+    const calls = () => [
+      read(o.token, `/products/${p.id}/grid`), read(o.token, '/products/export'), read(o.token, '/size-runs'), read(o.token, '/stock/holds'), read(o.token, '/stock/transfer-places'), read(o.token, '/price-lists'), read(o.token, '/sales-orders'),
+      post(o.token, '/size-runs', { name: 'Mix', sizes: [{ size: '8', qty: 1 }] }), post(o.token, `/products/${p.id}/copy`, { name: 'Copy' }), post(o.token, '/stock/holds', { warehouseId: o.warehouseId, productId: p.id, qtyMilli: 1000, reason: 'Look at it' }),
+    ];
+    await inTenant(o, () => db().subscription.updateMany({ data }));
+    for (const call of calls()) { const r = await call; expect([r.status, r.body.error?.code], r.request.url).toEqual([402, 'SUBSCRIPTION_INACTIVE']); }
+    expect((await read(o.token, '/auth/me')).status).toBe(200);
+    await agree(o, DEALERS);
+    await inTenant(o, () => db().subscription.updateMany({ data: { status: 'active', currentPeriodEnd: new Date(Date.now() + 86_400_000) } }));
+    expect((await read(o.token, `/products/${p.id}/grid`)).status).toBe(200);
+    expect((await get(o.token, '/products')).items.map((x: Json) => x.name)).toEqual(['Pair']);
   });
 });
 
