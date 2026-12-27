@@ -43,7 +43,7 @@ export function DeleteAccountPage() {
     await load();
   });
   const remove = () => run(async () => {
-    const r = await tenantApi.post<{ reference: string }>('/account/deletion', { password, confirm: typed });
+    const r = await tenantApi.post<{ reference: string }>('/account/deletion', { password, confirm: typed.trim() });
     setSession(null, null);
     setPassword('');
     setStep({ at: 'deleted', reference: r.reference });
@@ -88,7 +88,7 @@ export function DeleteAccountPage() {
             <p className="text-[15px] text-ink-2">Your login is erased now and cannot be restored.</p>
             <Field label="Type DELETE to confirm">{(p) => <Input {...p} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />}</Field>
             {problem}
-            <Button type="submit" variant="danger" size="lg" loading={busy} disabled={typed !== 'DELETE'}>Delete my account</Button>
+            <Button type="submit" variant="danger" size="lg" loading={busy} disabled={typed.trim() !== 'DELETE'}>Delete my account</Button>
           </form>
         )}
 

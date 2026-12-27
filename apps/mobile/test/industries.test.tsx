@@ -11,7 +11,7 @@ import { chooseBranch, signIn, signOut } from '@/session/store';
 import Exchange from '@/app/sales/exchange/[id]';
 import ClaimScreen from '@/app/supplier-claims/[id]';
 import Warranty from '@/app/warranty';
-import { calls, offline, server, session, tokens, type Call } from './helpers';
+import { calls, fail, offline, server, session, tokens, type Call } from './helpers';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() }, useLocalSearchParams: () => ({ id: 'x1' }), useIsFocused: () => true, Stack: { Screen: () => null } }));
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
@@ -19,6 +19,7 @@ const open = async (el: ReactElement, replies: (c: Call) => unknown, over = {}) 
   server((c) => {
     if (c.path === '/auth/login') return { status: 200, body: tokens(1, session(over)) };
     const r = replies(c);
+    if (typeof r === 'number') return fail(r, 'REFUSED');
     return r === 'network' ? 'network' : { status: 200, body: r ?? { items: [], total: 0, page: 1, limit: 30 } };
   });
   await signIn({ email: 'a@b.co', password: 'pw' });
@@ -49,6 +50,18 @@ test('IND-003 shows the figures of the trade as the server gives them', async ()
   expect(await screen.findByText('₹245.50')).toBeTruthy();
   expect(screen.getByText('Milk')).toBeTruthy();
   expect(screen.getByText('Everything is above its reorder level.')).toBeTruthy();
+});
+
+test('IND-005 an employee who may see no figures gets no warning', async () => {
+  await open(<TradeInsights />, (c) => (c.path.startsWith('/insights') ? 403 : undefined), org('supermarket'));
+  await waitFor(() => expect(calls.some((c) => c.path.startsWith('/insights'))).toBe(true));
+  await waitFor(() => expect(screen.queryByLabelText('Loading')).toBeNull());
+  expect(screen.queryByText('The figures for your trade did not load.')).toBeNull();
+});
+
+test('IND-006 figures that fail for another reason say so', async () => {
+  await open(<TradeInsights />, (c) => (c.path.startsWith('/insights') ? 400 : undefined), org('supermarket'));
+  expect(await screen.findByText('The figures for your trade did not load.')).toBeTruthy();
 });
 
 test('IND-004 puts the reports of the trade first, in its own words, and leaves out those it does not use', () => {

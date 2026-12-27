@@ -27,7 +27,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     const c = { path: url.replace('/api/v1', ''), method: init.method ?? 'GET', body: init.body ? JSON.parse(String(init.body)) : {}, headers: (init.headers ?? {}) as Record<string, string> };
     calls.push(c);
-    return new Response(JSON.stringify(answer(c) ?? { items: [], total: 0, limit: 50, page: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const a = answer(c);
+    if (a instanceof Response) return a;
+    return new Response(JSON.stringify(a ?? { items: [], total: 0, limit: 50, page: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -133,4 +135,17 @@ it('hands the reorder list to a goods receipt, and offers orders only when the p
   await screen.findByRole('heading', { name: 'Receive goods' });
   await waitFor(() => expect((within(document.body).getAllByLabelText('Quantity')[0] as HTMLInputElement).value).toMatch(/^9/));
   expect((screen.getByLabelText('Rate before GST') as HTMLInputElement).value).toMatch(/^48/);
+});
+
+it('IND-005 an employee who may see no figures gets no error; a fault on the server still shows one', async () => {
+  as('supermarket');
+  const refuse = (status: number) => new Response(JSON.stringify({ error: { code: 'REFUSED', message: `Refused ${status}`, requestId: 'r' } }), { status, headers: { 'content-type': 'application/json' } });
+  answer = (c) => (c.path.startsWith('/insights') ? refuse(403) : undefined);
+  const first = show(<TradeInsights />);
+  await waitFor(() => expect(first.container.innerHTML).toBe(''));
+  expect(calls.some((c) => c.path.startsWith('/insights'))).toBe(true);
+  cleanup();
+  answer = (c) => (c.path.startsWith('/insights') ? refuse(500) : undefined);
+  show(<TradeInsights />);
+  expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
 });

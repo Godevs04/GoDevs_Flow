@@ -19,7 +19,7 @@ export default function DeleteAccount() {
   const [password, setPassword] = useState('');
   const [typed, setTyped] = useState('');
   const confirm = useRef<InputRef>(null);
-  const remove = useWrite(() => api.post<{ reference: string }>('/account/deletion', { password, confirm: typed }), (r) => void signOutDeleted(`Your account is deleted. Reference ${r.reference}.`));
+  const remove = useWrite(() => api.post<{ reference: string }>('/account/deletion', { password, confirm: typed.trim() }), (r) => void signOutDeleted(`Your account is deleted. Reference ${r.reference}.`));
   const close = useWrite(() => api.post('/account/business-closure', { password, businessName: typed }), () => { setPassword(''); setTyped(''); });
   const keep = useWrite(() => api.post('/account/business-closure/cancel'), () => toast('The business will be kept'));
   if (info.isError) return <Screen><ErrorState error={info.error} onRetry={() => void info.refetch()} /></Screen>;
@@ -36,7 +36,7 @@ export default function DeleteAccount() {
     );
   }
   const act = isOwner ? close : remove;
-  const ready = !!password && (isOwner ? typed.trim() === org.trim() : typed === 'DELETE');
+  const ready = !!password && (isOwner ? typed.trim() === org.trim() : typed.trim() === 'DELETE');
   return (
     <Screen footer={<Button kind="danger" label={isOwner ? 'Close this business' : 'Delete my account'} disabled={!ready} loading={act.isPending} onPress={() => act.mutate(undefined)} />}>
       {act.isError ? <Notice tone="danger">{message(act.error)}</Notice> : null}
