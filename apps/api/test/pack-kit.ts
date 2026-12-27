@@ -43,7 +43,7 @@ export async function secondBranch(o: Org, name = 'Branch Two') {
   return { branchId: b.id as string, warehouseId: w.id as string };
 }
 export const trade = (o: Org, change: Json) => get(o.token, '/settings/business').then((s) => made(patch(o.token, '/settings/business', { tradeConfig: { ...s.tradeConfig, ...change, returns: { ...s.tradeConfig.returns, ...change.returns } } }) as Call));
-/** What TeamGoDevs would agree with one customer: features no plan on sale has. */
+/** What TeamGoDevs would agree with one customer, whatever the plan. */
 export const agree = (o: Org, features: Record<string, unknown>) => inTenant(o, async () => {
   const s = (await db().subscription.findFirst())!;
   await db().subscription.updateMany({ data: { features: { ...(s.features as object), ...features } as Json } });

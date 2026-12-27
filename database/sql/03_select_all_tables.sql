@@ -45,12 +45,13 @@ SELECT * FROM vehicles LIMIT 100;
 SELECT * FROM service_reminder_logs LIMIT 100;
 SELECT * FROM workshop_settings LIMIT 100;
 
--- ---- catalog (5 tables) --------------------------------------------------------------------------------
+-- ---- catalog (6 tables) --------------------------------------------------------------------------------
 SELECT * FROM categories LIMIT 100;
 SELECT * FROM products LIMIT 100;
 SELECT * FROM recipes LIMIT 100;
 SELECT * FROM recipe_ingredients LIMIT 100;
 SELECT * FROM product_units LIMIT 100;
+SELECT * FROM size_runs LIMIT 100;
 
 -- ---- construction (14 tables) --------------------------------------------------------------------------------
 SELECT * FROM material_requests LIMIT 100;
@@ -91,9 +92,11 @@ SELECT * FROM business_settings LIMIT 100;
 SELECT * FROM account_deletion_requests LIMIT 100;
 SELECT * FROM industry_changes LIMIT 100;
 
--- ---- crm (2 tables) --------------------------------------------------------------------------------
+-- ---- crm (4 tables) --------------------------------------------------------------------------------
 SELECT * FROM customers LIMIT 100;
 SELECT * FROM suppliers LIMIT 100;
+SELECT * FROM price_lists LIMIT 100;
+SELECT * FROM price_list_items LIMIT 100;
 
 -- ---- customization (9 tables) --------------------------------------------------------------------------------
 SELECT * FROM custom_configs LIMIT 100;
@@ -199,7 +202,7 @@ SELECT * FROM exit_settlement_lines LIMIT 100;
 SELECT * FROM exit_salary_periods LIMIT 100;
 SELECT * FROM settlement_policies LIMIT 100;
 
--- ---- inventory (12 tables) --------------------------------------------------------------------------------
+-- ---- inventory (13 tables) --------------------------------------------------------------------------------
 SELECT * FROM batches LIMIT 100;
 SELECT * FROM serials LIMIT 100;
 SELECT * FROM stock_balances LIMIT 100;
@@ -211,6 +214,7 @@ SELECT * FROM stock_transfer_lines LIMIT 100;
 SELECT * FROM stock_counts LIMIT 100;
 SELECT * FROM stock_count_lines LIMIT 100;
 SELECT * FROM stock_reservations LIMIT 100;
+SELECT * FROM stock_holds LIMIT 100;
 SELECT * FROM reserved_stock LIMIT 100;
 
 -- ---- jobs (3 tables) --------------------------------------------------------------------------------
@@ -306,7 +310,7 @@ SELECT * FROM alterations LIMIT 100;
 SELECT * FROM alteration_items LIMIT 100;
 SELECT * FROM supplier_claims LIMIT 100;
 
--- ---- sales (18 tables) --------------------------------------------------------------------------------
+-- ---- sales (20 tables) --------------------------------------------------------------------------------
 SELECT * FROM sales_invoices LIMIT 100;
 SELECT * FROM sales_invoice_lines LIMIT 100;
 SELECT * FROM sales_invoice_line_batches LIMIT 100;
@@ -325,6 +329,8 @@ SELECT * FROM delivery_challan_lines LIMIT 100;
 SELECT * FROM promotions LIMIT 100;
 SELECT * FROM promotion_items LIMIT 100;
 SELECT * FROM sales_invoice_promotions LIMIT 100;
+SELECT * FROM sales_orders LIMIT 100;
+SELECT * FROM sales_order_lines LIMIT 100;
 
 -- ---- salon (9 tables) --------------------------------------------------------------------------------
 SELECT * FROM salon_service_configs LIMIT 100;

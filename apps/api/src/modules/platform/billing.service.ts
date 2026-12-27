@@ -4,7 +4,7 @@ import { AppError, conflict, notFound } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { subscriptionStanding } from '../../lib/subscription';
 import { currentTenant, currentTx, runWithTenant, withoutTenant } from '../../lib/tenant-context';
-import { loadEntitlements } from '../../lib/entitlements';
+import { loadEntitlements, meantForUs } from '../../lib/entitlements';
 import { featureDef, type AddonGrants, type FeatureId, type FeatureValues } from '@godevsflow/shared/entitlements';
 import { openClosure } from '../core/account.service';
 import { needsApproval } from '../customization/config.service';
@@ -325,9 +325,15 @@ export async function planConflicts(plan: PlanRow, addonIds: string[], without: 
   }
   // What the plan leaves out must not be in use: its screens would disappear with work still open.
   // After a lapse nobody can open the orders to finish them; they stay stored and come back with a plan that has them.
-  if (!after.switches.includes('purchasing.orders') && subscriptionStanding(await db().subscription.findFirst()) !== 'lapsed') {
+  const lapsed = subscriptionStanding(await db().subscription.findFirst()) === 'lapsed';
+  if (!after.switches.includes('purchasing.orders') && !lapsed) {
     const open = await db().purchaseOrder.count({ where: { status: { in: ['draft', 'pending_approval', 'approved', 'partially_received'] } } });
     if (open) out.push({ code: 'orders', message: `The ${plan.name} plan does not include purchase orders. Receive, close or cancel ${open === 1 ? 'the open one' : `the ${open} open ones`} first.`, details: { open } });
+  }
+  // An open order may keep stock, and only its own screen can let go of it.
+  if (!after.switches.includes('wholesale.sales_orders') && !lapsed) {
+    const open = await db().salesOrder.count({ where: { status: { in: ['draft', 'confirmed', 'part_fulfilled'] } } });
+    if (open) out.push({ code: 'orders', message: `The ${plan.name} plan does not include sales orders. Deliver, close or cancel ${open === 1 ? 'the open one' : `the ${open} open ones`} first.`, details: { open } });
   }
   if (!after.switches.includes('automation.approvals')) {
     // Switched off by a person, never silently: an approval rule is a control.
@@ -599,8 +605,8 @@ export async function quotePlanChange(organizationId: string, input: PlanChangeI
     // A new period starts without the add-ons that were to end with the old one.
     const newPeriod = periodStart !== sub.currentPeriodStart;
     const ending = newPeriod ? had.filter((a) => a.leaving && a.subscriptionId).map((a) => a.subscriptionId!) : [];
-    const [conflicts, have, will] = await Promise.all([planConflicts(plan, account.addons.map((a) => a.moduleId), ending), loadEntitlements(sub), entitlementsOn(plan, ending)]);
-    const only = (a: FeatureId[], b: FeatureId[]) => a.filter((id) => !b.includes(id)).map((id) => featureDef(id).name);
+    const [ours, conflicts, have, will] = await Promise.all([meantForUs(), planConflicts(plan, account.addons.map((a) => a.moduleId), ending), loadEntitlements(sub), entitlementsOn(plan, ending)]);
+    const only = (a: FeatureId[], b: FeatureId[]) => a.filter((id) => !b.includes(id) && ours(id)).map((id) => featureDef(id).name);
     const quote: PlanChangeQuote = {
       conflicts: [...inTheWay, ...conflicts], gains: only(will.switches, have.switches), losses: only(have.switches, will.switches),
       mode, charges, creditToAddMinor: creditToAdd, periodStart, periodEnd,

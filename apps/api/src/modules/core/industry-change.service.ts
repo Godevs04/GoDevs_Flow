@@ -41,6 +41,7 @@ async function openWorkIn(modules: string[]): Promise<OpenWork[]> {
   const checks: Record<string, [() => Promise<number>, string][]> = {
     retail: [[() => db().alteration.count({ where: { status: { in: ['received', 'in_progress', 'ready'] } } }), 'alteration or stitching orders not delivered']],
     electronics: [[() => db().supplierClaim.count({ where: { status: { not: 'closed' } } }), 'claims with suppliers not closed']],
+    wholesale: [[() => db().salesOrder.count({ where: { status: { in: ['draft', 'confirmed', 'part_fulfilled'] } } }), 'sales orders not finished']],
     services: [
       [() => db().jobCard.count({ where: { status: { notIn: ['delivered', 'cancelled'] } } }), 'job cards not delivered'],
       [() => db().appointment.count({ where: { status: { in: ['booked', 'confirmed', 'arrived'] } } }), 'appointments still to come'],

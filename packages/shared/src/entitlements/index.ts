@@ -25,6 +25,8 @@ export interface FeatureDef {
   benefit: string;
   /** Beginnings of the permissions that need this feature. */
   permissions?: readonly string[];
+  /** The module it is a part of. A business that cannot have the module is not told that it gains or loses the feature. */
+  module?: string;
   /** At the end of an allowance: refuse, or only tell. Billing at the counter never depends on one. */
   atLimit?: 'refuse' | 'tell';
 }
@@ -32,8 +34,8 @@ export interface FeatureDef {
 export const FEATURES = {
   'mobile.access': { name: 'Android and iPhone app', kind: 'switch', state: 'available', group: 'Apps', benefit: 'Run the business from your phone: sales, stock, barcode scanning, receiving goods and cash.' },
   'purchasing.orders': { name: 'Purchase orders', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Order from suppliers in writing, approve orders, and receive goods against them.', permissions: ['purchasing.order.'] },
-  'wholesale.price_lists': { name: 'Price lists', kind: 'switch', state: 'preview', group: 'Operations', benefit: 'Give each dealer the agreed price, also by quantity.', permissions: ['wholesale.pricelist.'] },
-  'wholesale.sales_orders': { name: 'Sales orders', kind: 'switch', state: 'preview', group: 'Operations', benefit: 'Take orders, keep stock for them and deliver in parts.', permissions: ['wholesale.order.'] },
+  'wholesale.price_lists': { name: 'Price lists', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Give each dealer the agreed price, also by quantity.', permissions: ['wholesale.pricelist.'], module: 'wholesale' },
+  'wholesale.sales_orders': { name: 'Sales orders', kind: 'switch', state: 'available', group: 'Operations', benefit: 'Take orders, keep stock for them and deliver in parts.', permissions: ['wholesale.order.'], module: 'wholesale' },
   'automation.approvals': { name: 'Approval workflows', kind: 'switch', state: 'available', group: 'Automation', benefit: 'Send large orders or leave to the right person before they go through.' },
   users: { name: 'Users', kind: 'limit', state: 'available', group: 'Capacity', unit: 'users', benefit: 'Give more of your team their own sign-in and rights.' },
   branches: { name: 'Branches', kind: 'limit', state: 'available', group: 'Capacity', unit: 'branches', benefit: 'Manage more locations from one account.' },
@@ -139,7 +141,7 @@ export const featureOfPermission = (permission: string) => FEATURE_IDS.find((id)
  * approved are left unlimited (null) here; TeamGoDevs sets them per plan in the console.
  */
 const COUNTED = { 'automation.runs': null, 'messages.email': null, 'messages.whatsapp': null } satisfies FeatureValues;
-const GROWTH = { 'mobile.access': true, 'purchasing.orders': true, 'automation.approvals': true, 'storage.files_mb': null, ...COUNTED } satisfies FeatureValues;
+const GROWTH = { 'mobile.access': true, 'purchasing.orders': true, 'wholesale.price_lists': true, 'wholesale.sales_orders': true, 'automation.approvals': true, 'storage.files_mb': null, ...COUNTED } satisfies FeatureValues;
 const PROFESSIONAL = { ...GROWTH, 'api.public_access': true, 'api.webhooks': true, 'api.calls': null } satisfies FeatureValues;
 export const APPROVED_FEATURES: Record<'starter' | 'growth' | 'professional' | 'enterprise', FeatureValues> = {
   starter: { 'storage.files_mb': null, ...COUNTED },

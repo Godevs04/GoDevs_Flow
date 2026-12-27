@@ -65,16 +65,18 @@ describe('one business and another', () => {
 });
 
 describe('the plan decides', () => {
-  it('no plan on sale has price lists or sales orders: every direct call is refused, and a list has no effect', async () => {
+  it('price lists and sales orders come with Growth: on Starter every direct call is refused, and a list has no effect', async () => {
     const customer = await made(post(shoes.token, '/customers', { name: 'Listed', phone: '9876533333', priceListId: (await get(shoes.token, '/price-lists')).items[0].id }));
     const ask = { branchId: shoes.branchId, customerId: customer.id, lines: [{ productId: pair.id, qtyMilli: 1000 }] };
     expect((await made(post(shoes.token, '/sales/preview', ask))).totalMinor).toBe(90_000);
-    for (const plan of ['starter', 'growth'] as const) {
-      await inTenant(shoes, () => db().subscription.updateMany({ data: { features: APPROVED_FEATURES[plan] } }));
-      for (const r of [read(shoes.token, '/price-lists'), read(shoes.token, '/sales-orders'), post(shoes.token, '/sales-orders', ask), post(shoes.token, '/price-lists', { name: 'List X', items: [] })]) { const x = await r; expect([x.status, x.body.error.code]).toEqual([403, 'PLAN_REQUIRED']); }
-      expect((await made(post(shoes.token, '/sales/preview', ask))).totalMinor).toBe(100_000);
-    }
-    await agree(shoes, DEALERS);
+    const on = (plan: 'starter' | 'growth') => inTenant(shoes, () => db().subscription.updateMany({ data: { features: APPROVED_FEATURES[plan] } }));
+    await on('starter');
+    for (const r of [read(shoes.token, '/price-lists'), read(shoes.token, '/sales-orders'), post(shoes.token, '/sales-orders', ask), post(shoes.token, '/price-lists', { name: 'List X', items: [] })]) { const x = await r; expect([x.status, x.body.error.code]).toEqual([403, 'PLAN_REQUIRED']); }
+    expect((await made(post(shoes.token, '/sales/preview', ask))).totalMinor).toBe(100_000);
+    await on('growth');
+    expect((await made(post(shoes.token, '/sales/preview', ask))).totalMinor).toBe(90_000);
+    await made(post(shoes.token, '/sales-orders/preview', ask));
+    expect((await get(shoes.token, '/price-lists')).items).not.toHaveLength(0);
   });
   it.each([
     ['suspended', { status: 'suspended' }],
