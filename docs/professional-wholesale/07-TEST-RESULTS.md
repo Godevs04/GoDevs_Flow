@@ -7,7 +7,7 @@ Run on 27 December 2026 on the development computer with PostgreSQL 18. **No tes
 | What | Passed | Failed | Skipped |
 |---|---|---|---|
 | Server, complete | 852 | 0 | 3 |
-| Website, unit | 113 | 0 | 0 |
+| Website, unit | 114 | 0 | 0 |
 | Shared rules | 121 | 0 | 0 |
 | Phone app | 244 | 0 | 0 |
 | Browser, complete | 92 | 0 | 0 |
@@ -20,6 +20,8 @@ Types and lint are clean for server, website and phone. The package check shows 
 ## What the first complete browser run found
 
 Six tests failed the first time. Five were tests that still expected the old plans or old wording, or a helper I had stopped too early. **One was a real fault:** after saving the billing settings, the settings page went blank until it was loaded again. It is corrected on the server and on the website, each with a test. Then the complete run passed.
+
+**The first run on GitHub found one more, older than this work:** in the TeamGoDevs console, a click on "Save settings" in the very moment the seller form appears failed with an error. Nothing wrong was saved. It is corrected, with a test that failed every time before.
 
 ## Plans
 

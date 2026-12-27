@@ -56,3 +56,17 @@ it('switched off again it removes the number and the rate', async () => {
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0]).toMatchObject({ gstin: '', gstRate: 0 });
 });
+
+it('saves what is shown, even when clicked in the moment the form appears', async () => {
+  stored = bare;
+  let clicked = false;
+  const watch = new MutationObserver(() => {
+    const button = screen.queryByRole('button', { name: 'Save settings' });
+    if (button && !clicked) { clicked = true; fireEvent.click(button); }
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SettingsTab /></QueryClientProvider>);
+  await waitFor(() => expect(saved).toHaveLength(1));
+  watch.disconnect();
+  expect(saved[0]).toMatchObject({ legalName: 'TeamGoDevs', gstin: '', gstRate: 0 });
+});
