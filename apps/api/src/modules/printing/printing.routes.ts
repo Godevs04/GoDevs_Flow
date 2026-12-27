@@ -13,6 +13,7 @@ import { DocType } from '../../generated/prisma/enums';
 import { formatCustomValue } from '@godevsflow/shared/customization';
 import { customFieldDefs } from '../customization/custom-fields';
 import { receiptBytes } from './escpos';
+import { addressOf } from './seller';
 import { DEFAULT_PAD, NUMBER_SERIES, patternProblem } from '../sales/numbering';
 import { INVOICE_INCLUDE, invoiceOut } from '../sales/views';
 
@@ -257,7 +258,7 @@ printingRouter.get('/print/sales/:id', requirePermission('pos.sale.view'), async
   const terms = [settings?.invoiceTerms, noReturn.length ? `Non-returnable: ${noReturn.join(', ')}.` : ''].filter(Boolean).join('\n') || undefined;
   res.json({
     invoice: inv, template: tv, customFields,
-    seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: branch?.gstin ?? org?.gstin, phone: branch?.phone ?? org?.phone, email: org?.email, address: branch?.address ?? org?.address, branchName: branch?.name, logoUrl: org?.logoUrl },
+    seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: branch?.gstin ?? org?.gstin, phone: branch?.phone ?? org?.phone, email: org?.email, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl },
     upiId: settings?.upiId, terms,
   });
 });
@@ -267,7 +268,7 @@ printingRouter.get('/print/sales/:id/escpos', requirePermission('pos.sale.print'
   const inv = await loadInvoice(req);
   const cols = req.query.width === '58' ? 32 : 48;
   const { org, branch, settings } = await sellerContext(req.auth!.organizationId, inv.branchId);
-  const a = (branch?.address ?? org?.address) as { line1?: string; city?: string } | null | undefined;
+  const a = addressOf(branch, org) as { line1?: string; city?: string } | null | undefined;
   const bytes = receiptBytes({
     org: { name: org?.name ?? '', gstin: branch?.gstin ?? org?.gstin ?? undefined, phone: branch?.phone ?? org?.phone ?? undefined, address: [a?.line1, a?.city].filter(Boolean).join(', ') },
     invoice: { number: inv.number, date: inv.date, kind: inv.kind, customer: inv.customer ?? undefined, lines: inv.lines.map((l) => ({ name: l.name, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, totalMinor: l.totalMinor, note: l.note ?? undefined })), subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, cgstMinor: inv.cgstMinor, sgstMinor: inv.sgstMinor, igstMinor: inv.igstMinor, cessMinor: inv.cessMinor, roundOffMinor: inv.roundOffMinor, totalMinor: inv.totalMinor, payments: inv.payments.map((p) => ({ method: p.method, amountMinor: p.amountMinor })), changeMinor: inv.changeMinor ?? 0 },

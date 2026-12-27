@@ -116,7 +116,9 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
   const isPo = data.docType === 'purchase_order';
   const isChallan = data.docType === 'delivery_challan';
   const isQuote = inv.kind === 'quotation' && !isPo && !isChallan;
-  const title = isCn && /invoice/i.test(s.header.title) ? 'Credit Note' : isQuote && /invoice/i.test(s.header.title) ? 'Quotation' : s.header.title;
+  const title = isCn && /invoice/i.test(s.header.title) ? 'Credit Note' : isQuote && /invoice/i.test(s.header.title) ? 'Quotation'
+    // Only a seller registered for GST may head a bill "Tax Invoice".
+    : !seller.gstin && /^tax invoice$/i.test(s.header.title.trim()) ? 'Invoice' : s.header.title;
   const partyLabel = isPo ? 'Supplier' : isChallan ? 'Deliver to' : 'Bill to';
   const rule = s.border === 'none' ? 'none' : `0.3mm solid ${s.accent}`;
   const hair = s.border === 'none' ? 'none' : '0.15mm solid #000';

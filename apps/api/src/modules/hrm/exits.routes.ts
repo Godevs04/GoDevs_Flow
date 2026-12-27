@@ -24,6 +24,7 @@ import { minor, uuid, optStr } from '../../lib/z';
 import { requireAllBranches, requirePermission } from '../../middleware/auth';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
 import { paidDays, payrollSettings } from '../payroll/payroll.service';
+import { addressOf } from '../printing/seller';
 import { branchAllowed, branchFilter, DAY, idemKey, rupees, todayIST } from './hr-common';
 import { day, EXIT_INCLUDE, exitOut, lineRows, maskAccount, monthDays, orgId, ymd } from './hr-out';
 
@@ -82,7 +83,7 @@ exitsRouter.get('/exits/:id', requirePermission('hrm.exit.view'), async (req, re
     db().organization.findUnique({ where: { id: req.auth!.organizationId }, select: { name: true, legalName: true, address: true, gstin: true, phone: true, logoUrl: true } }),
     x.branchId ? db().branch.findUnique({ where: { id: x.branchId }, select: { name: true, address: true } }) : null,
   ]);
-  res.json({ exit: exitOut(x), company: { name: org?.legalName ?? org?.name, tradeName: org?.name, address: branch?.address ?? org?.address, branchName: branch?.name, logoUrl: org?.logoUrl } });
+  res.json({ exit: exitOut(x), company: { name: org?.legalName ?? org?.name, tradeName: org?.name, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl } });
 });
 
 // ------------------------------------------------------------------ record the exit

@@ -14,7 +14,7 @@ export function WarrantyCardPage() {
     <PrintShell query={q} title={(c) => `Warranty card ${c.serialNo}`} back="/app/warranty">
       {(c) => {
         const rows: [string, string][] = [
-          ['Product', [c.product.brand, c.product.name].filter(Boolean).join(' ')], ['Serial / IMEI', c.serialNo], ['Bill', c.invoice ? `${c.invoice.number}, ${date(c.invoice.date)}` : '—'],
+          ['Product', c.product.brand && !c.product.name.toLowerCase().startsWith(c.product.brand.toLowerCase()) ? `${c.product.brand} ${c.product.name}` : c.product.name], ['Serial / IMEI', c.serialNo], ['Bill', c.invoice ? `${c.invoice.number}, ${date(c.invoice.date)}` : '—'],
           ['Warranty', c.product.warrantyMonths ? `${c.product.warrantyMonths} months` : '—'], ['Valid until', date(c.warrantyUntil)], ['Customer', [c.invoice?.customer ?? 'Walk-in customer', c.invoice?.phone].filter(Boolean).join(', ')], ...(c.invoice?.address ? [['Address', c.invoice.address] as [string, string]] : []),
         ];
         return (

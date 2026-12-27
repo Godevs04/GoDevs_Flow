@@ -14,7 +14,7 @@ The notes and the Owner sign-in are filled in already. Do not attach a video fro
 
 ## The video, two to three minutes
 
-Before: install build 6 from TestFlight (it must be the same build that is sent to Apple), update iOS to the newest version, switch on Do Not Disturb, and sign out of the app. Close the app completely. On the web, sign in as the Owner of **GoDevsFlow Review Demo**, open Users and add a user called "Recording Test" with the role Employee. Never delete one of the five prepared accounts: Apple needs them.
+Before: install build 6 from TestFlight (it must be the same build that is sent to Apple), update iOS to the newest version, switch on Do Not Disturb, and sign out of the app. Close the app completely. The user "Recording Test" for step 11 exists since 27 December; its sign-in is on the owner's computer in `~/GoDevsFlow-review/recording-test.txt`. If the video has to be made again after step 11, add the user again on the web: sign in as the Owner of **GoDevsFlow Review Demo**, open Users, role Employee. Never delete one of the five prepared accounts: Apple needs them.
 
 Start the recording from Control Centre (the round record button), with the microphone off.
 
