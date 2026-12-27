@@ -16,7 +16,7 @@ import { productOut } from '../catalog/product-view';
 import { costOf, stockTotals } from './costing';
 import { reservedAt } from './reservations.service';
 import { cancelTransfer, createAdjustment, decideTransfer, dispatchTransfer, requestTransfer, sendTransfer, findAdjustmentByKey, findTransferByKey, postCount, receiveTransfer, saveCount, startCount, withLines } from './operations.service';
-import { movementOut } from './stock.service';
+import { daysUntil, movementOut } from './stock.service';
 
 export const inventoryRouter = Router();
 
@@ -108,13 +108,12 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
   });
   const products = new Map(productRows.map((x) => [x.id, productOut(x)]));
   const wn = new Map(whs.map((w) => [w.id, w.name]));
-  const now = Date.now();
   const heldRows = await db().stockHold.groupBy({ by: ['batchId', 'warehouseId'], where: { status: 'open', batchId: { in: batches.map((b) => b.id) }, warehouseId: { in: whs.map((w) => w.id) } }, _sum: { qtyMilli: true } });
   const heldAt = new Map(heldRows.map((h) => [`${h.batchId}:${h.warehouseId}`, Number(h._sum.qtyMilli ?? 0)]));
   const items = batches.flatMap((b) => (bal.get(b.id) ?? []).map((x) => ({
     batchId: b.id, batchNo: b.batchNo, expiryDate: b.expiryDate, bestBeforeDate: b.bestBeforeDate, packedDate: b.packedDate, mfgDate: b.mfgDate, status: b.status, statusReason: b.statusReason, supplier: b.supplier, quarantinedMilli: heldAt.get(`${b.id}:${x.warehouseId}`) ?? 0, mrpMinor: b.mrpMinor, product: products.get(b.productId), qtyMilli: x.qtyMilli,
     warehouseId: x.warehouseId, warehouseName: wn.get(x.warehouseId),
-    daysLeft: b.expiryDate ?? b.bestBeforeDate ? Math.floor(((b.expiryDate ?? b.bestBeforeDate)!.getTime() - now) / 86_400_000) : null,
+    daysLeft: b.expiryDate ?? b.bestBeforeDate ? daysUntil((b.expiryDate ?? b.bestBeforeDate)!) : null,
     valueMinor: products.has(b.productId) ? costOf(products.get(b.productId)!, x.qtyMilli) : 0,
   })));
   res.json({ items, horizonDays: days });

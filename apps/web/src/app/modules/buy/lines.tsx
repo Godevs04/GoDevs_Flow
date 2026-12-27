@@ -131,7 +131,7 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                   {needBatch && (
                     <div className="mt-2 grid grid-cols-4 gap-2 pl-1 sm:max-w-[720px]">
                       <Input aria-label="Batch number" placeholder="Batch no." className="font-mono" invalid={Boolean(err('batchNo'))} value={l.batchNo} onChange={(e) => upd(l.key, { batchNo: e.target.value })} />
-                      <label className="relative"><span className="pointer-events-none absolute -top-1.5 left-2 bg-solid px-1 text-2xs text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
+                      <label className="relative"><span className="pointer-events-none absolute -top-1 left-2 bg-solid px-1 text-2xs leading-none text-ink-3">Expiry</span><Input aria-label="Expiry date" type="date" invalid={Boolean(err('expiryDate'))} value={l.expiryDate} onChange={(e) => upd(l.key, { expiryDate: e.target.value })} /></label>
                       <MoneyInput aria-label="MRP" placeholder={`MRP per ${l.product?.unit ?? 'unit'}`} value={l.mrpMinor} onChange={(v) => upd(l.key, { mrpMinor: v })} />
                       <MoneyInput aria-label="Selling price" placeholder={`Price per ${l.product?.unit ?? 'unit'}`} value={l.salePriceMinor} onChange={(v) => upd(l.key, { salePriceMinor: v })} />
                     </div>
@@ -177,7 +177,7 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
 }
 
 function DateBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return <label className="relative"><span className="pointer-events-none absolute -top-1.5 left-2 bg-solid px-1 text-2xs text-ink-3">{label}</span><Input aria-label={label} type="date" value={value} onChange={(e) => onChange(e.target.value)} /></label>;
+  return <label className="relative"><span className="pointer-events-none absolute -top-1 left-2 bg-solid px-1 text-2xs leading-none text-ink-3">{label}</span><Input aria-label={label} type="date" value={value} onChange={(e) => onChange(e.target.value)} /></label>;
 }
 
 /** Estimated totals; IGST vs CGST/SGST is decided by the server from both parties' states. */

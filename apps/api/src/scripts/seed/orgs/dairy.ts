@@ -1,7 +1,7 @@
 import type { H, OrgSpec, ProductSpec } from '../types';
 
 const pack = (name: string, cat: string, brand: string, net: number, netUnit: 'g' | 'kg' | 'ml' | 'l', price: number, cost: number, shelf: number, open: number, w = 1, storage = 'Keep below 8 °C', gst = 5, hsn = '0405'): ProductSpec => ({
-  name, cat, brand, price, cost, mrp: Math.ceil(price * 1.04), gst, hsn, unit: 'pack', tracking: 'batch', shelf, open, w, q: [1, 2], reorder: Math.round(open / 5),
+  name, cat, brand, price, cost, mrp: Math.ceil(price * 1.04), gst, hsn, unit: 'pack', tracking: 'batch', shelf, fresh: shelf <= 30, open, w, q: [1, 2], reorder: Math.round(open / 5),
   details: { food: { netMilli: net * 1000, netUnit, manufacturer: brand, storage, shelfLifeDays: shelf } },
 });
 
@@ -66,8 +66,8 @@ async function dairyHistory(h: H) {
   const batches = async () => (await stock.get<{ items: Row[] }>('/stock/batches?all=true')).items;
   const batch = async (n: string) => (await batches()).find((x) => x.product?.id === id(n))?.batchId;
   // Fresh goods come every four days: paneer, curd and drinks do not keep longer.
-  const fresh: [string, string, number, number, number, number][] = [['Paneer 200 g', 'Pasumai Milk Foods', 14, 7600, 0, 15], ['Set curd 400 g', 'Pasumai Milk Foods', 16, 3600, 500, 10], ['Buttermilk 200 ml', 'Karavai Distributors', 14, 1100, 500, 20], ['Milk peda 250 g', 'Vennai Agencies', 6, 11_800, 500, 30]];
-  for (let d = -30; d <= -2; d += 4) {
+  const fresh: [string, string, number, number, number, number][] = [['Paneer 200 g', 'Pasumai Milk Foods', 24, 7600, 0, 15], ['Set curd 400 g', 'Pasumai Milk Foods', 24, 3600, 500, 10], ['Buttermilk 200 ml', 'Karavai Distributors', 24, 1100, 500, 20], ['Milk peda 250 g', 'Vennai Agencies', 16, 11_800, 500, 30]];
+  for (let d = -34; d <= -2; d += 4) {
     for (const who of new Set(fresh.map((f) => f[1]))) {
       h.at(h.day(d, 6, 40), 'fresh delivery', () => stock.post('/purchases', { supplierId: supplier(who), branchId, warehouseId: wh, supplierInvoiceNo: `${who.slice(0, 2).toUpperCase()}/${7000 + d}`,
         lines: fresh.filter((f) => f[1] === who).map(([n, , qty, cost, taxRate, shelf]) => ({ productId: id(n), qtyMilli: qty * 1000, unitPriceMinor: cost, taxRate, batchNo: `${n.slice(0, 2).toUpperCase()}${String(40 + d)}F`, packedDate: on(d - 1), expiryDate: on(d - 1 + shelf) })) }));
@@ -80,6 +80,13 @@ async function dairyHistory(h: H) {
   ] }));
   h.at(h.day(-20, 7, 40), 'short dated', () => stock.post('/purchases', { supplierId: supplier('Karavai Distributors'), branchId, warehouseId: wh, supplierInvoiceNo: 'KD-1187', lines: [{ productId: id('Buttermilk 200 ml'), qtyMilli: 30_000, unitPriceMinor: 1100, taxRate: 500, batchNo: 'BM2211', packedDate: on(-21), expiryDate: on(-1) }] }));
   h.at(h.day(-2, 16, 10), 'packs kept back', async () => stock.post('/stock/holds', { warehouseId: wh, productId: id('Table butter 100 g'), qtyMilli: 3000, batchId: await batch('Table butter 100 g'), reason: 'Wrapper torn, supplier to replace' }));
+  h.at(h.day(-5, 11, 15), 'last packs of a batch', () => h.owner.post('/purchases', { supplierId: supplier('Karavai Distributors'), branchId, warehouseId: wh, supplierInvoiceNo: 'KD-1204', lines: [{ productId: id('Badam milk 180 ml'), qtyMilli: 24_000, unitPriceMinor: 2000, taxRate: 500, batchNo: 'BD0812', packedDate: on(-120), expiryDate: on(-1) }] }));
+  // Once a week the packs whose date is over leave the shelf.
+  for (const d of [-22, -15, -8, -2]) h.at(h.day(d, 20, 10), 'expired packs', async () => {
+    const old = (await stock.get<{ items: { batchId: string; warehouseId: string; daysLeft: number | null; qtyMilli: number; quarantinedMilli: number; product: { id: string } | null }[] }>('/stock/batches?days=1')).items.filter((b) => b.daysLeft !== null && b.daysLeft < 0 && b.warehouseId === wh && b.qtyMilli > b.quarantinedMilli);
+    if (old.length) await stock.post('/stock/adjustments', { warehouseId: wh, reason: 'expiry', note: 'Weekly check of the cold shelf', lines: old.map((b) => ({ productId: b.product!.id, batchId: b.batchId, qtyMilli: b.quarantinedMilli - b.qtyMilli })) });
+  });
+  h.at(h.day(-6, 8, 30), 'broken packs', async () => stock.post('/stock/adjustments', { warehouseId: wh, reason: 'damage', note: 'Tray fell while unloading', lines: [{ productId: id('Long-life milk 1 l'), qtyMilli: -3000, batchId: await batch('Long-life milk 1 l') }] }));
   h.at(h.today(0.5), 'batch stopped', async () => {
     const b = (await batches()).find((x) => x.batchNo === 'SC2412B');
     if (b) await stock.post(`/stock/batches/${b.batchId}/status`, { status: 'quarantined', reason: 'Supplier asked us to wait for a test' });

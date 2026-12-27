@@ -17,6 +17,8 @@ export interface ProductSpec {
   tracking?: 'batch' | 'serial';
   /** Shelf life in days for batch items (expiry = receipt date + shelf). */
   shelf?: number;
+  /** Keeps for a few days only: it comes with the trade's own deliveries, never as opening stock. */
+  fresh?: boolean;
   mrp?: number;
   wholesale?: number;
   reorder?: number;

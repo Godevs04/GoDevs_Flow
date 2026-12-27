@@ -145,6 +145,8 @@ const startOfToday = () => {
   d.setHours(0, 0, 0, 0);
   return d;
 };
+/** Whole days until a date on the pack: 0 on that day itself, when it may still be sold, and below 0 from the day after. */
+export const daysUntil = (date: Date) => Math.floor((date.getTime() - startOfToday().getTime()) / 86_400_000);
 
 /**
  * First-expiry-first-out allocation for batch-tracked items. Expired batches are never sold.

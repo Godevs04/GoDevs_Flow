@@ -13,6 +13,7 @@ import { WarehouseSelect, useTradeRules, type BatchRow } from './common';
 function band(days: number | null, near: number) {
   if (days === null) return { tone: 'neutral' as const, label: 'No expiry' };
   if (days < 0) return { tone: 'danger' as const, label: `Expired ${-days} d ago` };
+  if (days === 0) return { tone: 'danger' as const, label: 'Expires today' };
   if (days <= near) return { tone: 'danger' as const, label: `${days} d left` };
   if (days <= Math.max(90, near)) return { tone: 'warning' as const, label: `${days} d left` };
   return { tone: 'positive' as const, label: `${Math.round(days / 30)} mo left` };

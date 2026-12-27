@@ -100,6 +100,7 @@ async function footwearHistory(h: H) {
     const sale = await h.owner.post<{ id: string }>('/sales', { branchId: mainBranch, customerId: h.customers.get('Harish V')!.id, lines: line('8'), payments: h.pay(line('8'), 'upi') });
     await h.owner.post(`/sales/${sale.id}/exchange`, { returned: [{ index: 0, qtyMilli: 1000, condition: 'saleable' }], lines: line('9'), reason: 'Different size', payments: [], refundMethod: 'store_credit' });
   });
+  h.at(h.day(-10, 19, 10), 'damaged pair', () => h.owner.post('/stock/adjustments', { warehouseId: main, reason: 'damage', note: 'Box got wet in the store room', lines: [{ productId: id('Malar Flat', 'Beige', '5'), qtyMilli: -1000 }] }));
   h.at(h.day(-1, 12, 40), 'pair kept back', () => h.owner.post('/stock/holds', { warehouseId: main, productId: id('Malar Flat', 'Red', '6'), qtyMilli: 1000, reason: 'Strap came off, supplier to look at it' }));
   h.at(h.today(0.6), 'branch asks for stock', () => manager.post('/stock/transfers/request', { fromWarehouseId: main, toWarehouseId: gp, note: 'Customers ask for size 8', lines: [{ productId: id('Runner', 'Blue', '8'), qtyMilli: 3000 }, { productId: id('Runner', 'Grey', '8'), qtyMilli: 2000 }] }));
   h.at(h.today(0.7), 'branch sale', () => manager.post('/sales', { branchId: gpBranch, lines: [{ productId: id('Runner', 'Black', '8'), qtyMilli: 1000 }], payments: h.pay([{ productId: id('Runner', 'Black', '8'), qtyMilli: 1000 }], 'upi') }));

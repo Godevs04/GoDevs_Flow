@@ -44,6 +44,7 @@ the fault with a new version instead.
 - Refused goods can be noted when a delivery arrives.
 - The list of items can be downloaded.
 - The batch list and the age-of-stock report are much faster in large shops.
+- The list of batches counts the days until the expiry date correctly; before, it was one day early.
 
 **For shoe shops and for dairy and packaged food shops (when opened)**
 - Size tables, usual mixes, import with sizes, exchange for another size, and reports by size and colour.

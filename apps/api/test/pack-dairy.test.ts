@@ -59,6 +59,12 @@ describe('selling', () => {
     expect(r.status).toBeGreaterThanOrEqual(400);
     expect(await batchStock('B-DEAD')).toBe(4);
   });
+  it('the day on the pack is the last day of sale, and the list of batches counts the days the same way', async () => {
+    await made(receive([come('Butter 500 g', 1, 'B-YESTERDAY', -1), come('Butter 500 g', 2, 'B-TODAY', 0), come('Butter 500 g', 1, 'B-TOMORROW', 1)]));
+    expect([(await batch('B-YESTERDAY')).daysLeft, (await batch('B-TODAY')).daysLeft, (await batch('B-TOMORROW')).daysLeft]).toEqual([-1, 0, 1]);
+    expect((await made(sell('Butter 500 g', 1))).lines[0].batches[0].batchNo).toBe('B-TODAY');
+    await refused(sell('Butter 500 g', 1, { batchId: (await batch('B-YESTERDAY')).batchId }), 409);
+  });
   it('a batch in quarantine is not sold; somebody with the right lets it go', async () => {
     const g = await batch('G-1');
     await made(post(o.token, `/stock/batches/${g.batchId}/status`, { status: 'quarantined', reason: 'Smell reported' }));

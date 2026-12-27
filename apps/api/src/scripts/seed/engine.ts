@@ -303,6 +303,7 @@ function scheduleCommon(h: H) {
       warehouseId: target, reason: 'opening', note: 'Opening stock carried over from the previous billing system',
       lines: stockable.flatMap((p) => {
         const s = h.spec4.get(p.id)!;
+        if (s.fresh) return [];
         const whole = needsWholeQty({ unit: p.unit, kind: p.kind });
         const raw = (s.open ?? 0) * share;
         const qty = units(Math.max(s.q?.[0] ?? 1, whole ? Math.round(raw) : Math.round(raw * 1000) / 1000));
@@ -341,7 +342,7 @@ function scheduleCommon(h: H) {
     const s = suppliers[i % suppliers.length]!;
     const lines = [...h.products.values()].filter((p) => {
       const ps = h.spec4.get(p.id)!;
-      return p.kind !== 'service' && p.kind !== 'menu_item' && (ps.open ?? 0) + (ps.tracking === 'serial' ? 1 : 0) > 0 && (s.supplies.includes(ps.cat ?? '') || s.supplies.includes(ps.name) || s.supplies.includes(p.name as string));
+      return p.kind !== 'service' && p.kind !== 'menu_item' && !ps.fresh && (ps.open ?? 0) + (ps.tracking === 'serial' ? 1 : 0) > 0 && (s.supplies.includes(ps.cat ?? '') || s.supplies.includes(ps.name) || s.supplies.includes(p.name as string));
     }).slice(0, 28);
     if (!lines.length) return;
     const viaPo = i === 0 || i === 3;

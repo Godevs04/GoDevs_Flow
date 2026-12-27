@@ -6,7 +6,7 @@ Run on 27 December 2026 on the development computer, with PostgreSQL 17 and 18. 
 
 | What | Passed | Failed | Skipped |
 |---|---|---|---|
-| Server, complete | 817 | 0 | 3 |
+| Server, complete | 820 | 0 | 3 |
 | Website, unit | 99 | 0 | 0 |
 | Shared rules | 121 | 0 | 0 |
 | Phone app | 232 | 0 | 0 |
@@ -16,8 +16,8 @@ Run on 27 December 2026 on the development computer, with PostgreSQL 17 and 18. 
 **Skipped:** two speed tests that run only on request, and the job queue on Redis, which GoDevsFlow does not use. The speed test of the packs was
 run by itself (section 6). The older speed test with many items was not run again for this work.
 
-**After the complete runs** two small things changed: the wording of one button, and one plan test that became three (section 3). The 14 browser tests and
-the 8 server tests concerned were run again and pass. The checks on GitHub have not run, because the branch is not pushed.
+The server, website and browser tests were run completely on the final code. The phone app and the shared rules were not changed after their run.
+The checks on GitHub have not run, because the branch is not pushed.
 
 ## 2. One business and another
 
@@ -98,3 +98,5 @@ again alone, twice, and all 68 tests passed.
 3. The list of styles on the phone counted sizes instead of styles.
 4. New item codes could meet a code that came in with a list.
 5. The button of the import said "styles" where it meant sizes.
+6. The days until an expiry date were one too few: a pack that ends today was shown as "Expired 1 d ago". It is still sold on its last day, and now the list says so. **The live version has this fault today.** Only the words were wrong; selling and blocking were right.
+7. On a goods receipt the small words "Packed" and "Expiry" covered the top of the date. The live version has this for "Expiry".
