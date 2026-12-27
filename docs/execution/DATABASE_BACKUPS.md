@@ -107,6 +107,26 @@ With the owner's approval, in one step, after a trial on the copy:
 
 Open: "Private Limited" is left out of the name until the company is registered. The owner adds the address. The website says that paid plans are open (`ONLINE_PAYMENTS_LIVE`) only after one real payment and one refund have worked.
 
+## 27 December 2026, 11:49 UTC: before the release of requests 12 and 13
+
+| Backup | Time (UTC) | Restored | Result |
+|---|---|---|---|
+| `neondb-2026-12-27T11-49-30-703Z` (**live, Neon**) | 11:49:30 | Right after, into an empty PostgreSQL 18 on this computer | Every table matches (rows and content): 281 tables, 131,040 rows |
+
+SHA-256: `1f0cb1dc17bc742844f5cfbd815187379775e537208120700f9e91fa21787aa8`.
+
+Both migrations and the way back were tried on the restored copy ([evidence](../professional-wholesale/08-RELEASE-EVIDENCE.md)). Live itself was not changed.
+
+### Taken again at 18:32 UTC, for the same release
+
+| Backup | Time (UTC) | Restored | Result |
+|---|---|---|---|
+| `neondb-2026-12-27T18-32-25-611Z` (**live, Neon**) | 18:32:25 | Right after, into an empty PostgreSQL 18 on this computer | Every table matches (rows and content): 281 tables, 131,043 rows |
+
+SHA-256: `2ff9e1e2540113ca7b3ba7e989ab993bf897f1e6442331e5ed46781eabe7934f`.
+
+Reason: before the approved migration, live differed from the first backup in more than the owner had been told. Besides three new rows in `sessions`, two older sessions were marked as renewed. The migration was not started. Against the first backup, only `sessions` differs. At 18:33 UTC live was the same as this backup in all 281 tables. The whole migration was rehearsed on a copy of it without a difference.
+
 **Do not use** the two folders `neondb-2026-12-26T14-37-30-057Z` and `neondb-2026-12-26T14-48-46-101Z`: those backups were interrupted and are not complete.
 
 ## The same for the server, later
