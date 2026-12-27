@@ -128,7 +128,10 @@ export const PERMISSION_RESOURCES: Record<string, readonly ResourceDef[]> = {
     { key: 'credit', label: 'Credit limit overrides', actions: ['approve'] },
     { key: 'dispatch', label: 'Dispatch & delivery challans', actions: ['view', 'create', 'manage'] },
     { key: 'order', label: 'Sales orders', actions: ['view', 'create', 'approve'] },
-    { key: 'pricelist', label: 'Price lists', actions: ['view', 'manage'] },
+    { key: 'pricelist', label: 'Price lists', actions: ['view', 'manage', 'approve'] },
+    { key: 'dealer', label: 'Dealer classes & terms', actions: ['view', 'manage'] },
+    { key: 'backorder', label: 'Back orders', actions: ['view', 'manage'] },
+    { key: 'report', label: 'Wholesale reports', actions: ['view'] },
   ],
   hotel: [
     { key: 'room', label: 'Room types, rooms & tariffs', actions: ['view', 'manage'] },

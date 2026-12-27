@@ -20,6 +20,10 @@ model Customer {
   priceTier        PriceTier @default(retail)
   /// Agreed prices of this customer. They come before the wholesale price of the item.
   priceListId      String?   @db.Uuid
+  /// The class of a dealer: its price lists, discount and terms count where the customer has none of its own.
+  dealerClassId    String?   @db.Uuid
+  /// Discount on the usual price in basis points. Empty: that of the class. Never on top of an agreed price.
+  discountRate     Int?
   creditLimitMinor BigInt    @default(0)
   creditDays       Int       @default(0)
   loyaltyPoints    Int       @default(0)
@@ -37,8 +41,11 @@ model Customer {
   receipts          CustomerReceipt[]
   quotations        Quotation[]
   challans          DeliveryChallan[]
-  priceList         PriceList?         @relation(fields: [organizationId, priceListId], references: [organizationId, id])
+  priceList         PriceList?            @relation(fields: [organizationId, priceListId], references: [organizationId, id])
   salesOrders       SalesOrder[]
+  dealerClass       DealerClass?          @relation(fields: [organizationId, dealerClassId], references: [organizationId, id])
+  dealerBranches    DealerBranch[]
+  listAssignments   PriceListAssignment[]
   // hotel
   hotelReservations HotelReservation[]
 
@@ -76,6 +83,7 @@ model Customer {
   @@unique([organizationId, phone])
   @@index([organizationId, name])
   @@index([organizationId, balanceMinor])
+  @@index([organizationId, dealerClassId])
   @@map("customers")
 }
 
@@ -124,12 +132,19 @@ model PriceList {
   endsAt           DateTime? @db.Timestamptz(3)
   /// Smallest order in units, over all items. Empty: none.
   minOrderQtyMilli BigInt?
+  /// When several lists fit: the higher one is asked first.
+  priority         Int       @default(0)
+  /// The number of the version in use.
+  version          Int       @default(1)
   archivedAt       DateTime? @db.Timestamptz(3)
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
-  items     PriceListItem[]
-  customers Customer[]
+  items       PriceListItem[]
+  customers   Customer[]
+  rules       PriceListRule[]
+  assignments PriceListAssignment[]
+  versions    PriceListVersion[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, name])
@@ -151,4 +166,110 @@ model PriceListItem {
   @@unique([priceListId, productId, minQtyMilli])
   @@index([organizationId, productId])
   @@map("price_list_items")
+}
+
+/// A kind of dealer (gold, distributor …) with the terms its customers have where they have none of their own.
+model DealerClass {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  name             String
+  note             String?
+  /// Discount on the usual price in basis points.
+  discountRate     Int       @default(0)
+  /// Empty: the customer's own limit and days count.
+  creditLimitMinor BigInt?
+  creditDays       Int?
+  archivedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  customers       Customer[]
+  listAssignments PriceListAssignment[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@map("dealer_classes")
+}
+
+/// The branches that serve a dealer. No row: every branch does.
+model DealerBranch {
+  organizationId String @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  customerId     String @db.Uuid
+  branchId       String @db.Uuid
+
+  customer Customer @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Cascade)
+  branch   Branch   @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([customerId, branchId])
+  @@index([organizationId, branchId])
+  @@map("dealer_branches")
+}
+
+/// Who a price list is for, besides the customers that have it as their own: one customer or one class.
+model PriceListAssignment {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  priceListId    String  @db.Uuid
+  customerId     String? @db.Uuid
+  dealerClassId  String? @db.Uuid
+
+  priceList   PriceList    @relation(fields: [organizationId, priceListId], references: [organizationId, id], onDelete: Cascade)
+  customer    Customer?    @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Cascade)
+  dealerClass DealerClass? @relation(fields: [organizationId, dealerClassId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([priceListId, customerId])
+  @@unique([priceListId, dealerClassId])
+  @@index([organizationId, customerId])
+  @@index([organizationId, dealerClassId])
+  @@map("price_list_assignments")
+}
+
+/// A discount for a whole category, or for everything when no category is named, from a quantity on.
+model PriceListRule {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  priceListId    String  @db.Uuid
+  categoryId     String? @db.Uuid
+  minQtyMilli    BigInt  @default(0)
+  /// In basis points, off the usual price.
+  discountRate   Int
+
+  priceList PriceList @relation(fields: [organizationId, priceListId], references: [organizationId, id], onDelete: Cascade)
+  category  Category? @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, priceListId])
+  @@index([organizationId, categoryId])
+  @@map("price_list_rules")
+}
+
+enum PriceListVersionStatus {
+  pending
+  active
+  replaced
+  rejected
+}
+
+/// Every state a price list has had, and changes that wait for approval.
+model PriceListVersion {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  organizationId String                 @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  priceListId    String                 @db.Uuid
+  version        Int
+  status         PriceListVersionStatus @default(active)
+  /// The whole list as it was saved: head, prices and rules. Read and written whole.
+  content        Json
+  note           String?
+  createdBy      String?                @db.Uuid
+  createdByName  String?
+  decidedBy      String?                @db.Uuid
+  decidedByName  String?
+  decidedAt      DateTime?              @db.Timestamptz(3)
+  decisionNote   String?
+  createdAt      DateTime               @default(now()) @db.Timestamptz(3)
+
+  priceList PriceList @relation(fields: [organizationId, priceListId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([priceListId, version])
+  @@index([organizationId, status])
+  @@map("price_list_versions")
 }

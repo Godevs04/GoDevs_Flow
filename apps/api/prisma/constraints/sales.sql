@@ -59,7 +59,7 @@ ALTER TABLE quotations DROP CONSTRAINT IF EXISTS quotations_money_chk;
 ALTER TABLE quotations ADD CONSTRAINT quotations_money_chk CHECK (
   revision >= 1 AND "billDiscountMinor" >= 0 AND "subtotalMinor" >= 0 AND "discountMinor" >= 0 AND "taxableMinor" >= 0
   AND "cgstMinor" >= 0 AND "sgstMinor" >= 0 AND "igstMinor" >= 0 AND "cessMinor" >= 0 AND "taxMinor" >= 0 AND "totalMinor" >= 0
-  AND (status <> 'converted' OR "convertedInvoiceId" IS NOT NULL)
+  AND (status <> 'converted' OR num_nonnulls("convertedInvoiceId", "convertedOrderId") = 1)
 );
 ALTER TABLE quotation_lines DROP CONSTRAINT IF EXISTS quotation_lines_chk;
 ALTER TABLE quotation_lines ADD CONSTRAINT quotation_lines_chk CHECK (
@@ -80,6 +80,6 @@ ALTER TABLE sales_orders ADD CONSTRAINT sales_orders_chk CHECK ("totalMinor" >= 
 -- Never more delivered or kept than was ordered.
 ALTER TABLE sales_order_lines DROP CONSTRAINT IF EXISTS sales_order_lines_chk;
 ALTER TABLE sales_order_lines ADD CONSTRAINT sales_order_lines_chk CHECK (
-  "qtyMilli" > 0 AND "unitPriceMinor" >= 0 AND "discountRate" BETWEEN 0 AND 10000 AND "taxRate" BETWEEN 0 AND 10000 AND "totalMinor" >= 0
+  "qtyMilli" > 0 AND "unitPriceMinor" >= 0 AND "discountRate" BETWEEN 0 AND 10000 AND "discountMinor" >= 0 AND "taxRate" BETWEEN 0 AND 10000 AND "totalMinor" >= 0
   AND "fulfilledQtyMilli" >= 0 AND "heldQtyMilli" >= 0 AND "fulfilledQtyMilli" + "heldQtyMilli" <= "qtyMilli"
 );

@@ -52,6 +52,7 @@ model Category {
   children       Category[]      @relation("CategoryTree")
   products       Product[]
   promotionItems PromotionItem[]
+  priceListRules PriceListRule[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, name])
@@ -199,6 +200,7 @@ model Product {
   priceListItems  PriceListItem[]
   salesOrderLines SalesOrderLine[]
   stockHolds      StockHold[]
+  images          ProductImage[]
 
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, id])
@@ -289,4 +291,24 @@ model SizeRun {
   @@unique([organizationId, id])
   @@unique([organizationId, name])
   @@map("size_runs")
+}
+
+/// Further pictures of an item. The first picture stays on the item itself (`imageKey`), where bills, lists and labels read it.
+model ProductImage {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  productId      String   @db.Uuid
+  /// A storage key, never sent to clients.
+  key            String
+  mime           String
+  bytes          Int
+  position       Int
+  createdBy      String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  product Product @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@index([organizationId, productId, position])
+  @@map("product_images")
 }
