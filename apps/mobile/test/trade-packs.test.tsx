@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { queryClient } from '@/api/hooks';
 import type { Product, Session } from '@/api/types';
 import Pos from '@/app/pos/index';
+import Products from '@/app/products/index';
 import OrderForm from '@/app/purchase-orders/edit';
 import ReceivingItems from '@/app/receiving/items';
 import Exchange from '@/app/sales/exchange/[id]';
@@ -67,6 +68,15 @@ test('SHOE-002 the quick list shows styles; a typed size is looked for among all
   await fireEvent.changeText(screen.getByPlaceholderText('Search name, SKU or barcode'), 'black 8');
   await waitFor(() => expect(calls.some((c) => /^\/products\?.*q=black/.test(c.path))).toBe(true));
   expect(calls.filter((c) => /^\/products\?.*q=black/.test(c.path)).every((c) => !c.path.includes('designs'))).toBe(true);
+});
+
+test('SHOE-007 the list of styles counts styles, with the stock of all their sizes; a search lists the sizes', async () => {
+  await show(<Products />, (c) => (c.path.startsWith('/products?') ? ok(page(c.path.includes('designs=true') ? [{ ...runner, stockMilli: 205000, variantCount: 15 }] : [{ ...runner, stockMilli: 0, variantCount: undefined }, size('8', 3000)])) : undefined));
+  expect(await screen.findByText('15 sizes and colours')).toBeTruthy();
+  expect(screen.getByText('205 pair in stock')).toBeTruthy();
+  await fireEvent.changeText(screen.getByPlaceholderText('Search name, SKU or barcode'), 'runner');
+  expect(await screen.findByText('Runner — Black / 8')).toBeTruthy();
+  expect(screen.queryByText('Out of stock')).toBeNull();
 });
 
 test('SHOE-003 goods are received by size: a carton mix fills the table, opening it again shows it, nothing takes a size off', async () => {
@@ -143,6 +153,7 @@ const hold = { id: 'h1', number: 'QH-1', createdAt: '2026-12-27T05:00:00Z', stat
 test('STK-020 kept-back goods are decided once, by somebody who may', async () => {
   const reply = (c: Call) => (c.path.startsWith('/stock/holds?') ? ok(page([hold], { open: 1 })) : c.path === '/stock/holds/h1' ? ok({ hold, receipts: [{ id: 'g1', number: 'GRN-1', date: '2026-12-01T00:00:00Z', supplierName: 'Ambur Shoe Traders', leftMilli: 5000 }] }) : c.path === '/stock/holds/h1/decide' ? ok({ ...hold, status: 'returned_to_supplier', resultNumber: 'DN-1' }) : undefined);
   const first = await show(<Quarantine />, reply);
+  expect(await screen.findByText('1 entry')).toBeTruthy();
   await fireEvent.press(await screen.findByText('Runner — Black / 8'));
   await pick('Decision', 'Send back to the supplier');
   await pick('It came with', 'Ambur Shoe Traders, GRN-1');

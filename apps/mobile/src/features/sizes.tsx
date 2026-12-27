@@ -150,7 +150,7 @@ function Mix({ grid, onAdd }: { grid: Grid; onAdd: (add: Record<string, number>)
 }
 
 const s = StyleSheet.create({
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', padding: space.md, gap: space.sm }, cell: { flexBasis: 84, flexGrow: 1, maxWidth: 140 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', padding: space.md, gap: space.sm }, cell: { width: '31%', maxWidth: 140 },
   tile: { minHeight: 72, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.md, backgroundColor: color.surface, padding: space.xs }, none: { backgroundColor: color.sunken, borderColor: color.line }, on: { borderColor: color.brand, backgroundColor: color.brandSoft },
   entry: { alignItems: 'center', gap: 2 }, input: { alignSelf: 'stretch', minHeight: TOUCH, textAlign: 'center', borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.md, backgroundColor: color.surface, color: color.ink, fontFamily: font.medium, fontSize: 17 }, bad: { borderColor: color.danger },
   form: { padding: space.lg, gap: space.lg },
