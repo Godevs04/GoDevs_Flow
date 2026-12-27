@@ -12,27 +12,26 @@ Apple asked for more information on version 1.0 (build 5). This is an informatio
 
 The notes and the Owner sign-in are filled in already. Do not attach a video from a simulator: Apple asks for a real phone.
 
-## The video, two to three minutes
+## The video, about two minutes
 
-Before: install build 6 from TestFlight (it must be the same build that is sent to Apple), update iOS to the newest version, switch on Do Not Disturb, and sign out of the app. Close the app completely. The user "Recording Test" for step 11 exists since 27 December; its sign-in is on the owner's computer in `~/GoDevsFlow-review/recording-test.txt`. If the video has to be made again after step 11, add the user again on the web: sign in as the Owner of **GoDevsFlow Review Demo**, open Users, role Employee. Never delete one of the five prepared accounts: Apple needs them.
+It must be recorded on the real iPhone, in one take. Slow parts do not matter: they are cut out afterwards. A practice video that shows every tap is on the owner's computer: `promo-videos/apple-review/practice-only-do-not-send.mp4`. It comes from a simulator and must not be sent to Apple.
+
+Before: install build 6 from TestFlight (it must be the same build that is sent to Apple), update iOS to the newest version, switch on Do Not Disturb, and sign out of the app. Close the app completely. The user "Recording Test" for step 6 exists since 27 December; its sign-in is on the owner's computer in `~/GoDevsFlow-review/recording-test.txt`. If the video has to be made again after step 6, add the user again on the web: sign in as the Owner of **GoDevsFlow Review Demo**, open Users, role Employee. Never delete one of the five prepared accounts: Apple needs them.
 
 Start the recording from Control Centre (the round record button), with the microphone off.
 
-| # | Show | About |
-|---|---|---|
-| 1 | The home screen of the phone. Open GoDevsFlow and let the opening play | 10 s |
-| 2 | Sign in as the Owner | 15 s |
-| 3 | Home: today's sales. Scroll once | 10 s |
-| 4 | Work, New sale. Search "tea", add it, open checkout, choose Cash, complete | 30 s |
-| 5 | Open the bill, share the PDF, close the share sheet | 15 s |
-| 6 | Work, Products. Add an item, tap the barcode button and allow the camera when asked. Scan any packet, then go back | 20 s |
-| 7 | Work, Purchase orders. Open the waiting order and scroll through it. **Do not approve it:** it is the only one, and Apple is asked to try that | 10 s |
-| 8 | Profile, Help & support | 5 s |
-| 9 | Profile, **Delete account**: type the password and the business name, press **Close this business**. The date appears. Then press **Keep the business** | 25 s |
-| 10 | Sign out. Sign in as "Recording Test" | 15 s |
-| 11 | Profile, **Delete account**: type the password and DELETE, press **Delete my account**. The app returns to the sign-in page | 20 s |
+| # | Show |
+|---|---|
+| 1 | The home screen of the phone. Open GoDevsFlow and let the opening play |
+| 2 | Sign in as the Owner |
+| 3 | New sale. Press the barcode button next to the search, allow the camera when asked, then close it with the cross |
+| 4 | Search "tea", add it, open checkout, choose Cash, press Take |
+| 5 | Profile, **Delete account**: type the password and the business name, press **Close this business**. The date appears. Then press **Keep the business** |
+| 6 | Profile, Sign out. Sign in as "Recording Test". Profile, **Delete account**: type the password and DELETE, press **Delete my account**. The app returns to the sign-in page |
 
-If step 9 is recorded, always finish it with **Keep the business**. Otherwise the review business is erased after 30 days.
+In build 6 the red button stays grey when the keyboard adds a space after DELETE. Delete that space.
+
+Always finish step 5 with **Keep the business**. Otherwise the review business is erased after 30 days.
 
 Passwords are hidden by dots. Do not show other apps or messages. Watch the video once before sending it.
 
@@ -44,7 +43,7 @@ Hello,
 Thank you for the review. Here is the information you asked for. The same text is now in the Notes field. We also corrected the sign-in there: it was a limited employee account before, and it is now the Owner account, which can open everything.
 
 1. SCREEN RECORDING
-Attached. It was made on a physical iPhone. It starts with opening the app and shows signing in, a sale, sharing the bill, scanning a barcode, a purchase order, and both ways of deleting an account.
+Attached. It was made on a physical iPhone. It starts with opening the app and shows signing in, the camera permission for scanning barcodes, a sale, and both ways of deleting an account.
 - Registration: the app has none. A business gets its account outside the app, and its owner adds the staff.
 - Account deletion: Profile > Delete account. A staff member's account is deleted at once. The owner closes the whole business: it is erased after 30 days, and the owner can cancel this on the same screen.
 - User-generated content: nothing is public or shared between businesses. Item names, photos and records are seen only by the staff of the same business. Requests to our support team are seen only by that team.

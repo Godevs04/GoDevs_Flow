@@ -32,6 +32,15 @@ test('staff: needs the password and the word, then signs out and clears the phon
   expect(useSession.getState().email).toBe('');
 });
 
+test('a space that the keyboard adds after DELETE does no harm', async () => {
+  await open((c) => (c.method === 'GET' ? { status: 200, body: info() } : { status: 200, body: { reference: 'DEL-3' } }));
+  await fireEvent.changeText(await screen.findByLabelText('Password'), 'secret');
+  await fireEvent.changeText(screen.getByLabelText('Type DELETE to confirm'), 'DELETE ');
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete my account' }));
+  await waitFor(() => expect(calls.find((c) => c.path === '/account/deletion' && c.method === 'POST')?.body).toEqual({ password: 'secret', confirm: 'DELETE' }));
+  await waitFor(() => expect(useSession.getState().status).toBe('signed-out'));
+});
+
 test('a wrong password keeps the person signed in and says why', async () => {
   await open((c) => (c.method === 'GET' ? { status: 200, body: info() } : fail(400, 'VALIDATION_FAILED', 'That password is not correct')));
   await fireEvent.changeText(await screen.findByLabelText('Password'), 'nope');

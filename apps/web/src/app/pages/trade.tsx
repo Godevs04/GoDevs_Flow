@@ -4,7 +4,7 @@ import { ArrowRight, Check, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { wordsFor } from '@godevsflow/shared/industry';
-import { tenantApi } from '../../lib/api';
+import { ApiError, tenantApi } from '../../lib/api';
 import { money } from '../../lib/format';
 import { useCan, useTenant } from '../../lib/session';
 import { Button, ErrorState, Panel, qty, Skeleton, StatTile } from '../../ui';
@@ -89,6 +89,8 @@ export function TradeInsights() {
   const scope = multi && all ? undefined : branchId ?? undefined;
   const q = useQuery({ queryKey: ['insights', scope ?? 'all'], queryFn: () => tenantApi.get<{ industry: string | null; items: Insight[] }>('/insights', { branchId: scope }), staleTime: 60_000, retry: false });
   if (q.isLoading) return <Skeleton className="h-32 w-full" />;
+  // An employee without any report right has no figures to see. That is not a fault.
+  if (q.error instanceof ApiError && q.error.status === 403) return null;
   if (q.isError) return <Panel><ErrorState error={q.error} onRetry={() => q.refetch()} /></Panel>;
   const items = q.data!.items;
   if (!items.length) return null;

@@ -3,7 +3,7 @@ import { Check, Circle } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { experienceFor, wordsFor } from '@godevsflow/shared/industry';
-import { api, refresh } from '@/api/client';
+import { api, ApiError, refresh } from '@/api/client';
 import { useApi, useWrite, writeError } from '@/api/hooks';
 import type { Entry } from '@/features/modules';
 import { money, qty } from '@/lib/format';
@@ -84,6 +84,8 @@ export function TradeInsights() {
   const branchId = useSession((x) => x.branchId);
   const q = useApi<{ items: Insight[] }>('/insights', { branchId });
   if (q.isPending) return <Skeleton rows={2} />;
+  // An employee without any report right has no figures to see. That is not a fault.
+  if (q.error instanceof ApiError && q.error.status === 403) return null;
   if (q.isError) return <Notice tone="warning" action={<TextLink label="Try again" onPress={() => void q.refetch()} />}>The figures for your trade did not load.</Notice>;
   const figures = q.data.items.filter((i) => !i.rows);
   return (
