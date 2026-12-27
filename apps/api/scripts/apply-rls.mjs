@@ -3,6 +3,7 @@
  * Applies prisma/rls.sql (row-level security policies and the app role's grants) and prisma/constraints/*.sql
  * (CHECK constraints, triggers and grants Prisma cannot express; `:"app_role"` names the app role there too) to a database. Idempotent; run after every `prisma migrate deploy`. Connects as the schema owner:
  *   node scripts/apply-rls.mjs [connection-url]   (default: DATABASE_MIGRATE_URL, then DATABASE_URL)
+ * All of it is one transaction. RLS_LOCK_TIMEOUT (e.g. 5s) gives up when a table is busy for that long, and then nothing has changed.
  * The app role is DB_APP_ROLE (default gdf_app) and must exist (see docs/20-postgresql-data-layer.md).
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -29,6 +30,7 @@ const client = new pg.Client({ connectionString: url });
 await client.connect();
 try {
   await client.query('BEGIN');
+  if (process.env.RLS_LOCK_TIMEOUT) await client.query("SELECT set_config('lock_timeout', $1, true)", [process.env.RLS_LOCK_TIMEOUT]);
   await client.query(sql);
   for (const [f, body] of checks) {
     try {
