@@ -1,7 +1,8 @@
 import type { Entitlements } from '@godevsflow/shared/entitlements';
 /** Response shapes of the existing API, limited to the fields the app reads. Money is in paise, quantities in thousandths. */
 export interface NavEntry { path: string; label: string; icon: string; permission: string; moduleId: string }
-export interface Branch { id: string; name: string; code: string; isDefault: boolean }
+/** `chargesGst` is false for a branch without a GSTIN: its bills carry no GST. */
+export interface Branch { id: string; name: string; code: string; isDefault: boolean; chargesGst?: boolean }
 export interface Session {
   user: { id: string; name: string; email: string };
   organization: { id: string; name: string; slug: string; industry: string; currency: string; status: string };

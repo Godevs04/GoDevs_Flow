@@ -15,7 +15,7 @@ interface Payload {
     rateMinor: number; extraBedRateMinor?: number; source?: string; note?: string; roomNumber?: string; roomTypeName?: string; checkedInAt?: string;
     idProof?: { type: string; number: string }; deposits: { number: string; amountMinor: number; method: string; at: string }[]; depositMinor?: number; depositLeftMinor?: number;
   };
-  gst: { tariffMinor: number; taxRate: number; sac?: string };
+  gst: { tariffMinor: number; taxRate: number; sac?: string } | null;
 }
 
 const ID: Record<string, string> = { aadhaar: 'Aadhaar', passport: 'Passport', driving_licence: 'Driving licence', voter_id: 'Voter ID', pan: 'PAN' };
@@ -64,7 +64,7 @@ function RegistrationCard({ d }: { d: Payload }) {
           {line('Guests', `${r.adults ?? 1} adult(s)${r.children ? `, ${r.children} child(ren)` : ''}`)}
           {line('Extra beds', r.extraBeds ?? 0)}
           {line('Tariff per night', `${money(r.rateMinor)}${r.extraBeds && r.extraBedRateMinor ? ` + ${money(r.extraBedRateMinor * r.extraBeds)} extra bed` : ''}`)}
-          {line('GST on room', `${d.gst.taxRate / 100}%${d.gst.sac ? ` (SAC ${d.gst.sac})` : ''}`)}
+          {d.gst && line('GST on room', `${d.gst.taxRate / 100}%${d.gst.sac ? ` (SAC ${d.gst.sac})` : ''}`)}
           {line('Booked via', r.source?.replace('_', ' '))}
         </div>
       </div>

@@ -6,7 +6,7 @@ useDatabase();
 /** What a new shop sees on its first bill, before and after it fills in its details. */
 describe('the head of a bill', () => {
   it('carries the full address typed in Settings, and says "Tax invoice" only with a GSTIN', async () => {
-    const o = await businessOrg();
+    const o = await businessOrg({ gstin: '' });
     const h = auth(o.token);
     const branch = (await api().get('/api/v1/branches').set(h)).body.items[0] as { id: string; address?: { city?: string; line1?: string } };
     expect(branch.address?.line1).toBeUndefined();

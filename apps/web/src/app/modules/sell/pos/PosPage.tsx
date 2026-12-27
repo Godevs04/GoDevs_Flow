@@ -11,7 +11,7 @@ import { amountInWords, calculateDocument, effectivePrice, packPrice } from '@go
 import { ApiError, newKey, tenantApi } from '../../../../lib/api';
 import { cn } from '../../../../lib/cn';
 import { money } from '../../../../lib/format';
-import { tenantIdentity, useCan, useTenant } from '../../../../lib/session';
+import { tenantIdentity, useCan, useChargesGst, useTenant } from '../../../../lib/session';
 import { Badge, Button, Dialog, Field, Input, Kbd, MoneyInput, PartyPicker, QtyInput, qty, toast, useDebounced, type Pack, type PartyLite, type ProductLite } from '../../../../ui';
 import { PackSelect } from '../../packs';
 import { OffersToday } from './OffersToday';
@@ -42,6 +42,7 @@ function Counter({ scope }: { scope: string }) {
   const can = useCan();
   const qc = useQueryClient();
   const session = useTenant((s) => s.session)!;
+  const gst = useChargesGst();
   const branchId = useTenant((s) => s.branchId);
   const [bill, setBill] = useState<Bill>(() => loadDraft(scope));
   const [selected, setSelected] = useState<string | null>(null);
@@ -118,13 +119,13 @@ function Counter({ scope }: { scope: string }) {
     if (!bill.lines.length) return null;
     try {
       return calculateDocument(
-        bill.lines.map((l) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, taxRate: l.product.taxRate, cessRate: l.product.cessRate ?? 0, priceIncludesTax: l.product.priceIncludesTax })),
+        bill.lines.map((l) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, taxRate: gst ? l.product.taxRate : 0, cessRate: gst ? l.product.cessRate ?? 0 : 0, priceIncludesTax: l.product.priceIncludesTax })),
         { billDiscountMinor: bill.billDiscountMinor },
       );
     } catch {
       return null;
     }
-  }, [bill]);
+  }, [bill, gst]);
   const priced = bill.lines.length && branchId ? JSON.stringify({ branchId, customerId: bill.customer?.id, lines: saleLines(bill), billDiscountMinor: bill.billDiscountMinor || undefined }) : '';
   const asked = useDebounced(priced, 250);
   const quote = useQuery({ queryKey: ['pos-quote', asked], queryFn: () => tenantApi.post<Quote>('/sales/preview', JSON.parse(asked)), enabled: Boolean(asked) && !done && !bill.pending, retry: false, staleTime: 60_000, gcTime: 60_000 });
@@ -257,7 +258,7 @@ function Counter({ scope }: { scope: string }) {
                         <td className="py-2.5 pr-2">
                           <p className="text-[14px] font-medium">{l.product.name}</p>
                           <p className="text-2xs text-ink-3">
-                            {l.product.sku} · GST {(l.product.taxRate / 100).toFixed(0)}%{l.product.drug?.schedule && ['H', 'H1', 'X'].includes(l.product.drug.schedule) ? ' · Rx' : ''}
+                            {l.product.sku}{gst ? ` · GST ${(l.product.taxRate / 100).toFixed(0)}%` : ''}{l.product.drug?.schedule && ['H', 'H1', 'X'].includes(l.product.drug.schedule) ? ' · Rx' : ''}
                             {!!fresh?.lines[i]?.offerDiscountMinor && <span className="ml-1 font-medium text-positive">offer −{money(fresh.lines[i]!.offerDiscountMinor)}</span>}
                             {l.serialNos.length > 0 && <span className="ml-1 font-mono text-violet">{l.serialNos.join(', ')}</span>}
                           </p>
@@ -311,8 +312,8 @@ function Counter({ scope }: { scope: string }) {
             <dl className="relative mt-4 space-y-2 text-[13.5px]">
               <Row label="Subtotal" value={money(calc?.subtotalMinor ?? 0)} />
               <Row label="Discount" value={`− ${money(calc?.discountMinor ?? 0)}`} muted={!calc?.discountMinor} />
-              <Row label="Taxable value" value={money(calc?.taxableMinor ?? 0)} muted />
-              {fresh?.interState ? <Row label="IGST" value={money(fresh.igstMinor)} muted /> : <Row label="CGST + SGST" value={money((calc?.cgstMinor ?? 0) + (calc?.sgstMinor ?? 0))} muted />}
+              {gst && <Row label="Taxable value" value={money(calc?.taxableMinor ?? 0)} muted />}
+              {!gst ? null : fresh?.interState ? <Row label="IGST" value={money(fresh.igstMinor)} muted /> : <Row label="CGST + SGST" value={money((calc?.cgstMinor ?? 0) + (calc?.sgstMinor ?? 0))} muted />}
               {!!calc?.cessMinor && <Row label="Cess" value={money(calc.cessMinor)} muted />}
               <Row label="Round off" value={money(calc?.roundOffMinor ?? 0)} muted />
             </dl>

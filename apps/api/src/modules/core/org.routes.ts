@@ -3,7 +3,7 @@ import { branchSchema, organizationUpdateSchema, warehouseSchema } from '@godevs
 import { db, inTransaction, Prisma } from '../../db/client';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
+import { emptied, idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { uid } from '../../lib/list';
 import { requirePermission } from '../../middleware/auth';
 import { assertRoomFor } from './limits';
@@ -30,13 +30,18 @@ orgRouter.get('/organization', requirePermission('core.organization.view'), asyn
 });
 
 orgRouter.patch('/organization', requirePermission('core.organization.configure'), async (req, res) => {
-  const input = parse(organizationUpdateSchema, req.body);
+  const input = parsePatch(organizationUpdateSchema, req.body);
   const before = await db().organization.findUnique({ where: { id: req.auth!.organizationId } });
   if (!before) throw notFound('Organisation');
   const { address, ...rest } = input;
-  const org = await db().organization.update({
-    where: { id: before.id },
-    data: { ...rest, ...(address ? { address: { ...((before.address as Record<string, unknown> | null) ?? {}), ...address } } : {}) },
+  const cleared = emptied(rest, ['legalName', 'gstin', 'pan', 'phone', 'email']);
+  const org = await inTransaction(async (tx) => {
+    // The first branch got its own copy of the GSTIN at signup. A copy follows, so that a corrected or ended registration holds for every bill.
+    if ('gstin' in rest && before.gstin && before.gstin !== rest.gstin) await tx.branch.updateMany({ where: { gstin: before.gstin }, data: { gstin: rest.gstin ?? null } });
+    return tx.organization.update({
+      where: { id: before.id },
+      data: { ...rest, ...cleared, ...(address ? { address: { ...((before.address as Record<string, unknown> | null) ?? {}), ...address } } : {}) },
+    });
   });
   const changes = diff(before, org, ORG_FIELDS);
   if (Object.keys(changes).length) await audit(req, { action: 'organization.updated', entity: 'organization', entityId: org.id, changes, summary: 'Organisation profile updated' });
@@ -77,7 +82,7 @@ orgRouter.patch('/branches/:id', requirePermission('core.branch.edit', { branchF
       await tx.$queryRaw(Prisma.sql`SELECT id FROM branches WHERE "organizationId" = ${before.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
       if ((await tx.branch.findUnique({ where: { id }, select: { archivedAt: true } }))?.archivedAt) await assertRoomFor('branches', req.auth!.userId);
     }
-    return tx.branch.update({ where: { id }, data: { ...input, ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } });
+    return tx.branch.update({ where: { id }, data: { ...input, ...emptied(input, ['gstin', 'phone']), ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } });
   })
     .catch((e: unknown) => dup(e, 'Branch code is already used'));
   await audit(req, { action: archive === true ? 'branch.archived' : 'branch.updated', entity: 'branch', entityId: b.id, branchId: b.id, changes: diff(before, b, ['name', 'code', 'gstin', 'phone', 'address', 'archivedAt']) });

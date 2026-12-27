@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 
 const register = (planCode: string) => post('', '/auth/register', {
-  organization: { name: `Shop ${randomUUID().slice(0, 6)}`, industry: 'retail', city: 'Coimbatore', state: 'Tamil Nadu' },
+  organization: { name: `Shop ${randomUUID().slice(0, 6)}`, industry: 'retail', city: 'Coimbatore', state: 'Tamil Nadu', gstin: '33AAACT1234F1Z5' },
   owner: { name: 'Shop Owner', email: `o-${randomUUID().slice(0, 8)}@example.test`, password: PASSWORD }, planCode,
 });
 async function starter() {

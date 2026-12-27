@@ -119,6 +119,8 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
   const title = isCn && /invoice/i.test(s.header.title) ? 'Credit Note' : isQuote && /invoice/i.test(s.header.title) ? 'Quotation'
     // Only a seller registered for GST may head a bill "Tax Invoice".
     : !seller.gstin && /^tax invoice$/i.test(s.header.title.trim()) ? 'Invoice' : s.header.title;
+  // Without a GSTIN no GST is collected, so none is named. An old bill that carried it still shows it.
+  const gst = Boolean(seller.gstin) || (inv.cgstMinor ?? 0) + (inv.sgstMinor ?? 0) + (inv.igstMinor ?? 0) + (inv.cessMinor ?? 0) > 0;
   const partyLabel = isPo ? 'Supplier' : isChallan ? 'Deliver to' : 'Bill to';
   const rule = s.border === 'none' ? 'none' : `0.3mm solid ${s.accent}`;
   const hair = s.border === 'none' ? 'none' : '0.15mm solid #000';
@@ -170,7 +172,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
     </div>
   ) : null;
 
-  const col = s.columns;
+  const col = gst ? s.columns : { ...s.columns, taxRate: false, taxAmount: false };
   const cols: { key: string; label: string; right?: boolean; render: (l: Invoice['lines'][number], i: number) => ReactNode }[] = [
     ...(col.sno ? [{ key: 'sno', label: '#', render: (_: unknown, i: number) => i + 1 }] : []),
     { key: 'item', label: 'Item', render: (l) => (
@@ -239,14 +241,14 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
       {row('Subtotal', num(inv.subtotalMinor))}
       {inv.discountMinor > 0 && row('Discount', `−${num(inv.discountMinor)}`)}
       {inv.offers?.map((o, i) => <div key={i} style={{ fontSize: '0.85em' }}>{row(`Offer: ${o.name}`, num(o.savingMinor))}</div>)}
-      {row('Taxable value', num(inv.taxableMinor))}
-      {inv.interState ? row('IGST', num(inv.igstMinor)) : <>{row('CGST', num(inv.cgstMinor))}{row('SGST', num(inv.sgstMinor))}</>}
+      {gst && row('Taxable value', num(inv.taxableMinor))}
+      {!gst ? null : inv.interState ? row('IGST', num(inv.igstMinor)) : <>{row('CGST', num(inv.cgstMinor))}{row('SGST', num(inv.sgstMinor))}</>}
       {inv.cessMinor > 0 && row('Cess', num(inv.cessMinor))}
       {inv.roundOffMinor !== 0 && row('Round off', num(inv.roundOffMinor))}
       {row(isCn ? 'Credit total' : 'Grand total', rs(inv.totalMinor), true)}
     </div>
   );
-  const taxBreakup = s.totals.showTaxBreakup && !!inv.taxSummary?.length && (
+  const taxBreakup = gst && s.totals.showTaxBreakup && !!inv.taxSummary?.length && (
     <table style={{ width: narrow ? '100%' : 'auto', borderCollapse: 'collapse', fontSize: '0.85em', marginTop: '2mm' }}>
       <thead><tr>{['GST', 'Taxable', ...(inv.interState ? ['IGST'] : ['CGST', 'SGST']), ...(inv.cessMinor ? ['Cess'] : [])].map((h, i) => <th key={h} style={{ ...cell(i > 0), fontWeight: 700, borderBottom: hair === 'none' ? dash : hair }}>{h}</th>)}</tr></thead>
       <tbody>

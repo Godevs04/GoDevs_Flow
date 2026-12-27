@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { type z } from 'zod';
 import { organizationUpdateSchema } from '@godevsflow/shared/schemas';
 import { refresh, tenantApi } from '../../lib/api';
-import { applyServerErrors } from '../../lib/forms';
+import { applyServerErrors, cleared } from '../../lib/forms';
 import { date, INDUSTRY_LABEL } from '../../lib/format';
 import { useCan, useIsOwner, useTenant } from '../../lib/session';
 import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, toast } from '../../ui';
@@ -39,7 +39,7 @@ export function SettingsPage() {
 
   const save = handleSubmit(async (v) => {
     try {
-      const updated = await tenantApi.patch<Organization>('/organization', v);
+      const updated = await tenantApi.patch<Organization>('/organization', { ...v, ...cleared(v, ['legalName', 'gstin', 'pan', 'phone', 'email']) });
       qc.setQueryData(['organization'], updated);
       await refresh('tenant');
       reset(v);
@@ -62,7 +62,7 @@ export function SettingsPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Trading name" error={e.name?.message}>{(p) => <Input {...p} {...register('name')} />}</Field>
                   <Field label="Legal name" optional error={e.legalName?.message} hint="As registered for GST">{(p) => <Input {...p} {...register('legalName')} />}</Field>
-                  <Field label="GSTIN" optional error={e.gstin?.message}>{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
+                  <Field label="GSTIN" optional error={e.gstin?.message} hint="Without a GSTIN your bills carry no GST and are headed “Invoice”">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
                   <Field label="PAN" optional error={e.pan?.message}>{(p) => <Input {...p} {...register('pan')} className="font-mono uppercase" maxLength={10} />}</Field>
                 </div>
               )}

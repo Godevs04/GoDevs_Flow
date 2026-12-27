@@ -141,7 +141,7 @@ export function StudentProfilePage() {
                 ['Account balance', money(payer.balanceMinor ?? 0)],
               ]} />
             ) : <p className="text-[13px] text-ink-3">No payer linked.</p>}
-            <p className="mt-3 text-2xs text-ink-3">Fee receipts are tax invoices in the payer's name and appear on the customer account. Siblings share one payer.</p>
+            <p className="mt-3 text-2xs text-ink-3">Fee receipts are invoices in the payer's name and appear on the customer account. Siblings share one payer.</p>
           </Panel>
           <Panel title="Fee invoices" flush>
             {invoices.length ? (

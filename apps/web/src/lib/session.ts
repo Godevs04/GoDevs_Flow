@@ -23,7 +23,8 @@ export interface TenantSession {
   confirmEmail?: boolean;
   entitlements?: Entitlements;
   requirePurchaseOrder?: boolean;
-  branches: { id: string; name: string; code: string; isDefault: boolean }[];
+  /** `chargesGst` is false for a branch without a GSTIN: its bills carry no GST. */
+  branches: { id: string; name: string; code: string; isDefault: boolean; chargesGst?: boolean }[];
   navigation: NavEntry[];
 }
 
@@ -86,6 +87,9 @@ export function useCan() {
   const session = useTenant((s) => s.session);
   return (permission: string) => (session ? canEval(session, permission) : false);
 }
+
+/** Whether the branch in use charges GST. Rendering only; the API decides what is billed. An older session does not say, and is taken as yes. */
+export const useChargesGst = () => useTenant((s) => s.session?.branches.find((b) => b.id === s.branchId)?.chargesGst !== false);
 
 /** The owner alone cancels receipts and payments. Rendering only; the API enforces. */
 export const useIsOwner = () => useTenant((s) => !!s.session && isOwner(s.session));

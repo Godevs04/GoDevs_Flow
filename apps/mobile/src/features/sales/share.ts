@@ -10,6 +10,8 @@ const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 /** A plain A4 invoice from the same data the web prints. Every figure is the saved one; nothing is recalculated. */
 export function invoiceHtml({ invoice: v, seller, terms }: InvoicePrint) {
   const a = seller.address;
+  // Without a GSTIN no GST is collected, so none is named. An old bill that carried it still shows it.
+  const gst = Boolean(seller.gstin) || v.cgstMinor + v.sgstMinor + v.igstMinor + v.cessMinor > 0;
   const row = (l: string, n: number, bold = false) => (n || bold ? `<tr class="${bold ? 'b' : ''}"><td>${l}</td><td class="r">${esc(money(n))}</td></tr>` : '');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 @page{size:A4;margin:16mm}body{font:12px -apple-system,Roboto,sans-serif;color:#0f172a;margin:0}h1{font-size:19px;margin:0 0 2px}p{margin:1px 0}
@@ -19,9 +21,9 @@ table{width:100%;border-collapse:collapse}th{text-align:left;border-bottom:1px s
 <div class="top"><div><h1>${esc(seller.tradeName ?? seller.name)}</h1>${[a?.line1, a?.line2, [a?.city, a?.state, a?.postalCode].filter(Boolean).join(', ')].filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}${seller.gstin ? `<p>GSTIN ${esc(seller.gstin)}</p>` : ''}${seller.phone ? `<p>${esc(seller.phone)}</p>` : ''}</div>
 <div class="r"><h1>${v.kind === 'credit_note' ? 'Credit note' : seller.gstin ? 'Tax invoice' : 'Invoice'}</h1><p>${esc(v.number)}</p><p>${esc(date(v.date))}</p>${v.originalNumber ? `<p>Against ${esc(v.originalNumber)}</p>` : ''}${v.status === 'void' ? '<p class="void">VOID</p>' : ''}</div></div>
 <p class="m">Billed to</p><p><b>${esc(v.customer?.name ?? 'Walk-in customer')}</b></p>${v.customer?.phone ? `<p>${esc(v.customer.phone)}</p>` : ''}${v.customer?.gstin ? `<p>GSTIN ${esc(v.customer.gstin)}</p>` : ''}
-<table class="items" style="margin-top:12px"><tr><th>Item</th><th>HSN</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">GST</th><th class="r">Amount</th></tr>
-${v.lines.map((l) => `<tr><td>${esc(l.name)}${l.serialNos.length ? `<p class="m">${esc(l.serialNos.join(', '))}</p>` : ''}</td><td>${esc(l.hsn)}</td><td class="r">${esc(l.packName && l.packQtyMilli != null ? qty(l.packQtyMilli, l.packName) : qty(l.qtyMilli, l.unit))}${l.packName && l.packQtyMilli != null ? `<p class="m">${esc(qty(l.qtyMilli, l.unit))}</p>` : ''}</td><td class="r">${esc(money(l.packPriceMinor ?? l.unitPriceMinor))}</td><td class="r">${percent(l.taxRate)}</td><td class="r">${esc(money(l.totalMinor))}</td></tr>`).join('')}</table>
-<table class="sum">${(v.offers ?? []).map((o) => row(`Offer: ${esc(o.name)}`, o.savingMinor)).join('')}${row('Taxable value', v.taxableMinor)}${row('CGST', v.cgstMinor)}${row('SGST', v.sgstMinor)}${row('IGST', v.igstMinor)}${row('Cess', v.cessMinor)}${row('Round-off', v.roundOffMinor)}${row('Total', v.totalMinor, true)}${row('Paid', v.paidMinor)}${row('Balance due', v.balanceMinor)}</table>
+<table class="items" style="margin-top:12px"><tr><th>Item</th><th>HSN</th><th class="r">Qty</th><th class="r">Rate</th>${gst ? '<th class="r">GST</th>' : ''}<th class="r">Amount</th></tr>
+${v.lines.map((l) => `<tr><td>${esc(l.name)}${l.serialNos.length ? `<p class="m">${esc(l.serialNos.join(', '))}</p>` : ''}</td><td>${esc(l.hsn)}</td><td class="r">${esc(l.packName && l.packQtyMilli != null ? qty(l.packQtyMilli, l.packName) : qty(l.qtyMilli, l.unit))}${l.packName && l.packQtyMilli != null ? `<p class="m">${esc(qty(l.qtyMilli, l.unit))}</p>` : ''}</td><td class="r">${esc(money(l.packPriceMinor ?? l.unitPriceMinor))}</td>${gst ? `<td class="r">${percent(l.taxRate)}</td>` : ''}<td class="r">${esc(money(l.totalMinor))}</td></tr>`).join('')}</table>
+<table class="sum">${(v.offers ?? []).map((o) => row(`Offer: ${esc(o.name)}`, o.savingMinor)).join('')}${gst ? row('Taxable value', v.taxableMinor) : ''}${row('CGST', v.cgstMinor)}${row('SGST', v.sgstMinor)}${row('IGST', v.igstMinor)}${row('Cess', v.cessMinor)}${row('Round-off', v.roundOffMinor)}${row('Total', v.totalMinor, true)}${row('Paid', v.paidMinor)}${row('Balance due', v.balanceMinor)}</table>
 ${terms ? `<p class="m" style="margin-top:18px;white-space:pre-wrap">${esc(terms)}</p>` : ''}</body></html>`;
 }
 

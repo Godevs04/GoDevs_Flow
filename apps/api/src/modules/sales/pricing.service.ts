@@ -6,6 +6,7 @@ import { applyOffers, effectivePrice, mrpApplies, mrpError, needsWholeQty, type 
 import { db } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError } from '../../lib/errors';
+import { chargesGst, saleRates } from '../../lib/gst';
 import { loadPacks, packOf, perPack, perUnit, unitsIn, type LinePack } from '../catalog/packs';
 import type { ProductRow } from '../catalog/product-view';
 import { allocateBatches } from '../inventory/stock.service';
@@ -55,7 +56,7 @@ export function assertBatchMrp(p: ProductRow, calc: CalcLineInput, batches: { mr
     // The pack's own MRP, or the item's, was checked with the pack.
     if (packSizeMilli && !b.mrpMinor) continue;
     const unit = b.mrpMinor || p.mrpMinor;
-    const e = mrpError({ ...p, taxRate: calc.taxRate, name: `${p.name} (batch ${b.batchNo})` }, calc.unitPriceMinor, unit && packSizeMilli ? perPack(unit, packSizeMilli) : unit);
+    const e = mrpError({ ...p, taxRate: calc.taxRate, cessRate: calc.cessRate, name: `${p.name} (batch ${b.batchNo})` }, calc.unitPriceMinor, unit && packSizeMilli ? perPack(unit, packSizeMilli) : unit);
     if (e) throw overMrp(e, i);
   }
 }
@@ -80,6 +81,7 @@ export async function priceLines(ctx: Ctx, input: {
   batches?: { warehouseId: string } | 'later';
 }): Promise<{ lines: PricedLine[]; offers: AppliedOffer[] }> {
   const now = new Date();
+  const registered = await chargesGst(input.branchId);
   const tier = input.customer?.priceTier;
   const byId = new Map((await db().product.findMany({ where: { id: { in: [...new Set(input.lines.map((l) => l.productId))] } } })).map((p) => [p.id, p]));
   const packs = await loadPacks(input.lines);
@@ -96,18 +98,18 @@ export async function priceLines(ctx: Ctx, input: {
     const list = pack ? unit?.salePriceMinor ?? perPack(unitList, pack.packSizeMilli) : unitList;
     const price = l.unitPriceMinor ?? list;
     if (o.checkPrices && price !== list && list !== 0 && !mayPrice) throw new AppError('FORBIDDEN', `You cannot change the price of ${p!.name}`, { permission: 'catalog.price.edit' });
-    const taxRate = (o.trustedPrices || o.trustedRates) && l.taxRate != null ? l.taxRate : p?.taxRate ?? 0;
-    const calc: CalcLineInput = { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate, cessRate: p?.cessRate ?? 0, priceIncludesTax: p?.priceIncludesTax ?? true };
+    const { taxRate, cessRate } = saleRates(registered, (o.trustedPrices || o.trustedRates) && l.taxRate != null ? l.taxRate : p?.taxRate ?? 0, p?.cessRate ?? 0);
+    const calc: CalcLineInput = { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate, cessRate, priceIncludesTax: p?.priceIncludesTax ?? true };
     const qtyMilli = pack && p ? unitsIn(p, { name: pack.packName, sizeMilli: pack.packSizeMilli }, l.qtyMilli, i) : l.qtyMilli;
 
     if (p && mrpApplies(p)) {
       const byBatch = p.tracking === 'batch' && p.trackInventory ? o.batches : undefined;
       if (pack) {
         const now = unit ?? packs.get(pack.packUnitId ?? '');
-        const e = mrpError({ ...p, taxRate, name: `${p.name} (${pack.packName})` }, price, (now?.sizeMilli === pack.packSizeMilli && now.mrpMinor) || (p.mrpMinor ? perPack(p.mrpMinor, pack.packSizeMilli) : null));
+        const e = mrpError({ ...p, taxRate, cessRate, name: `${p.name} (${pack.packName})` }, price, (now?.sizeMilli === pack.packSizeMilli && now.mrpMinor) || (p.mrpMinor ? perPack(p.mrpMinor, pack.packSizeMilli) : null));
         if (e) throw overMrp(e, i);
       } else if (!byBatch) {
-        const e = mrpError({ ...p, taxRate }, price);
+        const e = mrpError({ ...p, taxRate, cessRate }, price);
         if (e) throw overMrp(e, i);
       }
       if (byBatch && byBatch !== 'later') {
