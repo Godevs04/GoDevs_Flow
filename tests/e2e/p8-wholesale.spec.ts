@@ -3,7 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, SHOTS, tenantLogin, test } from './fixtures';
 
 const OWNER = 'owner@nadaifootwear.demo';
-const tag = String(Date.now()).slice(-6);
+/** E2E_TAG gives the pictures of the guide a readable name. */
+const tag = process.env.E2E_TAG ?? String(Date.now()).slice(-6);
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('alertdialog', { name });
 const drawer = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
 /** A picture once windows have opened and messages are gone. */

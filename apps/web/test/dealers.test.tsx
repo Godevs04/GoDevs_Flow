@@ -10,6 +10,7 @@ import { ReportsPage } from '../src/app/modules/sell/ReportsPage';
 import { SalesOrdersPage } from '../src/app/modules/sell/SalesOrdersPage';
 import { ExpiryNoticesDialog } from '../src/app/modules/stock/ExpiryNotices';
 import { PhotoPanel } from '../src/app/modules/stock/ItemPhoto';
+import { TradeSettingsPanel } from '../src/app/pages/settings-trade';
 import { useTenant, type TenantSession } from '../src/lib/session';
 import { answered } from '../src/lib/wake';
 
@@ -200,4 +201,13 @@ it('lets a person choose their own expiry notices, and only a manager those of o
   expect(screen.getByText(/not confirmed yet/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(put('/stock/expiry-notices/mine')).toEqual({ items: [{ branchId: null, inApp: true, email: true }] }));
+});
+
+it('the settings page stays up when the server does not send the rules yet', async () => {
+  as();
+  answer = (c) => (c.path === '/settings/business' ? { id: 's', tradeConfig: {} } : undefined);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><TradeSettingsPanel /></MemoryRouter></QueryClientProvider>);
+  await waitFor(() => expect(calls.some((c) => c.path === '/settings/business')).toBe(true));
+  expect(screen.getByText('Returns, dates and sizes')).toBeTruthy();
+  expect(screen.queryByLabelText(/Goods are taken back/)).toBeNull();
 });

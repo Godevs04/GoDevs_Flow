@@ -20,7 +20,9 @@ test('an item photo is added, shown in the list and removed', async ({ page, con
   const name = (await row.locator('p').first().innerText()).trim();
   await row.click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
-  await page.getByLabel('Choose a photo').setInputFiles(picture('item.png'));
+  await page.getByLabel('Choose photos').setInputFiles(picture('item.png'));
+  await page.getByRole('button', { name: 'Save photo' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   const photo = page.getByRole('img', { name });
   await expect(photo).toBeVisible();
   // The browser really loaded it, and it was sent as a small JPEG.
@@ -29,7 +31,7 @@ test('an item photo is added, shown in the list and removed', async ({ page, con
   await expect(page.locator('tbody tr').first().locator('img')).toBeVisible();
   await page.locator('tbody tr').first().click();
   await page.getByRole('button', { name: 'Remove photo' }).click();
-  await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add photos' })).toBeVisible();
 });
 
 test('brand and description are saved and can be cleared', async ({ page, consoleErrors: _ }) => {

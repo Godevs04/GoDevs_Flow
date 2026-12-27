@@ -1,5 +1,7 @@
 # Professional and Enterprise: what is ready
 
+> **Changed on 27 December 2026:** Professional is no longer kept hidden. It has 30 users, 10 branches, 20 stock locations and advanced wholesale. See [Plans](../professional-wholesale/01-PLANS.md). The list of what is not built still holds.
+
 Checked on 25 December 2026 in the code and its tests. For the owner.
 
 ## Result

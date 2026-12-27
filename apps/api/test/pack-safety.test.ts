@@ -124,5 +124,7 @@ describe('opening a trade', () => {
   it('a business in another trade keeps its trade and its settings', async () => {
     const o = await registerOrg({ industry: 'other' });
     expect((await get(o.token, '/settings/business')).tradeConfig).toMatchObject({ returns: { days: null, inspect: false, otherBranch: false }, minDaysOnReceipt: null });
+    // Saving something else answers with the whole rules too: the website shows that answer.
+    expect((await made(patch(o.token, '/settings/business', { invoiceTerms: 'Thank you' }))).tradeConfig).toMatchObject({ returns: { days: null }, expiryNotices: { enabled: false, days: expect.any(Array) }, wholesale: { approvePrices: false } });
   });
 });

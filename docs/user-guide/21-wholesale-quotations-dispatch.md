@@ -1,5 +1,7 @@
 # Wholesale: quotations and dispatch
 
+> Price lists, sales orders, dealer classes and back orders are described in [the guide for dealers](../industry-packs/05-USER-GUIDE.md#dealers).
+
 Demo business: *Cauvery Traders*, a rice, pulses, sugar and oil wholesaler with a godown at Kappalur, Madurai
 (branch **Godown**, code `GDN`). Customers are shops, hotels and agencies across Madurai, Dindigul, Sivakasi
 and Kerala.

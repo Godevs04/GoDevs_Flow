@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { PILOT_INDUSTRIES } from '@godevsflow/shared/industry';
 import { db } from '../src/db/client';
 import { api, auth, businessOrg, testDb, useDatabase } from './helpers';
-import { secondBranch, type Json } from './pack-kit';
+import { ADVANCED, agree, secondBranch, type Json } from './pack-kit';
 
 const STYLES = Number(process.env.STYLES ?? 0);
 const TIMES = Number(process.env.TIMES ?? 9);
@@ -38,6 +38,17 @@ const FILL = [
    JOIN products p ON p."organizationId" = $1 AND p.sku = 'ST' || (1 + t.n % $2::int) || '-' || (ARRAY['Bla','Tan','Blu'])[1 + t.n % 3] || '-' || (1 + t.n % 10) WHERE i."organizationId" = $1`,
 ];
 
+/** 300 dealers in a class share the bills; one order in ten bills is still open, half of it kept. */
+const DEALERS = [
+  `INSERT INTO dealer_classes (id, "organizationId", name, "discountRate", "creditLimitMinor", "creditDays", "updatedAt") SELECT gen_random_uuid(), $1, 'Gold', 500, 50000000, 30, now() WHERE $2::int > 0`,
+  `INSERT INTO customers (id, "organizationId", name, "priceTier", "dealerClassId", "updatedAt") SELECT gen_random_uuid(), $1, 'Dealer ' || n, 'wholesale', d.id, now() FROM dealer_classes d, generate_series(0, 299) n WHERE d."organizationId" = $1 AND $2::int > 0`,
+  `UPDATE sales_invoices i SET "customerId" = c.id, "customerName" = c.name, "balanceMinor" = CASE WHEN substr(i.number, 2)::int % 5 = 0 THEN i."totalMinor" ELSE 0 END, status = CASE WHEN substr(i.number, 2)::int % 5 = 0 THEN 'unpaid' ELSE i.status END FROM customers c WHERE i."organizationId" = $1 AND c."organizationId" = $1 AND c.name = 'Dealer ' || substr(i.number, 2)::int % 300 AND $2::int > 0`,
+  `INSERT INTO sales_orders (id, "organizationId", number, date, "branchId", "warehouseId", "customerId", "customerName", status, "confirmedAt", "updatedAt")
+   SELECT gen_random_uuid(), $1, 'SO' || i.number, i.date, i."branchId", i."warehouseId", i."customerId", i."customerName", 'confirmed', i.date, now() FROM sales_invoices i WHERE i."organizationId" = $1 AND substr(i.number, 2)::int % 10 = 0 AND $2::int > 0`,
+  `INSERT INTO sales_order_lines (id, "organizationId", "orderId", "lineNo", "productId", name, sku, unit, "qtyMilli", "heldQtyMilli", "unitPriceMinor", "totalMinor")
+   SELECT gen_random_uuid(), $1, o.id, 1, l."productId", l.name, l.sku, 'pair', 4000, 2000, 120000, 480000 FROM sales_orders o JOIN sales_invoices i ON i."organizationId" = $1 AND 'SO' || i.number = o.number JOIN sales_invoice_lines l ON l."organizationId" = $1 AND l."invoiceId" = i.id WHERE o."organizationId" = $1 AND $2::int > 0`,
+];
+
 describe.runIf(STYLES > 0)(`a shoe shop with ${STYLES} styles`, () => {
   it('answers the new screens and reports quickly', async () => {
     await db().platformBillingSettings.upsert({ where: { key: 'default' }, update: { openIndustries: [...PILOT_INDUSTRIES] }, create: { key: 'default', openIndustries: [...PILOT_INDUSTRIES] } });
@@ -46,7 +57,11 @@ describe.runIf(STYLES > 0)(`a shoe shop with ${STYLES} styles`, () => {
     const c = new pg.Client({ connectionString: testDb.adminUrl() });
     await c.connect();
     for (const s of [o, other]) for (const q of FILL) await c.query(q, q === 'ANALYZE' ? [] : [s.orgId, STYLES]);
+    await c.query('ANALYZE');
+    await agree(o, ADVANCED);
+    for (const s of [o, other]) for (const q of DEALERS) await c.query(q, [s.orgId, STYLES]);
     await c.query('VACUUM ANALYZE');
+    const dealer = (await c.query(`SELECT id FROM customers WHERE "organizationId" = $1 AND name = 'Dealer 7'`, [o.orgId])).rows[0].id as string;
     const one = (await c.query(`SELECT id FROM products WHERE "organizationId" = $1 AND sku = 'ST7'`, [o.orgId])).rows[0].id as string;
     const batch = (await c.query(`SELECT id FROM batches WHERE "organizationId" = $1 LIMIT 1`, [o.orgId])).rows[0].id as string;
     await c.end();
@@ -59,7 +74,10 @@ describe.runIf(STYLES > 0)(`a shoe shop with ${STYLES} styles`, () => {
       ['one batch, traced', `/stock/batches/${batch}`, (b) => expect(b.batch.id).toBe(batch)],
       ['quarantine', '/stock/holds?status=open', (b) => expect(b.items).toEqual([])],
       ['transfers', '/stock/transfers?limit=30', (b) => expect(b.items).toEqual([])],
-      ...['sizes', 'colours', 'size-curve', 'stock-ageing', 'margins', 'channels', 'batches', 'buy-sell'].map((k): [string, string, (b: Json) => void] => [`report: ${k}`, `/reports/${k}`, rows]),
+      ['back orders', '/back-orders', (b) => expect(b.items.length).toBeGreaterThan(0)],
+      ['one dealer', `/customers/${dealer}/dealer`, (b) => expect(b.purchases.bills).toBeGreaterThan(0)],
+      ['sales orders', '/sales-orders?limit=30', (b) => expect(b.items.length).toBe(30)],
+      ...['sizes', 'colours', 'size-curve', 'stock-ageing', 'margins', 'channels', 'batches', 'buy-sell', 'dealer-sales', 'dealer-dues', 'price-list-sales', 'dealer-items', 'order-fulfilment', 'open-orders', 'back-orders'].map((k): [string, string, (b: Json) => void] => [`report: ${k}`, `/reports/${k}`, rows]),
     ];
     const out: string[] = [];
     const slow: string[] = [];

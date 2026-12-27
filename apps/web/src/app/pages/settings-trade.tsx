@@ -18,7 +18,8 @@ export function TradeSettingsPanel() {
   const [d, setD] = useState<TradeConfig | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [days, setDays] = useState('');
-  useEffect(() => { if (q.data) { setD(q.data.tradeConfig); setDays(q.data.tradeConfig.expiryNotices.days.join(', ')); } }, [q.data]);
+  // A server one version behind (while a release is running) does not send these rules yet: the panel waits then.
+  useEffect(() => { if (q.data?.tradeConfig?.expiryNotices) { setD(q.data.tradeConfig); setDays(q.data.tradeConfig.expiryNotices.days.join(', ')); } }, [q.data]);
   const save = useMutation({
     mutationFn: () => tenantApi.patch('/settings/business', { tradeConfig: { ...d!, returns: { ...d!.returns, reasons: d!.returns.reasons.map((r) => r.trim()).filter(Boolean) } } }),
     onSuccess: () => { setErrors({}); toast.success('Rules saved'); void qc.invalidateQueries({ queryKey: ['business-settings'] }); void qc.invalidateQueries({ queryKey: ['trade-rules'] }); },

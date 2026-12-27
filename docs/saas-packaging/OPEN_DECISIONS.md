@@ -12,7 +12,7 @@
 | S4 | The trial of Starter has no phone app | Keep. Someone who wants the app tries Growth | As recommended |
 | S5 | Which reports are "advanced" | Name them; then they become a feature | All reports of a module come with it |
 | S6 | Approve API and webhooks for sale | An outside security check and one pilot customer before the first use | **Decided 25 December: released.** In no published plan yet |
-| S7 | Professional: price, limits and publishing | Growth plus payroll, projects, API and webhooks: [what is ready](PROFESSIONAL_AND_ENTERPRISE_READINESS.md) | **Internal price 25 December: ₹3,999 a month, ₹39,990 a year.** Hidden and not created in the live catalogue. Its limits are open |
+| S7 | Professional: price, limits and publishing | Growth plus payroll, projects, API and webhooks: [what is ready](PROFESSIONAL_AND_ENTERPRISE_READINESS.md) | **Internal price 25 December: ₹3,999 a month, ₹39,990 a year.** **Decided 27 December: goes on sale** with 30 users, 10 branches and 20 stock locations. On live it is not published yet |
 | S14 | GST | Register when the turnover or the kind of customers asks for it; ask your accountant | **Decided 25 December: TeamGoDevs is not registered.** No GSTIN, no GST on our own invoices, whatever rate is saved. The seller settings on live still hold the made-up company |
 | S8 | Which add-ons first, at what price | More users and more storage | None |
 | S9 | Price for use above an allowance | None at launch | Not charged |
