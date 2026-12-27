@@ -18,7 +18,7 @@ Type them yourself under **Environment**, then deploy. Never send them in a chat
 |---|---|
 | `RAZORPAY_KEY_ID` | Starts with `rzp_live_` |
 | `RAZORPAY_KEY_SECRET` | Shown once when the key is made |
-| `RAZORPAY_WEBHOOK_SECRET` | A long random text that you make up. The same one goes into step 3 |
+| `RAZORPAY_WEBHOOK_SECRET` | A long random text that you make up, not the webhook address. The same one goes into step 3 |
 
 The console shows under **Billing → Online payments** whether something is still missing.
 

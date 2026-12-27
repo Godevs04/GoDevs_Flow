@@ -83,6 +83,16 @@ SHA-256: `4b0dcf3faf6c304b0651c6a81fb45e382e64e58201be1efdfbd665af1068093b`.
 
 With the owner's approval, the user "Recording Test" (role Employee) was added to **GoDevsFlow Review Demo**. It exists to be deleted in the video for Apple. Nothing else was changed.
 
+## 27 December 2026, 03:21 UTC: before our own seller profile lost its GSTIN
+
+| Backup in `~/GoDevsFlow-backups/` | Taken (UTC) | Read back | Result |
+|---|---|---|---|
+| `neondb-2026-12-27T03-21-34-880Z` (**live, Neon**) | 03:21:34 | Right after, into an empty PostgreSQL 18 on this computer | Every table matches (rows and content) |
+
+SHA-256: `89cb29833853504983d5384ddc9ee36511b23c2d924300f83ed86ff24d5e4034`.
+
+As the owner instructed, TeamGoDevs is not registered for GST: the made-up GSTIN was removed from the seller settings and the rate stays 0. It was tried on the copy first. The legal name, PAN and billing email are still those of the demo company, so the plans were **not** published.
+
 **Do not use** the two folders `neondb-2026-12-26T14-37-30-057Z` and `neondb-2026-12-26T14-48-46-101Z`: those backups were interrupted and are not complete.
 
 ## The same for the server, later

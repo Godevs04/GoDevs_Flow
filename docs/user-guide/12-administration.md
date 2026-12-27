@@ -9,6 +9,20 @@ QR codes, financial year, negative-stock policy and discount limits.
 
 ![Organisation settings](screenshots/boutique-settings.png)
 
+**GSTIN and GST.** Enter the GSTIN only when the business is registered for GST. It decides how you bill:
+
+| | With a GSTIN | Without a GSTIN |
+|---|---|---|
+| GST on bills, quotations and the online shop | Worked out from the GST rate of each item | None. An item sells at its selling price |
+| Heading of the bill | Tax invoice | Invoice |
+| GST rate and HSN on your items | Used | Kept, for the day you register |
+
+- A branch with its own GSTIN uses that one. A branch without one uses the organisation's.
+- Bills already made never change. Goods returned from an old bill give back the GST that the bill carried.
+- To end a registration, empty the GSTIN here and save.
+- Under the composition scheme you may not collect GST. The app does not know this scheme yet: leave the GSTIN empty and
+  write it in the invoice terms. Ask your accountant first.
+
 ## Branches and stock locations
 
 **Administration → Branches & warehouses** — each branch you trade from, with its GSTIN and address, and the
