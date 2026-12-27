@@ -16,7 +16,7 @@ export function ItemThumb({ url, className = 'size-9' }: { url?: string | null; 
 export interface Photo { id: string; url: string; first: boolean }
 const MAX = 8;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-interface Chosen { key: number; file: File; preview: string; error?: string }
+interface Chosen { key: number; file: File; error?: string }
 
 /** Up to eight photos of an item or a design. The first one is shown in lists, at the counter and in the phone app. */
 export function PhotoPanel({ id, name, photos }: { id: string; name: string; photos: Photo[] }) {
@@ -37,7 +37,7 @@ export function PhotoPanel({ id, name, photos }: { id: string; name: string; pho
     const fit = all.filter((f) => TYPES.includes(f.type));
     if (fit.length < all.length) toast.error('Only JPEG, PNG and WebP pictures can be used.');
     if (fit.length > room) toast.error(`An item has up to ${MAX} photos. ${room === 1 ? 'One more fits' : `${room} more fit`}.`);
-    setChosen(fit.slice(0, room).map((file) => ({ key: Math.random(), file, preview: URL.createObjectURL(file) })));
+    setChosen(fit.slice(0, room).map((file) => ({ key: Math.random(), file })));
   };
   if (!photos.length && !can) return null;
   return (
@@ -65,11 +65,15 @@ export function PhotoPanel({ id, name, photos }: { id: string; name: string; pho
   );
 }
 
+/** Holds the address of the picture exactly as long as it is on screen. */
+function Preview({ file }: { file: File }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => { const u = URL.createObjectURL(file); setUrl(u); return () => URL.revokeObjectURL(u); }, [file]);
+  return <img src={url} alt={file.name} className="aspect-square w-full rounded-control border border-line bg-white object-contain" />;
+}
+
 /** The chosen pictures are looked at first. They are sent one after the other, and what fails stays here to be tried again. */
 function SendPhotos({ id, chosen, onChange, onSaved }: { id: string; chosen: Chosen[]; onChange: (c: Chosen[]) => void; onSaved: () => Promise<unknown> }) {
-  const all = useRef(new Set<string>());
-  useEffect(() => { chosen.forEach((c) => all.current.add(c.preview)); }, [chosen]);
-  useEffect(() => { const urls = all.current; return () => urls.forEach((u) => URL.revokeObjectURL(u)); }, []);
   const send = useMutation({
     mutationFn: async () => {
       const left: Chosen[] = [];
@@ -90,7 +94,7 @@ function SendPhotos({ id, chosen, onChange, onSaved }: { id: string; chosen: Cho
     <Dialog open onClose={close} title={chosen.length === 1 ? 'Save this photo?' : `Save ${chosen.length} photos?`} footer={<><Button disabled={send.isPending} onClick={close}>Cancel</Button><Button variant="primary" loading={send.isPending} onClick={() => send.mutate()}>{chosen.length === 1 ? 'Save photo' : 'Save photos'}</Button></>}>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">{chosen.map((c) => (
         <li key={c.key}>
-          <img src={c.preview} alt={c.file.name} className="aspect-square w-full rounded-control border border-line bg-white object-contain" />
+          <Preview file={c.file} />
           {c.error && <p role="alert" className="mt-1 text-[12px] text-danger">{c.error}</p>}
           <Button size="sm" variant="ghost" className="mt-1" disabled={send.isPending} aria-label={`Leave out ${c.file.name}`} onClick={() => onChange(chosen.filter((x) => x !== c))}>Leave out</Button>
         </li>

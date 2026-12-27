@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BackOrdersPage, DealerPanel, DealersPage } from '../src/app/modules/sell/DealersPage';
 import { PriceListsPage } from '../src/app/modules/sell/PriceListsPage';
@@ -210,4 +211,21 @@ it('the settings page stays up when the server does not send the rules yet', asy
   await waitFor(() => expect(calls.some((c) => c.path === '/settings/business')).toBe(true));
   expect(screen.getByText('Returns, dates and sizes')).toBeTruthy();
   expect(screen.queryByLabelText(/Goods are taken back/)).toBeNull();
+});
+
+it('never shows a chosen picture whose address is already given back, and gives all of them back', async () => {
+  as();
+  const open = new Set<string>();
+  let n = 0;
+  URL.createObjectURL = () => { const u = `blob:own-${++n}`; open.add(u); return u; };
+  URL.revokeObjectURL = (u) => void open.delete(u);
+  // StrictMode starts every part twice, as the development server does.
+  const r = render(<StrictMode><QueryClientProvider client={new QueryClient()}><MemoryRouter><PhotoPanel id="p1" name="Runner" photos={[]} /></MemoryRouter></QueryClientProvider></StrictMode>);
+  const pic = (name: string) => new File(['x'], name, { type: 'image/png' });
+  fireEvent.change(screen.getByLabelText('Choose photos'), { target: { files: [pic('one.png'), pic('two.png')] } });
+  for (const name of ['one.png', 'two.png']) expect(open).toContain((await screen.findByAltText<HTMLImageElement>(name)).getAttribute('src'));
+  fireEvent.click(screen.getByRole('button', { name: 'Leave out one.png' }));
+  expect(open).toContain(screen.getByAltText('two.png').getAttribute('src'));
+  r.unmount();
+  expect(open.size).toBe(0);
 });

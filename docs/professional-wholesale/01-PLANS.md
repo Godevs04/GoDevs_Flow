@@ -40,7 +40,7 @@ Tested with a customer who had agreed on ₹2,499: after both steps the same pri
 **Two things to know before you press it**
 
 1. Growth now also contains **payroll and projects**. Present Growth customers can then switch these on too. Your text named only the dealer functions for them. Giving both is simpler and friendlier; leaving them out needs a change before the release.
-2. If a Growth customer pays for payroll or projects as an add-on, that charge ends at the next renewal, because the plan then contains it. On live no add-on is on sale, so nobody should be concerned. This is checked again before the step.
+2. If a Growth customer pays for payroll, projects or wholesale as an add-on, that charge ends at the next renewal, because the plan then contains it. **On live this concerns nine Growth subscriptions, all of them demo businesses** (seen on 27 December 2026 in a copy of live): eight pay for payroll, one for payroll and wholesale. The price of the plan itself stays.
 
 ## Going up and down
 
