@@ -50,7 +50,7 @@ describe('photos of an item', () => {
 
     await made(del(o.token, `/products/${shoe.id}/photos/${ids[2]}`) as never);
     expect((await api().get(turned.items[0].url)).status).toBe(404);
-    expect((await get(o.token, `/products/${shoe.id}`)).photos.map((x: Json) => x.id)).toEqual([ids[0], ids[1]]);
+    expect((await get(o.token, `/products/${shoe.id}`)).product.photos.map((x: Json) => x.id)).toEqual([ids[0], ids[1]]);
     // The older way of removing "the photo" gives the place to the next one.
     expect((await del(o.token, `/products/${shoe.id}/photo`)).status).toBe(204);
     expect((await get(o.token, `/products/${shoe.id}/photos`)).items.map((x: Json) => x.id)).toEqual([ids[1]]);

@@ -4971,6 +4971,104 @@
     }
    }
   },
+  "/back-orders": {
+   "get": {
+    "tags": [
+     "sales"
+    ],
+    "operationId": "getBackOrders",
+    "description": "Requires permission `wholesale.backorder.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/back-orders/allocate": {
+   "post": {
+    "tags": [
+     "sales"
+    ],
+    "operationId": "postBackOrdersAllocate",
+    "description": "Requires permission `wholesale.backorder.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "warehouseId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "productId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         }
+        },
+        "required": [
+         "warehouseId"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/bank/{accountId}/auto-match": {
    "post": {
     "tags": [
@@ -12499,6 +12597,152 @@
     }
    }
   },
+  "/customers/{id}/dealer": {
+   "get": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "getCustomersByIdDealer",
+    "description": "Requires permission `wholesale.dealer.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/customers/{id}/dealer-terms": {
+   "put": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "putCustomersByIdDealerTerms",
+    "description": "Requires permission `wholesale.dealer.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "dealerClassId": {
+          "anyOf": [
+           {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "discountRate": {
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "branchIds": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+         }
+        },
+        "required": [
+         "dealerClassId",
+         "discountRate",
+         "branchIds"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/customers/{id}/receipts": {
    "post": {
     "tags": [
@@ -13380,6 +13624,287 @@
       "application/json": {
        "schema": {
         "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/dealer-classes": {
+   "get": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "getDealerClasses",
+    "description": "Requires permission `wholesale.dealer.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "postDealerClasses",
+    "description": "Requires permission `wholesale.dealer.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "discountRate": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+         },
+         "creditLimitMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "creditDays": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/dealer-classes/{id}": {
+   "delete": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "deleteDealerClassesById",
+    "description": "Requires permission `wholesale.dealer.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "putDealerClassesById",
+    "description": "Requires permission `wholesale.dealer.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "discountRate": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+         },
+         "creditLimitMinor": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "creditDays": {
+          "default": null,
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 365
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "name"
+        ]
        }
       }
      }
@@ -33616,78 +34141,15 @@
      },
      "404": {
       "$ref": "#/components/responses/Error"
-     },
-     "422": {
-      "$ref": "#/components/responses/Error"
      }
     },
     "requestBody": {
-     "required": true,
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
      "content": {
       "application/json": {
        "schema": {
-        "type": "object",
-        "properties": {
-         "name": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 80
-         },
-         "note": {
-          "type": "string",
-          "maxLength": 300
-         },
-         "startsAt": {
-          "type": "string"
-         },
-         "endsAt": {
-          "type": "string"
-         },
-         "minOrderQtyMilli": {
-          "anyOf": [
-           {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000000000
-           },
-           {
-            "type": "null"
-           }
-          ]
-         },
-         "items": {
-          "maxItems": 3000,
-          "type": "array",
-          "items": {
-           "type": "object",
-           "properties": {
-            "productId": {
-             "type": "string",
-             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-            },
-            "minQtyMilli": {
-             "default": 0,
-             "type": "integer",
-             "minimum": 0,
-             "maximum": 1000000000
-            },
-            "priceMinor": {
-             "type": "integer",
-             "minimum": 0,
-             "maximum": 1000000000000
-            }
-           },
-           "required": [
-            "productId",
-            "priceMinor"
-           ]
-          }
-         }
-        },
-        "required": [
-         "name",
-         "items"
-        ]
+        "type": "object"
        }
       }
      }
@@ -33836,72 +34298,279 @@
      }
     },
     "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/price-lists/{id}/versions": {
+   "get": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "getPriceListsByIdVersions",
+    "description": "Requires permission `wholesale.pricelist.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/price-lists/{id}/versions/{version}/approve": {
+   "post": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "postPriceListsByIdVersionsByVersionApprove",
+    "description": "Requires permission `wholesale.pricelist.approve`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
      "required": true,
      "content": {
       "application/json": {
        "schema": {
         "type": "object",
         "properties": {
-         "name": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 80
-         },
          "note": {
           "type": "string",
           "maxLength": 300
-         },
-         "startsAt": {
-          "type": "string"
-         },
-         "endsAt": {
-          "type": "string"
-         },
-         "minOrderQtyMilli": {
-          "anyOf": [
-           {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000000000
-           },
-           {
-            "type": "null"
-           }
-          ]
-         },
-         "items": {
-          "maxItems": 3000,
-          "type": "array",
-          "items": {
-           "type": "object",
-           "properties": {
-            "productId": {
-             "type": "string",
-             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-            },
-            "minQtyMilli": {
-             "default": 0,
-             "type": "integer",
-             "minimum": 0,
-             "maximum": 1000000000
-            },
-            "priceMinor": {
-             "type": "integer",
-             "minimum": 0,
-             "maximum": 1000000000000
-            }
-           },
-           "required": [
-            "productId",
-            "priceMinor"
-           ]
-          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/price-lists/{id}/versions/{version}/reject": {
+   "post": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "postPriceListsByIdVersionsByVersionReject",
+    "description": "Requires permission `wholesale.pricelist.approve`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "note": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
          }
         },
         "required": [
-         "name",
-         "items"
+         "note"
         ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/price-lists/{id}/versions/{version}/restore": {
+   "post": {
+    "tags": [
+     "crm"
+    ],
+    "operationId": "postPriceListsByIdVersionsByVersionRestore",
+    "description": "Requires permission `wholesale.pricelist.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
        }
       }
      }
@@ -37021,6 +37690,243 @@
       "application/json": {
        "schema": {
         "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/products/{id}/photos": {
+   "get": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "getProductsByIdPhotos",
+    "description": "Requires permission `catalog.product.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "postProductsByIdPhotos",
+    "description": "Requires permission `catalog.product.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": false,
+     "description": "No body schema could be read from this route. Most such routes (approve, cancel, sign-out) take no body; the rest load a record before validating — see the route file.",
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/products/{id}/photos/{photo}": {
+   "delete": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "deleteProductsByIdPhotosByPhoto",
+    "description": "Requires permission `catalog.product.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "photo",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/products/{id}/photos/order": {
+   "put": {
+    "tags": [
+     "catalog"
+    ],
+    "operationId": "putProductsByIdPhotosOrder",
+    "description": "Requires permission `catalog.product.edit`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 40
+          }
+         }
+        },
+        "required": [
+         "ids"
+        ]
        }
       }
      }
@@ -40892,6 +41798,82 @@
     }
    }
   },
+  "/quotations/{id}/order": {
+   "post": {
+    "tags": [
+     "sales"
+    ],
+    "operationId": "postQuotationsByIdOrder",
+    "description": "Requires permission `pos.quotation.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "warehouseId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "customerRef": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "promisedAt": {
+          "type": "string"
+         },
+         "note": {
+          "type": "string",
+          "maxLength": 500
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/quotations/{id}/status": {
    "post": {
     "tags": [
@@ -44747,6 +45729,42 @@
     }
    }
   },
+  "/reports/back-orders": {
+   "get": {
+    "tags": [
+     "reports"
+    ],
+    "operationId": "getReportsBackOrders",
+    "description": "Requires permission `wholesale.report.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/reports/batches": {
    "get": {
     "tags": [
@@ -44970,6 +45988,114 @@
     ],
     "operationId": "getReportsColours",
     "description": "Requires permission `pos.report.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/reports/dealer-dues": {
+   "get": {
+    "tags": [
+     "reports"
+    ],
+    "operationId": "getReportsDealerDues",
+    "description": "Requires permission `wholesale.report.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/reports/dealer-items": {
+   "get": {
+    "tags": [
+     "reports"
+    ],
+    "operationId": "getReportsDealerItems",
+    "description": "Requires permission `wholesale.report.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/reports/dealer-sales": {
+   "get": {
+    "tags": [
+     "reports"
+    ],
+    "operationId": "getReportsDealerSales",
+    "description": "Requires permission `wholesale.report.view`.",
     "security": [
      {
       "tenantSession": []
@@ -45251,6 +46377,78 @@
     }
    }
   },
+  "/reports/open-orders": {
+   "get": {
+    "tags": [
+     "reports"
+    ],
+    "operationId": "getReportsOpenOrders",
+    "description": "Requires permission `wholesale.report.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/reports/order-fulfilment": {
+   "get": {
+    "tags": [
+     "reports"
+    ],
+    "operationId": "getReportsOrderFulfilment",
+    "description": "Requires permission `wholesale.report.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/reports/payments": {
    "get": {
     "tags": [
@@ -45258,6 +46456,42 @@
     ],
     "operationId": "getReportsPayments",
     "description": "Requires permission `pos.report.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/reports/price-list-sales": {
+   "get": {
+    "tags": [
+     "reports"
+    ],
+    "operationId": "getReportsPriceListSales",
+    "description": "Requires permission `wholesale.report.view`.",
     "security": [
      {
       "tenantSession": []
@@ -49328,6 +50562,119 @@
     }
    }
   },
+  "/sales-orders/{id}/return": {
+   "post": {
+    "tags": [
+     "sales"
+    ],
+    "operationId": "postSalesOrdersByIdReturn",
+    "description": "Requires permission `wholesale.order.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "lines": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "index": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9007199254740991
+            },
+            "qtyMilli": {
+             "type": "integer",
+             "exclusiveMinimum": 0,
+             "maximum": 1000000000
+            },
+            "condition": {
+             "type": "string",
+             "enum": [
+              "saleable",
+              "damaged",
+              "quarantine"
+             ]
+            }
+           },
+           "required": [
+            "index",
+            "qtyMilli"
+           ]
+          }
+         },
+         "refundMethod": {
+          "type": "string",
+          "enum": [
+           "cash",
+           "upi",
+           "card",
+           "bank",
+           "store_credit"
+          ]
+         },
+         "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         }
+        },
+        "required": [
+         "lines",
+         "refundMethod",
+         "reason"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/sales-orders/preview": {
    "post": {
     "tags": [
@@ -51830,6 +53177,46 @@
             "minimum": 1,
             "maximum": 365
            },
+           "expiryNotices": {
+            "default": {},
+            "type": "object",
+            "properties": {
+             "enabled": {
+              "default": false,
+              "type": "boolean"
+             },
+             "days": {
+              "default": [
+               30,
+               15,
+               7
+              ],
+              "maxItems": 6,
+              "type": "array",
+              "items": {
+               "type": "integer",
+               "minimum": 1,
+               "maximum": 365
+              }
+             },
+             "onExpiry": {
+              "default": true,
+              "type": "boolean"
+             }
+            },
+            "additionalProperties": false
+           },
+           "wholesale": {
+            "default": {},
+            "type": "object",
+            "properties": {
+             "approvePrices": {
+              "default": false,
+              "type": "boolean"
+             }
+            },
+            "additionalProperties": false
+           },
            "minDaysOnReceipt": {
             "default": null,
             "anyOf": [
@@ -53245,6 +54632,249 @@
         "type": "object"
        }
       }
+     }
+    }
+   }
+  },
+  "/stock/expiry-notices": {
+   "get": {
+    "tags": [
+     "inventory"
+    ],
+    "operationId": "getStockExpiryNotices",
+    "description": "Requires permission `inventory.stock.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/stock/expiry-notices/mine": {
+   "put": {
+    "tags": [
+     "inventory"
+    ],
+    "operationId": "putStockExpiryNoticesMine",
+    "description": "Requires permission `inventory.stock.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "branchId": {
+             "anyOf": [
+              {
+               "type": "string",
+               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "inApp": {
+             "default": true,
+             "type": "boolean"
+            },
+            "email": {
+             "default": false,
+             "type": "boolean"
+            }
+           }
+          }
+         }
+        },
+        "required": [
+         "items"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/stock/expiry-notices/people": {
+   "put": {
+    "tags": [
+     "inventory"
+    ],
+    "operationId": "putStockExpiryNoticesPeople",
+    "description": "Requires permission `core.organization.configure`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "branchId": {
+             "anyOf": [
+              {
+               "type": "string",
+               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "inApp": {
+             "default": true,
+             "type": "boolean"
+            },
+            "email": {
+             "default": false,
+             "type": "boolean"
+            },
+            "userId": {
+             "type": "string",
+             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+           },
+           "required": [
+            "userId"
+           ]
+          }
+         }
+        },
+        "required": [
+         "items"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/stock/expiry-notices/settings": {
+   "get": {
+    "tags": [
+     "inventory"
+    ],
+    "operationId": "getStockExpiryNoticesSettings",
+    "description": "Requires permission `inventory.stock.view`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
      }
     }
    }

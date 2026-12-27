@@ -10872,6 +10872,247 @@ ALTER TABLE sales_order_lines ADD CONSTRAINT "sales_order_lines_organizationId_o
 ALTER TABLE sales_order_lines ADD CONSTRAINT "sales_order_lines_organizationId_productId_fkey" FOREIGN KEY ("organizationId", "productId") REFERENCES products("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20270101090000_advanced_wholesale
+-- -------------------------------------------------------------------------------------------------------------
+-- Additive only: new tables, and new columns that are empty or have a default. No existing row is rewritten, and the version before this one works on it.
+-- Dealer classes and terms, price list rules, versions and assignments, orders from quotations, further item pictures, expiry notices.
+-- CreateEnum
+CREATE TYPE "PriceListVersionStatus" AS ENUM ('pending', 'active', 'replaced', 'rejected');
+
+-- AlterTable
+ALTER TABLE customers ADD COLUMN     "dealerClassId" UUID,
+ADD COLUMN     "discountRate" INTEGER;
+
+-- AlterTable
+ALTER TABLE price_lists ADD COLUMN     priority INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     version INTEGER NOT NULL DEFAULT 1;
+
+-- AlterTable
+ALTER TABLE quotations ADD COLUMN     "convertedOrderId" UUID,
+ADD COLUMN     "convertedOrderNumber" TEXT;
+
+-- AlterTable
+ALTER TABLE sales_invoice_lines ADD COLUMN     "priceListId" UUID;
+
+-- AlterTable
+ALTER TABLE sales_order_lines ADD COLUMN     "discountMinor" BIGINT NOT NULL DEFAULT 0,
+ADD COLUMN     "priceListId" UUID;
+
+-- AlterTable
+ALTER TABLE sales_orders ADD COLUMN     "creditApprovedBy" UUID,
+ADD COLUMN     "creditApprovedByName" TEXT,
+ADD COLUMN     "quotationId" UUID,
+ADD COLUMN     "quotationNumber" TEXT;
+
+-- CreateTable
+CREATE TABLE product_images (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "productId" UUID NOT NULL,
+    key TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    "position" INTEGER NOT NULL,
+    "createdBy" UUID,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT product_images_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE dealer_classes (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    name TEXT NOT NULL,
+    note TEXT,
+    "discountRate" INTEGER NOT NULL DEFAULT 0,
+    "creditLimitMinor" BIGINT,
+    "creditDays" INTEGER,
+    "archivedAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT dealer_classes_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE dealer_branches (
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "customerId" UUID NOT NULL,
+    "branchId" UUID NOT NULL,
+
+    CONSTRAINT dealer_branches_pkey PRIMARY KEY ("customerId","branchId")
+);
+
+-- CreateTable
+CREATE TABLE price_list_assignments (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "priceListId" UUID NOT NULL,
+    "customerId" UUID,
+    "dealerClassId" UUID,
+
+    CONSTRAINT price_list_assignments_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE price_list_rules (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "priceListId" UUID NOT NULL,
+    "categoryId" UUID,
+    "minQtyMilli" BIGINT NOT NULL DEFAULT 0,
+    "discountRate" INTEGER NOT NULL,
+
+    CONSTRAINT price_list_rules_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE price_list_versions (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "priceListId" UUID NOT NULL,
+    version INTEGER NOT NULL,
+    status "PriceListVersionStatus" NOT NULL DEFAULT 'active',
+    content JSONB NOT NULL,
+    note TEXT,
+    "createdBy" UUID,
+    "createdByName" TEXT,
+    "decidedBy" UUID,
+    "decidedByName" TEXT,
+    "decidedAt" TIMESTAMPTZ(3),
+    "decisionNote" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT price_list_versions_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE expiry_subscriptions (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "userId" UUID NOT NULL,
+    "branchId" UUID,
+    "inApp" BOOLEAN NOT NULL DEFAULT true,
+    email BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT expiry_subscriptions_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE expiry_notices (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "batchId" UUID NOT NULL,
+    "warehouseId" UUID NOT NULL,
+    "stepDays" INTEGER NOT NULL,
+    "expiryDate" TIMESTAMPTZ(3) NOT NULL,
+    "qtyMilli" BIGINT NOT NULL,
+    recipients INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT expiry_notices_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE INDEX "product_images_organizationId_productId_position_idx" ON product_images("organizationId", "productId", "position");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "product_images_organizationId_key_key" ON product_images("organizationId", key);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "dealer_classes_organizationId_id_key" ON dealer_classes("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "dealer_classes_organizationId_name_key" ON dealer_classes("organizationId", name);
+
+-- CreateIndex
+CREATE INDEX "dealer_branches_organizationId_branchId_idx" ON dealer_branches("organizationId", "branchId");
+
+-- CreateIndex
+CREATE INDEX "price_list_assignments_organizationId_customerId_idx" ON price_list_assignments("organizationId", "customerId");
+
+-- CreateIndex
+CREATE INDEX "price_list_assignments_organizationId_dealerClassId_idx" ON price_list_assignments("organizationId", "dealerClassId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "price_list_assignments_priceListId_customerId_key" ON price_list_assignments("priceListId", "customerId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "price_list_assignments_priceListId_dealerClassId_key" ON price_list_assignments("priceListId", "dealerClassId");
+
+-- CreateIndex
+CREATE INDEX "price_list_rules_organizationId_priceListId_idx" ON price_list_rules("organizationId", "priceListId");
+
+-- CreateIndex
+CREATE INDEX "price_list_rules_organizationId_categoryId_idx" ON price_list_rules("organizationId", "categoryId");
+
+-- CreateIndex
+CREATE INDEX "price_list_versions_organizationId_status_idx" ON price_list_versions("organizationId", status);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "price_list_versions_priceListId_version_key" ON price_list_versions("priceListId", version);
+
+-- CreateIndex
+CREATE INDEX "expiry_subscriptions_organizationId_userId_idx" ON expiry_subscriptions("organizationId", "userId");
+
+-- CreateIndex
+CREATE INDEX "expiry_notices_organizationId_createdAt_idx" ON expiry_notices("organizationId", "createdAt" DESC);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "expiry_notices_organizationId_batchId_warehouseId_stepDays__key" ON expiry_notices("organizationId", "batchId", "warehouseId", "stepDays", "expiryDate");
+
+-- CreateIndex
+CREATE INDEX "customers_organizationId_dealerClassId_idx" ON customers("organizationId", "dealerClassId");
+
+-- CreateIndex
+CREATE INDEX "sales_orders_organizationId_quotationId_idx" ON sales_orders("organizationId", "quotationId");
+
+-- AddForeignKey
+ALTER TABLE product_images ADD CONSTRAINT "product_images_organizationId_productId_fkey" FOREIGN KEY ("organizationId", "productId") REFERENCES products("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE customers ADD CONSTRAINT "customers_organizationId_dealerClassId_fkey" FOREIGN KEY ("organizationId", "dealerClassId") REFERENCES dealer_classes("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE dealer_branches ADD CONSTRAINT "dealer_branches_organizationId_customerId_fkey" FOREIGN KEY ("organizationId", "customerId") REFERENCES customers("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE dealer_branches ADD CONSTRAINT "dealer_branches_organizationId_branchId_fkey" FOREIGN KEY ("organizationId", "branchId") REFERENCES branches("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE price_list_assignments ADD CONSTRAINT "price_list_assignments_organizationId_priceListId_fkey" FOREIGN KEY ("organizationId", "priceListId") REFERENCES price_lists("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE price_list_assignments ADD CONSTRAINT "price_list_assignments_organizationId_customerId_fkey" FOREIGN KEY ("organizationId", "customerId") REFERENCES customers("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE price_list_assignments ADD CONSTRAINT "price_list_assignments_organizationId_dealerClassId_fkey" FOREIGN KEY ("organizationId", "dealerClassId") REFERENCES dealer_classes("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE price_list_rules ADD CONSTRAINT "price_list_rules_organizationId_priceListId_fkey" FOREIGN KEY ("organizationId", "priceListId") REFERENCES price_lists("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE price_list_rules ADD CONSTRAINT "price_list_rules_organizationId_categoryId_fkey" FOREIGN KEY ("organizationId", "categoryId") REFERENCES categories("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE price_list_versions ADD CONSTRAINT "price_list_versions_organizationId_priceListId_fkey" FOREIGN KEY ("organizationId", "priceListId") REFERENCES price_lists("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE expiry_subscriptions ADD CONSTRAINT "expiry_subscriptions_organizationId_userId_fkey" FOREIGN KEY ("organizationId", "userId") REFERENCES users("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE expiry_subscriptions ADD CONSTRAINT "expiry_subscriptions_organizationId_branchId_fkey" FOREIGN KEY ("organizationId", "branchId") REFERENCES branches("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE expiry_notices ADD CONSTRAINT "expiry_notices_organizationId_batchId_fkey" FOREIGN KEY ("organizationId", "batchId") REFERENCES batches("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE expiry_notices ADD CONSTRAINT "expiry_notices_organizationId_warehouseId_fkey" FOREIGN KEY ("organizationId", "warehouseId") REFERENCES warehouses("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -11198,6 +11439,15 @@ ALTER TABLE price_lists DROP CONSTRAINT IF EXISTS price_lists_chk;
 ALTER TABLE price_lists ADD CONSTRAINT price_lists_chk CHECK (coalesce("minOrderQtyMilli", 0) >= 0 AND ("startsAt" IS NULL OR "endsAt" IS NULL OR "startsAt" <= "endsAt"));
 ALTER TABLE price_list_items DROP CONSTRAINT IF EXISTS price_list_items_chk;
 ALTER TABLE price_list_items ADD CONSTRAINT price_list_items_chk CHECK ("priceMinor" >= 0 AND "minQtyMilli" >= 0);
+
+ALTER TABLE customers DROP CONSTRAINT IF EXISTS customers_dealer_chk;
+ALTER TABLE customers ADD CONSTRAINT customers_dealer_chk CHECK ("discountRate" IS NULL OR "discountRate" BETWEEN 0 AND 10000);
+ALTER TABLE dealer_classes DROP CONSTRAINT IF EXISTS dealer_classes_chk;
+ALTER TABLE dealer_classes ADD CONSTRAINT dealer_classes_chk CHECK ("discountRate" BETWEEN 0 AND 10000 AND coalesce("creditLimitMinor", 0) >= 0 AND coalesce("creditDays", 0) BETWEEN 0 AND 365);
+ALTER TABLE price_list_rules DROP CONSTRAINT IF EXISTS price_list_rules_chk;
+ALTER TABLE price_list_rules ADD CONSTRAINT price_list_rules_chk CHECK ("discountRate" BETWEEN 0 AND 10000 AND "minQtyMilli" >= 0);
+ALTER TABLE price_list_assignments DROP CONSTRAINT IF EXISTS price_list_assignments_chk;
+ALTER TABLE price_list_assignments ADD CONSTRAINT price_list_assignments_chk CHECK (num_nonnulls("customerId", "dealerClassId") = 1);
 
 -- -------------------------------------------------------------------------------------------------------------
 -- Constraints and triggers: prisma/constraints/customization.sql
@@ -12146,7 +12396,7 @@ ALTER TABLE quotations DROP CONSTRAINT IF EXISTS quotations_money_chk;
 ALTER TABLE quotations ADD CONSTRAINT quotations_money_chk CHECK (
   revision >= 1 AND "billDiscountMinor" >= 0 AND "subtotalMinor" >= 0 AND "discountMinor" >= 0 AND "taxableMinor" >= 0
   AND "cgstMinor" >= 0 AND "sgstMinor" >= 0 AND "igstMinor" >= 0 AND "cessMinor" >= 0 AND "taxMinor" >= 0 AND "totalMinor" >= 0
-  AND (status <> 'converted' OR "convertedInvoiceId" IS NOT NULL)
+  AND (status <> 'converted' OR num_nonnulls("convertedInvoiceId", "convertedOrderId") = 1)
 );
 ALTER TABLE quotation_lines DROP CONSTRAINT IF EXISTS quotation_lines_chk;
 ALTER TABLE quotation_lines ADD CONSTRAINT quotation_lines_chk CHECK (
@@ -12167,7 +12417,7 @@ ALTER TABLE sales_orders ADD CONSTRAINT sales_orders_chk CHECK ("totalMinor" >= 
 -- Never more delivered or kept than was ordered.
 ALTER TABLE sales_order_lines DROP CONSTRAINT IF EXISTS sales_order_lines_chk;
 ALTER TABLE sales_order_lines ADD CONSTRAINT sales_order_lines_chk CHECK (
-  "qtyMilli" > 0 AND "unitPriceMinor" >= 0 AND "discountRate" BETWEEN 0 AND 10000 AND "taxRate" BETWEEN 0 AND 10000 AND "totalMinor" >= 0
+  "qtyMilli" > 0 AND "unitPriceMinor" >= 0 AND "discountRate" BETWEEN 0 AND 10000 AND "discountMinor" >= 0 AND "taxRate" BETWEEN 0 AND 10000 AND "totalMinor" >= 0
   AND "fulfilledQtyMilli" >= 0 AND "heldQtyMilli" >= 0 AND "fulfilledQtyMilli" + "heldQtyMilli" <= "qtyMilli"
 );
 
@@ -12374,5 +12624,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '8ff9f8331c070ca5844573287d2410823c915fd44ede43bce38ae173a4845e04', now(), '20261231090000_footwear_dairy_foundation', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20261231090000_footwear_dairy_foundation');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '24c057cbcfc4df344594bbe89d9bd61adc03e0ea6d3ae1b514c23d0f647cd19d', now(), '20270101090000_advanced_wholesale', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270101090000_advanced_wholesale');
 
 COMMIT;

@@ -47,9 +47,9 @@ function Choices({ path, rows, people, emailConfirmed = true }: { path: 'mine' |
     <div>
       {!d.length && <p className="text-[13px] text-ink-3">{people ? 'Nobody is chosen, so the owner is told in the app.' : 'You get no notices.'}</p>}
       <ul className="divide-y divide-line">{d.map((r) => (
-        <li key={r.key} className="flex flex-wrap items-center gap-3 py-2.5">
-          {people && <Select aria-label="Person" className="w-48" value={r.userId ?? ''} onChange={(e) => upd(r.key, { userId: e.target.value })}><option value="">Choose a person…</option>{users.data?.items.filter((u) => u.status === 'active' || u.id === r.userId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}
-          <Select aria-label="Branch" className="w-44" value={r.branchId ?? ''} onChange={(e) => upd(r.key, { branchId: e.target.value || null })}><option value="">Every branch</option>{branches.data?.items.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
+        <li key={r.key} className="flex flex-wrap items-center gap-x-2.5 gap-y-2 py-2.5">
+          {people && <Select aria-label="Person" className="w-44" value={r.userId ?? ''} onChange={(e) => upd(r.key, { userId: e.target.value })}><option value="">Choose a person…</option>{users.data?.items.filter((u) => u.status === 'active' || u.id === r.userId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}
+          <Select aria-label="Branch" className="w-40" value={r.branchId ?? ''} onChange={(e) => upd(r.key, { branchId: e.target.value || null })}><option value="">Every branch</option>{branches.data?.items.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
           <Checkbox checked={r.inApp} onChange={(e) => upd(r.key, { inApp: e.target.checked })} label="In the app" />
           <Checkbox checked={r.email} onChange={(e) => upd(r.key, { email: e.target.checked })} label="By email" />
           <Button size="sm" variant="ghost" className="ml-auto" aria-label="Take off" icon={<Trash2 className="size-3.5" />} onClick={() => setD(d.filter((x) => x !== r))} />

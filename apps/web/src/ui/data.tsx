@@ -24,8 +24,14 @@ export function useDebounced<T>(value: T, ms = 250) {
 
 export function Tabs<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[]; className?: string }) {
   const id = useId();
+  const strip = useRef<HTMLDivElement>(null);
+  // With more tabs than fit, a tab opened by its address would otherwise lie outside the strip.
+  useEffect(() => {
+    const el = strip.current, on = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (el && on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [value]);
   return (
-    <div role="tablist" className={cn('inline-flex items-center max-w-full gap-0.5 overflow-x-auto rounded-control border border-line bg-sunken p-0.5', className)}>
+    <div ref={strip} role="tablist" className={cn('relative inline-flex items-center max-w-full gap-0.5 overflow-x-auto rounded-control border border-line bg-sunken p-0.5', className)}>
       {items.map((t) => {
         const active = t.value === value;
         return (
