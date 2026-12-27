@@ -159,12 +159,17 @@ const TO_DO: Record<NonNullable<SaasPayment['attention']>, string> = {
   refunded_unused: 'Refunded before it was used. Nothing was started.',
   waiting: 'The money has arrived but cannot be used yet. It is tried again by itself.',
   refunded: 'Refunded after it had started something. Decide whether access goes on: nothing was switched off.',
+  disputed: 'The customer’s bank asks for the money back. Answer it in the Razorpay dashboard before the date shown there, or the money is lost.',
+  dispute_lost: 'The bank decided for the customer and took the money back. Decide whether access goes on: nothing was switched off.',
 };
+/** Access may have to end: staff set that on the page of the business. */
+const DECIDE_ACCESS: SaasPayment['attention'][] = ['refunded', 'dispute_lost'];
 const needsPerson = (p: SaasPayment) => Boolean(p.attention) && !p.attentionDoneAt;
 
 /** What staff should do about a payment, and the button that says it is done. */
-function Attention({ p }: { p: SaasPayment }) {
+function Attention({ p, organizationId }: { p: SaasPayment; organizationId: string }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const role = usePlatform((s) => s.user?.role);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -178,6 +183,7 @@ function Attention({ p }: { p: SaasPayment }) {
     <div className="mt-2 text-[12.5px]" onClick={(e) => e.stopPropagation()}>
       {needsPerson(p) ? <p className="text-warning">{TO_DO[p.attention]}{p.attentionNote ? ` Reason: ${p.attentionNote}` : ''}</p> : <p className="text-ink-3">Settled by {p.attentionDoneBy?.name ?? '—'} on {date(p.attentionDoneAt)}{p.attentionDoneBy?.note ? `: ${p.attentionDoneBy.note}` : ''}</p>}
       {needsPerson(p) && p.attention !== 'waiting' && canOperate(role) && <Button size="sm" className="mt-2" onClick={() => setOpen(true)}>Mark as settled</Button>}
+      {needsPerson(p) && DECIDE_ACCESS.includes(p.attention) && <Button size="sm" className="mt-2 ml-2" onClick={() => navigate(`/platform-admin/tenants/${organizationId}`)}>Open the business</Button>}
       <Dialog open={open} onClose={() => setOpen(false)} title="What was done?"
         footer={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={note.trim().length < 3} loading={settle.isPending} onClick={() => settle.mutate()}>Mark as settled</Button></>}>
         <p className="mb-3">This only takes the payment off the list. It moves no money: refunds are made in the Razorpay dashboard and appear here by themselves.</p>
@@ -212,7 +218,7 @@ function OnlineTab() {
           <p className="ml-auto text-[12px] text-ink-3">Refunds are made in the Razorpay dashboard and appear here by themselves.</p>
         </div>
         {list.isLoading ? <TableSkeleton cols={6} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : d!.items.length === 0 ? (
-          <EmptyState icon={<CreditCard className="size-5" />} title={show === 'attention' ? 'Nothing needs attention' : 'No payments here'} body={show === 'attention' ? 'Money that could not be used, and refunds, appear here.' : 'Payments appear when customers pay an invoice online.'} />
+          <EmptyState icon={<CreditCard className="size-5" />} title={show === 'attention' ? 'Nothing needs attention' : 'No payments here'} body={show === 'attention' ? 'Money that could not be used, refunds and disputes, appear here.' : 'Payments appear when customers pay an invoice online.'} />
         ) : (
           <Table>
             <thead><tr><Th>Date</Th><Th>Tenant</Th><Th>Invoice</Th><Th>Payment</Th><Th align="right">Amount</Th><Th align="right">Refunded</Th><Th>Status</Th></tr></thead>
@@ -222,7 +228,7 @@ function OnlineTab() {
                   <Td className="tabular text-ink-2">{date(p.submittedAt)}</Td>
                   <Td>{p.organization?.name ?? '—'}</Td>
                   <Td className="font-mono text-[12.5px]">{p.invoice.number}</Td>
-                  <Td className="py-2">{paidHow(p)}{p.onlineOrder?.testMode ? ' · test' : ''}<span className="block font-mono text-[12px] text-ink-3">{p.reference}</span><Attention p={p} /></Td>
+                  <Td className="py-2">{paidHow(p)}{p.onlineOrder?.testMode ? ' · test' : ''}<span className="block font-mono text-[12px] text-ink-3">{p.reference}</span><Attention p={p} organizationId={p.organizationId} /></Td>
                   <Td align="right">{paymentMoney(p.amountMinor, p.currency)}</Td>
                   <Td align="right">{p.refundedMinor ? paymentMoney(p.refundedMinor, p.currency) : '—'}</Td>
                   <Td><PaymentBadge p={p} /></Td>
@@ -395,7 +401,7 @@ export function InvoiceDetailPage() {
             <Panel title="Payments">
               <PaymentsList
                 payments={data.payments}
-                render={(p) => (p.gatewayPaymentId ? <Attention p={p} /> : p.status === 'submitted' && canOperate(role) && (
+                render={(p) => (p.gatewayPaymentId ? <Attention p={p} organizationId={data.organizationId} /> : p.status === 'submitted' && canOperate(role) && (
                   <div className="mt-2 text-[12.5px]">
                     <p className="text-ink-3">Reported before online payment came. A transfer can no longer start a plan: close it, so that the customer can pay online.</p>
                     <Button size="sm" className="mt-2" onClick={() => setReject(p.id)}>Close</Button>

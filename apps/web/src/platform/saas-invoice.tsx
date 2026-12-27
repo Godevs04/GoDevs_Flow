@@ -45,7 +45,7 @@ export interface SaasPayment {
   refundedMinor?: number;
   refunds?: { id: string; gatewayRefundId: string; amountMinor: number; status: 'pending' | 'processed' | 'failed'; startedAt: string }[];
   /** Why a person has to look at it. */
-  attention?: 'invoice_void' | 'invoice_paid' | 'wrong_amount' | 'refunded_unused' | 'waiting' | 'refunded' | null;
+  attention?: 'invoice_void' | 'invoice_paid' | 'wrong_amount' | 'refunded_unused' | 'waiting' | 'refunded' | 'disputed' | 'dispute_lost' | null;
   /** For staff only. */
   attentionNote?: string | null;
   attentionDoneAt?: string | null;
@@ -253,7 +253,8 @@ export function InvoicePrintView({ query, backTo, actions, aside }: {
   );
 }
 
-const NOT_USED: Record<Exclude<NonNullable<SaasPayment['attention']>, 'refunded'>, string> = {
+type Unused = Exclude<NonNullable<SaasPayment['attention']>, 'refunded' | 'disputed' | 'dispute_lost'>;
+const NOT_USED: Record<Unused, string> = {
   invoice_void: 'Not used: the invoice was cancelled before the money arrived.',
   invoice_paid: 'Not used: the invoice was already paid.',
   wrong_amount: 'Not used: it is not the amount of the invoice.',
@@ -261,6 +262,7 @@ const NOT_USED: Record<Exclude<NonNullable<SaasPayment['attention']>, 'refunded'
   waiting: 'The money has arrived and waits to be used.',
 };
 const CHANNEL: Record<string, string> = { upi: 'UPI', card: 'Card', netbanking: 'Netbanking', wallet: 'Wallet', emi: 'EMI', paylater: 'Pay later' };
+const unused = (a: SaasPayment['attention']): a is Unused => !!a && a in NOT_USED;
 export const paidHow = (p: SaasPayment) => (p.method === 'razorpay' ? `Online${p.channel ? ` · ${CHANNEL[p.channel] ?? p.channel}` : ''}` : METHOD_LABEL[p.method]);
 export const paymentMoney = (minor: number, currency = 'INR') => (currency === 'INR' ? money(minor) : `${currency} ${(minor / 100).toFixed(2)}`);
 
@@ -269,7 +271,7 @@ export function PaymentBadge({ p }: { p: SaasPayment }) {
     p.status === 'submitted' ? [p.capturedAt ? 'Received · being used' : p.gatewayPaymentId ? 'On its way' : 'Bank transfer reported', 'info']
       : p.status === 'rejected' ? [p.gatewayPaymentId ? 'Failed' : 'Not found', 'danger']
         : p.refundedMinor ? [p.refundedMinor >= p.amountMinor ? 'Refunded' : 'Partly refunded', 'neutral']
-          : p.attention && p.attention !== 'refunded' ? ['Received · not used', 'warning'] : ['Received', 'positive'];
+          : unused(p.attention) ? ['Received · not used', 'warning'] : ['Received', 'positive'];
   return <Badge tone={tone}>{label}</Badge>;
 }
 
@@ -288,7 +290,7 @@ export function PaymentsList({ payments, render }: { payments: SaasPayment[]; re
           <p className="font-mono text-[12px] break-all text-ink-2">{p.reference}</p>
           <p className="text-ink-3">{paymentMoney(p.amountMinor, p.currency)} · {date(p.paidOn ?? p.submittedAt)}{p.submittedBy?.name ? ` · by ${p.submittedBy.name}` : ''}</p>
           {p.status === 'confirmed' && !p.gatewayPaymentId && <p className="text-ink-3">Confirmed by {p.confirmedBy?.name ?? 'TeamGoDevs'} on {date(p.confirmedAt)}</p>}
-          {p.attention && p.attention !== 'refunded' && <p className="text-warning">{NOT_USED[p.attention]}</p>}
+          {unused(p.attention) && <p className="text-warning">{NOT_USED[p.attention]}</p>}
           {p.status === 'rejected' && <p className="text-danger">{p.rejectReason}</p>}
           {p.refunds?.map((r) => <p key={r.id} className={r.status === 'failed' ? 'text-danger' : 'text-ink-2'}>{REFUND[r.status]}: {paymentMoney(r.amountMinor, p.currency)} · {date(r.startedAt)}</p>)}
           {render?.(p)}

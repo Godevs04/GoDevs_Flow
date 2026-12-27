@@ -92,7 +92,7 @@ A Vercel account, the GitHub repository (private), the domain, and the API at it
 ## Security concerns
 
 - Two-step sign-in for the Vercel account, and as few members as possible.
-- The content security policy only reports for now. It names `api.godevsflow.com` and Razorpay. Make it binding after a week without reports.
+- The content security policy is binding. It names `api.godevsflow.com` and Razorpay. A new outside service has to be added in `apps/web/vercel.json`, or browsers refuse it.
 - Every push to the production branch goes live by default. Turn automatic production deployments off, or protect `main`, so that a person decides.
 
 ## Test requirements

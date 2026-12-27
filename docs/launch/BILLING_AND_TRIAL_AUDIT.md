@@ -25,6 +25,7 @@ Date: 24 December 2026, corrected on 25 December. For the business owner.
 | Not paid | Reminder on the screen, days of grace, then paid features pause. Data stays. Paying opens them again |
 | Cancel | Ends with the paid period. Data stays |
 | Refund | You make it in the Razorpay dashboard. It appears by itself, for the customer and for you. **Access does not end by itself** |
+| Dispute (chargeback) | It appears under **Needs attention**, and the billing email gets a message at each step. You answer it in the Razorpay dashboard |
 
 If a message from Razorpay gets lost, our server asks Razorpay by itself, first after five minutes, then less often for ten days.
 
@@ -58,7 +59,7 @@ To be sure that the tests notice mistakes, seven protections were taken out one 
 - A real Razorpay account, real keys, and real messages from Razorpay.
 - Razorpay's own payment window. In the browser test three buttons took its place.
 - Real mails. The mail text was tested without sending it.
-- Disputes (chargebacks). They are **not handled**: watch them in the Razorpay dashboard.
+- A real dispute. The handling was tested with invented messages.
 - The phone app has no payment screen and no payment link. This was checked by reading its code.
 
 ## Setting it up
@@ -78,7 +79,7 @@ You need a verified Razorpay business account. The secrets belong on the API ser
    | `RAZORPAY_ALLOW_TEST_KEY` | `1`, only if the test server runs in production mode |
 
 3. In the dashboard open **Accounts & Settings → Webhooks → Add New Webhook**. Address: your test server's address followed by `/api/v1/webhooks/razorpay`. Use the same secret, and an alert email that somebody reads. Choose these events:
-   `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed`, `refund.failed`.
+   the 13 in [Switch on real payments](RAZORPAY_GO_LIVE.md).
 4. Check that payments are **captured automatically** (Razorpay's capture setting). Without this the money goes back to the customer after some days.
 5. Restart the API. The console must show "Razorpay runs in test mode" under **Billing → Online payments**.
 6. Try: a payment, a failed payment, closing the window, a refund in part and in full. Look at each in the console.
@@ -107,7 +108,7 @@ Found by reading the code.
 | Second trial | The same person can sign up again and get another trial |
 | Renewal invoice | Shown in the app, with a mail when it is made and when it is overdue |
 | Closing a business | The owner asks for it, has 30 days to change their mind, then the data is erased. Our tax invoices and payment records are kept |
-| Subscription while closing | **It is not cancelled.** A renewal invoice can still be made in those 30 days. Nothing is collected by itself |
+| Subscription while closing | No new renewal invoice is made. The business works until it is erased. If the owner keeps it, billing goes on from the end of the paid period |
 | Erasing | A person has to start it on the server after the 30 days. It does not run by itself |
 
 ### Email verification and password reset

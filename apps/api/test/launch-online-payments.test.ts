@@ -582,6 +582,63 @@ describe('money that comes late', () => {
   });
 });
 
+describe('disputes', () => {
+  const STAFF = 'billing@teamgodevs.test';
+
+  it('are shown to staff until they are decided, and never switch access off by themselves', async () => {
+    const s = await asking();
+    const { paymentId } = await payOnline(s.id);
+    const before = await sub(s);
+    await drainJobs();
+    mails = [];
+    await tell('payment.dispute.created', paymentId, { eventId: `evt_d_${s.number}` });
+    await tell('payment.dispute.created', paymentId, { eventId: `evt_d_${s.number}` });
+    expect(await listed(paymentId)).toMatchObject({ attention: 'disputed', attentionDoneAt: null });
+    expect(mailsTo(STAFF)).toEqual([`Dispute about invoice ${s.number}`]);
+    expect(mails[0]!.body).toContain('Answer it in the Razorpay dashboard');
+    // The customer hears nothing from us, and it still counts as paid.
+    expect(mailsTo(s.email)).toEqual([]);
+    expect(await good(checkout(s))).toEqual({ state: 'paid' });
+    expect(await sub(s)).toEqual(before);
+    await tell('payment.dispute.under_review', paymentId);
+    await tell('payment.dispute.won', paymentId);
+    expect((await payments(s))[0]).toMatchObject({ attention: 'disputed', attentionDoneAt: expect.any(Date), attentionDoneBy: { name: 'Razorpay', note: 'Dispute won' } });
+    expect(await listed(paymentId)).toBeUndefined();
+  });
+
+  it('that are lost wait for a person, also after the file is closed', async () => {
+    const s = await asking();
+    const { paymentId } = await payOnline(s.id);
+    await tell('payment.dispute.created', paymentId);
+    await tell('payment.dispute.lost', paymentId);
+    await tell('payment.dispute.closed', paymentId);
+    expect(await listed(paymentId)).toMatchObject({ attention: 'dispute_lost', attentionDoneAt: null });
+    expect((await sub(s)).status).toBe('active');
+    await good(call('post', `/platform/billing/online-payments/${(await payments(s))[0]!.id}/settle`, operator, { note: 'Access ended' }));
+    expect(await listed(paymentId)).toBeUndefined();
+  });
+
+  it('do not hide behind a refund, nor change why a payment was not used', async () => {
+    const s = await asking();
+    const { paymentId } = await payOnline(s.id);
+    await tell('payment.dispute.created', paymentId);
+    await tell('refund.processed', razorpay.refund(paymentId, 1_000));
+    expect((await payments(s))[0]).toMatchObject({ refundedMinor: 1_000, attention: 'disputed', attentionDoneAt: null });
+    const other = await asking();
+    const p = razorpay.pay(await openPayment(other.id), { amount: 100 });
+    await tell('payment.captured', p);
+    await tell('payment.dispute.created', p);
+    expect(await listed(p)).toMatchObject({ attention: 'wrong_amount', attentionNote: expect.stringContaining('disputed') });
+  });
+
+  it('about a payment of somebody else are left alone', async () => {
+    razorpay.orders.set('order_TheirOwn2', { id: 'order_TheirOwn2', amount: 500, currency: 'INR', receipt: 'theirs', status: 'created', amount_due: 500, notes: {} });
+    const theirs = razorpay.pay('order_TheirOwn2');
+    await tell('payment.dispute.created', theirs);
+    expect(await db().gatewayEvent.findFirst({ where: { gatewayPaymentId: theirs } })).toMatchObject({ outcome: 'not ours' });
+  });
+});
+
 describe('refunds', () => {
   it('in part, then in full: recorded once each, shown to both sides, and access goes on', async () => {
     const s = await asking();

@@ -83,7 +83,7 @@ describe('what the public pages say', () => {
 });
 
 describe('what search engines and hosts are given', () => {
-  const vercel = JSON.parse(read('vercel.json')) as { rewrites: { source: string; destination: string }[] };
+  const vercel = JSON.parse(read('vercel.json')) as { redirects: { source: string; destination: string }[]; rewrites: { source: string; destination: string }[]; headers: { source: string; headers: { key: string; value: string }[] }[] };
   const served = (path: string) => vercel.rewrites.find(({ source }) => (source.endsWith('/:path*') ? `${path}/`.startsWith(source.slice(0, -6)) : source === path))?.destination;
 
   it('every page has a screen, a route, a file, a place in the sitemap, and a title and description of its own', () => {
@@ -105,6 +105,22 @@ describe('what search engines and hosts are given', () => {
     for (const p of [...top, '/platform-admin', '/app/sales']) expect(served(p), p).toMatch(/^\/(app|shop)\.html$/);
     expect(served('/nothing-here')).toBeUndefined();
     expect(served('/apple')).toBeUndefined();
+  });
+
+  it('addresses that people guess lead to the right place', () => {
+    for (const { destination } of vercel.redirects) {
+      const [path, hash] = destination.split('#');
+      expect(Object.keys(PAGES)).toContain(path);
+      if (hash) expect(read('src/home/pricing/PricingSection.tsx')).toContain(`id="${hash}"`);
+    }
+    expect(vercel.redirects.map((r) => r.source)).toEqual(['/pricing', '/questions']);
+  });
+
+  it('the browser refuses scripts from anywhere but us and the payment window', () => {
+    const rule = vercel.headers.find((h) => h.source === '/(.*)')!.headers.find((h) => h.key === 'Content-Security-Policy')!.value;
+    const scripts = rule.split('; ').find((x) => x.startsWith('script-src'));
+    expect(scripts).toBe("script-src 'self' https://checkout.razorpay.com");
+    expect(rule).toContain("frame-ancestors 'none'");
   });
 
   it('writes the head and a few plain lines into the HTML, and keeps the app out of search', () => {

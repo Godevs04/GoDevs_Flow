@@ -41,6 +41,8 @@ To measure it:
 2. Send a request with an invented one, `curl -H 'X-Forwarded-For: 203.0.113.9' …`, to an action that is logged. The log must **not** show `203.0.113.9`.
 3. Raise the number by one until both are true. Repeat this after adding the custom domain.
 
+**Measured on `api.godevsflow.com` on 26 December 2026: both are true.** Measure again when a proxy is added or taken away.
+
 Without a domain, requests of the website pass Vercel **and** Render, those of the phone only Render. The number can fit only one of them. Choose the lower one: too low is a nuisance, too high is a security fault.
 
 ### Files

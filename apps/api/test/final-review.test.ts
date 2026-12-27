@@ -2,8 +2,12 @@ import { APPROVED_FEATURES } from '@godevsflow/shared/entitlements';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/db/client';
+import { drainJobs } from '../src/lib/jobs/queue';
+import { subscriptionStanding } from '../src/lib/subscription';
 import { runWithTenant } from '../src/lib/tenant-context';
+import { setDeliveryAdapter } from '../src/modules/customization/delivery.adapters';
 import { addInterval, runRenewals } from '../src/modules/platform/billing.service';
+import { remindClosures } from '../src/modules/platform/closure-watch';
 import { copyOfPlan } from '../src/modules/platform/plans';
 import { payOnline, useFakeRazorpay } from './fake-razorpay';
 import { api, auth, PASSWORD, registerOrg, roleId, useDatabase } from './helpers';
@@ -125,5 +129,55 @@ describe('a seller who is not registered for GST', () => {
     const o = await paying('starter');
     expect(o.invoice).toMatchObject({ taxableMinor: 99_900, taxMinor: 17_982, totalMinor: 117_900 });
     expect((await api().get(`${V}/public/catalog`)).body.gstRate).toBe(1800);
+  });
+});
+
+describe('closing a business', () => {
+  const close = (o: { token: string }, name: string) => api().post(`${V}/account/business-closure`).set(auth(o.token)).send({ password: PASSWORD, businessName: name });
+  const renewals = (o: Parameters<typeof as>[0]) => as(o, () => db().saasInvoice.count({ where: { reason: 'renewal' } }));
+  const subOf = (o: Parameters<typeof as>[0]) => as(o, () => db().subscription.findFirstOrThrow());
+
+  it('makes no new bill, and access lasts until the day of erasing; keeping it goes on as before', async () => {
+    const o = await paying('growth');
+    const name = (await as(o, () => db().organization.findFirstOrThrow({ select: { name: true } }))).name;
+    expect((await close(o, name)).status).toBe(201);
+    const { dueAt } = await as(o, () => db().accountDeletionRequest.findFirstOrThrow({ where: { status: 'scheduled' } }));
+    const end = (await subOf(o)).currentPeriodEnd;
+    // The paid period ends before the 30 days are over.
+    const early = new Date(end.getTime() - 25 * 86_400_000);
+    await as(o, () => db().subscription.updateMany({ data: { currentPeriodEnd: early } }));
+    const day = (n: number) => new Date(early.getTime() + n * 86_400_000);
+    await runRenewals(day(1));
+    await runRenewals(day(2));
+    expect(await renewals(o)).toBe(0);
+    const s = await subOf(o);
+    expect(s).toMatchObject({ status: 'active', currentPeriodEnd: early, graceEndsAt: dueAt });
+    expect(subscriptionStanding(s, new Date(dueAt.getTime() - 60_000))).toBe('grace');
+    expect(subscriptionStanding(s, new Date(dueAt.getTime() + 60_000))).toBe('lapsed');
+
+    expect((await api().post(`${V}/account/business-closure/cancel`).set(auth(o.token)).send({})).status).toBe(204);
+    await runRenewals(day(3));
+    expect(await renewals(o)).toBe(1);
+    expect(await subOf(o)).toMatchObject({ currentPeriodStart: early, currentPeriodEnd: addInterval(early, 'monthly'), graceEndsAt: null });
+  });
+
+  it('tells TeamGoDevs once when the 30 days are over, without the name of the business', async () => {
+    const o = await paying('starter');
+    const name = (await as(o, () => db().organization.findFirstOrThrow({ select: { name: true } }))).name;
+    await close(o, name);
+    const { dueAt, reference } = await as(o, () => db().accountDeletionRequest.findFirstOrThrow({ where: { status: 'scheduled' } }));
+    const sent: { to: string; title: string; body: string }[] = [];
+    setDeliveryAdapter('email', { configured: true, send: async (to: string, m: { title: string; body: string }) => { sent.push({ to, ...m }); } } as unknown as Parameters<typeof setDeliveryAdapter>[1]);
+    try {
+      const seller = await db().platformBillingSettings.findFirstOrThrow();
+      await db().platformBillingSettings.update({ where: { id: seller.id }, data: { email: 'billing@teamgodevs.test' } });
+      await remindClosures(new Date(dueAt.getTime() - 60_000));
+      await drainJobs();
+      const mine = () => sent.filter((m) => m.title.includes(reference));
+      expect(mine()).toHaveLength(0);
+      for (let i = 0; i < 2; i++) { await remindClosures(new Date(dueAt.getTime() + 60_000)); await drainJobs(); }
+      expect(mine()).toEqual([expect.objectContaining({ to: 'billing@teamgodevs.test' })]);
+      expect(JSON.stringify(mine())).not.toContain(name);
+    } finally { setDeliveryAdapter('email', null); }
   });
 });

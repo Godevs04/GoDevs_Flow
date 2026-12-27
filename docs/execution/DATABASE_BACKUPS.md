@@ -53,6 +53,26 @@ SHA-256: `0e2fd42d18323f9eeaaf463631639a83d8980479bf401ef0c1d3225955abadc5` and 
 
 **Still missing:** no backup runs by itself. Every one so far was started by hand and lies on one computer.
 
+## 25 December 2026, 21:26 UTC: before the agreed prices on live
+
+| Backup in `~/GoDevsFlow-backups/` | Taken (UTC) | Read back | Result |
+|---|---|---|---|
+| `neondb-2026-12-25T21-26-52-111Z` (**live, Neon**) | 21:26:52 | Right after, into an empty PostgreSQL 18 on this computer | All 281 tables match (rows and content) |
+
+SHA-256: `d2aab608a0c9f160a4d509d48e32f1ced7207d07add429d9579b8b043a71d3bf`.
+
+The migration `20261230090000_agreed_prices` was tried on that copy first. Only `subscriptions` differed from the backup, by its two new columns. Then it ran on live, with the owner's approval. Afterwards no row count on live had changed in any of the 281 tables, and all 19 subscriptions hold the price their plan had. No price in the catalogue was changed.
+
+## 26 December 2026, 13:17 UTC: before Growth's new price on live
+
+| Backup in `~/GoDevsFlow-backups/` | Taken (UTC) | Read back | Result |
+|---|---|---|---|
+| `neondb-2026-12-26T13-17-48-988Z` (**live, Neon**) | 13:17:48 | Right after, into an empty PostgreSQL 18 on this computer | All 281 tables match (rows and content) |
+
+SHA-256: `0cfb65013d97e3876ec083765382f354c127cbecb00a44665e12bb687ac95d0e`.
+
+With the owner's approval, Growth went from 2,499 to 1,999 rupees a month and from 24,990 to 19,990 a year. It was tried on that copy first: only `subscription_plans` and the staff log differed. The change checks itself and is undone as a whole if anything is not as expected. The 10 businesses on Growth keep 2,499. No plan was published.
+
 ## The same for the server, later
 
 ```

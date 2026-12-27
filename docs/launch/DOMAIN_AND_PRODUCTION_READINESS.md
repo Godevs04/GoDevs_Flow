@@ -47,7 +47,7 @@ The practical steps for the owner are in the [domain checklist](DOMAIN_PURCHASE_
 
 | State | Gaps |
 |---|---|
-| Done | 1, 2, 3, 4 (the program), 5, 6, 8, 9 (size), 11 (report only), 13, 15, 17, 18, and the three small ones |
+| Done | 1, 2, 3, 4 (the program), 5, 6, 8, 9 (size), 11, 13, 15, 17, 18, and the three small ones |
 | Open, code | 7 (payment work), 12 (website work) |
 | Open, owner or operation | 4 (place, key, nightly task), 4b, 9 (how long), 10 (a named person) |
 | Accepted | 14, 16 |
@@ -99,13 +99,13 @@ Fix: a size limit in the start file, and a decided retention time.
 
 **10. Closed businesses are not erased by themselves.** The privacy page promises erasure after 30 days (`apps/web/src/home/legal.tsx:114`). It happens only when someone runs `purge-closed` ([known issue](../release/16-KNOWN-ISSUES.md)).
 Fix for launch: a weekly task with a named person. It needs the owner's database address, so do not give it to the running API. Backups must also have an end date, or erased data stays in them.
-**Now:** `infrastructure/production/godevsflow.cron` is an example that lists them every Monday. **A person still erases each one.**
+**Now:** `infrastructure/production/godevsflow.cron` is an example that lists them every Monday, and the billing email gets one message when the 30 days of a business are over. **A person still erases each one.**
 
 ### Medium
 
 **11. The website has no Content Security Policy.** `apps/web/vercel.json:29-45` sets three other headers. The API has its own policy.
 Fix: start with `Content-Security-Policy-Report-Only`, test a payment, then enforce. [Proposed value](#proposed-content-security-policy).
-**Now:** done, report only. Nine public pages were opened in Chrome with the policy enforced: all worked. Pages with forms report one `script-src eval`: the checking library (zod) tests whether that is allowed and goes on without it. Signed-in pages and payment are not tested.
+**Now:** done, and binding since 26 December 2026. All browser journeys, signed-in pages too, passed with it, and Razorpay's real payment window opened. Pages with forms report one `script-src eval`: the checking library (zod) tests whether that is allowed and goes on without it. A real payment is not tested.
 
 **12. The website publishes its source code.** `apps/web/vite.config.ts:16` has `sourcemap: true`, so anyone can read the original code of a private repository.
 Fix: `sourcemap: false`.
@@ -162,7 +162,7 @@ So it begins with the first HTTPS visit. That is safe, because both have automat
 
 ### Proposed Content Security Policy
 
-It is in `apps/web/vercel.json` as `Content-Security-Policy-Report-Only`: browsers only report what it would block.
+It is in `apps/web/vercel.json` as `Content-Security-Policy`: browsers refuse everything else.
 
 ```
 default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none';

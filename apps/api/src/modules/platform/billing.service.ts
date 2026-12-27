@@ -6,6 +6,7 @@ import { subscriptionStanding } from '../../lib/subscription';
 import { currentTenant, currentTx, runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { loadEntitlements } from '../../lib/entitlements';
 import { featureDef, type AddonGrants, type FeatureId, type FeatureValues } from '@godevsflow/shared/entitlements';
+import { openClosure } from '../core/account.service';
 import { needsApproval } from '../customization/config.service';
 import { copyOfPlan } from './plans';
 import { mailBusiness } from './customer-mail';
@@ -1220,8 +1221,12 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
     if (!sub || (sub.status !== 'active' && sub.status !== 'past_due')) return;
     const account = await getAccount(organizationId);
 
-    // 1. Period end: cancel or renew.
-    if (sub.currentPeriodEnd <= now) {
+    // 1. Period end: cancel or renew. A business that is being closed gets no new bill, but works until the day it is erased,
+    // as the owner was told. If the owner keeps it after all, the next run renews it from the day the paid period ended.
+    const closing = sub.currentPeriodEnd <= now && !account.cancelAtPeriodEnd ? await openClosure() : null;
+    if (closing) {
+      if (sub.status === 'active' && sub.graceEndsAt?.getTime() !== closing.dueAt.getTime()) sub = await db().subscription.update({ where: { id: sub.id }, data: { graceEndsAt: closing.dueAt } });
+    } else if (sub.currentPeriodEnd <= now) {
       out.addonsRemoved += await dropScheduledAddons(organizationId, now, JOB);
       if (account.cancelAtPeriodEnd) {
         await db().subscription.update({ where: { id: sub.id }, data: { status: 'cancelled', graceEndsAt: null } });
@@ -1250,7 +1255,7 @@ async function advanceOne(organizationId: string, now: Date, out: RenewalSummary
         reason: 'renewal', charges, issueDate: now, periodStart: start, periodEnd: end, planCode: plan.code, interval,
         dedupeKey: `renewal:${organizationId}:${start.toISOString()}`,
       });
-      sub = await db().subscription.update({ where: { id: sub.id }, data: { currentPeriodStart: start, currentPeriodEnd: end } });
+      sub = await db().subscription.update({ where: { id: sub.id }, data: { currentPeriodStart: start, currentPeriodEnd: end, ...(sub.status === 'active' ? { graceEndsAt: null } : {}) } });
       out.renewed++;
       if (inv) {
         out.invoices.push(inv.number);

@@ -168,6 +168,12 @@ export const supportCallMail = (what: string, body: string): SystemMail => ({
 /** To TeamGoDevs, about money that needs a person. */
 export const billingStaffMail = (title: string, body: string): SystemMail => ({ template: 'staff_billing', title, body, link: '/platform-admin/billing', button: 'Open the console' });
 
+/** To TeamGoDevs. The name of the business is left out: it is about to be erased. */
+export const closureReadyMail = (reference: string, due: Date): SystemMail => ({
+  template: 'staff_billing', dedupeKey: `closure-ready:${reference}`, title: `A closed business is ready to be erased: ${reference}`, link: '/platform-admin/tenants', button: 'Open the console',
+  body: `Its 30 days ended on ${mailDate(due)}. Erase its records with the command accounts:purge, as docs/release/12-PRIVACY-DATA-INVENTORY.md describes. The privacy notice promises this to the owner.`,
+});
+
 /** To TeamGoDevs. Nothing a customer typed goes into it. */
 export const staffMail = (title: string, body: string, link: string): SystemMail => ({ template: 'staff_notice', title, body, link, button: 'Open the console' });
 
