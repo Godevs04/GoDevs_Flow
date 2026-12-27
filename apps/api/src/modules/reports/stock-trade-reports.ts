@@ -59,20 +59,23 @@ async function buildSizeCurve(input: ReportInput): Promise<ReportResult> {
 /**
  * How long the goods on the shelf have been there. What is in stock now is taken to be the last that came in, as goods are sold
  * oldest first. Goods a customer brought back do not count as new; goods sent between branches do, when one branch is looked at.
+ * Read in one pass: joining the parts instead makes the time grow with the square of the items.
  */
 async function buildStockAgeing(input: ReportInput): Promise<ReportResult> {
   const branch = branchSql(input, 'm');
   const inward = branch === Prisma.empty ? Prisma.sql`AND m.type NOT IN ('sale_return', 'transfer_in')` : Prisma.sql`AND m.type <> 'sale_return'`;
   const rows = await rawQuery<{ name: string; sku: string; unit: string; qty: bigint; cost: bigint; a: bigint; b: bigint; c: bigint; d: bigint }>(Prisma.sql`
-    WITH s AS (SELECT b."productId", SUM(b."qtyMilli") AS qty FROM stock_balances b WHERE b."organizationId" = ${orgOf(input)}::uuid ${branchSql(input, 'b')} GROUP BY 1 HAVING SUM(b."qtyMilli") > 0),
-    came AS (SELECT m."productId", m.date, m."qtyMilli" AS qty, COALESCE(SUM(m."qtyMilli") OVER (PARTITION BY m."productId" ORDER BY m.date DESC, m.id DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS later
-      FROM stock_movements m JOIN s ON s."productId" = m."productId" WHERE m."organizationId" = ${orgOf(input)}::uuid AND m."qtyMilli" > 0 ${inward} ${branch}),
-    kept AS (SELECT c."productId", c.date, LEAST(c.qty, s.qty - c.later) AS qty FROM came c JOIN s ON s."productId" = c."productId" WHERE c.later < s.qty)
-    SELECT p.name, p.sku, p.unit, s.qty, p."avgCostMinor" AS cost,
-      COALESCE(SUM(k.qty) FILTER (WHERE k.date >= now() - interval '30 days'), 0) AS a, COALESCE(SUM(k.qty) FILTER (WHERE k.date < now() - interval '30 days' AND k.date >= now() - interval '90 days'), 0) AS b,
-      COALESCE(SUM(k.qty) FILTER (WHERE k.date < now() - interval '90 days' AND k.date >= now() - interval '180 days'), 0) AS c, COALESCE(SUM(k.qty) FILTER (WHERE k.date < now() - interval '180 days'), 0) AS d
-    FROM s JOIN products p ON p.id = s."productId" AND p."organizationId" = ${orgOf(input)}::uuid LEFT JOIN kept k ON k."productId" = s."productId"
-    GROUP BY p.id, s.qty ORDER BY d DESC, c DESC, b DESC, p.name LIMIT 5000`);
+    WITH x AS (SELECT b."productId", b."qtyMilli" AS held, NULL::timestamptz AS date, NULL::uuid AS id, 0::bigint AS qty FROM stock_balances b WHERE b."organizationId" = ${orgOf(input)}::uuid ${branchSql(input, 'b')}
+      UNION ALL SELECT m."productId", 0, m.date, m.id, m."qtyMilli" FROM stock_movements m WHERE m."organizationId" = ${orgOf(input)}::uuid AND m."qtyMilli" > 0 ${inward} ${branch}),
+    w AS (SELECT x."productId", x.date, x.qty, SUM(x.held) OVER (PARTITION BY x."productId") AS held,
+      COALESCE(SUM(x.qty) OVER (PARTITION BY x."productId" ORDER BY x.date DESC NULLS FIRST, x.id DESC ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS later FROM x),
+    k AS (SELECT w."productId", MAX(w.held) AS held, SUM(LEAST(w.qty, w.held - w.later)) FILTER (WHERE w.later < w.held AND w.date >= now() - interval '30 days') AS a,
+      SUM(LEAST(w.qty, w.held - w.later)) FILTER (WHERE w.later < w.held AND w.date < now() - interval '30 days' AND w.date >= now() - interval '90 days') AS b,
+      SUM(LEAST(w.qty, w.held - w.later)) FILTER (WHERE w.later < w.held AND w.date < now() - interval '90 days' AND w.date >= now() - interval '180 days') AS c,
+      SUM(LEAST(w.qty, w.held - w.later)) FILTER (WHERE w.later < w.held AND w.date < now() - interval '180 days') AS d FROM w GROUP BY w."productId" HAVING MAX(w.held) > 0)
+    SELECT p.name, p.sku, p.unit, k.held AS qty, p."avgCostMinor" AS cost, COALESCE(k.a, 0) AS a, COALESCE(k.b, 0) AS b, COALESCE(k.c, 0) AS c, COALESCE(k.d, 0) AS d
+    FROM k JOIN products p ON p.id = k."productId" AND p."organizationId" = ${orgOf(input)}::uuid
+    ORDER BY COALESCE(k.d, 0) DESC, COALESCE(k.c, 0) DESC, COALESCE(k.b, 0) DESC, p.name LIMIT 5000`);
   const value = canValue(input);
   return result('stock-ageing', [
     { key: 'name', label: 'Item' }, { key: 'sku', label: 'SKU' }, { key: 'qty', label: 'In stock', qty: true }, { key: 'a', label: 'Up to 30 days', qty: true }, { key: 'b', label: '31 to 90 days', qty: true },

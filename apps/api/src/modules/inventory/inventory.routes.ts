@@ -94,9 +94,11 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
   const whs = await visibleWarehouses(req);
   const days = Math.min(Number(req.query.days) || 90, 3650);
   const horizon = new Date(Date.now() + days * 86_400_000);
-  const bal = await db().stockBalance.findMany({ where: { warehouseId: { in: whs.map((w) => w.id) }, batchId: { not: null }, qtyMilli: { gt: 0 } } });
+  const inStock = { warehouseId: { in: whs.map((w) => w.id) }, qtyMilli: { gt: 0 } };
+  const bal = new Map<string, { warehouseId: string; qtyMilli: number }[]>();
+  for (const x of await db().stockBalance.findMany({ where: { ...inStock, batchId: { not: null } }, select: { batchId: true, warehouseId: true, qtyMilli: true } })) bal.set(x.batchId!, [...(bal.get(x.batchId!) ?? []), x]);
   const batches = await db().batch.findMany({
-    where: { id: { in: bal.map((b) => b.batchId!) }, ...(req.query.all === 'true' ? {} : { OR: [{ expiryDate: { lte: horizon } }, { expiryDate: null, bestBeforeDate: { lte: horizon } }, { status: { not: 'active' as const } }] }) },
+    where: { balances: { some: inStock }, ...(req.query.all === 'true' ? {} : { OR: [{ expiryDate: { lte: horizon } }, { expiryDate: null, bestBeforeDate: { lte: horizon } }, { status: { not: 'active' as const } }] }) },
     include: { supplier: { select: { id: true, name: true } } },
     orderBy: { expiryDate: { sort: 'asc', nulls: 'last' } },
   });
@@ -109,7 +111,7 @@ inventoryRouter.get('/stock/batches', requireAnyPermission(['inventory.stock.vie
   const now = Date.now();
   const heldRows = await db().stockHold.groupBy({ by: ['batchId', 'warehouseId'], where: { status: 'open', batchId: { in: batches.map((b) => b.id) }, warehouseId: { in: whs.map((w) => w.id) } }, _sum: { qtyMilli: true } });
   const heldAt = new Map(heldRows.map((h) => [`${h.batchId}:${h.warehouseId}`, Number(h._sum.qtyMilli ?? 0)]));
-  const items = batches.flatMap((b) => bal.filter((x) => x.batchId === b.id).map((x) => ({
+  const items = batches.flatMap((b) => (bal.get(b.id) ?? []).map((x) => ({
     batchId: b.id, batchNo: b.batchNo, expiryDate: b.expiryDate, bestBeforeDate: b.bestBeforeDate, packedDate: b.packedDate, mfgDate: b.mfgDate, status: b.status, statusReason: b.statusReason, supplier: b.supplier, quarantinedMilli: heldAt.get(`${b.id}:${x.warehouseId}`) ?? 0, mrpMinor: b.mrpMinor, product: products.get(b.productId), qtyMilli: x.qtyMilli,
     warehouseId: x.warehouseId, warehouseName: wn.get(x.warehouseId),
     daysLeft: b.expiryDate ?? b.bestBeforeDate ? Math.floor(((b.expiryDate ?? b.bestBeforeDate)!.getTime() - now) / 86_400_000) : null,
