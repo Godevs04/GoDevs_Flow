@@ -154,6 +154,8 @@ Run on 26 December 2026 on this branch, against test databases on this computer.
 
 Types and code style: no findings in all four parts.
 
+**27 December, after the bill fix (address, title without a GSTIN):** API 769 passed, 0 failed, 2 skipped; website 95 passed. The phone app and the shared rules did not change.
+
 These are the final runs. Before them, six tests failed for reasons outside the program:
 
 - **Four API tests:** the test database had too few connections for both halves at once. With more connections, both halves were run again in full and passed.
