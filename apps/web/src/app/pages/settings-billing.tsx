@@ -70,8 +70,8 @@ export function BillingSettingsPanel() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => { if (q.data) setD({ ...q.data, upiId: q.data.upiId ?? '', invoiceTerms: q.data.invoiceTerms ?? '' }); }, [q.data]);
   const save = useMutation({
-    // Number rules are saved by their own panel (settings-numbering.tsx); never send a stale copy here.
-    mutationFn: () => { const { numberRules: _rules, ...rest } = (d ?? {}) as BusinessSettings & { numberRules?: unknown }; return tenantApi.patch<BusinessSettings>('/settings/business', rest); },
+    // Number rules and the rules of the trade are saved by their own panels; never send a stale copy here.
+    mutationFn: () => { const { numberRules: _rules, tradeConfig: _trade, ...rest } = (d ?? {}) as BusinessSettings & { numberRules?: unknown; tradeConfig?: unknown }; return tenantApi.patch<BusinessSettings>('/settings/business', rest); },
     // Signing the session again brings the receiving rule to the other screens.
     onSuccess: (s) => { if (Boolean(s.requirePurchaseOrder) !== ordersOnly) void refresh('tenant'); qc.setQueryData(['business-settings'], s); setErrors({}); toast.success('Billing settings saved'); },
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),

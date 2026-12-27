@@ -1,3 +1,4 @@
+import { usePriceLists } from './PriceListsPage';
 import { customPayload, useCustomFieldDefs } from '../customize/api';
 import { Attachments } from '../documents/Attachments';
 import { CustomFieldsEditor, CustomFieldsPanel, CustomListCells, CustomListHeads, useListFields } from '../customize/CustomFields';
@@ -19,7 +20,7 @@ import { ReceivePaymentDialog } from './SalesPages';
 import { METHOD_LABEL, STATUS_LABEL, STATUS_TONE } from './shared';
 
 export interface Customer {
-  id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; group?: string; priceTier: 'retail' | 'wholesale';
+  id: string; name: string; phone?: string; email?: string; gstin?: string; stateCode?: string; group?: string; priceTier: 'retail' | 'wholesale'; priceListId?: string | null;
   creditLimitMinor: number; creditDays: number; loyaltyPoints: number; balanceMinor: number; notes?: string; measurements?: Record<string, string>;
   address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string }; createdAt?: string;
   /** Org-defined custom field values (Customisation → Fields). */
@@ -94,6 +95,7 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
   const [d, setD] = useState<Draft>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const customDefs = useCustomFieldDefs('customer');
+  const lists = usePriceLists(can('wholesale.pricelist.view') && customer !== null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const key = customer === 'new' ? 'new' : customer?.id ?? null;
   if (key !== loadedFor) {
@@ -107,7 +109,7 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
     mutationFn: () => {
       const body = {
         name: d.name ?? '', phone: d.phone ?? '', email: d.email ?? '', gstin: d.gstin ?? '', group: d.group || undefined, priceTier: d.priceTier,
-        creditLimitMinor: d.creditLimitMinor ?? 0, creditDays: d.creditDays ?? 0, notes: d.notes || undefined, custom: customPayload(customDefs.data, d.custom),
+        creditLimitMinor: d.creditLimitMinor ?? 0, creditDays: d.creditDays ?? 0, ...(lists.data ? { priceListId: d.priceListId || null } : {}), notes: d.notes || undefined, custom: customPayload(customDefs.data, d.custom),
         address: { line1: d.address?.line1 || undefined, line2: d.address?.line2 || undefined, city: d.address?.city || undefined, state: d.address?.state || undefined, postalCode: d.address?.postalCode || undefined },
       };
       return customer === 'new' ? tenantApi.post<Customer>('/customers', body) : tenantApi.patch<Customer>(`/customers/${(customer as Customer).id}`, body);
@@ -140,11 +142,12 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
           </Select>
         )}</Field>
         <Field label="PIN code" optional>{(f) => <Input {...f} inputMode="numeric" maxLength={6} value={d.address?.postalCode ?? ''} onChange={(e) => setAddr({ postalCode: e.target.value })} />}</Field>
-        <Field label="Price list">{(f) => (
+        <Field label={lists.data?.items.length ? 'Usual prices' : 'Price list'}>{(f) => (
           <Select {...f} value={d.priceTier} onChange={(e) => set({ priceTier: e.target.value as Customer['priceTier'] })}>
             <option value="retail">Retail prices</option><option value="wholesale">Wholesale prices</option>
           </Select>
         )}</Field>
+        {!!lists.data?.items.length && <Field label="Agreed price list" optional error={errors.priceListId} hint="Items that are not in it have the usual prices">{(f) => <Select {...f} value={d.priceListId ?? ''} onChange={(e) => set({ priceListId: e.target.value || null })}><option value="">None</option>{lists.data.items.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select>}</Field>}
         <Field label="Credit limit" hint="0 = cash only" error={errors.creditLimitMinor}>{(f) => <MoneyInput {...f} disabled={!can('crm.customer.edit') && customer !== 'new'} value={d.creditLimitMinor} onChange={(v) => set({ creditLimitMinor: v ?? 0 })} />}</Field>
         <Field label="Credit days" error={errors.creditDays}>{(f) => <Input {...f} type="number" min={0} max={365} value={d.creditDays ?? 0} onChange={(e) => set({ creditDays: Number(e.target.value) || 0 })} />}</Field>
         <Field label="Notes" optional className="col-span-2">{(f) => <Input {...f} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />}</Field>

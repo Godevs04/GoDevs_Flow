@@ -41,7 +41,7 @@ export const INDUSTRY_LABEL: Record<string, string> = {
   restaurant: 'Restaurant', retail: 'Retail', boutique: 'Boutique', supermarket: 'Supermarket', wholesale: 'Wholesale',
   pharmacy: 'Pharmacy', electronics: 'Electronics', manufacturing: 'Manufacturing', hotel: 'Hotel', healthcare: 'Clinic',
   salon: 'Salon & spa', automobile: 'Automobile', construction: 'Construction', education: 'Education', logistics: 'Logistics',
-  'real-estate': 'Real estate', services: 'Services', agriculture: 'Agriculture', ecommerce: 'E-commerce', other: 'Other',
+  'real-estate': 'Real estate', services: 'Services', agriculture: 'Agriculture', ecommerce: 'E-commerce', footwear: 'Footwear', dairy: 'Dairy and packaged foods', other: 'Other',
 };
 
 /** "1 tenant", "3 tenants" (Indian grouping for large counts). */

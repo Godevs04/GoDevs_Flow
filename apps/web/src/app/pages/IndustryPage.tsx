@@ -57,7 +57,7 @@ export function SetupDialog({ onClose }: { onClose: () => void }) {
 // ---------------------------------------------------------------- change the kind of business
 
 interface Rule { allowed: boolean; reason: string; nextFreeAt: string | null }
-interface Overview { rule: Rule; history: { id: string; from: string; to: string; basis: string; changedByName: string | null; at: string }[]; choices: { key: string; name: string | null; ready: boolean }[] }
+interface Overview { rule: Rule; history: { id: string; from: string; to: string; basis: string; changedByName: string | null; at: string }[]; choices: { key: string; name: string | null; about: string | null; ready: boolean }[] }
 interface Preview {
   from: { key: string; name: string }; to: { key: string; name: string; ready: boolean }; rule: Rule; canChange: boolean; blockers: { module: string; count: number; message: string }[];
   modulesOn: { id: string; name: string }[]; modulesOff: { id: string; name: string }[]; words: { from: string; to: string }[]; categories: string[]; rolesMissing: string[];
@@ -94,6 +94,7 @@ export function IndustryPage() {
               {choices.filter((c) => c.key !== now).map((c) => <option key={c.key} value={c.key}>{INDUSTRY_LABEL[c.key] ?? c.key}{c.ready ? '' : ' (no ready-made setup)'}</option>)}
             </Select>
           )}</Field>
+          {choices.find((c) => c.key === to)?.about && <p className="mt-2 max-w-xl text-[13px] text-ink-2">{choices.find((c) => c.key === to)!.about}</p>}
         </Panel>
         {to && preview.isFetching && <Skeleton className="h-60 w-full" />}
         {to && preview.isError && !preview.isFetching && <Panel><ErrorState error={preview.error} onRetry={() => preview.refetch()} /></Panel>}

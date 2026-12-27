@@ -1,3 +1,4 @@
+import { experienceFor, PILOT_INDUSTRIES } from '@godevsflow/shared/industry';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CreditCard, ReceiptIndianRupee, RefreshCw, ShoppingCart } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -306,7 +307,7 @@ function OrdersTab() {
 }
 
 interface BillingSettings {
-  legalName: string; gstin?: string | null; pan?: string | null; state: string; email?: string | null; phone?: string | null; sac: string; gstRate: number; invoicePrefix: string; paymentTermsDays: number; graceDays: number; industryChangeMonths: number; industryChangeExtra: 'never' | 'granted' | 'always';
+  legalName: string; gstin?: string | null; pan?: string | null; state: string; email?: string | null; phone?: string | null; sac: string; gstRate: number; invoicePrefix: string; paymentTermsDays: number; graceDays: number; industryChangeMonths: number; industryChangeExtra: 'never' | 'granted' | 'always'; openIndustries?: string[];
   address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string } | null;
   bank?: object | null;
 }
@@ -329,8 +330,8 @@ export function SettingsTab() {
   }, [settings.data]);
   const save = useMutation({
     mutationFn: () => {
-      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, address, bank } = d!; // Bank details from before online payment are kept, but shown to nobody.
-      return platformApi.put('/billing/settings', { legalName, gstin: (registered && gstin) || '', pan: pan ?? '', state, email: email ?? '', phone: phone ?? '', sac, gstRate: registered ? Number(gstRate) : 0, invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), industryChangeMonths: Number(industryChangeMonths), industryChangeExtra, address: address ?? undefined, bank: bank ?? undefined });
+      const { legalName, gstin, pan, state, email, phone, sac, gstRate, invoicePrefix, paymentTermsDays, graceDays, industryChangeMonths, industryChangeExtra, openIndustries, address, bank } = d!; // Bank details from before online payment are kept, but shown to nobody.
+      return platformApi.put('/billing/settings', { legalName, gstin: (registered && gstin) || '', pan: pan ?? '', state, email: email ?? '', phone: phone ?? '', sac, gstRate: registered ? Number(gstRate) : 0, invoicePrefix, paymentTermsDays: Number(paymentTermsDays), graceDays: Number(graceDays), industryChangeMonths: Number(industryChangeMonths), industryChangeExtra, openIndustries, address: address ?? undefined, bank: bank ?? undefined });
     },
     onSuccess: async () => (setErrors({}), await qc.invalidateQueries({ queryKey: ['p', 'billing', 'settings'] }), toast.success('Billing settings saved. New invoices use them.')),
     onError: (e) => (e instanceof ApiError && e.details?.fields ? setErrors(e.details.fields) : toast.error(e)),
@@ -368,6 +369,11 @@ export function SettingsTab() {
         </div>
         <Field label="Free change of industry every (months)" hint="After the trial. During the trial changes are free." error={errors.industryChangeMonths}>{(p) => <Input {...p} value={String(d.industryChangeMonths)} onChange={(e) => setD({ ...d, industryChangeMonths: Number(e.target.value.replace(/\D/g, '') || 0) })} inputMode="numeric" />}</Field>
         <Field label="More changes than that">{(p) => <Select {...p} value={d.industryChangeExtra} onChange={(e) => setD({ ...d, industryChangeExtra: e.target.value as BillingSettings['industryChangeExtra'] })}><option value="granted">Only when allowed for the tenant</option><option value="never">Never</option><option value="always">Always</option></Select>}</Field>
+        <fieldset className="flex flex-col gap-2 rounded-lg border border-line p-3 md:col-span-2">
+          <legend className="px-1 text-[13px] font-medium">Trades being tried</legend>
+          <p className="text-[13px] text-ink-3">Tick a trade to let businesses choose it at sign-up and in their settings. Businesses already using it are not affected.</p>
+          {PILOT_INDUSTRIES.map((k) => <Checkbox key={k} checked={d.openIndustries?.includes(k) ?? false} onChange={(e) => setD({ ...d, openIndustries: e.target.checked ? [...(d.openIndustries ?? []), k] : (d.openIndustries ?? []).filter((x) => x !== k) })} label={experienceFor(k)!.name} description={experienceFor(k)!.about} />)}
+        </fieldset>
       </fieldset>
     </Panel>
   );

@@ -10,8 +10,15 @@ import { StockPage } from './StockPage';
 import { TransfersPage } from './TransfersPage';
 import { WarrantyPage } from './WarrantyPage';
 import { LabelsPage } from './LabelsPage';
+import { QuarantinePage } from './QuarantinePage';
+import { useCan } from '../../../lib/session';
 import { ClaimsPage } from '../electronics/ClaimsPage';
 import { WarrantyCardPage } from '../electronics/WarrantyCardPage';
+
+/** Batches belong to the pharmacy and to every shop that keeps stock by batch. */
+function ExpiryGate() {
+  return <Gate permission={useCan()('pharmacy.batch.view') ? 'pharmacy.batch.view' : 'inventory.stock.view'}><ExpiryPage /></Gate>;
+}
 
 /** Routes for the "stock" area, mounted under /app. Each entry wraps its page in <Gate permission>. */
 export const stockRoutes: RouteObject[] = [
@@ -25,7 +32,8 @@ export const stockRoutes: RouteObject[] = [
   { path: 'stock/transfers', element: <Gate permission="inventory.transfer.view"><TransfersPage /></Gate> },
   { path: 'stock/counts', element: <Gate permission="inventory.count.view"><CountsPage /></Gate> },
   { path: 'stock/counts/:id', element: <Gate permission="inventory.count.view"><CountDetailPage /></Gate> },
-  { path: 'expiry', element: <Gate permission="pharmacy.batch.view"><ExpiryPage /></Gate> },
+  { path: 'stock/quarantine', element: <Gate permission="inventory.hold.view"><QuarantinePage /></Gate> },
+  { path: 'expiry', element: <ExpiryGate /> },
   { path: 'warranty', element: <Gate permission="electronics.warranty.view"><WarrantyPage /></Gate> },
   { path: 'print/warranty/:serial', element: <Gate permission="electronics.warranty.view"><WarrantyCardPage /></Gate> },
   { path: 'claims', element: <Gate permission="electronics.claim.view"><ClaimsPage /></Gate> },

@@ -16,7 +16,7 @@ import {
 import { NoShiftNotice, useNoShift } from './CashShift';
 import { ExchangeDialog } from './ExchangeDialog';
 import { LineQty, lineRate } from '../packs';
-import { ReturnLines, toReturn } from './ReturnLines';
+import { ReasonField, ReturnLines, toReturn, useReturnRules, type Back, type ForReturn, type ReturnBill } from './ReturnLines';
 import { METHOD_LABEL, monthStart, STATUS_LABEL, STATUS_TONE, today, type Invoice } from './shared';
 
 type InvoiceRow = Pick<Invoice, 'id' | 'number' | 'kind' | 'date' | 'customer' | 'totalMinor' | 'balanceMinor' | 'status' | 'createdByName' | 'payments' | 'originalNumber'>;
@@ -33,6 +33,7 @@ export function SalesPage() {
   const [status, setStatus] = useState('');
   const [method, setMethod] = useState('');
   const [pageNo, setPageNo] = useState(1);
+  const [finding, setFinding] = useState(false);
   const dq = useDebounced(q);
   const list = useQuery({
     queryKey: ['sales', { dq, from, to, kind, status, method, pageNo, branchId }],
@@ -49,7 +50,8 @@ export function SalesPage() {
   return (
     <>
       <PageHeader title="Sales" description="Every bill and credit note from this branch — search, reprint, take returns or collect dues."
-        actions={can('pos.sale.create') && <Button variant="primary" icon={<ScanBarcode className="size-4" />} onClick={() => navigate('/app/pos')}>New bill</Button>} />
+        actions={<>{can('pos.sale.refund') && <Button icon={<RotateCcw className="size-4" />} onClick={() => setFinding(true)}>Return by bill number</Button>}{can('pos.sale.create') && <Button variant="primary" icon={<ScanBarcode className="size-4" />} onClick={() => navigate('/app/pos')}>New bill</Button>}</>} />
+      {finding && <BillForReturn onClose={() => setFinding(false)} />}
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label="Billed in period" tone="brand" icon={<Receipt className="size-4" />} value={list.data ? money(sums.gross) : '—'} sub={`${sums.bills.toLocaleString('en-IN')} bills`} />
         <StatTile label="Returns (credit notes)" tone="danger" icon={<RotateCcw className="size-4" />} value={list.data ? money(sums.returns) : '—'} />
@@ -231,19 +233,51 @@ export function SaleDetailPage() {
   );
 }
 
-function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
+/** Goods are handed in with a bill that this branch may not have sold. Only that one bill is shown, found by its full number. */
+function BillForReturn({ onClose }: { onClose: () => void }) {
+  const branchId = useTenant((s) => s.branchId);
+  const [number, setNumber] = useState('');
+  const [step, setStep] = useState<'return' | 'exchange' | null>(null);
+  const find = useMutation({ mutationFn: () => tenantApi.get<ForReturn>('/sales/for-return', { number: number.trim(), branchId: branchId ?? undefined }) });
+  const inv = find.data;
+  const at = inv && branchId && inv.branchId !== branchId ? branchId : undefined;
+  if (inv && step === 'return') return <ReturnDialog inv={inv} atBranchId={at} onClose={onClose} />;
+  if (inv && step === 'exchange') return <ExchangeDialog inv={inv} atBranchId={at} onClose={onClose} />;
+  const open = inv && inv.status !== 'void' && inv.lines.some((l) => l.qtyMilli > (l.returnedQtyMilli ?? 0));
+  return (
+    <Dialog open onClose={onClose} title="Return or exchange"
+      footer={<><Button onClick={onClose}>Cancel</Button>{open ? <><Button onClick={() => setStep('return')}>Return</Button><Button variant="primary" onClick={() => setStep('exchange')}>Exchange</Button></> : <Button variant="primary" disabled={!number.trim()} loading={find.isPending} onClick={() => find.mutate()}>Find the bill</Button>}</>}>
+      <form onSubmit={(e) => (e.preventDefault(), number.trim() && find.mutate())}>
+        <Field label="Bill number" hint="Scan it or type it as printed on the bill" error={find.isError ? (find.error as Error).message : undefined}>{(f) => <Input {...f} data-autofocus className="font-mono" value={number} onChange={(e) => (setNumber(e.target.value), find.reset())} />}</Field>
+      </form>
+      {inv && (
+        <div className="mt-3 rounded-control bg-sunken px-3 py-2 text-[13px]" role="status">
+          <p className="font-medium">{inv.number}, {dateTime(inv.date)}, {money(inv.totalMinor)}{inv.customer?.name ? `, ${inv.customer.name}` : ''}</p>
+          <p className="text-ink-2">{inv.lines.map((l) => l.name).join(', ')}</p>
+          {at && <p className="mt-1 text-warning">Sold at another branch. The goods come into the stock of this branch.</p>}
+          {!open && <p className="mt-1 text-danger">Nothing on this bill can come back any more.</p>}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function ReturnDialog({ inv, atBranchId, onClose }: { inv: ReturnBill; atBranchId?: string; onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [qtys, setQtys] = useState<Record<number, number | null>>({});
-  const [method, setMethod] = useState(inv.customerId ? 'store_credit' : 'cash');
+  const [qtys, setQtys] = useState<Back>({});
+  const rules = useReturnRules();
+  const methods = ['cash', 'upi', 'card', 'bank', ...(inv.customerId ? ['store_credit'] : []), ...(inv.customerId && inv.balanceMinor > 0 ? ['adjust_balance'] : [])].filter(rules.allows);
+  const [picked, setMethod] = useState(inv.customerId ? 'store_credit' : 'cash');
+  const method = methods.includes(picked) ? picked : methods[0] ?? 'cash';
   const [reason, setReason] = useState('');
   const [restock, setRestock] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const noShift = useNoShift(inv.branchId) && method === 'cash' && inv.payments.some((p) => p.amountMinor > 0);
+  const noShift = useNoShift(atBranchId ?? inv.branchId) && method === 'cash' && (inv.payments?.some((p) => p.amountMinor > 0) ?? true);
   const [idemKey] = useState(() => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`));
   const lines = toReturn(qtys);
   const save = useMutation({
-    mutationFn: () => tenantApi.post<Invoice>(`/sales/${inv.id}/return`, { lines, refundMethod: method, reason, restock }, { 'idempotency-key': idemKey }),
+    mutationFn: () => tenantApi.post<Invoice>(`/sales/${inv.id}/return`, { lines, atBranchId, refundMethod: method, reason, restock }, { 'idempotency-key': idemKey }),
     onSuccess: (cn) => {
       toast.success(`Credit note ${cn.number} for ${money(cn.totalMinor)} issued`);
       void qc.invalidateQueries({ queryKey: ['sales'] });
@@ -257,22 +291,20 @@ function ReturnDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
   });
   return (
     <Dialog open onClose={onClose} title={`Return from ${inv.number}`} wide
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!lines.length || reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Issue credit note</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!lines.length || reason.trim().length < 3 || (rules.inspect && !lines.every((l) => 'condition' in l))} loading={save.isPending} onClick={() => save.mutate()}>Issue credit note</Button></>}>
       <p className="mb-3 text-[13px]">Enter how much of each item is coming back. The server works out the refund from the original prices and tax.</p>
       {inv.customerId && inv.balanceMinor > 0 && <p className="mb-3 rounded-control bg-warning-soft px-3 py-2 text-[13px] text-warning">{money(inv.balanceMinor)} is still owed on this bill. The return reduces that first; only the rest is refunded.</p>}
-      <ReturnLines inv={inv} qtys={qtys} onChange={setQtys} />
+      <ReturnLines inv={inv} back={qtys} onChange={setQtys} each={rules.each} inspect={rules.inspect} />
       {errors.lines && <p className="mt-1 text-[12px] text-danger">{errors.lines}</p>}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Refund as" error={errors.refundMethod}>{(f) => (
           <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>
-            {['cash', 'upi', 'card', 'bank'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
-            {inv.customerId && <option value="store_credit">Store credit (credit note balance)</option>}
-            {inv.customerId && inv.balanceMinor > 0 && <option value="adjust_balance">Reduce this bill's dues</option>}
+            {methods.map((m) => <option key={m} value={m}>{m === 'store_credit' ? 'Store credit (credit note balance)' : m === 'adjust_balance' ? "Reduce this bill's dues" : METHOD_LABEL[m]}</option>)}
           </Select>
         )}</Field>
-        <Field label="Reason" error={errors.reason}>{(f) => <Input {...f} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Size exchange, damaged, wrong item…" />}</Field>
+        <ReasonField value={reason} onChange={setReason} reasons={rules.reasons} error={errors.reason} />
         {noShift && <div className="sm:col-span-2"><NoShiftNotice>You have no cash shift open at this branch, so cash cannot be given back. Refund another way, or</NoShiftNotice></div>}
-        <Checkbox className="sm:col-span-2" checked={restock} onChange={(e) => setRestock(e.target.checked)} label="Put the items back into stock" description="Turn off for damaged or expired goods — they are written off instead." />
+        {!rules.each && <Checkbox className="sm:col-span-2" checked={restock} onChange={(e) => setRestock(e.target.checked)} label="Put the items back into stock" description="Turn off for damaged or expired goods — they are written off instead." />}
       </div>
     </Dialog>
   );

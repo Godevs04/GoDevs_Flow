@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { experienceFor } from '@godevsflow/shared/industry';
 import { amountInWords, calculateDocument, effectivePrice, packPrice } from '@godevsflow/shared/billing';
 import { ApiError, newKey, tenantApi } from '../../../../lib/api';
 import { cn } from '../../../../lib/cn';
@@ -14,6 +15,7 @@ import { money } from '../../../../lib/format';
 import { tenantIdentity, useCan, useChargesGst, useTenant } from '../../../../lib/session';
 import { Badge, Button, Dialog, Field, Input, Kbd, MoneyInput, PartyPicker, QtyInput, qty, toast, useDebounced, type Pack, type PartyLite, type ProductLite } from '../../../../ui';
 import { PackSelect } from '../../packs';
+import { SizePickDialog, isDesign } from '../../stock/sizes';
 import { OffersToday } from './OffersToday';
 import { changeHeld, definitelyNotSaved, dropDraft, emptyBill, loadDraft, loadHeld, onHeldChange, pendingSale, saveDraft, sendSale, type Bill, type Held, type Line, type PendingSale, type SaleResult } from './draft';
 
@@ -25,9 +27,11 @@ const METHODS = [
 ] as const;
 
 /** What the server charges for the bill now, with the offers it gives. */
-interface Quote { subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; roundOffMinor: number; totalMinor: number; interState: boolean; offers: { promotionId: string; name: string; times: number; savingMinor: number }[]; lines: { offerDiscountMinor: number; totalMinor: number }[] }
+interface Quote { subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; roundOffMinor: number; totalMinor: number; interState: boolean; offers: { promotionId: string; name: string; times: number; savingMinor: number }[]; lines: { unitPriceMinor: number; offerDiscountMinor: number; totalMinor: number }[] }
 const priceOf = (l: Pick<Line, 'product' | 'pack'>, tier?: string) => (l.pack ? packPrice(l.product, l.pack, tier) : effectivePrice(l.product, tier));
-const saleLines = (bill: Bill) => bill.lines.map((l) => ({ productId: l.product.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate || undefined }));
+/** A customer with a price list pays what the server finds there. A rate is sent only when somebody typed another one. */
+const byList = (bill: Pick<Bill, 'customer'>, l: Line) => Boolean(bill.customer?.priceListId) && l.unitPriceMinor === priceOf(l, bill.customer?.priceTier);
+const saleLines = (bill: Bill) => bill.lines.map((l) => ({ productId: l.product.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli, ...(byList(bill, l) ? {} : { unitPriceMinor: l.unitPriceMinor }), discountRate: l.discountRate || undefined }));
 
 // ---------------------------------------------------------------- page
 
@@ -51,6 +55,7 @@ function Counter({ scope }: { scope: string }) {
   const [held, setHeld] = useState<Held[]>(() => loadHeld(scope));
   const [heldOpen, setHeldOpen] = useState(false);
   const [serialAsk, setSerialAsk] = useState<ProductLite | null>(null);
+  const [sizeAsk, setSizeAsk] = useState<string | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
   const canPrice = can('catalog.price.edit');
 
@@ -76,6 +81,11 @@ function Counter({ scope }: { scope: string }) {
 
   // ---- line operations
   const addProduct = useCallback((p: ProductLite, opts: { qtyMilli?: number; serialNo?: string; pack?: Pack } = {}) => {
+    // A design is not sold itself, unless a shop keeps stock on it. In the list of designs the figure counts all its sizes.
+    if (isDesign(p) && !opts.pack && (p.variantCount || (p.stockMilli ?? 0) <= 0)) {
+      setSizeAsk(p.id);
+      return;
+    }
     if (p.tracking === 'serial' && !opts.serialNo) {
       setSerialAsk(p);
       return;
@@ -132,6 +142,7 @@ function Counter({ scope }: { scope: string }) {
   const fresh = Boolean(priced) && asked === priced && quote.isSuccess && !quote.isFetching ? quote.data : null;
   const quoteError = asked === priced && quote.isError && !quote.isFetching ? quote.error : null;
   const calc = fresh ?? local;
+  const rateOf = (l: Line, i: number) => (byList(bill, l) ? fresh?.lines[i]?.unitPriceMinor ?? l.unitPriceMinor : l.unitPriceMinor);
   const needsRx = bill.lines.some((l) => ['H', 'H1', 'X'].includes(l.product.drug?.schedule ?? ''));
   const itemCount = bill.lines.reduce((a, l) => a + (l.qtyMilli * (l.pack?.sizeMilli ?? 1000)) / 1000, 0) / 1000;
 
@@ -186,7 +197,7 @@ function Counter({ scope }: { scope: string }) {
   // ---- keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (payOpen || serialAsk || (bill.pending && !done)) return;
+      if (payOpen || serialAsk || sizeAsk || (bill.pending && !done)) return;
       if (e.key === 'F2') { e.preventDefault(); scanRef.current?.focus(); }
       if (e.key === 'F9' && bill.lines.length && !quoteError) { e.preventDefault(); setPayOpen(true); }
       if (e.key === 'F4') { e.preventDefault(); if (done) newBill(); else if (bill.lines.length) hold(); }
@@ -276,7 +287,8 @@ function Counter({ scope }: { scope: string }) {
                         </td>
                         <td className="py-2 text-right">
                           <PackSelect product={l.product} value={l.pack} use="forSale" className="mb-1" onChange={(pack) => patchLine(l.key, { pack, unitPriceMinor: priceOf({ product: l.product, pack }, bill.customer?.priceTier) })} />
-                          {canPrice ? <MoneyInput aria-label="Rate" className="ml-auto w-[110px]" value={l.unitPriceMinor} onChange={(v) => patchLine(l.key, { unitPriceMinor: v ?? 0 })} /> : <span className="tabular">{money(l.unitPriceMinor)}</span>}
+                          {canPrice ? <MoneyInput aria-label="Rate" className="ml-auto w-[110px]" value={rateOf(l, i)} onChange={(v) => patchLine(l.key, { unitPriceMinor: v ?? 0 })} /> : <span className="tabular">{money(rateOf(l, i))}</span>}
+                          {byList(bill, l) && fresh && rateOf(l, i) !== l.unitPriceMinor && <span className="block text-2xs text-positive">agreed price</span>}
                         </td>
                         <td className="py-2 text-right">
                           <input aria-label="Discount percent" inputMode="decimal" value={l.discountRate ? String(l.discountRate / 100) : ''} placeholder="0"
@@ -351,6 +363,7 @@ function Counter({ scope }: { scope: string }) {
         <p className="mt-2">Checking again never creates a second bill: you get the saved invoice, or it is saved now. The bill cannot be changed until this is known.</p>
       </Dialog>
       <DoneDialog result={done} onNew={newBill} />
+      {sizeAsk && <SizePickDialog productId={sizeAsk} branchId={branchId} onClose={() => setSizeAsk(null)} onPick={(p) => (setSizeAsk(null), addProduct(p), requestAnimationFrame(() => scanRef.current?.focus()))} />}
       <SerialDialog product={serialAsk} onClose={() => setSerialAsk(null)} onAdd={(p, s) => (addProduct(p, { serialNo: s }), setSerialAsk(null))} />
       <Dialog open={heldOpen} onClose={() => setHeldOpen(false)} title="Bills on hold">
         {!held.length ? <p>Nothing on hold.</p> : (
@@ -475,10 +488,12 @@ function Scanner({ onAdd, inputRef }: { onAdd: (p: ProductLite, o?: { qtyMilli?:
 
 /** Touch-friendly quick picks: the first items of each category (for counters without a scanner). */
 function QuickPick({ onAdd }: { onAdd: (p: ProductLite) => void }) {
+  // Where goods have sizes, one button for each design. The size is asked next.
+  const sized = Boolean(experienceFor(useTenant((s) => s.session?.organization.industry))?.newItem.details === 'footwear') || undefined;
   const [open, setOpen] = useState(true);
   const [cat, setCat] = useState('');
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => tenantApi.get<{ items: { id: string; name: string; productCount?: number }[] }>('/categories') });
-  const list = useQuery({ queryKey: ['pos-quick', cat], queryFn: () => tenantApi.get<{ items: ProductLite[] }>('/products', { categoryId: cat, limit: 24, sellable: 'true' }), enabled: open });
+  const list = useQuery({ queryKey: ['pos-quick', cat], queryFn: () => tenantApi.get<{ items: ProductLite[] }>('/products', { categoryId: cat, limit: 24, sellable: 'true', designs: sized && 'true' }), enabled: open });
   const cs = (cats.data?.items ?? []).filter((c) => (c.productCount ?? 0) > 0);
   return (
     <div className="border-t border-line">

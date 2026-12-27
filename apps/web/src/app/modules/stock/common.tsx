@@ -1,8 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { readTradeConfig, type TradeConfig } from '@godevsflow/shared/industry';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { useCan, useTenant } from '../../../lib/session';
 import { Input, Select, type Tone } from '../../../ui';
+
+/** What the business decided for its trade: size system, returns, how soon is "soon". The safe start is used until it is known. */
+export function useTradeRules(): TradeConfig {
+  const q = useQuery({ queryKey: ['trade-rules'], queryFn: () => tenantApi.get<TradeConfig>('/settings/trade'), select: readTradeConfig, staleTime: 5 * 60_000 });
+  return q.data ?? START;
+}
+const START = readTradeConfig(null);
 
 export interface Warehouse { id: string; name: string; code: string; branchId: string; type?: string }
 
@@ -48,7 +56,7 @@ export function WarehouseSelect({ value, onChange, allLabel, id, className, inva
   );
 }
 
-export interface BatchRow { batchId: string; batchNo: string; expiryDate?: string; qtyMilli: number; warehouseId: string; warehouseName?: string; daysLeft: number | null; valueMinor: number; mrpMinor?: number; product?: { id: string; name: string; sku: string; unit: string; drug?: { genericName?: string; schedule?: string } } }
+export interface BatchRow { batchId: string; batchNo: string; expiryDate?: string; bestBeforeDate?: string | null; packedDate?: string | null; status?: 'active' | 'quarantined' | 'recalled'; statusReason?: string | null; supplier?: { id: string; name: string } | null; quarantinedMilli?: number; qtyMilli: number; warehouseId: string; warehouseName?: string; daysLeft: number | null; valueMinor: number; mrpMinor?: number; product?: { id: string; name: string; sku: string; unit: string; drug?: { genericName?: string; schedule?: string } } }
 
 /** All batches with stock (any expiry). Shared cache across pickers on one screen. */
 export function useBatches(enabled = true) {
@@ -74,7 +82,7 @@ export const MOVEMENT_LABEL: Record<string, string> = {
 export const REASON_LABEL: Record<string, string> = { opening: 'Opening stock', damage: 'Damaged', expiry: 'Expired', theft: 'Theft / loss', wastage: 'Wastage', correction: 'Correction', count: 'Physical count', other: 'Other' };
 
 export function statusTone(status: string): Tone {
-  return ({ in_transit: 'warning', received: 'positive', cancelled: 'neutral', draft: 'neutral', posted: 'positive', pending_approval: 'warning', approved: 'info', partially_received: 'violet', void: 'danger' } as Record<string, Tone>)[status] ?? 'neutral';
+  return ({ requested: 'info', rejected: 'danger', confirmed: 'info', part_fulfilled: 'violet', fulfilled: 'positive', closed: 'neutral', in_transit: 'warning', received: 'positive', cancelled: 'neutral', draft: 'neutral', posted: 'positive', pending_approval: 'warning', approved: 'info', partially_received: 'violet', void: 'danger' } as Record<string, Tone>)[status] ?? 'neutral';
 }
 
 export const statusLabel = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());

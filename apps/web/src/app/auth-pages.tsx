@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, Building2, Landmark, ScanBarcode, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
+import { mayChoose } from '@godevsflow/shared/industry';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
@@ -156,11 +157,12 @@ export function LoginPage() {
 const businessStep = registerSchema.shape.organization;
 const ownerStep = z.object({ name: z.string().trim().min(2, 'Enter your full name').max(100), email: emailSchema, password: passwordSchema });
 
+interface PublicTrade { key: string; name: string | null; about: string | null }
 interface PublicPlan { code: string; name: string; trialDays: number; priceMonthlyMinor: number }
 
 /** Plans on offer, for the plan chosen on the homepage (absent or unknown: the default plan, chosen by the server). */
 function usePublicPlans() {
-  const [catalog, setCatalog] = useState<{ plans: PublicPlan[] | null; defaultPlan?: string }>({ plans: null });
+  const [catalog, setCatalog] = useState<{ plans: PublicPlan[] | null; defaultPlan?: string; trades?: PublicTrade[] }>({ plans: null });
   useEffect(() => {
     let live = true;
     // The form does not wait longer than this for the plans. They still appear when a server that was asleep has started.
@@ -168,7 +170,7 @@ function usePublicPlans() {
     void awake()
       .then((ok) => (ok ? fetch(`${API_ORIGIN}/api/v1/public/catalog`, { signal: AbortSignal.timeout(5_000) }) : null))
       .then((r) => (r?.ok ? r.json() : null))
-      .then((d: { plans: PublicPlan[]; defaultPlan?: string } | null) => live && setCatalog({ plans: d?.plans ?? [], defaultPlan: d?.defaultPlan }))
+      .then((d: { plans: PublicPlan[]; defaultPlan?: string; industries?: PublicTrade[] } | null) => live && setCatalog({ plans: d?.plans ?? [], defaultPlan: d?.defaultPlan, trades: d?.industries }))
       .catch(() => live && setCatalog({ plans: [] }));
     return () => {
       live = false;
@@ -189,7 +191,7 @@ export function RegisterPage() {
   // the business details are gone, so it starts at the first step again.
   const step = business && (location.state as { step?: number } | null)?.step === 2 ? 2 : 1;
   const setStep = (to: 1 | 2) => void (to === 1 ? navigate(-1) : navigate({ search: location.search }, { state: { step: 2 } }));
-  const { plans, defaultPlan } = usePublicPlans();
+  const { plans, defaultPlan, trades } = usePublicPlans();
   const wanted = params.get('plan');
   const [planCode, setPlanCode] = useState<string | null>(null);
   const chosen = plans?.find((p) => p.code === (planCode ?? wanted)) ?? (wanted ? null : plans?.find((p) => p.code === defaultPlan)) ?? null;
@@ -199,6 +201,9 @@ export function RegisterPage() {
   const industryParam = params.get('industry');
   const startIndustry = (INDUSTRIES as readonly string[]).includes(industryParam ?? '') ? (industryParam as (typeof INDUSTRIES)[number]) : 'retail';
   const bForm = useForm<z.input<typeof businessStep>>({ resolver: zodResolver(businessStep), defaultValues: { name: '', industry: startIndustry, gstin: '', city: '', state: '' } });
+  const trade = useWatch({ control: bForm.control, name: 'industry' });
+  // Trades still being tried are offered only when the server says so. Until it has answered, they are left out.
+  const offered = INDUSTRIES.filter((i) => (trades ? trades.some((t) => t.key === i) : mayChoose(i)) || i === trade);
   const oForm = useForm<z.input<typeof ownerStep>>({ resolver: zodResolver(ownerStep), defaultValues: { name: '', email: '', password: '' } });
 
   const submitOwner = oForm.handleSubmit(async (owner) => {
@@ -253,10 +258,10 @@ export function RegisterPage() {
           <Field label="Business name" error={bForm.formState.errors.name?.message}>
             {(p) => <Input {...p} {...bForm.register('name')} autoFocus autoComplete="organization" />}
           </Field>
-          <Field label="Industry" error={bForm.formState.errors.industry?.message} hint="Used to suggest modules. You can change modules any time.">
+          <Field label="Industry" error={bForm.formState.errors.industry?.message} hint={trades?.find((t) => t.key === trade)?.about ?? 'Used to suggest modules. You can change modules any time.'}>
             {(p) => (
               <Select {...p} {...bForm.register('industry')}>
-                {INDUSTRIES.map((i) => (
+                {offered.map((i) => (
                   <option key={i} value={i}>
                     {INDUSTRY_LABEL[i]}
                   </option>

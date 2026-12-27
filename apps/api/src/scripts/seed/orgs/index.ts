@@ -17,6 +17,8 @@ import { shevaroy } from './logistics';
 import { vetri } from './education';
 import { kovaiprime } from './realestate';
 import { kanchi } from './kanchi';
+import { nadai } from './footwear';
+import { amirtham } from './dairy';
 
 /** Demo organisations in seeding order. `SEED_ONLY=key1,key2` limits a run (development aid). */
 const ALL: OrgSpec[] = [annapoorna, vastra, nilgiri, cauvery, kongu, sanjeevani, sakthi, coolcare, nilaview];
@@ -25,5 +27,6 @@ ALL.push(bhavani, thangam);
 ALL.push(velan, shevaroy);
 ALL.push(vetri, kovaiprime);
 ALL.push(kanchi);
+ALL.push(nadai, amirtham);
 const only = (process.env.SEED_ONLY ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 export const ORGS: OrgSpec[] = only.length ? ALL.filter((o) => only.includes(o.key)) : ALL;
