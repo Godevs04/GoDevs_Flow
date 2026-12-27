@@ -2,15 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { catalogQuery } from './catalog-query';
 import { LINK, TextPage } from './layout';
-import { trialDaysOf } from './pricing/catalog';
+import { shownPlans, trialDaysOf } from './pricing/catalog';
 import { dataQuestions, planQuestions, productQuestions, supportQuestions } from './pricing/content';
 import { Questions } from './pricing/PlanFAQ';
 
 /** All questions. The ones about the plans are the same as on the homepage, from the same source. */
 export function FaqPage() {
+  const catalog = useQuery(catalogQuery).data;
   const groups = [
     ['The product', productQuestions],
-    ['Plans, trial and payment', planQuestions(trialDaysOf(useQuery(catalogQuery).data))],
+    ['Plans, trial and payment', planQuestions(trialDaysOf(catalog), shownPlans(catalog).includes('professional'))],
     ['Your data', dataQuestions],
     ['Help', supportQuestions],
   ] as const;

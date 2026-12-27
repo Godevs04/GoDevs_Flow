@@ -11,6 +11,7 @@ import { needsApproval } from '../customization/config.service';
 import { copyOfPlan } from './plans';
 import { mailBusiness } from './customer-mail';
 import { invoiceIssuedMail, invoiceOverdueMail, planStartedMail, subscriptionEndedMail, suspendedMail } from './mail-templates';
+import { switchOnDealers } from '../core/experience.service';
 
 /**
  * TeamGoDevs' SaaS billing: subscription invoices, lifecycle (trial → paid, renewal, plan changes
@@ -353,6 +354,14 @@ export function refuseConflict(first?: PlanConflict) {
   if (first) throw new AppError(first.code === 'limit' ? 'LIMIT_REACHED' : 'CONFLICT', first.message, first.details);
 }
 
+/** Makes the modules of a plan available to the business; nothing that is there changes. Returns how many are new. Runs as the tenant. */
+export async function grantPlanModules(plan: { includedModules: string[] }) {
+  const included = await planModulesOf(plan);
+  const published = await db().moduleDefinition.findMany({ where: { lifecycle: 'published', moduleId: { in: included } }, select: { moduleId: true } });
+  const { count } = await db().moduleEntitlement.createMany({ data: published.map(({ moduleId }) => ({ moduleId, status: 'available' as const, source: 'plan' as const })), skipDuplicates: true });
+  return count;
+}
+
 /**
  * Aligns plan entitlements with `plan`: grants newly included modules, drops unused ones it no longer includes, and ends
  * the add-ons the plan now brings. What was charged for the rest of `period` comes back as credit; null when the caller
@@ -369,10 +378,11 @@ export async function applyPlanEntitlements(organizationId: string, plan: PlanRo
   await db().moduleEntitlement.deleteMany({ where: { source: 'plan', moduleId: { notIn: included }, status: { notIn: ['activated', 'suspended'] } } });
   const grant = included.filter((m) => published.has(m));
   if (grant.length) {
-    await db().moduleEntitlement.createMany({ data: grant.map((moduleId) => ({ organizationId, moduleId, status: 'available' as const, source: 'plan' as const })), skipDuplicates: true });
+    await grantPlanModules(plan);
     // A module bought as an add-on that the new plan includes is no longer billed separately.
     await db().moduleEntitlement.updateMany({ where: { moduleId: { in: grant }, source: 'addon' }, data: { source: 'plan' } });
   }
+  await switchOnDealers(plan);
   if (account.addons.some((a) => included.includes(a.moduleId))) {
     await db().saasAddon.deleteMany({ where: { accountId: account.id, moduleId: { in: included } } });
   }

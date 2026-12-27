@@ -29,8 +29,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const plan = (code: string, name: string) => ({ code, name, description: null, priceMonthlyMinor: 99_900, priceAnnualMinor: 999_000, setupFeeMinor: 0, trialDays: 14, usersLimit: 3, branchesLimit: 1, warehousesLimit: 1, includedModules: ['pos'] });
 const mod = (moduleId: string, name: string) => ({ moduleId, name, description: `${name} for the shop`, category: 'operations', industries: ['*'], dependencies: [], priceMonthlyMinor: 100, priceAnnualMinor: 1000 });
-/** A server that lists more than the website may name. */
-const catalog = { defaultPlan: 'growth', plans: [plan('starter', 'Starter'), plan('growth', 'Growth'), plan('professional', 'Professional')], modules: [mod('pos', 'Counter'), mod('payroll', 'Payroll')] };
+/** A server that lists a plan the website has no words for. */
+const catalog = { defaultPlan: 'growth', plans: [plan('starter', 'Starter'), plan('growth', 'Growth'), plan('professional', 'Professional'), plan('special-7', 'Contract Seven')], modules: [mod('pos', 'Counter'), mod('payroll', 'Payroll')] };
 const support = { channels: ['email', 'ticket', 'chat', 'phone'], hours: [{ day: 1, from: '10:00', to: '18:00' }], timezone: 'Asia/Kolkata', email: 'hi@godevsflow.com', holidays: [] };
 
 let wide = true;
@@ -56,7 +56,7 @@ const SCREENS: Record<string, FC> = {
 };
 
 describe('what the public pages say', () => {
-  it.each(Object.keys(PAGES).flatMap((p) => [[p, 'computer'], [p, 'phone']]))('%s on a %s names no hidden plan, bank transfer or other domain, and prices only with the plans', async (path, device) => {
+  it.each(Object.keys(PAGES).flatMap((p) => [[p, 'computer'], [p, 'phone']]))('%s on a %s names no unknown plan, bank transfer or other domain, and prices only with the plans', async (path, device) => {
     wide = device === 'computer';
     const { container } = show(SCREENS[path]!, path);
     if (path === '/') await screen.findByText('Counter', { selector: 'button span' });
@@ -64,21 +64,21 @@ describe('what the public pages say', () => {
     // The bill in the picture at the top of the homepage has example figures.
     container.querySelector('[aria-label^="Illustration"]')?.remove();
     const links = [...container.querySelectorAll('a')].map((a) => a.href).join(' ');
-    expect(`${container.textContent} ${links}`).not.toMatch(/professional|bank transfer|\bUTR\b|godexflow/i);
+    expect(`${container.textContent} ${links}`).not.toMatch(/contract seven|special-7|bank transfer|\bUTR\b|godexflow/i);
     if (path !== '/') expect(container.textContent).not.toContain('₹');
   });
 
   it('and the files behind them do not either, whatever the switches say', () => {
     const files = [...readdirSync(join(WEB, 'src/home'), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f)).map((f) => `src/home/${f}`), 'index.html', 'public/robots.txt', 'public/sitemap.xml', 'public/site.webmanifest'];
     expect(files.length).toBeGreaterThan(20);
-    for (const f of files) expect(read(f), f).not.toMatch(/\bprofessional\b|bank transfer|\bUTR\b|godexflow|24\/7/i);
+    for (const f of files) expect(read(f), f).not.toMatch(/bank transfer|\bUTR\b|godexflow|24\/7/i);
   });
 
   it('a module that no public plan includes stands only among the add-ons, with its price', async () => {
     show(LandingPage);
     await screen.findByText('Counter', { selector: 'button span' });
     expect(screen.queryByText('Payroll', { selector: 'button span' })).toBeNull();
-    expect(screen.getByText('Payroll').closest('li')!.textContent).toBe('Payroll₹1 / mo');
+    expect(screen.getByText('Payroll', { selector: 'li span' }).closest('li')!.textContent).toBe('Payroll₹1 / mo');
   });
 });
 

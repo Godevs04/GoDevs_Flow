@@ -8,7 +8,7 @@ import { readTradeConfig } from '@godevsflow/shared/industry';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { Router } from 'express';
 import { z } from 'zod';
-import { db, inTransaction, Prisma } from '../../db/client';
+import { db, inTransaction, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { parse } from '../../lib/http';

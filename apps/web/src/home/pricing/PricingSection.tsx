@@ -1,8 +1,8 @@
 import clsx from 'clsx';
 import { ArrowDown, ChevronDown, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { offerFor, rupees, trialDaysOf, type Catalog, type CatalogState } from './catalog';
-import { PLAN_IDS, PRICES_APPROVED, TEXT } from './content';
+import { offerFor, pointsOf, rupees, shownPlans, trialDaysOf, type Catalog, type CatalogState } from './catalog';
+import { PRICES_APPROVED, TEXT } from './content';
 import { SectionHead } from './parts';
 import { PlanCard } from './PlanCard';
 import { COMPARISON_ID, PlanComparison } from './PlanComparison';
@@ -19,6 +19,7 @@ export function PricingSection({ catalog, loading, failed, showPrices = PRICES_A
   const [annual, setAnnual] = useState(false);
   const state = { catalog, loading, failed };
   const priced = showPrices && !!catalog;
+  const ids = shownPlans(catalog);
   return (
     <section className="mx-auto max-w-[1200px] px-6 py-20">
       <div className="flex flex-wrap items-end justify-between gap-6">
@@ -41,8 +42,8 @@ export function PricingSection({ catalog, loading, failed, showPrices = PRICES_A
         )}
       </div>
 
-      <ul aria-label="Plans" aria-busy={loading} className="mt-10 grid grid-cols-1 gap-x-5 md:grid-cols-2 lg:grid-cols-3">
-        {PLAN_IDS.map((p, i) => <PlanCard key={p} id={p} offer={offerFor(p, state)} annual={annual} showPrices={showPrices} delay={i * 0.05} />)}
+      <ul aria-label="Plans" aria-busy={loading} className={clsx('mt-10 grid grid-cols-1 gap-x-5 md:grid-cols-2', ids.length > 3 ? 'xl:grid-cols-4' : 'lg:grid-cols-3')}>
+        {ids.map((p, i) => <PlanCard key={p} id={p} points={pointsOf(p, catalog)} wide={ids.length === 3} offer={offerFor(p, state)} annual={annual} showPrices={showPrices} delay={i * 0.05} />)}
       </ul>
 
       <div className="mt-3 flex justify-center">
@@ -54,7 +55,7 @@ export function PricingSection({ catalog, loading, failed, showPrices = PRICES_A
       {priced && <AddOns catalog={catalog} annual={annual} />}
 
       <div className="mt-16"><PlanComparison {...state} /></div>
-      <div className="mt-20"><UpgradePath /></div>
+      <div className="mt-20"><UpgradePath ids={ids} /></div>
     </section>
   );
 }

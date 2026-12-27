@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { useRef, useState, useSyncExternalStore } from 'react';
-import { offerFor, type CatalogState } from './catalog';
+import { cellOf, offerFor, shownPlans, type CatalogState } from './catalog';
 import { COMPARISON, KIND, PLAN_IDS, PLANS, TEXT, type CellKind, type PlanId } from './content';
 import { EntitlementTable } from './EntitlementTable';
 import { CapabilityName, CellValue, KindMark } from './parts';
@@ -38,23 +38,24 @@ export function PlanComparison(state: CatalogState) {
 }
 
 function OnePlan(state: CatalogState) {
+  const ids = shownPlans(state.catalog);
   const [picked, setPicked] = useState<PlanId>('growth');
   const tabs = useRef<Partial<Record<PlanId, HTMLButtonElement | null>>>({});
   const onKey = (e: React.KeyboardEvent) => {
-    const i = PLAN_IDS.indexOf(picked);
-    const last = PLAN_IDS.length - 1;
+    const i = ids.indexOf(picked);
+    const last = ids.length - 1;
     const to = e.key === 'ArrowRight' ? (i === last ? 0 : i + 1) : e.key === 'ArrowLeft' ? (i === 0 ? last : i - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? last : null;
     if (to === null) return;
     e.preventDefault();
-    const next = PLAN_IDS[to]!;
+    const next = ids[to]!;
     setPicked(next);
     tabs.current[next]?.focus();
   };
   return (
     <div className="mt-4">
       <div className="sticky top-16 z-10 -mx-6 border-b border-line bg-canvas px-4 py-2 [@media(max-height:480px)]:static">
-        <div role="tablist" aria-label="Plan to look at" onKeyDown={onKey} className="grid grid-cols-3 gap-1 rounded-[10px] bg-sunken p-1">
-          {PLAN_IDS.map((p) => (
+        <div role="tablist" aria-label="Plan to look at" onKeyDown={onKey} className={clsx('grid gap-1 rounded-[10px] bg-sunken p-1', ids.length > 3 ? 'grid-cols-2 min-[520px]:grid-cols-4' : 'grid-cols-3')}>
+          {ids.map((p) => (
             <button
               key={p} ref={(el) => { tabs.current[p] = el; }} type="button" role="tab" id={`tab-${p}`} aria-controls={`panel-${p}`}
               aria-selected={p === picked} tabIndex={p === picked ? 0 : -1} onClick={() => setPicked(p)}
@@ -65,8 +66,8 @@ function OnePlan(state: CatalogState) {
           ))}
         </div>
       </div>
-      {PLAN_IDS.map((p) => (
-        <div key={p} role="tabpanel" id={`panel-${p}`} aria-labelledby={`tab-${p}`} tabIndex={0} hidden={p !== picked} className="mt-4 scroll-mt-[136px] rounded-[12px] border border-line bg-white">
+      {ids.map((p) => (
+        <div key={p} role="tabpanel" id={`panel-${p}`} aria-labelledby={`tab-${p}`} tabIndex={0} hidden={p !== picked} className="mt-4 scroll-mt-[184px] rounded-[12px] border border-line bg-white">
           <div className="px-5 py-4">
             <p className="text-[17px] font-semibold">{PLANS[p].name} <span className="font-normal text-ink-3">· {PLANS[p].tag}</span></p>
             <p className="mt-1 text-[14.5px] leading-[21px] text-ink-2">{PLANS[p].audience}</p>
@@ -78,7 +79,7 @@ function OnePlan(state: CatalogState) {
                 {rows.map((r) => (
                   <div key={r.id} className="grid grid-cols-[1fr_minmax(0,46%)] gap-3 px-5 py-3.5">
                     <dt><CapabilityName row={r} /></dt>
-                    <dd className="[overflow-wrap:anywhere]"><CellValue cell={r.cells[p]} note={r.detail} /></dd>
+                    <dd className="[overflow-wrap:anywhere]"><CellValue cell={cellOf(r, p, state.catalog)} note={r.detail} /></dd>
                   </div>
                 ))}
               </dl>

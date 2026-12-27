@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import { Check, Clock, Handshake } from 'lucide-react';
 import { motion } from 'motion/react';
 import { rupees, type CatalogPlan, type Offer } from './catalog';
-import { PLANS, TEXT, type PlanId } from './content';
+import { PLANS, TEXT, type PlanContent, type PlanId } from './content';
 import { PLAN_ICON } from './parts';
 import { PlanAction } from './PlanAction';
 
@@ -10,13 +10,13 @@ const count = (n: number | null, one: string, many: string) => (n == null ? `Unl
 const limits = (p: CatalogPlan) => [count(p.usersLimit, 'user', 'users'), count(p.branchesLimit, 'branch', 'branches'), count(p.warehousesLimit, 'stock location', 'stock locations')].join(', ');
 
 /** Its parts are rows of the parent's grid (subgrid), so that prices, buttons and lists line up across the cards. */
-export function PlanCard({ id, offer, annual, showPrices, delay = 0 }: { id: PlanId; offer: Offer; annual: boolean; showPrices: boolean; delay?: number }) {
+export function PlanCard({ id, offer, annual, showPrices, points: says, wide, delay = 0 }: { id: PlanId; offer: Offer; annual: boolean; showPrices: boolean; points: PlanContent['points']; /** The last of three cards takes the whole second row. */ wide: boolean; delay?: number }) {
   const plan = PLANS[id];
   const Icon = PLAN_ICON[id];
   const dark = id === 'enterprise';
   const main = id === 'growth';
   const published = showPrices && plan.sale === 'trial' && offer.state === 'open' ? offer.plan : undefined;
-  const points = [...(published ? [{ text: limits(published), note: undefined, later: false }] : []), ...plan.points];
+  const points = [...(published ? [{ text: limits(published), note: undefined, later: false }] : []), ...says];
 
   return (
     <motion.li
@@ -24,7 +24,8 @@ export function PlanCard({ id, offer, annual, showPrices, delay = 0 }: { id: Pla
       aria-labelledby={`plan-${id}`}
       className={clsx(
         'row-span-6 mb-5 grid grid-rows-subgrid gap-y-0 rounded-[12px] border p-6',
-        dark && 'glass-dark on-rail border-night text-white md:col-span-2 lg:col-span-1',
+        dark && 'glass-dark on-rail border-night text-white',
+        dark && wide && 'md:col-span-2 lg:col-span-1',
         main && 'border-brand bg-white shadow-[0_0_0_1px_var(--color-brand),0_18px_40px_-24px_rgb(8_35_39/0.45)]',
         !dark && !main && 'border-line bg-white',
       )}
@@ -51,7 +52,7 @@ export function PlanCard({ id, offer, annual, showPrices, delay = 0 }: { id: Pla
 
       <div className="mt-6">
         <p className="text-[13.5px] font-semibold">{plan.listTitle}</p>
-        <ul className={clsx('mt-3 grid grid-cols-1 gap-y-2.5 text-[14px] leading-[20px]', dark ? 'text-white/85 md:grid-cols-2 md:gap-x-5 lg:grid-cols-1' : 'text-ink-2')}>
+        <ul className={clsx('mt-3 grid grid-cols-1 gap-y-2.5 text-[14px] leading-[20px]', dark ? 'text-white/85' : 'text-ink-2', dark && wide && 'md:grid-cols-2 md:gap-x-5 lg:grid-cols-1')}>
           {points.map((p) => {
             const Mark = p.later ? Clock : dark ? Handshake : Check;
             return (

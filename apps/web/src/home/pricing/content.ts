@@ -2,7 +2,8 @@ import type { FEATURES, FeatureId } from '@godevsflow/shared/entitlements';
 
 /**
  * Every word and every claim about plans, payment and support on the public pages. Correct a claim here and nowhere else.
- * Only the plans in `PLAN_IDS` are public: no other plan is named or hinted at (the owner's decision).
+ * What a plan costs, how much it allows and what it includes comes from the published plans on the server. The words here
+ * say it; a line or a cell with `needs` disappears when the published plan does not have it.
  *
  * Each claim was checked against the code: docs/website/PRICING_ENTITLEMENT_DISCREPANCIES.md.
  */
@@ -29,9 +30,14 @@ const appNote = APP_IN_STORES ? undefined : 'When the app is released';
 
 // ---- plans ---------------------------------------------------------------------------------------------------
 
-export type PlanId = 'starter' | 'growth' | 'enterprise';
-export const PLAN_IDS: readonly PlanId[] = ['starter', 'growth', 'enterprise'];
+export type PlanId = 'starter' | 'growth' | 'professional' | 'enterprise';
+export const PLAN_IDS: readonly PlanId[] = ['starter', 'growth', 'professional', 'enterprise'];
+/** Shown only while the server has it on sale, so that the page never offers it before it can be bought. */
+export const WHEN_ON_SALE: readonly PlanId[] = ['professional'];
 export const isPublicPlan = (code: string): code is PlanId => (PLAN_IDS as readonly string[]).includes(code);
+
+/** What the published plan must have for a claim to stand. */
+export type Needs = { feature: FeatureId } | { module: string };
 
 export interface PlanContent {
   name: string;
@@ -45,7 +51,7 @@ export interface PlanContent {
   audience: string;
   listTitle: string;
   /** `later`: not available today, shown with a clock. Say so in `note` or in `listTitle` too. */
-  points: readonly { text: string; note?: string; later?: boolean }[];
+  points: readonly { text: string; note?: string; later?: boolean; needs?: Needs }[];
   /** What is good to know before choosing. */
   limit?: string;
   action: string;
@@ -69,15 +75,33 @@ export const PLANS: Record<PlanId, PlanContent> = {
   },
   growth: {
     name: 'Growth', sale: 'trial', tag: 'For teams',
-    audience: 'For a business that also needs accounts, purchase orders and staff records.',
+    audience: 'For a business that also needs accounts, staff records and prices for dealers.',
     listTitle: 'Everything in Starter, plus',
     points: [
-      { text: 'Purchase orders' },
+      { text: 'Purchase orders', needs: { feature: 'purchasing.orders' } },
       { text: 'Approvals for purchase orders and staff leave' },
       { text: 'Accounts, with profit and loss and balance sheet' },
       { text: 'Staff records, attendance and leave' },
+      { text: 'Payroll and payslips', needs: { module: 'payroll' } },
+      { text: 'Projects, tasks and timesheets', needs: { module: 'projects' } },
+      { text: 'Price lists for dealers', note: 'One price per item in each list', needs: { feature: 'wholesale.price_lists' } },
+      { text: 'Sales orders, delivered in parts', needs: { feature: 'wholesale.sales_orders' } },
       { text: 'Documents in one place' },
       { text: 'Android and iPhone app', note: appNote, later: !APP_IN_STORES },
+    ],
+    action: 'Start free trial',
+  },
+  professional: {
+    name: 'Professional', sale: 'trial', tag: 'For wholesale',
+    audience: 'For a wholesaler or a larger business with many dealers, or with other software to connect.',
+    listTitle: 'Everything in Growth, plus',
+    points: [
+      { text: 'Dealer classes with their own prices, discounts, credit limits and days', needs: { feature: 'wholesale.advanced' } },
+      { text: 'Prices by quantity, category or design, with start and end dates', needs: { feature: 'wholesale.advanced' } },
+      { text: 'Price changes that wait for approval', needs: { feature: 'wholesale.advanced' } },
+      { text: 'Quotation to order, back orders and order returns', needs: { feature: 'wholesale.advanced' } },
+      { text: 'Dealer reports: sales, dues, margin and deliveries', needs: { feature: 'wholesale.advanced' } },
+      { text: 'Public API and webhooks', needs: { feature: 'api.public_access' } },
     ],
     action: 'Start free trial',
   },
@@ -120,7 +144,8 @@ const agreement = (): Cell => ({ kind: 'agreement' });
 const planned = (text?: string, detail?: string): Cell => ({ kind: 'planned', text, detail });
 /** Part of the plan, but not a tick before it can be installed. */
 const app = APP_IN_STORES ? yes() : planned('When released', 'Included from that day');
-const fromGrowth: Cells = { starter: no(), growth: yes(), enterprise: yes() };
+const fromGrowth: Cells = { starter: no(), growth: yes(), professional: yes(), enterprise: yes() };
+const fromProfessional: Cells = { starter: no(), growth: no(), professional: yes(), enterprise: yes() };
 
 type Cells = Record<PlanId, Cell>;
 
@@ -134,6 +159,8 @@ export interface Capability {
   id: string; name: string; summary: string; tip?: string;
   /** Said next to every plan that includes it. */
   detail?: string;
+  /** The published plan decides whether it is included. Enterprise is agreed and stays as written. */
+  needs?: Needs;
   cells: Cells;
 }
 
@@ -141,8 +168,8 @@ export const COMPARISON: readonly { group: string; rows: readonly Capability[] }
   {
     group: 'Where you work',
     rows: [
-      { id: 'web', name: 'Web application', summary: 'In the browser, on a computer or phone', cells: { starter: yes(), growth: yes(), enterprise: yes() } },
-      { id: 'mobile', name: 'Mobile app', summary: 'Android and iPhone', cells: feature('mobile.access', 'available', { starter: no(), growth: app, enterprise: app }) },
+      { id: 'web', name: 'Web application', summary: 'In the browser, on a computer or phone', cells: { starter: yes(), growth: yes(), professional: yes(), enterprise: yes() } },
+      { id: 'mobile', name: 'Mobile app', summary: 'Android and iPhone', needs: { feature: 'mobile.access' }, cells: feature('mobile.access', 'available', { starter: no(), growth: app, professional: app, enterprise: app }) },
     ],
   },
   {
@@ -150,32 +177,52 @@ export const COMPARISON: readonly { group: string; rows: readonly Capability[] }
     rows: [
       {
         id: 'erp', name: 'Core ERP', summary: 'The daily work of the business',
-        tip: 'ERP means one system for the daily work of a business. Basic: billing, stock, customers, suppliers, purchases, expenses, dues and GST totals. Full: Basic plus purchase orders, accounts, staff records and documents. Payroll and projects are in neither.',
-        cells: { starter: limited('Basic', 'Billing, stock, customers and purchases'), growth: yes('Full', 'Basic plus the next four rows'), enterprise: yes('Full', 'Agreed with you') },
+        tip: 'ERP means one system for the daily work of a business. Basic: billing, stock, customers, suppliers, purchases, expenses, dues and GST totals. Full: Basic plus purchase orders, accounts, staff records and documents.',
+        cells: { starter: limited('Basic', 'Billing, stock, customers and purchases'), growth: yes('Full', 'Basic plus the next four rows'), professional: yes('Full', 'As in Growth'), enterprise: yes('Full', 'Agreed with you') },
       },
       {
         id: 'orders', name: 'Purchase orders', summary: 'Order in writing, then receive against it',
         tip: "The order you send a supplier before the goods arrive. Without it you still record the goods and the supplier's bill when they come, as in Starter.",
-        cells: feature('purchasing.orders', 'available', fromGrowth),
+        needs: { feature: 'purchasing.orders' }, cells: feature('purchasing.orders', 'available', fromGrowth),
       },
-      { id: 'accounts', name: 'Accounts', summary: 'Profit and loss, balance sheet, journals, GST summary by HSN code', cells: fromGrowth },
-      { id: 'staff', name: 'Staff records', summary: 'Attendance and leave', cells: fromGrowth },
-      { id: 'documents', name: 'Documents', summary: 'Files kept with your business records', cells: fromGrowth },
+      { id: 'accounts', name: 'Accounts', summary: 'Profit and loss, balance sheet, journals, GST summary by HSN code', needs: { module: 'accounting' }, cells: fromGrowth },
+      { id: 'staff', name: 'Staff records', summary: 'Attendance and leave', needs: { module: 'hrm' }, cells: fromGrowth },
+      { id: 'documents', name: 'Documents', summary: 'Files kept with your business records', needs: { module: 'documents' }, cells: fromGrowth },
+      { id: 'payroll', name: 'Payroll', summary: 'Salary, deductions you set, payslips', needs: { module: 'payroll' }, cells: fromGrowth },
+      { id: 'projects', name: 'Projects', summary: 'Tasks, milestones, budgets, timesheets', needs: { module: 'projects' }, cells: fromGrowth },
       {
         id: 'industry', name: 'Industry pack', summary: 'Setup for your kind of shop',
         tip: 'A pack prepares GoDevsFlow for one trade, with its own words, item groups and reports. Packs are in preparation.',
-        cells: { starter: planned('One kind of shop', 'In preparation'), growth: planned('One kind of shop', 'In preparation'), enterprise: agreement() },
+        cells: { starter: planned('One kind of shop', 'In preparation'), growth: planned('One kind of shop', 'In preparation'), professional: planned('One kind of shop', 'In preparation'), enterprise: agreement() },
       },
       {
         id: 'reports', name: 'Reports', summary: 'Sales, stock and dues',
-        cells: { starter: yes('Standard reports'), growth: yes('Standard reports', 'And financial statements'), enterprise: yes('Standard reports', 'And financial statements') },
+        cells: { starter: yes('Standard reports'), growth: yes('Standard reports', 'And financial statements'), professional: yes('Standard reports', 'And financial statements, dealer reports'), enterprise: yes('Standard reports', 'And financial statements') },
       },
       {
         id: 'automation', name: 'Alerts and approvals', summary: 'Reminders, and a yes before something goes ahead',
         cells: feature('automation.approvals', 'available', {
-          starter: limited('Alerts and tasks'), growth: yes('Alerts, tasks, approvals', 'Approvals for purchase orders and leave'), enterprise: yes('Alerts, tasks, approvals', 'As in Growth'),
+          starter: limited('Alerts and tasks'), growth: yes('Alerts, tasks, approvals', 'Approvals for purchase orders and leave'), professional: yes('Alerts, tasks, approvals', 'Price changes too'), enterprise: yes('Alerts, tasks, approvals', 'As in Growth'),
         }),
       },
+    ],
+  },
+  {
+    group: 'Dealers and wholesale',
+    rows: [
+      {
+        id: 'lists', name: 'Dealer price lists', summary: 'The right price by itself on every bill',
+        tip: 'You give a customer a list with your price for each item, and bills, quotations and orders use it. In Growth a list holds one price per item. Quantities, dates and discounts by category are part of the price rules below.',
+        needs: { feature: 'wholesale.price_lists' }, cells: feature('wholesale.price_lists', 'available', { ...fromGrowth, growth: yes('Included', 'One price per item') }),
+      },
+      { id: 'sales-orders', name: 'Sales orders', summary: 'Keep the stock, deliver in parts, bill what goes out', needs: { feature: 'wholesale.sales_orders' }, cells: feature('wholesale.sales_orders', 'available', fromGrowth) },
+      {
+        id: 'price-rules', name: 'Price rules', summary: 'By quantity, category or design, with versions and approval',
+        tip: 'Several lists can apply to one dealer. Your order of importance decides, and every earlier version of a list can be brought back.',
+        needs: { feature: 'wholesale.advanced' }, cells: feature('wholesale.advanced', 'available', fromProfessional),
+      },
+      { id: 'dealers', name: 'Dealer classes', summary: 'Discount, credit limit and credit days for a whole group', needs: { feature: 'wholesale.advanced' }, cells: fromProfessional },
+      { id: 'back-orders', name: 'Back orders and order returns', summary: 'What is still missing, and who gets it when it comes', needs: { feature: 'wholesale.advanced' }, cells: fromProfessional },
     ],
   },
   {
@@ -183,15 +230,20 @@ export const COMPARISON: readonly { group: string; rows: readonly Capability[] }
     rows: [
       {
         id: 'integrations', name: 'Links to other software', summary: 'Work with the systems you already use',
-        tip: 'With Starter and Growth you bring in your item list and take out your reports as CSV files, which open in Excel. Growth also imports bank statements. A direct link to another system is made only by agreement, under Enterprise.',
-        cells: feature('api.public_access', 'available', { starter: limited('CSV files', 'Items in, reports out'), growth: limited('CSV files', 'And bank statements'), enterprise: agreement() }),
+        tip: 'Every plan brings in your item list and takes out your reports as CSV files, which open in Excel. From Growth on you can also import bank statements. We build a link to another system only by agreement, under Enterprise.',
+        cells: { starter: limited('CSV files', 'Items in, reports out'), growth: limited('CSV files', 'And bank statements'), professional: limited('CSV files', 'And the public API'), enterprise: agreement() },
+      },
+      {
+        id: 'api', name: 'Public API and webhooks', summary: 'For your own programmer',
+        tip: 'Your programmer can read items, stock, customers and bills with a key that you make and can take back, and be told when something happens. The links themselves are not part of the plan.',
+        needs: { feature: 'api.public_access' }, cells: feature('api.public_access', 'available', { ...fromProfessional, enterprise: agreement() }),
       },
       {
         id: 'database', name: 'Dedicated database', summary: 'Kept apart from other customers',
         tip: 'Every business is already separated from the others inside a shared database. A dedicated one would be an installation for you alone, set up by our team after we agree on it.',
-        cells: feature('infrastructure.dedicated', 'planned', { starter: no(), growth: no(), enterprise: agreement() }),
+        cells: feature('infrastructure.dedicated', 'planned', { starter: no(), growth: no(), professional: no(), enterprise: agreement() }),
       },
-      { id: 'support', name: 'Support', summary: 'The Support page shows how to reach us', cells: { starter: yes('Standard support'), growth: yes('Standard support'), enterprise: agreement() } },
+      { id: 'support', name: 'Support', summary: 'The Support page shows how to reach us', cells: { starter: yes('Standard support'), growth: yes('Standard support'), professional: yes('Standard support'), enterprise: agreement() } },
     ],
   },
 ];
@@ -202,6 +254,7 @@ export const COMPARISON: readonly { group: string; rows: readonly Capability[] }
 export const PATH: Record<PlanId, { value: string; text: string; when: string }> = {
   starter: { value: 'Get organised', text: 'See what you sold, what is in stock and who owes you, without searching through notebooks.', when: 'you want the daily work off paper' },
   growth: { value: 'Work as a team', text: 'Your bills feed your profit and loss, and a purchase order can wait for your approval before it goes ahead.', when: 'others buy, do the accounts or work alongside you' },
+  professional: { value: 'Run your wholesale', text: 'Each class of dealer has its own prices and credit, and you see what is still to be delivered and to whom.', when: 'many dealers buy from you at different prices' },
   enterprise: { value: 'Shape it around you', text: 'A database of your own, links to your systems and support are discussed and agreed before you start.', when: 'a standard plan does not cover your needs' },
 };
 
@@ -235,11 +288,11 @@ export const TEXT = {
   compareButton: 'Compare all features',
   compareTitle: 'Compare the plans',
   compareIntro: 'What each plan includes, and what is still to come.',
-  compareCaption: 'Features of the Starter, Growth and Enterprise plans.',
-  compareFootnote: 'Not sure? Start with Starter. You can try Growth during the same trial.',
+  compareCaption: 'Features of all plans.',
+  compareFootnote: 'Not sure? Start with Starter. You can try a larger plan during the same trial.',
 
   pathTitle: 'Move up when the business asks for it',
-  pathIntro: 'Moving from Starter to Growth keeps your records and everything you already use.',
+  pathIntro: 'Moving to a larger plan keeps your records and everything you already use.',
 
   faqEyebrow: 'Questions',
   faqTitle: 'Before you start',
@@ -259,20 +312,22 @@ export interface Question { q: string; a: string }
 const free = (n?: number) => days(n, (d) => `${d} days`, 'a free period');
 
 /** About the plans: on the homepage and on the page of all questions. */
-export const planQuestions = (trialDays?: number): readonly Question[] => [
-  { q: 'Can I start with Starter and upgrade later?', a: 'Yes. Choose Growth under Subscription & billing. During the trial you can switch at once and free of charge, and the trial still ends on the same day. On a paid plan you see the exact amount first and pay only the difference for the days left in your period; Growth then starts once the payment is confirmed. Your records stay where they are.' },
+export const planQuestions = (trialDays?: number, professional = false): readonly Question[] => [
+  { q: 'Can I start with Starter and upgrade later?', a: 'Yes. Choose the larger plan under Subscription & billing. During the trial you can switch at once and free of charge, and the trial still ends on the same day. On a paid plan you see the exact amount first and pay only the difference for the days left in your period; the plan then starts once the payment is confirmed. Your records stay where they are.' },
   { q: 'Can I use GoDevsFlow on my phone?', a: APP_IN_STORES
-    ? 'Yes. The Android and iPhone app is part of Growth. Starter works in the web browser, on a phone too, and does not include the app.'
-    : 'Every plan works in the web browser, on a phone too. The Android and iPhone app is part of Growth from the day it is released; it cannot be installed yet. Starter does not include the app.' },
-  { q: 'What happens when I reach a limit of my plan?', a: 'Each plan covers a number of users, branches and stock locations. At the limit, one more cannot be added. Everyone and everything you already have keeps working. You can move from Starter to Growth, or write to us.' },
+    ? 'Yes. The Android and iPhone app comes with every plan from Growth on. Starter works in the web browser, on a phone too, and does not include the app.'
+    : 'Every plan works in the web browser, on a phone too. The Android and iPhone app comes with every plan from Growth on, from the day it is released; it cannot be installed yet. Starter does not include the app.' },
+  { q: 'What happens when I reach a limit of my plan?', a: 'Each plan covers a number of users, branches and stock locations. At the limit, one more cannot be added. Everyone and everything you already have keeps working. You can move to a larger plan, or write to us.' },
   { q: 'Can I buy additional modules?', a: 'Some, yes. The modules on sale are listed inside the app, and what is left to add depends on your plan. You see the exact cost before you order, and the module starts once the payment is confirmed. It renews with your plan until you remove it under Subscription & billing; switching it off only hides it. Its records are never deleted.' },
-  { q: 'What is in the free trial?', a: `You get ${free(trialDays)} with exactly what the plan you choose includes, Starter or Growth, and no card is needed. Everything you enter stays when you subscribe. If the trial ends first, your records are kept but cannot be opened until your subscription starts.` },
+  { q: 'What is in the free trial?', a: `You get ${free(trialDays)} with exactly what the plan you choose includes, and no card is needed. Everything you enter stays when you subscribe. If the trial ends first, your records are kept but cannot be opened until your subscription starts.` },
   { q: 'How do I pay?', a: ONLINE_PAYMENTS_LIVE
     ? 'Online, inside the app, under Subscription & billing. Each order becomes an invoice, which you pay through Razorpay, our payment provider. The payment is confirmed automatically, and your plan starts once it is. We never take money by ourselves: each renewal brings an invoice, and you pay it.'
     : 'Today there is nothing to pay. You can start the free trial now; paid plans are not open yet. When they open, you will pay online, inside the app, under Subscription & billing, and your plan will start once the payment is confirmed. If your trial ends before that, your records are kept, but cannot be opened until you subscribe.' },
   { q: 'Can I cancel?', a: 'Yes, under Subscription & billing. Until you cancel, your plan renews by itself and each new period brings an invoice. After you cancel, it runs until the end of the period you have paid for, and you can change your mind until then. After that your records are kept, but cannot be opened until you subscribe again.' },
-  { q: 'Do you support more than one branch?', a: 'Yes. Each branch has its own stock, invoice series and staff access, and the books come together for the whole business. How many branches each plan covers will be published with the prices. If you have more than one branch today, write to us before you choose.' },
-  { q: 'Can I connect other applications?', a: 'Not directly today. You can bring in your item list and take out your reports as CSV files, which open in Excel. Growth can also import bank statements. If you need a direct link to a system you already use, ask us about Enterprise.' },
+  { q: 'Do you support more than one branch?', a: 'Yes. Each branch has its own stock, invoice series and staff access, and the books come together for the whole business. How many branches a plan covers stands with its price.' },
+  { q: 'Can I connect other applications?', a: professional
+    ? 'With Professional, your programmer can use the public API and webhooks. Every plan brings in your item list and takes out your reports as CSV files, which open in Excel. If you want us to build the link, ask us about Enterprise.'
+    : 'Not directly today. You can bring in your item list and take out your reports as CSV files, which open in Excel. Growth can also import bank statements. If you need a direct link to a system you already use, ask us about Enterprise.' },
   { q: 'Can we have a dedicated installation?', a: 'It can be discussed as part of an Enterprise agreement. It is not a standard option. Tell us what you need on the Contact page.' },
 ];
 

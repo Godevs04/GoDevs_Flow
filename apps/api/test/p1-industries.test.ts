@@ -130,7 +130,7 @@ describe('what Starter holds back', () => {
     const me = (await get(s.token, '/auth/me')).body;
     expect(me.activeModules).toEqual(expect.arrayContaining(['electronics', 'services', 'purchasing']));
     // Price lists and sales orders begin with Growth.
-    expect([...me.heldBack].sort()).toEqual(['purchasing.order.', 'wholesale.order.', 'wholesale.pricelist.']);
+    expect([...me.heldBack].sort()).toEqual(['purchasing.order.', 'wholesale.backorder.', 'wholesale.dealer.', 'wholesale.order.', 'wholesale.pricelist.', 'wholesale.pricelist.approve', 'wholesale.report.']);
   });
 
   it('a shop that also sells to dealers gets sales orders with Growth; moving down or changing the trade waits until open ones are finished', async () => {

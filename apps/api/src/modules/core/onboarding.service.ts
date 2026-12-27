@@ -6,7 +6,7 @@ import { AppError, conflict } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { runWithTenant } from '../../lib/tenant-context';
 import { copyOfPlan, FOR_SALE } from '../platform/plans';
-import { applyExperience, switchOnPlan } from './experience.service';
+import { applyExperience, switchOnDealers, switchOnPlan } from './experience.service';
 import { assertTradeOpen } from './industry-change.service';
 
 export const DEFAULT_PLAN_CODE = 'growth';
@@ -73,6 +73,7 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
       const available = includedModulesFor(plan.includedModules, input.organization.industry).filter((m) => publishedIds.has(m));
       if (available.length) await tx.moduleEntitlement.createMany({ data: available.map((moduleId) => ({ moduleId, status: 'available' as const, source: 'plan' as const })) });
       if (!(await applyExperience(owner.id))) await switchOnPlan(plan.includedModules, owner.id);
+      await switchOnDealers(plan, owner.id);
       return { organization: org, owner, branch };
     }),
   );

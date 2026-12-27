@@ -1,10 +1,10 @@
 import clsx from 'clsx';
-import { Building2, Check, Clock, Handshake, Minus, Plus, Store, Users, type LucideIcon } from 'lucide-react';
+import { Building2, Check, Clock, Handshake, Minus, Plus, Store, Users, Warehouse, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { KIND, type Capability, type Cell, type CellKind, type PlanId } from './content';
 import { InfoTip } from './InfoTip';
 
-export const PLAN_ICON: Record<PlanId, LucideIcon> = { starter: Store, growth: Users, enterprise: Building2 };
+export const PLAN_ICON: Record<PlanId, LucideIcon> = { starter: Store, growth: Users, professional: Warehouse, enterprise: Building2 };
 
 /** Sizes are in px: the root font size is 14 px, so `h-11` would be too small for a finger. */
 export const buttonClass = (tone: 'solid' | 'outline' | 'onDark', small = false) => clsx(

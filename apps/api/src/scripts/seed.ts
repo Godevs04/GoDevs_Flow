@@ -76,7 +76,12 @@ const PLANS = [
   {
     code: 'growth', name: 'Growth', description: 'Multi-branch operations with purchasing and accounts.',
     priceMonthlyMinor: 199_900, priceAnnualMinor: 1_999_000, trialDays: 14,
-    includedModules: [...BUSINESS, 'hrm', 'documents'], limits: { users: 15, branches: 5, warehouses: 10 }, features: APPROVED_FEATURES.growth, selfService: true,
+    includedModules: [...BUSINESS, 'hrm', 'payroll', 'projects', 'documents', 'wholesale'], limits: { users: 15, branches: 5, warehouses: 10 }, features: APPROVED_FEATURES.growth, selfService: true,
+  },
+  {
+    code: 'professional', name: 'Professional', description: 'Advanced wholesale, public API and webhooks for larger teams.',
+    priceMonthlyMinor: 399_900, priceAnnualMinor: 3_999_000, trialDays: 14,
+    includedModules: [...BUSINESS, 'hrm', 'payroll', 'projects', 'documents', 'wholesale'], limits: { users: 30, branches: 10, warehouses: 20 }, features: APPROVED_FEATURES.professional, selfService: true,
   },
   {
     code: 'enterprise', name: 'Enterprise', description: 'All modules, custom limits and dedicated deployment option.',

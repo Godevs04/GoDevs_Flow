@@ -12,8 +12,8 @@ import { hashPassword } from '../../lib/auth-tokens';
 import { syncModuleCatalog } from './catalog-sync';
 
 const price = z.number({ error: 'Set a price in paise (100 = ₹1)' }).int().min(0);
-/** Plans on public sale at launch. Enterprise is by enquiry and Professional is not ready, so neither is set up here. */
-const LAUNCH_PLANS = ['starter', 'growth'] as const;
+/** Plans on public sale. Enterprise is by enquiry, so it is not set up here. */
+const LAUNCH_PLANS = ['starter', 'growth', 'professional'] as const;
 const isLaunchPlan = (code: string): code is (typeof LAUNCH_PLANS)[number] => (LAUNCH_PLANS as readonly string[]).includes(code);
 
 const catalogueSchema = z.strictObject({
@@ -34,7 +34,7 @@ const catalogueSchema = z.strictObject({
   const codes = c.plans.map((p) => p.code);
   for (const code of LAUNCH_PLANS) if (codes.filter((x) => x === code).length !== 1) bad(['plans'], `There must be exactly one "${code}" plan`);
   c.plans.forEach((p, i) => {
-    if (!isLaunchPlan(p.code)) bad(['plans', i, 'code'], `Only ${LAUNCH_PLANS.join(' and ')} go on sale at launch. Add other plans later in the platform console`);
+    if (!isLaunchPlan(p.code)) bad(['plans', i, 'code'], `Only ${LAUNCH_PLANS.slice(0, -1).join(', ')} and ${LAUNCH_PLANS.at(-1)} go on sale at launch. Add other plans later in the platform console`);
     const waiting = notForSale(p.features ?? {});
     if (waiting.length) bad(['plans', i, 'features'], `${waiting.map((f) => featureDef(f).name).join(', ')} may not be sold yet`);
     for (const id of p.includedModules) {
