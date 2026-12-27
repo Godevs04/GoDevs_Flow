@@ -1,6 +1,6 @@
 # Final production review
 
-25 and 26 December 2026. For the owner. Branch `phase-6/launch`.
+25 to 27 December 2026. For the owner. Merged into `main` with request 7 on 27 December 2026, 00:31 UTC.
 
 **Verified** means it was read or tested on that day. **Assumed** and **recommended** are marked. Changed on live on 26 December, each time with the owner's yes and a verified backup: one database change (`20261230090000_agreed_prices`), the price of Growth, and the deployment of request 6. No plan was published and nothing was bought.
 
@@ -10,7 +10,7 @@
 - **Nobody can start a trial or buy today.** No plan is published on the live system.
 - **Real payments cannot be switched on yet.** There is no Razorpay business account connected, and the seller on live is still an invented company with an invented GSTIN.
 - Growth is ₹1,999 in the code and, since 26 December 2026, on live. Existing subscriptions keep their price.
-- **No scheduled backup runs yet.** The nightly job is built and waits for the owner's keys. Backups are made by hand; three were restored and compared, and every table matched.
+- **No scheduled backup runs yet.** The nightly job is built and waits for the owner's keys. Backups are made by hand; four were restored and compared, and every table matched.
 - **Apple asked for more information** about the iPhone app. The [reply is ready](../release/19-APP-REVIEW-REPLY.md); only the owner can record the video and send it.
 - Recommendation: before the first paying customer, use paid Render and paid Neon. Move to AWS when the credits arrive.
 
@@ -112,17 +112,17 @@ Hidden on the website, at sign-up and among the upgrades. Tested. The internal p
 **Done on 26 December:**
 
 - **`TRUST_PROXY` measured on live:** the server counts the caller's real address, and an invented address changes nothing.
-- **The website's content rule is strict** in this branch. It was tested with all browser journeys, and with Razorpay's real payment window and a made-up key. One library tries `eval`, is refused, and works without it.
+- **The website's content rule is strict**, and live since 27 December. Checked there in a browser: 11 pages of the app opened without a fault. The rule refuses one script that Cloudflare adds to count visitors; the site does not need it. It was tested with all browser journeys, and with Razorpay's real payment window and a made-up key. One library tries `eval`, is refused, and works without it.
 
-**Backup test:** three live backups were restored on this computer: 25 December 02:53 UTC, 25 December 21:26 UTC and 26 December 13:17 UTC. Every table matched. See [database backups](../execution/DATABASE_BACKUPS.md).
+**Backup test:** four live backups were restored on this computer: 25 December 02:53 and 21:26 UTC, 26 December 13:17 UTC and 27 December 00:31 UTC. Every table matched. See [database backups](../execution/DATABASE_BACKUPS.md).
 
 **A mistake to know about:** on 25 December a test ran against the owner's local development database, not against a test database. Two additions, `system_mails` and `agreed_prices`, were applied there without a backup first. Nothing was deleted, and live was checked and is untouched. A backup was then made and verified.
 
 ## 9. Website and phone app
 
-- **Website:** the pages answer. `/pricing` and `/questions` gave "not found"; in this branch they lead to the prices on the home page and to the questions page. No invented customers, numbers or awards were found.
+- **Website:** the pages answer. `/pricing` and `/questions` gave "not found"; now they lead to the prices on the home page and to the questions page. No invented customers, numbers or awards were found.
 - **Vercel:** the free plan is meant for non-commercial use. Check the terms before you sell (assumed, not confirmed with Vercel).
-- **Phone app:** version 1.0.0 (5) for iPhone and 1.0.0 (4) for Android exist. Build 6 for iPhone was ordered on 26 December with the owner's yes: a layout fix for the iPhone Duo and clearer messages for refused sales. No new Android build.
+- **Phone app:** version 1.0.0 (5) for iPhone and 1.0.0 (4) for Android exist. Build 6 for iPhone was ordered on 26 December with the owner's yes: a layout fix for the iPhone Duo and clearer messages for refused sales. It was uploaded to Apple on 27 December without errors. No new Android build.
 - **App Store:** version 1.0 (5) came back with guideline 2.1, a request for information. The sign-in given to Apple was a limited employee account, and the notes held one sentence. Both are corrected. Next: the video and the [reply](../release/19-APP-REVIEW-REPLY.md).
 - **Two faults found on the billing screen on 26 December and fixed in this branch:** on a laptop the item names were squeezed, and in the payment window the UPI amount was cut off, so 421 looked like 42.
 

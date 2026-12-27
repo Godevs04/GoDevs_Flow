@@ -73,6 +73,18 @@ SHA-256: `0cfb65013d97e3876ec083765382f354c127cbecb00a44665e12bb687ac95d0e`.
 
 With the owner's approval, Growth went from 2,499 to 1,999 rupees a month and from 24,990 to 19,990 a year. It was tried on that copy first: only `subscription_plans` and the staff log differed. The change checks itself and is undone as a whole if anything is not as expected. The 10 businesses on Growth keep 2,499. No plan was published.
 
+## 27 December 2026, 00:31 UTC: before a test user on live
+
+| Backup in `~/GoDevsFlow-backups/` | Taken (UTC) | Read back | Result |
+|---|---|---|---|
+| `neondb-2026-12-27T00-31-25-214Z` (**live, Neon**) | 00:31:25 | Right after, into an empty PostgreSQL 18 on this computer | Every table matches (rows and content) |
+
+SHA-256: `4b0dcf3faf6c304b0651c6a81fb45e382e64e58201be1efdfbd665af1068093b`.
+
+With the owner's approval, the user "Recording Test" (role Employee) was added to **GoDevsFlow Review Demo**. It exists to be deleted in the video for Apple. Nothing else was changed.
+
+**Do not use** the two folders `neondb-2026-12-26T14-37-30-057Z` and `neondb-2026-12-26T14-48-46-101Z`: those backups were interrupted and are not complete.
+
 ## The same for the server, later
 
 ```
