@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { uuid } from '../../lib/z';
 import { buildStatement, POINT_IN_TIME, STATEMENT_KINDS, STATEMENT_LABEL, statementCsv, type StatementKind } from '../accounting/statements';
+import { businessDay } from '../../lib/csv';
 import { branchIdsFor } from '../../lib/list';
 import { REPORT_EXPORTS } from '../reports/reports.routes';
 import { reportCsv } from '../reports/report-kit';
@@ -24,7 +25,7 @@ export const exportInputSchema = z.object({
 });
 export type ExportInput = z.infer<typeof exportInputSchema>;
 
-const stamp = (p: ExportInput['params']) => (p.from && p.to ? `${p.from}_to_${p.to}` : p.to ?? new Date().toISOString().slice(0, 10));
+const stamp = (p: ExportInput['params']) => (p.from && p.to ? `${p.from}_to_${p.to}` : p.to ?? businessDay());
 const period = (p: ExportInput['params'], pointInTime: boolean) => (pointInTime ? (p.to ? ` as at ${p.to}` : '') : p.from || p.to ? ` ${p.from ?? '…'} – ${p.to ?? 'today'}` : '');
 
 defineTrackedJob<ExportInput>('export.csv', {
