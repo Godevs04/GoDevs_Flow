@@ -1,8 +1,8 @@
 # Competitive feature tracker
 
-The one list of what GoDevsFlow can do, what is missing and what we decided. State of 31 December 2026, main `09bf818`.
+The one list of what GoDevsFlow can do, what is missing and what we decided. State of 31 December 2026, main `c22d4a3`.
 
-**How it was made:** the [audit list](../competitive-audit/CURRENT_IMPLEMENTATION_MATRIX.md) of the same day, brought up to today's code (requests 19 to 28; 21 and 29 are not merged yet), plus 12 functions that the programme names and the audit did not list. 293 functions in all.
+**How it was made:** the [audit list](../competitive-audit/CURRENT_IMPLEMENTATION_MATRIX.md) of the same day, brought up to today's code (requests 19 to 29; only 21 is not merged yet), plus 12 functions that the programme names and the audit did not list. 293 functions in all.
 
 ## Read this first
 

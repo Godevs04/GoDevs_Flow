@@ -45,7 +45,7 @@ Old reports were not trusted. Each defect has a test that fails on the old progr
 
 "Not tried there" is on purpose: it would need test records on the live system.
 
-**Found on the way:** the sizes of a shoe could change places in an order after an edit. Amounts and quantities were right. Corrected in request 29. It is approved and its checks are green; it is not merged yet.
+**Found on the way:** the sizes of a shoe could change places in an order after an edit. Amounts and quantities were right. Corrected in request 29, merged on 31 December. The new order is proven by tests; it was not seen on live, because the review shop has no products with sizes.
 
 ## GST request 21
 
@@ -110,7 +110,7 @@ Types, lint, generated papers, migrations against the described database, and al
 |---|---|---|
 | Technical debt | Defects 6, 7, 8, 10, 11 open | See the table above |
 | Function list | 11 functions broken | 2 at most; the tracker has today's state |
-| Release plan, implementation report | Nothing pushed or merged | Requests 22 to 28 are merged |
+| Release plan, implementation report | Nothing pushed or merged | Requests 22 to 29 are merged |
 | Regression results | GitHub's checks have not run | They ran and are green for request 21 |
 | `render.yaml` | Publish by hand | Publishes by itself |
 | Code of Footwear and Dairy | "Pilot" | Open for everybody, by your order; the setting on live counts |
