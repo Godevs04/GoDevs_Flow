@@ -1,5 +1,6 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import { create } from 'zustand';
+import { setGstRules } from '@godevsflow/shared/billing';
 import { can as allowed, isOwner } from '@godevsflow/shared/permissions';
 import { ApiError, configureClient, newEpoch, refresh, revoke, signIn as apiSignIn } from '@/api/client';
 import type { Session } from '@/api/types';
@@ -44,6 +45,7 @@ async function branchFor(s: Session) {
 configureClient({
   vault,
   onSession: (session) => {
+    setGstRules(session.gstRules);
     const prev = useSession.getState();
     if (prev.session && !same(prev.session, session)) cleaners.forEach((fn) => fn());
     const branchId = prev.branchId && session.branches.some((b) => b.id === prev.branchId) ? prev.branchId : null;

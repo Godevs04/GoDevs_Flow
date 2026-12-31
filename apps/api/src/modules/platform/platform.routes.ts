@@ -26,6 +26,7 @@ import { refreshLiveAccess } from '../../realtime';
 import { addedTo, copyOfPlan } from './plans';
 import { catalogueRouter } from './catalogue.routes';
 import { platformOpsRouter } from './platform-ops.routes';
+import { gstRulesRouter } from './gst-rules.routes';
 import { helpdeskRouter } from '../support/helpdesk.routes';
 import { beginSetup, checkCode, checkPassword, finishSetup, renewRecoveryCodes } from './staff-mfa.service';
 
@@ -495,3 +496,5 @@ platformRouter.use(platformOpsRouter);
 platformRouter.use(catalogueRouter);
 // ---- customer support: conversations, calls, enquiries -----------------------------
 platformRouter.use(helpdeskRouter);
+// ---- GST rules with their dates -----------------------------------------------------
+platformRouter.use(gstRulesRouter);

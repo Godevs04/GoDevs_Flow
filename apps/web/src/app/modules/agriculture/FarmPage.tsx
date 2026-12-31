@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Droplets, MapPinned, Sprout } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { slabsWith } from '@godevsflow/shared/billing';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date } from '../../../lib/format';
@@ -232,7 +233,7 @@ function CycleDrawer({ plot, plots, onClose }: { plot: Plot | null; plots: Plot[
             <Field label="HSN code" error={errors.hsn} hint="4, 6 or 8 digits">{(p) => <Input {...p} inputMode="numeric" value={f.produceHsn} onChange={(e) => setF({ ...f, produceHsn: e.target.value })} placeholder="0910" />}</Field>
             <Field label="GST rate on sales" error={errors.taxRate}>{(p) => (
               <Select {...p} value={f.produceTax ?? ''} onChange={(e) => setF({ ...f, produceTax: e.target.value === '' ? null : Number(e.target.value) })}>
-                <option value="">Choose…</option>{[0, 500, 1200, 1800].map((r) => <option key={r} value={r}>{r / 100}%{r === 0 ? ' (exempt / nil)' : ''}</option>)}
+                <option value="">Choose…</option>{slabsWith().map((r) => <option key={r} value={r}>{r / 100}%{r === 0 ? ' (exempt / nil)' : ''}</option>)}
               </Select>
             )}</Field>
             <p className="col-span-2 text-2xs text-ink-3">Fresh farm produce is usually nil-rated and processed produce often is not — check the HSN and rate for what you sell.</p>

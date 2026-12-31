@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BedDouble, Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { slabsWith, gstRule } from '@godevsflow/shared/billing';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
 import { useCan, useTenant } from '../../../lib/session';
 import { Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, Select, Table, TableSkeleton, Td, Th, Tr, pct, toast } from '../../../ui';
 import { ROOM_STATUS, useRoomTypes, type Room, type RoomType } from './shared';
 
-const GST_CHOICES = [0, 500, 1200, 1800, 2800];
 
 export function RoomsPage() {
   const can = useCan();
@@ -95,7 +95,7 @@ function TypeDialog({ value, onClose }: { value: RoomType | null; onClose: () =>
         <Field label="GST rate on tariff" error={errors.taxRate} hint="Choose the rate that applies to this tariff">{(p) => (
           <Select {...p} value={f.taxRate} onChange={(e) => setF({ ...f, taxRate: e.target.value })}>
             <option value="">Choose…</option>
-            {GST_CHOICES.map((r) => <option key={r} value={r}>{r / 100}%</option>)}
+            {slabsWith(f.taxRate === '' ? null : Number(f.taxRate)).map((r) => <option key={r} value={r}>{r / 100}%</option>)}
           </Select>
         )}</Field>
         <Field label="SAC" error={errors.sac}>{(p) => <Input {...p} value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} inputMode="numeric" />}</Field>
@@ -164,7 +164,7 @@ function GstSlabsPanel({ manage }: { manage: boolean }) {
 
 function SlabsDialog({ value, onClose }: { value: Slab[]; onClose: () => void }) {
   const qc = useQueryClient();
-  const [rows, setRows] = useState<{ upToMinor: number | null; taxRate: string }[]>(value.length ? value.map((x) => ({ upToMinor: x.upToMinor, taxRate: String(x.taxRate) })) : [{ upToMinor: null, taxRate: '1800' }]);
+  const [rows, setRows] = useState<{ upToMinor: number | null; taxRate: string }[]>(value.length ? value.map((x) => ({ upToMinor: x.upToMinor, taxRate: String(x.taxRate) })) : [{ upToMinor: null, taxRate: String(gstRule('usual').rate) }]);
   const save = useMutation({
     mutationFn: () => tenantApi.put('/hotel/settings', { gstSlabs: rows.map((r, i) => ({ upToMinor: i === rows.length - 1 ? null : r.upToMinor, taxRate: Number(r.taxRate) })) }),
     onSuccess: () => (toast.success('GST slabs saved'), void qc.invalidateQueries({ queryKey: ['hotel', 'settings'] }), onClose()),
@@ -185,11 +185,11 @@ function SlabsDialog({ value, onClose }: { value: Slab[]; onClose: () => void })
             {i === rows.length - 1
               ? <p className="pb-2 text-[13px] text-ink-3">{rows.length > 1 ? `Above ${money(rows[i - 1]?.upToMinor ?? 0)}` : 'Every tariff'}</p>
               : <Field label="Tariff per night up to">{(p) => <MoneyInput {...p} value={r.upToMinor} onChange={(v) => set(i, { upToMinor: v })} />}</Field>}
-            <Field label="GST">{(p) => <Select {...p} value={r.taxRate} onChange={(e) => set(i, { taxRate: e.target.value })}>{GST_CHOICES.map((g) => <option key={g} value={g}>{pct(g)}</option>)}</Select>}</Field>
+            <Field label="GST">{(p) => <Select {...p} value={r.taxRate} onChange={(e) => set(i, { taxRate: e.target.value })}>{slabsWith(Number(r.taxRate)).map((g) => <option key={g} value={g}>{pct(g)}</option>)}</Select>}</Field>
             {rows.length > 1 ? <button aria-label="Remove slab" className="mb-2 text-ink-3 hover:text-danger" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Trash2 className="size-4" /></button> : <span />}
           </div>
         ))}
-        {rows.length < 8 && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setRows([...rows.slice(0, -1), { upToMinor: null, taxRate: '500' }, rows[rows.length - 1]!])}>Add slab</Button>}
+        {rows.length < 8 && <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => setRows([...rows.slice(0, -1), { upToMinor: null, taxRate: rows[rows.length - 1]!.taxRate }, rows[rows.length - 1]!])}>Add slab</Button>}
         <p className="text-2xs text-ink-3">Limits must increase from slab to slab; the last slab has no upper limit.</p>
       </div>
     </Dialog>

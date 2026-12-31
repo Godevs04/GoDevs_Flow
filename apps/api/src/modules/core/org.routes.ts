@@ -7,8 +7,14 @@ import { emptied, idParam, isDuplicateKey, parse, parsePatch } from '../../lib/h
 import { uid } from '../../lib/list';
 import { requirePermission } from '../../middleware/auth';
 import { assertRoomFor } from './limits';
+import { gstinChangeOf, gstinHistory, recordGstin } from './gst-registration';
 
 export const orgRouter = Router();
+
+/** Two people changing a GSTIN at once would leave a wrong history. */
+const sameGstin = (read: string | null, locked: unknown) => {
+  if ((read ?? null) !== ((locked as { gstin: string | null }[])[0]?.gstin ?? null)) throw conflict('Somebody else changed the GSTIN just now. Load the page again.');
+};
 
 /** Restricts a branch query to the branches the user may see (Prisma where fragment on branches.id). */
 export function branchFilter(req: Request): { id?: { in: string[] } } {
@@ -35,7 +41,13 @@ orgRouter.patch('/organization', requirePermission('core.organization.configure'
   if (!before) throw notFound('Organisation');
   const { address, ...rest } = input;
   const cleared = emptied(rest, ['legalName', 'gstin', 'pan', 'phone', 'email']);
+  const change = gstinChangeOf(req);
   const org = await inTransaction(async (tx) => {
+    if ('gstin' in rest && (before.gstin ?? null) !== (rest.gstin ?? null)) {
+      sameGstin(before.gstin, await tx.$queryRaw(Prisma.sql`SELECT gstin FROM organizations WHERE id = ${before.id}::uuid FOR UPDATE`));
+      const copies = before.gstin ? await tx.branch.findMany({ where: { gstin: before.gstin }, select: { id: true }, orderBy: { id: 'asc' } }) : [];
+      for (const branchId of [null, ...copies.map((b) => b.id)]) await recordGstin(req, { branchId, before: before.gstin, after: rest.gstin }, change);
+    }
     // The first branch got its own copy of the GSTIN at signup. A copy follows, so that a corrected or ended registration holds for every bill.
     if ('gstin' in rest && before.gstin && before.gstin !== rest.gstin) await tx.branch.updateMany({ where: { gstin: before.gstin }, data: { gstin: rest.gstin ?? null } });
     return tx.organization.update({
@@ -46,6 +58,11 @@ orgRouter.patch('/organization', requirePermission('core.organization.configure'
   const changes = diff(before, org, ORG_FIELDS);
   if (Object.keys(changes).length) await audit(req, { action: 'organization.updated', entity: 'organization', entityId: org.id, changes, summary: 'Organisation profile updated' });
   res.json(org);
+});
+
+/** Which GSTIN counted when, for the business and its branches. */
+orgRouter.get('/organization/gst-registrations', requirePermission('core.organization.view'), async (_req, res) => {
+  res.json({ items: await gstinHistory() });
 });
 
 // ---- branches ---------------------------------------------------------------
@@ -81,6 +98,10 @@ orgRouter.patch('/branches/:id', requirePermission('core.branch.edit', { branchF
     if (archive === false) {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM branches WHERE "organizationId" = ${before.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
       if ((await tx.branch.findUnique({ where: { id }, select: { archivedAt: true } }))?.archivedAt) await assertRoomFor('branches', req.auth!.userId);
+    }
+    if ('gstin' in input && (before.gstin ?? null) !== (input.gstin ?? null)) {
+      sameGstin(before.gstin, await tx.$queryRaw(Prisma.sql`SELECT gstin FROM branches WHERE "organizationId" = ${before.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`));
+      await recordGstin(req, { branchId: id, before: before.gstin, after: input.gstin }, gstinChangeOf(req));
     }
     return tx.branch.update({ where: { id }, data: { ...input, ...emptied(input, ['gstin', 'phone']), ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } });
   })

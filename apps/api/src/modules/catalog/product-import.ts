@@ -2,7 +2,7 @@
  * Items from a spreadsheet, and back into one. Rows with a problem are named and left out; the good ones are added. Existing items
  * are never changed. In a trade that sells by size, rows of one name with a colour or size become one style with its sizes.
  */
-import { barcodeForms, followsPrice, GST_BY_PRICE, withoutGst } from '@godevsflow/shared/billing';
+import { barcodeForms, followsPrice, gstRule, withoutGst } from '@godevsflow/shared/billing';
 import { isColourAxis, isSizeAxis, SIZE_SYSTEMS, type SizeSystem, variantCodes } from '@godevsflow/shared/industry';
 import type { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
@@ -105,7 +105,7 @@ export async function readProductSheet(csv: string, o: { stock: boolean; categor
       if (tracking === 'serial' && plu) throw new Error('An item sold by weight cannot have serial numbers');
       // "5/18": shoes and clothes, whose rate follows the price.
       const byPrice = /^5\s*%?\s*\/\s*18\s*%?$/.test(get('gst'));
-      const gst = byPrice ? GST_BY_PRICE.rate : get('gst') ? decimal(get('gst'), 2, 'GST') : 0;
+      const gst = byPrice ? gstRule('by_price').rate : get('gst') ? decimal(get('gst'), 2, 'GST') : 0;
       const money = (k: string, label: string) => (get(k) ? decimal(get(k), 2, label) : undefined);
       const months = get('warranty');
       if (months && !/^\d{1,3}$/.test(months)) throw new Error(`Warranty "${months}" must be a number of months`);

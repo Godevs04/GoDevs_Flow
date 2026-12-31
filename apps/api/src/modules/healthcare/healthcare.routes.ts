@@ -3,6 +3,7 @@
  * token queue, consultation records (separately permissioned and audited on every read) and visit
  * billing through the shared sales service. Practice management only; not a certified EMR.
  */
+import { knownGstRate } from '@godevsflow/shared/billing';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, inTransaction } from '../../db/client';
@@ -84,7 +85,7 @@ healthcareRouter.get('/clinic/settings', requireAnyPermission(['healthcare.docto
   res.json({ settings, consultationProduct: product, disclaimer: NOT_EMR });
 });
 
-const GST = z.union([z.literal(0), z.literal(500), z.literal(1200), z.literal(1800)], { message: 'Choose a GST rate' });
+const GST = z.number({ error: 'Choose a GST rate' }).int().refine(knownGstRate, 'Choose a GST rate');
 const SAC = z.string().trim().regex(/^\d{4,8}$/, 'Enter a 4 to 8 digit SAC');
 
 healthcareRouter.put('/clinic/settings', requirePermission('healthcare.settings.configure'), async (req, res) => {

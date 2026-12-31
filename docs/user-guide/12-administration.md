@@ -20,6 +20,11 @@ QR codes, financial year, negative-stock policy and discount limits.
 - A branch with its own GSTIN uses that one. A branch without one uses the organisation's.
 - Bills already made never change. Goods returned from an old bill give back the GST that the bill carried.
 - To end a registration, empty the GSTIN here and save.
+- **When you change the GSTIN**, the page asks from which day the new one counts, today at the latest. If the old number was only
+  mistyped, tick **The old GSTIN was a typing mistake**. **GSTIN over time** below then shows which number counted when.
+- A bill keeps the GSTIN it was made with, also when you print it again later. Bills from before January 2027 did not
+  store it: they show today's GSTIN.
+- For the GST on a supplier's bill, the date of that bill decides. If you were registered on that day, it is a credit; otherwise it is part of the cost.
 - **The composition scheme is not supported yet.** Under it you may not collect GST, and the bill needs its own wording.
   With your GSTIN entered, the app would add GST to your bills. Speak to your accountant before you use the app for billing.
 

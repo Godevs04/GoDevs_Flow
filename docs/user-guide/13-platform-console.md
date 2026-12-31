@@ -119,6 +119,20 @@ closed, so that the customer can pay online.
 whose grace period has passed. The same check also runs automatically on the server, so the button is only needed
 to see the result at once.
 
+## GST rules
+
+The rates and limits that every business works with, each with the day it begins: the rates to choose from, the rate of shoes
+and clothes that follows the price, the table a new hotel starts with, and the usual rate for new items. Everybody in the
+console can read them. Only super admins change them:
+
+1. **Propose** a rule with its first day. A proposal does nothing.
+2. **Approve** it with the number of the notification or Act. From its first day it counts for new bills of all businesses.
+3. An approved rule can be **taken back** until the day before it begins. After that it is only followed by a newer one.
+
+Bills already made never change, and goods returned give back the GST of their bill. Items with a fixed rate keep it: when
+a rate itself is replaced, each business still changes its items. Hotels that saved a table of their own keep it.
+Read the notification itself before you approve; every step is in the platform audit with your name.
+
 ## Email
 
 What became of the emails GoDevsFlow itself sends: address confirmation, new passwords, trial and payment messages, answers

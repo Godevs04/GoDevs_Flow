@@ -1,4 +1,4 @@
-import { calculateDocument, lineTax, ordersInPlan, stateCodeOf, type CalcLineInput, type LineTax, type TaxedItem, mrpError, wholeQtyError } from '@godevsflow/shared/billing';
+import { indiaDay, calculateDocument, lineTax, ordersInPlan, stateCodeOf, type CalcLineInput, type LineTax, type TaxedItem, mrpError, wholeQtyError } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawExecute } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -68,12 +68,12 @@ const day = (v: string | undefined) => (v ? new Date(v) : null);
  * The GST of a line on a supplier's bill. Only a registered supplier can charge it, and without their GSTIN it can never be claimed,
  * so it is not booked: the rate is 0, and a rate typed all the same is refused with the way out. Otherwise the typed rate, or the item's.
  */
-export function supplierTax(supplier: { name: string; gstin?: string | null }, p: (TaxedItem & { cessRate?: number | null }) | undefined, typed: number | undefined, i: number): LineTax & { cessRate: number } {
+export function supplierTax(supplier: { name: string; gstin?: string | null }, p: (TaxedItem & { cessRate?: number | null }) | undefined, typed: number | undefined, i: number, day?: string): LineTax & { cessRate: number } {
   if (!supplier.gstin?.trim()) {
     if (typed) throw new AppError('VALIDATION_FAILED', `${supplier.name} has no GSTIN on record, so there is no GST to claim. Enter their GSTIN on the supplier's page, or set the GST rate to 0%.`, { fields: { [`lines.${i}.taxRate`]: 'The supplier has no GSTIN' } });
     return { taxRate: 0, cessRate: 0 };
   }
-  return { ...(typed != null ? { taxRate: typed } : lineTax(p)), cessRate: p?.cessRate ?? 0 };
+  return { ...(typed != null ? { taxRate: typed } : lineTax(p, day)), cessRate: p?.cessRate ?? 0 };
 }
 
 async function supplierContext(supplierId: string, sellerState?: string | null) {
@@ -122,6 +122,9 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     });
     const received = input.lines.map((l, i) => ({ ...l, qtyMilli: bought[i]!.qtyMilli, freeQtyMilli: bought[i]!.freeQtyMilli, unitPriceMinor: bought[i]!.unitPriceMinor }));
 
+    // The day of the bill decides about its GST.
+    const billDate = input.supplierInvoiceDate ? new Date(input.supplierInvoiceDate) : undefined;
+    const gstDate = billDate ?? new Date();
     const calcLines: CalcLineInput[] = received.map((l, i) => {
       const p = products.get(l.productId)!;
       if (p.tracking === 'batch' && !l.batchNo?.trim()) throw new AppError('VALIDATION_FAILED', `Enter the batch number for ${p.name}`, { fields: { [`lines.${i}.batchNo`]: 'Required' } });
@@ -135,7 +138,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       const whole = wholeQtyError(p, l.qtyMilli) ?? wholeQtyError(p, l.freeQtyMilli ?? 0);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
       if (p.tracking === 'serial' && (l.serialNos?.length ?? 0) * 1000 !== l.qtyMilli + (l.freeQtyMilli ?? 0)) throw new AppError('VALIDATION_FAILED', `Enter one serial number per unit of ${p.name}`, { fields: { [`lines.${i}.serialNos`]: 'Serial count must match quantity' } });
-      return { qtyMilli: input.lines[i]!.qtyMilli, unitsMilli: l.qtyMilli, unitPriceMinor: input.lines[i]!.unitPriceMinor, discountRate: l.discountRate, ...supplierTax(supplier, p, l.taxRate, i), priceIncludesTax: false };
+      return { qtyMilli: input.lines[i]!.qtyMilli, unitsMilli: l.qtyMilli, unitPriceMinor: input.lines[i]!.unitPriceMinor, discountRate: l.discountRate, ...supplierTax(supplier, p, l.taxRate, i, indiaDay(gstDate)), priceIncludesTax: false };
     });
     let calc;
     try {
@@ -160,10 +163,9 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       }
     }
 
-    const billDate = input.supplierInvoiceDate ? new Date(input.supplierInvoiceDate) : undefined;
     const bill = await assertNewDelivery(ctx, { supplierId: supplier.id, alikeSupplierIds: input.alikeSupplierIds, branchId: branch.id, purchaseOrderId: input.purchaseOrderId, billNo: input.farmGate ? undefined : input.supplierInvoiceNo, billDate, lines: received }, input.separateFrom);
 
-    const taxUse: TaxUse = (await separatesInputGst(branch.id)) ? 'credit' : 'cost';
+    const taxUse: TaxUse = (await separatesInputGst(branch.id, gstDate)) ? 'credit' : 'cost';
     const number = await nextNumber('GRN', { scope: branch.code, fyStartMonth: ctx.settings.fyStartMonth });
     const receiptId = newId();
     const ref = { kind: 'purchase_receipt', id: receiptId, number };

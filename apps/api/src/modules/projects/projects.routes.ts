@@ -1,3 +1,4 @@
+import { gstRule } from '@godevsflow/shared/billing';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, type Prisma } from '../../db/client';
@@ -298,8 +299,8 @@ projectsRouter.post('/projects/:id/milestones/:mid/bill', requirePermission('pro
   const ctx = await ctxFrom(req);
   const productId = p.billingProductId
     ?? await serviceProduct(ctx, p.kind === 'construction'
-      ? { sku: 'SRV-CONSTRUCTION', name: 'Construction services — stage billing', hsn: '995411', taxRate: 1800 }
-      : { sku: 'SRV-PROJECT', name: 'Project services — milestone billing', hsn: '998311', taxRate: 1800 });
+      ? { sku: 'SRV-CONSTRUCTION', name: 'Construction services — stage billing', hsn: '995411', taxRate: gstRule('usual').rate }
+      : { sku: 'SRV-PROJECT', name: 'Project services — milestone billing', hsn: '998311', taxRate: gstRule('usual').rate });
   const lines = [{ productId, qtyMilli: 1000, unitPriceMinor: m.amountMinor, name: `${p.code} · ${m.name}`.slice(0, 120) }];
   if (input.preview) return void res.json(await quoteSale(ctx, { branchId: p.branchId, customerId: p.customerId, lines }));
   const inv = await inTransaction(async () => {

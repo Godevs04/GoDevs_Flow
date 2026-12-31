@@ -4,6 +4,7 @@
  * redemption, memberships with a billing discount, visit checkout through the shared sales service
  * (services plus retail products with stock), commissions from real invoices, and client history.
  */
+import { gstRule, knownGstRate } from '@godevsflow/shared/billing';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
@@ -25,7 +26,7 @@ import { membershipOut, PACKAGE_INCLUDE, packageOut, PLAN_INCLUDE, planOut } fro
 export const salonRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
 const orgId = () => currentTenant()!.organizationId;
-const GST = z.union([z.literal(0), z.literal(500), z.literal(1200), z.literal(1800)], { message: 'Choose a GST rate' });
+const GST = z.number({ error: 'Choose a GST rate' }).int().refine(knownGstRate, 'Choose a GST rate');
 const SAC = z.string().trim().regex(/^\d{4,8}$/, 'Enter a 4 to 8 digit SAC');
 const PAYMENTS = z.array(z.object({ method: PAY_METHOD, amountMinor: minor, reference: optStr(80) })).max(10).default([]);
 const timeOf = (d: Date) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -73,7 +74,7 @@ salonRouter.get('/salon/services', requireAnyPermission(['salon.service.view', '
 });
 
 salonRouter.post('/salon/services', requirePermission('salon.service.manage'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(2).max(120), priceMinor: minor, minutes: z.number().int().min(5).max(600), taxRate: GST.default(1800), sac: SAC.default('999721'), commissionRate: rate.optional(), categoryId: uuid.optional() }), req.body);
+  const input = parse(z.object({ name: z.string().trim().min(2).max(120), priceMinor: minor, minutes: z.number().int().min(5).max(600), taxRate: GST.default(() => gstRule('usual').rate), sac: SAC.default('999721'), commissionRate: rate.optional(), categoryId: uuid.optional() }), req.body);
   if (input.categoryId && !(await db().category.findUnique({ where: { id: input.categoryId }, select: { id: true } }))) throw notFound('Category');
   const n = await db().product.count({ where: { sku: { startsWith: 'SAL-' } } });
   const p = await inTransaction(async (tx) => {
@@ -179,7 +180,7 @@ salonRouter.get('/salon/package-plans', requireAnyPermission(['salon.package.vie
 });
 
 salonRouter.post('/salon/package-plans', requirePermission('salon.package.manage'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(3).max(120), priceMinor: minor.refine((v) => v > 0, 'Enter the package price'), taxRate: GST.default(1800), sac: SAC.default('999722'), validityDays: z.number().int().min(7).max(1100).default(180), items: z.array(z.object({ serviceId: uuid, sessions: z.number().int().min(1).max(100) })).min(1).max(10) }), req.body);
+  const input = parse(z.object({ name: z.string().trim().min(3).max(120), priceMinor: minor.refine((v) => v > 0, 'Enter the package price'), taxRate: GST.default(() => gstRule('usual').rate), sac: SAC.default('999722'), validityDays: z.number().int().min(7).max(1100).default(180), items: z.array(z.object({ serviceId: uuid, sessions: z.number().int().min(1).max(100) })).min(1).max(10) }), req.body);
   const svc = (await db().product.findMany({ where: { id: { in: input.items.map((i) => i.serviceId) }, ...MENU_CANDIDATES } })).filter(isMenuService);
   if (svc.length !== new Set(input.items.map((i) => i.serviceId)).size) throw new AppError('VALIDATION_FAILED', 'Packages contain services from the menu', { fields: { items: 'Unknown service' } });
   const plan = await inTransaction(async (tx) => {
@@ -261,7 +262,7 @@ salonRouter.get('/salon/membership-plans', requireAnyPermission(['salon.package.
 });
 
 salonRouter.post('/salon/membership-plans', requirePermission('salon.package.manage'), async (req, res) => {
-  const input = parse(z.object({ name: z.string().trim().min(3).max(120), feeMinor: minor, taxRate: GST.default(1800), sac: SAC.default('999729'), discountRate: rate.refine((v) => v > 0 && v <= 5000, 'Between 0.01% and 50%'), appliesTo: z.enum(['services', 'all']).default('services'), validityDays: z.number().int().min(30).max(1100).default(365) }), req.body);
+  const input = parse(z.object({ name: z.string().trim().min(3).max(120), feeMinor: minor, taxRate: GST.default(() => gstRule('usual').rate), sac: SAC.default('999729'), discountRate: rate.refine((v) => v > 0 && v <= 5000, 'Between 0.01% and 50%'), appliesTo: z.enum(['services', 'all']).default('services'), validityDays: z.number().int().min(30).max(1100).default(365) }), req.body);
   const plan = await inTransaction(async (tx) => {
     const p = await sellableProduct(`Membership: ${input.name}`, 'membership', input.feeMinor, input.taxRate, input.sac);
     return tx.salonMembershipPlan.create({ data: { name: input.name, productId: p.id, discountRate: input.discountRate, appliesTo: input.appliesTo, validityDays: input.validityDays } });

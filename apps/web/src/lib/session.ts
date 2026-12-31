@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { can as canEval, isOwner } from '@godevsflow/shared/permissions';
+import { setGstRules, type GstRule } from '@godevsflow/shared/billing';
 import type { Entitlements } from '@godevsflow/shared/entitlements';
 import { configureRealm, setToken } from './api';
 
@@ -23,6 +24,7 @@ export interface TenantSession {
   confirmEmail?: boolean;
   entitlements?: Entitlements;
   requirePurchaseOrder?: boolean;
+  gstRules?: GstRule[];
   /** `chargesGst` is false for a branch without a GSTIN: its bills carry no GST. */
   branches: { id: string; name: string; code: string; isDefault: boolean; chargesGst?: boolean }[];
   navigation: NavEntry[];
@@ -47,6 +49,7 @@ export const useTenant = create<TenantStore>((set, get) => ({
   branchId: null,
   setSession: (token, session) => {
     if (token !== null || session === null) setToken('tenant', token);
+    setGstRules(session?.gstRules);
     const stored = localStorage.getItem(BRANCH_KEY);
     const branchId = session
       ? (session.branches.find((b) => b.id === (get().branchId ?? stored))?.id ?? session.branches.find((b) => b.isDefault)?.id ?? session.branches[0]?.id ?? null)

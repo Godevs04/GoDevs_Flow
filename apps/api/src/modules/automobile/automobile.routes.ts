@@ -7,6 +7,7 @@
  * /jobs/:id/deliver (services pack), which apply the workshop rules in workshop.service.ts. Job card
  * reads and writes go through job-store.ts.
  */
+import { gstRule } from '@godevsflow/shared/billing';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { assertPriceMrp } from '../catalog/mrp';
@@ -366,7 +367,7 @@ async function labourProductId() {
   const found = await db().product.findFirst({ where: { sku: 'SRV-LABOUR' }, select: { id: true } });
   if (found) return found.id;
   try {
-    const p = await db().product.create({ data: { name: 'Labour charges', sku: 'SRV-LABOUR', kind: 'service', unit: 'hr', taxRate: 1800, priceIncludesTax: false, trackInventory: false, tracking: 'none', hsn: '998714' } });
+    const p = await db().product.create({ data: { name: 'Labour charges', sku: 'SRV-LABOUR', kind: 'service', unit: 'hr', taxRate: gstRule('usual').rate, priceIncludesTax: false, trackInventory: false, tracking: 'none', hsn: '998714' } });
     return p.id;
   } catch (e) {
     if (!isDuplicateKey(e)) throw e;

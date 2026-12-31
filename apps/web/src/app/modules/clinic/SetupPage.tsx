@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, Plus, Settings2, Stethoscope, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { slabsWith } from '@godevsflow/shared/billing';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { money } from '../../../lib/format';
@@ -162,7 +163,7 @@ function Services({ canAdd }: { canAdd: boolean }) {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Type">{(p) => <Select {...p} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{Object.entries(TYPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
               <Field label="Price (incl. GST)">{(p) => <MoneyInput {...p} value={price} onChange={setPrice} />}</Field>
-              <Field label="GST rate">{(p) => <Select {...p} value={f.taxRate} onChange={(e) => setF({ ...f, taxRate: e.target.value })}>{[0, 500, 1200, 1800].map((r) => <option key={r} value={r}>{r / 100}%</option>)}</Select>}</Field>
+              <Field label="GST rate">{(p) => <Select {...p} value={f.taxRate} onChange={(e) => setF({ ...f, taxRate: e.target.value })}>{slabsWith(Number(f.taxRate)).map((r) => <option key={r} value={r}>{r / 100}%</option>)}</Select>}</Field>
               <Field label="SAC">{(p) => <Input {...p} value={f.sac} inputMode="numeric" onChange={(e) => setF({ ...f, sac: e.target.value })} />}</Field>
             </div>
             <Button variant="primary" className="w-full" disabled={f.name.trim().length < 2 || price == null} loading={add.isPending} onClick={() => add.mutate()}>Add</Button>
@@ -192,7 +193,7 @@ function Billing({ canEdit }: { canEdit: boolean }) {
         but confirm the rate and SAC with your tax adviser before you start billing. Bills issued earlier keep the rate they were issued with.
       </div>
       <div className="grid grid-cols-3 gap-3">
-        <Field label="GST on consultation">{(p) => <Select {...p} disabled={!canEdit} value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })}>{[0, 500, 1200, 1800].map((x) => <option key={x} value={x}>{x === 0 ? 'Nil / exempt (0%)' : `${x / 100}%`}</option>)}</Select>}</Field>
+        <Field label="GST on consultation">{(p) => <Select {...p} disabled={!canEdit} value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })}>{slabsWith(Number(f.rate)).map((x) => <option key={x} value={x}>{x === 0 ? 'Nil / exempt (0%)' : `${x / 100}%`}</option>)}</Select>}</Field>
         <Field label="SAC on the invoice">{(p) => <Input {...p} disabled={!canEdit} inputMode="numeric" value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} />}</Field>
         <Field label="Default slot">{(p) => <Select {...p} disabled={!canEdit} value={f.slot} onChange={(e) => setF({ ...f, slot: e.target.value })}>{[10, 15, 20, 30].map((m) => <option key={m} value={m}>{m} min</option>)}</Select>}</Field>
       </div>

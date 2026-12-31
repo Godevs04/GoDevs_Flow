@@ -252,6 +252,9 @@ model Organization {
   // moving in
   openingSetup OpeningSetup?
 
+  // gst.prisma
+  gstRegistrations GstRegistration[]
+
   @@index([status])
   @@map("organizations")
 }

@@ -1,3 +1,4 @@
+import type { GstRule } from '@godevsflow/shared/billing';
 import type { Entitlements } from '@godevsflow/shared/entitlements';
 import type { ProductDetails } from '@godevsflow/shared/industry';
 /** Response shapes of the existing API, limited to the fields the app reads. Money is in paise, quantities in thousandths. */
@@ -8,6 +9,8 @@ export interface Session {
   user: { id: string; name: string; email: string };
   organization: { id: string; name: string; slug: string; industry: string; currency: string; status: string };
   subscription: { planCode: string; status: string; trialEndsAt?: string | null; currentPeriodEnd: string; standing: 'good' | 'grace' | 'lapsed' } | null;
+  /** The GST rules of today, and those already approved for later. */
+  gstRules?: GstRule[];
   grants: string[];
   activeModules: string[];
   branchAccess: { all: boolean; branchIds: string[] };

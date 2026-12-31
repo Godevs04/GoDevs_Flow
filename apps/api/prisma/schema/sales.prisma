@@ -88,6 +88,8 @@ model SalesInvoice {
   loyaltyEarned     Int            @default(0)
   loyaltyRedeemed   Int            @default(0)
   notes             String?
+  /// GSTIN of the seller when the bill was made. '' = not registered then; NULL = a bill from before this was kept.
+  sellerGstin       String?
   idempotencyKey    String?
   /// Template version the invoice was issued with: API `template: { id, version }`.
   templateId        String?        @db.Uuid
