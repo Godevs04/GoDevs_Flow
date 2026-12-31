@@ -236,7 +236,7 @@ export function RegisterPage() {
         <label className="mt-4 flex items-center justify-between gap-3 rounded-control bg-brand-soft px-3 py-2 text-[13px]">
           <span className="text-ink-2">Free trial of</span>
           <select
-            className="rounded-[6px] border border-line-strong bg-white px-2 py-1 font-medium text-ink"
+            className="rounded-[6px] border border-line-strong bg-white py-1 pl-2 pr-7 font-medium text-ink"
             value={chosen?.code ?? ''}
             onChange={(e) => setPlanCode(e.target.value || null)}
             aria-label="Plan for the free trial"

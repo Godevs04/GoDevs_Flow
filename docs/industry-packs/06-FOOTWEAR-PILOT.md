@@ -1,6 +1,8 @@
 # Footwear: trial in a real shop and on real phones
 
-Decided by the owner on 31 December 2026: Dairy and packaged foods may be opened. **Footwear stays closed** until this trial is done and the owner says yes again.
+**Update, 31 December 2026, 12:52 IST: the owner opened Footwear for everybody**, before this trial and before the test on real phones. Both are still to be done; a trial shop can now sign up without an invitation.
+
+Before that, the same day: Decided by the owner on 31 December 2026: Dairy and packaged foods may be opened. **Footwear stays closed** until this trial is done and the owner says yes again.
 
 **Status: nothing on this page has been performed. No shop has been chosen or contacted.**
 

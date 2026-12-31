@@ -1,6 +1,6 @@
 # Footwear, phase 6: sign-up, and letting one trial shop in (31 December 2026)
 
-Footwear stays closed to the public. No database migration. No change to plans, prices, subscriptions, Dairy or existing businesses.
+When this was built, Footwear stayed closed to the public; the owner opened it for everybody on 31 December 2026, 12:52 IST. No database migration. No change to plans, prices, subscriptions, Dairy or existing businesses.
 
 ## Four questions for a shoe shop
 
