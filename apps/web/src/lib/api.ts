@@ -75,7 +75,31 @@ export const refresh = async (realm: Realm) => (await refreshOutcome(realm)) ===
 /** A server that takes the connection and never answers must not keep a page waiting for ever. */
 const REFRESH_TIMEOUT_MS = 20_000;
 
-/** Single-flight refresh: concurrent 401s share one refresh request. */
+/**
+ * All tabs of the website send the same cookie, and the server takes a cookie that comes a second time for a stolen one and ends the
+ * session. So one tab renews at a time; the next one waits and then sends the cookie the first has just received.
+ *
+ * A tab the browser has frozen could hold its turn for ever, so nobody waits longer than a renewal may take. A browser without this
+ * function goes on without a turn, as before.
+ */
+async function inTurn<T>(realm: Realm, renew: () => Promise<T>): Promise<T> {
+  // Not there in old browsers, nor on an address without https.
+  const locks = (navigator as { locks?: LockManager }).locks;
+  if (!locks) return renew();
+  let mine = false;
+  try {
+    // The limit is for waiting only: once it is this tab's turn, it no longer counts.
+    return await locks.request(`gdf-refresh-${realm}`, { signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) }, () => {
+      mine = true;
+      return renew();
+    });
+  } catch (e) {
+    if (mine) throw e;
+    return renew();
+  }
+}
+
+/** Single-flight refresh: concurrent 401s share one refresh request, and the tabs of a browser take turns. */
 export function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
   const s = realms[realm];
   s.refreshing ??= (async () => {
@@ -84,7 +108,7 @@ export function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
       if (!(await awake())) return 'unreachable';
       // `keepalive`: the browser finishes this even when the page is left or reloaded meanwhile, and keeps the new cookie. Otherwise the
       // next page would come with the used one, which the server takes for a stolen token.
-      const res = await fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', keepalive: true, credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) });
+      const res = await inTurn(realm, () => fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', keepalive: true, credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) }));
       if (!res.ok) {
         if (res.status !== 401 && res.status !== 403) return 'unreachable';
         s.token = null;
