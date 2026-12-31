@@ -16,6 +16,7 @@ const PAGES: Record<string, Href> = {
   '/app/customers': '/customers', '/app/suppliers': '/suppliers', '/app/expenses': '/expenses', '/app/employees': '/employees', '/app/attendance': '/attendance',
   '/app/leave': '/leave', '/app/holidays': '/holidays', '/app/reimbursements': '/claims', '/app/reports': '/reports', '/app/approvals': '/approvals', '/app/help': '/help',
   '/app/expiry': '/stock/expiring', '/app/sales-orders': '/sales-orders', '/app/price-lists': '/price-lists', '/app/dealers': '/dealers', '/app/back-orders': '/back-orders',
+  '/app/settings/moving-in': '/moving-in',
 };
 
 /**

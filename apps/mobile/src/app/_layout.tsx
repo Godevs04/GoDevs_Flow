@@ -87,6 +87,7 @@ function Root({ bar }: { bar: 'light' | 'dark' }) {
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
           <Stack.Screen name="plan" options={{ title: 'Plan and use' }} />
           <Stack.Screen name="about-business" options={{ title: 'About your business' }} />
+          <Stack.Screen name="moving-in" options={{ title: 'Moving in' }} />
           <Stack.Screen name="help/index" options={{ title: 'Help & support' }} />
           <Stack.Screen name="help/[id]" options={{ title: 'Request' }} />
           <Stack.Screen name="help/new" options={{ title: 'New request' }} />

@@ -46,6 +46,7 @@ export default function Profile() {
         </View>
         {can('core.subscription.view') ? <ListItem title="Plan and use" chevron onPress={() => router.push('/plan')} /> : null}
         {can('core.organization.configure') ? <ListItem title="About your business" chevron onPress={() => router.push('/about-business')} /> : null}
+        {can('accounting.opening.manage') ? <ListItem title="Moving in from another program" chevron onPress={() => router.push('/moving-in')} /> : null}
       </Panel>
       {session.branches.length > 1 ? <View style={s.tight}><Txt v="heading">Active branch</Txt><BranchPicker /></View> : null}
       <Panel title="Security">
