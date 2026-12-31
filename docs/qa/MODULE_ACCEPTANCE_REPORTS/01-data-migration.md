@@ -48,12 +48,15 @@ Left out on purpose: old paid bills, Excel files as such (CSV and pasting instea
 |---|---|---|---|
 | Server, all | 1,056 | 0 | 3: two speed tests with very large lists and the queue on Redis run only when asked for |
 | Phone app, all | 266 | 0 | 0 |
+| Website units and shared rules | 139 and 126 | 0 | 0 |
 | Website in the browser, all 119 | 116 | 0 | 3: one needs a mail service, two need a payment provider. The test servers have neither |
 | Types and style: server, website, phone app | clean | | |
 
 Found and repaired while testing in the browser: after finishing, every difference was shown as "—"; the comparison and the list of old bills were cut off on a phone; the GST credit was called "not checked" after it was confirmed; an entry by hand for a supplier stood in the list of customers; the sample file had dates after the start.
 
 **Two notes on the browser tests.** In the first run three tests failed. Reports open with "this month", which was empty just after midnight on 1 January. The tests now ask for the last 90 days; that repair is a request of its own, because main has the same weakness. Two wholesale tests pass only once on the same demo data, so the full run was made on a freshly filled database, as on GitHub.
+
+**Found by GitHub, not by us:** the plain SQL copies of the database (`database/sql`) had not been made again after the two migrations. They are now, in parts 1 and 3.
 
 **Not tested:** real phones and simulators (the app was tested by its test programs and packed for iPhone, not looked at on a device), the hosted server and database, files from other programs, a real shop.
 
