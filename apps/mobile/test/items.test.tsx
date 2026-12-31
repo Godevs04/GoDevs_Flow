@@ -225,3 +225,24 @@ test('ITEM-018 an unknown barcode leads to adding it, for those who may', async 
   await fireEvent.press(await screen.findByText('Add design with this barcode'));
   expect(router.push).toHaveBeenCalledWith({ pathname: '/products/new', params: { barcode: '4006381333931' } });
 });
+
+test('ITEM-040 a shoe price between the two clean ones and an HSN the rule is not for are pointed out, and can be saved', async () => {
+  const shoe = { name: 'Shoe', taxRate: 500, details: { gstByPrice: true }, salePriceMinor: 270_000, mrpMinor: null, hsn: '6406' };
+  const show = async (p: object, chargesGst: boolean) => {
+    queryClient.clear();
+    mockParams = { id: 'p1' };
+    await open(<EditItem />, (c) => (c.path === '/products/p1' ? detail({ ...shoe, ...p }) : undefined), { branches: [{ id: 'b1', name: 'Main', code: 'MN', isDefault: true, chargesGst }] });
+    await screen.findByDisplayValue('Shoe');
+  };
+  await show({}, true);
+  expect(screen.getByText(/₹2,625 or less has 5%/)).toBeTruthy();
+  expect(screen.getByText(/not for parts of shoes/)).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Selling price'), '2600');
+  await fireEvent.changeText(screen.getByLabelText('HSN (optional)'), '6403');
+  await waitFor(() => expect(screen.queryByText(/₹2,625 or less has 5%/)).toBeNull());
+  expect(screen.queryByText(/Check HSN/)).toBeNull();
+  await screen.unmount();
+  // A shop that charges no GST has no use for the price notice.
+  await show({ hsn: '6403' }, false);
+  expect(screen.queryByText(/₹2,625 or less has 5%/)).toBeNull();
+});

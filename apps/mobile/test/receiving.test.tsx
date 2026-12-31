@@ -337,3 +337,33 @@ test('GRN-024 who receives goods can add the photo also where documents may only
   expect(await open([...sees, 'purchasing.receipt.create'])).toBe(true);
   expect(await open(sees)).toBe(false);
 });
+
+test('GRN-030 a branch without a GSTIN is told that the GST on the bill is part of the cost', async () => {
+  const branches = (chargesGst?: boolean) => [{ id: 'b1', name: 'Main', code: 'MN', isDefault: true, ...(chargesGst === undefined ? {} : { chargesGst }) }];
+  for (const [chargesGst, label] of [[false, 'GST, part of the cost'], [true, 'GST'], [undefined, 'GST']] as const) {
+    queryClient.clear();
+    await start(undefined, { branches: branches(chargesGst) });
+    startDirect({ id: 's1', name: 'Anbu Traders', gstin: '33ABCDE1234F1Z5' }, 'b1', '2026-12-31');
+    addItem(make('Soap'));
+    setLine(draft().lines[0]!.key, { qty: '10', rate: '100' });
+    const v = await show(<Review />);
+    expect(await screen.findByText(label)).toBeTruthy();
+    expect(screen.queryAllByText('GST, part of the cost')).toHaveLength(chargesGst === false ? 1 : 0);
+    // What is sent stays the supplier's bill. Where the GST goes is for the server to decide.
+    expect(body()).not.toHaveProperty('taxUse');
+    await v.unmount();
+    clearDraft();
+  }
+});
+
+test('GRN-031 a saved receipt says where its GST went, whatever the branch is today', async () => {
+  const receipt = { id: 'r1', number: 'GRN-1', date: '2026-12-31', status: 'posted', kind: 'receipt', supplierId: 's1', supplier: { name: 'Anbu Traders' }, branchId: 'b1', lines: [], taxableMinor: 100_000, taxMinor: 18_000, totalMinor: 118_000, balanceMinor: 0, note: null };
+  for (const [taxUse, label] of [['cost', 'GST, part of the cost'], ['credit', 'GST'], [undefined, 'GST']] as const) {
+    queryClient.clear();
+    mockParams = { id: 'r1' };
+    await start((c) => (c.path === '/purchases/r1' ? { status: 200, body: { receipt: { ...receipt, taxUse }, returns: [] } } : undefined));
+    const v = await show(<Receipt />);
+    expect(await screen.findByText(label)).toBeTruthy();
+    await v.unmount();
+  }
+});
