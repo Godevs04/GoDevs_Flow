@@ -18,7 +18,7 @@ import Expiring from '@/app/stock/expiring';
 import Quarantine from '@/app/stock/quarantine';
 import NewTransfer from '@/app/stock/transfer-new';
 import Transfers from '@/app/stock/transfers';
-import { detailForm, readDetails } from '@/features/items/details';
+import { DetailFields, detailForm, readDetails } from '@/features/items/details';
 import { clearOrder, startOrder as startPurchase, useOrder } from '@/features/orders/draft';
 import { clearDraft, expiryFrom, lineErrors, receiptBody, setLine, startDirect, useDraft, type OpenDraft } from '@/features/receiving/draft';
 import { clearCart, useCart } from '@/features/sales/cart';
@@ -120,6 +120,20 @@ test('FOOD-001 a receipt carries the packing date, works out the expiry, and kee
   expect(lineErrors(useDraft.getState().lines[0]!)).toEqual({});
   const body = receiptBody(useDraft.getState() as OpenDraft, { prices: false, mayPay: false, drawer: false, shortInNote: false });
   expect(body.lines[0]).toMatchObject({ unitId: 'c12', qtyMilli: 4000, batchNo: 'GH-1', packedDate: '2026-12-01', expiryDate: '2027-08-28', rejectedQtyMilli: 12000, rejectReason: 'Tins dented' });
+});
+
+test('SHOE-012 the size system is changed on the style for all its sizes, and only shown on a size', async () => {
+  const change = jest.fn();
+  const value = detailForm({ footwear: { articleNo: 'AR-7', sizeSystem: 'UK' } });
+  const view = await show(<DetailFields value={value} onChange={change} errors={{}} has="sizes" />);
+  expect(screen.getByText('For all its sizes. The numbers stay as they are')).toBeTruthy();
+  await pick('Sizes are in', 'EU');
+  expect(change).toHaveBeenCalledWith(expect.objectContaining({ footwear: expect.objectContaining({ articleNo: 'AR-7', sizeSystem: 'EU' }) }));
+  await view.unmount();
+  await show(<DetailFields value={value} onChange={change} errors={{}} has="style" />);
+  expect(screen.getByText('Set on the style')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText(/^Sizes are in, /));
+  expect(screen.queryByText('EU')).toBeNull();
 });
 
 test('FOOD-002 the facts of an item: kept as text, sent as numbers, checked first', () => {

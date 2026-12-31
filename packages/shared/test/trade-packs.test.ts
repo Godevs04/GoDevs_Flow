@@ -67,6 +67,10 @@ describe('trades that are being tried', () => {
     }
     expect(mayChoose('retail')).toBe(true);
   });
+
+  it('promise nothing at sign-up that a plan on sale does not have', () => {
+    for (const k of PILOT_INDUSTRIES) expect(`${experienceFor(k)!.name} ${experienceFor(k)!.about}`).not.toMatch(/dealer|wholesale|price list|sales order|branch/i);
+  });
 });
 
 it('writes a size as the name does, whatever order the attributes come back in', () => {

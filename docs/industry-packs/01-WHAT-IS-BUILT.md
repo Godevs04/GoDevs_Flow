@@ -9,7 +9,8 @@ now. **Not built** is said plainly.
 |---|---|---|
 | Style with article number, brand, kind, group, upper, sole, season | New | Kept with the item as checked fields; shown on web and phone |
 | Sizes in UK, US, EU, CM; colour; own SKU, barcode, price, MRP, cost and stock for each size | Extended | Each size is an item of its own. Codes read like `RUN-BLK-07` |
-| Width and finish | Existing | Further attributes; up to four for a style |
+| Width and finish | Extended | Further attributes; up to four for a style. Also in the import and the downloaded list |
+| One size system for a style and all its sizes | New | Kept with the style from its first size on. A new usual system in the settings does not change it; a correction on the style goes to all its sizes, and no number is converted |
 | Size table to make, price, order, receive, bill and count | New | One table of colours by sizes, in each of these places |
 | Import and export with sizes | New | One row for each size; rows of one name become one style. The list can be downloaded |
 | Copy a style | New | With its sizes, without stock |

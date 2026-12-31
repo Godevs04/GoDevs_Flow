@@ -278,7 +278,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
             )}</Field>
           </>
         )}
-        <DetailFields kind={starts?.details} value={d.details} onChange={(details) => set({ details })} errors={errors} sizeSystem={sizeSystem} />
+        <DetailFields kind={starts?.details} value={d.details} onChange={(details) => set({ details })} errors={errors} sizeSystem={sizeSystem} has={!d.variantGroupId ? undefined : d.variantGroupId === d.id ? 'sizes' : 'style'} />
         <Checkbox className="col-span-2" checked={d.nonReturnable ?? false} onChange={(e) => set({ nonReturnable: e.target.checked })} label="Non-returnable" description="Returns are refused and bills name the item in their terms (e.g. innerwear, cut fabric, opened software). Applies to bills raised after the change." />
         <CustomFieldsEditor entity="product" value={d.custom} onChange={(custom) => set({ custom })} errors={errors} />
         <button type="submit" hidden />

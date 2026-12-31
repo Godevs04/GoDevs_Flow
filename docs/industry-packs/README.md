@@ -10,6 +10,10 @@ database was changed, nothing was deployed, no app was built, and no live plan, 
 | [02 How it is built](02-DESIGN.md) | Diagrams, tables, endpoints, rights, reuse and security |
 | [03 Test results](03-TEST-RESULTS.md) | What was run and what came out |
 | [04 Release plan](04-RELEASE-PLAN.md) | Live migration, way back, release notes, limits, checklist |
+| [06 Footwear pilot](06-FOOTWEAR-PILOT.md) | Trial with a real shoe shop and on real phones, before Footwear is opened |
+| [07 Review of request 12](07-REVIEW-REQUEST-12.md) | What was merged, checks, findings. Written after the merge |
+| [08 Footwear, phase 0](08-FOOTWEAR-PHASE-0.md) | Audit before the rollout: what exists, what is partial, what is missing |
+| [09 Footwear, phase 1](09-FOOTWEAR-PHASE-1.md) | Widths in lists and one size system for a style |
 | [05 User guide](05-USER-GUIDE.md) | How a shoe shop and a dairy shop work with it |
 
 ## Where each asked-for result is

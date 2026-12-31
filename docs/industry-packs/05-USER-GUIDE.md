@@ -13,9 +13,12 @@ back, whether each returned pair must be looked at, and whether a pair may come 
 
 ### 2. Add a style
 **Styles, New style.** A style is the shoe as a whole, for example "Runner". Fill in the price, the MRP and the article number. Open it and
-press **Make variants**, choose colours and sizes. Each pair now has a code of its own, such as `RUN-BLK-07`, and a barcode.
+press **Make variants**, choose colours and sizes. For widths, press **Add attribute** and name it Width. Each pair now has a code of its own, such as `RUN-BLK-07`, and a barcode.
+The style keeps its size system from then on. You can correct it on the style; all its sizes follow, and the numbers stay as they are.
 
-You have a list already? Press **Import**. Give each size a row with the same name and its own colour and size. The window tells you before saving what is
+You have a list already? Press **Import**. Give each size a row with the same name and its own colour and size. If a style comes in
+several widths, add a column called **Width**. A column called **Size system** may say UK, US, EU or CM; without it, the system of your
+settings is used. The window tells you before saving what is
 ready and what is left out, and why.
 
 ![A style with its sizes and colours](../user-guide/screenshots/footwear-style.png)
