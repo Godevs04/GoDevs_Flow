@@ -102,8 +102,11 @@ describe('GST credit from before the start', () => {
     expect([await ledger(o, '1305'), await ledger(o, '1301'), await ledger(o, '3200')]).toEqual([9_000_00, 0, -10_000_00]);
     expect(await get(o.token, `/financials/gst?from=${daysOn(-40)}&to=${daysOn(0)}`)).toMatchObject({ inputTaxMinor: gst.inputTaxMinor });
     await refused(post(o.token, '/opening/gst-credit/confirm', { checkedOn: daysOn(1) }), 422);
+    const named = async () => (await get(o.token, '/opening/reconciliation')).lines.map((l: Json) => l.name).filter((x: string) => x.startsWith('GST credit'));
+    expect(await named()).toEqual(['GST credit from before (not checked)']);
     const c = await made(post(o.token, '/opening/gst-credit/confirm', { checkedOn: daysOn(0) }));
     expect(c.gstCredit).toMatchObject({ checkedOn: daysOn(0), entered: { ...credit, cess: 0 } });
+    expect(await named()).toEqual(['GST credit from before']);
     expect([await ledger(o, '1305'), await ledger(o, '1301'), await ledger(o, '1302'), await ledger(o, '1303'), await ledger(o, '1304')]).toEqual([0, 4_000_00, 4_000_00, 1_000_00, 0]);
     await refused(post(o.token, '/opening/gst-credit/confirm', { checkedOn: daysOn(0) }), 409);
 

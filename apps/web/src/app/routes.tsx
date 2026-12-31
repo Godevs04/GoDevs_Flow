@@ -31,6 +31,7 @@ import { ModulesPage } from './pages/ModulesPage';
 import { RolesPage } from './pages/RolesPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { IndustryPage } from './pages/IndustryPage';
+import { MovingInPage } from './pages/moving-in/MovingInPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
 // ---- SaaS billing & support access (platform work package) ----
@@ -63,6 +64,7 @@ export const tenantRoutes: RouteObject[] = [
       { path: 'modules', element: <Gate permission="core.module.view"><ModulesPage /></Gate> },
       { path: 'settings', element: <Gate permission="core.organization.view"><SettingsPage /></Gate> },
       { path: 'settings/industry', element: <Gate permission="core.organization.configure"><IndustryPage /></Gate> },
+      { path: 'settings/moving-in', element: <Gate permission="accounting.opening.manage"><MovingInPage /></Gate> },
       { path: 'settings/integrations', element: <Gate permission="core.organization.configure"><IntegrationsPage /></Gate> },
       { path: 'audit', element: <Gate permission="core.audit.view"><AuditPage /></Gate> },
       // ---- SaaS billing & support access (platform work package) ----

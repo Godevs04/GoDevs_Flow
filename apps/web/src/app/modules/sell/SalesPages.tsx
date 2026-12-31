@@ -362,7 +362,7 @@ function VoidDialog({ inv, onReturn, onClose }: { inv: Invoice; onReturn: () => 
   );
 }
 
-export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor, onClose }: { customerId: string; customerName: string; suggestedMinor?: number; onClose: () => void }) {
+export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor, oldBill, onClose }: { customerId: string; customerName: string; suggestedMinor?: number; /** This bill from before the start is settled first. */ oldBill?: { id: string; number: string }; onClose: () => void }) {
   const qc = useQueryClient();
   const branchId = useTenant((s) => s.branchId);
   const [amount, setAmount] = useState<number | null>(suggestedMinor ?? null);
@@ -370,9 +370,10 @@ export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor,
   const [reference, setReference] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: () => postOnce<{ number: string; allocations?: { number: string }[] }>(`/customers/${customerId}/receipts`, { amountMinor: amount ?? 0, method, reference: reference || undefined, branchId: branchId ?? undefined }),
+    mutationFn: () => postOnce<{ number: string; allocations?: { number: string }[]; oldBills?: { number: string }[] }>(`/customers/${customerId}/receipts`, { ...(oldBill ? { openingBillId: oldBill.id } : {}), amountMinor: amount ?? 0, method, reference: reference || undefined, branchId: branchId ?? undefined }),
     onSuccess: (r) => {
-      toast.success(`Receipt ${r.number} saved${r.allocations?.length ? ` — settled ${r.allocations.map((a) => a.number).join(', ')}` : ''}`);
+      const settled = [...(r.oldBills ?? []), ...(r.allocations ?? [])].map((a) => a.number);
+      toast.success(`Receipt ${r.number} saved${settled.length ? `. Settled ${settled.join(', ')}` : ''}`);
       for (const k of ['sale', 'sales', 'customer', 'customers', 'customer-statement', 'registers', 'register', 'money-summary']) void qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
@@ -381,7 +382,7 @@ export function ReceivePaymentDialog({ customerId, customerName, suggestedMinor,
   return (
     <Dialog open onClose={onClose} title={`Receive payment from ${customerName}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!amount} loading={save.isPending} onClick={() => save.mutate()}>Save receipt</Button></>}>
-      <p className="mb-3 text-[13px]">The amount settles this customer's oldest unpaid bills first.{method === 'cash' && ' Cash goes into your open shift\'s drawer.'}</p>
+      <p className="mb-3 text-[13px]">{oldBill ? <>The amount settles the old bill {oldBill.number} first, then the oldest unpaid bills.</> : "The amount settles this customer's oldest unpaid bills first."}{method === 'cash' && ' Cash goes into your open shift\'s drawer.'}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Amount" error={errors.amountMinor}>{(f) => <MoneyInput {...f} autoFocus value={amount} onChange={setAmount} />}</Field>
         <Field label="Method" error={errors.method}>{(f) => <Select {...f} value={method} onChange={(e) => setMethod(e.target.value)}>{['cash', 'upi', 'card', 'bank', 'other'].map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</Select>}</Field>

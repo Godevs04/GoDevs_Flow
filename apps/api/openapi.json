@@ -27268,6 +27268,21 @@
       "tenantSession": []
      }
     ],
+    "parameters": [
+     {
+      "name": "for",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "customers",
+        "suppliers",
+        "accounts"
+       ]
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "OK",
@@ -27287,6 +27302,9 @@
       "$ref": "#/components/responses/Error"
      },
      "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
       "$ref": "#/components/responses/Error"
      }
     }

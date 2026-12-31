@@ -60,7 +60,7 @@ export async function reconciliation(typed?: OldTotals) {
     line('supplierAdvances', 'Advances to suppliers', list('supplier', 'advance'), totals.supplierAdvancesMinor),
     line('stock', 'Stock at cost', bal('1200'), totals.stockMinor, { otherMinor: stockOther, required: true }),
     ...accounts.filter((a) => !['receivable', 'payable', 'inventory'].includes(a.subtype ?? '') && (bal(a.code) || totals.accounts?.[a.code] != null))
-      .map((a) => line(`account:${a.code}`, a.name, usualSide(a) === 'debit' ? bal(a.code) : -bal(a.code) || 0, totals.accounts?.[a.code])),
+      .map((a) => line(`account:${a.code}`, a.subtype === 'gst_before' && s.gstCreditConfirmedAt ? 'GST credit from before' : a.name, usualSide(a) === 'debit' ? bal(a.code) : -bal(a.code) || 0, totals.accounts?.[a.code])),
     line('netWorth', 'Net worth: capital and profit so far', -bal(OPENING_EQUITY) || 0, totals.netWorthMinor),
   // An advance or net worth of nothing, with nothing typed, is no question.
   ].filter((l) => l.required || l.oursMinor !== 0 || l.oldMinor !== null);

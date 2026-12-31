@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/client';
+import type { Prisma } from '../../generated/prisma/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError } from '../../lib/errors';
@@ -76,8 +77,15 @@ for (const [path, who] of [['customers', 'customer'], ['suppliers', 'supplier']]
 
 openingRouter.get('/opening/batches', ...manage, async (req, res) => {
   const { limit, skip, page: p } = page(req);
-  const [items, total] = await Promise.all([db().migrationBatch.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: limit }), db().migrationBatch.count()]);
-  res.json({ items: items.map(batchOut), total, page: p, limit });
+  const { for: step } = parse(z.object({ for: z.enum(['customers', 'suppliers', 'accounts']).optional() }), req.query);
+  // Entries by hand have one kind for both sides: whose bill it is decides where they belong.
+  const byHand = { customers: { customerId: { not: null } }, suppliers: { supplierId: { not: null } } };
+  const where: Prisma.MigrationBatchWhereInput = !step ? {} : step === 'accounts' ? { kind: 'accounts' } : { OR: [{ kind: step }, { kind: 'bill', bills: { some: byHand[step] } }] };
+  const [items, total] = await Promise.all([db().migrationBatch.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: limit }), db().migrationBatch.count({ where })]);
+  const hand = items.filter((b) => b.kind === 'bill').map((b) => b.id);
+  const bills = hand.length ? await db().openingBill.findMany({ where: { batchId: { in: hand } }, select: { batchId: true, customer: { select: { name: true } }, supplier: { select: { name: true } } } }) : [];
+  const names = new Map(bills.map((b) => [b.batchId, b.customer?.name ?? b.supplier?.name]));
+  res.json({ items: items.map((b) => ({ ...batchOut(b), partyName: names.get(b.id) ?? null })), total, page: p, limit });
 });
 
 openingRouter.post('/opening/batches/:id/undo', ...manage, async (req, res) => {

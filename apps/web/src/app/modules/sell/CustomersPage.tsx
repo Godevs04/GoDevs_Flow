@@ -17,6 +17,7 @@ import {
   toast, useDebounced,
 } from '../../../ui';
 import { CancelDialog } from '../CancelDialog';
+import { type OldBill, OldBills } from '../OldBills';
 import { ReceivePaymentDialog } from './SalesPages';
 import { METHOD_LABEL, STATUS_LABEL, STATUS_TONE } from './shared';
 
@@ -162,7 +163,8 @@ export function CustomerDrawer({ customer, onClose, onSaved }: { customer: Custo
 interface CustomerDetail {
   customer: Customer;
   invoices: { id: string; number: string; kind: string; date: string; totalMinor: number; balanceMinor: number; status: string; lines?: { name: string }[] }[];
-  receipts: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations?: { number: string }[]; voidedAt?: string | null; voidReason?: string | null }[];
+  oldBills?: OldBill[];
+  receipts: { id: string; number: string; date: string; amountMinor: number; method: string; reference?: string; allocations?: { number: string }[]; oldBills?: { number: string }[]; voidedAt?: string | null; voidReason?: string | null }[];
   stats: { spent: number; visits: number; last?: string };
   creditNotes: { id: string; number: string; balanceMinor: number; date: string }[];
   /** `limited`: bills, payments and totals are those of this person's branches. What is owed in all is on the customer. */
@@ -179,7 +181,7 @@ export function CustomerDetailPage() {
   const [tab, setTab] = useState<'bills' | 'receipts' | 'statement' | 'dealer' | 'measurements'>('bills');
   const [cancelling, setCancelling] = useState<{ id: string; number: string; amountMinor: number } | null>(null);
   const [editing, setEditing] = useState(false);
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState<true | OldBill | null>(null);
   const [archiving, setArchiving] = useState(false);
   const detail = useQuery({ queryKey: ['customer', id], queryFn: () => tenantApi.get<CustomerDetail>(`/customers/${id}`) });
   const statement = useQuery({ queryKey: ['customer-statement', id], queryFn: () => tenantApi.get<Statement>(`/customers/${id}/statement`), enabled: tab === 'statement' });
@@ -190,7 +192,7 @@ export function CustomerDetailPage() {
   });
   if (detail.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><div className="grid grid-cols-1 gap-3 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 rounded-panel" />)}</div></div>;
   if (detail.isError) return <><PageHeader title="Customer" /><Panel><ErrorState error={detail.error} onRetry={() => detail.refetch()} /></Panel></>;
-  const { customer: c, invoices, receipts, stats, creditNotes, branches } = detail.data!;
+  const { customer: c, invoices, oldBills = [], receipts, stats, creditNotes, branches } = detail.data!;
   const measurements = Object.entries(c.measurements ?? {});
   const used = c.creditLimitMinor ? Math.min(100, Math.round((Math.max(0, c.balanceMinor) / c.creditLimitMinor) * 100)) : null;
   return (
@@ -214,6 +216,7 @@ export function CustomerDetailPage() {
         <CustomFieldsPanel entity="customer" values={c.custom} />
         <Attachments entityType="customer" entityId={c.id} title="Files (KYC, agreements, GST certificate)" />
       </div>
+      <OldBills rows={oldBills} onPay={can('crm.receipt.create') ? setPaying : undefined} />
       <Panel flush>
         <div className="border-b border-line px-4 py-3">
           <Tabs value={tab} onChange={setTab} items={[
@@ -244,7 +247,7 @@ export function CustomerDetailPage() {
           <Table>
             <thead><tr><Th>Receipt</Th><Th>Date</Th><Th>Method</Th><Th>Settled</Th><Th align="right">Amount</Th><Th /></tr></thead>
             <tbody>{receipts.map((r) => (
-              <Tr key={r.id}><Td className="font-mono whitespace-nowrap">{r.number}{r.voidedAt && <span title={r.voidReason ?? undefined}><Badge tone="danger" className="ml-2 font-sans">Cancelled</Badge></span>}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td>{METHOD_LABEL[r.method] ?? r.method}{r.reference && <span className="text-ink-3"> · {r.reference}</span>}</Td><Td className="text-ink-2">{r.allocations?.map((a) => a.number).join(', ') || 'On account'}</Td><Td align="right" className="font-medium">{money(r.amountMinor)}</Td><Td align="right">{!r.voidedAt && isOwner && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Cancel</Button>}</Td></Tr>
+              <Tr key={r.id}><Td className="font-mono whitespace-nowrap">{r.number}{r.voidedAt && <span title={r.voidReason ?? undefined}><Badge tone="danger" className="ml-2 font-sans">Cancelled</Badge></span>}</Td><Td className="text-ink-2">{dateTime(r.date)}</Td><Td>{METHOD_LABEL[r.method] ?? r.method}{r.reference && <span className="text-ink-3"> · {r.reference}</span>}</Td><Td className="text-ink-2">{[...(r.oldBills ?? []).map((a) => `Old bill ${a.number}`), ...(r.allocations ?? []).map((a) => a.number)].join(', ') || 'On account'}</Td><Td align="right" className="font-medium">{money(r.amountMinor)}</Td><Td align="right">{!r.voidedAt && isOwner && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Cancel</Button>}</Td></Tr>
             ))}</tbody>
           </Table>
         ))}
@@ -266,7 +269,7 @@ export function CustomerDetailPage() {
         {tab === 'measurements' && <div className="p-4"><Meta items={measurements.map(([k, v]) => [k, v])} /></div>}
       </Panel>
       <CustomerDrawer customer={editing ? c : null} onClose={() => setEditing(false)} />
-      {paying && <ReceivePaymentDialog customerId={c.id} customerName={c.name} suggestedMinor={c.balanceMinor} onClose={() => setPaying(false)} />}
+      {paying && <ReceivePaymentDialog customerId={c.id} customerName={c.name} suggestedMinor={paying === true ? c.balanceMinor : paying.balanceMinor} oldBill={paying === true ? undefined : paying} onClose={() => setPaying(null)} />}
       <Dialog open={archiving} onClose={() => setArchiving(false)} title={`Archive ${c.name}?`} tone="danger"
         footer={<><Button onClick={() => setArchiving(false)}>Keep</Button><Button variant="danger" loading={archive.isPending} onClick={() => archive.mutate()}>Archive</Button></>}>
         They disappear from search and billing. Past bills and the ledger stay intact. Customers who still owe money cannot be archived.

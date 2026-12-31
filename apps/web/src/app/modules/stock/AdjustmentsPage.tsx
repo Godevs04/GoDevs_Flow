@@ -5,10 +5,8 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan } from '../../../lib/session';
-import {
-  Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, ProductPicker, QtyInput, Select, Table, TableSkeleton, Td, Th, Tr, qty, toast, type ProductLite,
-} from '../../../ui';
+import { useCan, useChargesGst } from '../../../lib/session';
+import { Checkbox, Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, ProductPicker, QtyInput, Select, Table, TableSkeleton, Td, Th, Tr, qty, toast, type ProductLite, } from '../../../ui';
 import { BatchSelect, REASON_LABEL, SerialEntry, SerialPicker, WarehouseSelect, useDefaultWarehouse, useWarehouses } from './common';
 
 interface Adjustment {
@@ -101,12 +99,15 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
       setReason(initialReason ?? 'correction');
       setLines([newLine(initialReason && initialReason !== 'opening' && initialReason !== 'correction' ? -1 : 1)]);
       setNote('');
+      setCostsWithGst(false);
       setErrors({});
     }
   }, [open, initialReason]);
   useEffect(() => {
     if (!warehouseId && def) setWarehouseId(def.id);
   }, [def, warehouseId]);
+  const registered = useChargesGst();
+  const [costsWithGst, setCostsWithGst] = useState(false);
   const outward = ['damage', 'expiry', 'theft', 'wastage'].includes(reason);
   const inwardOnly = reason === 'opening';
   const upd = (key: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -114,7 +115,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
 
   const save = useMutation({
     mutationFn: () => postOnce<Adjustment>('/stock/adjustments', {
-      warehouseId, reason, note: note || undefined,
+      warehouseId, reason, note: note || undefined, ...(reason === 'opening' && registered && costsWithGst ? { costsWithGst: true } : {}),
       lines: valid.map((l) => {
         const dir = inwardOnly ? 1 : outward ? -1 : l.dir;
         const batch = l.product!.tracking === 'batch';
@@ -148,6 +149,7 @@ function AdjustmentDrawer({ open, onClose, initialReason }: { open: boolean; onC
         )}</Field>
         <Field label="Note" optional className="col-span-2">{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} placeholder={outward ? 'What happened? e.g. carton crushed in transit' : 'Reference for auditors'} />}</Field>
       </div>
+      {inwardOnly && registered && <Checkbox className="mt-3 text-[13px]" label="The unit costs contain GST that I claimed" description="The GST is then taken out. Leave it empty if you could not claim it: then it is part of the cost." checked={costsWithGst} onChange={(e) => setCostsWithGst(e.target.checked)} />}
       <p className="mt-4 mb-2 text-[12px] font-semibold tracking-[0.04em] text-ink-3 uppercase">
         Items {inwardOnly ? '— added to stock' : outward ? '— removed from stock' : '— choose + to add, − to remove'}
       </p>
