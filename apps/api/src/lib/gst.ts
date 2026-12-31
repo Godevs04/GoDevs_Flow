@@ -22,6 +22,17 @@ export const saleRates = (registered: boolean, taxRate: number, cessRate: number
 export const saleTax = (registered: boolean, p: TaxedItem | null | undefined, agreed?: number): LineTax & { cessRate: number } =>
   (registered ? { ...(agreed != null ? { taxRate: agreed } : lineTax(p)), cessRate: p?.cessRate ?? 0 } : { taxRate: 0, cessRate: 0 });
 
+/**
+ * Whether GST on what the business buys is kept apart from the cost. Only a registered business can ever claim it. For any other the tax
+ * is part of what the goods or the service cost. Bills of the whole business have no branch.
+ */
+export const separatesInputGst = (branchId?: string | null) => (branchId ? chargesGst(branchId) : anyGstin());
+/** Debits of an expense: the cost, and the GST in it beside the cost where the business is registered. */
+export async function expenseDebits(account: string, e: { amountMinor: number; taxMinor?: number; branchId?: string | null }) {
+  const gst = e.taxMinor && (await separatesInputGst(e.branchId)) ? e.taxMinor : 0;
+  return [{ account, debit: e.amountMinor - gst }, { account: '1300', debit: gst }];
+}
+
 /** For figures over the whole business: whether any of it is registered. */
 export async function anyGstin() {
   const [org, branch] = await Promise.all([db().organization.findFirst({ select: { gstin: true } }), db().branch.findFirst({ where: { archivedAt: null, gstin: { not: null } }, select: { gstin: true } })]);

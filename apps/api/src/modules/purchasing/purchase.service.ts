@@ -2,6 +2,7 @@ import { calculateDocument, lineTax, ordersInPlan, stateCodeOf, type CalcLineInp
 import { db, inTransaction, Prisma, rawExecute } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { separatesInputGst } from '../../lib/gst';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { requireTenant } from '../../lib/tenant-context';
@@ -53,6 +54,13 @@ export interface ReceiptInput {
   alikeSupplierIds?: string[];
 }
 
+type Taxes = { taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number };
+type TaxUse = 'credit' | 'cost';
+/** What a line or a bill is worth in the books: without its GST where that is input credit, else with it. */
+const bookedValue = (use: TaxUse, c: Taxes) => c.taxableMinor + (use === 'cost' ? c.cgstMinor + c.sgstMinor + c.igstMinor + c.cessMinor : 0);
+/** The input GST accounts, for a bill whose GST is credit. */
+const creditOf = (use: TaxUse, c: Taxes) => (use === 'cost' ? [] : [{ account: '1301', amount: c.cgstMinor }, { account: '1302', amount: c.sgstMinor }, { account: '1303', amount: c.igstMinor }, { account: '1304', amount: c.cessMinor }]);
+
 const day = (v: string | undefined) => (v ? new Date(v) : null);
 
 /**
@@ -87,7 +95,8 @@ export async function findReceiptByKey(idempotencyKey: string) {
 
 /**
  * Goods receipt with the supplier's bill: stock comes in (batches, expiry, serials), average cost is
- * updated from the taxable value, input GST is claimed and the supplier is credited.
+ * updated from the taxable value, input GST is claimed and the supplier is credited. A branch without a GSTIN
+ * claims none: there the GST is part of what the goods cost.
  */
 export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
   if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Add the items received');
@@ -153,6 +162,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     const billDate = input.supplierInvoiceDate ? new Date(input.supplierInvoiceDate) : undefined;
     const bill = await assertNewDelivery(ctx, { supplierId: supplier.id, alikeSupplierIds: input.alikeSupplierIds, branchId: branch.id, purchaseOrderId: input.purchaseOrderId, billNo: input.farmGate ? undefined : input.supplierInvoiceNo, billDate, lines: received }, input.separateFrom);
 
+    const taxUse: TaxUse = (await separatesInputGst(branch.id)) ? 'credit' : 'cost';
     const number = await nextNumber('GRN', { scope: branch.code, fyStartMonth: ctx.settings.fyStartMonth });
     const receiptId = newId();
     const ref = { kind: 'purchase_receipt', id: receiptId, number };
@@ -163,19 +173,21 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       const p = products.get(l.productId)!;
       const c = calc.lines[i]!;
       const totalQty = l.qtyMilli + (l.freeQtyMilli ?? 0);
-      const unitCost = Math.round((c.taxableMinor * 1000) / totalQty);
+      const value = bookedValue(taxUse, c);
+      const unitCost = Math.round((value * 1000) / totalQty);
       const stocked = p.kind !== 'service' && p.trackInventory;
       if (stocked) {
-        await updateAverageCost(ctx, p.id, totalQty, unitCost, { valueMinor: c.taxableMinor });
+        // The last price paid is kept before GST, whatever the cost: it fills in the next bill, where GST comes on top.
+        await updateAverageCost(ctx, p.id, totalQty, Math.round((c.taxableMinor * 1000) / totalQty), { valueMinor: value });
         let batchId: string | undefined;
         if (p.tracking === 'batch') {
           const b = await upsertBatch(ctx, p.id, { batchNo: l.batchNo!, expiryDate: l.expiryDate ? new Date(l.expiryDate) : null, mfgDate: day(l.mfgDate), packedDate: day(l.packedDate), bestBeforeDate: day(l.bestBeforeDate), supplierId: supplier.id, mrpMinor: l.mrpMinor, costMinor: unitCost });
           batchId = b.id;
         }
         const serials = p.tracking === 'serial' ? await receiveSerials(ctx, p.id, warehouse.id, l.serialNos ?? [], unitCost, { receiptId, number, supplierName: supplier.name }) : undefined;
-        await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, batchId, qtyMilli: totalQty, type: 'purchase', unitCostMinor: unitCost, valueMinor: c.taxableMinor, ref, serialNos: serials });
-        stockValue += c.taxableMinor;
-      } else expenseValue += c.taxableMinor;
+        await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, batchId, qtyMilli: totalQty, type: 'purchase', unitCostMinor: unitCost, valueMinor: value, ref, serialNos: serials });
+        stockValue += value;
+      } else expenseValue += value;
       const priceUpdate: { mrpMinor?: number; salePriceMinor?: number } = {};
       if (l.mrpMinor && l.mrpMinor !== p.mrpMinor) priceUpdate.mrpMinor = l.mrpMinor;
       if (l.salePriceMinor && l.salePriceMinor !== p.salePriceMinor) priceUpdate.salePriceMinor = l.salePriceMinor;
@@ -218,7 +230,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
         supplierInvoiceNo: input.supplierInvoiceNo, supplierInvoiceDate: billDate, ...bill, date: new Date(),
         purchaseOrderId: input.purchaseOrderId, branchId: branch.id, warehouseId: warehouse.id, interState,
         subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
-        igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
+        igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, taxUse, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
         paidMinor: paid, balanceMinor: calc.totalMinor - paid, dueDate: due, note: input.note, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId,
         lines: { create: lines },
         taxSummary: { create: calc.taxSummary.map((t, n) => ({ seq: n + 1, ...t })) },
@@ -230,7 +242,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       memo: `Purchase ${number} from ${supplier.name}${input.supplierInvoiceNo ? ` (bill ${input.supplierInvoiceNo})` : ''}`, source: ref, postingKey: `purchase:${receiptId}`, branchId: branch.id,
       lines: [
         { account: '1200', debit: stockValue }, { account: '6500', debit: expenseValue },
-        { account: '1301', debit: calc.cgstMinor }, { account: '1302', debit: calc.sgstMinor }, { account: '1303', debit: calc.igstMinor }, { account: '1304', debit: calc.cessMinor },
+        ...creditOf(taxUse, calc).map((x) => ({ account: x.account, debit: x.amount })),
         { account: '6400', debit: calc.roundOffMinor },
         { account: '2000', credit: calc.totalMinor, party },
       ],
@@ -244,7 +256,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
   });
 }
 
-/** Returns goods to the supplier (debit note): stock out, input tax and payable reduced. */
+/** Returns goods to the supplier (debit note): stock out, input tax and payable reduced. The GST goes back where the receipt booked it. */
 export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: { lines: { index: number; qtyMilli: number }[]; reason: string; idempotencyKey?: string }) {
   return inTransaction(async (tx) => {
     if (input.idempotencyKey) {
@@ -293,10 +305,11 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
           serials = candidates.map((x) => x.serialNo);
         }
         // The goods leave at what the supplier credits, and the average of the rest follows.
-        const out = await takeOutAtCost(p.id, r.qtyMilli, c.taxableMinor);
+        const value = bookedValue(rc.taxUse, c);
+        const out = await takeOutAtCost(p.id, r.qtyMilli, value);
         await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId, qtyMilli: -r.qtyMilli, type: 'purchase_return', unitCostMinor: Math.round((out * 1000) / r.qtyMilli), valueMinor: out, ref, serialNos: serials, allowNegative: false, productName: p.name });
         stockValue += out;
-        costDifference += c.taxableMinor - out;
+        costDifference += value - out;
       }
       const guard = await tx.purchaseReceiptLine.updateMany({ where: { id: l.id, returnedQtyMilli: { lte: l.qtyMilli - r.qtyMilli } }, data: { returnedQtyMilli: { increment: r.qtyMilli } } });
       if (guard.count !== 1) throw new AppError('INVALID_STATE', `${l.name} was already returned`);
@@ -307,7 +320,7 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
         id, number, kind: 'return', supplierId: rc.supplierId, supplierName: rc.supplierName, supplierPhone: rc.supplierPhone, supplierGstin: rc.supplierGstin, supplierStateCode: rc.supplierStateCode,
         originalReceiptId: rc.id, branchId, warehouseId, interState: rc.interState,
         subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
-        igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
+        igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, taxUse: rc.taxUse, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
         note: input.reason, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId,
         lines: { create: lines },
         taxSummary: { create: calc.taxSummary.map((t, n) => ({ seq: n + 1, ...t })) },
@@ -317,9 +330,9 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
       memo: `Purchase return ${number} against ${rc.number}`, source: ref, postingKey: `purchase-return:${id}`, branchId,
       lines: [
         { account: '2000', debit: calc.totalMinor, party: { type: 'supplier', id: rc.supplierId } },
-        { account: '1200', credit: stockValue }, { account: '6500', credit: calc.taxableMinor - stockValue - costDifference },
+        { account: '1200', credit: stockValue }, { account: '6500', credit: bookedValue(rc.taxUse, calc) - stockValue - costDifference },
         ...(costDifference > 0 ? [{ account: '5200', credit: costDifference }] : costDifference < 0 ? [{ account: '5200', debit: -costDifference }] : []),
-        { account: '1301', credit: calc.cgstMinor }, { account: '1302', credit: calc.sgstMinor }, { account: '1303', credit: calc.igstMinor }, { account: '1304', credit: calc.cessMinor },
+        ...creditOf(rc.taxUse, calc).map((x) => ({ account: x.account, credit: x.amount })),
         { account: '6400', credit: calc.roundOffMinor },
       ],
     });

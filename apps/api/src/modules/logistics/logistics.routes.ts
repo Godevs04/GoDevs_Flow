@@ -14,6 +14,7 @@ import type { LogisticsShipmentStatus, LogisticsTripExpenseType, PaymentMethod }
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { expenseDebits } from '../../lib/gst';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { branchOrOrgWide, branchScope, dateRange, page, search, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
@@ -763,7 +764,7 @@ async function recordTripExpense(req: Request, ctx: Ctx, t: TripDoc, input: { ty
   });
   await postJournal(ctx, {
     date, memo: `Expense ${number} — ${label}`, source: { kind: 'expense', id: e.id, number }, postingKey: `expense:${e.id}`, branchId: t.branchId,
-    lines: [{ account: String(account.code), debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
+    lines: [...(await expenseDebits(String(account.code), { ...input, branchId: t.branchId })), { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
   await db().tripExpense.create({ data: { tripId: t.id, expenseId: e.id, number, type: input.type, amountMinor: input.amountMinor, method: input.method as PaymentMethod, date, note: input.note, key } });
   expenseRecordedAfterCommit(ctx, e, String(account.name ?? ''));

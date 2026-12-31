@@ -13,6 +13,7 @@ import { db, inTransaction, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { expenseDebits } from '../../lib/gst';
 import { idParam, parse } from '../../lib/http';
 import { uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
@@ -197,7 +198,7 @@ reimbursementsRouter.post('/reimbursements/:id/pay', requirePermission('hrm.reim
     await postJournal(ctx, {
       date: input.date ? new Date(`${input.date}T12:00:00`) : undefined,
       memo: `Reimbursement ${claim.number} to ${claim.employeeName}${input.reference ? ` (${input.reference})` : ''}`, source: { kind: 'reimbursement', id: claim.id, number: claim.number }, postingKey: `reimbursement:${claim.id}`, branchId: claim.branchId ?? undefined,
-      lines: [{ account: '6030', debit: amount - gst }, { account: '1300', debit: gst }, { account: METHOD_ACCOUNT[input.method]!, credit: amount }],
+      lines: [...(await expenseDebits('6030', { amountMinor: amount, taxMinor: gst, branchId: claim.branchId })), { account: METHOD_ACCOUNT[input.method]!, credit: amount }],
     });
     await audit(req, { action: 'reimbursement.paid', entity: 'reimbursement', entityId: claim.id, branchId: claim.branchId, summary: `Claim ${claim.number} paid ${rupees(amount)} by ${input.method}` });
     return c;

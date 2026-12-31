@@ -7,6 +7,7 @@ import { db, Prisma, rawExecute, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { separatesInputGst } from '../../lib/gst';
 import { newId } from '../../lib/ids';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid } from '../../lib/list';
@@ -564,15 +565,16 @@ constructionRouter.post('/construction/contracts/:id/close', requirePermission('
 });
 
 /**
- * GST credit and TDS on a bill. Input GST is claimed only when the contractor has a valid GSTIN. TDS u/s
+ * GST credit and TDS on a bill. Input GST is claimed only when the contractor has a valid GSTIN and the branch has one too. TDS u/s
  * 194C is worked out on the work done (GST excluded) at the rate for the contractor type, once the
  * single-bill or yearly limit is crossed; crossing the yearly limit catches up earlier bills of the year.
  */
-async function billTaxes(ctx: Ctx, c: { supplierId: string; contractorType: string }, bill: { id?: string; date: Date; workDoneMinor: number }) {
+async function billTaxes(ctx: Ctx, c: { supplierId: string; contractorType: string; branchId: string }, bill: { id?: string; date: Date; workDoneMinor: number }) {
   const supplier = await db().supplier.findUnique({ where: { id: c.supplierId }, select: { gstin: true } });
-  const itc = validGstin(supplier?.gstin);
+  const registered = validGstin(supplier?.gstin);
+  const itc = registered && (await separatesInputGst(c.branchId));
   const cfg = (await loadPackSettings()).tds194c;
-  const none = { itc, gstin: itc ? supplier!.gstin!.toUpperCase() : null, tdsRate: 0, tdsBaseMinor: 0, tdsMinor: 0, covered: [] as string[] };
+  const none = { itc, gstin: registered ? supplier!.gstin!.toUpperCase() : null, tdsRate: 0, tdsBaseMinor: 0, tdsMinor: 0, covered: [] as string[] };
   if (!cfg.enabled || c.contractorType === 'none') return none;
   const r = c.contractorType === 'individual_huf' ? cfg.individualRate : cfg.otherRate;
   const from = fyStart(bill.date, ctx.settings.fyStartMonth);
@@ -607,7 +609,7 @@ constructionRouter.post('/construction/contracts/:id/bills', requirePermission('
     const calc = calculateDocument([{ qtyMilli: 1000, unitPriceMinor: input.workDoneMinor, taxRate: c.taxRate, priceIncludesTax: false }], { interState, roundToRupee: false });
     const retention = Math.round((input.workDoneMinor * c.retentionRate) / 10_000);
     // TDS shown here is an estimate; it is worked out again when the bill is approved (the credit date).
-    const tax = await billTaxes(ctx, c, { date, workDoneMinor: input.workDoneMinor });
+    const tax = await billTaxes(ctx, { ...c, branchId: p.branchId }, { date, workDoneMinor: input.workDoneMinor });
     return db().raBill.create({
       data: {
         number: `${c.number}/RA-${raSeq}`, raNo: raSeq, contractId: c.id, projectId: p.id, supplierId: c.supplierId, date,
@@ -643,7 +645,7 @@ constructionRouter.post('/construction/ra-bills/:id/approve', requirePermission(
   const ctx = await ctxFrom(req);
   const out = await inTransaction(async () => {
     await lockRow('contracts', c.id);
-    const tax = await billTaxes(ctx, c, { id: b.id, date: b.date, workDoneMinor: b.workDoneMinor });
+    const tax = await billTaxes(ctx, { ...c, branchId: p.branchId }, { id: b.id, date: b.date, workDoneMinor: b.workDoneMinor });
     const net = b.workDoneMinor + b.taxMinor - b.retentionMinor - tax.tdsMinor;
     const r = await db().raBill.updateMany({
       where: { id: b.id, status: 'submitted' },
@@ -670,7 +672,7 @@ constructionRouter.post('/construction/ra-bills/:id/approve', requirePermission(
     await db().projectCost.create({ data: { projectId: p.id, kind: 'subcontract', category: c.scope, date: b.date, amountMinor: cost, description: `${c.supplierName ?? ''} — ${c.scope}`.slice(0, 300), ...sourceColumns(ref), createdBy: ctx.userId } });
     return (await db().raBill.findUnique({ where: { id: b.id } }))!;
   });
-  await audit(req, { action: 'ra_bill.approved', entity: 'contract', entityId: c.id, summary: `${b.number} approved: net ${rupees(out.netPayableMinor)}, retention ${rupees(b.retentionMinor)}, TDS ${rupees(out.tdsMinor)}${out.itc ? '' : ', GST to cost (no GSTIN)'}` });
+  await audit(req, { action: 'ra_bill.approved', entity: 'contract', entityId: c.id, summary: `${b.number} approved: net ${rupees(out.netPayableMinor)}, retention ${rupees(b.retentionMinor)}, TDS ${rupees(out.tdsMinor)}${out.itc ? '' : `, GST to cost (${out.contractorGstin ? 'we have' : 'contractor has'} no GSTIN)`}` });
   res.json(raBillOut(out));
 });
 

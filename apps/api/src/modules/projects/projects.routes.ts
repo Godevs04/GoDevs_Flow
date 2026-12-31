@@ -556,10 +556,10 @@ projectsRouter.post('/projects/:id/expenses', requirePermission('projects.cost.c
   if (done) return void res.status(201).json(costOut(done));
   const ctx = await ctxFrom(req);
   const cost = await inTransaction(async () => {
-    const { expense } = await recordExpense(ctx, { ...input, branchId: p.branchId, note: `${p.code}${input.note ? ` — ${input.note}` : ''}` });
+    const { expense, costMinor } = await recordExpense(ctx, { ...input, branchId: p.branchId, note: `${p.code}${input.note ? ` — ${input.note}` : ''}` });
     return db().projectCost.create({
       data: {
-        projectId: p.id, kind: 'expense', date: expense.date, amountMinor: input.amountMinor - input.taxMinor, description: [input.payee, input.note].filter(Boolean).join(' — ') || 'Expense',
+        projectId: p.id, kind: 'expense', date: expense.date, amountMinor: costMinor, description: [input.payee, input.note].filter(Boolean).join(' — ') || 'Expense',
         ...sourceColumns({ kind: 'expense', id: expense.id, number: expense.number }), expenseId: expense.id, idempotencyKey: key, createdBy: ctx.userId,
       },
     });

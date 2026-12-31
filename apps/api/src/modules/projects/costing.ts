@@ -7,6 +7,7 @@ import { cashPaidOut, type DrawerChoice } from '../sales/cash-drawer';
 import { db } from '../../db/client';
 import { AppError, notFound } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
+import { expenseDebits } from '../../lib/gst';
 import { nextNumber } from '../../lib/sequence';
 import type { Prisma } from '../../generated/prisma/client';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
@@ -130,12 +131,14 @@ export async function recordExpense(ctx: Ctx, input: ExpenseInput) {
       branchId: input.branchId ?? null, createdBy: ctx.userId ?? null,
     },
   });
+  const debits = await expenseDebits(account.code, { ...input, taxMinor: tax });
   await postJournal(ctx, {
     date, memo: `Expense ${number}${input.payee ? ` — ${input.payee}` : ''}`, source: { kind: 'expense', id: e.id, number }, postingKey: `expense:${e.id}`,
-    lines: [{ account: account.code, debit: input.amountMinor - tax }, { account: '1300', debit: tax }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
+    lines: [...debits, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
   expenseRecordedAfterCommit(ctx, e, account.name);
-  return { expense: e, account };
+  /** What it cost, as booked on the expense account: with its GST where that cannot be claimed. */
+  return { expense: e, account, costMinor: debits[0]!.debit };
 }
 
 /** Voids an expense booked against a project or crop cycle: the journal is reversed, the cost row voided. */

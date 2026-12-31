@@ -29,6 +29,27 @@ export function rateAt(t: LineTax & { cessRate?: number; priceIncludesTax?: bool
 /** The rate of one piece at a price written the way the item's prices are. */
 export const itemRateAt = (p: TaxedItem | null | undefined, priceMinor: number, o: { priceIncludesTax?: boolean } = {}) =>
   rateAt({ ...lineTax(p), cessRate: p?.cessRate ?? 0, priceIncludesTax: o.priceIncludesTax ?? p?.priceIncludesTax ?? true }, priceMinor, 1000);
+/**
+ * What to look at again before an item whose rate follows the price is saved. The user decides; nothing is refused.
+ * - A price with GST that is above the limit at the lower rate, but not at the higher one (₹2,625.01 to ₹2,950): it is billed at 18%.
+ * - An HSN the rule is not for. It holds for clothes and made-up textiles (chapters 61 to 63) and for shoes (64), not for parts of shoes (6406).
+ */
+export function byPriceNotices(p: TaxedItem & { hsn?: string | null; salePriceMinor?: number | null }, o: { chargesGst: boolean }): string[] {
+  if (!followsPrice(p)) return [];
+  const out: string[] = [];
+  const withTax = (rate: number) => (GST_BY_PRICE.upToMinor * (Number(RATE_SCALE) + rate + (p.cessRate ?? 0))) / Number(RATE_SCALE);
+  const [low, high] = [withTax(GST_BY_PRICE.rate), withTax(GST_BY_PRICE.above)];
+  const price = p.salePriceMinor ?? 0;
+  const inr = (minor: number) => `₹${(minor / 100).toLocaleString('en-IN')}`;
+  if (o.chargesGst && (p.priceIncludesTax ?? true) && price > low && price <= high)
+    out.push(`At this price the bill has 18% GST, although ${inr(GST_BY_PRICE.upToMinor)} or less is left before GST. ${inr(low)} or less has 5%. Above ${inr(high)} it is 18% in any case. Ask your accountant if you want to keep this price.`);
+  const hsn = (p.hsn ?? '').replace(/\D/g, '');
+  const part = hsn.startsWith('6406');
+  if (hsn.length >= 2 && (part || !/^6[1-4]/.test(hsn)))
+    out.push(`5% or 18% by price is for clothes (HSN 61, 62, 63) and shoes (HSN 64)${part ? ', not for parts of shoes such as insoles (6406)' : ''}. Check HSN ${hsn}, or choose the rate these goods have.`);
+  return out;
+}
+
 /** "5% up to ₹2,500, 18% above" */
 export const GST_BY_PRICE_LABEL = '5% up to ₹2,500, 18% above';
 

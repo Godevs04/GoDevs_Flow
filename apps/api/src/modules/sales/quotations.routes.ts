@@ -3,7 +3,7 @@
  * come from the same engine as invoices. Accepting is the customer's decision; converting raises a
  * normal GST invoice through `createSale`, exactly once, at the quoted prices.
  */
-import { calculateDocument, stateCodeOf } from '@godevsflow/shared/billing';
+import { calculateDocument, lineTax, rateAt, stateCodeOf } from '@godevsflow/shared/billing';
 import { defaultSettings } from '@godevsflow/shared/printing';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -242,7 +242,7 @@ quotationsRouter.post('/quotations/:id/copy', requirePermission('pos.quotation.c
 
 /**
  * Raises the invoice. `preview` returns the bill totals for the payment step, plus `rateChanges`: lines
- * whose item's GST rate today differs from the rate on the quotation. The user picks `taxRates`:
+ * whose item's GST rate today, at the quoted price, differs from the rate on the quotation. The user picks `taxRates`:
  * `current` (default: the invoice must charge the law in force on the invoice date) or `quoted`.
  * Nothing changes silently: when rates differ the conversion is refused until a choice is sent.
  * Sales-invoice custom fields are asked for in the convert dialog and enforced like on New bill.
@@ -258,11 +258,13 @@ quotationsRouter.post('/quotations/:id/convert', requirePermission('pos.sale.cre
   }), req.body);
   const q = await db().quotation.findFirst({ where: { id, ...branchScope(req) }, include: QUOTATION_INCLUDE });
   if (!q) throw notFound('Quotation');
-  const current = new Map((await db().product.findMany({ where: { id: { in: q.lines.map((l) => l.productId) } }, select: { id: true, taxRate: true } })).map((p) => [p.id, p.taxRate ?? 0]));
+  const current = new Map((await db().product.findMany({ where: { id: { in: q.lines.map((l) => l.productId) } }, select: { id: true, taxRate: true, cessRate: true, priceIncludesTax: true, details: true } })).map((p) => [p.id, p]));
   // Without a GSTIN the bill carries no GST at either rate, so there is nothing to choose.
   const registered = await chargesGst(q.branchId);
   const rateChanges = q.lines.flatMap((l, index) => {
-    const now = registered ? current.get(l.productId) : undefined;
+    const p = registered ? current.get(l.productId) : undefined;
+    // For shoes and clothes the rate depends on the price of one piece, after every discount.
+    const now = p && rateAt({ ...lineTax(p), cessRate: p.cessRate ?? 0, priceIncludesTax: p.priceIncludesTax ?? true }, l.grossMinor - l.discountMinor, l.qtyMilli);
     return now != null && now !== (l.taxRate ?? 0) ? [{ index, name: l.name, quotedRate: l.taxRate ?? 0, currentRate: now }] : [];
   });
   const useQuoted = input.taxRates === 'quoted';

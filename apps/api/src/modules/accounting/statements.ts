@@ -123,7 +123,7 @@ const gstRow = (r: RawGst): GstRow => ({
   taxable: n(r.taxable), cgst: n(r.cgst), sgst: n(r.sgst), igst: n(r.igst), cess: n(r.cess),
 });
 
-/** GST summary for returns: outward supplies by rate (GSTR-1 style), inward tax credit, net payable. */
+/** GST summary for returns: outward supplies by rate (GSTR-1 style), inward tax credit, net payable. GST that went into the cost is no credit. */
 async function gst(q: StatementQuery) {
   const f = fromDate(q.from) ?? monthStart();
   const t = until(q.to);
@@ -139,7 +139,7 @@ async function gst(q: StatementQuery) {
     SELECT x."taxRate" AS rate, r.kind::text AS kind,
       SUM(x."taxableMinor") AS taxable, SUM(x."cgstMinor") AS cgst, SUM(x."sgstMinor") AS sgst, SUM(x."igstMinor") AS igst, SUM(x."cessMinor") AS cess
     FROM purchase_receipt_taxes x JOIN purchase_receipts r ON r.id = x."receiptId" AND r."organizationId" = x."organizationId"
-    WHERE x."organizationId" = ${org}::uuid AND r.date >= ${f} AND r.date <= ${t} AND r.status = 'posted' ${at(Prisma.sql`r."branchId"`)}
+    WHERE x."organizationId" = ${org}::uuid AND r.date >= ${f} AND r.date <= ${t} AND r.status = 'posted' AND r."taxUse" = 'credit' ${at(Prisma.sql`r."branchId"`)}
     GROUP BY 1, 2 ORDER BY 1, 2`)).map(gstRow);
   const hsn: HsnRow[] = (await rawQuery<{ hsn: string; rate: number; qty: bigint; taxable: bigint; tax: bigint }>(Prisma.sql`
     SELECT COALESCE(l.hsn, '') AS hsn, l."taxRate" AS rate,
