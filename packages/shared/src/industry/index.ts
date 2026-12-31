@@ -77,7 +77,7 @@ export const INDUSTRY_EXPERIENCES: readonly IndustryExperience[] = [
     steps: ['profile', 'items', 'serials', 'warranty', 'suppliers', 'stock', 'team', 'shift', 'first_bill'],
   },
   {
-    key: 'footwear', version: 1, status: 'pilot', name: 'Footwear, retail and wholesale', about: 'Shoes and sandals by size and colour, size exchange, cartons of mixed sizes, dealers and branches.', industries: ['footwear'],
+    key: 'footwear', version: 1, status: 'pilot', name: 'Footwear', about: 'Shoes and sandals by size and colour, with size exchange and cartons of mixed sizes.', industries: ['footwear'],
     modules: ['purchasing', 'wholesale'], planModules: ['accounting', 'hrm', 'documents'],
     categories: ['Men', 'Women', 'Kids', 'Sports', 'Sandals and slippers', 'Accessories'],
     roles: ['store_manager', 'cashier', 'sales_executive', 'inventory_manager', 'purchase_manager', 'accountant'],
