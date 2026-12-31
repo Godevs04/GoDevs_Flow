@@ -241,13 +241,14 @@ function GstSummary({ from, to }: { from: string; to: string }) {
         <>
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile label="Output tax (on sales)" value={money(d.outputTaxMinor)} tone="warning" icon={<ArrowUpRight className="size-4" />} />
-            <StatTile label="Input tax credit (on purchases)" value={money(d.inputTaxMinor)} tone="accent" icon={<ArrowDownRight className="size-4" />} />
-            <StatTile label={d.netPayableMinor >= 0 ? 'Net GST payable' : 'Credit carried forward'} value={money(Math.abs(d.netPayableMinor))} tone={d.netPayableMinor > 0 ? 'danger' : 'brand'} sub="GST on expenses is not claimed here; verify before filing" />
+            <StatTile label="GST on purchases" value={money(d.inputTaxMinor)} tone="accent" icon={<ArrowDownRight className="size-4" />} sub="Not checked with GSTR-2B" />
+            <StatTile label={d.netPayableMinor >= 0 ? 'Estimated GST to pay' : 'Estimated GST left over'} value={money(Math.abs(d.netPayableMinor))} tone={d.netPayableMinor > 0 ? 'danger' : 'brand'} sub="GST on expenses is not taken off" />
           </div>
+          <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">This is an estimate from the bills you entered. Your suppliers’ bills have not been compared with GSTR-2B on the GST portal. Compare them before you claim credit or file a return.</p>
           {d.expenseTaxMinor !== 0 && <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">GST entered on expenses in this period: <b className="tabular">{money(d.expenseTaxMinor)}</b>. It is not claimed as credit above. Ask your accountant which expenses qualify.</p>}
           <div className="space-y-4">
             <Panel flush title="Outward supplies (GSTR-1 view)"><GstTable rows={d.outward} negKind="credit_note" showB2b /></Panel>
-            <Panel flush title="Inward supplies — input tax credit"><GstTable rows={d.inward} negKind="return" /></Panel>
+            <Panel flush title="Inward supplies (GST on purchases)"><GstTable rows={d.inward} negKind="return" /></Panel>
             <Panel flush title="HSN-wise summary of outward supplies">
               {!d.hsn.length ? <EmptyState title="No sales in this period" /> : (
                 <Table>
