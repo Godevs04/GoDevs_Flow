@@ -4,6 +4,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
+import { expenseDebits } from '../../lib/gst';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchIdsFor, branchOrOrgWide, branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { once } from '../../lib/once';
@@ -197,7 +198,7 @@ accountingRouter.post('/expenses', requirePermission('accounting.expense.create'
     await postJournal(ctx, {
       date, memo: `Expense ${number}${input.payee ? ` — ${input.payee}` : ''}`, source: { kind: 'expense', id: e.id, number }, postingKey: `expense:${e.id}`,
       branchId: e.branchId,
-      lines: [{ account: account.code, debit: input.amountMinor - input.taxMinor }, { account: '1300', debit: input.taxMinor }, { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
+      lines: [...(await expenseDebits(account.code, input)), { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
     });
     await cashPaidOut(ctx, e.branchId, input.method, { source: 'expense', amountMinor: e.amountMinor, reason: `Expense ${number}: ${input.payee ?? account.name}`, ref: { id: e.id, number } },
       { fromDrawer: fromDrawer ?? (input.date === new Date().toLocaleDateString('en-CA') ? undefined : false), cashMovementId, separateCash });

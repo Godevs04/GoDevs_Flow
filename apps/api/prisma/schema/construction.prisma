@@ -319,7 +319,7 @@ model RaBill {
   sgstMinor       BigInt       @default(0)
   igstMinor       BigInt       @default(0)
   taxMinor        BigInt       @default(0)
-  /// Input GST is claimed only when the contractor has a valid GSTIN; otherwise GST is part of the cost.
+  /// Input GST is claimed only when the contractor and our branch have a GSTIN; otherwise GST is part of the cost.
   itc             Boolean      @default(true)
   contractorGstin String?
   /// TDS u/s 194C: rate (basis points), the amount it was worked out on (may include earlier bills once the

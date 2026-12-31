@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateDocument, GST_SLABS, itemRateAt, lineTax, mrpError, slabsWith } from '../src/billing';
+import { byPriceNotices, calculateDocument, GST_SLABS, itemRateAt, lineTax, mrpError, slabsWith } from '../src/billing';
 import { productDetails } from '../src/industry';
 
 const shoe = { taxRate: 500, details: { gstByPrice: true } };
@@ -45,5 +45,29 @@ describe('shoes and clothes: the rate follows the price of a piece', () => {
   });
   it('is a fact of the item, next to the others', () => {
     expect(productDetails.parse({ gstByPrice: true, footwear: { articleNo: 'A1' } })).toMatchObject({ gstByPrice: true });
+  });
+});
+
+describe('notices for an item whose rate follows its price', () => {
+  const at = (salePriceMinor: number, over: object = {}, chargesGst = true) => byPriceNotices({ details: { gstByPrice: true }, taxRate: 500, priceIncludesTax: true, hsn: '6403', salePriceMinor, ...over }, { chargesGst });
+  it('names the prices between the two clean ones, and only those', () => {
+    expect(at(262_500)).toEqual([]);
+    expect(at(262_501)).toHaveLength(1);
+    expect(at(270_000)[0]).toMatch(/₹2,625 or less has 5%.*Above ₹2,950/);
+    expect(at(295_000)).toHaveLength(1);
+    expect(at(295_001)).toEqual([]);
+    // What is billed does not change: 18% in the whole range.
+    expect(itemRateAt({ details: { gstByPrice: true } }, 270_000)).toBe(1800);
+  });
+  it('is silent for a price before GST, a shop that charges none, and an item with a rate of its own', () => {
+    expect(at(270_000, { priceIncludesTax: false })).toEqual([]);
+    expect(at(270_000, {}, false)).toEqual([]);
+    expect(at(270_000, { details: {}, hsn: '3405' })).toEqual([]);
+  });
+  it('asks to check an HSN the rule is not for', () => {
+    for (const hsn of ['6109', '6203', '6302', '64', '6404', '', null, '6']) expect(at(100_000, { hsn }), String(hsn)).toEqual([]);
+    for (const hsn of ['3405', '4203', '65']) expect(at(100_000, { hsn })[0]).toContain(`Check HSN ${hsn}`);
+    expect(at(100_000, { hsn: '64069000' })[0]).toMatch(/insoles/);
+    expect(at(270_000, { hsn: '3405' })).toHaveLength(2);
   });
 });

@@ -312,13 +312,13 @@ agricultureRouter.post('/agriculture/expenses', requirePermission('agriculture.i
   if (input.equipmentId && !eq) throw notFound('Equipment');
   const ctx = await ctxFrom(req);
   const cost = await inTransaction(async () => {
-    const { expense } = await recordExpense(ctx, {
+    const { expense, costMinor } = await recordExpense(ctx, {
       date: input.date, accountId: input.accountId, accountCode: input.accountId ? undefined : head.account, payee: input.payee, amountMinor: input.amountMinor, taxMinor: input.taxMinor,
       method: input.method, reference: input.reference, branchId: c.branchId, note: `${c.number} ${c.crop} — ${head.label}${eq ? ` (${eq.name})` : ''}${input.note ? ` — ${input.note}` : ''}`,
     });
     return db().projectCost.create({
       data: {
-        cropCycleId: c.id, kind: head.kind, category: input.head, date: expense.date, amountMinor: input.amountMinor - input.taxMinor, description: [input.payee, input.note].filter(Boolean).join(' — ') || head.label,
+        cropCycleId: c.id, kind: head.kind, category: input.head, date: expense.date, amountMinor: costMinor, description: [input.payee, input.note].filter(Boolean).join(' — ') || head.label,
         ...sourceColumns({ kind: 'expense', id: expense.id, number: expense.number }), expenseId: expense.id, equipmentId: eq?.id, idempotencyKey: key, createdBy: ctx.userId,
       },
     });

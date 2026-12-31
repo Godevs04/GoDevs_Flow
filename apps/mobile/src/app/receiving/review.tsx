@@ -84,7 +84,7 @@ function Review({ d }: { d: OpenDraft }) {
         {places.length > 1 ? <SelectField label="Put the goods in" value={place} onChange={(warehouseId) => set({ warehouseId })} placeholder="The branch's store" options={places.map((w) => ({ value: w.id, label: w.name }))} error={fields.warehouseId} /> : <Field label="Received at" value={places[0]?.name ?? branches.find((b) => b.id === d.branchId)?.name ?? '—'} />}
         <TextInput label="Note (optional)" hint="Damage, e-way bill, vehicle, who received it" value={d.note} onChangeText={(note) => set({ note })} maxLength={400} multiline error={fields.note} />
       </View></Panel>
-      <Estimate total={total} />
+      <Estimate total={total} branchId={d.branchId} />
       {mayPay ? (
         <Panel title="Payment"><View style={s.form}>
           <Toggle label="Paid at delivery" hint="Otherwise the bill is added to what you owe them" value={d.pay.on} onChange={(on) => setPay({ on, ...(on && !d.pay.amount && total ? { amount: String(total.totalMinor / 100) } : {}) })} />

@@ -47,6 +47,19 @@ const upload = (token: string, id: string) =>
   api().post(`/api/v1/documents?entityType=reimbursement&entityId=${id}`).set(auth(token)).set('content-type', 'application/pdf').set('x-file-name', 'bill.pdf').send(PDF);
 
 describe('expense reimbursements', () => {
+  it('sets GST aside only for a business with a GSTIN; for any other the whole bill is the expense', async () => {
+    for (const [gstin, cost, aside] of [['', 118_000, 0], ['33AAACT1234F1Z5', 100_000, 18_000]] as const) {
+      const o = await businessOrg({ gstin });
+      const asha = await staff(o, 'employee_self_service', 'Asha K');
+      const claim = await api().post('/api/v1/reimbursements').set(auth(asha.token)).send({ category: 'travel', expenseDate: dayOffset(-1), description: 'Hotel in Erode', amountMinor: 118_000, gstMinor: 18_000, vendorName: 'Hotel', vendorGstin: '33ABCDE1234F1Z5', claimInputCredit: true });
+      expect(claim.status).toBe(201);
+      expect((await upload(asha.token, claim.body.id)).status).toBe(201);
+      expect((await api().post(`/api/v1/reimbursements/${claim.body.id}/approve`).set(auth(o.token)).send({ payout: 'direct' })).status).toBe(200);
+      expect((await api().post(`/api/v1/reimbursements/${claim.body.id}/pay`).set(auth(o.token)).send({ method: 'cash' })).status).toBe(200);
+      expect([await accountBalance(o.token, '6030'), await accountBalance(o.token, '1300')]).toEqual([cost, aside]);
+    }
+  });
+
   it('claim with bill → approval → paid with the next payroll run as a non-taxable line', async () => {
     const o = await businessOrg();
     const asha = await staff(o, 'employee_self_service', 'Asha K');

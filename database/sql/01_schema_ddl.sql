@@ -11113,6 +11113,17 @@ ALTER TABLE expiry_notices ADD CONSTRAINT "expiry_notices_organizationId_batchId
 ALTER TABLE expiry_notices ADD CONSTRAINT "expiry_notices_organizationId_warehouseId_fkey" FOREIGN KEY ("organizationId", "warehouseId") REFERENCES warehouses("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20270102090000_purchase_tax_use
+-- -------------------------------------------------------------------------------------------------------------
+-- Where the GST on a supplier's bill was booked. Every receipt so far was booked as credit, so that is the value of the old rows:
+-- no figure, journal or report changes. PostgreSQL 11 and later keeps such a default in the catalogue and does not rewrite the table.
+-- CreateEnum
+CREATE TYPE "PurchaseTaxUse" AS ENUM ('credit', 'cost');
+
+-- AlterTable
+ALTER TABLE purchase_receipts ADD COLUMN     "taxUse" "PurchaseTaxUse" NOT NULL DEFAULT 'credit';
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -12627,5 +12638,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '24c057cbcfc4df344594bbe89d9bd61adc03e0ea6d3ae1b514c23d0f647cd19d', now(), '20270101090000_advanced_wholesale', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270101090000_advanced_wholesale');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, 'e6dd5e240979744689fd76185e13fd9328913c85bd841f69ab921793d5c24d7d', now(), '20270102090000_purchase_tax_use', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270102090000_purchase_tax_use');
 
 COMMIT;

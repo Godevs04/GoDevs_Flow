@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, dateTime, money } from '../../../lib/format';
-import { useCan, useTenant } from '../../../lib/session';
+import { useCan, useChargesGst, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, SearchInput, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, qty, toast, useDebounced, type PartyLite, type ProductLite,
 } from '../../../ui';
@@ -99,6 +99,7 @@ export function PurchaseOrderEditorPage() {
   const preset = useQuery({ queryKey: ['supplier', presetSupplier], queryFn: () => tenantApi.get<{ supplier: PartyLite }>(`/suppliers/${presetSupplier}`), enabled: Boolean(presetSupplier && !id) });
   const [supplier, setSupplier] = useState<PartyLite | null>(null);
   const [warehouseId, setWarehouseId] = useState('');
+  const inCost = !useChargesGst(whs.data?.find((w) => w.id === warehouseId)?.branchId);
   const [expectedDate, setExpectedDate] = useState('');
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<PLine[]>([newPLine()]);
@@ -174,7 +175,7 @@ export function PurchaseOrderEditorPage() {
             {errors.lines && <p className="mt-1 text-[12px] text-danger">{errors.lines}</p>}
           </Panel>
         </div>
-        <div className="xl:sticky xl:top-4 xl:self-start"><EstimateBox noGst={chargesNoGst(supplier)} lines={lines} /></div>
+        <div className="xl:sticky xl:top-4 xl:self-start"><EstimateBox noGst={chargesNoGst(supplier)} inCost={inCost} lines={lines} /></div>
       </div>
     </>
   );

@@ -112,7 +112,7 @@ function Form({ d, branchId }: { d: OrderDraft; branchId: string }) {
           {d.expected ? <TextLink label="Leave the date open" onPress={() => set({ expected: '' })} /> : null}
           <TextInput label="Note to the supplier (optional)" value={d.note} onChangeText={(note) => set({ note })} maxLength={500} multiline error={fields.note} />
         </View></Panel>
-        <Estimate total={total} />
+        <Estimate total={total} branchId={branchId} />
         {d.changed || moved ? <View style={s.center}><TextLink label={edit ? 'Discard these changes' : 'Discard this order'} onPress={() => setSheet('discard')} /></View> : null}
       </Screen>
       <SupplierSheet open={sheet === 'supplier'} onClose={() => setSheet(null)} onPick={(x) => { set({ supplier: x }); setSheet(null); }} />

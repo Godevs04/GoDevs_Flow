@@ -232,6 +232,38 @@ describe('shoes and clothes: 5% up to 2,500 a piece, 18% above', () => {
     const q = await made(post(o.token, '/quotations', { branchId: o.branchId, customerId: c.id, validUntil: '2099-01-01', lines: [{ productId: p.id, qtyMilli: 1000 }] }));
     expect((await get(o.token, `/quotations/${q.id}`)).lines?.[0]?.taxRate ?? q.lines[0].taxRate).toBe(1800);
   });
+  it('a quotation for shoes is billed without a question about a rate that did not change', async () => {
+    const o = await shop();
+    const c = await made(post(o.token, '/customers', { name: 'Meena', phone: '9876500022' }));
+    // Above the limit, below it, above it but not after the discount, and with GST in the price just below and above the limit.
+    const cases: [number, Json, Json, number][] = [
+      [260_000, {}, {}, 1800], [240_000, {}, {}, 500], [300_000, {}, { discountRate: 2000 }, 500],
+      [262_500, { priceIncludesTax: true }, {}, 500], [262_600, { priceIncludesTax: true }, {}, 1800],
+    ];
+    for (const [price, over, line_, rate] of cases) {
+      const p = await shoe(o, price, over);
+      const stockUp = await supplier(o, GSTIN, `Maker ${price}`);
+      await made(buy(o, stockUp.id, p.id, 5, 100_000));
+      const q = await made(post(o.token, '/quotations', { branchId: o.branchId, customerId: c.id, validUntil: '2099-01-01', lines: [{ productId: p.id, qtyMilli: 2000, ...line_ }] }));
+      expect(q.lines[0].taxRate, `${price}`).toBe(rate);
+      for (const status of ['sent', 'accepted']) await made(post(o.token, `/quotations/${q.id}/status`, { status }));
+      expect(await made(post(o.token, `/quotations/${q.id}/convert`, { preview: true }))).toMatchObject({ rateChanges: [], totalMinor: q.totalMinor });
+      const bill = await made(post(o.token, `/quotations/${q.id}/convert`, { payments: cash(q.totalMinor) }));
+      expect(bill).toMatchObject({ totalMinor: q.totalMinor, taxMinor: q.taxMinor });
+      expect(bill.lines[0].taxRate).toBe(rate);
+    }
+  });
+  it('a quotation still asks when the rate of the item really changed', async () => {
+    const o = await shop();
+    const c = await made(post(o.token, '/customers', { name: 'Meena', phone: '9876500023' }));
+    const p = await shoe(o, 260_000);
+    await made(buy(o, (await supplier(o, GSTIN)).id, p.id, 5, 100_000));
+    const q = await made(post(o.token, '/quotations', { branchId: o.branchId, customerId: c.id, validUntil: '2099-01-01', lines: [{ productId: p.id, qtyMilli: 1000 }] }));
+    for (const status of ['sent', 'accepted']) await made(post(o.token, `/quotations/${q.id}/status`, { status }));
+    await made(patch(o.token, `/products/${p.id}`, { taxRate: 1200, details: { gstByPrice: false } }));
+    expect((await refused(post(o.token, `/quotations/${q.id}/convert`, { payments: cash(q.totalMinor) }), 422)).details.rateChanges).toMatchObject([{ quotedRate: 1800, currentRate: 1200 }]);
+    expect((await made(post(o.token, `/quotations/${q.id}/convert`, { taxRates: 'quoted', payments: cash(q.totalMinor) }))).totalMinor).toBe(q.totalMinor);
+  });
   it('a purchase takes the rate from its own price; a shop without GSTIN charges none', async () => {
     const o = await shop();
     const s = await supplier(o, GSTIN);

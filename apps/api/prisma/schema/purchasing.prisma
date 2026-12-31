@@ -109,6 +109,12 @@ enum PurchaseReceiptKind {
   return
 }
 
+/// Where the GST on a supplier's bill was booked: as input credit, or with the cost (the branch had no GSTIN).
+enum PurchaseTaxUse {
+  credit
+  cost
+}
+
 enum PurchaseReceiptStatus {
   posted
   void
@@ -146,6 +152,8 @@ model PurchaseReceipt {
   igstMinor           BigInt                @default(0)
   cessMinor           BigInt                @default(0)
   taxMinor            BigInt                @default(0)
+  /// Decided when the receipt is made and never changed; a return follows its receipt.
+  taxUse              PurchaseTaxUse        @default(credit)
   roundOffMinor       BigInt                @default(0)
   totalMinor          BigInt                @default(0)
   paidMinor           BigInt                @default(0)

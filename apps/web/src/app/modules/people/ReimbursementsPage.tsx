@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useTenant } from '../../../lib/session';
+import { useCan, useChargesGst, useTenant } from '../../../lib/session';
 import { Badge, Button, Checkbox, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Panel, Select, StatTile, Table, TableSkeleton, Tabs, Td, Th, Tr, toast } from '../../../ui';
 import { Attachments } from '../documents/Attachments';
 import { CLAIM_CATEGORY, newKey, todayISO } from './shared';
@@ -100,6 +100,7 @@ export function ReimbursementsPage() {
 }
 
 function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creating: boolean; onCreated: (id: string) => void; onCloseCreate: () => void }) {
+  const chargesGst = useChargesGst();
   const docsOn = useDocsOn();
   const can = useCan();
   const qc = useQueryClient();
@@ -142,7 +143,7 @@ function ClaimDrawer({ me, creating, onCreated, onCloseCreate }: { me: Me; creat
           <Field label="Shop / vendor" optional>{(f) => <Input {...f} value={d.vendorName} onChange={(e) => set('vendorName', e.target.value)} />}</Field>
           <Field label="Vendor GSTIN" optional error={errors.vendorGstin}>{(f) => <Input {...f} value={d.vendorGstin} onChange={(e) => set('vendorGstin', e.target.value.toUpperCase())} maxLength={15} />}</Field>
         </div>
-        <Checkbox checked={d.claimInputCredit} onChange={(e) => set('claimInputCredit', e.target.checked)} label="Record the GST separately" description="For a GST invoice in the business's name; needs the GST amount and vendor GSTIN. It is kept apart for your accountant and not claimed as credit." />
+        <Checkbox checked={d.claimInputCredit} onChange={(e) => set('claimInputCredit', e.target.checked)} label="Record the GST separately" description={chargesGst ? 'For a GST invoice in the name of the business; needs the GST amount and vendor GSTIN. It is kept apart for your accountant and not claimed as credit.' : 'You have no GSTIN: the whole bill is booked as the expense, whatever is chosen here.'} />
       </div>
     </Drawer>
   );

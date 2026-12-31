@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useIsOwner, useTenant } from '../../../lib/session';
+import { useCan, useChargesGst, useIsOwner, useTenant } from '../../../lib/session';
 import { followsPrice, inPacks } from '@godevsflow/shared/billing';
 import {
   Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, PartyPicker, QtyInput, SearchInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr,
@@ -30,7 +30,7 @@ interface ReceiptLine extends PackedLine {
 interface Receipt {
   id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierId: string; supplier: { name: string; gstin?: string; phone?: string }; supplierInvoiceNo?: string; supplierInvoiceDate?: string;
   purchaseOrderId?: string; originalReceiptId?: string; warehouseId: string; interState?: boolean; lines: ReceiptLine[]; taxSummary?: { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number }[];
-  taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string; note?: string; voidReason?: string | null;
+  taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; /** Where the GST went: input credit, or the cost of a branch without a GSTIN. */ taxUse?: 'credit' | 'cost'; roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string; note?: string; voidReason?: string | null;
 }
 
 export function PurchasesPage() {
@@ -52,7 +52,7 @@ export function PurchasesPage() {
   const pageTotal = (list.data?.items ?? []).reduce((a, r) => a + (r.kind === 'return' ? -r.totalMinor : r.totalMinor), 0);
   return (
     <>
-      <PageHeader title="Goods receipts" description="Each receipt adds stock, records the supplier's bill and posts it to payables and input GST — in one step."
+      <PageHeader title="Goods receipts" description="Each receipt adds stock, records the supplier's bill and posts it to your books — in one step."
         actions={can('purchasing.receipt.create') && <Button variant="primary" icon={<PackageCheck className="size-4" />} onClick={() => navigate('/app/purchases/new')}>Receive goods</Button>} />
       <Panel flush>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
@@ -121,6 +121,7 @@ export function NewPurchasePage() {
   const [paidRef, setPaidRef] = useState('');
   const [fromDrawer, setFromDrawer] = useState(true);
   const shift = useShiftAt(whs.data?.find((w) => w.id === warehouseId)?.branchId ?? branchId);
+  const inCost = !useChargesGst(whs.data?.find((w) => w.id === warehouseId)?.branchId);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [newSupplier, setNewSupplier] = useState(false);
   const [prefilled, setPrefilled] = useState(false);
@@ -224,7 +225,7 @@ export function NewPurchasePage() {
           </Panel>
         </div>
         <div className="space-y-3 xl:sticky xl:top-4 xl:self-start">
-          <EstimateBox noGst={chargesNoGst(supplier)} lines={lines} />
+          <EstimateBox noGst={chargesNoGst(supplier)} inCost={inCost} lines={lines} />
           {can('purchasing.payment.create') && (
             <Panel>
               <Checkbox checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} label="Paid at delivery" description="Cash on delivery or an immediate transfer." />
@@ -302,7 +303,7 @@ export function PurchaseDetailPage() {
           </Table>
           {!!r.taxSummary?.length && (
             <div className="border-t border-line px-4 py-3">
-              <p className="mb-1.5 text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">Input tax by rate</p>
+              <p className="mb-1.5 text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">{r.taxUse === 'cost' ? 'GST on the bill, by rate' : 'Input tax by rate'}</p>
               <div className="flex flex-wrap gap-2">
                 {r.taxSummary.map((t) => (
                   <span key={t.taxRate} className="rounded-control bg-sunken px-2.5 py-1 text-[12px] tabular">
@@ -310,6 +311,7 @@ export function PurchaseDetailPage() {
                   </span>
                 ))}
               </div>
+              {r.taxUse === 'cost' && !!r.taxMinor && <p className="mt-1.5 text-2xs text-ink-3">Part of the cost: this branch had no GSTIN, so no credit was taken.</p>}
             </div>
           )}
         </Panel>
@@ -351,7 +353,7 @@ export function PurchaseDetailPage() {
       </div>
       {cancelling && (
         <CancelDialog path={`/purchases/${r.id}/void`} title={`Cancel goods receipt ${r.number}?`} confirm="Cancel receipt" done={`${r.number} cancelled`}
-          body="The stock leaves again and the supplier's bill, input GST and accounting entries are reversed. The receipt stays on record, marked cancelled."
+          body={`The stock leaves again and the supplier's bill${r.taxUse === 'cost' ? '' : ', input GST'} and accounting entries are reversed. The receipt stays on record, marked cancelled.`}
           refresh={['purchases', 'purchase', 'purchase-orders', 'purchase-order', 'stock', 'products', 'stock-movements', 'stock-batches', 'supplier', 'suppliers']} onClose={() => setCancelling(false)} />
       )}
       {returnable && <ReturnDialog open={returning} onClose={() => setReturning(false)} receipt={r} />}
@@ -379,7 +381,7 @@ function ReturnDialog({ open, onClose, receipt }: { open: boolean; onClose: () =
   return (
     <Dialog open={open} onClose={onClose} title={`Return goods from ${receipt.number}`} wide tone="danger"
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={!chosen.length || reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Post debit note</Button></>}>
-      <p className="mb-3 text-[13px]">Stock leaves the shelf now and the supplier's bill is reduced. Input GST is reversed on the debit note.</p>
+      <p className="mb-3 text-[13px]">Stock leaves the shelf now and the supplier's bill is reduced. {receipt.taxUse === 'cost' ? 'The GST in it comes off the cost again.' : 'Input GST is reversed on the debit note.'}</p>
       <ul className="divide-y divide-line rounded-control border border-line">
         {receipt.lines.map((l, i) => {
           const left = l.qtyMilli - (l.returnedQtyMilli ?? 0);

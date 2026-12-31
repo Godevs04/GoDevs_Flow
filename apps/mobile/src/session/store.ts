@@ -163,6 +163,8 @@ export function useCan() {
 }
 
 /** The owner alone cancels receipts and payments. For display only; the server enforces it. */
+/** Whether a branch charges GST. Without a GSTIN the GST on its purchases is part of the cost. For what is shown only: the server decides. An older session does not say, and is taken as yes. */
+export const useChargesGst = (branchId?: string | null) => useSession((x) => x.session?.branches.find((b) => b.id === (branchId ?? x.branchId))?.chargesGst !== false);
 export const useIsOwner = () => useSession((x) => !!x.session && isOwner(x.session));
 
 export const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong');
