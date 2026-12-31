@@ -3,11 +3,13 @@ import { z } from 'zod';
 import { db } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
+import { AppError } from '../../lib/errors';
 import { idParam, parse } from '../../lib/http';
 import { page } from '../../lib/list';
 import { once } from '../../lib/once';
 import { minor, optDay, optStr, rate, uuid } from '../../lib/z';
 import { requireAllBranches, requirePermission } from '../../middleware/auth';
+import { checkImport, REASONS, sampleSheet, saveImport } from './party-import';
 import { addBill, batchOut, findBatchByKey, openingState, setStartDate, undoBatch } from './opening.service';
 
 export const openingRouter = Router();
@@ -42,6 +44,32 @@ openingRouter.post('/opening/bills', ...manage, async (req, res) => {
   if (!replayed) await audit(req, { action: 'opening.bill_added', entity: 'opening', entityId: row.batch.id, summary: `${input.kind === 'bill' ? 'Old bill' : 'Old advance'} ${row.number} of ${row.name}: ${rupees(input.amountMinor)}` });
   res.status(201).json(batchOut(row.batch));
 });
+
+const answer = z.string().max(40);
+const importSchema = z.object({
+  csv: z.string().min(1, 'The file is empty').max(900_000, 'The file is too large. Split it into smaller files.'), branchId: uuid.optional(), minus: z.enum(['advance', 'bill']).optional(),
+  /** By line number, or for all lines with the same question: use, new, skip, or the id of the one to use. */
+  decisions: z.record(z.string().regex(/^\d{1,5}$/), answer).optional(), all: z.partialRecord(z.enum(REASONS), answer).optional(),
+  commit: z.boolean().default(false), /** From the check this save belongs to. */ token: z.string().length(64).optional(),
+}).strict();
+
+for (const [path, who] of [['customers', 'customer'], ['suppliers', 'supplier']] as const) {
+  openingRouter.get(`/opening/sample/${path}`, ...manage, (_req, res) => {
+    res.type('text/csv').attachment(`${path}-sample.csv`).send(sampleSheet(who));
+  });
+  openingRouter.post(`/opening/import/${path}`, ...manage, async (req, res) => {
+    const { commit, token, ...input } = parse(importSchema, req.body);
+    const ctx = await ctxFrom(req);
+    if (!commit) return void res.json({ ...(await checkImport(ctx, who, input)), saved: false });
+    if (!token) throw new AppError('VALIDATION_FAILED', 'Check the file before saving it', { fields: { token: 'Missing' } });
+    type Saved = { batch: Awaited<ReturnType<typeof saveImport>>['batch']; report: Awaited<ReturnType<typeof saveImport>>['report'] | null; fingerprint: string };
+    const { row, replayed } = await once<Saved>(req, async (key) => { const batch = await findBatchByKey(key); return batch && { batch, report: null, fingerprint: batch.fingerprint }; }, (idempotencyKey) => saveImport(ctx, who, { ...input, token, idempotencyKey }), { timeoutMs: 120_000 });
+    const b = batchOut(row.batch);
+    // How many and how much, never who.
+    if (!replayed) await audit(req, { action: 'opening.imported', entity: 'opening', entityId: b.id, summary: `${path === 'customers' ? 'Customers' : 'Suppliers'} from a list: ${b.createdCount} new, ${b.usedCount} known, ${b.leftOutCount} lines left out; open ${rupees(b.billsMinor)}, advances ${rupees(b.advancesMinor)}; file ${row.fingerprint.slice(0, 12)}` });
+    res.status(201).json({ ...row.report, saved: true, batch: b });
+  });
+}
 
 openingRouter.get('/opening/batches', ...manage, async (req, res) => {
   const { limit, skip, page: p } = page(req);

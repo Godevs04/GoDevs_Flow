@@ -27389,6 +27389,296 @@
     }
    }
   },
+  "/opening/import/customers": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningImportCustomers",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "csv": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 900000
+         },
+         "branchId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "minus": {
+          "type": "string",
+          "enum": [
+           "advance",
+           "bill"
+          ]
+         },
+         "decisions": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string",
+           "pattern": "^\\d{1,5}$"
+          },
+          "additionalProperties": {
+           "type": "string",
+           "maxLength": 40
+          }
+         },
+         "all": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string",
+           "enum": [
+            "archived",
+            "gstin",
+            "phone",
+            "name",
+            "two_names",
+            "minus"
+           ]
+          },
+          "additionalProperties": {
+           "type": "string",
+           "maxLength": 40
+          }
+         },
+         "commit": {
+          "default": false,
+          "type": "boolean"
+         },
+         "token": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+         }
+        },
+        "required": [
+         "csv"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/import/suppliers": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningImportSuppliers",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "csv": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 900000
+         },
+         "branchId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "minus": {
+          "type": "string",
+          "enum": [
+           "advance",
+           "bill"
+          ]
+         },
+         "decisions": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string",
+           "pattern": "^\\d{1,5}$"
+          },
+          "additionalProperties": {
+           "type": "string",
+           "maxLength": 40
+          }
+         },
+         "all": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string",
+           "enum": [
+            "archived",
+            "gstin",
+            "phone",
+            "name",
+            "two_names",
+            "minus"
+           ]
+          },
+          "additionalProperties": {
+           "type": "string",
+           "maxLength": 40
+          }
+         },
+         "commit": {
+          "default": false,
+          "type": "boolean"
+         },
+         "token": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+         }
+        },
+        "required": [
+         "csv"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/sample/customers": {
+   "get": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "getOpeningSampleCustomers",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/opening/sample/suppliers": {
+   "get": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "getOpeningSampleSuppliers",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/organization": {
    "get": {
     "tags": [
