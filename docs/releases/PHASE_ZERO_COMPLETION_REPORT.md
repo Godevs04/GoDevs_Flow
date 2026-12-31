@@ -2,6 +2,8 @@
 
 31 December 2026. For the owner. It covers steps 1 to 10 of "How to start" and parts 4.1 to 4.5 of the programme.
 
+**The owner's nine points of the same evening are answered in the [acceptance report](PHASE_ZERO_ACCEPTANCE_REPORT.md).** Where the two differ, that one is newer.
+
 ## In short
 
 - **The program is ready:** every test passes on main joined with all requests. Nothing was skipped.
@@ -81,7 +83,7 @@ Read only, nothing changed. Confirmed and possible cases are kept apart in [the 
 | Alerts | None. Errors stand only in the server's log | **Open** |
 | Log of the server | Not readable from here | **Open**, owner |
 | Database and server | Both answer: `healthz` and `readyz` 200 | Good |
-| Jobs and exports | Tested, also with Redis. On the free server they rest while it sleeps | Known limit |
+| Jobs and exports | Tested, also with Redis. They run while the server is awake; a monitor keeps it awake (seen in the log) | Good |
 | Sign-in | Tabs work. Owners have no second step at sign-in | USR-11, later module |
 
 ## Tests
@@ -119,7 +121,7 @@ The old papers stay as they were. From now on the [tracker](../product/COMPETITI
 
 ## What was written
 
-[Tracker](../product/COMPETITIVE_FEATURE_TRACKER.md) with 293 functions · [36 trades](../product/INDUSTRY_COVERAGE_MATRIX.md) against 48 public pages of LOGIC ERP · [dependencies](../product/ERP_MODULE_DEPENDENCY_MAP.md) · [shared modules](../product/SHARED_MODULE_ARCHITECTURE.md) · [work of each trade](../product/INDUSTRY_WORKFLOW_SPECIFICATIONS.md) · [regression matrix](../qa/REGRESSION_TEST_MATRIX.md) · [module gate](../qa/MODULE_ACCEPTANCE_REPORTS/README.md) · [technical decisions](../architecture/TECHNICAL_DECISIONS.md)
+[Tracker](../product/COMPETITIVE_FEATURE_TRACKER.md) with 298 functions · [36 trades](../product/INDUSTRY_COVERAGE_MATRIX.md) against 48 public pages of LOGIC ERP · [dependencies](../product/ERP_MODULE_DEPENDENCY_MAP.md) · [shared modules](../product/SHARED_MODULE_ARCHITECTURE.md) · [work of each trade](../product/INDUSTRY_WORKFLOW_SPECIFICATIONS.md) · [regression matrix](../qa/REGRESSION_TEST_MATRIX.md) · [module gate](../qa/MODULE_ACCEPTANCE_REPORTS/README.md) · [technical decisions](../architecture/TECHNICAL_DECISIONS.md)
 
 ## After acceptance
 
