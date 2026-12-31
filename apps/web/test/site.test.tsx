@@ -171,7 +171,8 @@ describe('the enquiry form', () => {
     send();
     await screen.findByText('ENQ-26-0007');
     expect(bodies).toEqual([{ kind: 'enterprise', name: 'Asha', email: 'asha@example.com', message: 'Do you have a boutique plan?', website: '' }]);
-    expect(document.activeElement?.textContent).toBe('We have your enquiry');
+    // The page moves the focus right after it has drawn the answer.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('We have your enquiry'));
   });
 
   it.each([
