@@ -340,7 +340,8 @@ describe('who may bring in a list', () => {
       const text = (await read(o.token, `/opening/sample/${who}`)).text;
       const r = await check(o, who, text);
       expect(r.columns.unknown).toEqual([]);
-      expect(r.lines.filter((l: Json) => !/start date/.test(l.message ?? '') && l.result === 'problem')).toEqual([]);
+      expect(r.lines.filter((l: Json) => l.result === 'problem')).toEqual([]);
+      expect(r).toMatchObject({ bills: 2, billsMinor: 12_500_00 });
     }
   });
 });

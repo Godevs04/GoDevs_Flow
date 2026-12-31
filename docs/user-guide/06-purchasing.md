@@ -10,7 +10,8 @@ orders, receipts, payments and the balance you owe.
 ![Supplier detail](screenshots/supermarket-supplier-detail.png)
 
 On the phone, **Work → Suppliers → Add a supplier** asks for the same details. Open a supplier and tap the pencil to change it. You can
-also add one while choosing the supplier of an order or a delivery. Paying a supplier is done on the website.
+also add one while choosing the supplier of an order or a delivery. **Pay supplier** records a
+payment and shows which bills it settles, oldest first.
 
 ## Purchase orders
 
