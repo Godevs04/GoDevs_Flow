@@ -3,9 +3,17 @@
 Both trades use the same GoDevsFlow as everybody else. This guide shows only what is special. Menu names are those of the website; the
 phone app has the same names under **Work**.
 
-**These two trades are not open for customers yet.** The pictures come from made-up demo shops.
+**Both trades are open for sign-up since 31 December 2026.** Price lists for dealers and sales orders are not part of the Growth plan on sale today. The pictures come from made-up demo shops.
 
 ## Shoe shop
+
+### Sign up
+On the sign-up page choose **Footwear** as the industry. Four short questions follow: who you sell to, which sizes you use, how many shops you have
+and where the stock is kept. After that the home page shows the first steps, one below the other.
+
+![Sign up as a shoe shop](../user-guide/screenshots/footwear-signup.png)
+
+![The first steps after signing up](../user-guide/screenshots/footwear-start.png)
 
 ### 1. Set your rules once
 **Settings**, part **Returns, dates and sizes**. Choose the size system (UK, US, EU or CM). Say for how many days you take goods back, for which reasons, how you pay
@@ -36,11 +44,21 @@ ready and what is left out, and why.
 ![Ordering a carton of mixed sizes](../user-guide/screenshots/footwear-order-carton.png)
 
 ### 4. Sell
+Start the day under **Cash registers**: count the notes in the drawer, type the amount and press **Open register**.
+
+![Opening the cash register](../user-guide/screenshots/footwear-open-shift.png)
+
 **New bill**: scan the box, or tap the style and then the size. You see what is free here and in your other branches.
 
 ![Choosing the size on a bill](../user-guide/screenshots/footwear-choose-size.png)
 
 ![The same on the phone](../user-guide/screenshots/phone-footwear-sizes.png)
+
+Press **Take payment**, enter how the customer pays, and press **Complete sale**.
+
+![Taking the payment](../user-guide/screenshots/footwear-payment.png)
+
+![The saved bill](../user-guide/screenshots/footwear-bill.png)
 
 ### 5. Exchange a size
 Open the bill, press **Exchange**, choose the pair that came back and then the other size. If the new pair costs more, the customer pays the

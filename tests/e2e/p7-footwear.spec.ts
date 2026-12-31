@@ -192,7 +192,8 @@ test('brings in a list with sizes from a spreadsheet, and gives the list back', 
   await box.getByRole('button', { name: /^Add 3/ }).click();
   await expect(box).toHaveCount(0);
   await page.getByPlaceholder('Name, SKU, barcode or generic').fill(`Peak ${tag}`);
-  await expect(page.getByText('3 sizes and colours')).toBeVisible();
+  // Styles of earlier runs have three sizes too: exactly one is left once the search has narrowed the list.
+  await expect(page.getByText('3 sizes and colours')).toHaveCount(1);
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download' }).click()]);
   const text = await (await import('node:fs/promises')).readFile(await file.path(), 'utf8');
   expect(text.split('\r\n').filter((l) => l.startsWith(`Peak ${tag},Black,`))).toHaveLength(3);

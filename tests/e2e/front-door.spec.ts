@@ -34,6 +34,8 @@ test('the sign-in form appears although the server does not answer, and an error
 test('registration: plain words, the trial plan is named, and Back keeps what was typed', async ({ page }) => {
   await page.goto('/register');
   await expect(page.getByLabel('Plan for the free trial').locator('option:checked')).toContainText('Growth');
+  // The arrow is drawn in the last 24 pixels of the box, so the name of the plan has to end before them.
+  expect(await page.getByLabel('Plan for the free trial').evaluate((e) => parseFloat(getComputedStyle(e).paddingRight))).toBeGreaterThanOrEqual(24);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('Enter your business name')).toBeVisible();
   await page.getByLabel('Business name').fill('Front Door Shop');
