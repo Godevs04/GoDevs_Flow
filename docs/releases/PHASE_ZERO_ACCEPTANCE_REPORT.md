@@ -133,7 +133,9 @@ Also passed: 16 tests on the server and 6 in the browser, at computer and phone 
 - It was pushed as request 31 with your earlier yes. It is not merged.
 - One of its tests was **red on GitHub**, and the fault was in the test, not in the fix. The sign-in test used a code that is valid for 30 seconds. If the half minute ended at that moment, the test failed. The cause is proven and corrected; what the test checks is the same. The correction was pushed on 31 December with your yes.
 
-**Our advice:** merge when every check is green. No database step is needed.
+**GitHub, 31 December, 21:49, commit `1ab1b09`:** every check that ran is green. Browser: 116 passed, 0 failed, 1 skipped. The parts for the phone app and the website's own unit tests did not run, because this change does not touch them.
+
+**Our advice:** merge. No database step is needed.
 
 ## Not verified
 
