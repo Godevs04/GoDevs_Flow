@@ -20,8 +20,8 @@ QR codes, financial year, negative-stock policy and discount limits.
 - A branch with its own GSTIN uses that one. A branch without one uses the organisation's.
 - Bills already made never change. Goods returned from an old bill give back the GST that the bill carried.
 - To end a registration, empty the GSTIN here and save.
-- Under the composition scheme you may not collect GST. The app does not know this scheme yet: leave the GSTIN empty and
-  write it in the invoice terms. Ask your accountant first.
+- **The composition scheme is not supported yet.** Under it you may not collect GST, and the bill needs its own wording.
+  With your GSTIN entered, the app would add GST to your bills. Speak to your accountant before you use the app for billing.
 
 ## Branches and stock locations
 

@@ -52,8 +52,9 @@ expense qualifies; ask your accountant which ones do. For a business without a G
 - **Profit and loss**;
 - **Balance sheet**;
 - **Cash flow**;
-- **GST summary** — output tax on sales and input tax on purchases, by rate. GST on expenses is shown separately and
-  does not reduce the tax payable.
+- **GST summary** — GST on sales and GST on purchases, by rate, and an **estimate** of what you will pay. The purchases
+  are the bills you entered: the app has not compared them with **GSTR-2B** on the GST portal. Do that before you claim
+  credit. GST on expenses is shown separately and does not reduce the estimate.
 
 ![Profit and loss](screenshots/wholesale-financials.png)
 
