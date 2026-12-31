@@ -6,7 +6,7 @@ const GROUPS = { men: 'Men', women: 'Women', unisex: 'Everyone', kids: 'Children
 type Errors = Record<string, string>;
 
 /** Facts only some trades have. Each section shows when the trade uses it or when the item already has it. */
-export function DetailFields({ kind, value, onChange, errors, sizeSystem }: { kind?: 'footwear' | 'food'; value: ProductDetails | null | undefined; onChange: (d: ProductDetails) => void; errors: Errors; sizeSystem: string }) {
+export function DetailFields({ kind, value, onChange, errors, sizeSystem, has }: { /** What is changed: a style that has sizes, or one of its sizes. */ has?: 'sizes' | 'style'; kind?: 'footwear' | 'food'; value: ProductDetails | null | undefined; onChange: (d: ProductDetails) => void; errors: Errors; sizeSystem: string }) {
   const err = (k: string) => errors[`details.${k}`];
   const shoe: FootwearDetails = value?.footwear ?? {};
   const food: FoodDetails = value?.food ?? {};
@@ -21,7 +21,7 @@ export function DetailFields({ kind, value, onChange, errors, sizeSystem }: { ki
           {text('articleNo', 'Article number', 'As on the box')}{text('model', 'Model')}
           {text('type', 'Kind of shoe', 'Sports, formal, sandal')}
           <Field label="For" optional>{(f) => <Select {...f} value={shoe.group ?? ''} onChange={(e) => setShoe({ group: (e.target.value || undefined) as FootwearDetails['group'] })}><option value="">—</option>{Object.entries(GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
-          <Field label="Sizes are in">{(f) => <Select {...f} value={shoe.sizeSystem ?? sizeSystem} onChange={(e) => setShoe({ sizeSystem: e.target.value as FootwearDetails['sizeSystem'] })}>{SIZE_SYSTEMS.map((s) => <option key={s}>{s}</option>)}</Select>}</Field>
+          <Field label="Sizes are in" error={err('footwear.sizeSystem')} hint={has === 'style' ? 'Set on the style' : has === 'sizes' ? 'For all its sizes. The numbers stay as they are' : undefined}>{(f) => <Select {...f} disabled={has === 'style'} value={shoe.sizeSystem ?? sizeSystem} onChange={(e) => setShoe({ sizeSystem: e.target.value as FootwearDetails['sizeSystem'] })}>{SIZE_SYSTEMS.map((s) => <option key={s}>{s}</option>)}</Select>}</Field>
           {text('upper', 'Upper', 'Leather, mesh, canvas')}{text('sole', 'Sole', 'Rubber, PU, EVA')}{text('season', 'Season')}{text('collection', 'Collection')}
         </fieldset>
       )}

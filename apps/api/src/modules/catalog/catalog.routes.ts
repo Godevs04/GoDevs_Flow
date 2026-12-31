@@ -1,11 +1,11 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { barcodeForms, barcodeProblem, ean13, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
-import { experienceFor, productDetails, variantCodes } from '@godevsflow/shared/industry';
+import { experienceFor, isSizeAxis, productDetails, readTradeConfig, type SizeSystem, variantCodes } from '@godevsflow/shared/industry';
 import { rupees } from '../../lib/csv';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
-import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
+import { db, inTransaction, Prisma, rawExecute, rawQuery } from '../../db/client';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { bumpCounter, jsonValue, withoutNulls } from '../../lib/json';
 import { uid, page, searchText, searchWords } from '../../lib/list';
@@ -229,8 +229,13 @@ catalogRouter.get('/products', requirePermission('catalog.product.view'), async 
 /** What the trade adds to the item sheet. Other trades keep the columns they always had. */
 async function sheetTrade(): Promise<SheetTrade> {
   const item = experienceFor((await db().organization.findFirst({ select: { industry: true } }))?.industry)?.newItem;
-  return { sizes: Boolean(item?.variants.length) && item?.details !== 'food', footwear: item?.details === 'footwear', unit: item?.details === 'footwear' ? item.unit : undefined };
+  const footwear = item?.details === 'footwear';
+  return { sizes: Boolean(item?.variants.length) && item?.details !== 'food', footwear, ...(footwear ? { unit: item.unit, sizeSystem: await usualSizeSystem() } : {}) };
 }
+const usualSizeSystem = async (): Promise<SizeSystem> => readTradeConfig((await db().businessSettings.findFirst({ select: { tradeConfig: true } }))?.tradeConfig).sizeSystem;
+const systemOf = (details: unknown) => (details as { footwear?: { sizeSystem?: SizeSystem } } | null)?.footwear?.sizeSystem;
+/** A style and all its sizes are written in one system. The numbers are never changed. */
+const setSizeSystem = (orgId: string, styleId: string, system: SizeSystem) => rawExecute(Prisma.sql`UPDATE products SET details = COALESCE(details, '{}'::jsonb) || jsonb_build_object('footwear', COALESCE(details->'footwear', '{}'::jsonb) || jsonb_build_object('sizeSystem', ${system}::text)) WHERE "organizationId" = ${orgId}::uuid AND ("variantGroupId" = ${styleId}::uuid OR id = ${styleId}::uuid)`);
 
 catalogRouter.get('/products/export', requirePermission('catalog.product.view'), async (req, res) => {
   const csv = await writeProductSheet({ trade: await sheetTrade(), cost: evaluate(req.auth!, 'catalog.price.view').allowed, archived: req.query.status === 'archived' });
@@ -346,6 +351,9 @@ catalogRouter.post('/products/:id/variants', requirePermission('catalog.product.
   if (combos.length > 200) throw new AppError('VALIDATION_FAILED', 'That would create more than 200 variants');
   const priceOf = (c: Record<string, string>) => Math.max(0, base.salePriceMinor + Object.values(c).reduce((a, v) => a + (input.priceDeltaMinor?.[v] ?? 0), 0));
   for (const c of combos) assertItemMrp({ ...base, name: `${base.name} — ${Object.values(c).join(' / ')}`, salePriceMinor: priceOf(c) }, 'priceDeltaMinor');
+  // From its first size on a style keeps its own system, so that a new usual one in the settings does not give old sizes another meaning.
+  const settle = keys.some(isSizeAxis) && !systemOf(base.details) && ((base.details as { footwear?: unknown } | null)?.footwear || (await sheetTrade()).footwear) ? await usualSizeSystem() : undefined;
+  if (settle) base.details = { ...(base.details as object | null), footwear: { ...(base.details as { footwear?: object } | null)?.footwear, sizeSystem: settle } };
   const { id: _id, organizationId: _org, createdAt: _c, updatedAt: _u, sku, barcode: _b, attributes: _a, variantGroupId: _v, imageKey: _i, imageMime: _m, imageBytes: _s, idempotencyKey: _k, ...copied } = base;
   const rest = withoutNulls(copied, ['menuModifiers', 'custom', 'details']) as Omit<typeof copied, 'menuModifiers' | 'custom' | 'details'> & { menuModifiers?: Prisma.InputJsonValue; custom?: Prisma.InputJsonValue; details?: Prisma.InputJsonValue };
   const keyOf = (a: unknown) => JSON.stringify(Object.entries((a ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), String(v).toLowerCase()]).sort());
@@ -355,6 +363,7 @@ catalogRouter.post('/products/:id/variants', requirePermission('catalog.product.
     const have = new Set((await tx.product.findMany({ where: { variantGroupId: id, id: { not: id } }, select: { attributes: true } })).map((v) => keyOf(v.attributes)));
     const fresh = combos.filter((c) => !have.has(keyOf(c)));
     await tx.product.update({ where: { id }, data: { variantGroupId: id } });
+    if (settle) await setSizeSystem(orgId, id, settle);
     if (!fresh.length) return [];
     const taken = new Set((await tx.product.findMany({ where: { sku: { startsWith: `${sku}-` } }, select: { sku: true } })).map((p) => p.sku));
     const codes = variantCodes(fresh, sku, taken);
@@ -408,7 +417,18 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
   }
   if (input.barcode && input.barcode !== before.barcode) await assertFreeBarcode(input.barcode, { productId: id });
   const custom = await customFromBody(req, 'product', before);
-  const { menu, attributes, details, toVariants, ...rest } = input;
+  const { menu, attributes, details: sent, toVariants, ...rest } = input;
+  // The size system belongs to the style. A size follows it, and it cannot get lost from a style that has sizes.
+  let details = sent;
+  let system: SizeSystem | undefined;
+  if (sent !== undefined && before.variantGroupId) {
+    const own = before.variantGroupId === id;
+    const now = own ? systemOf(before.details) : systemOf((await db().product.findUnique({ where: { id: before.variantGroupId }, select: { details: true } }))?.details);
+    const wanted = systemOf(sent);
+    if (!own && now && wanted && wanted !== now) throw new AppError('VALIDATION_FAILED', `The sizes of this style are in ${now}. Change that on the style itself.`, { fields: { 'details.footwear.sizeSystem': 'Change it on the style' } });
+    if (now && !wanted) details = { ...sent, footwear: { ...sent?.footwear, sizeSystem: now } } as typeof sent;
+    if (own && wanted && wanted !== now) system = wanted;
+  }
   const data = {
     ...productIn({ ...rest, ...(menu !== undefined ? { menu } : {}) }),
     // A service never holds stock; the CHECK on products enforces it too.
@@ -429,9 +449,10 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
         for (const v of family) { const now = { ...v, ...shared, details: null } as typeof v; assertItemMrp(now); assertAdvertised(now); }
         if (family.length && Object.keys(shared).length) await tx.product.updateMany({ where: { id: { in: family.map((v) => v.id) } }, data: shared });
       }
+      if (system) await setSizeSystem(req.auth!.organizationId, id, system);
       return saved;
     });
-    const changes = diff(before as unknown as Record<string, unknown>, p as unknown as Record<string, unknown>, ['name', 'salePriceMinor', 'mrpMinor', 'mrpExempt', 'taxRate', 'hsn', 'tracking', 'reorderLevelMilli', 'minAdvertisedMinor']);
+    const changes = diff({ ...before, sizeSystem: systemOf(before.details) } as unknown as Record<string, unknown>, { ...p, sizeSystem: systemOf(p.details) } as unknown as Record<string, unknown>, ['sizeSystem', 'name', 'salePriceMinor', 'mrpMinor', 'mrpExempt', 'taxRate', 'hsn', 'tracking', 'reorderLevelMilli', 'minAdvertisedMinor']);
     if (Object.keys(changes).length) await audit(req, { action: 'product.updated', entity: 'product', entityId: id, changes, summary: `Item ${p.name} updated` });
     res.json(productOut(p));
   } catch (e) {

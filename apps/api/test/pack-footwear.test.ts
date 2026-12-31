@@ -208,7 +208,7 @@ describe('a list from a spreadsheet', () => {
     const file = await read(o.token, '/products/export');
     expect(file.status).toBe(200);
     const lines = file.text.replace(/^\ufeff/, '').split('\r\n');
-    expect(lines[0]).toBe('Name,Colour,Size,Article number,SKU,Barcode,Category,Brand,Unit,HSN,GST,Price,MRP,Cost,Reorder level,Track by,PLU,Warranty months');
+    expect(lines[0]).toBe('Name,Colour,Size,Size system,Article number,SKU,Barcode,Category,Brand,Unit,HSN,GST,Price,MRP,Cost,Reorder level,Track by,PLU,Warranty months');
     expect(lines.filter((l: string) => l.startsWith('Trekker,'))).toHaveLength(3);
     const other = await businessOrg({ name: 'Second shop' });
     await shoes(other);
@@ -220,5 +220,92 @@ describe('a list from a spreadsheet', () => {
     const next = await product(other.token, { name: 'Shoe horn', salePriceMinor: 5000 });
     expect(file.text).not.toContain(next.sku);
     expect(file.text).not.toContain(next.barcode);
+  });
+});
+
+describe('widths, and the system the sizes are in', () => {
+  let shop: Org;
+  const axes = async (id: string) => (await get(shop.token, `/products/${id}/grid`)).axes;
+  const system = async (id: string) => (await get(shop.token, `/products/${id}`)).product.details?.footwear?.sizeSystem;
+  const usual = (sizeSystem: string) => made(patch(shop.token, '/settings/business', { tradeConfig: { sizeSystem } }) as never);
+  const make = (name: string, attributes: Record<string, string[]>, details: Json = {}) => product(shop.token, { name, unit: 'pair', salePriceMinor: 200_000, taxRate: 0, details: { footwear: { articleNo: 'OX', ...details } } })
+    .then(async (s) => ({ s, sizes: (await made(post(shop.token, `/products/${s.id}/variants`, { attributes }))).items as Json[] }));
+  const send = (csv: string, commit = true, to = shop) => made(post(to.token, '/products/import', { csv, commit }));
+  const footwear = (x: Org) => inTenant(x, () => db().organization.updateMany({ data: { industry: 'footwear' } }));
+  beforeAll(async () => { shop = await businessOrg({ name: 'Width shop' }); await footwear(shop); });
+
+  it('a wide pair and a normal pair have their own code and stock, also in an exchange', async () => {
+    await openTill(shop.token, shop.branchId);
+    const { sizes } = await make('Oxford', { Colour: ['Black'], Width: ['Normal', 'Wide'], Size: ['7', '8'] });
+    const [normal, wide] = ['Normal', 'Wide'].map((w) => sizes.find((x) => x.attributes.Width === w && x.attributes.Size === '8')!);
+    expect(new Set(sizes.flatMap((x) => [x.sku, x.barcode])).size).toBe(8);
+    const from = await made(post(shop.token, '/suppliers', { name: 'Agra' }));
+    await made(post(shop.token, '/purchases', { supplierId: from.id, branchId: shop.branchId, warehouseId: shop.warehouseId, supplierInvoiceNo: 'W1', lines: [normal, wide].map((x) => ({ productId: x!.id, qtyMilli: 5000, unitPriceMinor: 100_000 })) }));
+    const bill = await made(post(shop.token, '/sales', { branchId: shop.branchId, warehouseId: shop.warehouseId, lines: [{ productId: wide!.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 200_000 }] }));
+    expect([await stock(shop, normal!.id), await stock(shop, wide!.id)]).toEqual([5, 4]);
+    await made(post(shop.token, `/sales/${(bill.invoice ?? bill).id}/exchange`, { returned: [{ index: 0, qtyMilli: 1000, condition: 'saleable' }], lines: [{ productId: normal!.id, qtyMilli: 1000 }], reason: 'Too wide', payments: [], refundMethod: 'cash' }));
+    expect([await stock(shop, normal!.id), await stock(shop, wide!.id)]).toEqual([4, 5]);
+    await booksAgree(shop);
+  });
+  it('a list with widths and a finish comes back complete, and adds nothing twice', async () => {
+    await make('Derby', { Colour: ['Tan'], Width: ['Normal', 'Wide'], finish: ['Matt', 'Gloss'], Size: ['41'] }, { sizeSystem: 'EU' });
+    const csv = (await read(shop.token, '/products/export')).text;
+    const lines = csv.replace(/^\ufeff/, '').split('\r\n').filter(Boolean);
+    expect(lines[0]).toMatch(/^Name,Colour,Width,Option: finish,Size,Size system,Article number,/);
+    const other = await businessOrg({ name: 'Second width shop' });
+    await footwear(other);
+    const r = await send(csv, true, other);
+    expect(r).toMatchObject({ problems: [], created: lines.length - 1, styles: 2 });
+    const found = (await get(other.token, '/products?q=derby&designs=true')).items[0];
+    expect(found).toMatchObject({ variantCount: 4, details: { footwear: { articleNo: 'OX', sizeSystem: 'EU' } } });
+    expect((await get(other.token, `/products/${found.id}/grid`)).axes.map((a: Json) => a.name).sort()).toEqual(['Colour', 'Size', 'Width', 'finish']);
+    expect((await send(csv, true, other)).created).toBe(0);
+  });
+  it('typed by hand: two widths of one size are two items, the same one twice is refused, a wrong system is named', async () => {
+    const head = 'Style,Colour,Width,Size,Size system,Price';
+    const r = await send([head, 'Loafer,Black,Normal,8,,900', 'Loafer,Black,Wide,8,uk,900', 'Loafer,black,wide,8,,900', 'Moccasin,Black,,8,FR,900'].join('\n'));
+    expect(r).toMatchObject({ created: 2 });
+    expect(r.problems.map((p: Json) => [p.line, p.problem.split(/[.]/)[0]])).toEqual([[4, 'Loafer — black / wide / 8 is already in your list'], [5, '"FR" is not a size system']]);
+    const loafer = (await get(shop.token, '/products?q=loafer&designs=true')).items[0];
+    expect(await axes(loafer.id)).toEqual([{ name: 'Colour', values: ['Black'] }, { name: 'Width', values: ['Normal', 'Wide'] }, { name: 'Size', values: ['8'] }]);
+    expect(await system(loafer.id)).toBe('UK');
+  });
+  it('a list that adds a size to a style follows the system of the style, and may not name another', async () => {
+    const head = 'Style,Colour,Size,Size system,Price';
+    await send([head, 'Mule,Red,37,EU,700'].join('\n'));
+    const r = await send([head, 'Mule,Red,38,,700', 'Mule,Red,39,UK,700', 'Flat,Red,37,EU,700', 'Flat,Red,5,UK,700'].join('\n'));
+    expect(r.created).toBe(2);
+    expect(r.problems.map((p: Json) => [p.line, p.problem])).toEqual([[3, 'The sizes of Mule are in EU, not in UK'], [5, 'The sizes of Flat are in EU, not in UK']]);
+    const mule = (await get(shop.token, '/products?q=mule&designs=true')).items[0];
+    const grid = await get(shop.token, `/products/${mule.id}/grid`);
+    expect(await Promise.all(grid.variants.map((v: Json) => system(v.id)))).toEqual(['EU', 'EU']);
+  });
+  it('a new usual system in the settings leaves the styles that are there alone', async () => {
+    const { s, sizes } = await make('Brogue', { Colour: ['Black'], Size: ['7'] });
+    expect([await system(s.id), await system(sizes[0]!.id)]).toEqual(['UK', 'UK']);
+    await usual('EU');
+    expect(await system(s.id)).toBe('UK');
+    const more = await made(post(shop.token, `/products/${s.id}/variants`, { attributes: { Colour: ['Black'], Size: ['8'] } }));
+    expect(await system(more.items[0].id)).toBe('UK');
+    expect(await system((await make('Clog', { Size: ['40'] })).s.id)).toBe('EU');
+    await usual('UK');
+  });
+  it('corrected on the style it holds for all its sizes; a size cannot have another one, and saving other facts keeps it', async () => {
+    const { s, sizes } = await make('Sandal', { Colour: ['Black'], Size: ['40', '41'] });
+    const change = (id: string, footwear: Json) => patch(shop.token, `/products/${id}`, { details: { footwear } });
+    await made(change(s.id, { articleNo: 'SA', sizeSystem: 'EU' }) as never);
+    const after = await Promise.all(sizes.map((x) => get(shop.token, `/products/${x.id}`)));
+    expect(after.map((x) => [x.product.attributes.Size, x.product.details.footwear.sizeSystem])).toEqual([['40', 'EU'], ['41', 'EU']]);
+    await refused(change(sizes[0]!.id, { sizeSystem: 'US' }) as never, 422);
+    await made(change(sizes[0]!.id, { articleNo: 'SA-40' }) as never);
+    await made(change(s.id, { articleNo: 'SA-2' }) as never);
+    expect([await system(sizes[0]!.id), await system(s.id)]).toEqual(['EU', 'EU']);
+    expect(await inTenant(shop, () => db().auditLog.count({ where: { entityId: s.id, action: 'product.updated' } }))).toBe(1);
+  });
+  it('a shop that does not sell shoes gets no size system', async () => {
+    const cloth = await businessOrg({ name: 'Shirts' });
+    const s = await product(cloth.token, { name: 'Shirt', salePriceMinor: 50_000 });
+    const v = await made(post(cloth.token, `/products/${s.id}/variants`, { attributes: { Size: ['M'] } }));
+    expect(v.items[0].details ?? null).toBeNull();
   });
 });

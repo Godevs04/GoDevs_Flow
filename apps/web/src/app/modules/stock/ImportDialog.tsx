@@ -51,7 +51,7 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
     <Dialog open onClose={onClose} title={`Bring in your ${items}`} wide
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!file || !r?.ready || send.isPending} loading={send.isPending && send.variables?.commit} onClick={() => send.mutate({ csv: file!.csv, warehouseId, commit: true })}>Add {r?.ready ? r.ready.toLocaleString('en-IN') : ''} {r?.styles ? 'items' : items}</Button></>}>
       <p className="text-[13px]">Use a list from your old billing program or a spreadsheet, saved as CSV. Only the name is needed. Nothing is saved until you press Add, and {items} you already have are never changed.</p>
-      {sized && <p className="mt-2 text-[13px]">Give each size its own row, with the same name and its own colour and size. Rows with the same name become one style. New sizes of a style you already have are added to it.</p>}
+      {sized && <p className="mt-2 text-[13px]">Give each size its own row, with the same name and its own colour and size. Rows with the same name become one style. New sizes of a style you already have are added to it.{footwear && ' If a style comes in several widths, add a column called Width.'}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input ref={input} type="file" accept=".csv,text/csv,text/plain" className="sr-only" aria-label="Choose the CSV file" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
         <Button icon={<FileSpreadsheet className="size-4" />} onClick={() => input.current?.click()}>{file ? 'Choose another file' : 'Choose a file'}</Button>

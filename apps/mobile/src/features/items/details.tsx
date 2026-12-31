@@ -32,7 +32,7 @@ export function readDetails(f: DetailForm): { details: ProductDetails | null; er
 }
 
 /** Facts only some trades have. A section shows when the trade uses it, or when the item already has it. */
-export function DetailFields({ value: f, onChange, errors }: { value: DetailForm; onChange: (f: DetailForm) => void; errors: Record<string, string> }) {
+export function DetailFields({ value: f, onChange, errors, has }: { /** What is changed: a style that has sizes, or one of its sizes. */ has?: 'sizes' | 'style'; value: DetailForm; onChange: (f: DetailForm) => void; errors: Record<string, string> }) {
   const kind = useNewItem()?.details;
   const { sizeSystem } = useTradeRules();
   const shoe = kind === 'footwear' || Object.keys(f.footwear).length > 0;
@@ -46,7 +46,8 @@ export function DetailFields({ value: f, onChange, errors }: { value: DetailForm
           {text('footwear', 'articleNo', 'Article number', { hint: 'As on the box', maxLength: 40, autoCapitalize: 'characters' })}
           {text('footwear', 'type', 'Kind of shoe', { placeholder: 'Sports, formal, sandal', maxLength: 40 })}
           {pick('footwear', 'group', 'For (optional)', [{ value: '', label: 'Not given' }, ...Object.entries(GROUPS).map(([value, label]) => ({ value, label }))])}
-          {pick('footwear', 'sizeSystem', 'Sizes are in', SIZE_SYSTEMS.map((x) => ({ value: x, label: x })), sizeSystem)}
+          <SelectField label="Sizes are in" value={f.footwear.sizeSystem ?? sizeSystem} options={SIZE_SYSTEMS.filter((x) => has !== 'style' || x === (f.footwear.sizeSystem ?? sizeSystem)).map((x) => ({ value: x, label: x }))} error={errors['details.footwear.sizeSystem']}
+            hint={has === 'style' ? 'Set on the style' : has === 'sizes' ? 'For all its sizes. The numbers stay as they are' : undefined} onChange={(v) => onChange({ ...f, footwear: { ...f.footwear, sizeSystem: v } })} />
           {text('footwear', 'model', 'Model')}{text('footwear', 'upper', 'Upper', { placeholder: 'Leather, mesh, canvas' })}{text('footwear', 'sole', 'Sole', { placeholder: 'Rubber, PU, EVA' })}{text('footwear', 'season', 'Season', { maxLength: 40 })}{text('footwear', 'collection', 'Collection')}
         </View></Panel>
       ) : null}

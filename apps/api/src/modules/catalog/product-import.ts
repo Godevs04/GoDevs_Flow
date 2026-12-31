@@ -3,7 +3,7 @@
  * are never changed. In a trade that sells by size, rows of one name with a colour or size become one style with its sizes.
  */
 import { barcodeForms } from '@godevsflow/shared/billing';
-import { isColourAxis, isSizeAxis, variantCodes } from '@godevsflow/shared/industry';
+import { isColourAxis, isSizeAxis, SIZE_SYSTEMS, type SizeSystem, variantCodes } from '@godevsflow/shared/industry';
 import type { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
@@ -22,7 +22,7 @@ const COLUMNS: Record<string, string[]> = {
   name: ['name', 'item', 'item name', 'product', 'product name', 'design', 'style', 'style name', 'description'], sku: ['sku', 'code', 'item code', 'product code'], barcode: ['barcode', 'ean', 'upc'],
   category: ['category', 'department', 'group'], brand: ['brand', 'company', 'make'], unit: ['unit', 'uom', 'units'], hsn: ['hsn', 'hsn code', 'hsn sac'], gst: ['gst', 'gst rate', 'tax', 'tax rate', 'gst percent'],
   price: ['price', 'sale price', 'selling price', 'rate'], mrp: ['mrp'], cost: ['cost', 'purchase price', 'cost price', 'buying price'], reorder: ['reorder level', 'minimum stock', 'min stock'], reorderQty: ['reorder quantity', 'reorder qty'],
-  colour: ['colour', 'color'], size: ['size', 'uk size', 'shoe size'], article: ['article number', 'article', 'article no', 'style number', 'style no'],
+  colour: ['colour', 'color'], size: ['size', 'uk size', 'shoe size'], width: ['width', 'shoe width'], system: ['size system'], article: ['article number', 'article', 'article no', 'style number', 'style no'],
   stock: ['opening stock', 'stock', 'quantity', 'qty'], tracking: ['track by', 'tracking'], plu: ['plu', 'plu code', 'scale code'], warranty: ['warranty months', 'warranty'],
 };
 
@@ -30,9 +30,15 @@ interface Item { line: number; data: z.infer<typeof productSchema>; category?: s
 export interface Problem { line: number; name: string; problem: string }
 export interface Sheet { items: Item[]; categories: string[]; /** Every code and barcode in use, with those of the file. */ codes: Set<string>; barcodes: Set<string | null>; report: { rows: number; ready: number; styles: number; newCategories: string[]; withStock: number; problems: Problem[] } }
 /** What the trade of the business adds: sizes and colours as columns, the article number, and the usual unit. */
-export interface SheetTrade { sizes: boolean; footwear: boolean; unit?: string }
+export interface SheetTrade { sizes: boolean; footwear: boolean; unit?: string; /** For styles of a file that does not say which one. */ sizeSystem?: SizeSystem }
 const axis = (a: unknown, is: (k: string) => boolean) => Object.entries((a ?? {}) as Record<string, string>).find(([k]) => is(k))?.[1] ?? '';
-const sizeKey = (style: string, colour: string, size: string) => [style, colour, size].map((x) => x.trim().toLowerCase()).join('\n');
+/** Width has a plain heading; anything else a style differs by, such as a finish, is headed "Option: Finish". */
+const OPTION = /^option:\s*(.{1,30})$/i;
+const optionHead = (k: string) => (k.toLowerCase() === 'width' ? 'Width' : `Option: ${k}`);
+const shoeOf = (p: { details?: unknown }) => (p.details as { footwear?: { articleNo?: string; sizeSystem?: string } } | null | undefined)?.footwear;
+const furtherAxes = (a: unknown) => Object.entries((a ?? {}) as Record<string, string>).filter(([k, v]) => v && !isColourAxis(k) && !isSizeAxis(k));
+/** Everything that tells one pair of a style from another. Two widths of Black 8 are two items. */
+const sizeKey = (style: string, a: unknown) => JSON.stringify([style, axis(a, isColourAxis), axis(a, isSizeAxis), ...furtherAxes(a).map(([k, v]) => `${k}=${v}`).sort()].map((x) => x.trim().toLowerCase()));
 
 /** Exact, from text: "1,299.50" becomes 129950 with 2 places. */
 function decimal(text: string, places: number, label: string): number {
@@ -46,29 +52,33 @@ export async function readProductSheet(csv: string, o: { stock: boolean; categor
   const [head, ...rows] = parseCsv(csv);
   const at = new Map<string, number>();
   (head ?? []).forEach((h, i) => { const k = Object.entries(COLUMNS).find(([, names]) => names.includes(norm(h)))?.[0]; if (k && !at.has(k)) at.set(k, i); });
+  const options = (head ?? []).flatMap((h, i) => { const k = OPTION.exec(h.trim())?.[1]?.trim(); return k && !isColourAxis(k) && !isSizeAxis(k) ? [[k, i] as const] : []; });
   if (!at.has('name')) throw new AppError('VALIDATION_FAILED', 'The first row must have headings, with one called "Name"', { fields: { csv: 'No Name column' } });
   const filled = rows.map((r, i) => ({ r, line: i + 2 })).filter(({ r }) => r.length);
   if (filled.length > MAX_ROWS) throw new AppError('VALIDATION_FAILED', `Send at most ${MAX_ROWS.toLocaleString('en-IN')} items in one file`, { fields: { csv: 'Too many rows' } });
 
   const [cats, existing, packs] = await Promise.all([
     db().category.findMany({ where: { archivedAt: null }, select: { name: true } }),
-    db().product.findMany({ select: { id: true, name: true, sku: true, barcode: true, pluCode: true, variantGroupId: true, attributes: true } }),
+    db().product.findMany({ select: { id: true, name: true, sku: true, barcode: true, pluCode: true, variantGroupId: true, attributes: true, details: true } }),
     db().productUnit.findMany({ where: { barcode: { not: null } }, select: { barcode: true } }),
   ]);
   const known = new Set(cats.map((c) => c.name.toLowerCase()));
   const used = { sku: new Set(existing.map((p) => p.sku.toUpperCase())), barcode: new Set([...existing, ...packs].map((p) => p.barcode)), plu: new Set(existing.map((p) => p.pluCode)), name: new Set(existing.map((p) => p.name.trim().toLowerCase())) };
   const nameOf = new Map(existing.map((p) => [p.id, p.name]));
   const styles = new Set(existing.filter((p) => p.variantGroupId === p.id).map((p) => p.name.trim().toLowerCase()));
-  const sizes = new Set(existing.filter((p) => p.variantGroupId && p.variantGroupId !== p.id).map((p) => sizeKey(nameOf.get(p.variantGroupId!) ?? '', axis(p.attributes, isColourAxis), axis(p.attributes, isSizeAxis))));
+  const sizes = new Set(existing.filter((p) => p.variantGroupId && p.variantGroupId !== p.id).map((p) => sizeKey(nameOf.get(p.variantGroupId!) ?? '', p.attributes)));
+  // One style, one system: that of the style if it is there already, or else of its first row.
+  const systems = new Map(existing.flatMap((p) => { const s = shoeOf(p)?.sizeSystem; return p.variantGroupId === p.id && s ? [[p.name.trim().toLowerCase(), s] as const] : []; }));
   const items: Item[] = [];
   const problems: Problem[] = [];
   const fresh = new Map<string, string>();
   for (const { r, line } of filled) {
     const get = (k: string) => (at.has(k) ? (r[at.get(k)!] ?? '').trim() : '');
     const style = get('name');
-    const [colour, size] = o.trade?.sizes ? [get('colour'), get('size')] : ['', ''];
-    const attributes = { ...(colour ? { Colour: colour } : {}), ...(size ? { Size: size } : {}) };
-    const sized = Boolean(colour || size);
+    // In the order of the name: "Runner — Black / Wide / 8".
+    const attributes: Record<string, string> = o.trade?.sizes ? Object.fromEntries([['Colour', get('colour')], ['Width', get('width')], ...options.map(([k, i]) => [k, (r[i] ?? '').trim()]), ['Size', get('size')]].filter(([, v]) => v)) : {};
+    const sized = Object.keys(attributes).length > 0;
+    const system = get('system').toUpperCase();
     const name = sized && style ? `${style} — ${Object.values(attributes).join(' / ')}` : style;
     try {
       if (!name) throw new Error('The name is missing');
@@ -81,8 +91,11 @@ export async function readProductSheet(csv: string, o: { stock: boolean; categor
       if (plu && used.plu.has(plu)) throw new Error(`PLU ${plu} is already in your list`);
       const lower = style.toLowerCase();
       if (sized) {
-        if (Math.max(colour.length, size.length) > 30) throw new Error('A colour or size has at most 30 letters');
-        if (sizes.has(sizeKey(style, colour, size))) throw new Error(`${name} is already in your list`);
+        if (Object.values(attributes).some((v) => v.length > 30)) throw new Error('A colour, width or size has at most 30 letters');
+        if (Object.keys(attributes).length > 4) throw new Error('A style can differ by four things at most');
+        if (o.trade?.footwear && system && !SIZE_SYSTEMS.includes(system as SizeSystem)) throw new Error(`"${get('system')}" is not a size system. Use ${SIZE_SYSTEMS.join(', ')}`);
+        if (o.trade?.footwear && system && systems.has(lower) && systems.get(lower) !== system) throw new Error(`The sizes of ${style} are in ${systems.get(lower)}, not in ${system}`);
+        if (sizes.has(sizeKey(style, attributes))) throw new Error(`${name} is already in your list`);
         if (!styles.has(lower) && used.name.has(lower)) throw new Error(`"${style}" is in your list as an item without sizes. Add a first size on its page, or use another name`);
       } else if (styles.has(lower)) throw new Error('This name is a style with sizes. Fill in the colour or the size');
       else if (!sku && !barcode && used.name.has(lower)) throw new Error('An item with this name is already in your list');
@@ -97,7 +110,7 @@ export async function readProductSheet(csv: string, o: { stock: boolean; categor
       const parsed = productSchema.safeParse({
         name, sku, barcode, brand: get('brand') || undefined, unit: get('unit') || o.trade?.unit || 'pcs', hsn: get('hsn') || undefined, taxRate: gst, salePriceMinor: money('price', 'Price') ?? 0, mrpMinor: money('mrp', 'MRP'), purchasePriceMinor: money('cost', 'Cost') ?? 0,
         reorderLevelMilli: get('reorder') ? decimal(get('reorder'), 3, 'Reorder level') : 0, reorderQtyMilli: get('reorderQty') ? decimal(get('reorderQty'), 3, 'Reorder quantity') : 0,
-        ...(sized ? { attributes } : {}), ...(o.trade?.footwear && get('article') ? { details: { footwear: { articleNo: get('article') } } } : {}),
+        ...(sized ? { attributes } : {}), ...(o.trade?.footwear && (get('article') || sized) ? { details: { footwear: { ...(get('article') ? { articleNo: get('article') } : {}), ...(sized ? { sizeSystem: (systems.get(lower) ?? (system || o.trade.sizeSystem)) as SizeSystem | undefined } : {}) } } } : {}),
         tracking, isWeighed: Boolean(plu), pluCode: plu, warrantyMonths: months ? Number(months) : undefined,
       });
       if (!parsed.success) throw new Error(parsed.error.issues[0]!.message);
@@ -114,7 +127,9 @@ export async function readProductSheet(csv: string, o: { stock: boolean; categor
       if (barcode) used.barcode.add(barcode);
       if (plu) used.plu.add(plu);
       used.name.add(name.toLowerCase());
-      if (sized) { styles.add(lower); sizes.add(sizeKey(style, colour, size)); }
+      const own = shoeOf(parsed.data)?.sizeSystem;
+      if (sized && own) systems.set(lower, own);
+      if (sized) { styles.add(lower); sizes.add(sizeKey(style, attributes)); }
       items.push({ line, data: parsed.data, category, stockMilli, style: sized ? style : undefined });
     } catch (e) {
       problems.push({ line, name, problem: (e as Error).message });
@@ -160,8 +175,8 @@ export async function saveProductSheet(ctx: Ctx, orgId: string, sheet: Sheet, wa
       const there = await rawQuery<{ id: string; sku: string; name: string }>(Prisma.sql`SELECT id, sku, name FROM products WHERE "organizationId" = ${orgId}::uuid AND "variantGroupId" = id AND lower(trim(name)) = ANY(${[...names.keys()]}) ORDER BY id FOR UPDATE`);
       for (const h of there) heads.set(h.name.trim().toLowerCase(), h);
       const have = new Map(there.map((h) => [h.id, h.name]));
-      const now = new Set((await tx.product.findMany({ where: { variantGroupId: { in: [...have.keys()] } }, select: { variantGroupId: true, attributes: true } })).map((p) => sizeKey(have.get(p.variantGroupId!)!, axis(p.attributes, isColourAxis), axis(p.attributes, isSizeAxis))));
-      if (sheet.items.some((i) => i.style && now.has(sizeKey(i.style, i.data.attributes?.Colour ?? '', i.data.attributes?.Size ?? '')))) throw conflict('One of these sizes was added meanwhile. Check the file again.');
+      const now = new Set((await tx.product.findMany({ where: { variantGroupId: { in: [...have.keys()] } }, select: { variantGroupId: true, attributes: true } })).map((p) => sizeKey(have.get(p.variantGroupId!)!, p.attributes)));
+      if (sheet.items.some((i) => i.style && now.has(sizeKey(i.style, i.data.attributes)))) throw conflict('One of these sizes was added meanwhile. Check the file again.');
     }
     const fresh = [...names].filter(([key]) => !heads.has(key));
     await countPast(orgId, 'sku', sheet.items.map((i) => i.data.sku));
@@ -195,11 +210,13 @@ export async function writeProductSheet(o: { trade: SheetTrade; cost: boolean; a
   const found = await db().product.findMany({ where: { status: o.archived ? 'archived' : 'active' }, include: { category: { select: { name: true } } }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
   const heads = new Map(found.filter((p) => p.variantGroupId === p.id).map((p) => [p.id, p]));
   const filled = new Set(found.flatMap((p) => (p.variantGroupId && p.variantGroupId !== p.id ? [p.variantGroupId] : [])));
+  // Only the ways in which the styles of this shop really differ, each once however it is written.
+  const further = o.trade.sizes ? [...new Map(found.flatMap((p) => furtherAxes(p.attributes).map(([k]) => [k.trim().toLowerCase(), k.trim()] as const))).entries()].sort(([a], [b]) => Number(b === 'width') - Number(a === 'width') || a.localeCompare(b)) : [];
   const money = (v: number | bigint | null | undefined) => (v == null ? '' : rupees(Number(v)));
   const cols: [string, (p: (typeof found)[number]) => CsvCell][] = [
     ['Name', (p) => (o.trade.sizes && p.attributes && heads.get(p.variantGroupId ?? '')?.name) || p.name],
-    ...(o.trade.sizes ? [['Colour', (p) => axis(p.attributes, isColourAxis)], ['Size', (p) => axis(p.attributes, isSizeAxis)]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
-    ...(o.trade.footwear ? [['Article number', (p) => (p.details as { footwear?: { articleNo?: string } } | null)?.footwear?.articleNo]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
+    ...(o.trade.sizes ? [['Colour', (p) => axis(p.attributes, isColourAxis)], ...further.map(([low, k]) => [optionHead(k), (p: (typeof found)[number]) => axis(p.attributes, (x) => x.trim().toLowerCase() === low)]), ['Size', (p) => axis(p.attributes, isSizeAxis)]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
+    ...(o.trade.footwear ? [['Size system', (p) => (p.attributes ? shoeOf(p)?.sizeSystem : '')], ['Article number', (p) => shoeOf(p)?.articleNo]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
     ['SKU', (p) => p.sku], ['Barcode', (p) => p.barcode], ['Category', (p) => p.category?.name], ['Brand', (p) => p.brand], ['Unit', (p) => p.unit], ['HSN', (p) => p.hsn], ['GST', (p) => rupees(p.taxRate)], ['Price', (p) => money(p.salePriceMinor)], ['MRP', (p) => money(p.mrpMinor)],
     ...(o.cost ? [['Cost', (p) => money(p.purchasePriceMinor)]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
     ['Reorder level', (p) => (p.reorderLevelMilli ? milliQty(Number(p.reorderLevelMilli)) : '')], ['Track by', (p) => (p.tracking === 'none' ? '' : p.tracking)], ['PLU', (p) => p.pluCode], ['Warranty months', (p) => p.warrantyMonths],

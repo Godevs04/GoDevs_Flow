@@ -40,7 +40,8 @@ function Form({ product, defs }: { product: Product; defs: CustomFieldDef[] }) {
     <Screen footer={<Button label={Object.keys(changed).length ? 'Save changes' : 'Nothing changed yet'} disabled={!Object.keys(changed).length} loading={save.isPending} onPress={() => { setTried(true); if (!wrong) save.mutate(changed); }} />}>
       {save.isError ? <Notice tone="danger">{writeError(save.error)}</Notice> : tried && wrong ? <Notice tone="danger">Some details need a correction. They are marked below.</Notice> : null}
       <Notice>Bills, stock and accounts already saved stay as they are. Changes apply from now on.</Notice>
-      <ItemFields f={f} set={set} errors={{ ...refused, ...(tried ? errors : {}) }} defs={defs} productId={was.id} prices={can(['catalog.price.edit', 'catalog.product.create'])} cost={was.purchasePriceMinor !== undefined} />
+      <ItemFields f={f} set={set} errors={{ ...refused, ...(tried ? errors : {}) }} defs={defs} productId={was.id} prices={can(['catalog.price.edit', 'catalog.product.create'])} cost={was.purchasePriceMinor !== undefined}
+        has={!was.variantGroupId ? undefined : was.variantGroupId === was.id ? 'sizes' : 'style'} />
     </Screen>
   );
 }

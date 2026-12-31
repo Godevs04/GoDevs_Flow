@@ -15,11 +15,11 @@ import { CustomFields } from './CustomFields';
 import { DetailFields } from './details';
 import { KINDS, type ItemForm } from './form';
 
-type Props = { f: ItemForm; set: (p: Partial<ItemForm>) => void; errors: Record<string, string>; defs: CustomFieldDef[]; productId?: string; prices: boolean; cost: boolean };
+type Props = { f: ItemForm; set: (p: Partial<ItemForm>) => void; errors: Record<string, string>; defs: CustomFieldDef[]; productId?: string; prices: boolean; cost: boolean; has?: 'sizes' | 'style' };
 const Group = ({ title, children }: { title: string; children: ReactNode }) => <Panel title={title}><View style={s.group}>{children}</View></Panel>;
 
 /** The same details as on the website, the everyday ones first. */
-export function ItemFields({ f, set, errors, defs, productId, prices, cost }: Props) {
+export function ItemFields({ f, set, errors, defs, productId, prices, cost, has }: Props) {
   const modules = useSession((x) => x.session?.activeModules ?? []);
   const noGst = useSession((x) => { const all = x.session?.branches ?? []; return all.length > 0 && all.every((b) => b.chargesGst === false); });
   const brands = useApi<{ items: string[] }>('/products/brands').data?.items ?? [];
@@ -65,7 +65,7 @@ export function ItemFields({ f, set, errors, defs, productId, prices, cost }: Pr
           </>
         )}
       </Group>
-      {goods ? <DetailFields value={f.details} onChange={(details) => set({ details })} errors={errors} /> : null}
+      {goods ? <DetailFields value={f.details} onChange={(details) => set({ details })} errors={errors} has={has} /> : null}
       {defs.length ? <Group title="Your own details"><CustomFields defs={defs} value={f.custom} onChange={(custom) => set({ custom })} errors={errors} /></Group> : null}
       {more || late ? (
         <Group title="More details">
