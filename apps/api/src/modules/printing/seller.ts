@@ -5,7 +5,7 @@
  */
 import type { Request } from 'express';
 import { db } from '../../db/client';
-import { sellerGstin } from '../../lib/gst';
+import { registration, sellerGstin, underComposition } from '../../lib/gst';
 
 type Place = { line1?: string; city?: string } | null | undefined;
 /**
@@ -26,7 +26,7 @@ export async function sellerOf(req: Request, branchId: string | null | undefined
   ]);
   return {
     seller: {
-      name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: sellerGstin(branch, org), phone: branch?.phone ?? org?.phone, email: org?.email,
+      name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: sellerGstin(branch, org), composition: underComposition(registration(branch, org)), phone: branch?.phone ?? org?.phone, email: org?.email,
       address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl,
     },
     terms: settings?.invoiceTerms ?? undefined,

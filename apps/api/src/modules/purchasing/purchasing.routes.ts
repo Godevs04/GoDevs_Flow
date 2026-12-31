@@ -279,7 +279,7 @@ purchasingRouter.get('/purchases/:id', requirePermission('purchasing.receipt.vie
 
 purchasingRouter.post('/purchases', requirePermission('purchasing.receipt.create', { branchFrom: bodyBranch }), async (req, res) => {
   const input = parse(z.object({
-    supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), supplierInvoiceNo: optStr(40), supplierInvoiceDate: optDay, purchaseOrderId: uuid.optional(),
+    supplierId: uuid, branchId: uuid, warehouseId: uuid.optional(), gstForResale: z.boolean().optional(), supplierInvoiceNo: optStr(40), supplierInvoiceDate: optDay, purchaseOrderId: uuid.optional(),
     lines: z.array(receiptLine).min(1, 'Add the items received').max(500), paid: z.object({ method: z.enum(['cash', 'bank', 'upi', 'card', 'other']), amountMinor: minor, reference: optStr(80), ...drawerChoice }).optional(), note: optStr(500), separateFrom,
   }), req.body);
   // Taking goods in and paying for them are separate rights.

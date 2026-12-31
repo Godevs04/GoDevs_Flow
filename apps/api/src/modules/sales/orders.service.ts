@@ -5,6 +5,7 @@
 import { calculateDocument, stateCodeOf, wholeQtyError } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
+import { assertMaySell, registration } from '../../lib/gst';
 import { AppError, notFound } from '../../lib/errors';
 import { creditTerms, hasAdvanced, listsFor } from '../crm/dealer-terms';
 import { newId } from '../../lib/ids';
@@ -50,7 +51,7 @@ export const leftValue = (l: { qtyMilli: number; fulfilledQtyMilli: number; tota
 
 /** Prices an order the way the bill will be priced: agreed prices first, then the wholesale price. */
 export async function priceOrder(ctx: Ctx, input: OrderInput, agreedBefore = false) {
-  const { branch, warehouse, sellerState } = await branchContext(ctx, input.branchId, input.warehouseId);
+  const { branch, warehouse, org, sellerState } = await branchContext(ctx, input.branchId, input.warehouseId);
   const customer = await db().customer.findFirst({ where: { id: input.customerId, archivedAt: null }, include: { dealerBranches: { select: { branchId: true } } } });
   if (!customer) throw notFound('Customer');
   if (hasAdvanced(ctx) && customer.dealerBranches.length && !customer.dealerBranches.some((b) => b.branchId === branch.id)) throw new AppError('VALIDATION_FAILED', `${customer.name} is not served by ${branch.name}`, { fields: { branchId: 'Another branch serves this dealer' } });
@@ -61,7 +62,9 @@ export async function priceOrder(ctx: Ctx, input: OrderInput, agreedBefore = fal
   }
   const { lines } = await priceLines(ctx, { branchId: branch.id, lines: input.lines, customer }, { checkPrices: true, trustedPrices: agreedBefore, batches: 'later' });
   const buyerState = customer.stateCode ?? stateCodeOf(customer.gstin ?? undefined);
-  const calc = calculateDocument(lines.map((l) => l.calc), { interState: Boolean(buyerState && sellerState && buyerState !== sellerState), roundToRupee: ctx.settings.roundToRupee });
+  const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
+  assertMaySell(interState, registration(branch, org));
+  const calc = calculateDocument(lines.map((l) => l.calc), { interState, roundToRupee: ctx.settings.roundToRupee });
   if (calc.subtotalMinor > 0 && calc.discountMinor * 10_000 > calc.subtotalMinor * ctx.settings.cashierDiscountLimitRate && !agreedBefore && !ctx.can('pos.discount.approve')) throw new AppError('FORBIDDEN', `Discounts above ${ctx.settings.cashierDiscountLimitRate / 100}% need a manager`, { permission: 'pos.discount.approve' });
   const units = lines.reduce((a, l) => a + l.qtyMilli, 0);
   const minimum = await smallestOrder(ctx, customer);

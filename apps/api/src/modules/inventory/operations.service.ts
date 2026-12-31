@@ -5,7 +5,7 @@ import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { postJournal } from '../accounting/ledger.service';
-import { chargesGst } from '../../lib/gst';
+import { separatesInputGst, noCreditReason, registrationOn } from '../../lib/gst';
 import { openingDay } from '../opening/opening.service';
 import { strip } from '../sales/views';
 import { costOf } from './costing';
@@ -21,9 +21,9 @@ export interface AdjustmentInput {
   lines: { productId: string; qtyMilli: number; batchId?: string; batchNo?: string; expiryDate?: string; unitCostMinor?: number; serialNos?: string[] }[];
 }
 
-/** Taking GST out of a cost is right only where it was claimed: with a GSTIN. Otherwise the shop really paid it. */
+/** Taking GST out of a cost is right only where it was claimed. Otherwise the shop really paid it. */
 async function assertClaimsGst(branchId: string) {
-  if (!(await chargesGst(branchId))) throw new AppError('VALIDATION_FAILED', 'Without a GSTIN the GST you paid is part of the cost. Leave the costs as they are.', { fields: { costsWithGst: 'No GSTIN' } });
+  if (!(await separatesInputGst(branchId))) throw new AppError('VALIDATION_FAILED', `${noCreditReason(await registrationOn(branchId))} What you paid is part of the cost. Leave the costs as they are.`, { fields: { costsWithGst: 'No GST credit' } });
 }
 
 const LINES = { lines: { orderBy: { lineNo: 'asc' as const } } };

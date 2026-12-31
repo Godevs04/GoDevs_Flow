@@ -7,7 +7,7 @@ import {
 } from '../../lib/auth-tokens';
 import { audit } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
-import { sellerGstin } from '../../lib/gst';
+import { mayCharge, mayClaim, registration } from '../../lib/gst';
 import { gstRulesForClients } from '../../lib/gst-rules';
 import { isDuplicateKey, parse } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
@@ -68,7 +68,7 @@ export async function sessionPayload(auth: TenantAuth) {
      * want of it. Other staff may sign in with an address that gets no mail.
      */
     confirmEmail: unconfirmed && (auth.grants.includes('*') || Boolean(await db().notificationDelivery.findFirst({ where: { channel: 'email', detail: UNCONFIRMED, notification: { userId: auth.userId } }, select: { id: true } }))),
-    organization: { id: org!.id, name: org!.name, slug: org!.slug, industry: org!.industry, currency: org!.currency, status: org!.status },
+    organization: { id: org!.id, name: org!.name, slug: org!.slug, industry: org!.industry, currency: org!.currency, status: org!.status, gstScheme: org!.gstScheme },
     subscription: sub ? { planCode: sub.planCode, status: sub.status, trialEndsAt: sub.trialEndsAt, currentPeriodEnd: sub.currentPeriodEnd, standing: auth.standing } : null,
     grants: auth.grants,
     activeModules: auth.activeModules,
@@ -79,8 +79,8 @@ export async function sessionPayload(auth: TenantAuth) {
     requirePurchaseOrder: Boolean(settings?.requirePurchaseOrder) && ordersInPlan(auth.heldBack),
     /** What the law says today, and what is approved for later. */
     gstRules: gstRulesForClients(),
-    /** `chargesGst`: false hides GST where the person sells. The server decides what is billed. */
-    branches: branches.map(({ gstin, ...b }) => ({ ...b, chargesGst: Boolean(sellerGstin({ gstin }, org)) })),
+    /** What is shown where the person sells and buys: whether bills carry GST, and whether GST paid is kept apart. The server decides what is billed and booked. */
+    branches: branches.map(({ gstin, ...b }) => { const r = registration({ gstin }, org); return { ...b, chargesGst: mayCharge(r), gstCredit: mayClaim(r) }; }),
     // Org navigation customisation only hides/reorders what the user may already open.
     navigation: applyNavigation(navigationFor(auth, org!.industry), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
   };

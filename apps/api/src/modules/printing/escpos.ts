@@ -3,6 +3,8 @@
  * common Epson command subset. Output is raw bytes for the optional local print connector. Not every
  * printer model implements every command; tested only against the command set documented here.
  */
+import { billTitle, COMPOSITION_WORDS } from '@godevsflow/shared/billing';
+
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -52,7 +54,7 @@ const rs = (minor: number) => (minor / 100).toFixed(2);
 const qty = (milli: number) => (milli % 1000 === 0 ? String(milli / 1000) : (milli / 1000).toFixed(3).replace(/0+$/, ''));
 
 export interface ReceiptData {
-  org: { name: string; gstin?: string; address?: string; phone?: string };
+  org: { name: string; gstin?: string; composition?: boolean; address?: string; phone?: string };
   invoice: {
     number: string; date: Date | string; kind: string;
     customer?: { name?: string | null; phone?: string | null; gstin?: string | null };
@@ -70,7 +72,9 @@ export function receiptBytes(d: ReceiptData, cols: 32 | 48, opts: { openDrawer?:
   if (d.org.address) p.wrap(d.org.address);
   if (d.org.phone) p.line(`Ph: ${d.org.phone}`);
   if (d.org.gstin) p.line(`GSTIN: ${d.org.gstin}`);
-  p.bold(true).line(d.invoice.kind === 'credit_note' ? 'CREDIT NOTE' : d.org.gstin ? 'TAX INVOICE' : 'INVOICE').bold(false).align('left').rule();
+  p.bold(true).line(d.invoice.kind === 'credit_note' ? 'CREDIT NOTE' : billTitle(d.org).toUpperCase()).bold(false);
+  if (d.org.composition && d.invoice.kind !== 'credit_note') p.wrap(COMPOSITION_WORDS);
+  p.align('left').rule();
   p.line(`No: ${d.invoice.number}`.slice(0, cols));
   p.line(`Date: ${new Date(d.invoice.date).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`.slice(0, cols));
   if (d.invoice.customer?.name) p.line(`To: ${d.invoice.customer.name}${d.invoice.customer.phone ? ` (${d.invoice.customer.phone})` : ''}`);

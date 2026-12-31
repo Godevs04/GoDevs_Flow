@@ -32,9 +32,11 @@ export interface Draft {
   supplier: From | null; branchId: string | null; warehouseId: string | null;
   order: { id: string; number: string; lines: Ordered[] } | null;
   billNo: string; billDate: string; note: string; lines: RLine[]; pay: Pay;
+  /** Asked only of a business whose own rate allows no credit. */
+  gstForResale?: boolean;
 }
 
-const blank: Draft = { supplier: null, branchId: null, warehouseId: null, order: null, billNo: '', billDate: '', note: '', lines: [], pay: { on: false, amount: '', method: 'cash', fromDrawer: true, reference: '' } };
+const blank: Draft = { supplier: null, branchId: null, warehouseId: null, order: null, billNo: '', billDate: '', note: '', gstForResale: false, lines: [], pay: { on: false, amount: '', method: 'cash', fromDrawer: true, reference: '' } };
 export const useDraft = create<Draft>(() => blank);
 export const loadDraft = keepOnPhone('receiving', useDraft, blank, (d) => !d.supplier);
 export const clearDraft = () => useDraft.setState(blank, true);
@@ -215,12 +217,13 @@ export type OpenDraft = Draft & { supplier: NonNullable<Draft['supplier']>; bran
 export const isOpen = (d: Draft): d is OpenDraft => !!d.supplier && !!d.branchId;
 
 /** The request. `prices` says whether this person may change MRP and selling price; the server refuses it otherwise. */
-export function receiptBody(d: OpenDraft, opts: { prices: boolean; mayPay: boolean; drawer: boolean; shortInNote: boolean }) {
+export function receiptBody(d: OpenDraft, opts: { prices: boolean; mayPay: boolean; drawer: boolean; shortInNote: boolean; noCreditTrade?: boolean }) {
   const { short } = againstOrder(d);
   const missing = opts.shortInNote && short.length ? `Short: ${short.map((x) => x.text).join('; ')}` : '';
   const paid = opts.mayPay && d.pay.on ? toMinor(d.pay.amount) : 0;
   return {
     supplierId: d.supplier.id, branchId: d.branchId, warehouseId: d.warehouseId ?? undefined, purchaseOrderId: d.order?.id,
+    ...(opts.noCreditTrade ? { gstForResale: !!d.gstForResale } : {}),
     supplierInvoiceNo: d.billNo.trim() || undefined, supplierInvoiceDate: d.billDate || undefined, note: [d.note.trim(), missing].filter(Boolean).join('\n').slice(0, NOTE) || undefined,
     lines: d.lines.filter((l) => !isEmpty(l)).map((l) => ({
       productId: l.item.id, unitId: l.packId ?? undefined, qtyMilli: qtyOf(l), freeQtyMilli: amount(l.free) || undefined, unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) || undefined, taxRate: chargesNoGst(d.supplier) ? undefined : l.taxRate ?? undefined,

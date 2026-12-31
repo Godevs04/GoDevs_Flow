@@ -56,7 +56,7 @@ function JobDocument({ d, estimate }: { d: Payload; estimate: boolean }) {
   const labour = d.lines.filter((l) => l.kind === 'labour');
   const t = d.totals;
   const tax = t ? t.cgstMinor + t.sgstMinor + t.igstMinor : 0;
-  const gst = Boolean(seller.gstin) || tax > 0;
+  const gst = (Boolean(seller.gstin) && !seller.composition) || tax > 0;
   const table = (rows: PrintLine[], heading: string) => (
     <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '6px' }}>
       <thead><tr style={{ borderTop: '1px solid #111', borderBottom: '1px solid #111', fontSize: '8.5pt', textAlign: 'left' }}>

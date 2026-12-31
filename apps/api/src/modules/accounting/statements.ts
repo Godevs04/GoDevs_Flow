@@ -148,11 +148,13 @@ async function gst(q: StatementQuery) {
   const t = until(q.to);
   const org = requireTenant().organizationId;
   const at = (column: Prisma.Sql) => (q.branchIds ? Prisma.sql`AND ${column} = ANY(${q.branchIds}::uuid[])` : Prisma.empty);
+  // Bills of supply under composition are not in GSTR-1. They are told apart below, never as sales at 0%.
+  const supplyBill = Prisma.sql`(i."sellerScheme" IS NOT DISTINCT FROM 'composition' AND COALESCE(i."sellerGstin", '') <> '')`;
   const outward = (await rawQuery<RawGst>(Prisma.sql`
     SELECT x."taxRate" AS rate, i.kind::text AS kind, CASE WHEN length(COALESCE(i."customerGstin", '')) > 0 THEN 'B2B' ELSE 'B2C' END AS b2b,
       SUM(x."taxableMinor") AS taxable, SUM(x."cgstMinor") AS cgst, SUM(x."sgstMinor") AS sgst, SUM(x."igstMinor") AS igst, SUM(x."cessMinor") AS cess
     FROM sales_invoice_taxes x JOIN sales_invoices i ON i.id = x."invoiceId" AND i."organizationId" = x."organizationId"
-    WHERE x."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' ${at(Prisma.sql`i."branchId"`)}
+    WHERE x."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' AND NOT ${supplyBill} ${at(Prisma.sql`i."branchId"`)}
     GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)).map(gstRow);
   const inward = (await rawQuery<RawGst>(Prisma.sql`
     SELECT x."taxRate" AS rate, r.kind::text AS kind,
@@ -166,7 +168,7 @@ async function gst(q: StatementQuery) {
       SUM(CASE WHEN i.kind = 'credit_note' THEN -l."taxableMinor" ELSE l."taxableMinor" END) AS taxable,
       SUM((CASE WHEN i.kind = 'credit_note' THEN -1 ELSE 1 END) * (l."cgstMinor" + l."sgstMinor" + l."igstMinor" + l."cessMinor")) AS tax
     FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l."invoiceId" AND i."organizationId" = l."organizationId"
-    WHERE l."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' ${at(Prisma.sql`i."branchId"`)}
+    WHERE l."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' AND NOT ${supplyBill} ${at(Prisma.sql`i."branchId"`)}
     GROUP BY 1, 2 ORDER BY 1, 2`)).map((r) => ({ id: { hsn: r.hsn, rate: r.rate }, qtyMilli: n(r.qty), taxable: n(r.taxable), tax: n(r.tax) }));
   // GST entered on expenses, as booked in the ledger. Shown on its own and never claimed: which expenses qualify is for the
   // accountant to decide, and until those rules can be configured nothing here is taken off the tax payable.
@@ -174,10 +176,14 @@ async function gst(q: StatementQuery) {
     SELECT SUM(l."debitMinor" - l."creditMinor") AS n
     FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
     WHERE l."organizationId" = ${org}::uuid AND e.date >= ${f} AND e.date <= ${t} AND l."accountCode" = '1300' ${at(Prisma.sql`e."branchId"`)}`);
+  // Composition: the tax on the turnover is the owner's own and is not worked out here. Only the total of those bills is told.
+  const [supply] = await rawQuery<{ n: bigint | null }>(Prisma.sql`
+    SELECT SUM(CASE WHEN i.kind = 'credit_note' THEN -i."totalMinor" ELSE i."totalMinor" END) AS n FROM sales_invoices i
+    WHERE i."organizationId" = ${org}::uuid AND i.date >= ${f} AND i.date <= ${t} AND i.status <> 'void' AND ${supplyBill} ${at(Prisma.sql`i."branchId"`)}`);
   const signed = (rows: GstRow[], neg: string) => rows.reduce((a, r) => a + (r.id.kind === neg ? -1 : 1) * (r.cgst + r.sgst + r.igst + r.cess), 0);
   const outputTax = signed(outward, 'credit_note');
   const inputTax = signed(inward, 'return');
-  return { from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, expenseTaxMinor: n(exp?.n), expenseTaxClaimed: false, netPayableMinor: outputTax - inputTax };
+  return { from: f, to: t, outward, inward, hsn, outputTaxMinor: outputTax, inputTaxMinor: inputTax, expenseTaxMinor: n(exp?.n), expenseTaxClaimed: false, netPayableMinor: outputTax - inputTax, supplyBillsMinor: n(supply?.n) };
 }
 
 const BUILDERS = { 'trial-balance': trialBalance, 'profit-loss': profitLoss, 'balance-sheet': balanceSheet, 'cash-flow': cashFlow, gst } as const;
@@ -239,6 +245,7 @@ export function statementCsvRows(kind: StatementKind, data: StatementData<Statem
         [], ['HSN', 'Rate %', 'Qty', 'Taxable', 'Tax'],
         ...d.hsn.map((h) => [h.id.hsn || '(none)', pctOf(h.id.rate), milliQty(h.qtyMilli), rupees(h.taxable), rupees(h.tax)]),
         [], ['Output tax', rupees(d.outputTaxMinor)], ['GST on purchases (not checked with GSTR-2B)', rupees(d.inputTaxMinor)], ['Estimated GST to pay', rupees(d.netPayableMinor)], ['GST on expenses (not claimed; ask your accountant what qualifies)', rupees(d.expenseTaxMinor)],
+        ...(d.supplyBillsMinor ? [['Bills of supply, less returns (composition: tax on turnover is not worked out here)', rupees(d.supplyBillsMinor)]] : []),
       ];
     }
   }

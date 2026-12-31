@@ -46,7 +46,9 @@ People only receive email or WhatsApp messages if their profile has an email add
 - **E-way bill and e-invoice (IRN) generation**; numbers are typed in. Businesses above ₹5 crore that must make
   e-invoices need another tool for them. From 1 January 2027 that includes invoices they make for themselves.
 - **Comparison with GSTR-2B.** The GST summary is an estimate from the bills you entered.
-- **The composition scheme**, and **GST under reverse charge** on purchases.
+- **GST under reverse charge** on purchases.
+- **Composition scheme:** the tax on the turnover (CMP-08, GSTR-4), and the credit on stock when a business enters or leaves it (ITC-03, ITC-01).
+- **Sales with and without credit in one business**, such as a hotel with rooms above and below the limit: GST on shared costs is not divided.
 - **TDS returns and certificates.** TDS is deducted on contractor bills and channel-partner commissions, but
   returns and certificates are prepared outside GoDevsFlow.
 

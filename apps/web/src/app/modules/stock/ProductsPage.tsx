@@ -224,7 +224,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         <Field label="Brand" optional error={errors.brand}>{(f) => <Input {...f} value={d.brand ?? ''} onChange={(e) => set({ brand: e.target.value })} />}</Field>
         <Field label="Description" optional error={errors.description}>{(f) => <Input {...f} value={d.description ?? ''} onChange={(e) => set({ description: e.target.value })} />}</Field>
         <Field label="Selling price" error={errors.salePriceMinor}>{(f) => <MoneyInput {...f} value={d.salePriceMinor} onChange={(v) => set({ salePriceMinor: v ?? 0 })} />}</Field>
-        <Field label="GST rate" hint={!chargesGst ? 'Kept for later: a business without a GSTIN charges no GST' : followsPrice(d) ? 'By the price of one pair or piece before GST, after any discount' : undefined}>{(f) => (
+        <Field label="GST rate" hint={!chargesGst ? 'Kept for later: this business charges no GST' : followsPrice(d) ? 'By the price of one pair or piece before GST, after any discount' : undefined}>{(f) => (
           <Select {...f} value={gstChoice(d)} onChange={(e) => set(chooseGst(e.target.value, d.details))}>
             {slabsWith(followsPrice(d) ? null : d.taxRate).map((r) => <option key={r} value={r}>{pct(r)}</option>)}
             <option value={BY_PRICE}>{gstByPriceLabel()} (shoes, clothes)</option>

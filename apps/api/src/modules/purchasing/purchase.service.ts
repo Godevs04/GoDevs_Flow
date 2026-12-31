@@ -50,6 +50,8 @@ export interface ReceiptInput {
   note?: string;
   idempotencyKey?: string;
   separateFrom?: SeparateFrom;
+  /** Only for a business without credit at its own rate: these goods are sold on as they are, so their GST is credit after all. */
+  gstForResale?: boolean;
   /** Produce bought from a farmer: the bill number is our own slip, and there is never an order. */
   farmGate?: boolean;
   alikeSupplierIds?: string[];
@@ -165,7 +167,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
 
     const bill = await assertNewDelivery(ctx, { supplierId: supplier.id, alikeSupplierIds: input.alikeSupplierIds, branchId: branch.id, purchaseOrderId: input.purchaseOrderId, billNo: input.farmGate ? undefined : input.supplierInvoiceNo, billDate, lines: received }, input.separateFrom);
 
-    const taxUse: TaxUse = (await separatesInputGst(branch.id, gstDate)) ? 'credit' : 'cost';
+    const taxUse: TaxUse = (await separatesInputGst(branch.id, gstDate, input.gstForResale)) ? 'credit' : 'cost';
     const number = await nextNumber('GRN', { scope: branch.code, fyStartMonth: ctx.settings.fyStartMonth });
     const receiptId = newId();
     const ref = { kind: 'purchase_receipt', id: receiptId, number };

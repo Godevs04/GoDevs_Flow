@@ -1,3 +1,5 @@
+import type { GstScheme } from '@godevsflow/shared/billing';
+
 export interface Address {
   line1?: string;
   line2?: string;
@@ -76,6 +78,7 @@ export interface ModuleRow {
 }
 
 export interface Organization {
+  gstScheme: GstScheme;
   id: string;
   name: string;
   legalName?: string;

@@ -14,7 +14,7 @@ import { CashQuestion, cashQuestion } from '@/features/sales/cash';
 import { useShiftAt } from '@/features/sales/shift';
 import { useWarehouses } from '@/features/stock';
 import { date, isoDay, money, qty, toMinor } from '@/lib/format';
-import { errorText, useCan, useSession } from '@/session/store';
+import { errorText, useCan, useGstScheme, useSession } from '@/session/store';
 import { Button, Field, ListItem, Notice, Panel } from '@/ui/base';
 import { DatePicker, FilterChips, SelectField, TextInput } from '@/ui/inputs';
 import { Screen } from '@/ui/screen';
@@ -53,6 +53,7 @@ function Review({ d }: { d: OpenDraft }) {
   const { over, short, extra } = againstOrder(d);
   const total = estimate(d.lines, chargesNoGst(d.supplier));
   const set = useDraft.setState;
+  const noCreditTrade = useGstScheme() === 'no_credit' && !chargesNoGst(d.supplier);
   const paid = d.pay.on ? toMinor(d.pay.amount) : 0;
   const badPay = mayPay && d.pay.on && (!paid || (!!total && paid > total.totalMinor));
   const failure = save.error instanceof ApiError ? save.error : null;
@@ -60,7 +61,7 @@ function Review({ d }: { d: OpenDraft }) {
   const refused = serverLineErrors(fields, d.lines);
   const ready = d.lines.some((l) => !isEmpty(l)) && d.lines.every((l) => !Object.keys(lineErrors(l)).length) && !over.size;
   const send = (now: Said = {}) => {
-    const body = receiptBody(d, { prices: can('catalog.price.edit'), mayPay, drawer, shortInNote });
+    const body = receiptBody(d, { prices: can('catalog.price.edit'), mayPay, drawer, shortInNote, noCreditTrade });
     save.mutate({ body: { ...body, ...(body.paid ? { paid: { ...body.paid, ...now.cash } } : {}) }, total: total?.totalMinor ?? 0, said: now });
   };
   const place = d.warehouseId ?? '';
@@ -84,7 +85,8 @@ function Review({ d }: { d: OpenDraft }) {
         {places.length > 1 ? <SelectField label="Put the goods in" value={place} onChange={(warehouseId) => set({ warehouseId })} placeholder="The branch's store" options={places.map((w) => ({ value: w.id, label: w.name }))} error={fields.warehouseId} /> : <Field label="Received at" value={places[0]?.name ?? branches.find((b) => b.id === d.branchId)?.name ?? '—'} />}
         <TextInput label="Note (optional)" hint="Damage, e-way bill, vehicle, who received it" value={d.note} onChangeText={(note) => set({ note })} maxLength={400} multiline error={fields.note} />
       </View></Panel>
-      <Estimate total={total} branchId={d.branchId} />
+      {noCreditTrade ? <Panel title="GST"><View style={s.form}><Toggle label="Only goods that I sell on as they are, at their own GST rate" hint="Then this GST is kept as credit. Leave it off for anything you use in your service, also in part." value={!!d.gstForResale} onChange={(gstForResale) => set({ gstForResale })} /></View></Panel> : null}
+      <Estimate total={total} branchId={d.branchId} credit={noCreditTrade && !!d.gstForResale} />
       {mayPay ? (
         <Panel title="Payment"><View style={s.form}>
           <Toggle label="Paid at delivery" hint="Otherwise the bill is added to what you owe them" value={d.pay.on} onChange={(on) => setPay({ on, ...(on && !d.pay.amount && total ? { amount: String(total.totalMinor / 100) } : {}) })} />

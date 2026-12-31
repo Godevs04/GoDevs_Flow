@@ -1,13 +1,13 @@
-import type { GstRule } from '@godevsflow/shared/billing';
+import type { GstRule, GstScheme } from '@godevsflow/shared/billing';
 import type { Entitlements } from '@godevsflow/shared/entitlements';
 import type { ProductDetails } from '@godevsflow/shared/industry';
 /** Response shapes of the existing API, limited to the fields the app reads. Money is in paise, quantities in thousandths. */
 export interface NavEntry { path: string; label: string; icon: string; permission: string; moduleId: string }
-/** `chargesGst` is false for a branch without a GSTIN: its bills carry no GST. */
-export interface Branch { id: string; name: string; code: string; isDefault: boolean; chargesGst?: boolean }
+/** `chargesGst`: its bills carry GST. `gstCredit`: the GST it pays is kept apart, not part of the cost. */
+export interface Branch { id: string; name: string; code: string; isDefault: boolean; chargesGst?: boolean; gstCredit?: boolean }
 export interface Session {
   user: { id: string; name: string; email: string };
-  organization: { id: string; name: string; slug: string; industry: string; currency: string; status: string };
+  organization: { id: string; name: string; slug: string; industry: string; currency: string; status: string; gstScheme?: GstScheme };
   subscription: { planCode: string; status: string; trialEndsAt?: string | null; currentPeriodEnd: string; standing: 'good' | 'grace' | 'lapsed' } | null;
   /** The GST rules of today, and those already approved for later. */
   gstRules?: GstRule[];
@@ -53,7 +53,7 @@ export interface OfferGiven { name: string; times: number; savingMinor: number }
 export type FullInvoice = Invoice & { lines: InvoiceLine[]; offers?: OfferGiven[] };
 export interface InvoicePrint {
   invoice: FullInvoice;
-  seller: { name?: string; tradeName?: string; gstin?: string | null; phone?: string | null; address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string } | null; branchName?: string };
+  seller: { name?: string; tradeName?: string; gstin?: string | null; composition?: boolean; phone?: string | null; address?: { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string } | null; branchName?: string };
   upiId?: string | null; terms?: string;
 }
 

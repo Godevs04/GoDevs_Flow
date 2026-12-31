@@ -73,3 +73,11 @@ export function chooseGst<D extends { gstByPrice?: boolean }>(choice: string, de
   if (choice === BY_PRICE) return { taxRate: gstRule('by_price').rate, details: { ...(details as D), gstByPrice: true } };
   return { taxRate: Number(choice), details: details?.gstByPrice ? { ...details, gstByPrice: false } : details };
 }
+
+/** How a registered business works with GST. `no_credit`: it charges GST, at a rate that allows no credit for its own purchases. */
+export const GST_SCHEMES = ['regular', 'no_credit', 'composition'] as const;
+export type GstScheme = (typeof GST_SCHEMES)[number];
+/** Rule 5(1)(f) of the CGST Rules: these words, at the top of every bill of supply. */
+export const COMPOSITION_WORDS = 'composition taxable person, not eligible to collect tax on supplies';
+/** Only who charges GST may head a bill "Tax invoice" (section 31). Under composition it is a bill of supply. */
+export const billTitle = (seller: { gstin?: string | null; composition?: boolean }) => (!seller.gstin ? 'Invoice' : seller.composition ? 'Bill of supply' : 'Tax invoice');

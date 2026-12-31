@@ -23,22 +23,31 @@ model GstRule {
   @@map("gst_rules")
 }
 
+/// How a registered business works with GST. What each one means: src/lib/gst.ts.
+enum GstScheme {
+  regular
+  no_credit
+  composition
+}
+
 /// History of a GSTIN: of the whole business (`branchId` empty) or of one branch. Written from the first change on. The GSTIN that
 /// counts today also stands on the organisation or the branch. For a branch, no GSTIN means that it uses the one of the business.
 model GstRegistration {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
-  branchId       String?   @db.Uuid
+  id             String     @id @default(uuid(7)) @db.Uuid
+  organizationId String     @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branchId       String?    @db.Uuid
   gstin          String?
+  /// Of the whole business; empty on the lines of a branch.
+  scheme         GstScheme?
   /// Empty: since before the history began.
-  from           DateTime? @db.Date
+  from           DateTime?  @db.Date
   /// Last day. Empty: still valid.
-  until          DateTime? @db.Date
+  until          DateTime?  @db.Date
   /// A typing mistake, put right by a later line.
-  correctedAt    DateTime? @db.Timestamptz(3)
-  createdBy      String?   @db.Uuid
+  correctedAt    DateTime?  @db.Timestamptz(3)
+  createdBy      String?    @db.Uuid
   createdByName  String?
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 

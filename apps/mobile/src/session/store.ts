@@ -165,8 +165,11 @@ export function useCan() {
 }
 
 /** The owner alone cancels receipts and payments. For display only; the server enforces it. */
-/** Whether a branch charges GST. Without a GSTIN the GST on its purchases is part of the cost. For what is shown only: the server decides. An older session does not say, and is taken as yes. */
+/** Whether a branch charges GST. For what is shown only: the server decides. An older session does not say, and is taken as yes. */
 export const useChargesGst = (branchId?: string | null) => useSession((x) => x.session?.branches.find((b) => b.id === (branchId ?? x.branchId))?.chargesGst !== false);
+/** Whether GST paid is kept apart as a possible credit. If not, it is part of the cost. */
+export const useGstCredit = (branchId?: string | null) => useSession((x) => { const b = x.session?.branches.find((y) => y.id === (branchId ?? x.branchId)); return (b?.gstCredit ?? b?.chargesGst) !== false; });
+export const useGstScheme = () => useSession((x) => x.session?.organization.gstScheme ?? 'regular');
 export const useIsOwner = () => useSession((x) => !!x.session && isOwner(x.session));
 
 export const errorText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong');

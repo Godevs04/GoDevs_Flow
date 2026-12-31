@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useChargesGst, useIsOwner, useTenant } from '../../../lib/session';
+import { useCan, useGstCredit, useGstScheme, useIsOwner, useTenant } from '../../../lib/session';
 import { followsPrice, inPacks } from '@godevsflow/shared/billing';
 import {
   Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, PartyPicker, QtyInput, SearchInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr,
@@ -30,7 +30,7 @@ interface ReceiptLine extends PackedLine {
 interface Receipt {
   id: string; number: string; kind: 'receipt' | 'return'; date: string; supplierId: string; supplier: { name: string; gstin?: string; phone?: string }; supplierInvoiceNo?: string; supplierInvoiceDate?: string;
   purchaseOrderId?: string; originalReceiptId?: string; warehouseId: string; interState?: boolean; lines: ReceiptLine[]; taxSummary?: { taxRate: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number }[];
-  taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; /** Where the GST went: input credit, or the cost of a branch without a GSTIN. */ taxUse?: 'credit' | 'cost'; roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string; note?: string; voidReason?: string | null;
+  taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; /** Where the GST went: input credit, or the cost. */ taxUse?: 'credit' | 'cost'; roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; dueDate?: string; status: string; note?: string; voidReason?: string | null;
 }
 
 export function PurchasesPage() {
@@ -121,7 +121,10 @@ export function NewPurchasePage() {
   const [paidRef, setPaidRef] = useState('');
   const [fromDrawer, setFromDrawer] = useState(true);
   const shift = useShiftAt(whs.data?.find((w) => w.id === warehouseId)?.branchId ?? branchId);
-  const inCost = !useChargesGst(whs.data?.find((w) => w.id === warehouseId)?.branchId);
+  const credit = useGstCredit(whs.data?.find((w) => w.id === warehouseId)?.branchId);
+  const noCreditTrade = useGstScheme() === 'no_credit' && !chargesNoGst(supplier);
+  const [forResale, setForResale] = useState(false);
+  const inCost = !credit && !(noCreditTrade && forResale);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [newSupplier, setNewSupplier] = useState(false);
   const [prefilled, setPrefilled] = useState(false);
@@ -160,7 +163,7 @@ export function NewPurchasePage() {
     mutationFn: (said: { cash?: object; separateFrom?: SeparateFrom }) => {
       const wh = whs.data?.find((w) => w.id === warehouseId);
       return tenantApi.post<Receipt & { fromDrawer?: boolean }>('/purchases', {
-        supplierId: supplier?.id, branchId: wh?.branchId ?? branchId, warehouseId: warehouseId || undefined, supplierInvoiceNo: invoiceNo || undefined, supplierInvoiceDate: invoiceDate || undefined,
+        supplierId: supplier?.id, branchId: wh?.branchId ?? branchId, warehouseId: warehouseId || undefined, ...(noCreditTrade ? { gstForResale: forResale } : {}), supplierInvoiceNo: invoiceNo || undefined, supplierInvoiceDate: invoiceDate || undefined,
         purchaseOrderId: orderId ?? undefined, note: note || undefined,
         paid: paidNow && paidAmount ? { method: paidMethod, amountMinor: paidAmount, reference: paidRef || undefined, fromDrawer: paidMethod === 'cash' && shift === 'open' ? fromDrawer : undefined, ...said.cash } : undefined,
         separateFrom: said.separateFrom,
@@ -217,6 +220,7 @@ export function NewPurchasePage() {
               <Field label="Supplier invoice no." optional error={errors.supplierInvoiceNo}>{(f) => <Input {...f} className="font-mono" value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />}</Field>
               <Field label="Invoice date" error={errors.supplierInvoiceDate}>{(f) => <Input {...f} type="date" max={isoDay()} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />}</Field>
               <Field label="Note" optional className="sm:col-span-2">{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} placeholder="E-way bill, vehicle, received by…" />}</Field>
+              {noCreditTrade && <div className="sm:col-span-4"><Checkbox checked={forResale} onChange={(e) => setForResale(e.target.checked)} label="Only goods that I sell on as they are, at their own GST rate" description="Then this GST is kept as credit. Leave it off for anything you use in your service, also in part." /></div>}
             </div>
           </Panel>
           <Panel title="Items received">
@@ -311,7 +315,7 @@ export function PurchaseDetailPage() {
                   </span>
                 ))}
               </div>
-              {r.taxUse === 'cost' && !!r.taxMinor && <p className="mt-1.5 text-2xs text-ink-3">Part of the cost: this branch had no GSTIN, so no credit was taken.</p>}
+              {r.taxUse === 'cost' && !!r.taxMinor && <p className="mt-1.5 text-2xs text-ink-3">Part of the cost: no credit was taken.</p>}
             </div>
           )}
         </Panel>

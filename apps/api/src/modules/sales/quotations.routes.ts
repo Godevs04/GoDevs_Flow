@@ -11,7 +11,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { chargesGst } from '../../lib/gst';
+import { assertMaySell, chargesGst, registration } from '../../lib/gst';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
@@ -44,11 +44,12 @@ const quoteSchema = z.object({
 
 /** Prices a quotation with the invoice rules: list/tier price unless the user may change prices. */
 async function price(ctx: Ctx, input: Omit<z.infer<typeof quoteSchema>, 'lines'> & { lines: (PriceLineInput & { name?: string; note?: string })[] }) {
-  const { sellerState } = await branchContext(ctx, input.branchId);
+  const { sellerState, branch, org } = await branchContext(ctx, input.branchId);
   const customer = await db().customer.findFirst({ where: { id: input.customerId, archivedAt: null } });
   if (!customer) throw notFound('Customer');
   const buyerState = customer.stateCode ?? stateCodeOf(customer.gstin ?? undefined);
   const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
+  assertMaySell(interState, registration(branch, org));
   // Offers are for the counter on the day; a quotation holds its own prices until it is invoiced.
   const { lines: priced } = await priceLines(ctx, { branchId: input.branchId, lines: input.lines, customer }, { checkPrices: true });
   let calc;

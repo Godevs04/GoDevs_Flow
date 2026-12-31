@@ -74,10 +74,10 @@ test('a new GSTIN counts from the day entered, old bills keep theirs, and the pa
   await page.goto('/app/settings');
   await expect(page.getByRole('textbox', { name: /^GSTIN/ })).toHaveValue('33AAACT1234F1Z5');
   await expect(page.getByText('GSTIN over time')).toHaveCount(0);
-  await expect(page.getByLabel('The new GSTIN counts from')).toHaveCount(0);
+  await expect(page.getByLabel('This change counts from')).toHaveCount(0);
   await page.getByRole('textbox', { name: /^GSTIN/ }).fill('33ABCDE1234F1Z5');
   const from = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
-  await page.getByLabel('The new GSTIN counts from').fill(from);
+  await page.getByLabel('This change counts from').fill(from);
   await shot(page, 'gst-12-gstin-change');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByText('Organisation profile saved')).toBeVisible();
@@ -88,4 +88,44 @@ test('a new GSTIN counts from the day entered, old bills keep theirs, and the pa
 
   await page.goto(`/app/print/sale/${((await sale.json()) as { id: string }).id}`);
   await expect(page.locator('.gdf-doc').first()).toContainText('GSTIN: 33AAACT1234F1Z5');
+});
+
+test('a shop under composition gives bills of supply, and is not sold to another state', async ({ page }) => {
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const headers = { 'x-gdf-client': 'web' };
+  const reg = await page.request.post('/api/v1/auth/register', { headers, data: { planCode: 'growth', organization: { name: `Bill of Supply ${stamp}`, industry: 'retail', city: 'Erode', state: 'Tamil Nadu', gstin: '33AAACT1234F1Z5' }, owner: { name: 'Kavya', email: `supply-${stamp}@example.test`, password: PASSWORD } } });
+  expect(reg.status()).toBe(201);
+  const auth = { ...headers, authorization: `Bearer ${((await reg.json()) as { accessToken: string }).accessToken}` };
+  const branch = ((await (await page.request.get('/api/v1/branches', { headers: auth })).json()) as { items: { id: string }[] }).items[0]!;
+  const item = (await (await page.request.post('/api/v1/products', { headers: auth, data: { name: 'Stitching', kind: 'service', salePriceMinor: 105_000, taxRate: 500, priceIncludesTax: true } })).json()) as { id: string };
+  expect((await page.request.post('/api/v1/registers/open', { headers: auth, data: { branchId: branch.id, openingFloatMinor: 0 } })).status()).toBe(201);
+  const sell = async (over: object = {}) => page.request.post('/api/v1/sales', { headers: { ...auth, 'idempotency-key': `${stamp}-${Math.random()}` }, data: { branchId: branch.id, lines: [{ productId: item.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 105_000 }], ...over } });
+
+  await page.goto('/app/settings');
+  await expect(page.getByLabel('GST scheme')).toHaveValue('regular');
+  await page.getByLabel('GST scheme').selectOption('composition');
+  await expect(page.getByText(/cannot bill customers in other states/)).toBeVisible();
+  await expect(page.getByText(/ITC-01 and ITC-03/)).toBeVisible();
+  await shot(page, 'gst-14-scheme');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText('Organisation profile saved')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('GST scheme')).toHaveValue('composition');
+
+  const sale = await sell();
+  expect(sale.status()).toBe(201);
+  await page.goto(`/app/print/sale/${((await sale.json()) as { id: string }).id}`);
+  const doc = page.locator('.gdf-doc').first();
+  await expect(doc).toContainText(/bill of supply/i);
+  await expect(doc).toContainText('composition taxable person, not eligible to collect tax on supplies');
+  await expect(doc).not.toContainText(/CGST|SGST|tax invoice/i);
+  await shot(page, 'gst-15-bill-of-supply');
+
+  const far = (await (await page.request.post('/api/v1/customers', { headers: auth, data: { name: 'Bengaluru Lights', phone: '9876543211', gstin: '29ABCDE1234F1Z5' } })).json()) as { id: string };
+  const refused = await sell({ customerId: far.id });
+  expect(refused.status()).toBe(409);
+  expect(JSON.stringify(await refused.json())).toMatch(/another state/);
+  await page.goto('/app/financials');
+  await page.getByRole('tab', { name: 'GST summary' }).click();
+  await expect(page.getByText(/Bills of supply in this period/)).toContainText('₹1,050.00');
 });

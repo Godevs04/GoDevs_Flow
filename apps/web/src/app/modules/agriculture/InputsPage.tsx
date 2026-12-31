@@ -3,7 +3,7 @@ import { Plus, Tractor, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useChargesGst, useTenant } from '../../../lib/session';
+import { useCan, useGstCredit, useTenant } from '../../../lib/session';
 import { Badge, Button, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Panel, ProductPicker, QtyInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr, qty, toast, type ProductLite } from '../../../ui';
 import { newKey } from '../restaurant/payments';
 import { ReasonDialog, isoDay } from '../projects/shared';
@@ -146,7 +146,7 @@ function ExpenseDrawer({ initialCycle, heads, onClose }: { initialCycle: string;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const farm = useFarm();
   const expenseBranch = farm.data?.cycles.find((c) => c.id === f.cycleId)?.branchId;
-  const chargesGst = useChargesGst(expenseBranch);
+  const gstCredit = useGstCredit(expenseBranch);
   const [key] = useState(newKey);
   const save = useMutation({
     mutationFn: () => tenantApi.post('/agriculture/expenses', { cycleId: f.cycleId, date: f.date, head: f.head, payee: f.payee || undefined, amountMinor: f.amount ?? 0, taxMinor: f.tax ?? 0, method: f.method, reference: f.reference || undefined, note: f.note || undefined, equipmentId: f.equipmentId || undefined }, { 'idempotency-key': key }),
@@ -162,7 +162,7 @@ function ExpenseDrawer({ initialCycle, heads, onClose }: { initialCycle: string;
         <Field label="Date" error={errors.date}>{(p) => <Input {...p} type="date" max={isoDay()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
         <Field label="Paid to" optional className="col-span-2">{(p) => <Input {...p} value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} placeholder={f.head === 'labour' ? 'Weeding gang — 12 women × 2 days' : 'TANGEDCO / tractor owner / landlord'} />}</Field>
         <Field label="Amount" error={errors.amountMinor}>{(p) => <MoneyInput {...p} value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />}</Field>
-        <Field label="GST on the bill" optional hint={chargesGst ? 'Kept separate, not claimed as credit' : 'Part of the cost: you have no GSTIN'}>{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
+        <Field label="GST on the bill" optional hint={gstCredit ? 'Kept separate, not claimed as credit' : 'Part of the cost: you have no GST credit'}>{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
         <Field label="Paid by">{(p) => <Select {...p} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{['cash', 'upi', 'bank', 'card', 'other'].map((m) => <option key={m}>{m}</option>)}</Select>}</Field>
         <Field label="Reference" optional>{(p) => <Input {...p} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />}</Field>
         {['machinery', 'repairs'].includes(f.head) && !!equipment.data?.items.length && <Field label="Equipment" optional className="col-span-2">{(p) => <Select {...p} value={f.equipmentId} onChange={(e) => setF({ ...f, equipmentId: e.target.value })}><option value="">—</option>{equipment.data.items.filter((e) => !expenseBranch || e.branchId === expenseBranch).map((e) => <option key={e.id} value={e.id}>{e.code} · {e.name}</option>)}</Select>}</Field>}

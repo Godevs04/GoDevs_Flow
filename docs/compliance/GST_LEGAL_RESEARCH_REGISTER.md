@@ -506,8 +506,8 @@ Not asked, but it changes GST figures.
 |---|---|---|---|
 | N1 | **Advance for a service** (repair, tailoring, hotel, workshop): GST is due when the money comes | [Section 13(2)][s13]: invoice "or the date of receipt of payment, whichever is earlier" | No GST on advances |
 | N2 | Advance for **goods**: no GST until the invoice | [Notification 66/2017][n66], 15 Nov 2017. Not for composition | Right |
-| N3 | Trades with a rate that excludes credit | Table in Q8 | Credit is booked |
-| N4 | **Composition**: may not charge GST or take credit | [Section 10(4)][s10] | No setting. A composition shop with a GSTIN would print GST on its bills |
+| N3 | Trades with a rate that excludes credit | Table in Q8 | Built on 1 January 2027 (step 2), not released: cost, except for goods sold on as they are |
+| N4 | **Composition**: may not charge GST or take credit | [Section 10(4)][s10] | Built on 1 January 2027 (step 2), not released: bill of supply, no credit, no sale to another state |
 | N5 | E-invoice for own invoices from 1 Jan 2027 (above ₹5 crore) | [4/2026-Central Tax][n04] | No function |
 
 ---
@@ -528,6 +528,7 @@ Not asked, but it changes GST figures.
 - The final Finance Act 2026 for income tax, and the Taxation and Other Laws (Amendment) Act 2026.
 - The present edition of form GSTR-9C.
 - The Gazette's own search for the Amendment Bill.
+- The official consolidated text of rules 5 and 49 and of section 10. The wording for bills of supply was read in reproductions ([rule 5](https://www.cggst.com/uploads/document/1753861825-rule-5.pdf), [rule 49](https://www.cggst.com/uploads/document/1754035228-rule-49.pdf), [section 10](https://www.cggst.com/uploads/document/1752317902-section-10.pdf)). **Compare it with the official text before the release.**
 - Pages of the GST portal, the income tax site and the company ministry that refuse automatic reading. Copies on other sites were used and are marked.
 - Later changes of the restaurant entry between 2019 and 2025 one by one.
 

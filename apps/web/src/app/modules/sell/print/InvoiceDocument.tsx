@@ -1,7 +1,7 @@
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { amountInWords, INDIAN_STATES } from '@godevsflow/shared/billing';
+import { amountInWords, billTitle, COMPOSITION_WORDS, INDIAN_STATES } from '@godevsflow/shared/billing';
 import { formatMoney } from '@godevsflow/shared/money';
 import { normalizeColumnOrder, pageSize, templateSettingsSchema, type Paper, type TemplateSettings } from '@godevsflow/shared/printing';
 import type { Address } from '../../../types';
@@ -13,7 +13,7 @@ import type { Invoice } from '../shared';
  * All amounts come from the server; this component only lays them out.
  */
 
-export interface Seller { name?: string; tradeName?: string; gstin?: string; phone?: string; email?: string; address?: Address; branchName?: string; logoUrl?: string }
+export interface Seller { name?: string; tradeName?: string; gstin?: string; /** Under the composition scheme: a bill of supply, with the words the law asks for. */ composition?: boolean; phone?: string; email?: string; address?: Address; branchName?: string; logoUrl?: string }
 export interface PrintTemplate { templateId?: string; name?: string; version?: number; paper: Paper; settings: TemplateSettings }
 /** Org custom fields resolved by the server (`ref` is `sales_invoice.<key>` or `customer.<key>`). */
 export interface PrintableCustomField { ref: string; label: string; value: string; printOnInvoice: boolean }
@@ -117,10 +117,10 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
   const isChallan = data.docType === 'delivery_challan';
   const isQuote = inv.kind === 'quotation' && !isPo && !isChallan;
   const title = isCn && /invoice/i.test(s.header.title) ? 'Credit Note' : isQuote && /invoice/i.test(s.header.title) ? 'Quotation'
-    // Only a seller registered for GST may head a bill "Tax Invoice".
-    : !seller.gstin && /^tax invoice$/i.test(s.header.title.trim()) ? 'Invoice' : s.header.title;
+    // Only a seller who charges GST may head a bill "Tax Invoice". Under composition the law names the heading.
+    : inv.kind === 'invoice' && seller.composition ? billTitle(seller) : !seller.gstin && /^tax invoice$/i.test(s.header.title.trim()) ? 'Invoice' : s.header.title;
   // Without a GSTIN no GST is collected, so none is named. An old bill that carried it still shows it.
-  const gst = Boolean(seller.gstin) || (inv.cgstMinor ?? 0) + (inv.sgstMinor ?? 0) + (inv.igstMinor ?? 0) + (inv.cessMinor ?? 0) > 0;
+  const gst = (Boolean(seller.gstin) && !seller.composition) || (inv.cgstMinor ?? 0) + (inv.sgstMinor ?? 0) + (inv.igstMinor ?? 0) + (inv.cessMinor ?? 0) > 0;
   const partyLabel = isPo ? 'Supplier' : isChallan ? 'Deliver to' : 'Bill to';
   const rule = s.border === 'none' ? 'none' : `0.3mm solid ${s.accent}`;
   const hair = s.border === 'none' ? 'none' : '0.15mm solid #000';
@@ -275,6 +275,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
 
   return (
     <div>
+      {inv.kind === 'invoice' && seller.composition && <div style={{ textAlign: 'center', fontSize: '0.85em', marginBottom: '1.5mm' }}>{COMPOSITION_WORDS}</div>}
       {narrow ? (
         <>{sellerBlock}<div style={{ borderTop: dash, margin: '1.5mm 0', paddingTop: '1mm' }}>{docMeta}</div></>
       ) : s.header.align === 'center' ? (
@@ -460,7 +461,8 @@ export function samplePayload(seller: Seller, upiId?: string, docType = 'sales_i
       return { seller, upiId, template: null, docType, invoice: inv, extra: { receivedVia: 'UPI (UTR 6021 4410)', against: [{ number: 'INV/26-27/00102', amountMinor: 830_000 }, { number: 'INV/26-27/00109', amountMinor: 420_000 }] } };
     }
     default: {
-      const lines = SALE_LINES.map((l) => ({ ...l }));
+      const charges = Boolean(seller.gstin) && !seller.composition;
+      const lines = SALE_LINES.map((l) => (charges ? { ...l } : { ...l, taxRate: 0, taxableMinor: l.totalMinor, cgstMinor: 0, sgstMinor: 0 }));
       const sum = summarise(lines);
       const inv = base('INV/26-27/00123', 'invoice', lines, {
         ...sum, subtotalMinor: sum.totalMinor + 14500,

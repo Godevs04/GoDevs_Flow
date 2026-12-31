@@ -20,13 +20,23 @@ QR codes, financial year, negative-stock policy and discount limits.
 - A branch with its own GSTIN uses that one. A branch without one uses the organisation's.
 - Bills already made never change. Goods returned from an old bill give back the GST that the bill carried.
 - To end a registration, empty the GSTIN here and save.
-- **When you change the GSTIN**, the page asks from which day the new one counts, today at the latest. If the old number was only
-  mistyped, tick **The old GSTIN was a typing mistake**. **GSTIN over time** below then shows which number counted when.
+- **When you change the GSTIN**, or the scheme, the page asks from which day that counts, today at the latest. If the old entry was
+  only mistyped, tick **The old entry was a mistake**. **GSTIN over time** below then shows which number counted when.
 - A bill keeps the GSTIN it was made with, also when you print it again later. Bills from before January 2027 did not
   store it: they show today's GSTIN.
 - For the GST on a supplier's bill, the date of that bill decides. If you were registered on that day, it is a credit; otherwise it is part of the cost.
-- **The composition scheme is not supported yet.** Under it you may not collect GST, and the bill needs its own wording.
-  With your GSTIN entered, the app would add GST to your bills. Speak to your accountant before you use the app for billing.
+- **GST scheme.** Under the GSTIN you choose how your business works with GST. It counts for all branches:
+
+| Scheme | Your bills | GST you pay |
+|---|---|---|
+| Regular | Tax invoice with GST | Kept apart from the cost |
+| Regular, at a rate without credit (restaurant, salon, hotel rooms at 5%) | Tax invoice with GST | Part of the cost. On a purchase of goods that you sell on as they are, tick **Only goods that I sell on as they are**; that GST is kept as credit |
+| Composition scheme | **Bill of supply** without GST, with the words the law asks for | Part of the cost |
+
+- Under composition the app refuses a bill, order or quotation for a customer in another state, because the law does not allow that sale.
+- The tax on your turnover (form CMP-08) is not worked out. **Money → Financial statements → GST summary** shows the total of your bills of supply.
+- The law also wants the words "composition taxable person" on the signboard of every shop.
+- Changing the scheme can change the GST credit on the stock you have (forms ITC-01 and ITC-03). The app does not work that out. Ask your accountant first.
 
 ## Branches and stock locations
 

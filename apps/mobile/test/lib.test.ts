@@ -76,3 +76,14 @@ describe('app config', () => {
     texts.forEach((t) => expect(t).toMatch(/Face ID/));
   });
 });
+
+test('a shared bill is headed by what the seller is', () => {
+  const html = (seller: object, kind = 'invoice') => invoiceHtml({ seller: { name: 'Kaveri Stores', ...seller }, terms: '', invoice: { number: 'INV/1', kind, date: '2026-12-23', status: 'paid', customer: null, lines: [], subtotalMinor: 0, taxMinor: 0, totalMinor: 0, paidMinor: 0, balanceMinor: 0 } } as unknown as Parameters<typeof invoiceHtml>[0]);
+  const gstin = '33AAKCA1234F1Z5', words = 'composition taxable person, not eligible to collect tax on supplies';
+  expect(html({})).toMatch(/<h1[^>]*>Invoice</);
+  expect(html({ gstin })).toMatch(/<h1[^>]*>Tax invoice</);
+  expect(html({ gstin })).not.toContain(words);
+  expect(html({ gstin, composition: true })).toMatch(/<h1[^>]*>Bill of supply</);
+  expect(html({ gstin, composition: true })).toContain(words);
+  expect(html({ gstin, composition: true }, 'credit_note')).not.toContain(words);
+});

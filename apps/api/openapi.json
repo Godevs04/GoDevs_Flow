@@ -28358,6 +28358,14 @@
            }
           ]
          },
+         "gstScheme": {
+          "type": "string",
+          "enum": [
+           "regular",
+           "no_credit",
+           "composition"
+          ]
+         },
          "pan": {
           "anyOf": [
            {
@@ -42224,6 +42232,9 @@
          "warehouseId": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "gstForResale": {
+          "type": "boolean"
          },
          "supplierInvoiceNo": {
           "type": "string",

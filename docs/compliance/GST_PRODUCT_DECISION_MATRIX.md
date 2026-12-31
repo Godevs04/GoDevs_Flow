@@ -64,7 +64,7 @@ Each step is its own module with its own approval. None starts before Phase Zero
 |---|---|---|---|
 | 0 | **Words only:** "GST on purchases, not checked with GSTR-2B"; note that composition is not supported | Eases L1, L2, L13 | D8, D10 |
 | 1 | Rules with dates, registration with dates, GSTIN on the bill | L5, L9, base for L2 | – |
-| 2 | Composition, trades without credit | L2, L3 | Step 1, D10, D11 |
+| 2 | Composition, trades without credit. Built 1 January 2027, not released: [report](../qa/MODULE_ACCEPTANCE_REPORTS/04-gst-2-schemes.md) | L2, L3 | Step 1, D10, D11 |
 | 3 | Credit in states, GSTR-2B import, warnings, expenses | L1, L10, L12 | Step 1, D8 |
 | 4 | Reverse charge: rent, then transport, scrap, the rest | L4 | Steps 1 and 3, D6 |
 | 5 | Advances for services, delivery | L6, L7 | Step 1, D3, D12 |

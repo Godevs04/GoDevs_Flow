@@ -20,6 +20,10 @@ Law as of 31 December 2026. **The date of the transaction decides which line cou
 | Clothes, made-up textiles, footwear: 5% up to ₹2,500, 18% above | 17 Sep 2025 | 9/2025-CTR, Schedule I 388 to 392, II 197 to 206 | 22 Sep 2025 | – | Effective |
 | The earlier limit of ₹1,000 | – | Earlier notifications | – | 21 Sep 2025 | Ended |
 | Restaurant outside "specified premises": 5% **without** input credit, mandatory | 30 Sep 2019 | 20/2019-CTR, entry 7(ii) | 1 Oct 2019 | – | Effective. Later changes of this entry not fully traced |
+| Composition: no GST on the bill, no credit | 2017 | Act 10(4) | 1 Jul 2017 | – | Effective |
+| Composition: no sale to another state, neither goods nor services | 2017; services by a later change | Act 10(2)(c), 10(2A) | 1 Jul 2017 for goods | – | Effective |
+| Composition: "bill of supply" with fixed words at its top; other words on the signboard | 2017 | Act 31(3)(c); rules 5(1)(f), 5(1)(g), 49 | 1 Jul 2017 | – | Effective |
+| Composition: one choice for all registrations of one PAN | 2017 | Act 10(2), proviso | 1 Jul 2017 | – | Effective |
 | Discount after the sale only with an earlier agreement and link to invoices | 2017 | 15(3)(b), old | 1 Jul 2017 | 31 Oct 2026 | Ended |
 | Discount after the sale with credit note and returned credit | 30 Mar 2026; date fixed 26 Oct 2026 | Finance Act 2026 s. 153; 03/2026-CT | **1 Nov 2026** | – | Effective |
 | Credit note for such a discount | The same | Finance Act 2026 s. 154; 03/2026-CT | **1 Nov 2026** | – | Effective |
