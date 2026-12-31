@@ -8,11 +8,11 @@ Decided by the owner on 31 December 2026: Dairy and packaged foods may be opened
 
 | # | Open point | Proposal | Who |
 |---|---|---|---|
-| 1 | While Footwear is closed, nobody can set up a shoe shop on live, staff included | A small function in the staff console that allows the trade for one named business. It needs a change in the program, a merge and a deployment | Owner decides |
+| 1 | While Footwear is closed, nobody could set up a shoe shop on live, staff included | Built: an [invitation for one business](10-FOOTWEAR-SIGNUP.md). It works on live once it is merged and deployed | Done in the program; merge needed |
 | 2 | The phone builds in use are older than the shoe screens | One new test build for iPhone and one for Android. Expo's free builds are limited | Owner decides |
 | 3 | A shop | One retail shoe shop, see below | Owner |
 
-Until point 1 is settled, the trade can only be tried in a test copy, which is not a real-shop trial. Opening it "for a few minutes" shows it to every visitor in that time, so it is not proposed.
+Until that is live, the trade can only be tried in a test copy, which is not a real-shop trial. Opening it "for a few minutes" shows it to every visitor in that time, so it is not proposed.
 
 ## The shop
 
