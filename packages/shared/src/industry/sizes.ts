@@ -53,6 +53,18 @@ export function compareSizes(a: string, b: string): number {
 export const isSizeAxis = (name: string) => /^(size|uk|us|eu)$/i.test(name.trim());
 export const isColourAxis = (name: string) => /^colou?r$/i.test(name.trim());
 
+/** The sizes of a design as people expect them: colour by colour, and in each colour from the smallest size up. For `sort`. */
+export function compareVariants(a: Record<string, string>, b: Record<string, string>): number {
+  const names = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .sort((x, y) => Number(isSizeAxis(x)) - Number(isSizeAxis(y)) || Number(isColourAxis(y)) - Number(isColourAxis(x)) || x.localeCompare(y));
+  for (const name of names) {
+    const [x, y] = [a[name] ?? '', b[name] ?? ''];
+    const by = x === y ? 0 : isSizeAxis(name) ? compareSizes(x, y) : x.localeCompare(y, undefined, { numeric: true });
+    if (by) return by;
+  }
+  return 0;
+}
+
 const COLOUR: Record<string, string> = { black: 'BLK', white: 'WHT', brown: 'BRN', blue: 'BLU', red: 'RED', grey: 'GRY', gray: 'GRY', tan: 'TAN', navy: 'NVY', beige: 'BEI', green: 'GRN', yellow: 'YLW', pink: 'PNK', gold: 'GLD', silver: 'SLV', maroon: 'MRN', olive: 'OLV', cream: 'CRM', orange: 'ORG', purple: 'PRP' };
 const plain = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const codeOf = (axis: string, v: string) => {

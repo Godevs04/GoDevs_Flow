@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutTheSame, compareSizes, contentLabel, convertContent, experienceFor, isColourAxis, isSizeAxis, mayChoose, PILOT_INDUSTRIES, pricePerUnit, productDetails, readTradeConfig, SIZE_SYSTEMS, tradeConfigSchema, USUAL_SIZES, variantCodes, variantLabel } from '../src/industry';
+import { aboutTheSame, compareSizes, compareVariants, contentLabel, convertContent, experienceFor, isColourAxis, isSizeAxis, mayChoose, PILOT_INDUSTRIES, pricePerUnit, productDetails, readTradeConfig, SIZE_SYSTEMS, tradeConfigSchema, USUAL_SIZES, variantCodes, variantLabel } from '../src/industry';
 import { LAUNCH_INDUSTRIES } from '../src/billing/plans';
 
 describe('shoe sizes', () => {
@@ -7,6 +7,11 @@ describe('shoe sizes', () => {
     expect(['10', '7', '6.5', '6', '7.5'].sort(compareSizes)).toEqual(['6', '6.5', '7', '7.5', '10']);
     expect(['XL', 'S', '3XL', 'M', 'XXS'].sort(compareSizes)).toEqual(['XXS', 'S', 'M', 'XL', '3XL']);
     expect(['Free', 'M', '8'].sort(compareSizes)).toEqual(['8', 'M', 'Free']);
+  });
+  it('puts the sizes of a design colour by colour, smallest first', () => {
+    const mixed = [{ Size: '10', Colour: 'Black' }, { Size: '6', Colour: 'Blue' }, { Size: '9', Colour: 'Black' }, { Colour: 'Black', Size: '6' }];
+    expect(mixed.sort(compareVariants).map((v) => `${v.Colour} ${v.Size}`)).toEqual(['Black 6', 'Black 9', 'Black 10', 'Blue 6']);
+    expect([{ Storage: '256 GB' }, { Storage: '64 GB' }, {}].sort(compareVariants as never)).toEqual([{}, { Storage: '64 GB' }, { Storage: '256 GB' }]);
   });
   it('show about the same size in other systems, and keep what was typed', () => {
     const same = aboutTheSame('8', 'UK', 'men')!;
