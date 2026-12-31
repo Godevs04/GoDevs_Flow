@@ -9,6 +9,7 @@ import {
 } from '@godevsflow/shared/customization';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
+import { businessDay, businessTime, toCsv, type CsvCell } from '../../lib/csv';
 import { AppError, forbidden, notFound } from '../../lib/errors';
 import { idParam, parse } from '../../lib/http';
 import { branchScope, isUuid, page } from '../../lib/list';
@@ -224,11 +225,7 @@ function branchScopeOptional(req: Request) {
   return { OR: [{ branchId: null }, { branchId: { in: [...a.branchIds] } }] };
 }
 
-function csvCell(v: unknown) {
-  let s = v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 16).replace('T', ' ') : Array.isArray(v) ? v.join('; ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // spreadsheet formula injection guard
-  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+const answerCell = (v: unknown): CsvCell => (v instanceof Date ? businessTime(v) : Array.isArray(v) ? v.join('; ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : v == null ? '' : String(v));
 
 customizationRouter.get('/forms/:key/submissions/export', requirePermission('core.form.export'), async (req, res) => {
   const key = String(req.params.key);
@@ -237,11 +234,11 @@ customizationRouter.get('/forms/:key/submissions/export', requirePermission('cor
   const rows = await db().formSubmission.findMany({ where: { formKey: key, ...branchScopeOptional(req) }, orderBy: { createdAt: 'asc' }, take: 20_000 });
   const fields = c.data.fields;
   const header = ['Number', 'Submitted at', 'Submitted by', 'Form version', ...fields.map((f) => f.label)];
-  const lines = rows.map((r) => [r.number, r.createdAt, r.submittedByName, r.formVersion, ...fields.map((f) => (r.values as Record<string, unknown> | null)?.[f.key])].map(csvCell).join(','));
+  const lines = rows.map((r) => [r.number, r.createdAt, r.submittedByName, r.formVersion, ...fields.map((f) => (r.values as Record<string, unknown> | null)?.[f.key])].map(answerCell));
   await audit(req, { action: 'form.exported', entity: 'form', entityId: undefined, summary: `${c.data.name}: ${rows.length} submission(s) exported` });
   res.setHeader('content-type', 'text/csv; charset=utf-8');
-  res.setHeader('content-disposition', `attachment; filename="${key}-${new Date().toISOString().slice(0, 10)}.csv"`);
-  res.send(`\ufeff${[header.map(csvCell).join(','), ...lines].join('\r\n')}`);
+  res.setHeader('content-disposition', `attachment; filename="${key}-${businessDay()}.csv"`);
+  res.send(toCsv([header, ...lines]));
 });
 
 // ------------------------------------------------------------------ approvals inbox
