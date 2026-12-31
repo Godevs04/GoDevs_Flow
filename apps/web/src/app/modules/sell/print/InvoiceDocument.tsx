@@ -434,7 +434,7 @@ export function samplePayload(seller: Seller, upiId?: string, docType = 'sales_i
   switch (docType) {
     case 'credit_note': {
       const lines = [SALE_LINES[0]!, SALE_LINES[1]!].map((l) => ({ ...l }));
-      const inv = base('CN/MAIN/26-27/00007', 'credit_note', lines, { originalNumber: 'INV/MAIN/26-27/00118', status: 'store_credit' });
+      const inv = base('CN/26-27/00007', 'credit_note', lines, { originalNumber: 'INV/26-27/00118', status: 'store_credit' });
       return { seller, upiId, template: null, docType, invoice: { ...inv, payments: [{ method: 'cash', amountMinor: 100_000 }], paidMinor: 100_000, balanceMinor: inv.totalMinor - 100_000 } };
     }
     case 'quotation': {
@@ -457,12 +457,12 @@ export function samplePayload(seller: Seller, upiId?: string, docType = 'sales_i
     }
     case 'receipt': {
       const inv = base('RCT/MAIN/26-27/00211', 'invoice', [], { totalMinor: 1_250_000, payments: [{ method: 'upi', amountMinor: 1_250_000, reference: 'UTR 6021 4410' }], paidMinor: 1_250_000, balanceMinor: 180_000, status: 'paid' });
-      return { seller, upiId, template: null, docType, invoice: inv, extra: { receivedVia: 'UPI (UTR 6021 4410)', against: [{ number: 'INV/MAIN/26-27/00102', amountMinor: 830_000 }, { number: 'INV/MAIN/26-27/00109', amountMinor: 420_000 }] } };
+      return { seller, upiId, template: null, docType, invoice: inv, extra: { receivedVia: 'UPI (UTR 6021 4410)', against: [{ number: 'INV/26-27/00102', amountMinor: 830_000 }, { number: 'INV/26-27/00109', amountMinor: 420_000 }] } };
     }
     default: {
       const lines = SALE_LINES.map((l) => ({ ...l }));
       const sum = summarise(lines);
-      const inv = base('INV/MAIN/26-27/00123', 'invoice', lines, {
+      const inv = base('INV/26-27/00123', 'invoice', lines, {
         ...sum, subtotalMinor: sum.totalMinor + 14500,
         payments: [{ method: 'upi', amountMinor: 200000, reference: 'UTR 4021' }, { method: 'cash', amountMinor: sum.totalMinor - 200000 }],
         paidMinor: sum.totalMinor, balanceMinor: 0, tenderedMinor: sum.totalMinor - 200000 + 3000, changeMinor: 3000, status: 'paid', loyaltyEarned: 32,

@@ -3,7 +3,7 @@ import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
-import { averageAfter } from './costing';
+import { averageAfter, costOf } from './costing';
 import { requireTenant } from '../../lib/tenant-context';
 import { assertNotReserved, heldByBatch, RESERVATION_GUARDED } from './reservations.service';
 
@@ -96,31 +96,52 @@ export async function onHand(_ctx: Ctx, productId: string, warehouseId?: string)
 }
 
 /**
+ * All the business owns of an item: on every shelf, and on its way between two of them. Goods on a transfer have left one place and not
+ * reached the other, but they are still in the books, so they count in the average. One statement, so a transfer sent or received
+ * at the same moment is seen once.
+ */
+async function owned(productId: string): Promise<number> {
+  const org = requireTenant().organizationId;
+  const [r] = await rawQuery<{ qty: bigint }>(Prisma.sql`
+    SELECT (COALESCE((SELECT SUM("qtyMilli") FROM stock_balances WHERE "organizationId" = ${org}::uuid AND "productId" = ${productId}::uuid), 0)
+      + COALESCE((SELECT SUM(l."qtyMilli") FROM stock_transfer_lines l JOIN stock_transfers t ON t.id = l."transferId" AND t."organizationId" = l."organizationId"
+          WHERE l."organizationId" = ${org}::uuid AND l."productId" = ${productId}::uuid AND t.status = 'in_transit'), 0))::bigint AS qty`);
+  return Number(r?.qty ?? 0);
+}
+/** Locks the item, so that two changes of its average happen in turn, not over each other. */
+const lockCost = async (productId: string) => (await rawQuery<{ avgCostMinor: bigint; avgCostMilli: bigint | null }>(Prisma.sql`
+  SELECT "avgCostMinor", "avgCostMilli" FROM products WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${productId}::uuid FOR UPDATE`))[0];
+
+/**
  * Updates weighted average cost before a receipt of `qtyMilli` at `unitCostMinor` is applied. Call it for every
  * receipt that carries a cost, including a zero cost (harvested produce): skipping a zero-cost receipt leaves the
  * average too high, so later sales are costed above what the stock is worth and its value goes negative.
  * `purchasePrice: false` for receipts that are not purchases (harvests), so they do not overwrite the last price paid.
  */
-export async function updateAverageCost(ctx: Ctx, productId: string, qtyMilli: number, unitCostMinor: number, o: { purchasePrice?: boolean; /** What was paid for the quantity, more exact than the unit cost. */ valueMinor?: number } = {}) {
+export async function updateAverageCost(_ctx: Ctx, productId: string, qtyMilli: number, unitCostMinor: number, o: { purchasePrice?: boolean; /** What was paid for the quantity, more exact than the unit cost. */ valueMinor?: number } = {}) {
   await inTransaction(async (tx) => {
-    // Lock the product row so two receipts of the same item average in turn, not over each other.
-    const [product] = await rawQuery<{ avgCostMinor: bigint; avgCostMilli: bigint | null }>(Prisma.sql`
-      SELECT "avgCostMinor", "avgCostMilli" FROM products WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${productId}::uuid FOR UPDATE`);
+    const product = await lockCost(productId);
     if (!product) return;
-    const avg = averageAfter(product, await onHand(ctx, productId), qtyMilli, o.valueMinor ?? Math.round((qtyMilli * unitCostMinor) / 1000));
+    const avg = averageAfter(product, await owned(productId), qtyMilli, o.valueMinor ?? Math.round((qtyMilli * unitCostMinor) / 1000));
     await tx.product.update({ where: { id: productId }, data: { ...avg, ...(o.purchasePrice === false ? {} : { purchasePriceMinor: unitCostMinor }) } });
   });
 }
 
-/** Takes a cancelled receipt back out of the average cost. Call before the goods leave stock. */
-export async function undoAverageCost(productId: string, qtyMilli: number, valueMinor: number) {
-  await inTransaction(async (tx) => {
-    const [product] = await rawQuery<{ avgCostMinor: bigint; avgCostMilli: bigint | null }>(Prisma.sql`
-      SELECT "avgCostMinor", "avgCostMilli" FROM products WHERE "organizationId" = ${requireTenant().organizationId}::uuid AND id = ${productId}::uuid FOR UPDATE`);
-    const held = Number((await tx.stockBalance.aggregate({ where: { productId }, _sum: { qtyMilli: true } }))._sum.qtyMilli ?? 0);
-    const avg = product && averageAfter(product, held, -qtyMilli, -valueMinor);
-    // Nothing remains to value: the next receipt sets the cost.
-    if (avg && avg.avgCostMinor >= 0) await tx.product.update({ where: { id: productId }, data: avg });
+/**
+ * Takes goods out at what they were bought for, not at the average: a return to the supplier, a cancelled receipt. The average of the rest
+ * follows, so that stock and books stay equal. Call before the goods leave stock. Returns the value that leaves with them, which is
+ * another one in two cases: the last pieces take all that is left, and goods worth less than that by now leave at their average.
+ */
+export async function takeOutAtCost(productId: string, qtyMilli: number, valueMinor: number): Promise<number> {
+  return inTransaction(async (tx) => {
+    const product = await lockCost(productId);
+    if (!product) return valueMinor;
+    const held = await owned(productId);
+    const worth = costOf(product, held);
+    if (held <= qtyMilli) return worth;
+    if (valueMinor > worth) return costOf(product, qtyMilli);
+    await tx.product.update({ where: { id: productId }, data: averageAfter(product, held, -qtyMilli, -valueMinor)! });
+    return valueMinor;
   });
 }
 

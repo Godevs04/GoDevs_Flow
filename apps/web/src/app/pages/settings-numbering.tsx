@@ -12,7 +12,12 @@ interface Settings { fyStartMonth: number; numberRules?: Rule[] }
 interface Branch { id: string; name: string; code?: string }
 
 const SERIES_LABEL: Record<Series, string> = { INV: 'Invoices', CN: 'Credit notes' };
-const DEFAULT = (s: Series) => `${s}/{BRANCH}/{FY}/{SEQ}`;
+/** What a new rule starts with: the same as a new business gets. */
+const DEFAULT = (s: Series) => `${s}/{FY}/{SEQ}`;
+/** Used where there is no rule, by businesses that started before these existed. */
+const NO_RULE = (s: Series) => `${s}/{BRANCH}/{FY}/{SEQ}`;
+/** GST rule 46: the number of an invoice has at most 16 characters. */
+const GST_MAX = 16;
 
 /** Same rules as the server's patternProblem (modules/sales/numbering.ts), for instant feedback. */
 function problem(p: string): string | null {
@@ -33,7 +38,8 @@ function preview(r: Rule, branchCode: string, fyStartMonth: number) {
 
 /**
  * Invoice / credit-note number patterns per branch. Saved with the business settings; only numbers
- * issued after saving use a rule. Without a rule the original INV/{BRANCH}/{FY}/{SEQ} format continues.
+ * issued after saving use a rule. Without a rule the original INV/{BRANCH}/{FY}/{SEQ} format continues,
+ * which is longer than GST allows for most branch codes: the panel says so and offers a shorter one.
  */
 export function NumberingPanel() {
   const can = useCan();
@@ -55,6 +61,12 @@ export function NumberingPanel() {
   const codeOf = (id?: string | null) => (id ? list.find((b) => b.id === id)?.code : list[0]?.code) ?? 'MAIN';
   const dirty = !!rules && !!q.data && JSON.stringify(strip(q.data.numberRules)) !== JSON.stringify(rules);
   const invalid = rules?.some((r) => problem(r.pattern)) ?? false;
+  /** The longest number a rule gives, over the branches it is used for. */
+  const longest = (r: Rule) => [...(r.branchId ? [codeOf(r.branchId)] : [codeOf(null), ...list.filter((b) => !rules?.some((x) => x.series === r.series && x.branchId === b.id)).map((b) => b.code ?? 'MAIN')])]
+    .map((code) => preview(r, code, q.data!.fyStartMonth)).sort((a, b) => b.length - a.length)[0]!;
+  const inUse = rules && q.data ? [...(['INV', 'CN'] as const).filter((s) => !rules.some((r) => r.series === s && !r.branchId)).map((series) => ({ series, branchId: null, pattern: NO_RULE(series), pad: 5 })), ...rules.filter((r) => !problem(r.pattern))] : [];
+  const tooLong = inUse.map(longest).filter((n) => n.length > GST_MAX).sort((a, b) => b.length - a.length)[0];
+  const shorten = () => setRules((['INV', 'CN'] as const).map((series) => ({ series, branchId: null, pattern: DEFAULT(series), pad: 5 })));
   const upd = (i: number, p: Partial<Rule>) => setRules((rs) => rs!.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
     <Panel title="Bill numbering" className="mt-4"
@@ -68,8 +80,14 @@ export function NumberingPanel() {
             Build numbers from <code className="font-mono">{'{BRANCH}'}</code> (branch code), <code className="font-mono">{'{FY}'}</code> (financial year, e.g. 26-27) and <code className="font-mono">{'{SEQ}'}</code> (running number) plus letters, digits and / - _ . —
             a branch rule wins over an all-branch rule. Bills already issued keep their numbers; a pattern without <code className="font-mono">{'{FY}'}</code> never restarts its count.
           </p>
+          {tooLong && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-control bg-warning-soft px-3 py-2.5 text-[13px]">
+              <p className="min-w-0 grow basis-64"><b className="font-mono font-medium">{tooLong}</b> has {tooLong.length} characters. GST allows at most {GST_MAX} on an invoice, and the GST portal refuses longer ones. Bills you have already made keep their numbers.</p>
+              {editable && <Button size="sm" onClick={shorten}>Use {preview({ series: 'INV', pattern: DEFAULT('INV'), pad: 5 }, '', q.data!.fyStartMonth)}</Button>}
+            </div>
+          )}
           {!rules.length ? (
-            <EmptyState icon={<Hash className="size-5" />} title="Using the standard format" body={`Invoices: ${preview({ series: 'INV', pattern: DEFAULT('INV'), pad: 5 }, codeOf(null), q.data!.fyStartMonth)} · credit notes: ${preview({ series: 'CN', pattern: DEFAULT('CN'), pad: 5 }, codeOf(null), q.data!.fyStartMonth)}`} />
+            <EmptyState icon={<Hash className="size-5" />} title="Using the standard format" body={`Invoices: ${preview({ series: 'INV', pattern: NO_RULE('INV'), pad: 5 }, codeOf(null), q.data!.fyStartMonth)} · credit notes: ${preview({ series: 'CN', pattern: NO_RULE('CN'), pad: 5 }, codeOf(null), q.data!.fyStartMonth)}`} />
           ) : rules.map((r, i) => {
             const err = errors[`numberRules.${i}.pattern`] ?? problem(r.pattern) ?? undefined;
             return (

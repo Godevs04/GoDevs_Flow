@@ -53,7 +53,7 @@ describe('Starter', () => {
   it('bills, buys and records expenses without the accounting module', async () => {
     const s = await starter();
     await trade(s);
-    const sup = await made(post(s.t, '/suppliers', { name: 'Mill' }));
+    const sup = await made(post(s.t, '/suppliers', { name: 'Mill', gstin: '33ABCDE1234F1Z5' }));
     await made(post(s.t, '/purchases', { supplierId: sup.id, branchId: s.branchId, lines: [{ productId: s.productId, qtyMilli: 1000, unitPriceMinor: 40_000, taxRate: 500 }] }));
     const m = await made(read(s.t, '/money/summary'));
     expect(m).toMatchObject({

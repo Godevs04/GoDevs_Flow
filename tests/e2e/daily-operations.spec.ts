@@ -23,7 +23,7 @@ test('boutique cashier bills two items for cash and prints the receipt', async (
   await expect(pay).toBeVisible();
   await pay.getByRole('button', { name: 'Complete sale' }).click();
   const done = page.getByRole('alertdialog', { name: 'Sale saved' });
-  await expect(done).toContainText('INV/TNR/');
+  await expect(done).toContainText(/INV\/\d\d-\d\d\/\d{5}/);
   await shot(page, 'ops-02-pos-saved');
 
   await done.getByRole('button', { name: 'Open invoice' }).click();

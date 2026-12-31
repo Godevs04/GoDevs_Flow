@@ -1,5 +1,6 @@
 /** What the item form holds and what it sends. The server checks everything again; this only catches typing mistakes early. */
 import type { CustomFieldDef } from '@godevsflow/shared/customization';
+import { BY_PRICE, chooseGst } from '@godevsflow/shared/billing';
 import { experienceFor } from '@godevsflow/shared/industry';
 import type { Product } from '@/api/types';
 import { toMilli, toMinor } from '@/lib/format';
@@ -18,11 +19,14 @@ export interface ItemForm {
 const money = (v?: number | null) => (v == null ? '' : String(v / 100));
 const count = (v?: number | null) => (v ? String(v / 1000) : '');
 
+/** The rate chosen in the form: a fixed one, or the one that follows the price. */
+export const gstOf = (choice: string, details: DetailForm) => chooseGst(choice, details) as { taxRate: number; details: DetailForm };
+
 export function blankItem(industry: string | undefined, start: Partial<ItemForm> = {}): ItemForm {
   return {
     name: '', barcode: '', sku: '', kind: industry === 'restaurant' ? 'menu_item' : 'standard', categoryId: '', brand: '', description: '', salePrice: '', mrp: '', mrpExempt: false, wholesale: '', cost: '', taxRate: 1800, priceIncludesTax: true, hsn: '',
     unit: experienceFor(industry)?.newItem.unit ?? 'pcs', trackInventory: true, tracking: experienceFor(industry)?.newItem.tracking ?? (industry === 'pharmacy' ? 'batch' : 'none'), reorderLevel: '', reorderQty: '', isWeighed: false, pluCode: '', warrantyMonths: '', nonReturnable: false,
-    generic: '', schedule: '', station: '', foodType: '', custom: {}, details: detailForm(null), ...start,
+    generic: '', schedule: '', station: '', foodType: '', custom: {}, details: detailForm(null), ...(experienceFor(industry)?.newItem.details === 'footwear' ? gstOf(BY_PRICE, detailForm(null)) : {}), ...start,
   };
 }
 export function formOf(p: Product): ItemForm {

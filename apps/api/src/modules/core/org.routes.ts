@@ -118,8 +118,15 @@ orgRouter.patch('/warehouses/:id', requirePermission('core.warehouse.edit'), asy
   if (!a.all && !a.branchIds.includes(before.branchId)) throw notFound('Warehouse');
   const input = parsePatch(warehouseSchema.omit({ branchId: true }).partial(), req.body);
   const archived = (req.body as { archived?: unknown } | undefined)?.archived === true;
-  const w = await db().warehouse
-    .update({ where: { id }, data: { ...input, ...(archived ? { archivedAt: new Date() } : {}) } })
+  const w = await inTransaction(async (tx) => {
+    if (archived) {
+      await tx.$queryRaw(Prisma.sql`SELECT id FROM warehouses WHERE "organizationId" = ${before.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`);
+      const items = (await tx.stockBalance.groupBy({ by: ['productId'], where: { warehouseId: id, qtyMilli: { not: 0 } } })).length;
+      if (items) throw conflict(`${before.name} still holds stock of ${items} ${items === 1 ? 'item' : 'items'}. Move it to another place first.`);
+      if (await tx.stockTransfer.count({ where: { status: { in: ['requested', 'approved', 'in_transit'] }, OR: [{ fromWarehouseId: id }, { toWarehouseId: id }] } })) throw conflict(`A stock transfer from or to ${before.name} is not finished yet`);
+    }
+    return tx.warehouse.update({ where: { id }, data: { ...input, ...(archived ? { archivedAt: new Date() } : {}) } });
+  })
     .catch((e: unknown) => dup(e, 'Warehouse code is already used'));
   await audit(req, { action: archived ? 'warehouse.archived' : 'warehouse.updated', entity: 'warehouse', entityId: w.id, branchId: w.branchId, changes: diff(before, w, ['name', 'code', 'type', 'archivedAt']) });
   res.json(w);

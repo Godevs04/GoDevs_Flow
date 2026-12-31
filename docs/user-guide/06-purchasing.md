@@ -67,7 +67,8 @@ arrive.
    Batch items ask for the **batch number** and **expiry date**, and optionally MRP and a new selling price.
    Serial items ask for the serial numbers.
 4. The estimate on the right shows before-tax, GST and total. The server works out the final figures, choosing
-   CGST + SGST or IGST from the supplier's state.
+   CGST + SGST or IGST from the supplier's state. A supplier without a GSTIN cannot charge GST, so there is none to
+   claim: the rate is 0%, and you enter what you pay. If their bill does show GST, add their GSTIN to the supplier first.
 5. Tick **Paid at delivery** if you paid on the spot. Press **Post receipt**.
 
 Posting adds the stock (updating the weighted average cost), records the supplier bill, and posts the purchase,

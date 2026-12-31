@@ -14,6 +14,7 @@ import PurchaseOrders from '@/app/purchase-orders/index';
 import ReportScreen from '@/app/reports/[key]';
 import Stock from '@/app/stock/index';
 import { chooseOPack, clearOrder, loadOrder, orderBody, orderItem, orderLineErrors, orderTotal, setOLine, setOrder, startChange, startOrder, useOrder, type Order } from '@/features/orders/draft';
+import { chargesNoGst, rateNow } from '@/features/receiving/draft';
 import { loadPendingOrder, usePendingOrder } from '@/features/orders/submit';
 import { chooseBranch, signIn, signOut } from '@/session/store';
 import { calls, fail, files, offline, server, session, tokens, type Call } from './helpers';
@@ -64,10 +65,33 @@ test('PUR-011 the server gets paise, thousandths and basis points; the total is 
   setOrder({ expected: '2026-12-31', note: ' Before noon ' });
   expect(orderBody(d(), 's1', 'b1', true)).toEqual({
     supplierId: 's1', branchId: 'b1', warehouseId: undefined, expectedDate: '2026-12-31', note: 'Before noon', submit: true,
-    lines: [{ productId: 'Chips', unitId: 'case', qtyMilli: 1000, unitPriceMinor: 48_000, discountRate: undefined, taxRate: 1800 }, { productId: 'Soap', unitId: undefined, qtyMilli: 3000, unitPriceMinor: 3333, discountRate: 250, taxRate: 500 }],
+    lines: [{ productId: 'Chips', unitId: 'case', qtyMilli: 1000, unitPriceMinor: 48_000, discountRate: undefined, taxRate: undefined }, { productId: 'Soap', unitId: undefined, qtyMilli: 3000, unitPriceMinor: 3333, discountRate: 250, taxRate: undefined }],
   });
   // 480.00 + 18% = 566.40; 99.99 less 2.5% = 97.49, + 5% = 102.36; together 668.76, rounded to the rupee.
-  expect(orderTotal(d().lines)).toMatchObject({ taxableMinor: 57_749, totalMinor: 66_900 });
+  expect(orderTotal(d().lines, false)).toMatchObject({ taxableMinor: 57_749, totalMinor: 66_900 });
+  setOLine(d().lines[1]!.key, { taxRate: 1800 });
+  expect(orderBody(d(), 's1', 'b1', true).lines[1]).toMatchObject({ taxRate: 1800 });
+});
+
+test('PUR-026 a supplier without a GSTIN charges no GST, and shoes follow their price', () => {
+  startOrder('b1', { ...anbu, gstin: null });
+  orderItem(chips, 'case');
+  setOLine(d().lines[0]!.key, { taxRate: 1800 });
+  expect(chargesNoGst(d().supplier)).toBe(true);
+  expect(orderBody(d(), 's1', 'b1', true).lines[0]!.taxRate).toBeUndefined();
+  expect(orderTotal(d().lines, true)).toMatchObject({ taxMinor: 0, totalMinor: 48_000 });
+  // A draft from before the app knew: nothing is claimed about the supplier.
+  expect(chargesNoGst({ id: 's1', name: 'Anbu' })).toBe(false);
+
+  startOrder('b1', { ...anbu, gstin: '33ABCDE1234F1Z5' });
+  orderItem(make('Shoe', { purchasePriceMinor: 250_000, taxRate: 500, details: { gstByPrice: true } }));
+  const shoe = () => d().lines[0]!;
+  expect(rateNow(shoe(), false)).toBe(500);
+  setOLine(shoe().key, { rate: '2500.01' });
+  expect(rateNow(shoe(), false)).toBe(1800);
+  setOLine(shoe().key, { discount: '1' });
+  expect(rateNow(shoe(), false)).toBe(500);
+  expect(orderBody(d(), 's1', 'b1', true).lines[0]!.taxRate).toBeUndefined();
 });
 
 test('PUR-012 mistakes are named before anything is sent', async () => {

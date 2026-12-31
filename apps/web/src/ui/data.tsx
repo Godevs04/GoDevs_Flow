@@ -197,7 +197,7 @@ export const MoneyInput = forwardRef<HTMLInputElement, { value: number | null | 
 );
 
 /** Quantity input in milli-units (3 decimals). */
-export const QtyInput = forwardRef<HTMLInputElement, { value: number | null | undefined; onChange: (milli: number | null) => void; invalid?: boolean; disabled?: boolean; className?: string; unit?: string; id?: string; 'aria-label'?: string; autoFocus?: boolean; onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> }>(
+export const QtyInput = forwardRef<HTMLInputElement, { value: number | null | undefined; onChange: (milli: number | null) => void; invalid?: boolean; disabled?: boolean; className?: string; unit?: string; id?: string; 'aria-label'?: string; autoFocus?: boolean; onBlur?: () => void; onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> }>(
   function QtyInput({ value, onChange, invalid, className, unit, ...rest }, ref) {
     const [text, setText] = useState(value == null ? '' : toDecimalString(BigInt(value), 3).replace(/\.?0+$/, ''));
     const last = useRef(value);

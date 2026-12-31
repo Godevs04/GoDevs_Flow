@@ -3,6 +3,7 @@
  * entered: for the branch, or for the whole organisation. Items keep their rate and HSN either way, so that nothing has to be
  * typed again on the day a shop registers.
  */
+import { lineTax, type LineTax, type TaxedItem } from '@godevsflow/shared/billing';
 import { db } from '../db/client';
 
 type Holder = { gstin?: string | null } | null | undefined;
@@ -17,6 +18,9 @@ export async function chargesGst(branchId: string) {
 
 /** The rates a sale is billed at. Without a GSTIN there is no tax, whatever the item, the caller or an older quotation says. */
 export const saleRates = (registered: boolean, taxRate: number, cessRate: number) => (registered ? { taxRate, cessRate } : { taxRate: 0, cessRate: 0 });
+/** The same for an item, whose rate may follow its price. `agreed` is a rate fixed before, on a quotation or an order. */
+export const saleTax = (registered: boolean, p: TaxedItem | null | undefined, agreed?: number): LineTax & { cessRate: number } =>
+  (registered ? { ...(agreed != null ? { taxRate: agreed } : lineTax(p)), cessRate: p?.cessRate ?? 0 } : { taxRate: 0, cessRate: 0 });
 
 /** For figures over the whole business: whether any of it is registered. */
 export async function anyGstin() {

@@ -3,7 +3,7 @@ import { Plus, ScanLine } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Product } from '@/api/types';
-import { addItem, againstOrder, clearDraft, enteredSizes, estimate, isEmpty, lineErrors, setSizes, unitOf, unitsOf, useDraft, type RLine } from '@/features/receiving/draft';
+import { addItem, againstOrder, chargesNoGst, clearDraft, enteredSizes, estimate, isEmpty, lineErrors, setSizes, unitOf, unitsOf, useDraft, type RLine } from '@/features/receiving/draft';
 import { LineSheet } from '@/features/receiving/LineSheet';
 import { lookup, ProductSearch, SizeSheet, type Found, type Many } from '@/features/sales/ProductSearch';
 import { isDesign } from '@/features/trade';
@@ -16,10 +16,10 @@ import { EmptyState } from '@/ui/states';
 import { color, space, type Tone } from '@/ui/theme';
 
 /** What a line says in the list, and what is still missing on it. */
-export function LineRow({ l, first, over, extra, onPress }: { l: RLine; first?: boolean; over?: boolean; extra?: boolean; onPress?: () => void }) {
+export function LineRow({ l, noGst = false, first, over, extra, onPress }: { l: RLine; noGst?: boolean; first?: boolean; over?: boolean; extra?: boolean; onPress?: () => void }) {
   const left = isEmpty(l) && l.item.tracking !== 'serial';
   const missing = Object.values(lineErrors(l))[0];
-  const est = estimate([l]);
+  const est = estimate([l], noGst);
   const badge: { label: string; tone: Tone } | null = over ? { label: 'More than ordered', tone: 'danger' } : missing ? { label: left ? 'Enter quantity' : missing, tone: 'warning' } : extra ? { label: 'Not on the order', tone: 'info' } : null;
   const n = l.item.tracking === 'serial' ? qty(l.serials.length * 1000, l.item.unit) : `${l.qty || '0'} ${unitOf(l)}`;
   return <ListItem first={first} title={l.item.name} sub={`${n}${l.free && Number(l.free) ? ` (${l.item.tracking === 'serial' ? '' : '+'}${l.free} free)` : ''}${l.packId ? `, ${qty(unitsOf(l), l.item.unit)}` : ''}${l.rate ? ` at ₹${l.rate}` : ''}`} meta={[l.batchNo ? `Batch ${l.batchNo}` : '', l.refused && Number(l.refused) ? `${l.refused} not accepted` : ''].filter(Boolean).join(' · ') || null} value={est ? money(est.totalMinor) : undefined} badge={badge ? <StatusBadge {...badge} /> : undefined} chevron={!!onPress} onPress={onPress} />;
@@ -33,7 +33,7 @@ export default function ReceivingItems() {
   const [style, setStyle] = useState<Product | null>(null);
   if (!d.supplier) return <Screen><EmptyState title="No receipt is open" action={{ label: 'Receive goods', onPress: () => router.replace('/receiving') }} /></Screen>;
   const { over, extra } = againstOrder(d);
-  const total = estimate(d.lines);
+  const total = estimate(d.lines, chargesNoGst(d.supplier));
   const bad = d.lines.filter((l) => Object.keys(lineErrors(l)).length || over.has(l.item.id));
   const many: Many = { start: enteredSizes(d.lines), action: 'This is what came', onDone: (picks) => { setSizes(picks); setSheet(null); } };
   const sizes = (p: Product) => { setSheet(null); setStyle(p); return null; };
@@ -66,7 +66,7 @@ export default function ReceivingItems() {
           <Button kind="secondary" icon={Plus} label="Find item" style={s.flex} onPress={() => { setProblem(null); setSheet('search'); }} />
         </View>
         {over.size ? <Notice tone="danger">More came than was ordered. Lower the quantity to what is still to come, and record the rest as a separate receipt without an order.</Notice> : null}
-        {d.lines.length ? <Panel title={`Items (${d.lines.length})`}>{d.lines.map((l, i) => <LineRow key={l.key} l={l} first={!i} over={over.has(l.item.id)} extra={extra.has(l.item.id)} onPress={() => setLine(l.key)} />)}</Panel>
+        {d.lines.length ? <Panel title={`Items (${d.lines.length})`}>{d.lines.map((l, i) => <LineRow key={l.key} l={l} noGst={chargesNoGst(d.supplier)} first={!i} over={over.has(l.item.id)} extra={extra.has(l.item.id)} onPress={() => setLine(l.key)} />)}</Panel>
           : <EmptyState title="Nothing entered yet" body="Scan each item, or search for it. Every scan counts one." />}
         <View style={s.center}><TextLink label="Discard this receipt" onPress={() => setSheet('discard')} /></View>
       </Screen>

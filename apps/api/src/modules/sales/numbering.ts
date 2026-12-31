@@ -4,7 +4,7 @@
  * Settings → Billing holds number rules: a series (INV = invoices, CN = credit notes), optionally a
  * branch, a pattern built from {BRANCH} {FY} {SEQ} and literal text, and the zero padding of {SEQ}.
  * The most specific rule wins (branch rule, then the all-branch rule); without a rule the series keeps
- * its original format, INV/{BRANCH}/{FY}/{SEQ} with five digits, on the original counter.
+ * its original format, INV/{BRANCH}/{FY}/{SEQ} with five digits, on the original counter. New businesses start with FIRST_RULES.
  *
  * Numbers already issued are never touched: a rule only changes how new numbers are made.
  * Uniqueness:
@@ -27,6 +27,13 @@ export const NUMBER_SERIES = ['INV', 'CN'] as const;
 export type NumberSeries = (typeof NUMBER_SERIES)[number];
 export const DEFAULT_PATTERN = (series: NumberSeries) => `${series}/{BRANCH}/{FY}/{SEQ}`;
 export const DEFAULT_PAD = 5;
+/** Rule 46 of the CGST Rules: at most sixteen characters. */
+export const MAX_NUMBER = 16;
+/**
+ * What a new business starts with: INV/26-27/00001, fifteen characters, one series for all its branches. The original format has twenty.
+ * Businesses from before keep theirs until they choose another one; Settings → Billing tells them.
+ */
+export const FIRST_RULES: NumberRule[] = NUMBER_SERIES.map((series) => ({ series, branchId: null, pattern: `${series}/{FY}/{SEQ}`, pad: DEFAULT_PAD }));
 const TOKENS = ['{BRANCH}', '{FY}', '{SEQ}'];
 
 export interface NumberRule { series: NumberSeries; branchId?: string | null; pattern: string; pad: number }

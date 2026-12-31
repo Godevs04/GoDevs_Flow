@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { GST_SLABS, calculateDocument, rateIn } from '@godevsflow/shared/billing';
+import { calculateDocument, followsPrice, lineTax, rateIn, slabsWith } from '@godevsflow/shared/billing';
 import { tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
 import { Button, Input, MoneyInput, ProductPicker, QtyInput, RateInput, Select, pct, qty, type Pack, type ProductLite } from '../../../ui';
@@ -18,7 +18,8 @@ export interface PLine {
   freeQtyMilli: number | null;
   unitPriceMinor: number | null;
   discountRate: number;
-  taxRate: number;
+  /** Null while nobody chose one: the rate of the item. */
+  taxRate: number | null;
   batchNo: string;
   expiryDate: string;
   mrpMinor: number | null;
@@ -34,13 +35,19 @@ export interface PLine {
   pendingMilli?: number;
 }
 
-export const newPLine = (): PLine => ({ key: Math.random(), product: null, pack: null, qtyMilli: null, freeQtyMilli: null, unitPriceMinor: null, discountRate: 0, taxRate: 0, batchNo: '', expiryDate: '', mrpMinor: null, salePriceMinor: null, serialText: '', packedDate: '', bestBeforeDate: '', rejectedQtyMilli: null, rejectReason: '' });
+export const newPLine = (): PLine => ({ key: Math.random(), product: null, pack: null, qtyMilli: null, freeQtyMilli: null, unitPriceMinor: null, discountRate: 0, taxRate: null, batchNo: '', expiryDate: '', mrpMinor: null, salePriceMinor: null, serialText: '', packedDate: '', bestBeforeDate: '', rejectedQtyMilli: null, rejectReason: '' });
 
 export const serialsOf = (l: PLine) => l.serialText.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
 /** Units of the item on a line, whatever pack it is bought in. */
 export const unitsOf = (l: PLine) => (((l.qtyMilli ?? 0) + (l.freeQtyMilli ?? 0)) * (l.pack?.sizeMilli ?? 1000)) / 1000;
-/** What a line sends to the server. */
-export const lineBody = (l: PLine) => ({ productId: l.product!.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: l.taxRate });
+/** A supplier without a GSTIN charges no GST, and none can be claimed. Before one is chosen, the item's rate shows. */
+export const chargesNoGst = (s: { gstin?: string | null } | null) => Boolean(s && !s.gstin?.trim());
+const calcLine = (l: PLine, noGst: boolean) => ({
+  qtyMilli: l.qtyMilli ?? 1000, unitsMilli: Math.round(((l.qtyMilli ?? 1000) * (l.pack?.sizeMilli ?? 1000)) / 1000), unitPriceMinor: l.unitPriceMinor ?? 0, discountRate: l.discountRate, priceIncludesTax: false,
+  ...(noGst ? { taxRate: 0 } : l.taxRate != null ? { taxRate: l.taxRate } : lineTax(l.product)),
+});
+/** What a line sends to the server. A rate goes along only when it was chosen; otherwise the server takes the item's. */
+export const lineBody = (l: PLine, noGst: boolean) => ({ productId: l.product!.id, unitId: l.pack?.id, qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate || undefined, taxRate: noGst ? undefined : l.taxRate ?? undefined });
 /** Dates and refused goods of a line, for a receipt. */
 export const arrivalOf = (l: PLine) => ({
   ...(l.product!.tracking === 'batch' ? { packedDate: l.packedDate || undefined, bestBeforeDate: l.bestBeforeDate || undefined } : {}),
@@ -66,7 +73,7 @@ export function useBuyList(setLines: (l: PLine[]) => void) {
     if (!buy?.length || done.current) return;
     done.current = true;
     void Promise.all(buy.map((b) => tenantApi.get<{ product: ProductLite }>(`/products/${b.productId}`).then((r) => r.product).catch(() => null))).then((products) => {
-      const lines = buy.flatMap((b, i) => { const p = products[i]; return p ? [{ ...newPLine(), product: p, qtyMilli: b.qtyMilli, unitPriceMinor: b.unitPriceMinor ?? p.purchasePriceMinor ?? null, taxRate: p.taxRate, mrpMinor: p.mrpMinor ?? null, salePriceMinor: p.salePriceMinor }] : []; });
+      const lines = buy.flatMap((b, i) => { const p = products[i]; return p ? [{ ...newPLine(), product: p, qtyMilli: b.qtyMilli, unitPriceMinor: b.unitPriceMinor ?? p.purchasePriceMinor ?? null, mrpMinor: p.mrpMinor ?? null, salePriceMinor: p.salePriceMinor }] : []; });
       if (lines.length) setLines(lines);
     });
   }, [buy, setLines]);
@@ -76,7 +83,7 @@ export function useBuyList(setLines: (l: PLine[]) => void) {
  * Editable purchase line grid. Purchase prices are entered before GST (as on a supplier bill).
  * Totals are an estimate using the shared calculator; the server recalculates on save.
  */
-export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLabel }: { lines: PLine[]; onChange: (l: PLine[]) => void; mode: 'order' | 'receipt'; errors?: Record<string, string>; warehouseLabel?: string }) {
+export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLabel, noGst = false }: { noGst?: boolean; lines: PLine[]; onChange: (l: PLine[]) => void; mode: 'order' | 'receipt'; errors?: Record<string, string>; warehouseLabel?: string }) {
   const qtyRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const upd = (key: number, patch: Partial<PLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const add = () => onChange([...lines, newPLine()]);
@@ -93,9 +100,9 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
           </div>
           <AnimatePresence initial={false}>
             {lines.map((l, i) => {
-              const est = l.product && l.qtyMilli && l.unitPriceMinor != null
-                ? calculateDocument([{ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, taxRate: l.taxRate, priceIncludesTax: false }], { roundToRupee: false }).lines[0]!.totalMinor
-                : null;
+              const priced = calculateDocument([calcLine(l, noGst)], { roundToRupee: false }).lines[0]!;
+              const est = isReady(l) ? priced.totalMinor : null;
+              const byPrice = !noGst && followsPrice(l.product);
               const serials = serialsOf(l);
               const needSerial = receipt && l.product?.tracking === 'serial';
               const needBatch = receipt && l.product?.tracking === 'batch';
@@ -108,7 +115,7 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                       <ProductPicker value={l.product} invalid={Boolean(err('productId'))} kinds="standard,finished_good,ingredient,raw_material,semi_finished,medicine"
                         onChange={(p) => {
                           if (isDesign(p)) return setSizing({ key: l.key, id: p!.id });
-                          upd(l.key, { product: p, pack: null, unitPriceMinor: p ? (p.purchasePriceMinor ?? l.unitPriceMinor) : null, taxRate: p?.taxRate ?? 0, mrpMinor: p?.mrpMinor ?? null, salePriceMinor: p?.salePriceMinor ?? null });
+                          upd(l.key, { product: p, pack: null, unitPriceMinor: p ? (p.purchasePriceMinor ?? l.unitPriceMinor) : null, taxRate: null, mrpMinor: p?.mrpMinor ?? null, salePriceMinor: p?.salePriceMinor ?? null });
                           if (p) requestAnimationFrame(() => qtyRefs.current[l.key]?.focus());
                         }} />
                       <PackSelect product={l.product} value={l.pack} use="forPurchase" className="mt-1" onChange={(pack) => {
@@ -122,8 +129,9 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
                     <MoneyInput aria-label="Rate before GST" value={l.unitPriceMinor} invalid={Boolean(err('unitPriceMinor'))} onChange={(v) => upd(l.key, { unitPriceMinor: v })}
                       onKeyDown={(e) => { if (e.key === 'Enter' && i === lines.length - 1 && isReady(l)) { e.preventDefault(); add(); } }} />
                     <RateInput aria-label="Discount percent" value={l.discountRate} onChange={(v) => upd(l.key, { discountRate: v })} />
-                    <Select aria-label="GST rate" value={l.taxRate} onChange={(e) => upd(l.key, { taxRate: Number(e.target.value) })}>
-                      {GST_SLABS.map((r) => <option key={r} value={r}>{pct(r)}</option>)}
+                    <Select aria-label="GST rate" disabled={noGst} value={byPrice && l.taxRate == null ? '' : priced.taxRate} onChange={(e) => upd(l.key, { taxRate: e.target.value === '' ? null : Number(e.target.value) })}>
+                      {byPrice && <option value="">{pct(l.taxRate == null ? priced.taxRate : calculateDocument([calcLine({ ...l, taxRate: null }, noGst)]).lines[0]!.taxRate)} auto</option>}
+                      {slabsWith(noGst ? 0 : l.taxRate ?? (byPrice ? null : l.product?.taxRate)).map((r) => <option key={r} value={r}>{pct(r)}</option>)}
                     </Select>
                     <span className="pt-2 text-right font-medium tabular">{est === null ? <span className="text-ink-3">—</span> : money(est)}</span>
                     <Button size="sm" variant="ghost" className="mt-1" aria-label="Remove line" icon={<Trash2 className="size-3.5" />} onClick={() => onChange(lines.length > 1 ? lines.filter((x) => x.key !== l.key) : [newPLine()])} />
@@ -163,13 +171,14 @@ export function PurchaseLines({ lines, onChange, mode, errors = {}, warehouseLab
           </AnimatePresence>
         </div>
       </div>
+      {noGst && <p className="mt-2 rounded-control bg-warning-soft px-3 py-2 text-[12.5px] text-ink-2">This supplier has no GSTIN on record, so there is no GST to claim: enter what you pay as the rate. If their bill shows GST, add their GSTIN on the supplier's page first.</p>}
       <div className="mt-2 flex items-center gap-3">
         <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={add}>Add line</Button>
         <span className="text-[12px] text-ink-3">Enter in the rate box adds the next line.{warehouseLabel ? ` Stock goes into ${warehouseLabel}.` : ''}</span>
       </div>
       {sizing && <SizeQtyDialog productId={sizing.id} action={receipt ? 'Add to the receipt' : 'Add to the order'} onClose={() => setSizing(null)} onDone={(picks) => {
         const from = lines.find((l) => l.key === sizing.key);
-        onChange([...lines.filter((l) => l.key !== sizing.key && l.product), ...picks.map(({ product: p, qtyMilli }) => ({ ...newPLine(), product: p, qtyMilli, unitPriceMinor: p.purchasePriceMinor ?? from?.unitPriceMinor ?? null, taxRate: p.taxRate, mrpMinor: p.mrpMinor ?? null, salePriceMinor: p.salePriceMinor }))]);
+        onChange([...lines.filter((l) => l.key !== sizing.key && l.product), ...picks.map(({ product: p, qtyMilli }) => ({ ...newPLine(), product: p, qtyMilli, unitPriceMinor: p.purchasePriceMinor ?? from?.unitPriceMinor ?? null, mrpMinor: p.mrpMinor ?? null, salePriceMinor: p.salePriceMinor }))]);
         setSizing(null);
       }} />}
     </div>
@@ -181,12 +190,12 @@ function DateBox({ label, value, onChange }: { label: string; value: string; onC
 }
 
 /** Estimated totals; IGST vs CGST/SGST is decided by the server from both parties' states. */
-export function EstimateBox({ lines, extra }: { lines: PLine[]; extra?: React.ReactNode }) {
+export function EstimateBox({ lines, noGst = false, extra }: { lines: PLine[]; noGst?: boolean; extra?: React.ReactNode }) {
   const calc = useMemo(() => {
     const ready = lines.filter(isReady);
     if (!ready.length) return null;
-    return calculateDocument(ready.map((l) => ({ qtyMilli: l.qtyMilli!, unitPriceMinor: l.unitPriceMinor!, discountRate: l.discountRate, taxRate: l.taxRate, priceIncludesTax: false })));
-  }, [lines]);
+    return calculateDocument(ready.map((l) => calcLine(l, noGst)));
+  }, [lines, noGst]);
   return (
     <div className="rounded-panel border border-line bg-brand-soft/70 p-4">
       <p className="text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">Estimate</p>

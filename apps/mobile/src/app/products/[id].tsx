@@ -1,5 +1,5 @@
 import { variantLabel } from '@godevsflow/shared/industry';
-import { effectivePrice } from '@godevsflow/shared/billing';
+import { effectivePrice, followsPrice, GST_BY_PRICE_LABEL } from '@godevsflow/shared/billing';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Pencil } from 'lucide-react-native';
 import { useState } from 'react';
@@ -65,7 +65,7 @@ export default function ProductScreen() {
             {sized ? <Sizes id={p.id} /> : null}
             {byPlace.length && !(style && held <= 0) ? <Panel title="By location">{byPlace.map(([w, n], i) => <ListItem key={w} first={!i} title={place(w)} value={qty(n, p.unit)} />)}</Panel> : null}
             <Panel title="Details"><View style={s.pad}>
-              <Field label="Type" value={KINDS.find((k) => k.value === p.kind)?.label ?? humanize(p.kind)} /><Field label="GST" value={percent(p.taxRate)} />{p.hsn ? <Field label="HSN" value={p.hsn} /> : null}{p.mrpMinor ? <Field label="MRP" value={money(p.mrpMinor)} /> : null}{p.barcode ? <Field label="Barcode" value={p.barcode} /> : null}
+              <Field label="Type" value={KINDS.find((k) => k.value === p.kind)?.label ?? humanize(p.kind)} /><Field label="GST" value={followsPrice(p) ? GST_BY_PRICE_LABEL : percent(p.taxRate)} />{p.hsn ? <Field label="HSN" value={p.hsn} /> : null}{p.mrpMinor ? <Field label="MRP" value={money(p.mrpMinor)} /> : null}{p.barcode ? <Field label="Barcode" value={p.barcode} /> : null}
               {p.trackInventory ? <Field label="Reorder at" value={qty(p.reorderLevelMilli, p.unit)} /> : null}{p.categoryId ? <Field label="Category" value={cats?.find((c) => c.id === p.categoryId)?.name ?? '—'} /> : null}{p.wholesalePriceMinor ? <Field label="Wholesale" value={money(p.wholesalePriceMinor)} /> : null}{(p.avgCostMinor && !(style && held <= 0)) || p.purchasePriceMinor ? <Field label={p.avgCostMinor && !(style && held <= 0) ? 'Average cost' : 'Purchase price'} value={money((!(style && held <= 0) && p.avgCostMinor) || p.purchasePriceMinor)} /> : null}{p.warrantyMonths ? <Field label="Warranty" value={`${p.warrantyMonths} months`} /> : null}{p.nonReturnable ? <Field label="Returns" value="Not accepted" /> : null}{p.description ? <Field label="Description" value={p.description} /> : null}
               {detailRows(p.details, effectivePrice(p)).map(([k, v]) => <Field key={k} label={k} value={v} />)}
               {Object.entries(p.attributes ?? {}).map(([k, v]) => <Field key={k} label={humanize(k)} value={String(v)} />)}

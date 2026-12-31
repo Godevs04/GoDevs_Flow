@@ -2,20 +2,20 @@
  * A purchase order being written, new or changed. Nothing is ordered until the server has saved it.
  * It survives closing the app; see lib/kept.
  */
-import { calculateDocument, inPacks, needsWholeQty, rateIn } from '@godevsflow/shared/billing';
+import { calculateDocument, followsPrice, inPacks, needsWholeQty, rateIn } from '@godevsflow/shared/billing';
 import * as Crypto from 'expo-crypto';
 import { create } from 'zustand';
 import type { Product, PurchaseDoc, PurchaseLine } from '@/api/types';
-import { itemOf, packOf, rupees, unitOf, type Item } from '@/features/receiving/draft';
+import { chargesNoGst, itemOf, packOf, rupees, taxOf, unitOf, type From, type Item } from '@/features/receiving/draft';
 import { toMilli, toMinor } from '@/lib/format';
 import { keepOnPhone } from '@/lib/kept';
 
 export type Order = PurchaseDoc & { lines: PurchaseLine[] };
-export interface OLine { key: string; item: Item; /** Bought in this pack: quantity and rate are then in packs. */ packId: string | null; qty: string; rate: string; discount: string; taxRate: number }
+export interface OLine { key: string; item: Item; /** Bought in this pack: quantity and rate are then in packs. */ packId: string | null; qty: string; rate: string; discount: string; /** Null while nobody chose one: the rate of the item. */ taxRate: number | null }
 export interface OrderDraft {
   /** The saved order being changed, as it was when it was opened. */
   edit: { id: string; number: string; status: string; updatedAt?: string } | null;
-  supplier: { id: string; name: string } | null; branchId: string | null; warehouseId: string | null;
+  supplier: From | null; branchId: string | null; warehouseId: string | null;
   expected: string; note: string; lines: OLine[];
   /** Something was entered, so it is not thrown away without asking. */
   changed: boolean;
@@ -26,20 +26,20 @@ export const loadOrder = keepOnPhone('order', useOrder, blank, (d) => !d.edit &&
 export const clearOrder = () => useOrder.setState(blank, true);
 export const setOrder = (x: Partial<OrderDraft>) => useOrder.setState({ ...x, changed: true });
 
-const emptyLine = (item: Item): OLine => ({ key: Crypto.randomUUID(), item, packId: null, qty: '', rate: '', discount: '', taxRate: item.taxRate });
+const emptyLine = (item: Item): OLine => ({ key: Crypto.randomUUID(), item, packId: null, qty: '', rate: '', discount: '', taxRate: null });
 export const startOrder = (branchId: string | null, supplier: OrderDraft['supplier'] = null) => useOrder.setState({ ...blank, branchId, supplier }, true);
 
 /** An item that cannot be read any more keeps its line, counted in single units. */
 const gone = (l: PurchaseLine): Item => ({ id: l.productId, name: l.name, sku: l.sku ?? '', unit: l.unit ?? 'pcs', kind: 'standard', tracking: 'none', taxRate: l.taxRate ?? 0, packs: [] });
 export function startChange(o: Order, products: Map<string, Product>) {
   useOrder.setState({
-    edit: { id: o.id, number: o.number, status: o.status, updatedAt: o.updatedAt }, supplier: { id: o.supplierId, name: o.supplier.name ?? 'Supplier' }, branchId: o.branchId, warehouseId: o.warehouseId ?? null,
+    edit: { id: o.id, number: o.number, status: o.status, updatedAt: o.updatedAt }, supplier: { id: o.supplierId, name: o.supplier.name ?? 'Supplier', gstin: o.supplier.gstin ?? null }, branchId: o.branchId, warehouseId: o.warehouseId ?? null,
     // Stored as midnight UTC, so the day is read from the text and not from the phone's time zone.
     expected: o.expectedDate?.slice(0, 10) ?? '', note: o.note ?? '', changed: false,
     lines: o.lines.map((l) => {
       const p = products.get(l.productId);
       const b = inPacks(p?.packs, l, l.qtyMilli);
-      return { ...emptyLine(p ? itemOf(p) : gone(l)), packId: b.pack?.id ?? null, qty: String(b.qtyMilli / 1000), rate: rupees(b.unitPriceMinor), discount: l.discountRate ? String(l.discountRate / 100) : '', taxRate: l.taxRate ?? p?.taxRate ?? 0 };
+      return { ...emptyLine(p ? itemOf(p) : gone(l)), packId: b.pack?.id ?? null, qty: String(b.qtyMilli / 1000), rate: rupees(b.unitPriceMinor), discount: l.discountRate ? String(l.discountRate / 100) : '', taxRate: followsPrice(p) ? null : l.taxRate ?? null };
     }),
   }, true);
 }
@@ -105,17 +105,17 @@ export function orderLineErrors(l: OLine): Record<string, string> {
   return e;
 }
 
-const sent = (l: OLine) => ({ productId: l.item.id, unitId: l.packId ?? undefined, qtyMilli: toMilli(l.qty) ?? 0, unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) || undefined, taxRate: l.taxRate });
+const sent = (l: OLine) => ({ productId: l.item.id, unitId: l.packId ?? undefined, qtyMilli: toMilli(l.qty) ?? 0, unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) || undefined });
 /** An estimate from the shared calculation. Unfinished lines are left out. */
-export function orderTotal(lines: OLine[], opts?: Parameters<typeof calculateDocument>[1]) {
+export function orderTotal(lines: OLine[], noGst: boolean, opts?: Parameters<typeof calculateDocument>[1]) {
   const ready = lines.filter((l) => !Object.keys(orderLineErrors(l)).length);
   try {
-    return ready.length ? calculateDocument(ready.map((l) => ({ ...sent(l), priceIncludesTax: false })), opts) : null;
+    return ready.length ? calculateDocument(ready.map((l) => ({ ...sent(l), unitsMilli: Math.round(((toMilli(l.qty) ?? 0) * (packOf(l)?.sizeMilli ?? 1000)) / 1000), ...taxOf(l, noGst), priceIncludesTax: false })), opts) : null;
   } catch {
     return null;
   }
 }
 
 /** `submit` sends it for approval; otherwise it is kept as a draft. */
-export const orderBody = (d: OrderDraft, supplierId: string, branchId: string, submit: boolean) => ({ supplierId, branchId, warehouseId: d.warehouseId ?? undefined, expectedDate: d.expected || undefined, note: d.note.trim() || undefined, submit, lines: d.lines.map(sent) });
+export const orderBody = (d: OrderDraft, supplierId: string, branchId: string, submit: boolean) => ({ supplierId, branchId, warehouseId: d.warehouseId ?? undefined, expectedDate: d.expected || undefined, note: d.note.trim() || undefined, submit, lines: d.lines.map((l) => ({ ...sent(l), taxRate: chargesNoGst(d.supplier) ? undefined : l.taxRate ?? undefined })) });
 export type OrderBody = ReturnType<typeof orderBody>;

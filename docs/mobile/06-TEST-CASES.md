@@ -91,7 +91,7 @@ ITEM-001 to 018 and GRN-001 to 016 count as one case each.
 | PUR-001 | Order details | PO/GDN/26-27/00004 | Open it | Lines, totals, status | As expected | Pass | 34 |
 | PUR-002 | Approve | Order above the limit, workflow through the accountant | Approve as owner, then as accountant | Owner told who must approve; accountant approves | As expected; database shows approved | Pass | 35, 36 |
 | PUR-003 | Reject | Pending order | Reject with a reason | Returns to draft | Not run in the app | Pass (API only) | API suite |
-| PUR-010 to 025 | Write and change orders: packs, amounts, field errors, lost reply, offline, change by someone else, roles, unfinished order, filling from What to reorder | Test doubles for the server | `apps/mobile/test/orders.test.tsx` | One rule per case, named in the file | As expected. Not run on a simulator or a phone | Pass (automated) | Jest; API suite for the repeat key |
+| PUR-010 to 026 | Write and change orders: packs, amounts, field errors, lost reply, offline, change by someone else, roles, unfinished order, filling from What to reorder | Test doubles for the server | `apps/mobile/test/orders.test.tsx` | One rule per case, named in the file | As expected. Not run on a simulator or a phone | Pass (automated) | Jest; API suite for the repeat key |
 | SUP-001 to 005 | Add and edit suppliers | Test doubles for the server | `apps/mobile/test/suppliers.test.tsx` | One rule per case, named in the file | As expected. Not run on a simulator or a phone | Pass (automated) | Jest |
 
 ## Money

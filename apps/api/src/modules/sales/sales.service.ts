@@ -11,7 +11,7 @@ import { customFieldDefs } from '../customization/custom-fields';
 import { saleCreatedAfterCommit, saleVoidedAfterCommit } from '../customization/hooks';
 import type { LinePack } from '../catalog/packs';
 import { costOf } from '../inventory/costing';
-import { allocateBatches, moveStock, sellSerials } from '../inventory/stock.service';
+import { allocateBatches, moveStock, sellSerials, takeOutAtCost, updateAverageCost } from '../inventory/stock.service';
 import { drawerMove, lockOpenShift, needsOpenShift, openShiftOf } from './cash-drawer';
 import { documentNumber } from './numbering';
 import { assertBatchMrp, priceLines } from './pricing.service';
@@ -320,9 +320,11 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
           if (l.qtyMilli % 1000 !== 0 || (l.serialNos?.length ?? 0) !== l.qtyMilli / 1000) throw new AppError('VALIDATION_FAILED', `Scan ${l.qtyMilli / 1000} serial number(s) for ${p.name}`, { fields: { [`lines.${i}.serialNos`]: 'Serial numbers required' } });
           const sns = await sellSerials(ctx, p.id, warehouse.id, l.serialNos!, { invoiceId, number, customerName: customer?.name, customerPhone: customer?.phone ?? undefined }, p.warrantyMonths);
           const cost = (await tx.serial.findMany({ where: { productId: p.id, serialNo: { in: sns } }, select: { costMinor: true } })).reduce((a, s) => a + (s.costMinor ?? p.avgCostMinor), 0);
-          await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -l.qtyMilli, type: 'sale', unitCostMinor: Math.round(cost / (l.qtyMilli / 1000)), ref, serialNos: sns, productName: p.name, allowNegative: false });
+          // A numbered piece leaves at what it cost itself, and the average of the others follows.
+          const out = await takeOutAtCost(p.id, l.qtyMilli, cost);
+          await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -l.qtyMilli, type: 'sale', unitCostMinor: Math.round(out / (l.qtyMilli / 1000)), valueMinor: out, ref, serialNos: sns, productName: p.name, allowNegative: false });
           lineDoc.serialNos = sns;
-          lineDoc.costMinor = cost;
+          lineDoc.costMinor = out;
         } else {
           await moveStock(ctx, { productId: p.id, warehouseId: warehouse.id, branchId: branch.id, qtyMilli: -l.qtyMilli, type: 'sale', unitCostMinor: p.avgCostMinor, valueMinor: costOf(p, l.qtyMilli), ref, productName: p.name });
           lineDoc.costMinor = costOf(p, l.qtyMilli);
@@ -507,11 +509,13 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
       const back = r.condition ? r.condition !== 'damaged' : restock;
       if (r.condition === 'quarantine' && l.serialNos.length) throw new AppError('VALIDATION_FAILED', `${l.name} has a serial number. Choose fit for sale or damaged.`, { fields: { [`lines.${r.index}.condition`]: 'Has a serial number' } });
       if (back && p && p.kind !== 'service' && p.trackInventory && p.kind !== 'menu_item') {
+        // Goods come back at what they were sold from stock for, which is not always today's average.
+        await updateAverageCost(ctx, p.id, r.qtyMilli, 0, { purchasePrice: false, valueMinor: cost });
         if (l.serialNos.length) {
           const already = l.returnedQtyMilli / 1000;
           serials = l.serialNos.slice(already, already + r.qtyMilli / 1000);
           for (const sn of serials) await tx.serial.updateMany({ where: { productId: p.id, serialNo: sn, status: 'sold' }, data: { status: 'in_stock', warehouseId, sale: Prisma.DbNull, warrantyUntil: null } });
-          await moveStock(ctx, { productId: p.id, warehouseId, branchId: place.branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round(cost / (r.qtyMilli / 1000)), ref, serialNos: serials });
+          await moveStock(ctx, { productId: p.id, warehouseId, branchId: place.branchId, qtyMilli: r.qtyMilli, type: 'sale_return', unitCostMinor: Math.round(cost / (r.qtyMilli / 1000)), valueMinor: cost, ref, serialNos: serials });
         } else if (l.batches.length) {
           let left = r.qtyMilli;
           for (const b of l.batches) {
@@ -700,6 +704,7 @@ export async function voidSale(ctx: Ctx, invoiceId: string, reason: string) {
     const ref = { kind: 'sales_invoice_void', id: inv.id, number: inv.number };
     const movements = await tx.stockMovement.findMany({ where: { refId: inv.id, type: 'sale' }, orderBy: { date: 'asc' } });
     for (const m of movements) {
+      await updateAverageCost(ctx, m.productId, -m.qtyMilli, 0, { purchasePrice: false, valueMinor: -m.valueMinor });
       await moveStock(ctx, { productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId: m.batchId, qtyMilli: -m.qtyMilli, type: 'sale_return', unitCostMinor: m.unitCostMinor, valueMinor: m.valueMinor, ref, reason: `Void: ${reason}`, serialNos: m.serialNos });
       if (m.serialNos.length) await tx.serial.updateMany({ where: { productId: m.productId, serialNo: { in: m.serialNos } }, data: { status: 'in_stock', warehouseId: m.warehouseId, sale: Prisma.DbNull, warrantyUntil: null } });
     }

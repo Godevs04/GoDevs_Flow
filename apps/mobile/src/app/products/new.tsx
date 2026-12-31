@@ -6,6 +6,7 @@ import { api, ApiError } from '@/api/client';
 import { postOnceError, usePostOnce } from '@/api/hooks';
 import type { Product } from '@/api/types';
 import { useItemFields } from '@/features/items/CustomFields';
+import { detailForm } from '@/features/items/details';
 import { blankItem, readItem, type ItemForm } from '@/features/items/form';
 import { ItemFields } from '@/features/items/ItemFields';
 import { Thumb } from '@/features/items/Thumb';
@@ -27,7 +28,7 @@ export default function NewItem() {
   const [start, setStart] = useState(() => ({ n: 0, form: blankItem(industry, barcode ? { barcode } : {}) }));
   if (!can('catalog.product.create')) return <Screen><PermissionDeniedState /></Screen>;
   // What usually stays the same from one item to the next is kept.
-  const next = ({ categoryId, brand, taxRate, priceIncludesTax, unit, tracking, trackInventory, kind, hsn }: ItemForm) => setStart((s) => ({ n: s.n + 1, form: blankItem(industry, { categoryId, brand, taxRate, priceIncludesTax, unit, tracking, trackInventory, kind, hsn }) }));
+  const next = ({ categoryId, brand, taxRate, priceIncludesTax, unit, tracking, trackInventory, kind, hsn, details }: ItemForm) => setStart((s) => ({ n: s.n + 1, form: blankItem(industry, { categoryId, brand, taxRate, priceIncludesTax, unit, tracking, trackInventory, kind, hsn, details: { ...detailForm(null), ...(details.gstByPrice ? { gstByPrice: true } : {}) } }) }));
   return <><Stack.Screen options={{ title: `New ${w.item.toLowerCase()}` }} /><Form key={start.n} start={start.form} onNext={next} /></>;
 }
 

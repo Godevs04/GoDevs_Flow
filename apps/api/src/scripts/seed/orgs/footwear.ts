@@ -5,7 +5,7 @@ const UK = { men: ['6', '7', '8', '9', '10'], women: ['4', '5', '6', '7', '8'], 
 const shoe = (name: string, brand: string, cat: string, group: keyof typeof UK, colours: string[], price: number, cost: number, w: number, article: string, extra: Partial<ProductSpec> & { type?: string; upper?: string; sole?: string } = {}): ProductSpec => {
   const { type, upper, sole, ...rest } = extra;
   return { name, brand, cat, price, cost, mrp: Math.ceil(price * 1.15 / 10) * 10 - 1, wholesale: Math.round(price * 0.74 / 5) * 5, gst: 5, hsn: '6404', unit: 'pair', open: 7, reorder: 2, w, q: [1, 1], variants: { Colour: colours, Size: UK[group] },
-    details: { footwear: { articleNo: article, group, sizeSystem: 'UK', type, upper, sole } }, ...rest };
+    details: { gstByPrice: true, footwear: { articleNo: article, group, sizeSystem: 'UK', type, upper, sole } }, ...rest };
 };
 
 export const nadai: OrgSpec = {

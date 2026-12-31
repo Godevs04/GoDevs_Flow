@@ -156,8 +156,9 @@ lists.
 
 ## Bill numbering
 
-By default invoices are numbered `INV/<branch code>/<financial year>/<running number>` and credit notes
-`CN/…` the same way. To use your own format, open **Organisation settings** and scroll to **Bill numbering**.
+A new business numbers its invoices `INV/<financial year>/<running number>`, such as `INV/26-27/00001`, and its credit
+notes `CN/…` the same way, in one series for all branches. A business that started before January 2027 keeps
+`INV/<branch code>/<financial year>/<running number>`. To use your own format, open **Organisation settings** and scroll to **Bill numbering**.
 
 ![Organisation settings](screenshots/numbering-settings.png)
 
@@ -169,7 +170,9 @@ By default invoices are numbered `INV/<branch code>/<financial year>/<running nu
 4. Press **Save numbering**.
 
 - A rule for a particular branch wins over an *All branches* rule.
-- With no rule, the standard format continues.
+- GST allows at most 16 characters on an invoice. When a number would be longer, the panel says so and offers a shorter
+  format with one click. Press **Save numbering** to use it.
+- With no rule, the format with the branch code continues.
 - Bills already issued keep their numbers; only new bills use the rule.
 - A pattern with `{FY}` starts again from 1 each financial year; without `{FY}` the count never restarts.
 

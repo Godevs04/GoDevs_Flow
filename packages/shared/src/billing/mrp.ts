@@ -1,4 +1,5 @@
 import { divRound, RATE_SCALE } from '../money';
+import { itemRateAt } from './gst';
 
 export interface MrpItem {
   name: string;
@@ -8,12 +9,13 @@ export interface MrpItem {
   taxRate?: number | null;
   cessRate?: number | null;
   priceIncludesTax?: boolean | null;
+  details?: unknown;
 }
 
 /** What the customer pays for a price, GST and cess included. */
-export function priceWithTax(p: Pick<MrpItem, 'taxRate' | 'cessRate' | 'priceIncludesTax'>, priceMinor: number): number {
+export function priceWithTax(p: Pick<MrpItem, 'taxRate' | 'cessRate' | 'priceIncludesTax' | 'details'>, priceMinor: number): number {
   if (p.priceIncludesTax ?? true) return priceMinor;
-  return Number(divRound(BigInt(priceMinor) * (RATE_SCALE + BigInt((p.taxRate ?? 0) + (p.cessRate ?? 0))), RATE_SCALE));
+  return Number(divRound(BigInt(priceMinor) * (RATE_SCALE + BigInt(itemRateAt(p, priceMinor) + (p.cessRate ?? 0))), RATE_SCALE));
 }
 
 /** The MRP limits the price of packed goods. Services, dishes, and items marked as not sold under an MRP are free of it. */

@@ -2,11 +2,11 @@
  * Prices the lines of a bill or quotation: list, wholesale, offer and pack prices, the MRP limit, and the offers running now.
  * The total a screen shows and the bill that is saved both come from here, so they cannot differ.
  */
-import { applyOffers, effectivePrice, mrpApplies, mrpError, needsWholeQty, type AppliedOffer, type CalcLineInput, type OfferLine } from '@godevsflow/shared/billing';
+import { applyOffers, effectivePrice, mrpApplies, mrpError, needsWholeQty, rateAt, type AppliedOffer, type CalcLineInput, type OfferLine } from '@godevsflow/shared/billing';
 import { db } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError } from '../../lib/errors';
-import { chargesGst, saleRates } from '../../lib/gst';
+import { chargesGst, saleTax } from '../../lib/gst';
 import { dealerDiscount, hasAdvanced, less, listsFor, type PartyTerms, type RunningList } from '../crm/dealer-terms';
 import { loadPacks, packOf, perPack, perUnit, unitsIn, type LinePack } from '../catalog/packs';
 import type { ProductRow } from '../catalog/product-view';
@@ -109,7 +109,7 @@ export function assertBatchMrp(p: ProductRow, calc: CalcLineInput, batches: { mr
     // The pack's own MRP, or the item's, was checked with the pack.
     if (packSizeMilli && !b.mrpMinor) continue;
     const unit = b.mrpMinor || p.mrpMinor;
-    const e = mrpError({ ...p, taxRate: calc.taxRate, cessRate: calc.cessRate, name: `${p.name} (batch ${b.batchNo})` }, calc.unitPriceMinor, unit && packSizeMilli ? perPack(unit, packSizeMilli) : unit);
+    const e = mrpError({ ...p, details: null, taxRate: rateAt(calc, calc.unitPriceMinor, packSizeMilli ?? 1000), cessRate: calc.cessRate, name: `${p.name} (batch ${b.batchNo})` }, calc.unitPriceMinor, unit && packSizeMilli ? perPack(unit, packSizeMilli) : unit);
     if (e) throw overMrp(e, i);
   }
 }
@@ -159,18 +159,20 @@ export async function priceLines(ctx: Ctx, input: {
     const list = pack ? (fromList ? null : unit?.salePriceMinor) ?? perPack(unitList, pack.packSizeMilli) : unitList;
     const price = l.unitPriceMinor ?? list;
     if (o.checkPrices && price !== list && list !== 0 && !mayPrice) throw new AppError('FORBIDDEN', `You cannot change the price of ${p!.name}`, { permission: 'catalog.price.edit' });
-    const { taxRate, cessRate } = saleRates(registered, (o.trustedPrices || o.trustedRates) && l.taxRate != null ? l.taxRate : p?.taxRate ?? 0, p?.cessRate ?? 0);
-    const calc: CalcLineInput = { qtyMilli: l.qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, taxRate, cessRate, priceIncludesTax: p?.priceIncludesTax ?? true };
     const qtyMilli = pack && p ? unitsIn(p, { name: pack.packName, sizeMilli: pack.packSizeMilli }, l.qtyMilli, i) : l.qtyMilli;
+    const calc: CalcLineInput = { qtyMilli: l.qtyMilli, unitsMilli: qtyMilli, unitPriceMinor: price, discountRate: l.discountRate, discountMinor: l.discountMinor, ...saleTax(registered, p, (o.trustedPrices || o.trustedRates) ? l.taxRate : undefined), priceIncludesTax: p?.priceIncludesTax ?? true };
+    // At this price, before a discount. The bill itself decides the rate after the discounts.
+    const taxRate = rateAt(calc, price, pack?.packSizeMilli ?? 1000);
+    const { cessRate } = calc;
 
     if (p && mrpApplies(p)) {
       const byBatch = p.tracking === 'batch' && p.trackInventory ? o.batches : undefined;
       if (pack) {
         const now = unit ?? packs.get(pack.packUnitId ?? '');
-        const e = mrpError({ ...p, taxRate, cessRate, name: `${p.name} (${pack.packName})` }, price, (now?.sizeMilli === pack.packSizeMilli && now.mrpMinor) || (p.mrpMinor ? perPack(p.mrpMinor, pack.packSizeMilli) : null));
+        const e = mrpError({ ...p, details: null, taxRate, cessRate, name: `${p.name} (${pack.packName})` }, price, (now?.sizeMilli === pack.packSizeMilli && now.mrpMinor) || (p.mrpMinor ? perPack(p.mrpMinor, pack.packSizeMilli) : null));
         if (e) throw overMrp(e, i);
       } else if (!byBatch) {
-        const e = mrpError({ ...p, taxRate, cessRate }, price);
+        const e = mrpError({ ...p, details: null, taxRate, cessRate }, price);
         if (e) throw overMrp(e, i);
       }
       if (byBatch && byBatch !== 'later') {
@@ -196,7 +198,7 @@ export async function priceLines(ctx: Ctx, input: {
         const gross = Math.round((x.calc.unitPriceMinor * x.calc.qtyMilli) / 1000);
         return {
           productId: x.p?.id ?? '', variantGroupId: x.p?.variantGroupId, categoryIds: above(parents, x.p?.categoryId ?? null), qtyMilli: x.calc.qtyMilli, unitPriceMinor: x.calc.unitPriceMinor,
-          taxRate: x.calc.taxRate, cessRate: x.calc.cessRate, priceIncludesTax: x.calc.priceIncludesTax, counted: Boolean(x.p && needsWholeQty(x.p)), takes: takes[i]!,
+          taxRate: rateAt(x.calc, x.calc.unitPriceMinor, x.pack?.packSizeMilli ?? 1000), cessRate: x.calc.cessRate, priceIncludesTax: x.calc.priceIncludesTax, counted: Boolean(x.p && needsWholeQty(x.p)), takes: takes[i]!,
           manualDiscountMinor: Math.min(gross, Math.round((gross * (x.calc.discountRate ?? 0)) / 10_000) + (x.calc.discountMinor ?? 0)),
         };
       }), running, { branchId: input.branchId, customer: input.customer ? { tier: tier ?? 'retail' } : null, now, manualBillDiscount: Boolean(input.billDiscountMinor) });

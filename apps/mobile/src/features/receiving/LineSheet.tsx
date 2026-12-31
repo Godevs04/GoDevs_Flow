@@ -1,15 +1,15 @@
-import { GST_SLABS } from '@godevsflow/shared/billing';
 import { ScanLine } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { percent, qty } from '@/lib/format';
 import { useCan } from '@/session/store';
 import { Button, ListItem, Notice, Panel, TextLink, Txt } from '@/ui/base';
-import { DatePicker, FilterChips, SelectField, TextInput } from '@/ui/inputs';
+import { DatePicker, FilterChips, TextInput } from '@/ui/inputs';
 import { Scanner } from '@/ui/Scanner';
 import { BottomSheet, toast } from '@/ui/sheet';
 import { color, space } from '@/ui/theme';
-import { addBatch, addSerial, choosePack, expiryFrom, lineErrors, packOf, removeLine, setLine, unitOf, unitsOf, useDraft, type RLine } from './draft';
+import { addBatch, addSerial, chargesNoGst, choosePack, expiryFrom, lineErrors, packOf, rateNow, removeLine, setLine, unitOf, unitsOf, useDraft, type RLine } from './draft';
+import { GstField } from './GstField';
 
 const LOOSE = 'loose';
 /** Everything about one item received. Changes are kept as they are typed. */
@@ -63,14 +63,16 @@ function Refused({ l, e, set }: { l: RLine; e: Record<string, string>; set: (x: 
 }
 
 function More({ l, e, set }: { l: RLine; e: Record<string, string>; set: (x: Partial<RLine>) => void }) {
+  const noGst = useDraft((d) => chargesNoGst(d.supplier));
+  const rate = rateNow(l, noGst);
   const prices = useCan()('catalog.price.edit') && l.item.tracking === 'batch';
   const [open, setOpen] = useState(!!(l.free || l.discount || l.mrp || l.price));
-  if (!open && !['freeQtyMilli', 'discountRate', 'mrpMinor', 'salePriceMinor'].some((k) => e[k])) return <TextLink label={`Free goods, discount, GST ${percent(l.taxRate)}`} onPress={() => setOpen(true)} />;
+  if (!open && !['freeQtyMilli', 'discountRate', 'taxRate', 'mrpMinor', 'salePriceMinor'].some((k) => e[k])) return <TextLink label={`Free goods, discount, ${noGst ? 'no GST' : `GST ${percent(rate)}`}`} onPress={() => setOpen(true)} />;
   return (
     <>
       <TextInput label={l.item.tracking === 'serial' ? 'How many of these were free (optional)' : `Free ${unitOf(l)} (optional)`} value={l.free} onChangeText={(free) => set({ free })} keyboardType="decimal-pad" error={e.freeQtyMilli} />
       <TextInput label="Discount % (optional)" value={l.discount} onChangeText={(discount) => set({ discount })} keyboardType="decimal-pad" error={e.discountRate} />
-      <SelectField label="GST rate" value={String(l.taxRate)} onChange={(v) => set({ taxRate: Number(v) })} options={[...new Set([...GST_SLABS, l.taxRate])].sort((a, b) => a - b).map((r) => ({ value: String(r), label: percent(r) }))} error={e.taxRate} />
+      <GstField item={l.item} chosen={l.taxRate} rate={rate} noGst={noGst} onChange={(taxRate) => set({ taxRate })} error={e.taxRate} />
       {prices ? (
         <>
           <TextInput label={`New MRP per ${l.item.unit} (optional)`} prefix="₹" value={l.mrp} onChangeText={(mrp) => set({ mrp })} keyboardType="decimal-pad" error={e.mrpMinor} hint="Left empty, the MRP stays as it is" />

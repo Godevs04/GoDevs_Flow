@@ -2,7 +2,7 @@
  * Items from a spreadsheet, and back into one. Rows with a problem are named and left out; the good ones are added. Existing items
  * are never changed. In a trade that sells by size, rows of one name with a colour or size become one style with its sizes.
  */
-import { barcodeForms } from '@godevsflow/shared/billing';
+import { barcodeForms, followsPrice, GST_BY_PRICE } from '@godevsflow/shared/billing';
 import { isColourAxis, isSizeAxis, SIZE_SYSTEMS, type SizeSystem, variantCodes } from '@godevsflow/shared/industry';
 import type { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
@@ -103,14 +103,17 @@ export async function readProductSheet(csv: string, o: { stock: boolean; categor
       const tracking = !track || track === 'none' ? 'none' : ['serial', 'imei', 'serial number'].includes(track) ? 'serial' : ['batch', 'expiry'].includes(track) ? 'batch' : null;
       if (!tracking) throw new Error(`"${get('tracking')}" is not a way to track stock. Use serial, batch or none`);
       if (tracking === 'serial' && plu) throw new Error('An item sold by weight cannot have serial numbers');
-      const gst = get('gst') ? decimal(get('gst'), 2, 'GST') : 0;
+      // "5/18": shoes and clothes, whose rate follows the price.
+      const byPrice = /^5\s*%?\s*\/\s*18\s*%?$/.test(get('gst'));
+      const gst = byPrice ? GST_BY_PRICE.rate : get('gst') ? decimal(get('gst'), 2, 'GST') : 0;
       const money = (k: string, label: string) => (get(k) ? decimal(get(k), 2, label) : undefined);
       const months = get('warranty');
       if (months && !/^\d{1,3}$/.test(months)) throw new Error(`Warranty "${months}" must be a number of months`);
       const parsed = productSchema.safeParse({
         name, sku, barcode, brand: get('brand') || undefined, unit: get('unit') || o.trade?.unit || 'pcs', hsn: get('hsn') || undefined, taxRate: gst, salePriceMinor: money('price', 'Price') ?? 0, mrpMinor: money('mrp', 'MRP'), purchasePriceMinor: money('cost', 'Cost') ?? 0,
         reorderLevelMilli: get('reorder') ? decimal(get('reorder'), 3, 'Reorder level') : 0, reorderQtyMilli: get('reorderQty') ? decimal(get('reorderQty'), 3, 'Reorder quantity') : 0,
-        ...(sized ? { attributes } : {}), ...(o.trade?.footwear && (get('article') || sized) ? { details: { footwear: { ...(get('article') ? { articleNo: get('article') } : {}), ...(sized ? { sizeSystem: (systems.get(lower) ?? (system || o.trade.sizeSystem)) as SizeSystem | undefined } : {}) } } } : {}),
+        ...(sized ? { attributes } : {}),
+        ...(byPrice || (o.trade?.footwear && (get('article') || sized)) ? { details: { ...(byPrice ? { gstByPrice: true } : {}), ...(o.trade?.footwear && (get('article') || sized) ? { footwear: { ...(get('article') ? { articleNo: get('article') } : {}), ...(sized ? { sizeSystem: (systems.get(lower) ?? (system || o.trade.sizeSystem)) as SizeSystem | undefined } : {}) } } : {}) } } : {}),
         tracking, isWeighed: Boolean(plu), pluCode: plu, warrantyMonths: months ? Number(months) : undefined,
       });
       if (!parsed.success) throw new Error(parsed.error.issues[0]!.message);
@@ -217,7 +220,7 @@ export async function writeProductSheet(o: { trade: SheetTrade; cost: boolean; a
     ['Name', (p) => (o.trade.sizes && p.attributes && heads.get(p.variantGroupId ?? '')?.name) || p.name],
     ...(o.trade.sizes ? [['Colour', (p) => axis(p.attributes, isColourAxis)], ...further.map(([low, k]) => [optionHead(k), (p: (typeof found)[number]) => axis(p.attributes, (x) => x.trim().toLowerCase() === low)]), ['Size', (p) => axis(p.attributes, isSizeAxis)]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
     ...(o.trade.footwear ? [['Size system', (p) => (p.attributes ? shoeOf(p)?.sizeSystem : '')], ['Article number', (p) => shoeOf(p)?.articleNo]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
-    ['SKU', (p) => p.sku], ['Barcode', (p) => p.barcode], ['Category', (p) => p.category?.name], ['Brand', (p) => p.brand], ['Unit', (p) => p.unit], ['HSN', (p) => p.hsn], ['GST', (p) => rupees(p.taxRate)], ['Price', (p) => money(p.salePriceMinor)], ['MRP', (p) => money(p.mrpMinor)],
+    ['SKU', (p) => p.sku], ['Barcode', (p) => p.barcode], ['Category', (p) => p.category?.name], ['Brand', (p) => p.brand], ['Unit', (p) => p.unit], ['HSN', (p) => p.hsn], ['GST', (p) => (followsPrice(p) ? '5/18' : rupees(p.taxRate))], ['Price', (p) => money(p.salePriceMinor)], ['MRP', (p) => money(p.mrpMinor)],
     ...(o.cost ? [['Cost', (p) => money(p.purchasePriceMinor)]] as [string, (p: (typeof found)[number]) => CsvCell][] : []),
     ['Reorder level', (p) => (p.reorderLevelMilli ? milliQty(Number(p.reorderLevelMilli)) : '')], ['Track by', (p) => (p.tracking === 'none' ? '' : p.tracking)], ['PLU', (p) => p.pluCode], ['Warranty months', (p) => p.warrantyMonths],
   ];

@@ -16,7 +16,7 @@ import { requireOwner, requirePermission } from '../../middleware/auth';
 import { boughtIn, loadPacks } from '../catalog/packs';
 import { drawerChoice, leftDrawer } from '../sales/cash-drawer';
 import { branchContext } from '../sales/sales.service';
-import { createPurchaseReturn, createReceipt, findReceiptByKey, findSupplierPaymentByKey, paySupplier, voidPurchaseReceipt, voidSupplierPayment } from './purchase.service';
+import { createPurchaseReturn, createReceipt, findReceiptByKey, findSupplierPaymentByKey, paySupplier, supplierTax, voidPurchaseReceipt, voidSupplierPayment } from './purchase.service';
 import type { SeparateFrom } from './duplicates';
 import { customFromBody } from '../customization/custom-fields';
 import { onPurchaseOrderSaved, purchaseOrderHold } from '../customization/hooks';
@@ -126,7 +126,12 @@ async function buildPo(req: Request, input: z.infer<typeof poSchema>) {
   const interState = Boolean(supplier.stateCode && sellerState && supplier.stateCode !== sellerState);
   const products = new Map((await db().product.findMany({ where: { id: { in: input.lines.map((l) => l.productId) } } })).map((p) => [p.id, p]));
   const packs = await loadPacks(input.lines);
-  const calc = calculateDocument(input.lines.map((l) => ({ ...l, taxRate: l.taxRate ?? products.get(l.productId)?.taxRate ?? 0, priceIncludesTax: false })), { interState });
+  const bought = input.lines.map((l, i) => {
+    const p = products.get(l.productId);
+    if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} not found`);
+    return boughtIn(packs, p, l, i);
+  });
+  const calc = calculateDocument(input.lines.map((l, i) => ({ ...l, ...supplierTax(supplier, products.get(l.productId), l.taxRate, i), unitsMilli: bought[i]!.qtyMilli, priceIncludesTax: false })), { interState });
   return {
     head: {
       supplierId: supplier.id, ...supplierColumns(supplier),
@@ -134,9 +139,8 @@ async function buildPo(req: Request, input: z.infer<typeof poSchema>) {
       subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor, igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: calc.totalMinor,
     },
     lines: input.lines.map((l, i) => {
-      const p = products.get(l.productId);
-      if (!p) throw new AppError('VALIDATION_FAILED', `Item on line ${i + 1} not found`);
-      const b = boughtIn(packs, p, l, i);
+      const p = products.get(l.productId)!;
+      const b = bought[i]!;
       const whole = wholeQtyError(p, b.qtyMilli);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
       return { lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: b.qtyMilli, unitPriceMinor: b.unitPriceMinor, ...(b.pack ?? {}), discountRate: l.discountRate, priceIncludesTax: false, ...calc.lines[i]! };

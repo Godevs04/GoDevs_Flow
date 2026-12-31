@@ -26,7 +26,7 @@ export function CountsPage() {
         actions={can('inventory.count.create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setOpen(true)}>Start a count</Button>} />
       <Panel flush>
         {list.isLoading ? <TableSkeleton cols={4} /> : list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : !list.data?.items.length ? (
-          <EmptyState icon={<ClipboardCheck className="size-6" />} title="No counts yet" body="A count snapshots system stock for one location. Count a category at a time if the store is large."
+          <EmptyState icon={<ClipboardCheck className="size-6" />} title="No counts yet" body="A count covers one location. Count a category at a time if the store is large."
             action={can('inventory.count.create') && <Button variant="primary" onClick={() => setOpen(true)}>Start first count</Button>} />
         ) : (
           <Table>
@@ -82,7 +82,7 @@ function StartCountDialog({ open, onClose }: { open: boolean; onClose: () => voi
           )}</Field>
         )}
         <Field label="Note" optional>{(f) => <Input {...f} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Month-end count, aisle 3" />}</Field>
-        <p className="text-[12px] text-ink-3">System quantities are frozen when the count starts. Sales made while counting will show as differences — count during quiet hours.</p>
+        <p className="text-[12px] text-ink-3">You can keep selling. Each line is compared with the stock at the moment you enter what you counted, so enter it at the shelf, not later.</p>
       </div>
     </Dialog>
   );
@@ -104,14 +104,18 @@ export function CountDetailPage() {
   const dirty = Object.keys(entries).length > 0;
   const editable = c?.status === 'draft' && can('inventory.count.create');
 
+  // One after the other, so that an older answer never comes last. What was typed meanwhile stays.
   const save = useMutation({
-    mutationFn: () => tenantApi.patch<StockCount>(`/stock/counts/${id}`, { lines: Object.entries(entries).map(([index, v]) => ({ index: Number(index), countedQtyMilli: v })) }),
-    onSuccess: (x) => (qc.setQueryData(['stock-count', id], x), setEntries({}), toast.success('Count saved')),
+    scope: { id: `stock-count-${id}` },
+    mutationFn: (sent: Record<number, number | null>) => tenantApi.patch<StockCount>(`/stock/counts/${id}`, { lines: Object.entries(sent).map(([index, v]) => ({ index: Number(index), countedQtyMilli: v })) }),
+    onSuccess: (x, sent) => (qc.setQueryData(['stock-count', id], x), setEntries((now) => Object.fromEntries(Object.entries(now).filter(([k, v]) => !(k in sent) || sent[Number(k)] !== v)))),
     onError: (e) => toast.error(e instanceof ApiError ? e : String(e)),
   });
+  /** Each line is saved when it is left: its difference counts from that moment. */
+  const saveLine = (index: number) => { if (index in entries && !(save.isPending && save.variables?.[index] === entries[index])) save.mutate({ [index]: entries[index]! }); };
   const post = useMutation({
     mutationFn: async () => {
-      if (dirty) await save.mutateAsync();
+      if (dirty) await save.mutateAsync(entries);
       return tenantApi.post<{ count: StockCount; adjustment: { number: string } | null }>(`/stock/counts/${id}/post`);
     },
     onSuccess: (r) => {
@@ -129,7 +133,8 @@ export function CountDetailPage() {
   const diffs = lines.filter((l) => l.counted != null && l.counted !== l.systemQtyMilli);
   const s = q.trim().toLowerCase();
   const shown = lines.filter((l) => (!s || l.name.toLowerCase().includes(s) || l.sku.toLowerCase().includes(s) || l.batchNo?.toLowerCase().includes(s))
-    && (view === 'all' || (view === 'pending' ? l.counted == null : l.counted != null && l.counted !== l.systemQtyMilli)));
+    && (view === 'all' || // By what is saved: a line does not leave the list while its number is being typed.
+      (view === 'pending' ? l.countedQtyMilli == null : l.countedQtyMilli != null && l.countedQtyMilli !== l.systemQtyMilli)));
   const wh = whs.data?.find((w) => w.id === c.warehouseId);
 
   return (
@@ -138,7 +143,7 @@ export function CountDetailPage() {
       <PageHeader title={`Count ${c.number}`} description={`${wh?.name ?? 'Location'} · started ${date(c.date)}${c.note ? ` · ${c.note}` : ''}`}
         meta={<Badge tone={statusTone(c.status)}>{c.status === 'draft' ? 'Counting' : statusLabel(c.status)}</Badge>}
         actions={editable && <>
-          <Button icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>Save progress</Button>
+          <Button icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(entries)}>Save progress</Button>
           {can('inventory.count.approve') && <Button variant="primary" icon={<CheckCheck className="size-4" />} disabled={!countedN} onClick={() => setConfirm(true)}>Post count</Button>}
         </>} />
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -152,7 +157,7 @@ export function CountDetailPage() {
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <SearchInput value={q} onChange={setQ} placeholder="Find item or batch" />
           <Tabs value={view} onChange={setView} items={[{ value: 'all', label: 'All', count: lines.length }, { value: 'pending', label: 'Not counted', count: lines.length - countedN }, { value: 'diff', label: 'Differences', count: diffs.length }]} />
-          {editable && <span className="ml-auto text-[12px] text-ink-3">Enter moves to the next line</span>}
+          {editable && <span className="ml-auto text-[12px] text-ink-3">Enter saves the line and moves to the next</span>}
         </div>
         {!shown.length ? <EmptyState title="No lines in this view" /> : (
           <Table>
@@ -167,7 +172,7 @@ export function CountDetailPage() {
                     <Td align="right" className="text-ink-2">{qty(l.systemQtyMilli)}</Td>
                     <Td align="right" className="w-40">
                       {editable ? (
-                        <QtyInput ref={(el) => { inputs.current[i] = el; }} aria-label={`Counted ${l.name}`} value={l.counted} onChange={(v) => setEntries((e) => ({ ...e, [l.index]: v }))}
+                        <QtyInput ref={(el) => { inputs.current[i] = el; }} aria-label={`Counted ${l.name}`} value={l.counted} onChange={(v) => setEntries((e) => ({ ...e, [l.index]: v }))} onBlur={() => saveLine(l.index)}
                           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); inputs.current[i + 1]?.focus(); inputs.current[i + 1]?.select(); } }} />
                       ) : l.counted != null ? qty(l.counted) : <span className="text-ink-3">not counted</span>}
                     </Td>
@@ -182,7 +187,7 @@ export function CountDetailPage() {
       <Dialog open={confirm} onClose={() => setConfirm(false)} title={`Post ${c.number}?`}
         footer={<><Button onClick={() => setConfirm(false)}>Keep counting</Button><Button variant="primary" loading={post.isPending} onClick={() => post.mutate()}>Post {diffs.length} difference{diffs.length === 1 ? '' : 's'}</Button></>}>
         {countedN < lines.length ? `${lines.length - countedN} line(s) are not counted and will be left as they are. ` : ''}
-        Stock is set to the counted quantities and the value difference is booked to stock adjustments. Posted counts cannot be edited.
+        The differences are added to today's stock, so what was sold since counting stays sold, and their value is booked to stock adjustments. Posted counts cannot be edited.
       </Dialog>
     </>
   );

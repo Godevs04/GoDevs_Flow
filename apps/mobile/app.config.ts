@@ -32,7 +32,7 @@ const config: ExpoConfig = {
   owner: 'teamgodevs',
   platforms: ['ios', 'android'],
   scheme: env === 'production' ? 'godevsflow' : `godevsflow-${env}`,
-  version: '1.0.0',
+  version: '1.1.0',
   runtimeVersion: { policy: 'appVersion' },
   orientation: 'default',
   userInterfaceStyle: 'light',

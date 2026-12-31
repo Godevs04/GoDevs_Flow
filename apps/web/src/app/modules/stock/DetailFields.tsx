@@ -44,7 +44,8 @@ export function DetailFields({ kind, value, onChange, errors, sizeSystem, has }:
 export function cleanDetails(d: ProductDetails | null | undefined): ProductDetails | null {
   const part = (x: object | undefined) => { const e = Object.entries(x ?? {}).filter(([, v]) => v !== '' && v !== undefined && v !== null); return e.length ? Object.fromEntries(e) : undefined; };
   const out = { footwear: part(d?.footwear), food: part(d?.food) } as ProductDetails;
-  return out.footwear || out.food ? { ...(out.footwear ? { footwear: out.footwear } : {}), ...(out.food ? { food: out.food } : {}) } : null;
+  const byPrice = d?.gstByPrice === undefined ? {} : { gstByPrice: d.gstByPrice };
+  return out.footwear || out.food || 'gstByPrice' in byPrice ? { ...(out.footwear ? { footwear: out.footwear } : {}), ...(out.food ? { food: out.food } : {}), ...byPrice } : null;
 }
 
 export function detailRows(d: ProductDetails | null | undefined, priceMinor: number): [string, string][] {

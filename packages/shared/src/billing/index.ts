@@ -3,6 +3,7 @@ export * from './mrp';
 export * from './offers';
 export * from './barcode';
 export * from './purchase';
+export * from './gst';
 /**
  * Document (invoice / bill / credit note) calculation for Indian GST.
  *
@@ -11,6 +12,7 @@ export * from './purchase';
  * All amounts are integer minor units (paise), quantities milli-units, rates in RATE_SCALE (1800 = 18%).
  */
 import { allocate, applyRate, divRound, extend, RATE_SCALE } from '../money';
+import { rateAt, type LineTax } from './gst';
 
 export interface CalcLineInput {
   qtyMilli: number;
@@ -22,6 +24,10 @@ export interface CalcLineInput {
   /** Percentage discount (RATE_SCALE). Applied before the absolute discount. */
   discountRate?: number;
   taxRate: number;
+  /** For goods whose rate follows the price of one piece: above this value the other rate counts. */
+  taxAbove?: LineTax['taxAbove'];
+  /** Pieces on the line, when it is sold in packs and qtyMilli counts those. */
+  unitsMilli?: number;
   cessRate?: number;
   /** true when unitPrice already includes GST (typical retail MRP pricing). */
   priceIncludesTax?: boolean;
@@ -92,7 +98,8 @@ export function calculateDocument(input: readonly CalcLineInput[], opts: CalcOpt
   // 3. tax per line
   const lines: CalcLine[] = pre.map(({ l, gross, discount }) => {
     const net = gross - discount;
-    const rate = B(l.taxRate);
+    const taxRate = rateAt(l, net, l.unitsMilli ?? l.qtyMilli);
+    const rate = B(taxRate);
     const cessRate = B(l.cessRate);
     let taxable: bigint;
     if (l.priceIncludesTax) taxable = divRound(net * RATE_SCALE, RATE_SCALE + rate + cessRate);
@@ -109,7 +116,7 @@ export function calculateDocument(input: readonly CalcLineInput[], opts: CalcOpt
     const total = taxable + cgst + sgst + igst + cess;
     return {
       grossMinor: N(gross), discountMinor: N(discount), taxableMinor: N(taxable),
-      cgstMinor: N(cgst), sgstMinor: N(sgst), igstMinor: N(igst), cessMinor: N(cess), totalMinor: N(total), taxRate: l.taxRate,
+      cgstMinor: N(cgst), sgstMinor: N(sgst), igstMinor: N(igst), cessMinor: N(cess), totalMinor: N(total), taxRate,
     };
   });
 
@@ -135,9 +142,6 @@ export function calculateDocument(input: readonly CalcLineInput[], opts: CalcOpt
     taxSummary: [...summary.values()].sort((a, b) => a.taxRate - b.taxRate),
   };
 }
-
-/** GST slabs offered in the product form (RATE_SCALE). Configurable per product; not hardcoded into calculations. */
-export const GST_SLABS = [0, 25, 300, 500, 1200, 1800, 2800] as const;
 
 /** Indian states and union territories with GST state codes (first two digits of a GSTIN). */
 export const INDIAN_STATES: { code: string; name: string }[] = [

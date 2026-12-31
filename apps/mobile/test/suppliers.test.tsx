@@ -108,7 +108,7 @@ test('SUP-005 a supplier starts an order, and one added while choosing is chosen
   await fireEvent.press(await screen.findByText('Add a supplier'));
   await fireEvent.changeText(await screen.findByLabelText('Business name'), 'Mani');
   await fireEvent.press(screen.getByText('Save supplier'));
-  await waitFor(() => expect(pick).toHaveBeenCalledWith({ id: 's2', name: 'Mani' }));
+  await waitFor(() => expect(pick).toHaveBeenCalledWith(expect.objectContaining({ id: 's2', name: 'Mani' })));
 });
 
 const asked = () => calls.filter((c) => c.path.startsWith('/reports/payments')).at(-1)!.path;
