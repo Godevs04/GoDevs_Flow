@@ -168,6 +168,14 @@ delivered.
 reason. Its quantities return to the invoice's remaining balance so they can be loaded again. A delivered
 challan cannot be cancelled.
 
+Voiding the bill depends on where its goods are:
+
+| Its challans | Voiding the bill |
+|---|---|
+| Ready to load | Cancels the bill and its challans together. If a challan had an e-way bill number, cancel that number on the government portal too; the app only reminds you of it. |
+| On the road | Refused. If the goods came back, cancel the challan first and then void the bill. If the customer keeps some of them, make a return for the rest. |
+| Delivered | Refused. Make a return (credit note) for the goods that come back. |
+
 ### Printing the challan
 
 **Print challan** opens an A4 delivery challan: seller and branch with GSTIN, challan and invoice numbers,

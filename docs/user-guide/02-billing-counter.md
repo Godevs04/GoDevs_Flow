@@ -99,7 +99,8 @@ Open a bill to see its lines, GST summary, payments and history:
   The new bill of a walk-in exchange cannot be voided; make a return on it.
 - **Receive payment** — for credit bills; the customer's outstanding drops.
 - **Void** — for a bill entered by mistake, with a reason. A bill that has had items returned or payments
-  collected against it cannot be voided; use a return instead. Nothing is deleted: the void posts reversing
+  collected against it cannot be voided; use a return instead. The same goes for a bill whose goods have left on a
+  delivery challan; a challan that is only prepared is cancelled with the bill. Nothing is deleted: the void posts reversing
   ledger entries and puts the stock back, and both documents stay in the audit trail. Voiding a bill paid in cash
   also needs an open shift, unless the shift that took the money is still open. Once the bill's GST month has ended it cannot be voided: make a **Return**, which issues a
   credit note.

@@ -45,6 +45,9 @@ function stateOf(lines: { remainingMilli: number; dispatchedMilli: number }[]) {
   return lines.some((l) => l.dispatchedMilli > 0) ? ('partial' as const) : ('pending' as const);
 }
 
+/** A load of a cancelled bill goes nowhere. (Cancelling a bill cancels its prepared loads; older ones may still be open.) */
+const billIsVoid = (c: { number: string }) => new AppError('INVALID_STATE', `The bill of ${c.number} was cancelled. Cancel this challan too; goods that still go out need a new bill.`);
+
 const dispatchOf = (i: { dispatchState: string | null; dispatchSeq: number }) => (i.dispatchState || i.dispatchSeq ? { state: i.dispatchState ?? undefined, seq: i.dispatchSeq } : null);
 
 /** Invoices with goods still to deliver. */
@@ -177,9 +180,11 @@ dispatchRouter.get('/dispatch/:id', requirePermission('wholesale.dispatch.view')
 dispatchRouter.post('/dispatch/:id/dispatch', requirePermission('wholesale.dispatch.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Challan');
   const input = parse(z.object(transportSchema), req.body);
-  const ch = await db().deliveryChallan.findFirst({ where: { id, ...branchScope(req) } });
-  if (!ch) throw notFound('Challan');
+  const found = await db().deliveryChallan.findFirst({ where: { id, ...branchScope(req) }, include: { invoice: { select: { status: true } } } });
+  if (!found) throw notFound('Challan');
+  const { invoice: bill, ...ch } = found;
   if (ch.status !== 'prepared') throw new AppError('INVALID_STATE', `This challan is already ${ch.status}`);
+  if (bill.status === 'void') throw billIsVoid(ch);
   const given = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) as Partial<typeof input>;
   const merged = { ...ch, ...given };
   if (!merged.vehicleNo && !merged.transporter) throw new AppError('VALIDATION_FAILED', 'Enter the vehicle number or the transporter', { fields: { vehicleNo: 'Required' } });
@@ -197,10 +202,11 @@ dispatchRouter.post('/dispatch/:id/dispatch', requirePermission('wholesale.dispa
 dispatchRouter.post('/dispatch/:id/deliver', requirePermission('wholesale.dispatch.create'), async (req, res) => {
   const id = idParam(req, 'id', 'Challan');
   const input = parse(z.object({ receivedBy: z.string().trim().min(2, 'Who signed for it?').max(80), note: optStr(300) }), req.body);
-  const done = await db().deliveryChallan.updateMany({ where: { id, status: 'dispatched', ...branchScope(req) }, data: { status: 'delivered', deliveredAt: new Date(), receivedBy: input.receivedBy, deliveryNote: input.note } });
+  const done = await db().deliveryChallan.updateMany({ where: { id, status: 'dispatched', invoice: { status: { not: 'void' } }, ...branchScope(req) }, data: { status: 'delivered', deliveredAt: new Date(), receivedBy: input.receivedBy, deliveryNote: input.note } });
   if (done.count !== 1) {
-    const ch = await db().deliveryChallan.findFirst({ where: { id, ...branchScope(req) }, select: { status: true } });
+    const ch = await db().deliveryChallan.findFirst({ where: { id, ...branchScope(req) }, select: { number: true, status: true } });
     if (!ch) throw notFound('Challan');
+    if (ch.status === 'dispatched') throw billIsVoid(ch);
     throw new AppError('INVALID_STATE', ch.status === 'prepared' ? 'Dispatch the challan before marking it delivered' : `This challan is ${ch.status}`);
   }
   const r = (await db().deliveryChallan.findUnique({ where: { id }, include: CHALLAN_INCLUDE }))!;

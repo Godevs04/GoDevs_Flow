@@ -2,7 +2,7 @@ import { CustomFieldsPanel } from '../customize/CustomFields';
 import { Attachments } from '../documents/Attachments';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { ArrowLeftRight, Ban, IndianRupee, Printer, Receipt, ReceiptText, RotateCcw, ScanBarcode } from 'lucide-react';
+import { ArrowLeftRight, Ban, IndianRupee, Printer, Receipt, ReceiptText, RotateCcw, ScanBarcode, Truck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { INDIAN_STATES } from '@godevsflow/shared/billing';
@@ -227,7 +227,7 @@ export function SaleDetailPage() {
       </div>
       {dialog === 'exchange' && <ExchangeDialog inv={inv} onClose={() => setDialog(null)} />}
       {dialog === 'return' && <ReturnDialog inv={inv} onClose={() => setDialog(null)} />}
-      {dialog === 'void' && <VoidDialog inv={inv} onClose={() => setDialog(null)} />}
+      {dialog === 'void' && <VoidDialog inv={inv} onReturn={() => setDialog('return')} onClose={() => setDialog(null)} />}
       {dialog === 'pay' && inv.customerId && <ReceivePaymentDialog customerId={inv.customerId} customerName={inv.customer?.name ?? ''} suggestedMinor={inv.balanceMinor} onClose={() => setDialog(null)} />}
     </>
   );
@@ -310,20 +310,52 @@ function ReturnDialog({ inv, atBranchId, onClose }: { inv: ReturnBill; atBranchI
   );
 }
 
-function VoidDialog({ inv, onClose }: { inv: Invoice; onClose: () => void }) {
+interface Load { id: string; number: string; status?: string; ewayBillNo?: string | null }
+/** The bill's challans that have left the shop, when the server refused for that reason. */
+const loadsGone = (e: unknown) => (e instanceof ApiError && Array.isArray(e.details?.challans) ? (e.details.challans as Load[]) : null);
+
+function VoidDialog({ inv, onReturn, onClose }: { inv: Invoice; onReturn: () => void; onClose: () => void }) {
   const qc = useQueryClient();
+  const can = useCan();
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string>();
   const noShift = useNoShift(inv.branchId) && inv.payments.some((p) => p.method === 'cash' && p.amountMinor > 0);
   const save = useMutation({
-    mutationFn: () => tenantApi.post(`/sales/${inv.id}/void`, { reason }),
-    onSuccess: () => (toast.success(`${inv.number} voided`), qc.invalidateQueries({ queryKey: ['sale', inv.id] }), qc.invalidateQueries({ queryKey: ['sales'] }), qc.invalidateQueries({ queryKey: ['registers'] }), qc.invalidateQueries({ queryKey: ['register'] }), onClose()),
-    onError: (e) => (e instanceof ApiError && e.details?.fields?.reason ? setErr(e.details.fields.reason) : toast.error(e)),
+    mutationFn: () => tenantApi.post<{ cancelledChallans?: Load[] }>(`/sales/${inv.id}/void`, { reason }),
+    onSuccess: ({ cancelledChallans: loads = [] }) => {
+      toast.success(`${inv.number} voided${loads.length ? `, and challan ${loads.map((c) => c.number).join(', ')} with it` : ''}`);
+      for (const k of [['sale', inv.id], ['sales'], ['registers'], ['register'], ['dispatch']]) void qc.invalidateQueries({ queryKey: k });
+      // An e-way bill is with the government; only the shop can cancel it there. That stays on the screen until it is read.
+      if (!loads.some((c) => c.ewayBillNo)) onClose();
+    },
+    onError: (e) => (e instanceof ApiError && e.details?.fields?.reason ? setErr(e.details.fields.reason) : loadsGone(e) ? undefined : toast.error(e)),
   });
+  const eway = (save.data?.cancelledChallans ?? []).flatMap((c) => (c.ewayBillNo ? [c.ewayBillNo] : []));
+  if (eway.length) {
+    return (
+      <Dialog open onClose={onClose} title="One step is left for you" footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+        <p className="text-[13px]">{inv.number} and its challan are cancelled here. Cancel e-way bill {eway.join(', ')} on the government portal too; the app cannot do that for you.</p>
+      </Dialog>
+    );
+  }
+  const gone = loadsGone(save.error);
+  if (gone) {
+    const road = gone.find((c) => c.status === 'dispatched');
+    return (
+      <Dialog open onClose={onClose} wide title={`${inv.number} cannot be voided`}
+        footer={<div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={onClose}>Keep bill</Button>
+          {road && can('wholesale.dispatch.view') && <Link to={`/app/dispatch?challan=${road.id}`}><Button icon={<Truck className="size-4" />}>Open {road.number}</Button></Link>}
+          {can('pos.sale.refund') && <Button variant="primary" onClick={onReturn}>Make a return</Button>}
+        </div>}>
+        <p role="alert" className="text-[13px]">{save.error!.message}</p>
+      </Dialog>
+    );
+  }
   return (
     <Dialog open onClose={onClose} title={`Void ${inv.number}?`} tone="danger"
       footer={<><Button onClick={onClose}>Keep bill</Button><Button variant="danger" disabled={reason.trim().length < 3} loading={save.isPending} onClick={() => save.mutate()}>Void bill</Button></>}>
-      <p className="text-[13px]">Stock comes back and the accounting entries are reversed. The bill stays on record, marked void — numbers are never reused.</p>
+      <p className="text-[13px]">Stock comes back and the accounting entries are reversed. The bill stays on record, marked void — numbers are never reused. A delivery challan that has not left yet is cancelled with it.</p>
       <Field label="Reason" error={err} className="mt-3">{(f) => <Input {...f} data-autofocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Billed twice, customer cancelled…" />}</Field>
       {noShift && <NoShiftNotice>This bill was paid in cash and you have no cash shift open at this branch.</NoShiftNotice>}
     </Dialog>

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { db } from '../src/db/client';
 import { api, auth, businessOrg, login, openingStock, PASSWORD, product, roleId, useDatabase } from './helpers';
+import { ADVANCED, agree, booksAgree, inTenant } from './pack-kit';
 
 useDatabase();
 
@@ -86,5 +88,147 @@ describe('dispatch', () => {
     const other = await businessOrg();
     expect((await get(other.token, `/dispatch/invoices/${inv.id}`)).status).toBe(404);
     expect((await post(other.token, '/dispatch', { invoiceId: inv.id, lines: [{ lineIndex: 0, qtyMilli: 1_000 }] })).status).toBe(404);
+  });
+});
+
+describe('cancelling a bill with delivery challans', () => {
+  type Shop = Awaited<ReturnType<typeof setup>>;
+  const load = async ({ o, inv }: Shop, qty = 10_000, x: object = {}) => {
+    const r = await post(o.token, '/dispatch', { invoiceId: inv.id, lines: [{ lineIndex: 0, qtyMilli: qty }], ...x });
+    expect(r.status).toBe(201);
+    return r.body as { id: string; number: string };
+  };
+  const leave = (s: Shop, id: string) => post(s.o.token, `/dispatch/${id}/dispatch`, { vehicleNo: 'TN 59 AB 1234', ewayExemptReason: 'Within the city' });
+  const cancelBill = (s: Shop) => post(s.o.token, `/sales/${s.inv.id}/void`, { reason: 'Customer cancelled' });
+  /** Everything a refused cancellation must leave as it was. */
+  const picture = (s: Shop) => inTenant(s.o, async () => ({
+    bill: await db().salesInvoice.findUnique({ where: { id: s.inv.id }, select: { status: true, voidedAt: true, balanceMinor: true, dispatchState: true, dispatchSeq: true } }),
+    loads: await db().deliveryChallan.findMany({ where: { invoiceId: s.inv.id }, select: { number: true, status: true, cancelReason: true, updatedAt: true }, orderBy: { number: 'asc' } }),
+    stock: await db().stockBalance.findMany({ select: { productId: true, qtyMilli: true }, orderBy: { id: 'asc' } }),
+    journals: await db().journalEntry.count(),
+    moves: await db().stockMovement.count(),
+  }));
+
+  it('a load that has not left is cancelled with the bill', async () => {
+    const s = await setup();
+    const [a, b] = [await load(s, 10_000, { ewayBillNo: '331234567890' }), await load(s, 5_000)];
+    const before = await picture(s);
+    const r = await cancelBill(s);
+    expect(r.status).toBe(200);
+    expect(r.body.cancelledChallans).toEqual([{ id: a.id, number: a.number, ewayBillNo: '331234567890' }, { id: b.id, number: b.number, ewayBillNo: null }]);
+    const after = await picture(s);
+    expect(after.bill).toMatchObject({ status: 'void', dispatchState: null });
+    expect(after.loads.map((l) => [l.status, l.cancelReason])).toEqual(Array(2).fill(['cancelled', 'Bill cancelled: Customer cancelled']));
+    expect(after.stock.map((x) => x.qtyMilli).sort()).toEqual([100_000, 500_000]);
+    expect(after.stock).not.toEqual(before.stock);
+    await booksAgree(s.o);
+    const trail = await inTenant(s.o, () => db().auditLog.findMany({ where: { action: 'dispatch.cancelled' }, select: { entityId: true, summary: true } }));
+    expect(trail.map((t) => t.entityId).sort()).toEqual([a.id, b.id].sort());
+    // Neither of them can leave any more, and no new load can be made.
+    expect((await leave(s, a.id)).status).toBe(409);
+    expect((await post(s.o.token, '/dispatch', { invoiceId: s.inv.id, lines: [{ lineIndex: 0, qtyMilli: 1_000 }] })).status).toBe(404);
+    // Cancelled once, not twice.
+    expect((await cancelBill(s)).status).toBe(409);
+  });
+
+  it('once goods are on the road the bill stays, and so does everything else', async () => {
+    const s = await setup();
+    const [gone, waiting] = [await load(s), await load(s, 5_000)];
+    expect((await leave(s, gone.id)).status).toBe(200);
+    const before = await picture(s);
+    const r = await cancelBill(s);
+    expect(r.status).toBe(409);
+    expect(r.body.error.details).toEqual({ reason: 'goods_on_the_road', challans: [{ id: gone.id, number: gone.number, status: 'dispatched' }] });
+    expect(r.body.error.message).toContain(gone.number);
+    expect(r.body.error.message).toMatch(/cancel that challan under Dispatch first/);
+    expect(JSON.stringify(await picture(s))).toBe(JSON.stringify(before));
+    // The way the message names: the goods are back, their challan is cancelled, then the bill.
+    expect((await post(s.o.token, `/dispatch/${gone.id}/cancel`, { reason: 'Lorry came back' })).status).toBe(200);
+    const done = await cancelBill(s);
+    expect(done.status).toBe(200);
+    expect(done.body.cancelledChallans.map((c: { id: string }) => c.id)).toEqual([waiting.id]);
+    await booksAgree(s.o);
+  });
+
+  it('delivered goods come back by a return', async () => {
+    const s = await setup();
+    const c = await load(s);
+    await leave(s, c.id);
+    expect((await post(s.o.token, `/dispatch/${c.id}/deliver`, { receivedBy: 'Murugan' })).status).toBe(200);
+    const before = await picture(s);
+    const r = await cancelBill(s);
+    expect(r.status).toBe(409);
+    expect(r.body.error.details).toMatchObject({ reason: 'goods_delivered', challans: [{ status: 'delivered' }] });
+    expect(r.body.error.message).toMatch(/make a return/);
+    expect(JSON.stringify(await picture(s))).toBe(JSON.stringify(before));
+    expect((await post(s.o.token, `/sales/${s.inv.id}/return`, { lines: [{ index: 0, qtyMilli: 10_000 }], refundMethod: 'store_credit', reason: 'Not wanted' })).status).toBe(201);
+    await booksAgree(s.o);
+  });
+
+  it('a bill without a challan is cancelled as before', async () => {
+    const s = await setup();
+    const r = await cancelBill(s);
+    expect([r.status, r.body.cancelledChallans]).toEqual([200, []]);
+    await booksAgree(s.o);
+  });
+
+  it('a lorry that leaves at the same moment: either the bill is cancelled or the goods leave, never both', async () => {
+    const s = await setup();
+    const { o } = s;
+    const { customerId, lines } = (await inTenant(o, () => db().salesInvoice.findUnique({ where: { id: s.inv.id }, include: { lines: { orderBy: { lineNo: 'asc' } } } })))!;
+    const line = { productId: lines[0]!.productId, qtyMilli: 1_000 };
+    const seen = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      const inv = await post(o.token, '/sales', { branchId: o.branchId, warehouseId: o.warehouseId, customerId, lines: [line], payments: [] });
+      const one = { o, inv: inv.body };
+      const c = await load(one, 1_000);
+      const wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
+      const [v, l] = await Promise.all([wait(i % 4 === 1 ? 4 : 0).then(() => cancelBill(one)), wait(i % 4 === 3 ? 8 : 0).then(() => leave(one, c.id))]);
+      const p = await picture(one);
+      expect([v.status, l.status].sort()).toEqual([200, 409]);
+      expect([p.bill!.status, p.loads[0]!.status]).toEqual(v.status === 200 ? ['void', 'cancelled'] : [p.bill!.status, 'dispatched']);
+      if (v.status !== 200) expect(p.bill!.status).not.toBe('void');
+      seen.add(p.loads[0]!.status);
+    }
+    await booksAgree(o);
+    console.info('outcomes:', [...seen].join(', '));
+  }, 60_000);
+
+  it('a challan made at the same moment never outlives the bill', async () => {
+    const s = await setup();
+    const [v, c] = await Promise.all([cancelBill(s), post(s.o.token, '/dispatch', { invoiceId: s.inv.id, lines: [{ lineIndex: 0, qtyMilli: 1_000 }] })]);
+    expect(v.status).toBe(200);
+    expect([201, 404]).toContain(c.status);
+    expect((await picture(s)).loads.filter((l) => l.status !== 'cancelled')).toEqual([]);
+  });
+
+  it('an open challan of a bill that was cancelled before this rule cannot leave or be delivered, only cancelled', async () => {
+    const s = await setup();
+    const [ready, road] = [await load(s), await load(s, 5_000)];
+    await leave(s, road.id);
+    await inTenant(s.o, () => db().salesInvoice.update({ where: { id: s.inv.id }, data: { status: 'void', voidedAt: new Date(), voidReason: 'Older version', balanceMinor: 0 } }));
+    for (const r of [await leave(s, ready.id), await post(s.o.token, `/dispatch/${road.id}/deliver`, { receivedBy: 'Murugan' })]) {
+      expect(r.status).toBe(409);
+      expect(r.body.error.message).toMatch(/was cancelled/);
+    }
+    for (const c of [ready, road]) expect((await post(s.o.token, `/dispatch/${c.id}/cancel`, { reason: 'Bill was cancelled' })).status).toBe(200);
+  });
+
+  it('the bill of an order: the goods are to be delivered again', async () => {
+    const s = await setup();
+    await agree(s.o, ADVANCED);
+    const customerId = (await inTenant(s.o, () => db().salesInvoice.findUnique({ where: { id: s.inv.id } })))!.customerId;
+    const productId = (await inTenant(s.o, () => db().salesInvoiceLine.findFirst({ where: { invoiceId: s.inv.id }, orderBy: { lineNo: 'asc' } })))!.productId;
+    const order = await post(s.o.token, '/sales-orders', { branchId: s.o.branchId, customerId, lines: [{ productId, qtyMilli: 4_000 }] });
+    expect(order.status).toBe(201);
+    if (order.body.status === 'draft') await post(s.o.token, `/sales-orders/${order.body.id}/confirm`);
+    const d = await post(s.o.token, `/sales-orders/${order.body.id}/deliver`, { lines: [{ index: 0, qtyMilli: 4_000 }] });
+    expect(d.status, JSON.stringify(d.body)).toBe(201);
+    const bill = { o: s.o, inv: d.body.sale };
+    const c = await load(bill, 4_000);
+    expect((await cancelBill(bill)).status).toBe(200);
+    expect((await get(s.o.token, `/dispatch/${c.id}`)).body.status).toBe('cancelled');
+    const again = await get(s.o.token, `/sales-orders/${order.body.id}`);
+    expect(again.body.status ?? again.body.order.status).toBe('confirmed');
   });
 });

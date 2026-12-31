@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { CheckCircle2, Clock, PackageCheck, PackageOpen, Printer, Store, Truck, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, dateTime, money } from '../../../lib/format';
@@ -35,7 +35,10 @@ export function DispatchPage() {
   const [q, setQ] = useState('');
   const [pageNo, setPageNo] = useState(1);
   const [invoiceId, setInvoiceId] = useState<string | null>(null);
-  const [challanId, setChallanId] = useState<string | null>(null);
+  // A bill that cannot be voided links to its challan.
+  const [params, setParams] = useSearchParams();
+  const challanId = params.get('challan');
+  const setChallanId = (id: string | null) => setParams((p) => { if (id) p.set('challan', id); else p.delete('challan'); return p; }, { replace: true });
   const dq = useDebounced(q);
   const pending = useQuery({ queryKey: ['dispatch', 'pending'], queryFn: () => tenantApi.get<{ items: PendingInv[] }>('/dispatch/pending') });
   const list = useQuery({
