@@ -75,7 +75,7 @@ async function buildStockAgeing(input: ReportInput): Promise<ReportResult> {
       SUM(LEAST(w.qty, w.held - w.later)) FILTER (WHERE w.later < w.held AND w.date < now() - interval '180 days') AS d FROM w GROUP BY w."productId" HAVING MAX(w.held) > 0)
     SELECT p.name, p.sku, p.unit, k.held AS qty, p."avgCostMinor" AS cost, COALESCE(k.a, 0) AS a, COALESCE(k.b, 0) AS b, COALESCE(k.c, 0) AS c, COALESCE(k.d, 0) AS d
     FROM k JOIN products p ON p.id = k."productId" AND p."organizationId" = ${orgOf(input)}::uuid
-    ORDER BY COALESCE(k.d, 0) DESC, COALESCE(k.c, 0) DESC, COALESCE(k.b, 0) DESC, p.name LIMIT 5000`);
+    ORDER BY COALESCE(k.d, 0) DESC, COALESCE(k.c, 0) DESC, COALESCE(k.b, 0) DESC, p.name`);
   const value = canValue(input);
   return result('stock-ageing', [
     { key: 'name', label: 'Item' }, { key: 'sku', label: 'SKU' }, { key: 'qty', label: 'In stock', qty: true }, { key: 'a', label: 'Up to 30 days', qty: true }, { key: 'b', label: '31 to 90 days', qty: true },
@@ -93,7 +93,7 @@ async function buildMargins(input: ReportInput): Promise<ReportResult> {
     FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l."invoiceId" AND i."organizationId" = l."organizationId"
     LEFT JOIN products p ON p.id = l."productId" AND p."organizationId" = l."organizationId" LEFT JOIN products d ON d.id = p."variantGroupId" AND d."organizationId" = p."organizationId"
     WHERE l."organizationId" = ${orgOf(input)}::uuid AND i.date >= ${from} AND i.date <= ${to} AND i.status <> 'void' ${branchSql(input, 'i')}
-    GROUP BY COALESCE(p."variantGroupId", l."productId") ORDER BY taxable DESC LIMIT 5000`);
+    GROUP BY COALESCE(p."variantGroupId", l."productId") ORDER BY taxable DESC`);
   return result('margins', [{ key: 'name', label: 'Item' }, { key: 'brand', label: 'Brand' }, { key: 'qty', label: 'Sold', qty: true }, { key: 'taxable', label: 'Net sales', money: true }, { key: 'cost', label: 'Cost', money: true }, { key: 'margin', label: 'Margin', money: true }, { key: 'rate', label: 'Margin %' }],
     rows.map((r) => ({ name: r.name, brand: r.brand ?? '', qty: n(r.qty), taxable: n(r.taxable), cost: n(r.cost), margin: n(r.taxable) - n(r.cost), rate: share(n(r.taxable) - n(r.cost), n(r.taxable)) })), { from, to });
 }
@@ -107,7 +107,7 @@ async function buildReturns(input: ReportInput): Promise<ReportResult> {
       SUM(l."qtyMilli") FILTER (WHERE l."returnCondition" = 'quarantine') AS checking, SUM(l."totalMinor") FILTER (WHERE i.kind = 'credit_note') AS total
     FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l."invoiceId" AND i."organizationId" = l."organizationId" LEFT JOIN products p ON p.id = l."productId" AND p."organizationId" = l."organizationId"
     WHERE l."organizationId" = ${orgOf(input)}::uuid AND i.date >= ${from} AND i.date <= ${to} AND i.status <> 'void' ${branchSql(input, 'i')}
-    GROUP BY l."productId" HAVING SUM(l."qtyMilli") FILTER (WHERE i.kind = 'credit_note') > 0 ORDER BY back DESC, name LIMIT 5000`);
+    GROUP BY l."productId" HAVING SUM(l."qtyMilli") FILTER (WHERE i.kind = 'credit_note') > 0 ORDER BY back DESC, name`);
   return result('returns', [{ key: 'name', label: 'Item' }, { key: 'sold', label: 'Sold', qty: true }, { key: 'back', label: 'Came back', qty: true }, { key: 'rate', label: 'Came back %' }, { key: 'exchanged', label: 'Exchanged', qty: true }, { key: 'damaged', label: 'Damaged', qty: true }, { key: 'checking', label: 'To be checked', qty: true }, { key: 'total', label: 'Value', money: true }],
     rows.map((r) => ({ name: r.name, sold: n(r.sold), back: n(r.back), rate: share(n(r.back), n(r.sold)), exchanged: n(r.exchanged), damaged: n(r.damaged), checking: n(r.checking), total: n(r.total) })), { from, to });
 }
@@ -137,7 +137,7 @@ async function buildSuppliers(input: ReportInput): Promise<ReportResult> {
     SELECT s.name, COUNT(*) FILTER (WHERE r.kind = 'receipt') AS bills, MAX(l.qty) AS qty, MAX(l.refused) AS refused, MAX(l.back) AS back, SUM(r."taxableMinor") FILTER (WHERE r.kind = 'receipt') AS taxable, SUM(r."taxableMinor") FILTER (WHERE r.kind <> 'receipt') AS returned,
       SUM(r."balanceMinor") FILTER (WHERE r.kind = 'receipt') AS due, COALESCE(MAX(o.orders), 0) AS orders, COALESCE(MAX(o.late), 0) AS late
     FROM r JOIN suppliers s ON s.id = r."supplierId" AND s."organizationId" = ${orgOf(input)}::uuid LEFT JOIN l ON l."supplierId" = s.id LEFT JOIN o ON o."supplierId" = s.id
-    GROUP BY s.id ORDER BY taxable DESC NULLS LAST, s.name LIMIT 5000`);
+    GROUP BY s.id ORDER BY taxable DESC NULLS LAST, s.name`);
   return result('suppliers', [{ key: 'name', label: 'Supplier' }, { key: 'bills', label: 'Deliveries' }, { key: 'qty', label: 'Units received', qty: true }, { key: 'taxable', label: 'Bought', money: true }, { key: 'refused', label: 'Refused at the door', qty: true }, { key: 'back', label: 'Sent back', qty: true }, { key: 'returned', label: 'Value sent back', money: true }, { key: 'orders', label: 'Orders' }, { key: 'late', label: 'Orders late' }, { key: 'due', label: 'To be paid', money: true }],
     rows.map((r) => ({ name: r.name, bills: n(r.bills), qty: n(r.qty), taxable: n(r.taxable), refused: n(r.refused), back: n(r.back), returned: n(r.returned), orders: n(r.orders), late: n(r.late), due: n(r.due) })), { from, to });
 }
@@ -149,7 +149,7 @@ async function buildBatches(input: ReportInput): Promise<ReportResult> {
     SELECT p.name, t."batchNo" AS batch, t.status::text AS status, t."expiryDate" AS expiry, t."bestBeforeDate" AS best, s.name AS supplier, p.unit, SUM(b."qtyMilli") AS qty, MIN(COALESCE(t."costMinor", p."avgCostMinor")) AS cost,
       (SELECT SUM(h."qtyMilli") FROM stock_holds h WHERE h."organizationId" = t."organizationId" AND h."batchId" = t.id AND h.status = 'open' ${branchSql(input, 'h')}) AS held
     FROM stock_balances b JOIN batches t ON t.id = b."batchId" AND t."organizationId" = b."organizationId" JOIN products p ON p.id = b."productId" AND p."organizationId" = b."organizationId" LEFT JOIN suppliers s ON s.id = t."supplierId" AND s."organizationId" = t."organizationId"
-    WHERE b."organizationId" = ${orgOf(input)}::uuid ${branchSql(input, 'b')} GROUP BY t.id, p.id, s.id HAVING SUM(b."qtyMilli") > 0 ORDER BY COALESCE(t."expiryDate", t."bestBeforeDate") NULLS LAST, p.name LIMIT 5000`);
+    WHERE b."organizationId" = ${orgOf(input)}::uuid ${branchSql(input, 'b')} GROUP BY t.id, p.id, s.id HAVING SUM(b."qtyMilli") > 0 ORDER BY COALESCE(t."expiryDate", t."bestBeforeDate") NULLS LAST, p.name`);
   const state = (r: (typeof rows)[number]) => (r.status === 'recalled' ? 'Recalled' : r.status === 'quarantined' ? 'Quarantined' : r.expiry && +r.expiry < Date.now() ? 'Expired' : 'For sale');
   return result('batches', [{ key: 'name', label: 'Item' }, { key: 'batch', label: 'Batch' }, { key: 'state', label: 'State' }, { key: 'expiry', label: 'Expires' }, { key: 'best', label: 'Best before' }, { key: 'supplier', label: 'Supplier' }, { key: 'qty', label: 'In stock', qty: true }, { key: 'held', label: 'Set aside', qty: true }, { key: 'unit', label: 'Unit' }, ...(value ? [{ key: 'value', label: 'Value at cost', money: true }] : [])],
     rows.map((r) => ({ name: r.name, batch: r.batch, state: state(r), expiry: r.expiry ?? '', best: r.best ?? '', supplier: r.supplier ?? '', qty: n(r.qty), held: n(r.held), unit: r.unit, ...(value ? { value: Math.round((n(r.cost) * n(r.qty)) / 1000) } : {}) })));
@@ -163,7 +163,7 @@ async function buildLosses(input: ReportInput): Promise<ReportResult> {
   const rows = await rawQuery<{ name: string; reason: string; times: bigint; qty: bigint; value: bigint }>(Prisma.sql`
     SELECT MIN(l.name) AS name, a.reason::text AS reason, COUNT(DISTINCT a.id) AS times, SUM(l."qtyMilli") AS qty, SUM(round(l."unitCostMinor" * l."qtyMilli" / 1000.0)) AS value
     FROM stock_adjustment_lines l JOIN stock_adjustments a ON a.id = l."adjustmentId" AND a."organizationId" = l."organizationId"
-    WHERE l."organizationId" = ${orgOf(input)}::uuid AND a.reason <> 'opening' AND a.date >= ${from} AND a.date <= ${to} ${branchSql(input, 'a')} GROUP BY l."productId", a.reason ORDER BY value, name LIMIT 5000`);
+    WHERE l."organizationId" = ${orgOf(input)}::uuid AND a.reason <> 'opening' AND a.date >= ${from} AND a.date <= ${to} ${branchSql(input, 'a')} GROUP BY l."productId", a.reason ORDER BY value, name`);
   return result('losses', [{ key: 'name', label: 'Item' }, { key: 'reason', label: 'Reason' }, { key: 'times', label: 'Times' }, { key: 'qty', label: 'Change', qty: true }, ...(value ? [{ key: 'value', label: 'Value at cost', money: true }] : [])],
     rows.map((r) => ({ name: r.name, reason: REASONS[r.reason] ?? r.reason, times: n(r.times), qty: n(r.qty), ...(value ? { value: n(r.value) } : {}) })), { from, to });
 }
@@ -179,7 +179,7 @@ async function buildBuySell(input: ReportInput): Promise<ReportResult> {
     LEFT JOIN (SELECT l."productId", SUM(CASE WHEN i.kind = 'credit_note' THEN -l."qtyMilli" ELSE l."qtyMilli" END) AS qty, SUM(CASE WHEN i.kind = 'credit_note' THEN -l."taxableMinor" ELSE l."taxableMinor" END) AS total
       FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l."invoiceId" AND i."organizationId" = l."organizationId" WHERE l."organizationId" = ${orgOf(input)}::uuid AND i.status <> 'void' AND i.date >= ${from} AND i.date <= ${to} ${branchSql(input, 'i')} GROUP BY 1) s ON s."productId" = p.id
     LEFT JOIN (SELECT b."productId", SUM(b."qtyMilli") AS qty FROM stock_balances b WHERE b."organizationId" = ${orgOf(input)}::uuid ${branchSql(input, 'b')} GROUP BY 1) k ON k."productId" = p.id
-    WHERE p."organizationId" = ${orgOf(input)}::uuid AND (b.qty IS NOT NULL OR s.qty IS NOT NULL) ORDER BY COALESCE(b.qty, 0) - COALESCE(s.qty, 0) DESC, p.name LIMIT 5000`);
+    WHERE p."organizationId" = ${orgOf(input)}::uuid AND (b.qty IS NOT NULL OR s.qty IS NOT NULL) ORDER BY COALESCE(b.qty, 0) - COALESCE(s.qty, 0) DESC, p.name`);
   return result('buy-sell', [{ key: 'name', label: 'Item' }, { key: 'bought', label: 'Bought', qty: true }, { key: 'spent', label: 'Bought for', money: true }, { key: 'sold', label: 'Sold', qty: true }, { key: 'earned', label: 'Sold for', money: true }, { key: 'more', label: 'Bought more than sold', qty: true }, { key: 'qty', label: 'In stock now', qty: true }, { key: 'unit', label: 'Unit' }],
     rows.map((r) => ({ name: r.name, bought: n(r.bought), spent: n(r.spent), sold: n(r.sold), earned: n(r.earned), more: n(r.bought) - n(r.sold), qty: n(r.qty), unit: r.unit })), { from, to });
 }

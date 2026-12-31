@@ -3,9 +3,11 @@ import { designIds } from '../catalog/designs';
 import { costOf, stockTotals } from '../inventory/costing';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
+import { AppError } from '../../lib/errors';
 import { branchIdsFor, branchScope } from '../../lib/list';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { branchSql, DAY_SQL, n, orgOf, range, result, send, SIGNED_TOTAL, type ReportInput, type ReportResult } from './report-kit';
+import { buildSalesRegister, salesRegisterFile, WHOLE_LIMIT } from './sales-register';
 import { buildInsights, INSIGHT_PERMISSIONS, TRADE_REPORTS } from './trade-reports';
 
 export const reportsRouter = Router();
@@ -71,21 +73,12 @@ reportsRouter.get('/insights', requireAnyPermission(INSIGHT_PERMISSIONS), async 
   res.json(await buildInsights({ auth: req.auth!, query: req.query }));
 });
 
-async function buildSalesRegister(req: ReportInput): Promise<ReportResult> {
-  const { from, to } = range(req);
-  const rows = await db().salesInvoice.findMany({ where: { ...branchScope(req), date: { gte: from, lte: to } }, orderBy: [{ date: 'asc' }, { id: 'asc' }], take: 20000 });
-  const out = rows.map((r) => {
-    const sign = r.kind === 'credit_note' ? -1 : 1;
-    const v = r.status === 'void' ? 0 : sign;
-    return { date: r.date, number: r.number, kind: r.kind === 'credit_note' ? 'Credit note' : 'Invoice', customer: r.customerName ?? 'Walk-in', gstin: r.customerGstin ?? '', status: r.status, taxable: v * r.taxableMinor, cgst: v * r.cgstMinor, sgst: v * r.sgstMinor, igst: v * r.igstMinor, cess: v * r.cessMinor, total: v * r.totalMinor, balance: r.balanceMinor, cashier: r.createdByName };
-  });
-  const sum = (k: string) => out.reduce((a, r) => a + (r[k as keyof typeof r] as number), 0);
-  return result('sales-register', [
-    { key: 'date', label: 'Date' }, { key: 'number', label: 'Number' }, { key: 'kind', label: 'Type' }, { key: 'customer', label: 'Customer' }, { key: 'gstin', label: 'GSTIN' }, { key: 'status', label: 'Status' },
-    { key: 'taxable', label: 'Taxable', money: true }, { key: 'cgst', label: 'CGST', money: true }, { key: 'sgst', label: 'SGST', money: true }, { key: 'igst', label: 'IGST', money: true }, { key: 'cess', label: 'Cess', money: true }, { key: 'total', label: 'Total', money: true }, { key: 'balance', label: 'Due', money: true }, { key: 'cashier', label: 'Billed by' },
-  ], out, { totals: { taxable: sum('taxable'), tax: sum('cgst') + sum('sgst') + sum('igst') + sum('cess'), total: sum('total') }, from, to });
-}
-reportsRouter.get('/reports/sales-register', requirePermission('pos.report.view'), async (req, res) => send(req, res, await buildSalesRegister({ auth: req.auth!, query: req.query })));
+reportsRouter.get('/reports/sales-register', requirePermission('pos.report.view'), async (req, res) => {
+  const csv = req.query.format === 'csv';
+  const r = await buildSalesRegister({ auth: req.auth!, query: csv ? { ...req.query, limit: undefined } : req.query });
+  if (csv && r.extra?.truncated) throw new AppError('INVALID_STATE', `This period has more than ${WHOLE_LIMIT.toLocaleString('en-IN')} bills. Use Export CSV on the Reports page: it prepares the whole file in the background.`);
+  send(req, res, r);
+});
 
 async function buildItemSales(req: ReportInput): Promise<ReportResult> {
   const { from, to } = range(req);
@@ -214,8 +207,8 @@ reportsRouter.get('/reports/branches', requirePermission('pos.report.view'), asy
 
 
 /** Row-level reports that can also run as background exports (same builders, same permissions). */
-export const REPORT_EXPORTS: Record<string, { label: string; permission: string; build: (input: ReportInput) => Promise<ReportResult> }> = {
-  'sales-register': { label: 'Sales register', permission: 'pos.report.view', build: buildSalesRegister },
+export const REPORT_EXPORTS: Record<string, { label: string; permission: string; build: (input: ReportInput) => Promise<ReportResult>; /** Makes the whole file itself, for reports with a row for every bill. */ file?: typeof salesRegisterFile }> = {
+  'sales-register': { label: 'Sales register', permission: 'pos.report.view', build: buildSalesRegister, file: salesRegisterFile },
   'item-sales': { label: 'Item sales', permission: 'pos.report.view', build: buildItemSales },
   payments: { label: 'Collections', permission: 'pos.report.view', build: buildPayments },
   cashiers: { label: 'Cashiers', permission: 'pos.report.view', build: buildCashiers },

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { BarChart3 } from 'lucide-react';
 import { useState } from 'react';
@@ -12,7 +12,9 @@ import { ExportButton } from '../jobs/ExportButton';
 import { daysAgo, monthStart, today } from './shared';
 
 interface Column { key: string; label: string; money?: boolean; qty?: boolean }
-interface ReportData { columns: Column[]; rows: Record<string, unknown>[]; totals?: { taxable: number; tax: number; total: number }; totalMinor?: number }
+interface ReportData { columns: Column[]; rows: Record<string, unknown>[]; totals?: { taxable: number; tax: number; total: number } & Record<string, number>; totalMinor?: number; /** All rows of the period, and where the next page starts. Only a report with a row for each bill comes in pages. */ count?: number; next?: string | null }
+/** Rows drawn at a time. The totals below them always cover all. */
+const PAGE = 200;
 
 const REPORTS = [
   { key: 'sales-register', label: 'Sales register', permission: 'pos.report.view', dated: true, about: 'Every bill and credit note with GST split — the basis for GSTR-1.' },
@@ -88,14 +90,26 @@ export function ReportsPage() {
   const [to, setTo] = useState(today());
   const [branchId, setBranchId] = useState('');
   const query = report?.dated ? { from, to, branchId: branchId || undefined } : { branchId: branchId || undefined };
-  const data = useQuery({ queryKey: ['report', key, query], queryFn: () => tenantApi.get<ReportData>(`/reports/${key}`, query), enabled: !!key, placeholderData: (p) => p });
+  const data = useInfiniteQuery({
+    queryKey: ['report', key, query],
+    queryFn: ({ pageParam }) => tenantApi.get<ReportData>(`/reports/${key}`, key === 'sales-register' ? { ...query, limit: PAGE, cursor: pageParam } : query),
+    initialPageParam: undefined as string | undefined, getNextPageParam: (last) => last.next ?? undefined, enabled: !!key, placeholderData: (p) => p,
+  });
+  const view = JSON.stringify([key, query]);
+  const [drawn, setDrawn] = useState({ view, rows: PAGE });
+  const shown = drawn.view === view ? drawn.rows : PAGE;
   const canExport = can('pos.report.export') || can('accounting.report.export');
 
   if (!report) return <><PageHeader title="Reports" /><Panel><EmptyState icon={<BarChart3 className="size-6" />} title="No reports for your role" body="Ask your admin for report access." /></Panel></>;
-  const cols = data.data?.columns ?? [];
-  const rows = data.data?.rows ?? [];
+  const last = data.data?.pages.at(-1);
+  const cols = last?.columns ?? [];
+  const rows = data.data?.pages.flatMap((p) => p.rows) ?? [];
+  const count = last?.count ?? rows.length;
+  const more = () => { setDrawn({ view, rows: shown + PAGE }); if (shown + PAGE > rows.length && data.hasNextPage) void data.fetchNextPage(); };
   const moneyCols = cols.filter((c) => c.money);
-  const footer = rows.length > 1 && moneyCols.length ? Object.fromEntries(moneyCols.map((c) => [c.key, rows.reduce((a, r) => a + (typeof r[c.key] === 'number' ? (r[c.key] as number) : 0), 0)])) : null;
+  // Added up by the database when only a part of the rows is here.
+  const whole = last?.count !== undefined ? last.totals : undefined;
+  const footer = count > 1 && moneyCols.length ? whole ?? Object.fromEntries(moneyCols.map((c) => [c.key, rows.reduce((a, r) => a + (typeof r[c.key] === 'number' ? (r[c.key] as number) : 0), 0)])) : null;
   const preset = PRESETS.find((p) => p.from() === from && to === today())?.key;
 
   return (
@@ -124,15 +138,15 @@ export function ReportsPage() {
             </Select>
           )}
         </div>
-        {data.data && <Highlights reportKey={report.key} data={data.data} />}
+        {last && <Highlights reportKey={report.key} data={last} />}
         {data.isLoading ? <TableSkeleton cols={6} rows={8} /> : data.isError ? <ErrorState error={data.error} onRetry={() => data.refetch()} /> : !rows.length ? (
           <EmptyState icon={<BarChart3 className="size-6" />} title="Nothing in this period" body={report.dated ? 'Try a wider date range or another branch.' : 'There is nothing to report yet.'} />
         ) : (
-          <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: data.isFetching ? 0.6 : 1 }} className="max-h-[calc(100vh-330px)] overflow-auto">
+          <motion.div key={key} initial={{ opacity: 0 }} animate={{ opacity: data.isFetching && !data.isFetchingNextPage ? 0.6 : 1 }} className="max-h-[calc(100vh-330px)] overflow-auto">
             <Table>
               <thead><tr>{cols.map((c) => <Th key={c.key} align={c.money || c.qty || typeof rows[0]?.[c.key] === 'number' ? 'right' : undefined}>{c.label}</Th>)}</tr></thead>
               <tbody>
-                {rows.map((r, i) => (
+                {rows.slice(0, shown).map((r, i) => (
                   <Tr key={i}>{cols.map((c) => {
                     const v = r[c.key];
                     const neg = typeof v === 'number' && v < 0 && (c.money || c.qty);
@@ -143,11 +157,17 @@ export function ReportsPage() {
               {footer && (
                 <tfoot>
                   <tr className="sticky bottom-0 bg-sunken/95 font-semibold">
-                    {cols.map((c, i) => <Td key={c.key} align={c.money ? 'right' : undefined} className="border-t-2 border-line-strong">{i === 0 ? `Total · ${rows.length.toLocaleString('en-IN')} rows` : c.money && !['avgCost', 'avg', 'average', 'price'].includes(c.key) ? money(footer[c.key]) : ''}</Td>)}
+                    {cols.map((c, i) => <Td key={c.key} align={c.money ? 'right' : undefined} className="border-t-2 border-line-strong">{i === 0 ? `Total · ${count.toLocaleString('en-IN')} rows` : c.money && !['avgCost', 'avg', 'average', 'price'].includes(c.key) ? money(footer[c.key] ?? 0) : ''}</Td>)}
                   </tr>
                 </tfoot>
               )}
             </Table>
+            {count > Math.min(shown, rows.length) && (
+              <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-3 text-[13px] text-ink-2">
+                <span>{Math.min(shown, rows.length).toLocaleString('en-IN')} of {count.toLocaleString('en-IN')} rows are shown. {footer ? 'The totals are for all of them.' : ''}</span>
+                <Button size="sm" loading={data.isFetchingNextPage} onClick={more}>Show more</Button>
+              </div>
+            )}
           </motion.div>
         )}
       </Panel>

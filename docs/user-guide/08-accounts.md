@@ -23,7 +23,7 @@ are created for every organisation; add your own under any group.
 ![Chart of accounts](screenshots/wholesale-accounts.png)
 
 Open an account to see its **ledger** — every posting with the source document, and a running balance — for any
-date range. Export to CSV or print.
+date range. Export to CSV or print. A very long ledger lists its first 2,000 entries on the screen; the CSV has all of them.
 
 ![Ledger — cash in hand](screenshots/wholesale-ledger.png)
 

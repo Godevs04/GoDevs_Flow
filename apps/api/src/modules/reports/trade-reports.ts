@@ -57,7 +57,7 @@ async function buildSlowStock(input: ReportInput): Promise<ReportResult> {
       WHERE l."organizationId" = p."organizationId" AND l."productId" = p.id AND i.kind = 'invoice' AND i.status <> 'void' ${branchSql(input, 'i')}) sold ON true
     LEFT JOIN LATERAL (SELECT MIN(m.date) AS at FROM stock_movements m WHERE m."organizationId" = p."organizationId" AND m."productId" = p.id AND m."qtyMilli" > 0 ${branchSql(input, 'm')}) came ON true
     WHERE COALESCE(sold.at, came.at) < now() - interval '30 days'
-    ORDER BY since, p.name LIMIT 2000`);
+    ORDER BY since, p.name`);
   return result('slow-stock', [
     { key: 'name', label: 'Item' }, { key: 'sku', label: 'SKU' }, { key: 'category', label: 'Category' }, { key: 'days', label: 'Days without a sale' }, { key: 'lastSold', label: 'Last sold' }, { key: 'qty', label: 'In stock', qty: true }, { key: 'unit', label: 'Unit' },
     ...(canValue ? [{ key: 'value', label: 'Value at cost', money: true }] : []),
@@ -76,7 +76,7 @@ async function buildSizeGaps(input: ReportInput): Promise<ReportResult> {
     SELECT MIN(d.name) AS design, array_agg(v.label ORDER BY v.label) FILTER (WHERE v.qty <= 0) AS missing, array_agg(v.label ORDER BY v.label) FILTER (WHERE v.qty > 0) AS left, SUM(GREATEST(v.qty, 0)) AS qty, SUM(v.sold) AS sold
     FROM v JOIN products d ON d.id = v.g AND d."organizationId" = ${orgOf(input)}::uuid
     GROUP BY v.g HAVING COUNT(*) FILTER (WHERE v.qty <= 0) > 0 AND COUNT(*) FILTER (WHERE v.qty > 0) > 0
-    ORDER BY sold DESC, design LIMIT 2000`);
+    ORDER BY sold DESC, design`);
   return result('size-gaps', [{ key: 'name', label: 'Design' }, { key: 'missing', label: 'Out of stock' }, { key: 'gaps', label: 'Gaps' }, { key: 'left', label: 'Still in stock' }, { key: 'qty', label: 'Pieces left', qty: true }, { key: 'sold', label: 'Sold in 30 days', qty: true }],
     rows.map((r) => ({ name: r.design, missing: r.missing.join(', '), gaps: r.missing.length, left: r.left.join(', '), qty: n(r.qty), sold: n(r.sold) })));
 }
@@ -96,7 +96,7 @@ export async function buildReorder(input: ReportInput): Promise<ReportResult> {
       FROM products p WHERE p."organizationId" = ${orgOf(input)}::uuid AND p.status = 'active' AND p."trackInventory" AND p."reorderLevelMilli" > 0) x
     LEFT JOIN LATERAL (SELECT r."supplierId", r."supplierName", rl."unitPriceMinor" FROM purchase_receipt_lines rl JOIN purchase_receipts r ON r.id = rl."receiptId" AND r."organizationId" = rl."organizationId"
       WHERE rl."organizationId" = x."organizationId" AND rl."productId" = x.id AND r.kind = 'receipt' AND r.status = 'posted' ${branchSql(input, 'r')} ORDER BY r.date DESC, r.id DESC LIMIT 1) last ON true
-    WHERE x.qty + x.coming <= x.level AND NOT (x.design AND x.qty = 0 AND x.coming = 0) ORDER BY last."supplierName" NULLS LAST, x.name LIMIT 2000`);
+    WHERE x.qty + x.coming <= x.level AND NOT (x.design AND x.qty = 0 AND x.coming = 0) ORDER BY last."supplierName" NULLS LAST, x.name`);
   return result('reorder', [
     { key: 'name', label: 'Item' }, { key: 'sku', label: 'SKU' }, { key: 'qty', label: 'In stock', qty: true }, { key: 'level', label: 'Reorder at', qty: true }, { key: 'coming', label: 'On order', qty: true }, { key: 'suggested', label: 'Buy', qty: true }, { key: 'unit', label: 'Unit' },
     ...(canBuy ? [{ key: 'supplier', label: 'Last supplier' }, { key: 'price', label: 'Last price', money: true }] : []),
@@ -116,7 +116,7 @@ async function buildExpiring(input: ReportInput): Promise<ReportResult> {
     SELECT p.name, t."batchNo" AS batch, t."expiryDate" AS expiry, p.unit, SUM(b."qtyMilli") AS qty, MIN(COALESCE(t."costMinor", p."avgCostMinor")) AS cost
     FROM stock_balances b JOIN batches t ON t.id = b."batchId" AND t."organizationId" = b."organizationId" JOIN products p ON p.id = b."productId" AND p."organizationId" = b."organizationId"
     WHERE b."organizationId" = ${orgOf(input)}::uuid AND t."expiryDate" < now() + interval '30 days' ${branchSql(input, 'b')}
-    GROUP BY t.id, p.id HAVING SUM(b."qtyMilli") > 0 ORDER BY expiry, p.name LIMIT 2000`);
+    GROUP BY t.id, p.id HAVING SUM(b."qtyMilli") > 0 ORDER BY expiry, p.name`);
   return result('expiring', [{ key: 'name', label: 'Item' }, { key: 'batch', label: 'Batch' }, { key: 'expiry', label: 'Expires' }, { key: 'days', label: 'Days left' }, { key: 'qty', label: 'In stock', qty: true }, { key: 'unit', label: 'Unit' }, ...(canValue ? [{ key: 'value', label: 'Value at cost', money: true }] : [])],
     rows.map((r) => ({ name: r.name, batch: r.batch, expiry: r.expiry, days: inDays(r.expiry), qty: n(r.qty), unit: r.unit, ...(canValue ? { value: Math.round((n(r.cost) * n(r.qty)) / 1000) } : {}) })));
 }
@@ -127,7 +127,7 @@ async function buildWarrantyEnding(input: ReportInput): Promise<ReportResult> {
     FROM serials s JOIN products p ON p.id = s."productId" AND p."organizationId" = s."organizationId"
     JOIN sales_invoices i ON i."organizationId" = s."organizationId" AND i.id::text = s.sale->>'invoiceId'
     WHERE s."organizationId" = ${orgOf(input)}::uuid AND s.status = 'sold' AND s."warrantyUntil" >= now() AND s."warrantyUntil" < now() + interval '30 days' ${branchSql(input, 'i')}
-    ORDER BY until, p.name LIMIT 2000`);
+    ORDER BY until, p.name`);
   return result('warranty-ending', [{ key: 'name', label: 'Product' }, { key: 'serial', label: 'Serial / IMEI' }, { key: 'until', label: 'Warranty ends' }, { key: 'days', label: 'Days left' }, { key: 'customer', label: 'Customer' }, { key: 'phone', label: 'Phone' }, { key: 'number', label: 'Bill' }, { key: 'sold', label: 'Sold on' }],
     rows.map((r) => ({ name: r.name, serial: r.serial, until: r.until, days: inDays(r.until), customer: r.customer ?? 'Walk-in', phone: r.phone ?? '', number: r.number, sold: r.sold })));
 }

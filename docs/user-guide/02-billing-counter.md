@@ -129,6 +129,9 @@ reason. The first count, the new one, the person and the time all stay on the sh
 Every report reads from saved documents and can be exported to CSV. Boutiques, supermarkets and electronics shops see
 the reports of their trade first (see [Your trade](23-your-trade.md)).
 
+The sales register draws 200 bills at a time; press **Show more** for the next ones. The totals under the table are always
+those of the whole period you chose, and **Export CSV** has every bill of it, however many there are.
+
 **Export CSV** prepares the file in the background, so large reports do not hold up the screen. The **Exports**
 panel opens with a progress bar; when the file is ready, press **Download**. Your recent exports stay listed
 there and each file is kept for 24 hours — after that, run the export again. Only the person who started an

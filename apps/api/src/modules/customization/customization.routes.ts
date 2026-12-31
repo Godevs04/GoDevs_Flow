@@ -231,7 +231,11 @@ customizationRouter.get('/forms/:key/submissions/export', requirePermission('cor
   const key = String(req.params.key);
   const c = await getConfig<FormConfig>('forms', key);
   if (!c) throw notFound('Form');
-  const rows = await db().formSubmission.findMany({ where: { formKey: key, ...branchScopeOptional(req) }, orderBy: { createdAt: 'asc' }, take: 20_000 });
+  const where = { formKey: key, ...branchScopeOptional(req) };
+  const page = (after?: string) => db().formSubmission.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 2_000, ...(after ? { cursor: { id: after }, skip: 1 } : {}) });
+  const rows = await page();
+  // All of them, read in blocks.
+  for (let more = rows; more.length === 2_000;) rows.push(...(more = await page(more.at(-1)!.id)));
   const fields = c.data.fields;
   const header = ['Number', 'Submitted at', 'Submitted by', 'Form version', ...fields.map((f) => f.label)];
   const lines = rows.map((r) => [r.number, r.createdAt, r.submittedByName, r.formVersion, ...fields.map((f) => (r.values as Record<string, unknown> | null)?.[f.key])].map(answerCell));
