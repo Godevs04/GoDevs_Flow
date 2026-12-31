@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sharedDomain } from '../src/lib/auth-tokens';
 import { api, auth, login, PASSWORD, registerOrg, useDatabase } from './helpers';
 
 useDatabase();
@@ -127,5 +128,45 @@ describe('sessions', () => {
     expect((await api().get('/api/v1/auth/me').set(auth(cashierToken))).status).toBe(200);
     await api().patch(`/api/v1/users/${created.body.id}`).set(auth(owner.token)).send({ status: 'disabled' });
     expect((await api().get('/api/v1/auth/me').set(auth(cashierToken))).status).toBe(401);
+  });
+});
+
+describe('the readable mark of a renewal', () => {
+  const mark = (h: string[] | string | undefined) => ([] as string[]).concat(h ?? []).find((c) => c.startsWith('gdf_rn='));
+  const web = { 'x-gdf-client': 'web', origin: 'https://www.shop.example', host: 'api.shop.example' };
+
+  it('changes with every new refresh cookie, can be read by the website, and is worth nothing', async () => {
+    const { email } = await registerOrg();
+    const signIn = await api().post('/api/v1/auth/login').set(web).send({ email, password: PASSWORD });
+    const first = mark(signIn.headers['set-cookie'])!;
+    expect(first).toMatch(/Domain=shop\.example/);
+    expect(first).toMatch(/SameSite=Strict/);
+    expect(first).not.toMatch(/HttpOnly/);
+    const secret = refreshCookie(signIn.headers['set-cookie']);
+    expect(first).not.toContain(secret.slice('gdf_rt='.length));
+    expect(([] as string[]).concat(signIn.headers['set-cookie']!).find((c) => c.startsWith('gdf_rt='))).toMatch(/HttpOnly/);
+
+    const alone = await api().post('/api/v1/auth/refresh').set(web).set('cookie', first.split(';')[0]!);
+    expect(alone.status).toBe(401);
+
+    const again = await api().post('/api/v1/auth/refresh').set(web).set('cookie', secret);
+    expect(again.status).toBe(200);
+    expect(mark(again.headers['set-cookie'])!.split(';')[0]).not.toBe(first.split(';')[0]);
+
+    // The strict rule stays: a used cookie ends the session, and the mark goes too.
+    const used = await api().post('/api/v1/auth/refresh').set(web).set('cookie', secret);
+    expect(used.status).toBe(401);
+    expect(mark(used.headers['set-cookie'])).toMatch(/^gdf_rn=;.*Domain=shop\.example/);
+    const successor = await api().post('/api/v1/auth/refresh').set(web).set('cookie', refreshCookie(again.headers['set-cookie']));
+    expect(successor.status).toBe(401);
+  });
+
+  it('is shared only between addresses that belong together', () => {
+    expect(sharedDomain('api.godevsflow.com', 'www.godevsflow.com')).toBe('godevsflow.com');
+    expect(sharedDomain('api.godevsflow.com', 'godevsflow.com')).toBe('godevsflow.com');
+    expect(sharedDomain('flow.onrender.com', 'flow.vercel.app')).toBeUndefined();
+    expect(sharedDomain('a.com', 'b.com')).toBeUndefined();
+    expect(sharedDomain('10.0.0.1', '10.0.0.1')).toBeUndefined();
+    expect(sharedDomain('localhost', 'localhost')).toBeUndefined();
   });
 });
