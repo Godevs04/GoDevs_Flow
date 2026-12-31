@@ -136,7 +136,7 @@ it('other reports and files have no hidden end either', async () => {
 
   await made(put(b.token, '/customization/forms/visit', { data: { name: 'Visit', fields: [{ key: 'note', label: 'Note', type: 'text' }] } }) as never);
   await made(post(b.token, '/forms/visit/submissions', { values: { note: 'first' } }));
-  await admin((c) => c.query(`INSERT INTO form_submissions SELECT (jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid(), 'number', 'F' || g))).* FROM form_submissions s, generate_series(1, 20500) g WHERE s."organizationId" = $1`, [b.orgId]));
+  await admin((c) => c.query(`INSERT INTO form_submissions SELECT (jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid(), 'number', 'F' || g))).* FROM form_submissions s, generate_series(1, 20500) g WHERE s."organizationId" = $1`, [b.orgId]).then(() => c.query('ANALYZE form_submissions')));
   const csv = parseCsv((await read(b.token, '/forms/visit/submissions/export')).text);
   expect(csv).toHaveLength(20_502);
   expect(new Set(csv.map((r) => r[0])).size).toBe(20_502);
@@ -148,6 +148,8 @@ it('other reports and files have no hidden end either', async () => {
     await c.query(`CREATE TEMP TABLE e AS SELECT j.*, gen_random_uuid() AS nid, g FROM journal_entries j, generate_series(1, 2600) g WHERE j."organizationId" = $1 AND j.memo = 'Opening'`, [b.orgId]);
     await c.query(`INSERT INTO journal_entries SELECT (jsonb_populate_record(j, jsonb_build_object('id', e.nid, 'number', 'X' || e.g))).* FROM e JOIN journal_entries j ON j.id = e.id`);
     await c.query(`INSERT INTO journal_lines SELECT (jsonb_populate_record(l, jsonb_build_object('id', gen_random_uuid(), 'entryId', e.nid))).* FROM e JOIN journal_lines l ON l."entryId" = e.id`);
+    // Without this the database plans for a nearly empty table, and the ledger takes several hundred times as long.
+    await c.query('ANALYZE journal_entries, journal_lines');
   });
   const p = `/accounts/${cash.id}/ledger?from=2026-01-01&to=2026-01-31`;
   expect(await get(b.token, p).then((r) => [r.lines.length, r.totalLines, r.closingMinor])).toEqual([2_000, 2_601, 260_100]);
