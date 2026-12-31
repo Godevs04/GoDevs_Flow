@@ -48,6 +48,7 @@ for (const [n, viewport] of [['desk', { width: 1280, height: 900 }], ['phone', {
     await page.screenshot({ path: `${SHOTS}/p10-settings-${n}.png` });
     if (n === 'desk') await expect(page.getByRole('link', { name: 'Alterations' })).toBeVisible();
     await page.goto('/app/alterations');
-    await expect(page.getByRole('button', { name: 'New job' })).toBeVisible();
+    // An empty list offers the button a second time.
+    await expect(page.getByRole('button', { name: 'New job' }).first()).toBeVisible();
   });
 }

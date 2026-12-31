@@ -1,5 +1,5 @@
 /** A design with its sizes and colours in one table: stock in every place, prices and codes in bulk, copying a design, and the usual size mixes. */
-import { compareSizes, isColourAxis, isSizeAxis, variantCodes } from '@godevsflow/shared/industry';
+import { compareSizes, compareVariants, isColourAxis, isSizeAxis, variantCodes } from '@godevsflow/shared/industry';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -26,7 +26,8 @@ export async function familyOf(id: string, status: 'active' | 'any' = 'active') 
   const all = await db().product.findMany({ where: { OR: [{ id: mainId }, { variantGroupId: mainId }], ...(status === 'active' ? { status: 'active' as const } : {}) } });
   const main = all.find((p) => p.id === mainId) ?? (await db().product.findUnique({ where: { id: mainId } }));
   if (!main) throw notFound('Product');
-  return { main, variants: all.filter((p) => p.id !== mainId) };
+  // The database gives rows in any order, and order and receipt lines are made in the order of this list.
+  return { main, variants: all.filter((p) => p.id !== mainId).sort((a, b) => compareVariants(attrsOf(a), attrsOf(b)) || a.name.localeCompare(b.name)) };
 }
 type Attrs = Record<string, string>;
 export const attrsOf = (p: { attributes: unknown }): Attrs => (p.attributes && typeof p.attributes === 'object' ? (p.attributes as Attrs) : {});
