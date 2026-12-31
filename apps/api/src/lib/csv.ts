@@ -16,9 +16,8 @@ export function csvCell(v: CsvCell): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function toCsv(rows: readonly (readonly CsvCell[])[]): string {
-  return `\ufeff${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}`;
-}
+export const csvRows = (rows: readonly (readonly CsvCell[])[]) => rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+export const toCsv = (rows: readonly (readonly CsvCell[])[]) => `\ufeff${csvRows(rows)}`;
 
 /** Exact rupees string from paise (no floating point). */
 export function rupees(minor: number): string {

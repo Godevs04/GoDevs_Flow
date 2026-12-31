@@ -44,10 +44,14 @@ defineTrackedJob<ExportInput>('export.csv', {
     const [group, key] = i.kind.split(':') as [string, string];
     await ctx.progress(10);
     if (group === 'report') {
-      const r = await REPORT_EXPORTS[key]!.build({ auth: ctx.auth, query: { ...i.params } });
-      await ctx.progress(70);
-      const data = Buffer.from(reportCsv(r), 'utf8');
-      return { summary: `${r.rows.length.toLocaleString('en-IN')} row${r.rows.length === 1 ? '' : 's'}`, rows: r.rows.length, file: { filename: `${r.name}-${stamp(i.params)}.csv`, contentType: 'text/csv; charset=utf-8', data } };
+      const report = REPORT_EXPORTS[key]!;
+      const input = { auth: ctx.auth, query: { ...i.params } };
+      const whole = report.file ? await report.file(input, ctx.progress) : null;
+      const r = whole ? null : await report.build(input);
+      await ctx.progress(90);
+      const data = whole?.data ?? Buffer.from(reportCsv(r!), 'utf8');
+      const rows = whole?.rows ?? r!.rows.length;
+      return { summary: `${rows.toLocaleString('en-IN')} row${rows === 1 ? '' : 's'}`, rows, file: { filename: `${r?.name ?? key}-${stamp(i.params)}.csv`, contentType: 'text/csv; charset=utf-8', data } };
     }
     const kind = key as StatementKind;
     const d = await buildStatement(kind, { from: i.params.from, to: i.params.to, branchIds: branchIdsFor({ auth: ctx.auth, query: { ...i.params } }) });

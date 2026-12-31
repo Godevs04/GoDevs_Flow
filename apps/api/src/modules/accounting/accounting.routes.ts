@@ -82,8 +82,8 @@ accountingRouter.get('/accounts/:id/ledger', requirePermission('accounting.journ
     SELECT e.id, e.date, e.number, e.memo, e.kind::text AS kind, e."sourceKind", e."sourceId", e."sourceNumber", l."debitMinor" AS debit, l."creditMinor" AS credit
     ${join}
     WHERE l."organizationId" = ${org}::uuid AND l."accountId" = ${id}::uuid AND e.date <= ${t} ${f ? Prisma.sql`AND e.date >= ${f}` : Prisma.empty} ${mine}
-    ORDER BY e.date, e.id, l."lineNo" LIMIT 2000`);
-  // The screen lists the first lines only; the closing balance and the line count cover the whole period.
+    ORDER BY e.date, e.id, l."lineNo" LIMIT ${Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 2_000, 1), 50_000)}`);
+  // The screen lists the first lines only, a file asks for more; the closing balance and the line count cover the whole period.
   const [whole] = await rawQuery<{ n: bigint; dr: bigint | null; cr: bigint | null }>(Prisma.sql`
     SELECT COUNT(*) AS n, SUM(l."debitMinor") AS dr, SUM(l."creditMinor") AS cr ${join}
     WHERE l."organizationId" = ${org}::uuid AND l."accountId" = ${id}::uuid AND e.date <= ${t} ${f ? Prisma.sql`AND e.date >= ${f}` : Prisma.empty} ${mine}`);

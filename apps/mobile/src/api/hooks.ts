@@ -51,6 +51,19 @@ export function useList<T, P extends Page<T> = Page<T>>(path: string, q: Query =
   });
 }
 
+/** A report. The one with a row for every bill comes in pages; `next` says where the following page starts. */
+export function useReport<R extends { rows: unknown[]; next?: string | null }>(path: string, q: Query, enabled: boolean, paged: boolean) {
+  const { key, ready } = useScope();
+  return useInfiniteQuery({
+    queryKey: [...key, path, 'report', q],
+    queryFn: ({ pageParam, signal }) => api.get<R>(path, paged ? { ...q, limit: 50, cursor: pageParam } : q, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+    placeholderData: keepWithin([...key, path]),
+    enabled: enabled && ready,
+  });
+}
+
 /** A write. On success every cached read is refetched when next shown, since one posting touches stock, ledgers and totals. */
 export function useWrite<I, O>(fn: (input: I) => Promise<O>, onDone?: (out: O, input: I) => void) {
   const qc = useQueryClient();

@@ -3,7 +3,7 @@ import { evaluate } from '@godevsflow/shared/permissions';
 import { Prisma } from '../../db/client';
 import type { TenantAuth } from '../../middleware/auth';
 import { branchScope, type ScopeSource } from '../../lib/list';
-import { businessDay, milliQty, rupees, toCsv } from '../../lib/csv';
+import { businessDay, csvRows, milliQty, rupees, toCsv } from '../../lib/csv';
 
 /** What a report needs: the user's permissions/branch access and the query. Requests and background jobs both provide it. */
 export interface ReportInput {
@@ -29,11 +29,12 @@ export function range(input: { query: Record<string, unknown> }) {
 /** The export permission for row-level reports (either the POS or the accounting one). */
 export const canExportReports = (auth: TenantAuth) => evaluate(auth, 'pos.report.export').allowed || evaluate(auth, 'accounting.report.export').allowed;
 
+const fmt = (c: ReportColumn, v: unknown) => (c.money && typeof v === 'number' ? rupees(v) : c.qty && typeof v === 'number' ? milliQty(v) : (v as string | number | Date | null | undefined));
+const table = (columns: ReportColumn[], rows: Record<string, unknown>[], head: boolean) => [...(head ? [columns.map((c) => c.label)] : []), ...rows.map((row) => columns.map((c) => fmt(c, row[c.key])))];
 /** CSV text for a report result: amounts as exact rupees, quantities from milli-units. */
-export function reportCsv(r: ReportResult) {
-  const fmt = (c: ReportColumn, v: unknown) => (c.money && typeof v === 'number' ? rupees(v) : c.qty && typeof v === 'number' ? milliQty(v) : (v as string | number | Date | null | undefined));
-  return toCsv([r.columns.map((c) => c.label), ...r.rows.map((row) => r.columns.map((c) => fmt(c, row[c.key])))]);
-}
+export const reportCsv = (r: ReportResult) => toCsv(table(r.columns, r.rows, true));
+/** The same lines without the mark at the start of a file, for a file that is made in blocks. */
+export const csvLines = (columns: ReportColumn[], rows: Record<string, unknown>[], head = false) => csvRows(table(columns, rows, head));
 
 /** Sends JSON, or CSV when ?format=csv (export permission required). */
 export function send(req: Request, res: Response, r: ReportResult) {

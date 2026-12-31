@@ -125,18 +125,30 @@ export function AccountLedgerPage() {
   const { id } = useParams();
   const can = useCan();
   const [period, setPeriod] = useState<{ key: PeriodKey; from: string; to: string }>({ key: 'this_month', ...periodRange('this_month') });
+  const read = (limit?: number) => tenantApi.get<{ account: Account; openingMinor: number; closingMinor: number; totalLines: number; lines: LedgerRow[] }>(`/accounts/${id}/ledger`, { from: period.from, to: period.to, limit });
   const ledger = useQuery({
     queryKey: ['ledger', id, period.from, period.to],
-    queryFn: () => tenantApi.get<{ account: Account; openingMinor: number; closingMinor: number; totalLines: number; lines: LedgerRow[] }>(`/accounts/${id}/ledger`, { from: period.from, to: period.to }),
+    queryFn: () => read(),
     placeholderData: (p) => p,
   });
   const a = ledger.data?.account;
   const dr = sumMinor(ledger.data?.lines.map((l) => l.debit) ?? []);
   const cr = sumMinor(ledger.data?.lines.map((l) => l.credit) ?? []);
-  const csv = () => ledger.data && downloadCsv(`ledger-${a?.code}-${period.from}-${period.to}.csv`, [
+  // The screen lists the first entries only. A file has all of them, or is not made.
+  const file = useMutation({
+    mutationFn: async () => {
+      const d = ledger.data!.totalLines > ledger.data!.lines.length ? await read(50_000) : ledger.data!;
+      if (d.totalLines > d.lines.length) throw new Error(`This period has ${d.totalLines.toLocaleString('en-IN')} entries, too many for one file. Choose a shorter period.`);
+      return d;
+    },
+    onSuccess: (d) => save(d),
+    onError: toast.error,
+  });
+  const csv = () => { if (ledger.data) file.mutate(); };
+  const save = (d: NonNullable<typeof ledger.data>) => downloadCsv(`ledger-${a?.code}-${period.from}-${period.to}.csv`, [
     ['Date', 'Entry', 'Source', 'Memo', 'Debit', 'Credit', 'Balance'],
-    ['', '', '', 'Opening balance', '', '', rupees(ledger.data.openingMinor)],
-    ...ledger.data.lines.map((l) => [date(l.date), l.number, SOURCE_LABEL[l.source?.kind ?? ''] ?? l.source?.kind ?? '', l.memo ?? '', l.debit ? rupees(l.debit) : '', l.credit ? rupees(l.credit) : '', rupees(l.balance)]),
+    ['', '', '', 'Opening balance', '', '', rupees(d.openingMinor)],
+    ...d.lines.map((l) => [date(l.date), l.number, SOURCE_LABEL[l.source?.kind ?? ''] ?? l.source?.kind ?? '', l.memo ?? '', l.debit ? rupees(l.debit) : '', l.credit ? rupees(l.credit) : '', rupees(l.balance)]),
   ]);
   return (
     <>
