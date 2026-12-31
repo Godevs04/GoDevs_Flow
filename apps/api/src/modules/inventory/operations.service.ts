@@ -268,7 +268,7 @@ export async function cancelTransfer(ctx: Ctx, id: string) {
 
 const COUNT_ITEMS = 2000;
 
-/** Starts a physical count with the system quantities frozen at this moment. A larger range is counted in parts, never cut off silently. */
+/** Starts a physical count. Each line shows the stock of this moment until it is counted (saveCount). A larger range is counted in parts, never cut off silently. */
 export async function startCount(ctx: Ctx, input: { warehouseId: string; categoryId?: string; note?: string; part?: number }) {
   return inTransaction(async (tx) => {
     const wh = await warehouseOf(ctx, input.warehouseId);
@@ -301,7 +301,10 @@ export async function startCount(ctx: Ctx, input: { warehouseId: string; categor
   });
 }
 
-/** Lines are addressed by their position in the count (`index`, 0-based) as before. */
+/**
+ * Lines are addressed by their position in the count (`index`, 0-based) as before. A quantity is compared with the stock of the moment it
+ * is entered, not of the start of the count, so what is sold or received in between is not taken for a difference.
+ */
 export async function saveCount(_ctx: Ctx, id: string, counted: { index: number; countedQtyMilli: number | null }[]) {
   return inTransaction(async (tx) => {
     // Lock the count row so a concurrent post cannot slip between the check and the line updates.
@@ -312,7 +315,9 @@ export async function saveCount(_ctx: Ctx, id: string, counted: { index: number;
       const line = c.lines[x.index];
       if (!line) continue;
       if (x.countedQtyMilli != null && (!Number.isSafeInteger(x.countedQtyMilli) || x.countedQtyMilli < 0)) throw new AppError('VALIDATION_FAILED', 'Counted quantity cannot be negative');
-      await tx.stockCountLine.update({ where: { id: line.id }, data: { countedQtyMilli: x.countedQtyMilli } });
+      if (x.countedQtyMilli === line.countedQtyMilli) continue;
+      const now = await tx.stockBalance.aggregate({ where: { warehouseId: c.warehouseId, productId: line.productId, ...(line.batchId ? { batchId: line.batchId } : {}) }, _sum: { qtyMilli: true } });
+      await tx.stockCountLine.update({ where: { id: line.id }, data: { countedQtyMilli: x.countedQtyMilli, systemQtyMilli: now._sum.qtyMilli ?? 0 } });
     }
     const after = await tx.stockCount.findFirst({ where: { id, status: 'draft' }, include: LINES });
     if (!after) throw new AppError('INVALID_STATE', 'Only draft counts can be edited');
@@ -320,7 +325,7 @@ export async function saveCount(_ctx: Ctx, id: string, counted: { index: number;
   });
 }
 
-/** Posts the differences between counted and system quantity as one adjustment. */
+/** Posts the differences between counted and system quantity as one adjustment. Both are of the moment of counting, so what moved since then stays. */
 export async function postCount(ctx: Ctx, id: string) {
   return inTransaction(async (tx) => {
     const r = await tx.stockCount.updateMany({ where: { id, status: 'draft' }, data: { status: 'posted', postedBy: ctx.userId } });

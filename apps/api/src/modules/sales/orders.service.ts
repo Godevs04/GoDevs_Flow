@@ -72,7 +72,7 @@ export async function priceOrder(ctx: Ctx, input: OrderInput, agreedBefore = fal
       const p = l.p!;
       const whole = wholeQtyError(p, l.qtyMilli);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
-      return { lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, unit: p.unit, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: input.lines[i]!.discountRate ?? 0, discountMinor: input.lines[i]!.discountMinor ?? 0, taxRate: l.calc.taxRate, totalMinor: calc.lines[i]!.totalMinor, priceListId: l.priceListId };
+      return { lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, unit: p.unit, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: input.lines[i]!.discountRate ?? 0, discountMinor: input.lines[i]!.discountMinor ?? 0, taxRate: calc.lines[i]!.taxRate, totalMinor: calc.lines[i]!.totalMinor, priceListId: l.priceListId };
     }),
   };
 }

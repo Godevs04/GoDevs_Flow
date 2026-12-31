@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { barcodeForms, barcodeProblem, ean13, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
+import { barcodeForms, barcodeProblem, ean13, followsPrice, GST_BY_PRICE, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
 import { experienceFor, isSizeAxis, productDetails, readTradeConfig, type SizeSystem, variantCodes } from '@godevsflow/shared/industry';
 import { rupees } from '../../lib/csv';
 import { audit, diff } from '../../lib/audit';
@@ -236,6 +236,8 @@ const usualSizeSystem = async (): Promise<SizeSystem> => readTradeConfig((await 
 const systemOf = (details: unknown) => (details as { footwear?: { sizeSystem?: SizeSystem } } | null)?.footwear?.sizeSystem;
 /** A style and all its sizes are written in one system. The numbers are never changed. */
 const setSizeSystem = (orgId: string, styleId: string, system: SizeSystem) => rawExecute(Prisma.sql`UPDATE products SET details = COALESCE(details, '{}'::jsonb) || jsonb_build_object('footwear', COALESCE(details->'footwear', '{}'::jsonb) || jsonb_build_object('sizeSystem', ${system}::text)) WHERE "organizationId" = ${orgId}::uuid AND ("variantGroupId" = ${styleId}::uuid OR id = ${styleId}::uuid)`);
+/** On its own, so that the other facts of each size stay as they are. */
+const setGstByPrice = (orgId: string, id: string, on: boolean, family: boolean) => rawExecute(Prisma.sql`UPDATE products SET details = CASE WHEN ${on} THEN COALESCE(details, '{}'::jsonb) || '{"gstByPrice": true}'::jsonb ELSE NULLIF(details - 'gstByPrice', '{}'::jsonb) END WHERE "organizationId" = ${orgId}::uuid AND (id = ${id}::uuid ${family ? Prisma.sql`OR "variantGroupId" = ${id}::uuid` : Prisma.empty})`);
 
 catalogRouter.get('/products/export', requirePermission('catalog.product.view'), async (req, res) => {
   const csv = await writeProductSheet({ trade: await sheetTrade(), cost: evaluate(req.auth!, 'catalog.price.view').allowed, archived: req.query.status === 'archived' });
@@ -314,6 +316,7 @@ catalogRouter.post('/products', requirePermission('catalog.product.create'), asy
   const orgId = req.auth!.organizationId;
   const custom = await customFromBody(req, 'product');
   const { menu, attributes, details, ...rest } = input;
+  if (followsPrice(input)) rest.taxRate = GST_BY_PRICE.rate;
   const add = async (idempotencyKey?: string) => db().product.create({ data: {
     ...productIn({ ...rest, menu: menu ?? undefined }),
     ...(input.kind === 'service' ? { trackInventory: false, tracking: 'none' as const } : {}),
@@ -405,9 +408,13 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
   checkProduct({ tracking: merged.tracking, isWeighed: merged.isWeighed });
   // An item already above its MRP can still be renamed or moved; changing a price has to put it right.
   const offerPriceMinor = input.offer === undefined ? before.offerPriceMinor : input.offer?.priceMinor ?? null;
-  const touched = (['salePriceMinor', 'mrpMinor', 'wholesalePriceMinor', 'mrpExempt', 'taxRate', 'cessRate', 'priceIncludesTax', 'kind', 'minAdvertisedMinor'] as const).some((f) => input[f] !== undefined && input[f] !== before[f]);
+  // The rate follows the price until another rate is chosen. An app that does not know the choice yet sends neither, and must not lose it.
+  const wasByPrice = followsPrice(before);
+  const byPrice = input.details?.gstByPrice ?? (wasByPrice && (input.taxRate === undefined || input.taxRate === before.taxRate));
+  if (byPrice) input.taxRate = GST_BY_PRICE.rate;
+  const touched = byPrice !== wasByPrice || (['salePriceMinor', 'mrpMinor', 'wholesalePriceMinor', 'mrpExempt', 'taxRate', 'cessRate', 'priceIncludesTax', 'kind', 'minAdvertisedMinor'] as const).some((f) => input[f] !== undefined && input[f] !== before[f]);
   if (touched || offerPriceMinor !== before.offerPriceMinor) {
-    const now = { ...before, ...input, offerPriceMinor } as typeof before;
+    const now = { ...before, ...input, details: { gstByPrice: byPrice }, offerPriceMinor } as typeof before;
     assertItemMrp(now);
     assertAdvertised(now);
     for (const u of await db().productUnit.findMany({ where: { productId: id, archivedAt: null, forSale: true } })) {
@@ -429,6 +436,10 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
     if (now && !wanted) details = { ...sent, footwear: { ...sent?.footwear, sizeSystem: now } } as typeof sent;
     if (own && wanted && wanted !== now) system = wanted;
   }
+  if (details !== undefined) {
+    const { gstByPrice: _g, ...facts } = details ?? {};
+    details = byPrice ? { ...facts, gstByPrice: true } : Object.keys(facts).length ? facts : null;
+  }
   const data = {
     ...productIn({ ...rest, ...(menu !== undefined ? { menu } : {}) }),
     // A service never holds stock; the CHECK on products enforces it too.
@@ -446,13 +457,14 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
       if (toVariants && (saved.variantGroupId ?? id) === id) {
         const shared = Object.fromEntries((['brand', 'categoryId', 'hsn', 'taxRate', 'cessRate', 'priceIncludesTax', 'description', 'minAdvertisedMinor', 'nonReturnable', 'details'] as const).filter((f) => f in data).map((f) => [f, (data as Record<string, unknown>)[f]]));
         const family = await tx.product.findMany({ where: { variantGroupId: id, id: { not: id } } });
-        for (const v of family) { const now = { ...v, ...shared, details: null } as typeof v; assertItemMrp(now); assertAdvertised(now); }
+        for (const v of family) { const now = { ...v, ...shared, details: { gstByPrice: byPrice } } as typeof v; assertItemMrp(now); assertAdvertised(now); }
         if (family.length && Object.keys(shared).length) await tx.product.updateMany({ where: { id: { in: family.map((v) => v.id) } }, data: shared });
       }
       if (system) await setSizeSystem(req.auth!.organizationId, id, system);
+      if (details === undefined && byPrice !== wasByPrice) await setGstByPrice(req.auth!.organizationId, id, byPrice, Boolean(toVariants));
       return saved;
     });
-    const changes = diff({ ...before, sizeSystem: systemOf(before.details) } as unknown as Record<string, unknown>, { ...p, sizeSystem: systemOf(p.details) } as unknown as Record<string, unknown>, ['sizeSystem', 'name', 'salePriceMinor', 'mrpMinor', 'mrpExempt', 'taxRate', 'hsn', 'tracking', 'reorderLevelMilli', 'minAdvertisedMinor']);
+    const changes = diff({ ...before, gstByPrice: wasByPrice, sizeSystem: systemOf(before.details) } as unknown as Record<string, unknown>, { ...p, gstByPrice: byPrice, sizeSystem: systemOf(p.details) } as unknown as Record<string, unknown>, ['sizeSystem', 'gstByPrice', 'name', 'salePriceMinor', 'mrpMinor', 'mrpExempt', 'taxRate', 'hsn', 'tracking', 'reorderLevelMilli', 'minAdvertisedMinor']);
     if (Object.keys(changes).length) await audit(req, { action: 'product.updated', entity: 'product', entityId: id, changes, summary: `Item ${p.name} updated` });
     res.json(productOut(p));
   } catch (e) {

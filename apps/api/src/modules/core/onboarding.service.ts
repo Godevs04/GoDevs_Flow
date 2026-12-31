@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { includedModulesFor, SYSTEM_ROLES, type RegisterInput } from '@godevsflow/shared';
 import { dealersFor, onlyAsked, setupQuestions } from '@godevsflow/shared/industry';
-import { db, inTransaction } from '../../db/client';
+import { db, inTransaction, type Prisma } from '../../db/client';
 import { hashPassword } from '../../lib/auth-tokens';
 import { AppError, conflict } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { copyOfPlan, FOR_SALE } from '../platform/plans';
+import { FIRST_RULES } from '../sales/numbering';
 import { startSetup, switchOnDealers } from './experience.service';
 import { assertTradeOpen } from './industry-change.service';
 import { readInvitation } from './trade-invitation';
@@ -65,7 +66,7 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
       await tx.warehouse.create({ data: { name: 'Main store', code: 'MAIN-ST', branchId: branch.id, type: 'store' } });
       // By name after the main store, which stays the usual place to sell from. Left out where the plan allows only one place.
       if (setup?.stock === 'stock_room') await tx.warehouse.create({ data: { name: 'Stock room', code: 'STOCK', branchId: branch.id, type: 'warehouse' } });
-      if (Object.keys(rules).length) await tx.businessSettings.create({ data: { tradeConfig: rules } });
+      await tx.businessSettings.create({ data: { ...(Object.keys(rules).length ? { tradeConfig: rules } : {}), numberRules: FIRST_RULES as unknown as Prisma.InputJsonValue } });
       const roles = await Promise.all(
         SYSTEM_ROLES.map((r) =>
           tx.role.create({

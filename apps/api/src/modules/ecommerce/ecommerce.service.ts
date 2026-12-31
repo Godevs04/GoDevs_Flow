@@ -20,7 +20,7 @@ import { calculateDocument, mrpError, type CalcLineInput } from '@godevsflow/sha
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { saleRates, sellerGstin } from '../../lib/gst';
+import { saleRates, saleTax, sellerGstin } from '../../lib/gst';
 import { newId } from '../../lib/ids';
 import { currentTenant, runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { branchContext, priceFor } from '../sales/sales.service';
@@ -170,7 +170,7 @@ export async function priceCart(ctx: Ctx, store: StoreRow, items: CartItem[], op
   const { sellerState, branch, org } = await branchContext(ctx, store.branchId, store.warehouseId);
   const registered = Boolean(sellerGstin(branch, org));
   const interState = Boolean(opts.stateCode && sellerState && opts.stateCode !== sellerState);
-  const calcInput: CalcLineInput[] = lines.map((l, i) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: discounts[i], ...saleRates(registered, l.taxRate, l.cessRate), priceIncludesTax: l.priceIncludesTax }));
+  const calcInput: CalcLineInput[] = lines.map((l, i) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: discounts[i], ...saleTax(registered, pById.get(l.productId)), priceIncludesTax: l.priceIncludesTax }));
   if (shippingMinor) calcInput.push({ qtyMilli: 1000, unitPriceMinor: shippingMinor, ...saleRates(registered, ship?.taxRate ?? SHIPPING_DEFAULT.taxRate, ship?.cessRate ?? 0), priceIncludesTax: ship?.priceIncludesTax ?? true });
   const calc = lines.length ? calculateDocument(calcInput, { interState, roundToRupee: ctx.settings.roundToRupee }) : null;
   return {

@@ -42,7 +42,7 @@ export const amirtham: OrgSpec = {
   suppliers: [
     { name: 'Pasumai Milk Foods', gstin: '33AAKFP6612C1Z8', city: 'Salem', state: 'Tamil Nadu', phone: '9442066001', terms: 7, supplies: ['Ghee', 'Paneer and curd'] },
     { name: 'Vennai Agencies', gstin: '33AALFV2204D1Z1', city: 'Erode', state: 'Tamil Nadu', phone: '9442066002', terms: 15, supplies: ['Butter and cheese', 'Sweets and snacks'] },
-    { name: 'Karavai Distributors', city: 'Namakkal', state: 'Tamil Nadu', phone: '9442066003', terms: 10, supplies: ['Milk and drinks', 'Other foods'] },
+    { name: 'Karavai Distributors', gstin: '33AAHFK4421D1Z6', city: 'Namakkal', state: 'Tamil Nadu', phone: '9442066003', terms: 10, supplies: ['Milk and drinks', 'Other foods'] },
   ],
   employees: [
     { name: 'Suresh K', designation: 'Cashier', department: 'Store', ctc: 16_500, joined: '2024-06-03', gender: 'male' },

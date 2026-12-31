@@ -1,4 +1,4 @@
-import { calculateDocument, ordersInPlan, stateCodeOf, type CalcLineInput, mrpError, wholeQtyError } from '@godevsflow/shared/billing';
+import { calculateDocument, lineTax, ordersInPlan, stateCodeOf, type CalcLineInput, type LineTax, type TaxedItem, mrpError, wholeQtyError } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawExecute } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -9,7 +9,7 @@ import { itemMrpProblem } from '../catalog/mrp';
 import { boughtIn, loadPacks } from '../catalog/packs';
 import { cashPaidOut, cashPutBack, type DrawerChoice } from '../sales/cash-drawer';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
-import { moveStock, receiveSerials, shiftSerials, undoAverageCost, updateAverageCost, upsertBatch } from '../inventory/stock.service';
+import { moveStock, receiveSerials, shiftSerials, takeOutAtCost, updateAverageCost, upsertBatch } from '../inventory/stock.service';
 import { branchContext, inCurrentGstMonth } from '../sales/sales.service';
 import { assertNewDelivery, lockSupplierReceipts, type SeparateFrom } from './duplicates';
 import { PAYMENT_INCLUDE, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
@@ -54,6 +54,18 @@ export interface ReceiptInput {
 }
 
 const day = (v: string | undefined) => (v ? new Date(v) : null);
+
+/**
+ * The GST of a line on a supplier's bill. Only a registered supplier can charge it, and without their GSTIN it can never be claimed,
+ * so it is not booked: the rate is 0, and a rate typed all the same is refused with the way out. Otherwise the typed rate, or the item's.
+ */
+export function supplierTax(supplier: { name: string; gstin?: string | null }, p: (TaxedItem & { cessRate?: number | null }) | undefined, typed: number | undefined, i: number): LineTax & { cessRate: number } {
+  if (!supplier.gstin?.trim()) {
+    if (typed) throw new AppError('VALIDATION_FAILED', `${supplier.name} has no GSTIN on record, so there is no GST to claim. Enter their GSTIN on the supplier's page, or set the GST rate to 0%.`, { fields: { [`lines.${i}.taxRate`]: 'The supplier has no GSTIN' } });
+    return { taxRate: 0, cessRate: 0 };
+  }
+  return { ...(typed != null ? { taxRate: typed } : lineTax(p)), cessRate: p?.cessRate ?? 0 };
+}
 
 async function supplierContext(supplierId: string, sellerState?: string | null) {
   const supplier = await db().supplier.findFirst({ where: { id: supplierId, archivedAt: null } });
@@ -113,7 +125,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       const whole = wholeQtyError(p, l.qtyMilli) ?? wholeQtyError(p, l.freeQtyMilli ?? 0);
       if (whole) throw new AppError('VALIDATION_FAILED', whole, { fields: { [`lines.${i}.qtyMilli`]: 'Whole number' } });
       if (p.tracking === 'serial' && (l.serialNos?.length ?? 0) * 1000 !== l.qtyMilli + (l.freeQtyMilli ?? 0)) throw new AppError('VALIDATION_FAILED', `Enter one serial number per unit of ${p.name}`, { fields: { [`lines.${i}.serialNos`]: 'Serial count must match quantity' } });
-      return { qtyMilli: input.lines[i]!.qtyMilli, unitPriceMinor: input.lines[i]!.unitPriceMinor, discountRate: l.discountRate, taxRate: l.taxRate ?? p.taxRate ?? 0, cessRate: p.cessRate ?? 0, priceIncludesTax: false };
+      return { qtyMilli: input.lines[i]!.qtyMilli, unitsMilli: l.qtyMilli, unitPriceMinor: input.lines[i]!.unitPriceMinor, discountRate: l.discountRate, ...supplierTax(supplier, p, l.taxRate, i), priceIncludesTax: false };
     });
     let calc;
     try {
@@ -177,7 +189,7 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
       if (Object.keys(priceUpdate).length) await tx.product.update({ where: { id: p.id }, data: priceUpdate });
       lines.push({
         lineNo: i + 1, productId: p.id, name: p.name, sku: p.sku, hsn: p.hsn, unit: p.unit, qtyMilli: l.qtyMilli, freeQtyMilli: l.freeQtyMilli ?? 0, unitPriceMinor: l.unitPriceMinor, ...(bought[i]!.pack ?? {}),
-        discountRate: l.discountRate, cessRate: p.cessRate ?? 0, priceIncludesTax: false, ...c,
+        discountRate: l.discountRate, cessRate: calcLines[i]!.cessRate ?? 0, priceIncludesTax: false, ...c,
         batchNo: l.batchNo?.trim().toUpperCase(), expiryDate: l.expiryDate ? new Date(l.expiryDate) : undefined, mfgDate: l.mfgDate ? new Date(l.mfgDate) : undefined,
         packedDate: day(l.packedDate), bestBeforeDate: day(l.bestBeforeDate), rejectedQtyMilli: l.rejectedQtyMilli ?? 0, rejectReason: l.rejectedQtyMilli ? l.rejectReason ?? null : null,
         mrpMinor: l.mrpMinor, salePriceMinor: l.salePriceMinor, serialNos: l.serialNos?.map((x) => x.trim().toUpperCase()) ?? [],
@@ -263,6 +275,7 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
     const ref = { kind: 'purchase_return', id, number };
     const { branchId, warehouseId } = rc;
     let stockValue = 0;
+    let costDifference = 0;
     const lines = [];
     for (const [i, { r, l }] of picked.entries()) {
       const p = products.get(l.productId);
@@ -279,8 +292,11 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
           if (moved.count !== candidates.length) throw new AppError('CONFLICT', 'Some of these serials were sold meanwhile. Reload and try again.');
           serials = candidates.map((x) => x.serialNo);
         }
-        await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId, qtyMilli: -r.qtyMilli, type: 'purchase_return', unitCostMinor: Math.round((c.taxableMinor * 1000) / r.qtyMilli), valueMinor: c.taxableMinor, ref, serialNos: serials, allowNegative: false, productName: p.name });
-        stockValue += c.taxableMinor;
+        // The goods leave at what the supplier credits, and the average of the rest follows.
+        const out = await takeOutAtCost(p.id, r.qtyMilli, c.taxableMinor);
+        await moveStock(ctx, { productId: p.id, warehouseId, branchId, batchId, qtyMilli: -r.qtyMilli, type: 'purchase_return', unitCostMinor: Math.round((out * 1000) / r.qtyMilli), valueMinor: out, ref, serialNos: serials, allowNegative: false, productName: p.name });
+        stockValue += out;
+        costDifference += c.taxableMinor - out;
       }
       const guard = await tx.purchaseReceiptLine.updateMany({ where: { id: l.id, returnedQtyMilli: { lte: l.qtyMilli - r.qtyMilli } }, data: { returnedQtyMilli: { increment: r.qtyMilli } } });
       if (guard.count !== 1) throw new AppError('INVALID_STATE', `${l.name} was already returned`);
@@ -301,7 +317,8 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
       memo: `Purchase return ${number} against ${rc.number}`, source: ref, postingKey: `purchase-return:${id}`, branchId,
       lines: [
         { account: '2000', debit: calc.totalMinor, party: { type: 'supplier', id: rc.supplierId } },
-        { account: '1200', credit: stockValue }, { account: '6500', credit: calc.taxableMinor - stockValue },
+        { account: '1200', credit: stockValue }, { account: '6500', credit: calc.taxableMinor - stockValue - costDifference },
+        ...(costDifference > 0 ? [{ account: '5200', credit: costDifference }] : costDifference < 0 ? [{ account: '5200', debit: -costDifference }] : []),
         { account: '1301', credit: calc.cgstMinor }, { account: '1302', credit: calc.sgstMinor }, { account: '1303', credit: calc.igstMinor }, { account: '1304', credit: calc.cessMinor },
         { account: '6400', credit: calc.roundOffMinor },
       ],
@@ -330,10 +347,12 @@ export async function voidPurchaseReceipt(ctx: Ctx, receiptId: string, reason: s
     if (rc.returns.length) throw new AppError('INVALID_STATE', 'Items on this goods receipt were returned. Return the rest instead of cancelling.');
     if (rc.allocations.length) throw new AppError('INVALID_STATE', 'A supplier payment was made against this bill. Cancel that payment first.');
     const ref = { kind: 'purchase_receipt_void', id: rc.id, number: rc.number };
+    let costDifference = 0;
     for (const m of await tx.stockMovement.findMany({ where: { refId: rc.id, type: 'purchase' }, orderBy: { date: 'asc' } })) {
       if (m.serialNos.length) await shiftSerials(ctx, m.productId, m.serialNos, { status: 'in_stock', warehouseId: m.warehouseId }, { status: 'returned_to_supplier' }, 'still in stock');
-      await undoAverageCost(m.productId, m.qtyMilli, m.valueMinor);
-      await moveStock(ctx, { productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId: m.batchId, qtyMilli: -m.qtyMilli, type: 'purchase_return', unitCostMinor: m.unitCostMinor, valueMinor: m.valueMinor, ref, reason: `Cancelled: ${reason}`.slice(0, 200), serialNos: m.serialNos, allowNegative: false });
+      const out = await takeOutAtCost(m.productId, m.qtyMilli, m.valueMinor);
+      costDifference += m.valueMinor - out;
+      await moveStock(ctx, { productId: m.productId, warehouseId: m.warehouseId, branchId: m.branchId, batchId: m.batchId, qtyMilli: -m.qtyMilli, type: 'purchase_return', unitCostMinor: m.unitCostMinor, valueMinor: out, ref, reason: `Cancelled: ${reason}`.slice(0, 200), serialNos: m.serialNos, allowNegative: false });
     }
     if (rc.purchaseOrderId) {
       await tx.$queryRaw(Prisma.sql`SELECT id FROM purchase_orders WHERE "organizationId" = ${orgId}::uuid AND id = ${rc.purchaseOrderId}::uuid FOR UPDATE`);
@@ -353,6 +372,8 @@ export async function voidPurchaseReceipt(ctx: Ctx, receiptId: string, reason: s
     await tx.purchaseReceipt.update({ where: { id: rc.id }, data: { status: 'void', voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, paidMinor: 0, balanceMinor: 0 } });
     await cashPutBack(ctx, 'supplier_payment', { id: rc.id, number: rc.number }, `Cancelled goods receipt ${rc.number}`);
     await reverseSource(ctx, rc.id, `Cancelled goods receipt ${rc.number}: ${reason}`);
+    // The posting goes back in full. Where the goods were worth something else by now, stock keeps the value of what is left.
+    if (costDifference) await postJournal(ctx, { memo: `Stock value after cancelling ${rc.number}`, source: ref, postingKey: `purchase-void-cost:${rc.id}`, branchId: rc.branchId, lines: costDifference > 0 ? [{ account: '1200', debit: costDifference }, { account: '5200', credit: costDifference }] : [{ account: '5200', debit: -costDifference }, { account: '1200', credit: -costDifference }] });
     return (await loadPurchaseReceipt(rc.id))!;
   });
 }

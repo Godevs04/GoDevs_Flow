@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SIZE_GROUPS, SIZE_SYSTEMS } from './sizes';
 
 /**
- * Facts of an item that only some trades have. They describe the item; price, tax and stock have their own fields and are refused here.
+ * Facts of an item that only some trades have. They describe the item; prices, the tax rate and stock have their own fields and are refused here.
  * Kept by section, so an item keeps its facts when the business changes its trade.
  */
 const text = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
@@ -30,10 +30,14 @@ export const foodDetails = z.strictObject({
   shelfLifeDays: z.number().int().positive().max(3650).optional(),
 }).refine((d) => (d.netMilli === undefined) === (d.netUnit === undefined), { message: 'Enter the amount and its unit', path: ['netUnit'] });
 
-export const productDetails = z.strictObject({ footwear: footwearDetails.optional(), food: foodDetails.optional() });
+export const productDetails = z.strictObject({
+  footwear: footwearDetails.optional(), food: foodDetails.optional(),
+  /** Shoes and clothes: the GST rate follows the price of a piece (billing/gst.ts), whatever `taxRate` says. */
+  gstByPrice: z.boolean().optional(),
+});
 export type FootwearDetails = Partial<z.infer<typeof footwearDetails>>;
 export type FoodDetails = Partial<z.infer<typeof foodDetails>>;
-export type ProductDetails = { footwear?: FootwearDetails; food?: FoodDetails };
+export type ProductDetails = { footwear?: FootwearDetails; food?: FoodDetails; gstByPrice?: boolean };
 
 /** The same amount in the other unit of its kind, or null when the two cannot be compared (500 g and 500 ml). */
 export function convertContent(milli: number, from: ContentUnit, to: ContentUnit): number | null {

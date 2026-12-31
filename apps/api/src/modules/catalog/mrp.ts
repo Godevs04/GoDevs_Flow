@@ -1,5 +1,5 @@
 /** The MRP limit on prices kept with an item. Bills and quotations are checked in sales/pricing.service.ts. */
-import { mrpApplies, mrpError, type MrpItem } from '@godevsflow/shared/billing';
+import { GST_BY_PRICE, mrpApplies, mrpError, type MrpItem } from '@godevsflow/shared/billing';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { requireTenant } from '../../lib/tenant-context';
@@ -41,7 +41,7 @@ export async function itemsAboveMrp(): Promise<string[]> {
   const org = requireTenant().organizationId;
   const near = await rawQuery<{ id: string }>(Prisma.sql`
     SELECT p.id FROM products p
-    CROSS JOIN LATERAL (SELECT GREATEST(p."salePriceMinor", p."wholesalePriceMinor", p."offerPriceMinor") * CASE WHEN p."priceIncludesTax" THEN 1 ELSE 1 + (p."taxRate" + p."cessRate") / 10000.0 END + 100 AS most) x
+    CROSS JOIN LATERAL (SELECT GREATEST(p."salePriceMinor", p."wholesalePriceMinor", p."offerPriceMinor") * CASE WHEN p."priceIncludesTax" THEN 1 ELSE 1 + (CASE WHEN p.details->>'gstByPrice' = 'true' THEN ${GST_BY_PRICE.above} ELSE p."taxRate" END + p."cessRate") / 10000.0 END + 100 AS most) x
     WHERE p."organizationId" = ${org}::uuid AND p.status = 'active' AND NOT p."mrpExempt" AND p.kind NOT IN ('service', 'menu_item') AND (
       (p."mrpMinor" > 0 AND x.most > p."mrpMinor")
       OR EXISTS (SELECT 1 FROM product_units u WHERE u."organizationId" = p."organizationId" AND u."productId" = p.id AND u."archivedAt" IS NULL)
@@ -55,7 +55,7 @@ export async function itemsAboveMrp(): Promise<string[]> {
 async function aboveMrpAmong(ids: string[]): Promise<string[]> {
   const items = await db().product.findMany({
     where: { id: { in: ids } },
-    select: { id: true, name: true, kind: true, mrpMinor: true, mrpExempt: true, taxRate: true, cessRate: true, priceIncludesTax: true, salePriceMinor: true, wholesalePriceMinor: true, offerPriceMinor: true, tracking: true, packs: { where: { archivedAt: null, forSale: true } } },
+    select: { id: true, name: true, kind: true, mrpMinor: true, mrpExempt: true, taxRate: true, cessRate: true, priceIncludesTax: true, details: true, salePriceMinor: true, wholesalePriceMinor: true, offerPriceMinor: true, tracking: true, packs: { where: { archivedAt: null, forSale: true } } },
   });
   const lots = items.some((i) => i.tracking === 'batch') ? await db().batch.findMany({ where: { productId: { in: ids }, mrpMinor: { gt: 0 }, balances: { some: { qtyMilli: { gt: 0 } } } }, select: { productId: true, mrpMinor: true } }) : [];
   const lowest = new Map<string, number>();

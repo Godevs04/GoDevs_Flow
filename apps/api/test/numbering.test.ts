@@ -25,7 +25,7 @@ describe('invoice numbering', () => {
   it('keeps the default format, applies an org pattern to new invoices only, and a branch rule over it', async () => {
     const { o, item, code } = await setup();
     const first = await sell(o, item.id);
-    expect(first.body.number).toBe(`INV/${code}/${fy()}/00001`);
+    expect(first.body.number).toBe(`INV/${fy()}/00001`);
 
     // invalid patterns are refused
     for (const pattern of ['INV-{BRANCH}', 'INV/{SEQ}/{SEQ}', 'INV/{DATE}/{SEQ}', 'INV {SEQ}']) {
@@ -38,7 +38,7 @@ describe('invoice numbering', () => {
     const second = await sell(o, item.id);
     expect(second.body.number).toBe(`TX-${fy()}-0001`);
     // the earlier invoice is untouched
-    expect((await api().get(`/api/v1/sales/${first.body.id}`).set(auth(o.token))).body.invoice.number).toBe(`INV/${code}/${fy()}/00001`);
+    expect((await api().get(`/api/v1/sales/${first.body.id}`).set(auth(o.token))).body.invoice.number).toBe(`INV/${fy()}/00001`);
 
     // a branch rule wins over the all-branch rule; credit notes keep their own default series
     expect((await settings(o, { numberRules: [{ series: 'INV', pattern: 'TX-{FY}-{SEQ}', pad: 4 }, { series: 'INV', branchId: o.branchId, pattern: '{BRANCH}/{SEQ}', pad: 6 }] })).status).toBe(200);
@@ -49,9 +49,12 @@ describe('invoice numbering', () => {
     expect(cn.status).toBe(201);
     expect(cn.body.number).toBe(`CN/${code}/${fy()}/00001`);
 
-    // back to the default: the original counter continues
+    // back to the first format: its counter continues
+    expect((await settings(o, { numberRules: [{ series: 'INV', pattern: 'INV/{FY}/{SEQ}', pad: 5 }] })).status).toBe(200);
+    expect((await sell(o, item.id)).body.number).toBe(`INV/${fy()}/00002`);
+    // without any rule, as in businesses from before: the branch is in the number
     expect((await settings(o, { numberRules: [] })).status).toBe(200);
-    expect((await sell(o, item.id)).body.number).toBe(`INV/${code}/${fy()}/00002`);
+    expect((await sell(o, item.id)).body.number).toBe(`INV/${code}/${fy()}/00001`);
   });
 
   it('never repeats a number under concurrency and skips numbers already taken', async () => {
@@ -72,7 +75,7 @@ describe('invoice numbering', () => {
     const b = await setup();
     expect((await settings(a.o, { numberRules: [{ series: 'INV', pattern: 'A-{SEQ}', pad: 2 }] })).status).toBe(200);
     expect((await sell(a.o, a.item.id)).body.number).toBe('A-01');
-    expect((await sell(b.o, b.item.id)).body.number).toBe(`INV/${b.code}/${fy()}/00001`);
+    expect((await sell(b.o, b.item.id)).body.number).toBe(`INV/${fy()}/00001`);
     // a branch of another organisation cannot be named
     expect((await settings(a.o, { numberRules: [{ series: 'INV', branchId: b.o.branchId, pattern: 'X{SEQ}', pad: 2 }] })).status).toBe(422);
   });

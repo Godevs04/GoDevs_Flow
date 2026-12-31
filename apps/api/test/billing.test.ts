@@ -27,7 +27,7 @@ describe('POS billing', () => {
     expect(sale.status).toBe(201);
     const inv = sale.body;
     expect(inv.totalMinor).toBe(224_000); // inclusive price: total equals the shelf price
-    expect(inv.number).toMatch(/^INV\/MAIN\/\d{2}-\d{2}\/00001$/);
+    expect(inv.number).toMatch(/^INV\/\d{2}-\d{2}\/00001$/);
     expect(inv.taxableMinor + inv.cgstMinor + inv.sgstMinor + inv.roundOffMinor).toBe(inv.totalMinor);
     expect(inv.cgstMinor).toBe(inv.sgstMinor);
     expect(inv.igstMinor).toBe(0);
