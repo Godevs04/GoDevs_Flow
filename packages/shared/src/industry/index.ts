@@ -4,6 +4,7 @@ import type { TradeSetup } from './config';
 export * from './sizes';
 export * from './details';
 export * from './config';
+export * from './questions';
 
 /**
  * What makes the one shared product feel right for a trade. This is data, not code: the server applies it when a
@@ -38,8 +39,6 @@ export interface IndustryExperience {
   insights: readonly InsightKey[];
   reports: readonly string[];
   steps: readonly SetupStepKey[];
-  /** The few questions of this trade at sign-up. Without any, the business is set up as before. */
-  asksAtSignup?: true;
 }
 
 export type InsightKey = 'average_bill' | 'items_per_bill' | 'best_items' | 'slow_stock' | 'size_gaps' | 'bills_by_hour' | 'departments' | 'expiring' | 'reorder' | 'brands' | 'warranty_ending' | 'open_repairs' | 'open_claims';
@@ -89,7 +88,6 @@ export const INDUSTRY_EXPERIENCES: readonly IndustryExperience[] = [
     insights: ['average_bill', 'items_per_bill', 'best_items', 'size_gaps', 'slow_stock', 'brands'],
     reports: ['sizes', 'colours', 'size-curve', 'size-gaps', 'brands', 'stock-ageing', 'slow-stock', 'margins', 'returns', 'channels', 'suppliers', 'reorder'],
     steps: ['profile', 'items', 'sizes', 'suppliers', 'stock', 'team', 'shift', 'first_bill'],
-    asksAtSignup: true,
   },
   {
     key: 'dairy', version: 1, status: 'pilot', name: 'Dairy and packaged foods', about: 'Packed milk products, ghee, paneer and other foods with batches, expiry dates and quick receiving.', industries: ['dairy'],
@@ -125,11 +123,16 @@ export function experienceModules(industry: string | null | undefined): string[]
 /** Modules a business is entitled to: its plan, and the one industry experience every plan includes. */
 export const includedModulesFor = (planModules: readonly string[], industry: string | null | undefined) => [...new Set([...planModules, ...experienceModules(industry)])];
 
-/** What to switch on for a new business: its trade's modules, then those of its plan that the trade uses every day. */
-export function modulesToActivate(planModules: readonly string[], industry: string | null | undefined, sells?: TradeSetup['sells']): string[] {
+/** Whether a business of this trade can get the dealer functions: from its plan, or because its trade brings them. */
+export const dealersFor = (planModules: readonly string[], industry: string | null | undefined) => includedModulesFor(planModules, industry).includes('wholesale');
+
+/** What to switch on for a new business: its trade's modules, then those of its plan that the trade uses every day, less what its owner said it does not do. */
+export function modulesToActivate(planModules: readonly string[], industry: string | null | undefined, said: Partial<Pick<TradeSetup, 'sells' | 'alterations'>> = {}): string[] {
   const e = experienceFor(industry);
   if (!e) return [];
-  const extra = e.planModules.filter((m) => planModules.includes(m)).flatMap((m) => [...requiredChain(m), m]);
-  // It stays part of the plan, so a shop that starts to sell to dealers switches it on under Modules.
-  return [...new Set([...experienceModules(industry), ...extra])].filter((m) => m !== 'core' && !(m === 'wholesale' && sells === 'retail_only'));
+  const daily = said.sells === 'retail_wholesale' ? [...e.planModules, 'wholesale'] : e.planModules;
+  const extra = daily.filter((m) => planModules.includes(m)).flatMap((m) => [...requiredChain(m), m]);
+  // They stay part of the plan, so the business can switch them on when that changes.
+  const not = [...(said.sells === 'retail_only' ? ['wholesale'] : []), ...(said.alterations === 'no' ? ['retail'] : [])];
+  return [...new Set([...experienceModules(industry), ...extra])].filter((m) => m !== 'core' && !not.includes(m));
 }

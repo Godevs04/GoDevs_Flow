@@ -1,6 +1,6 @@
 # API Endpoint Inventory (generated)
 
-Generated from the route files by `node scripts/gen-api-doc.mjs` — 766 routes. Paths are mounted under
+Generated from the route files by `node scripts/gen-api-doc.mjs` — 818 routes. Paths are mounted under
 `/api/v1` (platform routes under `/api/v1/platform`). "Permission" is the RBAC check on the route; `—` means the
 route checks access inside the handler (for example "own records only") or is part of sign-in. Every tenant route
 is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` means any permission from the list
@@ -105,6 +105,7 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | PATCH | `/categories/:id` | `catalog.category.manage` |
 | DELETE | `/categories/:id` | `catalog.category.manage` |
 | GET | `/products` | `catalog.product.view` |
+| GET | `/products/export` | `catalog.product.view` |
 | GET | `/products/brands` | `catalog.product.view` |
 | GET | `/products/barcode-check` | `catalog.product.create or catalog.product.edit` |
 | GET | `/products/lookup` | `catalog.product.view` |
@@ -115,6 +116,13 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | PATCH | `/products/:id` | `catalog.product.edit` |
 | POST | `/products/:id/archive` | `catalog.product.delete` |
 | PUT | `/products/:id/recipe` | `restaurant.recipe.manage` |
+| GET | `/products/:id/grid` | `catalog.product.view` |
+| PATCH | `/products/:id/grid` | `catalog.product.edit` |
+| POST | `/products/:id/copy` | `catalog.product.create` |
+| GET | `/size-runs` | `catalog.product.view` |
+| POST | `/size-runs` | `catalog.product.create` |
+| PATCH | `/size-runs/:id` | `catalog.product.edit` |
+| DELETE | `/size-runs/:id` | `catalog.product.edit` |
 | POST | `/products/:id/packs` | `catalog.product.edit` |
 | PATCH | `/products/:id/packs/:packId` | `catalog.product.edit` |
 | DELETE | `/products/:id/packs/:packId` | `catalog.product.edit` |
@@ -168,6 +176,8 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | GET | `/setup/guide` | `core.organization.configure or core.user.create or catalog.product.create or purchasing.receipt.create or pos.sale.create` |
 | GET | `/setup/industry` | `core.module.configure` |
 | POST | `/setup/industry` | `core.module.configure` |
+| GET | `/setup/answers` | `core.organization.configure` |
+| PATCH | `/setup/answers` | `core.organization.configure` |
 | GET | `/setup/industry/change` | — |
 | POST | `/setup/industry/preview` | — |
 | POST | `/setup/industry/change` | — |
@@ -209,6 +219,19 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | DELETE | `/customers/:id` | `crm.customer.delete` |
 | POST | `/customers/:id/receipts` | `crm.receipt.create` |
 | POST | `/customers/:id/receipts/:receiptId/void` | — |
+| GET | `/dealer-classes` | — |
+| POST | `/dealer-classes` | — |
+| PUT | `/dealer-classes/:id` | — |
+| DELETE | `/dealer-classes/:id` | — |
+| PUT | `/customers/:id/dealer-terms` | — |
+| GET | `/customers/:id/dealer` | — |
+| GET | `/price-lists` | — |
+| GET | `/price-lists/:id` | — |
+| POST | `/price-lists` | — |
+| PUT | `/price-lists/:id` | — |
+| DELETE | `/price-lists/:id` | — |
+| GET | `/price-lists/:id/versions` | `wholesale.dealer.view` |
+| POST | `/price-lists/:id/versions/:version/restore` | `wholesale.dealer.view` |
 
 ## customization
 
@@ -462,6 +485,12 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 
 | Method | Path | Permission |
 |---|---|---|
+| GET | `/stock/holds` | `inventory.hold.view` |
+| POST | `/stock/holds` | `inventory.hold.create` |
+| GET | `/stock/holds/:id` | `inventory.hold.view` |
+| POST | `/stock/holds/:id/decide` | `inventory.hold.approve` |
+| GET | `/stock/batches/:id` | `inventory.stock.view or pharmacy.batch.view` |
+| POST | `/stock/batches/:id/status` | `inventory.hold.create` |
 | GET | `/stock` | `inventory.stock.view` |
 | GET | `/stock/movements` | `inventory.stock.view` |
 | GET | `/stock/batches` | `inventory.stock.view or pharmacy.batch.view` |
@@ -469,10 +498,15 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | GET | `/serials/:serialNo` | `inventory.stock.view` |
 | GET | `/stock/adjustments` | `inventory.adjustment.view` |
 | POST | `/stock/adjustments` | `inventory.adjustment.create` |
+| GET | `/stock/transfer-places` | `inventory.transfer.create` |
 | GET | `/stock/transfers` | `inventory.transfer.view` |
 | POST | `/stock/transfers` | `inventory.transfer.create` |
+| POST | `/stock/transfers/request` | `inventory.transfer.create` |
+| POST | `/stock/transfers/:id/decide` | `inventory.transfer.approve` |
+| POST | `/stock/transfers/:id/dispatch` | `inventory.transfer.create` |
+| GET | `/stock/transfers/:id` | `inventory.transfer.view` |
 | POST | `/stock/transfers/:id/receive` | `inventory.transfer.approve` |
-| POST | `/stock/transfers/:id/cancel` | `inventory.transfer.approve` |
+| POST | `/stock/transfers/:id/cancel` | `inventory.transfer.approve or inventory.transfer.create` |
 | GET | `/stock/counts` | `inventory.count.view` |
 | GET | `/stock/counts/:id` | `inventory.count.view` |
 | POST | `/stock/counts` | `inventory.count.create` |
@@ -570,6 +604,7 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/tenants/:id/usage-corrections` | `platform operator` |
 | GET | `/upgrade-insights` | — |
 | POST | `/api/v1/webhooks/razorpay` | `public / signed` |
+| POST | `/trade-invitations` | `platform operator` |
 | GET | `/billing/settings` | — |
 | PUT | `/billing/settings` | `platform operator` |
 | GET | `/billing/invoices` | — |
@@ -603,6 +638,8 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/auth/logout` | — |
 | GET | `/auth/me` | — |
 | POST | `/security/recovery-codes` | — |
+| GET | `/email` | — |
+| POST | `/email/test` | — |
 | GET | `/overview` | — |
 | GET | `/tenants` | — |
 | GET | `/tenants/:id` | — |
@@ -655,6 +692,7 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | Method | Path | Permission |
 |---|---|---|
 | GET | `/settings/business` | `core.organization.view` |
+| GET | `/settings/trade` | — |
 | PATCH | `/settings/business` | `core.organization.configure` |
 | PUT | `/settings/logo` | `core.organization.configure` |
 | GET | `/print/templates` | `pos.template.view` |
@@ -826,6 +864,18 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/dispatch/:id/deliver` | `wholesale.dispatch.create` |
 | POST | `/dispatch/:id/cancel` | `wholesale.dispatch.manage` |
 | GET | `/print/challans/:id` | `wholesale.dispatch.view` |
+| GET | `/sales-orders` | `wholesale.order.view` |
+| GET | `/sales-orders/:id` | `wholesale.order.view` |
+| POST | `/sales-orders/preview` | `wholesale.order.create` |
+| POST | `/sales-orders` | `wholesale.order.create` |
+| PUT | `/sales-orders/:id` | `wholesale.order.create` |
+| POST | `/sales-orders/:id/confirm` | `wholesale.order.create` |
+| POST | `/sales-orders/:id/hold` | `wholesale.order.create` |
+| POST | `/sales-orders/:id/deliver` | `wholesale.order.create` |
+| POST | `/sales-orders/:id/end` | `wholesale.order.create` |
+| POST | `/sales-orders/:id/return` | `wholesale.order.view` |
+| GET | `/back-orders` | `wholesale.backorder.view` |
+| POST | `/back-orders/allocate` | `wholesale.backorder.manage` |
 | GET | `/promotions` | `pos.promotion.view` |
 | GET | `/promotions/today` | `pos.sale.create or pos.promotion.view` |
 | GET | `/promotions/:id` | `pos.promotion.view` |
@@ -841,9 +891,11 @@ is also scoped to the signed-in organisation by the tenancy plugin. `(NAME)` mea
 | POST | `/quotations/:id/copy` | `pos.quotation.create` |
 | POST | `/quotations/:id/convert` | `pos.sale.create` |
 | GET | `/print/quotations/:id` | `pos.quotation.view` |
+| POST | `/quotations/:id/order` | `pos.quotation.view` |
 | POST | `/sales` | `pos.sale.create` |
 | POST | `/sales/preview` | `pos.sale.create` |
 | GET | `/sales` | `pos.sale.view` |
+| GET | `/sales/for-return` | `pos.sale.refund` |
 | GET | `/sales/:id` | `pos.sale.view` |
 | POST | `/sales/:id/return` | `pos.sale.refund` |
 | POST | `/sales/:id/exchange/preview` | — |

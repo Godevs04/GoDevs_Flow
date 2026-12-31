@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { experienceFor, mayChoose } from '@godevsflow/shared/industry';
+import { experienceFor, mayChoose, setupChangeSchema } from '@godevsflow/shared/industry';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
 import { evaluate, SYSTEM_ROLES } from '@godevsflow/shared/permissions';
 import { db, inTransaction } from '../../db/client';
@@ -13,6 +13,7 @@ import { refreshLiveAccess } from '../../realtime';
 import { getBillingSettings } from '../platform/billing.service';
 import { applyExperience, applyRoles, setupGuide, setupReview } from './experience.service';
 import { changeIndustry, changeRule, industryHistory, previewIndustryChange } from './industry-change.service';
+import { changeAnswers, setupAnswers } from './setup-answers.service';
 import { assertCanGrant } from './users.routes';
 import { activateModule, deactivateModule, listModulesForTenant } from './module.service';
 
@@ -110,6 +111,22 @@ adminRouter.post('/setup/industry', requirePermission('core.module.configure'), 
     await refreshLiveAccess(req.auth!.organizationId);
   }
   res.json(r);
+});
+
+// ---- the questions of sign-up, answered again
+
+adminRouter.get('/setup/answers', requirePermission('core.organization.configure'), async (req, res) => {
+  res.json({ items: await setupAnswers(req.auth!) });
+});
+
+/** Changes only the answers that are sent, all or none. Nothing a business has recorded is removed. */
+adminRouter.patch('/setup/answers', requirePermission('core.organization.configure'), async (req, res) => {
+  const { items, changed } = await changeAnswers(req.auth!, parse(setupChangeSchema, req.body));
+  if (changed.length) {
+    await audit(req, { action: 'setup.answers_changed', entity: 'organization', entityId: req.auth!.organizationId, summary: `Answers about the business changed. ${changed.map((c) => c.text).join('; ')}`.slice(0, 1000), changes: Object.fromEntries(changed.map((c) => [c.key, { from: c.from, to: c.to }])) });
+    await refreshLiveAccess(req.auth!.organizationId);
+  }
+  res.json({ items });
 });
 
 // ---- moving to another trade: the owner only, after seeing what changes

@@ -37,7 +37,7 @@ export async function changeRule(now = new Date()): Promise<ChangeRule> {
 
 interface OpenWork { module: string; count: number; message: string }
 /** Work that would be stranded behind a menu that is no longer there. */
-async function openWorkIn(modules: string[]): Promise<OpenWork[]> {
+export async function openWorkIn(modules: string[]): Promise<OpenWork[]> {
   const checks: Record<string, [() => Promise<number>, string][]> = {
     retail: [[() => db().alteration.count({ where: { status: { in: ['received', 'in_progress', 'ready'] } } }), 'alteration or stitching orders not delivered']],
     electronics: [[() => db().supplierClaim.count({ where: { status: { not: 'closed' } } }), 'claims with suppliers not closed']],

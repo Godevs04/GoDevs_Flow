@@ -40,19 +40,33 @@ export const tradeConfigSchema = z.strictObject({
 });
 export type TradeConfig = z.infer<typeof tradeConfigSchema>;
 
+const answers = {
+  /** Only with dealers are the dealer functions switched on. What they include depends on the plan. */
+  sells: z.enum(['retail_only', 'retail_wholesale']),
+  shops: z.enum(['one', 'several']),
+  /** Goods lie in the shop, or also in a store of their own. */
+  stock: z.enum(['shop', 'stock_room']),
+  sizeSystem: z.enum(SIZE_SYSTEMS),
+  /** Alterations and stitching, with their own list of work. */
+  alterations: z.enum(['yes', 'no']),
+  /** So many days before its date a batch counts as "expires soon". */
+  expiryDays: z.enum(['7', '15', '30', '60', '90']),
+};
 /**
  * What a trade may ask at sign-up. Each answer sets up something the product already has; nothing here is a plan or a price.
- * The first value of each is the simplest shop, so nobody has to answer.
+ * Every question has a start value, so nobody has to answer. Which trade asks what is in `setupQuestions`.
  */
 export const tradeSetupSchema = z.strictObject({
-  /** Only with dealers are the dealer functions switched on. What they include depends on the plan. */
-  sells: z.enum(['retail_only', 'retail_wholesale']).default('retail_only'),
-  shops: z.enum(['one', 'several']).default('one'),
-  /** Goods lie in the shop, or also in a store of their own. */
-  stock: z.enum(['shop', 'stock_room']).default('shop'),
-  sizeSystem: z.enum(SIZE_SYSTEMS).default('UK'),
+  sells: answers.sells.default('retail_only'),
+  shops: answers.shops.default('one'),
+  stock: answers.stock.default('shop'),
+  sizeSystem: answers.sizeSystem.default('UK'),
+  alterations: answers.alterations.default('yes'),
+  expiryDays: answers.expiryDays.default('30'),
 });
 export type TradeSetup = z.infer<typeof tradeSetupSchema>;
+/** Answers changed later: only those that are sent. */
+export const setupChangeSchema = z.strictObject(answers).partial().refine((v) => Object.values(v).some((x) => x !== undefined), 'Choose what to change');
 
 /** What is stored may be older than the software: unknown or broken parts fall back to the safe start. */
 export function readTradeConfig(stored: unknown): TradeConfig {

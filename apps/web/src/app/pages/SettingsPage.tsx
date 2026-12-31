@@ -13,6 +13,7 @@ import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skel
 import type { Organization } from '../types';
 import { SetupDialog } from './IndustryPage';
 import { BillingSettingsPanel, LogoPanel } from './settings-billing';
+import { SetupAnswersPanel } from './setup-answers';
 import { TradeSettingsPanel } from './settings-trade';
 import { NumberingPanel } from './settings-numbering';
 
@@ -113,6 +114,7 @@ export function SettingsPage() {
         </Panel>
         </div>
       </div>
+      <SetupAnswersPanel />
       <BillingSettingsPanel />
       <TradeSettingsPanel />
       <NumberingPanel />
