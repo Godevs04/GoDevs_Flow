@@ -1,4 +1,4 @@
-import { experienceFor, modulesToActivate, wordsFor, type SetupStepKey } from '@godevsflow/shared/industry';
+import { experienceFor, modulesToActivate, wordsFor, type SetupStepKey, type TradeSetup } from '@godevsflow/shared/industry';
 import { getModule, missingDependencies, requiredChain } from '@godevsflow/shared/modules';
 import { can, evaluate, SYSTEM_ROLES } from '@godevsflow/shared/permissions';
 import { db } from '../../db/client';
@@ -6,7 +6,7 @@ import type { TenantAuth } from '../../middleware/auth';
 
 /** Everything here runs inside the organisation's tenant context. */
 
-interface Applied { key: string; version: number; appliedAt: string }
+interface Applied { key: string; version: number; appliedAt: string; /** What the owner answered at sign-up. */ answers?: Pick<TradeSetup, 'sells' | 'shops'> }
 const orgNow = () => db().organization.findFirstOrThrow({ select: { id: true, industry: true, industrySetup: true, legalName: true, gstin: true, address: true } });
 
 /** Switches on what was never switched on or off before, in the given order, and says which. */
@@ -42,7 +42,7 @@ export async function switchOnPlan(planModules: readonly string[], actorId: stri
  * Safe to repeat. It switches on only what was never switched on or off before, and adds groups only to an empty list, so a
  * customer's own choices stay. Call inside a transaction.
  */
-export async function applyExperience(actorId: string | undefined) {
+export async function applyExperience(actorId: string | undefined, setup?: TradeSetup) {
   const org = await orgNow();
   const x = experienceFor(org.industry);
   if (!x) return null;
@@ -51,10 +51,11 @@ export async function applyExperience(actorId: string | undefined) {
 
   const sub = await db().subscription.findFirst({ select: { planId: true } });
   const plan = sub ? await db().subscriptionPlan.findUnique({ where: { id: sub.planId }, select: { includedModules: true } }) : null;
-  const wanted = modulesToActivate(plan?.includedModules ?? [], org.industry);
+  const answers = setup ? { sells: setup.sells, shops: setup.shops } : before?.key === x.key ? before.answers : undefined;
+  const wanted = modulesToActivate(plan?.includedModules ?? [], org.industry, answers?.sells);
   const activated = await switchOn(wanted, actorId);
   if (!(await db().category.count())) await db().category.createMany({ data: x.categories.map((name) => ({ name })) });
-  await db().organization.update({ where: { id: org.id }, data: { industrySetup: { key: x.key, version: x.version, appliedAt: new Date().toISOString() } } });
+  await db().organization.update({ where: { id: org.id }, data: { industrySetup: { key: x.key, version: x.version, appliedAt: new Date().toISOString(), ...(answers ? { answers } : {}) } } });
   return { key: x.key, version: x.version, activated, changed: true };
 }
 
@@ -174,7 +175,9 @@ export async function setupGuide(auth: TenantAuth) {
   const org = await orgNow();
   const x = experienceFor(org.industry);
   const all = stepsFor(org);
-  const keys: (keyof typeof all)[] = x ? [...x.steps] : ['profile', 'branches', 'team', 'modules'];
+  const several = Boolean(x) && (org.industrySetup as unknown as Applied | null)?.answers?.shops === 'several';
+  if (several) all.branches = { ...all.branches, title: 'Add your other shops', detail: 'Each shop keeps its own stock and bill numbers. Your plan says how many you can have.', done: async () => (await db().branch.count({ where: { archivedAt: null } })) > 1 };
+  const keys: (keyof typeof all)[] = x ? x.steps.flatMap((k) => (k === 'profile' && several ? [k, 'branches' as const] : [k])) : ['profile', 'branches', 'team', 'modules'];
   const mine = keys.filter((k) => can(auth, all[k].permission));
   const steps = await Promise.all(mine.map(async (key) => { const { done, permission: _p, ...s } = all[key]; return { key, ...s, optional: Boolean(s.optional), done: await done() }; }));
   const applied = org.industrySetup as unknown as Applied | null;

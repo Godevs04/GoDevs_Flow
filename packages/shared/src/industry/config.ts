@@ -40,6 +40,20 @@ export const tradeConfigSchema = z.strictObject({
 });
 export type TradeConfig = z.infer<typeof tradeConfigSchema>;
 
+/**
+ * What a trade may ask at sign-up. Each answer sets up something the product already has; nothing here is a plan or a price.
+ * The first value of each is the simplest shop, so nobody has to answer.
+ */
+export const tradeSetupSchema = z.strictObject({
+  /** Only with dealers are the dealer functions switched on. What they include depends on the plan. */
+  sells: z.enum(['retail_only', 'retail_wholesale']).default('retail_only'),
+  shops: z.enum(['one', 'several']).default('one'),
+  /** Goods lie in the shop, or also in a store of their own. */
+  stock: z.enum(['shop', 'stock_room']).default('shop'),
+  sizeSystem: z.enum(SIZE_SYSTEMS).default('UK'),
+});
+export type TradeSetup = z.infer<typeof tradeSetupSchema>;
+
 /** What is stored may be older than the software: unknown or broken parts fall back to the safe start. */
 export function readTradeConfig(stored: unknown): TradeConfig {
   const start = tradeConfigSchema.parse({});

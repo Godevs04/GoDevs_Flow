@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express';
-import { PILOT_INDUSTRIES } from '@godevsflow/shared/industry';
+import { experienceFor, PILOT_INDUSTRIES } from '@godevsflow/shared/industry';
+import { emailSchema } from '@godevsflow/shared/schemas';
 import { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { diff, platformAudit } from '../../lib/audit';
@@ -13,6 +14,7 @@ import {
   tenantExists, voidInvoice, type Actor,
 } from './billing.service';
 import { refreshLiveAccess } from '../../realtime';
+import { makeInvitation } from '../core/trade-invitation';
 import { checkInvoice, settleAttention } from './online-payments.service';
 import { paymentOffer } from './payment-adapters';
 import { FOR_SALE } from './plans';
@@ -59,6 +61,15 @@ const billingSettingsSchema = z.object({
     ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC').optional().or(z.literal('').transform(() => undefined)),
     upiId: z.string().trim().regex(/^[\w.-]{2,}@[\w.-]{2,}$/, 'Enter a valid UPI ID').optional().or(z.literal('').transform(() => undefined)),
   }).optional(),
+});
+
+/** Lets one owner sign up in a trade that is closed for everybody else, for a trial in a real shop. The link is shown once and sent by hand. */
+platformOpsRouter.post('/trade-invitations', requirePlatformRole('super_admin'), async (req, res) => {
+  const input = parse(z.object({ industry: z.enum(PILOT_INDUSTRIES), email: emailSchema, days: z.number().int().min(1).max(30).default(7) }), req.body);
+  if ((await getBillingSettings()).openIndustries.includes(input.industry)) throw conflict(`${experienceFor(input.industry)!.name} is open to everybody, so nobody needs an invitation`);
+  const { invitation, until } = makeInvitation(input.industry, input.email, input.days);
+  await platformAudit(req, { action: 'trade.invited', entity: 'billingSettings', summary: `One business invited to try ${experienceFor(input.industry)!.name}, until ${until.toISOString().slice(0, 10)}`, changes: { email: { from: null, to: input.email } } });
+  res.status(201).json({ invitation, until, path: `/register?industry=${input.industry}#invitation=${invitation}` });
 });
 
 platformOpsRouter.get('/billing/settings', async (_req, res) => {

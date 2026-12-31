@@ -1,5 +1,6 @@
 import { featureDef, featureProblems, isFeature } from '../entitlements';
 import { z } from 'zod';
+import { tradeSetupSchema } from '../industry/config';
 import { INDUSTRIES } from '../modules/catalog';
 import { isValidGrant } from '../permissions/catalog';
 
@@ -59,6 +60,10 @@ export const registerSchema = z.object({
     email: emailSchema,
     password: passwordSchema,
   }),
+  /** Answers of a trade that asks at sign-up. Others ignore them. */
+  setup: tradeSetupSchema.optional(),
+  /** From TeamGoDevs, for one business to try a trade that is not open yet. */
+  invitation: z.string().trim().max(500).optional(),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

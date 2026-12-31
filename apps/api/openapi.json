@@ -4814,6 +4814,50 @@
            "email",
            "password"
           ]
+         },
+         "setup": {
+          "type": "object",
+          "properties": {
+           "sells": {
+            "default": "retail_only",
+            "type": "string",
+            "enum": [
+             "retail_only",
+             "retail_wholesale"
+            ]
+           },
+           "shops": {
+            "default": "one",
+            "type": "string",
+            "enum": [
+             "one",
+             "several"
+            ]
+           },
+           "stock": {
+            "default": "shop",
+            "type": "string",
+            "enum": [
+             "shop",
+             "stock_room"
+            ]
+           },
+           "sizeSystem": {
+            "default": "UK",
+            "type": "string",
+            "enum": [
+             "UK",
+             "US",
+             "EU",
+             "CM"
+            ]
+           }
+          },
+          "additionalProperties": false
+         },
+         "invitation": {
+          "type": "string",
+          "maxLength": 500
          }
         },
         "required": [
@@ -34019,6 +34063,74 @@
          "period",
          "quantity",
          "reason"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  "/platform/trade-invitations": {
+   "post": {
+    "tags": [
+     "platform"
+    ],
+    "operationId": "postPlatformTradeInvitations",
+    "description": "Platform roles: super_admin.",
+    "security": [
+     {
+      "platformSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "industry": {
+          "type": "string",
+          "enum": [
+           "footwear",
+           "dairy"
+          ]
+         },
+         "email": {
+          "type": "string"
+         },
+         "days": {
+          "default": 7,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+         }
+        },
+        "required": [
+         "industry",
+         "email"
         ]
        }
       }

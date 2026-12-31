@@ -1,5 +1,6 @@
 import { requiredChain } from '../modules/dependencies';
 
+import type { TradeSetup } from './config';
 export * from './sizes';
 export * from './details';
 export * from './config';
@@ -37,6 +38,8 @@ export interface IndustryExperience {
   insights: readonly InsightKey[];
   reports: readonly string[];
   steps: readonly SetupStepKey[];
+  /** The few questions of this trade at sign-up. Without any, the business is set up as before. */
+  asksAtSignup?: true;
 }
 
 export type InsightKey = 'average_bill' | 'items_per_bill' | 'best_items' | 'slow_stock' | 'size_gaps' | 'bills_by_hour' | 'departments' | 'expiring' | 'reorder' | 'brands' | 'warranty_ending' | 'open_repairs' | 'open_claims';
@@ -86,6 +89,7 @@ export const INDUSTRY_EXPERIENCES: readonly IndustryExperience[] = [
     insights: ['average_bill', 'items_per_bill', 'best_items', 'size_gaps', 'slow_stock', 'brands'],
     reports: ['sizes', 'colours', 'size-curve', 'size-gaps', 'brands', 'stock-ageing', 'slow-stock', 'margins', 'returns', 'channels', 'suppliers', 'reorder'],
     steps: ['profile', 'items', 'sizes', 'suppliers', 'stock', 'team', 'shift', 'first_bill'],
+    asksAtSignup: true,
   },
   {
     key: 'dairy', version: 1, status: 'pilot', name: 'Dairy and packaged foods', about: 'Packed milk products, ghee, paneer and other foods with batches, expiry dates and quick receiving.', industries: ['dairy'],
@@ -122,9 +126,10 @@ export function experienceModules(industry: string | null | undefined): string[]
 export const includedModulesFor = (planModules: readonly string[], industry: string | null | undefined) => [...new Set([...planModules, ...experienceModules(industry)])];
 
 /** What to switch on for a new business: its trade's modules, then those of its plan that the trade uses every day. */
-export function modulesToActivate(planModules: readonly string[], industry: string | null | undefined): string[] {
+export function modulesToActivate(planModules: readonly string[], industry: string | null | undefined, sells?: TradeSetup['sells']): string[] {
   const e = experienceFor(industry);
   if (!e) return [];
   const extra = e.planModules.filter((m) => planModules.includes(m)).flatMap((m) => [...requiredChain(m), m]);
-  return [...new Set([...experienceModules(industry), ...extra])].filter((m) => m !== 'core');
+  // It stays part of the plan, so a shop that starts to sell to dealers switches it on under Modules.
+  return [...new Set([...experienceModules(industry), ...extra])].filter((m) => m !== 'core' && !(m === 'wholesale' && sells === 'retail_only'));
 }

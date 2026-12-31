@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, Building2, Landmark, ScanBarcode, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { mayChoose } from '@godevsflow/shared/industry';
+import { experienceFor, mayChoose, SIZE_SYSTEMS, tradeSetupSchema, type TradeSetup } from '@godevsflow/shared/industry';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
@@ -190,7 +190,7 @@ export function RegisterPage() {
   // The step is part of the browser's history, so Back leads to the first step and what was typed stays. After a reload
   // the business details are gone, so it starts at the first step again.
   const step = business && (location.state as { step?: number } | null)?.step === 2 ? 2 : 1;
-  const setStep = (to: 1 | 2) => void (to === 1 ? navigate(-1) : navigate({ search: location.search }, { state: { step: 2 } }));
+  const setStep = (to: 1 | 2) => void (to === 1 ? navigate(-1) : navigate({ search: location.search, hash: location.hash }, { state: { step: 2 } }));
   const { plans, defaultPlan, trades } = usePublicPlans();
   const wanted = params.get('plan');
   const [planCode, setPlanCode] = useState<string | null>(null);
@@ -204,11 +204,15 @@ export function RegisterPage() {
   const trade = useWatch({ control: bForm.control, name: 'industry' });
   // Trades still being tried are offered only when the server says so. Until it has answered, they are left out.
   const offered = INDUSTRIES.filter((i) => (trades ? trades.some((t) => t.key === i) : mayChoose(i)) || i === trade);
+  const asks = experienceFor(trade)?.asksAtSignup;
+  const [setup, setSetup] = useState<TradeSetup>(() => tradeSetupSchema.parse({}));
+  // Behind the #, so that it is not sent to the server that delivers the page.
+  const [invitation] = useState(() => new URLSearchParams(location.hash.slice(1)).get('invitation'));
   const oForm = useForm<z.input<typeof ownerStep>>({ resolver: zodResolver(ownerStep), defaultValues: { name: '', email: '', password: '' } });
 
   const submitOwner = oForm.handleSubmit(async (owner) => {
     try {
-      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { ...(code ? { planCode: code } : {}), organization: business, owner });
+      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { ...(code ? { planCode: code } : {}), ...(experienceFor(business?.industry)?.asksAtSignup ? { setup } : {}), ...(invitation ? { invitation } : {}), organization: business, owner });
       setSession(res.accessToken, res.session);
       void navigate('/app', { replace: true });
     } catch (e) {
@@ -217,6 +221,7 @@ export function RegisterPage() {
         return;
       }
       const handled = applyServerErrors(e, oForm.setError, { 'owner.name': 'name', 'owner.email': 'email', 'owner.password': 'password' });
+      if (e instanceof ApiError && e.details?.fields?.invitation) oForm.setError('root', { message: e.message });
       if (handled && e instanceof ApiError && Object.keys(e.details?.fields ?? {}).some((k) => k.startsWith('organization.'))) setStep(1);
     }
   });
@@ -226,6 +231,7 @@ export function RegisterPage() {
       <p className="text-[12px] font-medium text-ink-3">Step {step} of 2</p>
       <h1 className="mt-1 text-[28px] leading-9 font-semibold tracking-[-0.015em]">{step === 1 ? 'Your business' : 'Your owner account'}</h1>
       <p className="mt-1 text-ink-3">{step === 1 ? 'A main branch and store are created for you. You can add more later.' : 'You will be the Owner, with full control of the organisation.'}</p>
+      {invitation && <p className="mt-4 rounded-control bg-sunken px-3 py-2 text-[13px]">You are invited to try {experienceFor(startIndustry)?.name ?? 'this trade'}. Sign up with the email address this link was sent to.</p>}
       {plans && plans.length > 1 && (
         <label className="mt-4 flex items-center justify-between gap-3 rounded-control bg-brand-soft px-3 py-2 text-[13px]">
           <span className="text-ink-2">Free trial of</span>
@@ -258,7 +264,7 @@ export function RegisterPage() {
           <Field label="Business name" error={bForm.formState.errors.name?.message}>
             {(p) => <Input {...p} {...bForm.register('name')} autoFocus autoComplete="organization" />}
           </Field>
-          <Field label="Industry" error={bForm.formState.errors.industry?.message} hint={trades?.find((t) => t.key === trade)?.about ?? 'Used to suggest modules. You can change modules any time.'}>
+          <Field label="Industry" error={bForm.formState.errors.industry?.message} hint={trades?.find((t) => t.key === trade)?.about ?? experienceFor(trade)?.about ?? 'Used to suggest modules. You can change modules any time.'}>
             {(p) => (
               <Select {...p} {...bForm.register('industry')}>
                 {offered.map((i) => (
@@ -269,6 +275,23 @@ export function RegisterPage() {
               </Select>
             )}
           </Field>
+          {asks && (
+            <fieldset className="grid grid-cols-1 gap-3 rounded-control border border-line p-3 sm:grid-cols-2">
+              <legend className="px-1 text-[13px] font-medium">About your shop</legend>
+              <Field label="You sell to" hint={setup.sells === 'retail_wholesale' ? 'What you can do for dealers depends on your plan' : undefined}>
+                {(p) => <Select {...p} value={setup.sells} onChange={(e) => setSetup({ ...setup, sells: e.target.value as TradeSetup['sells'] })}><option value="retail_only">Customers in the shop</option><option value="retail_wholesale">Customers and dealers</option></Select>}
+              </Field>
+              <Field label="Sizes are in" hint="Each style can have its own">
+                {(p) => <Select {...p} value={setup.sizeSystem} onChange={(e) => setSetup({ ...setup, sizeSystem: e.target.value as TradeSetup['sizeSystem'] })}>{SIZE_SYSTEMS.map((s) => <option key={s}>{s}</option>)}</Select>}
+              </Field>
+              <Field label="Shops" hint={setup.shops === 'several' ? 'Start with the main one and add the others later. Your plan says how many' : undefined}>
+                {(p) => <Select {...p} value={setup.shops} onChange={(e) => setSetup({ ...setup, shops: e.target.value as TradeSetup['shops'] })}><option value="one">One</option><option value="several">More than one</option></Select>}
+              </Field>
+              <Field label="Stock is kept">
+                {(p) => <Select {...p} value={setup.stock} onChange={(e) => setSetup({ ...setup, stock: e.target.value as TradeSetup['stock'] })}><option value="shop">In the shop</option><option value="stock_room">Also in a stock room</option></Select>}
+              </Field>
+            </fieldset>
+          )}
           <Field label="GSTIN" optional error={bForm.formState.errors.gstin?.message}>
             {(p) => <Input {...p} {...bForm.register('gstin')} className="font-mono uppercase" maxLength={15} placeholder="33ABCDE1234F1Z5" />}
           </Field>
