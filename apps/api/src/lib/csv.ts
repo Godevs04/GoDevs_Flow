@@ -2,8 +2,15 @@
 
 export type CsvCell = string | number | boolean | Date | null | undefined;
 
+const DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+const DAY_TIME = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** The day as on the bill (YYYY-MM-DD, Indian time). `toISOString()` gives the day before from midnight to 05:30. */
+export const businessDay = (d = new Date()) => DAY.format(d);
+/** The same with the time: 2026-01-01 02:00. */
+export const businessTime = (d: Date) => DAY_TIME.format(d);
+
 export function csvCell(v: CsvCell): string {
-  let s = v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
+  let s = v == null ? '' : v instanceof Date ? businessDay(v) : String(v);
   // A leading = + - @ makes spreadsheets evaluate the cell; plain negative numbers stay numbers.
   if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

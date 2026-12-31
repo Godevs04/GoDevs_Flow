@@ -3,7 +3,7 @@ import { evaluate } from '@godevsflow/shared/permissions';
 import { Prisma } from '../../db/client';
 import type { TenantAuth } from '../../middleware/auth';
 import { branchScope, type ScopeSource } from '../../lib/list';
-import { milliQty, rupees, toCsv } from '../../lib/csv';
+import { businessDay, milliQty, rupees, toCsv } from '../../lib/csv';
 
 /** What a report needs: the user's permissions/branch access and the query. Requests and background jobs both provide it. */
 export interface ReportInput {
@@ -43,7 +43,7 @@ export function send(req: Request, res: Response, r: ReportResult) {
       return;
     }
     res.setHeader('content-type', 'text/csv; charset=utf-8');
-    res.setHeader('content-disposition', `attachment; filename="${r.name}-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.setHeader('content-disposition', `attachment; filename="${r.name}-${businessDay()}.csv"`);
     res.send(reportCsv(r));
     return;
   }
