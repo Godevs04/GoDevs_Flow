@@ -134,6 +134,9 @@ panel opens with a progress bar; when the file is ready, press **Download**. You
 there and each file is kept for 24 hours — after that, run the export again. Only the person who started an
 export can download it.
 
+An export that is already being made is shown again instead of being made twice. If the server restarts in the middle,
+the export ends as **Failed** within a few minutes and says so; press **Try again** to start it once more.
+
 ![Sales reports](screenshots/boutique-reports.png)
 
 ## Customers

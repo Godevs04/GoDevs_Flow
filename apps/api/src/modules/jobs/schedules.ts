@@ -7,7 +7,7 @@
  */
 import { config } from '../../config';
 import { registerSchedule } from '../../lib/jobs/queue';
-import { clearExpiredFiles } from './runs.service';
+import { clearExpiredFiles, failDeadRuns } from './runs.service';
 import { checkOnlinePayments } from '../platform/online-payments.service';
 import { runRenewals } from '../platform/billing.service';
 import { remindClosures } from '../platform/closure-watch';
@@ -34,6 +34,8 @@ export function registerCoreSchedules() {
   registerSchedule('webhooks.due', 60_000, () => sendDueWebhooks());
   /** Public API: request log and finished messages older than a month. */
   registerSchedule('api.clear-log', 6 * 60 * 60_000, () => clearOldApiRecords());
+  /** Exports whose server stopped while it made them: they are ended, so that their owner can start them again. */
+  registerSchedule('exports.end-dead', FIVE_MINUTES, () => failDeadRuns());
   /** Exports: files older than their download time. */
   registerSchedule('exports.clear-files', 60 * 60_000, () => clearExpiredFiles());
   /** Subscription payments: asks Razorpay about orders still open, in case a message got lost. */

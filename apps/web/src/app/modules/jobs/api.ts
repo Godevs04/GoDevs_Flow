@@ -7,6 +7,8 @@ export interface JobRun {
   label: string;
   status: 'queued' | 'running' | 'succeeded' | 'failed';
   progress: number;
+  /** What it was started with. */
+  input?: { kind?: string; params?: ExportParams };
   summary: string | null;
   rows: number | null;
   file: { filename: string; sizeBytes: number; expired: boolean } | null;

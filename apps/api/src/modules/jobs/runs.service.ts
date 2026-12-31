@@ -9,10 +9,10 @@
  */
 import type { Request } from 'express';
 import { evaluate } from '@godevsflow/shared/permissions';
-import { db, type Prisma } from '../../db/client';
+import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { isUuid } from '../../lib/list';
-import { defineJob, enqueue, jobsLogger } from '../../lib/jobs/queue';
+import { defineJob, enqueue, jobsLogger, jobsMode } from '../../lib/jobs/queue';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { loadTenantAuth, type TenantAuth } from '../../middleware/auth';
 import { newStorageKey, storage } from '../documents/storage';
@@ -64,52 +64,121 @@ export async function startTrackedJob<I>(req: Request, type: string, input: I) {
   input = def.parse(input);
   const missing = missingPermission(req.auth!, def, input);
   if (missing) throw new AppError('FORBIDDEN', 'You do not have permission to run this export', { permission: missing });
-  const running = await db().jobRun.count({ where: { startedBy: req.auth!.userId, status: { in: ['queued', 'running'] } } });
-  if (running >= 5) throw new AppError('CONFLICT', 'You already have 5 exports in progress. Wait for one to finish.');
-  const run = await db().jobRun.create({ data: { type, label: def.label(input), input: JSON.parse(JSON.stringify(input ?? {})) as Prisma.InputJsonValue, startedBy: req.auth!.userId, startedByName: req.auth!.userName } });
-  await enqueue('job.run', { organizationId: req.auth!.organizationId, runId: run.id });
+  const { organizationId, userId, userName } = req.auth!;
+  const saved = JSON.parse(JSON.stringify(input ?? {})) as Prisma.InputJsonValue;
+  const { run, fresh } = await inTransaction(async (tx) => {
+    // One start at a time for each person, so that two quick presses cannot both count four or both miss the other.
+    await rawQuery(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`job-runs:${organizationId}:${userId}`}, 0))::text`);
+    await failDeadRunsOf(userId);
+    const live = { startedBy: userId, status: { in: ['queued', 'running'] } } satisfies Prisma.JobRunWhereInput;
+    // The same export is already being made: show that one instead of making it twice.
+    const same = await tx.jobRun.findFirst({ where: { ...live, type, input: { equals: saved } }, orderBy: { createdAt: 'desc' } });
+    if (same) return { run: same, fresh: false };
+    if ((await tx.jobRun.count({ where: live })) >= 5) throw new AppError('CONFLICT', 'You already have 5 exports in progress. Wait for one to finish.');
+    return { run: await tx.jobRun.create({ data: { type, label: def.label(input), input: saved, startedBy: userId, startedByName: userName } }), fresh: true };
+  });
+  if (fresh) {
+    try {
+      await enqueue('job.run', { organizationId, runId: run.id });
+    } catch (err) {
+      // Nobody will ever work on it. Say so now rather than after a wait.
+      jobsLogger.error({ err, runId: run.id }, 'job run could not be queued');
+      await db().jobRun.updateMany({ where: { id: run.id, status: 'queued' }, data: { status: 'failed', error: 'The export could not be started. Try again in a moment.', finishedAt: new Date() } });
+    }
+  }
   return (await db().jobRun.findUnique({ where: { id: run.id } }))!;
+}
+
+/**
+ * A run lives in the memory of the server that works on it. When that server stops, nobody finishes the run and nobody says so: it
+ * would show "Working" for ever and take one of its owner's five places. So the server signs the run every 20 seconds, and a
+ * run without a signature for two minutes is dead. The time of the last change serves as the signature.
+ */
+const SIGN_MS = 20_000;
+const DEAD_MS = 2 * 60_000;
+/** Waiting its turn is not dead: with Redis a run may wait behind others. In-process it starts at once. */
+const WAIT_MS = 15 * 60_000;
+export const DEAD_MESSAGE = 'The server restarted while this file was being made. Start the export again.';
+
+const dead = (now: number): Prisma.JobRunWhereInput => ({
+  OR: [
+    { status: 'running', updatedAt: { lt: new Date(now - DEAD_MS) } },
+    { status: 'queued', updatedAt: { lt: new Date(now - (jobsMode() === 'redis' ? WAIT_MS : DEAD_MS)) } },
+  ],
+});
+const failDead = (where: Prisma.JobRunWhereInput, now: number) =>
+  // The condition is part of the write: a run that was signed or finished in the meantime stays as it is.
+  db().jobRun.updateMany({ where: { AND: [where, dead(now)] }, data: { status: 'failed', error: DEAD_MESSAGE, finishedAt: new Date(now) } }).then((r) => r.count);
+
+/** Ends the dead runs of one person. Called when they look at their exports or start one, so nobody waits for the timer. */
+export const failDeadRunsOf = (userId: string) => failDead({ startedBy: userId }, Date.now());
+
+/** Ends dead runs of all businesses. Safe to run at any time and on several servers. */
+export async function failDeadRuns(now = Date.now()) {
+  const found = await withoutTenant('job runs: exports whose server stopped', () =>
+    db().jobRun.findMany({ where: dead(now), select: { id: true, organizationId: true }, orderBy: { updatedAt: 'asc' }, take: 500 }));
+  let ended = 0;
+  for (const r of found) ended += await runWithTenant({ organizationId: r.organizationId }, () => failDead({ id: r.id }, now));
+  if (ended) jobsLogger.warn({ ended }, 'exports ended because their server stopped');
+  return ended;
 }
 
 interface RunData { organizationId: string; runId: string }
 
 const safeError = (err: unknown) => (err instanceof AppError ? err.message : 'The job failed on our side. Try again; if it keeps failing, contact support.');
 
+/** Another server took the run over, or it was ended. Whoever notices stops working on it. */
+class RunLost extends Error {}
+
 defineJob<RunData>('job.run', async (data, ctx) => {
   const { organizationId, runId } = data;
   if (!isUuid(organizationId) || !isUuid(runId)) return;
   await runWithTenant({ organizationId }, async () => {
-    // Claim the run atomically: a duplicate delivery of a finished run finds nothing to claim.
+    // Claim the run atomically. A run that somebody else works on, or that is finished, cannot be claimed.
     const [run] = await db().jobRun.updateManyAndReturn({
-      where: { id: runId, status: { in: ['queued', 'running'] } },
+      where: { id: runId, OR: [{ status: 'queued' }, { status: 'running', updatedAt: { lt: new Date(Date.now() - DEAD_MS) } }] },
       data: { status: 'running', startedAt: new Date(), attempts: { increment: 1 } },
     });
-    if (!run) return; // already finished (duplicate delivery) or removed
-    const def = tracked.get(run.type);
-    const fail = async (message: string) => {
-      await db().jobRun.update({ where: { id: runId }, data: { status: 'failed', error: message, finishedAt: new Date() } });
+    if (!run) return; // being worked on, already finished (duplicate delivery) or removed
+    /**
+     * Writes only while the run is still this worker's: each claim has its own number. Outside any transaction of the export,
+     * whose lock on the row would otherwise hold back the signature and the page that asks for the progress.
+     */
+    const write = (change: Prisma.JobRunUpdateManyMutationInput, more: Prisma.JobRunWhereInput = {}) =>
+      runWithTenant({ organizationId }, () => db().jobRun.updateMany({ where: { id: runId, status: 'running', attempts: run.attempts, ...more }, data: change })).then((r) => r.count > 0);
+    let lost = false;
+    const sign = setInterval(() => {
+      write({ updatedAt: new Date() }).then((mine) => { lost ||= !mine; }, (err: unknown) => jobsLogger.warn({ err, runId }, 'job run could not be signed'));
+    }, SIGN_MS);
+    sign.unref();
+    let stored: string | undefined;
+    const discard = async () => {
+      if (stored) await storage().remove(stored).catch((err: unknown) => jobsLogger.warn({ err, runId }, 'file of an unfinished export could not be removed'));
     };
-    if (!def) return fail('This kind of job is no longer available');
-    let auth: TenantAuth;
+    const fail = (message: string) => write({ status: 'failed', error: message, finishedAt: new Date() });
     try {
-      auth = await loadTenantAuth(run.startedBy, organizationId);
-    } catch (err) {
-      return fail(safeError(err));
-    }
-    let input: never;
-    try {
-      input = def.parse(run.input ?? {}) as never;
-    } catch {
-      return fail('The saved job settings are no longer valid. Start it again.');
-    }
-    const missing = missingPermission(auth, def, input);
-    if (missing) return fail(`You no longer have permission to run this (${missing})`);
-    try {
+      const def = tracked.get(run.type);
+      if (!def) return void (await fail('This kind of job is no longer available'));
+      let auth: TenantAuth;
+      try {
+        auth = await loadTenantAuth(run.startedBy, organizationId);
+      } catch (err) {
+        return void (await fail(safeError(err)));
+      }
+      let input: never;
+      try {
+        input = def.parse(run.input ?? {}) as never;
+      } catch {
+        return void (await fail('The saved job settings are no longer valid. Start it again.'));
+      }
+      const missing = missingPermission(auth, def, input);
+      if (missing) return void (await fail(`You no longer have permission to run this (${missing})`));
       const out = await def.run(input, {
         auth, runId,
         progress: async (pct) => {
+          if (lost) throw new RunLost();
           const p = Math.max(0, Math.min(99, Math.round(pct)));
-          await db().jobRun.updateMany({ where: { id: runId, status: 'running', progress: { lt: p } }, data: { progress: p } });
+          await write({ progress: p }, { progress: { lt: p } });
           await ctx.progress(p);
         },
       });
@@ -117,21 +186,27 @@ defineJob<RunData>('job.run', async (data, ctx) => {
       if (out.file) {
         const storageKey = newStorageKey(organizationId);
         await storage().put(storageKey, out.file.data);
+        stored = storageKey;
         file = { fileStorageKey: storageKey, fileName: out.file.filename, fileContentType: out.file.contentType, fileSizeBytes: out.file.data.length };
       }
-      await db().jobRun.update({
-        where: { id: runId },
-        data: {
-          status: 'succeeded', progress: 100, resultSummary: out.summary, resultRows: out.rows ?? null, ...file,
-          finishedAt: new Date(), expiresAt: file ? new Date(Date.now() + RESULT_TTL_MS) : null, error: null,
-        },
+      const done = await write({
+        status: 'succeeded', progress: 100, resultSummary: out.summary, resultRows: out.rows ?? null, ...file,
+        finishedAt: new Date(), expiresAt: file ? new Date(Date.now() + RESULT_TTL_MS) : null, error: null,
       });
+      if (!done) throw new RunLost();
     } catch (err) {
+      if (err instanceof RunLost) {
+        jobsLogger.warn({ runId, type: run.type }, 'job run was ended or taken over; this result is dropped');
+        return discard();
+      }
       jobsLogger.warn({ err, runId, type: run.type, attempt: ctx.attempt }, 'job run failed');
       // A refusal stays one; a store that did not answer may do so next time.
-      if (ctx.isFinal || (err instanceof AppError && err.status < 500)) return fail(safeError(err));
-      await db().jobRun.update({ where: { id: runId }, data: { status: 'queued', error: safeError(err) } });
-      throw err; // retried with backoff
+      const final = ctx.isFinal || (err instanceof AppError && err.status < 500);
+      // Nothing written means the run is no longer open. It may even have been saved before the error, and then its file is needed.
+      if (await (final ? fail(safeError(err)) : write({ status: 'queued', error: safeError(err) }))) await discard();
+      if (!final) throw err; // retried with backoff
+    } finally {
+      clearInterval(sign);
     }
   });
 }, { attempts: 2, backoffMs: 5_000 });
