@@ -20,8 +20,10 @@ What was released, who approved it, and what was seen on live. One line for each
 | 27 | A page left while it renews the sign-in | TEC-10 | Owner, 31 Dec | 31 Dec, 18:16 | – | **Yes:** three tabs left pages during the renewal, all stay signed in |
 | 26 | Complete reports | RPT-01, APP-07 | Owner, 31 Dec | 31 Dec, 18:18 | – | **Yes:** page by page works; sums as before, and equal to the rows |
 | 24 | Cancelling a bill with a delivery note | POS-23 | Owner, 31 Dec | 31 Dec, 18:37 | – | The new window is published; data, sums and sign-in as before. **Cancelling was not tried**, it would change a record |
-| 29 | Order of sizes | IND-01 | Owner, 31 Dec | 31 Dec 20:26, `c22d4a3` | Lists and sales totals as before. The order itself was not seen on live: the review shop has no products with sizes | – |
-| 21 | GST of a shop without a GSTIN | ACC-31 | Owner, 31 Dec, for the request | **No.** Waits for the database step | `20270102090000_purchase_tax_use` | – |
+| 29 | Order of sizes | IND-01 | Owner, 31 Dec | 31 Dec, 20:26 | – | Lists and sales totals as before. The order itself was not seen: the review shop has no products with sizes |
+| 21 | GST of a shop without a GSTIN | ACC-31 | Owner, 31 Dec | 31 Dec, 20:53 | `20270102090000_purchase_tax_use`, run at 20:53 before the merge | The new field is there, and every purchase, list and sum as before. A purchase in a shop without a GSTIN was not tried, it would add a record |
+| 30 | Papers of Phase Zero | – | Owner, 31 Dec | 31 Dec, 20:48 | – | No program |
+| (this one) | A server that lacks its database step does not start | TEC-13 | Not yet | – | – | – |
 
 ## Changes on live without a merge
 
@@ -41,9 +43,10 @@ What was released, who approved it, and what was seen on live. One line for each
 | Backup of live | Restored and compared |
 |---|---|
 | 27 Dec, 17:19 and 28 Dec, 00:02 | Yes, every table |
-| 31 Dec, 12:51, the newest | Yes: restored again on 31 December in a separate database, every table matches. The copy was removed |
+| 31 Dec, 12:51 | Yes: restored again on 31 December in a separate database, every table matches. The copy was removed |
+| 31 Dec, 20:51, the newest | Yes, right after: every table matches. The database step of request 21 was tried on this copy first. The copy was removed |
 
-**It is too old for the next database step.** A fresh one is taken on the day.
+For the next database step a fresh one is taken on the day.
 
 ## A new line needs
 

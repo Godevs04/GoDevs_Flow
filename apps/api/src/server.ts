@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { config } from './config';
-import { connectDb, disconnectDb } from './db/client';
+import { connectDb, disconnectDb, missingInDb } from './db/client';
+import { missingText } from './db/expected';
 import { createApp, logger } from './app';
 import { syncModuleCatalog } from './modules/platform/catalog-sync';
 import { attachRealtime, closeRealtime } from './realtime';
@@ -11,6 +12,10 @@ import { registerCoreSchedules } from './modules/jobs/schedules';
 
 async function main() {
   await connectDb(config.DATABASE_URL);
+  // Before anything is written. A host such as Render then keeps the version that runs; a server that starts anyway would fail at the counter.
+  const missing = await missingInDb();
+  if (missing.length && config.isProd) throw new Error(missingText(missing));
+  if (missing.length) logger.error(missingText(missing));
   await syncModuleCatalog();
   const server = createServer(createApp());
   server.requestTimeout = 30_000;

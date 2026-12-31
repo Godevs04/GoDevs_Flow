@@ -15,6 +15,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import type { ITXClientDenyList } from '@prisma/client/runtime/client';
 import { Prisma, PrismaClient } from '../generated/prisma/client';
 import { currentTenant, currentTx, isBypassed, runInTx, type TxState } from '../lib/tenant-context';
+import { missingIn } from './expected';
 import { TENANT_MODELS, withMoney } from './schema-meta.generated';
 import pino from 'pino';
 import { config } from '../config';
@@ -175,6 +176,23 @@ export function isDbConnected() {
 export async function pingDb(): Promise<boolean> {
   if (!instance) return false;
   return instance.base.$queryRaw`SELECT 1`.then(() => true, () => false);
+}
+
+/** What this program needs and the database lacks. The catalogue may be read by every role, also by the restricted one. */
+export async function missingInDb(): Promise<string[]> {
+  if (!instance) throw new Error('Database is not connected (call connectDb first)');
+  const [columns, enums] = await Promise.all([
+    instance.base.$queryRaw<{ name: string; items: string[] }[]>`
+      SELECT c.relname::text AS name, array_agg(a.attname::text) AS items FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid
+       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped GROUP BY 1`,
+    instance.base.$queryRaw<{ name: string; items: string[] }[]>`
+      SELECT t.typname::text AS name, array_agg(e.enumlabel::text) AS items FROM pg_type t
+        JOIN pg_namespace n ON n.oid = t.typnamespace JOIN pg_enum e ON e.enumtypid = t.oid
+       WHERE n.nspname = 'public' GROUP BY 1`,
+  ]);
+  const lists = (rows: { name: string; items: string[] }[]) => Object.fromEntries(rows.map((r) => [r.name, r.items]));
+  return missingIn({ columns: lists(columns), enums: lists(enums) });
 }
 
 function root(): Db {
