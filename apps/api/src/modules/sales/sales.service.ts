@@ -671,7 +671,29 @@ export async function previewExchange(ctx: Ctx, invoiceId: string, input: Pick<E
   }
 }
 
-/** Voids an invoice entirely: stock comes back, every posting is reversed. Not allowed once returned or collected against. */
+/**
+ * Delivery notes of a bill that is being cancelled. A load that was only prepared is cancelled with the bill. Once goods have left, the
+ * bill stays: its stock would come back on paper while the goods are on the road or with the customer.
+ *
+ * A lorry that leaves at this moment and this function change the same row, so one waits for the other and sees what it did.
+ */
+async function cancelLoads(bill: { id: string; number: string }, at: Date, reason: string) {
+  await db().deliveryChallan.updateMany({ where: { invoiceId: bill.id, status: 'prepared' }, data: { status: 'cancelled', cancelledAt: at, cancelReason: `Bill cancelled: ${reason}`.slice(0, 300) } });
+  const gone = await db().deliveryChallan.findMany({ where: { invoiceId: bill.id, status: { in: ['dispatched', 'delivered'] } }, select: { id: true, number: true, status: true }, orderBy: { number: 'asc' } });
+  if (gone.length) {
+    const list = (status: string) => gone.filter((c) => c.status === status).map((c) => c.number).join(', ');
+    const [road, there] = [list('dispatched'), list('delivered')];
+    const next = there
+      ? `Goods of ${bill.number} were delivered with ${there}${road ? `, and more are on the road with ${road}` : ''}. The bill cannot be cancelled. When goods come back, make a return (credit note).`
+      : `Goods of ${bill.number} are on the road with ${road}, so the bill cannot be cancelled now. If the goods are back in your shop, cancel that challan under Dispatch first and then the bill. If the customer keeps any of them, make a return (credit note) for the rest.`;
+    throw new AppError('INVALID_STATE', next, { reason: there ? 'goods_delivered' : 'goods_on_the_road', challans: gone });
+  }
+  const cancelled = await db().deliveryChallan.findMany({ where: { invoiceId: bill.id, status: 'cancelled', cancelledAt: at }, select: { id: true, number: true, ewayBillNo: true }, orderBy: { number: 'asc' } });
+  if (cancelled.length) await db().salesInvoice.update({ where: { id: bill.id }, data: { dispatchState: null, dispatchSeq: { increment: 1 } } });
+  return cancelled;
+}
+
+/** Voids an invoice entirely: stock comes back, every posting is reversed. Not allowed once goods left on a challan, were returned, or money was collected. */
 export async function voidSale(ctx: Ctx, invoiceId: string, reason: string) {
   return inTransaction(async (tx) => {
     // Waits for a return being saved, and then sees what it took back.
@@ -683,8 +705,10 @@ export async function voidSale(ctx: Ctx, invoiceId: string, reason: string) {
     if (!inv.customerId && inv.payments.some((p) => p.method === 'credit_note')) throw new AppError('INVALID_STATE', 'This bill was an exchange for a customer who is not on file. Make a return instead.');
     if (!inCurrentGstMonth(inv.date)) throw new AppError('INVALID_STATE', `${inv.number} belongs to an earlier month, whose GST return may already be filed. Make a return (credit note) instead; it counts in this month.`);
     // Flip first (conditional): a concurrent void finds nothing to update and gives up before touching stock.
-    const r = await tx.salesInvoice.updateMany({ where: { id: inv.id, status: { not: 'void' } }, data: { status: 'void', voidedAt: new Date(), voidReason: reason, balanceMinor: 0 } });
+    const at = new Date();
+    const r = await tx.salesInvoice.updateMany({ where: { id: inv.id, status: { not: 'void' } }, data: { status: 'void', voidedAt: at, voidReason: reason, balanceMinor: 0 } });
     if (r.count !== 1) throw new AppError('INVALID_STATE', 'This invoice is already void');
+    const cancelledChallans = await cancelLoads(inv, at, reason);
     if (inv.lines.some((l) => l.returnedQtyMilli > 0)) throw new AppError('INVALID_STATE', 'Items on this invoice were returned. Use a return instead of voiding.');
     if (await tx.customerReceiptAllocation.findFirst({ where: { invoiceId: inv.id, receipt: { date: { gte: inv.date } } }, select: { id: true } })) throw new AppError('INVALID_STATE', 'Payments were collected against this invoice. Use a return instead.');
     // Advances received before the bill become free again for the customer's next one.
@@ -718,7 +742,7 @@ export async function voidSale(ctx: Ctx, invoiceId: string, reason: string) {
     await undoSourceBilling(ctx, { id: inv.id, sourceKind: inv.sourceKind });
     const voided = (await loadInvoice(inv.id))!;
     saleVoidedAfterCommit(ctx, voided, reason);
-    return voided;
+    return { ...voided, cancelledChallans };
   });
 }
 

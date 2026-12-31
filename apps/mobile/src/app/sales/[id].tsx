@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Printer, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { api } from '@/api/client';
+import { api, ApiError } from '@/api/client';
 import { useApi, useWrite, writeError } from '@/api/hooks';
 import type { FullInvoice, Invoice } from '@/api/types';
 import { lineText, OffersGiven } from '@/features/sales/offers';
@@ -27,7 +27,10 @@ export default function InvoiceScreen() {
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
   const noShift = useNoShift(voiding ? q.data?.invoice.branchId : undefined);
-  const cancel = useWrite(() => api.post(`/sales/${id}/void`, { reason: reason.trim() }), () => { setVoiding(false); toast('Invoice voided'); });
+  const cancel = useWrite(() => api.post<{ cancelledChallans?: { number: string; ewayBillNo?: string | null }[] }>(`/sales/${id}/void`, { reason: reason.trim() }), () => { setVoiding(false); toast('Invoice voided'); });
+  // A challan that had not left is cancelled with the bill. Its e-way bill is with the government; only the shop can cancel it there.
+  const loads = cancel.data?.cancelledChallans ?? [];
+  const eway = loads.flatMap((c) => (c.ewayBillNo ? [c.ewayBillNo] : []));
   const run = async (kind: 'share' | 'print') => {
     setBusy(kind);
     try { await (kind === 'share' ? shareInvoice(id) : printInvoice(id)); } catch (e) {
@@ -51,6 +54,7 @@ export default function InvoiceScreen() {
               <Button kind="secondary" icon={Printer} label="Print" loading={busy === 'print'} disabled={!!busy} onPress={() => void run('print')} style={s.flex} />
             </View>
             {v.voidReason ? <Notice tone="danger">Voided: {v.voidReason}</Notice> : null}
+            {loads.length ? <Notice tone={eway.length ? 'warning' : 'positive'}>{`Cancelled with it: challan ${loads.map((c) => c.number).join(', ')}.${eway.length ? ` Cancel e-way bill ${eway.join(', ')} on the government portal too.` : ''}`}</Notice> : null}
             <Panel title="Customer"><ListItem first title={v.customer?.name ?? 'Walk-in customer'} sub={v.customer?.phone} {...(v.customerId && can('crm.customer.view') ? { chevron: true, onPress: () => router.push({ pathname: '/customers/[id]', params: { id: v.customerId ?? '' } }) } : {})} /></Panel>
             <Panel title="Items">{v.lines.map((l, i) => <ListItem key={l.lineNo} first={!i} title={l.name} sub={lineText(l)} meta={l.serialNos.length ? l.serialNos.join(', ') : l.returnedQtyMilli ? `${qty(l.returnedQtyMilli, l.unit)} returned` : null} value={money(l.totalMinor)} />)}</Panel>
             <OffersGiven offers={v.offers} />
@@ -69,7 +73,7 @@ export default function InvoiceScreen() {
             <ConfirmationDialog open={voiding} title="Void this invoice?" body={`${v.number} for ${money(v.totalMinor)} is cancelled, and its stock and accounts are reversed. This cannot be undone.`} confirm="Void invoice" danger loading={cancel.isPending} onClose={() => { setVoiding(false); cancel.reset(); }} onConfirm={() => (reason.trim().length >= 3 ? cancel.mutate() : toast('Give a reason first', 'error'))}>
               <TextInput label="Reason" value={reason} onChangeText={setReason} maxLength={300} />
               {noShift && v.payments.some((p) => p.method === 'cash' && p.amountMinor > 0) ? <Notice tone="warning">{`${NO_SHIFT}.`}</Notice> : null}
-              {cancel.isError ? <Notice tone="danger">{writeError(cancel.error)}</Notice> : null}
+              {cancel.isError ? <Notice tone="danger">{`${writeError(cancel.error)}${cancel.error instanceof ApiError && cancel.error.details?.reason === 'goods_on_the_road' ? ' Dispatch is on the website.' : ''}`}</Notice> : null}
             </ConfirmationDialog>
           </>
         );

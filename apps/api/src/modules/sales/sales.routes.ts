@@ -204,6 +204,7 @@ salesRouter.post('/sales/:id/void', requirePermission('pos.sale.void'), async (r
   if (from) throw new AppError('INVALID_STATE', `This invoice was raised from ${from}, which has moved on since. Make a return (credit note) instead of voiding it.`);
   const inv = await inTransaction(async () => voidSale(await ctxFrom(req), id, input.reason));
   await audit(req, { action: 'invoice.voided', entity: 'salesInvoice', entityId: id, summary: `Invoice ${inv.number} voided: ${input.reason}` });
+  for (const c of inv.cancelledChallans) await audit(req, { action: 'dispatch.cancelled', entity: 'deliveryChallan', entityId: c.id, summary: `Challan ${c.number} cancelled with invoice ${inv.number}: ${input.reason}` });
   res.json(inv);
 });
 
