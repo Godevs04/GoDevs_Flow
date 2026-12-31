@@ -2,7 +2,7 @@
 
 31 December 2026. Module 1 of the shared foundation. Tracker: ACC-05, INT-10 and part of ITM-10.
 
-**State: for the owner's approval. Nothing is built, and no database is changed.** It covers steps 1 to 11 of the [module gate](../qa/MODULE_ACCEPTANCE_REPORTS/README.md). Code starts only after the owner approves this paper *and* accepts Phase Zero.
+**State: approved by the owner on 31 December 2026,** with our advice on all nine decisions and the eight changes of the [accounting review](../compliance/OPENING_BALANCES_ACCOUNTING_REVIEW.md). Building goes on a branch. Merging, the live database and publishing each need a separate yes.
 
 ## 1. Why
 

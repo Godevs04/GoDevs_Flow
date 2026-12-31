@@ -4,7 +4,7 @@ One file for each module, named `<number>-<module>.md`, made from [TEMPLATE.md](
 
 ## Accepted modules
 
-None yet. **Phase Zero** comes first: [report](../../releases/PHASE_ZERO_COMPLETION_REPORT.md).
+None yet. **Phase Zero** was accepted on 31 December 2026 with open points: [report](../../releases/PHASE_ZERO_ACCEPTANCE_REPORT.md).
 
 ## The gate
 

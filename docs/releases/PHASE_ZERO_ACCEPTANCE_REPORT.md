@@ -4,7 +4,7 @@
 
 ## Result
 
-**Our part is done. Phase Zero is not ready for acceptance yet.** Three settings and the choice of an error service need the owner.
+**Accepted by the owner on 31 December 2026, late evening, with these points open:** required GitHub check, nightly backup, automatic publishing at Render and Vercel, error service. They stay on this list until they are done.
 
 | # | Point | State |
 |---|---|---|
@@ -16,7 +16,7 @@
 | 6 | Nine questions for the accountant | **Replaced on 31 December** by legal research. Message not sent |
 | 7 | GitHub's tests for request 21 | **Done.** Every part green |
 | 8 | Purchase of a shop without a GSTIN | **Passed** on the test system. Not tried on live |
-| 9 | Safety fix for the start of the server | Reviewed. Request 31, **not merged, not live** |
+| 9 | Safety fix for the start of the server | **Merged and live** since 31 December, 21:55, with the owner's yes |
 
 ## 1. GitHub
 
@@ -130,12 +130,12 @@ Also passed: 16 tests on the server and 6 in the browser, at computer and phone 
 **Tests:** 957 passed on the server, 0 failed, 3 skipped (two measurements of speed, one that needs Redis). The production image was also started with a missing column: it stopped and named it.
 
 **Good to know:**
-- It was pushed as request 31 with your earlier yes. It is not merged.
+- Request 31 was merged on 31 December at 21:53. Render published it in 2 minutes 6 seconds. The server answered every check during the change, started at the first try, and the log shows no error. Pages at computer and phone width and signed-in reading work.
 - One of its tests was **red on GitHub**, and the fault was in the test, not in the fix. The sign-in test used a code that is valid for 30 seconds. If the half minute ended at that moment, the test failed. The cause is proven and corrected; what the test checks is the same. The correction was pushed on 31 December with your yes.
 
 **GitHub, 31 December, 21:49, commit `1ab1b09`:** every check that ran is green. Browser: 116 passed, 0 failed, 1 skipped. The parts for the phone app and the website's own unit tests did not run, because this change does not touch them.
 
-**Our advice:** merge. No database step is needed.
+No database step was needed.
 
 ## Not verified
 
@@ -156,7 +156,7 @@ Also passed: 16 tests on the server and 6 in the browser, at computer and phone 
 | Risk | Weight | Ends with |
 |---|---|---|
 | Data loss since the last backup made by hand | **High** | Point 2 |
-| A merge is live before its database step | High | Point 3, and request 31 |
+| A merge is live before its database step | Medium: the server now refuses to start | Point 3 |
 | Nobody hears of a single error. A full outage is watched from outside | Medium | Point 4 |
 | Failed tests can be merged | Medium | Point 1 |
 | Old GST records of shops without a GSTIN | Medium | Decision D9 of the [GST decisions](../compliance/GST_PRODUCT_DECISION_MATRIX.md) |
@@ -170,7 +170,7 @@ Also passed: 16 tests on the server and 6 in the browser, at computer and phone 
 - [ ] 4: approved, or postponed in writing
 - [x] 5: log read, nothing serious open
 - [x] 6: replaced by our own legal research, on your order: [register](../compliance/GST_LEGAL_RESEARCH_REGISTER.md)
-- [ ] 9: decision on request 31
-- [ ] **Owner accepts Phase Zero**
+- [x] 9: request 31 merged
+- [x] **Owner accepts Phase Zero**, 31 December 2026, with points 1 to 4 open
 
 The [scope of the next module](../product/BUSINESS_DATA_MIGRATION_SCOPE.md) is written. Its code waits for this acceptance and for the approval of the scope.
