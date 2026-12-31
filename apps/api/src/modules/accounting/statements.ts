@@ -88,10 +88,28 @@ async function balanceSheet(q: StatementQuery) {
   const sum = (x: { amountMinor: number }[]) => x.reduce((a, l) => a + l.amountMinor, 0);
   const totalAssets = sum(assets);
   const totalLe = sum(liabilities) + sum(equity) + profit;
-  return { asOf: t, assets, liabilities, equity, currentProfitMinor: profit, totalAssetsMinor: totalAssets, totalLiabilitiesEquityMinor: totalLe, balanced: totalAssets === totalLe };
+  const advances = await advancesInside(t, q.branchIds);
+  return { asOf: t, assets, liabilities, equity, currentProfitMinor: profit, totalAssetsMinor: totalAssets, totalLiabilitiesEquityMinor: totalLe, balanced: totalAssets === totalLe, advances };
 }
 
-const CASH_LABEL: Record<string, string> = { sales_invoice: 'Collections from sales', credit_note: 'Refunds to customers', customer_receipt: 'Receipts from customers', purchase_receipt: 'Paid on purchases', supplier_payment: 'Payments to suppliers', expense: 'Expenses', payroll_run: 'Salaries paid', manual: 'Manual journals', sales_invoice_void: 'Voided sales' };
+/**
+ * Money paid ahead stands on the same accounts as the dues and lowers them. The sheet names it, because it is the opposite of a due:
+ * customers whose account is in their favour, and suppliers who owe us.
+ */
+async function advancesInside(to: Date, branchIds?: string[]) {
+  const org = requireTenant().organizationId;
+  const rows = await rawQuery<{ code: string; n: bigint }>(Prisma.sql`
+    SELECT code, SUM(ABS(net)) AS n FROM (
+      SELECT l."accountCode" AS code, SUM(l."debitMinor" - l."creditMinor") AS net
+      FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
+      WHERE l."organizationId" = ${org}::uuid AND e.date <= ${to} AND l."accountCode" IN ('1100', '2000') AND l."partyId" IS NOT NULL ${atBranches(branchIds)}
+      GROUP BY l."accountCode", l."partyId") p
+    WHERE (code = '1100' AND net < 0) OR (code = '2000' AND net > 0) GROUP BY code`);
+  const of = (code: string) => n(rows.find((r) => r.code === code)?.n);
+  return { fromCustomersMinor: of('1100'), toSuppliersMinor: of('2000') };
+}
+
+const CASH_LABEL: Record<string, string> = { sales_invoice: 'Collections from sales', credit_note: 'Refunds to customers', customer_receipt: 'Receipts from customers', purchase_receipt: 'Paid on purchases', supplier_payment: 'Payments to suppliers', expense: 'Expenses', payroll_run: 'Salaries paid', manual: 'Manual journals', opening: 'Balances from before the start', sales_invoice_void: 'Voided sales' };
 
 /** Direct-method cash flow from movements in cash and bank accounts, grouped by source document kind. */
 async function cashFlow(q: StatementQuery) {
@@ -200,6 +218,8 @@ export function statementCsvRows(kind: StatementKind, data: StatementData<Statem
         ...d.liabilities.map((r) => ['Liabilities', r.code, r.name, rupees(r.amountMinor)]),
         ...d.equity.map((r) => ['Equity', r.code, r.name, rupees(r.amountMinor)]), ['Equity', '', 'Profit to date', rupees(d.currentProfitMinor)],
         ['', '', 'Total liabilities & equity', rupees(d.totalLiabilitiesEquityMinor)],
+        ...(d.advances.fromCustomersMinor ? [['Note', '1100', 'Advances from customers, taken off what customers owe', rupees(d.advances.fromCustomersMinor)]] : []),
+        ...(d.advances.toSuppliersMinor ? [['Note', '2000', 'Advances to suppliers, taken off what you owe', rupees(d.advances.toSuppliersMinor)]] : []),
       ];
     }
     case 'cash-flow': {

@@ -2,7 +2,7 @@
  * Items from a spreadsheet, and back into one. Rows with a problem are named and left out; the good ones are added. Existing items
  * are never changed. In a trade that sells by size, rows of one name with a colour or size become one style with its sizes.
  */
-import { barcodeForms, followsPrice, GST_BY_PRICE } from '@godevsflow/shared/billing';
+import { barcodeForms, followsPrice, GST_BY_PRICE, withoutGst } from '@godevsflow/shared/billing';
 import { isColourAxis, isSizeAxis, SIZE_SYSTEMS, type SizeSystem, variantCodes } from '@godevsflow/shared/industry';
 import type { z } from 'zod';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
@@ -160,8 +160,10 @@ async function freeCodes(orgId: string, kind: 'sku' | 'barcode', taken: Readonly
 }
 
 /** Adds everything that was ready, with its categories and opening stock, or nothing at all. */
-export async function saveProductSheet(ctx: Ctx, orgId: string, sheet: Sheet, warehouseId?: string) {
+export async function saveProductSheet(ctx: Ctx, orgId: string, sheet: Sheet, warehouseId?: string, costsWithGst?: boolean) {
   if (!sheet.items.length) return 0;
+  // The cost becomes the purchase price, which is without GST, and the value of the stock.
+  if (costsWithGst) for (const i of sheet.items) i.data.purchasePriceMinor = withoutGst(i.data, i.data.purchasePriceMinor ?? 0);
   await inTransaction(async (tx) => {
     // An archived group of the same name keeps its name reserved: bring it back rather than fail.
     if (sheet.categories.length) {

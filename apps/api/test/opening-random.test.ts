@@ -55,6 +55,7 @@ it.each([11, 22, 33])('customers = 1100 and suppliers = 2000 after every step, o
       if (r.status < 300) batches.push(r.body.batch.id);
       return r;
     },
+    accounts: async () => put(o.token, '/opening/accounts', { accounts: [{ code: '1000', amountMinor: amount() }, { code: '1010', amountMinor: amount() - 1500_00 }], gstCredit: { cgst: roll(100) } }),
     undo: async () => (batches.length ? post(o.token, `/opening/batches/${pick(batches)}/undo`, { reason: 'Random order' }) : null),
     sale: async () => {
       const r = await post(o.token, '/sales', { branchId: o.branchId, customerId: pick(people).id, lines: [{ productId: p.id, qtyMilli: 1000 * (1 + roll(5)) }], payments: [], applyAdvance: roll(2) === 0 });

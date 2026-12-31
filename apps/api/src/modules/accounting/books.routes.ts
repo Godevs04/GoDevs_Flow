@@ -15,6 +15,7 @@ import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { dateStr, minor, uuid, optStr, signedMinor } from '../../lib/z';
 import { requireAllBranches, requirePermission } from '../../middleware/auth';
+import { startOf } from '../opening/opening.service';
 import { ensureChartOfAccounts, METHOD_ACCOUNT, postJournal, reverseJournal } from './ledger.service';
 
 export const booksRouter = Router();
@@ -102,7 +103,11 @@ booksRouter.get('/books/year-close/preview', requirePermission('accounting.perio
   const ctx = await ctxFrom(req);
   const fy = fiscalYear(startYear, ctx.settings.fyStartMonth);
   const pl = await profitAndLossLines(orgOf(req), fy.start, fy.end);
-  res.json({ ...fy, ...pl });
+  // A business that moved in during this year: the profit before that day is in the old program, not in this figure.
+  const s = await db().openingSetup.findFirst({ select: { startDate: true, profitBeforeMinor: true } });
+  const from = s && startOf({ id: '', startDate: s.startDate }).startsAt;
+  const movedIn = from && from > fy.start && from <= fy.end ? { startDate: s.startDate.toISOString().slice(0, 10), profitBeforeMinor: s.profitBeforeMinor === null ? null : Number(s.profitBeforeMinor) } : null;
+  res.json({ ...fy, ...pl, movedIn });
 });
 
 booksRouter.post('/books/year-close', requirePermission('accounting.period.manage'), requireAllBranches, async (req, res) => {
