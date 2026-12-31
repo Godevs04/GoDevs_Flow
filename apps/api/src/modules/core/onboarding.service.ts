@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { includedModulesFor, SYSTEM_ROLES, type RegisterInput } from '@godevsflow/shared';
-import { experienceFor } from '@godevsflow/shared/industry';
+import { dealersFor, onlyAsked, setupQuestions } from '@godevsflow/shared/industry';
 import { db, inTransaction } from '../../db/client';
 import { hashPassword } from '../../lib/auth-tokens';
 import { AppError, conflict } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { copyOfPlan, FOR_SALE } from '../platform/plans';
-import { applyExperience, switchOnDealers, switchOnPlan } from './experience.service';
+import { startSetup, switchOnDealers } from './experience.service';
 import { assertTradeOpen } from './industry-change.service';
 import { readInvitation } from './trade-invitation';
 
@@ -41,7 +41,10 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
   const published = await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } });
   const publishedIds = new Set(published.map((m) => m.moduleId));
   const orgId = newId();
-  const setup = experienceFor(input.organization.industry)?.asksAtSignup ? input.setup : undefined;
+  const { industry } = input.organization;
+  const asked = setupQuestions(industry, { dealers: publishedIds.has('wholesale') && dealersFor(plan.includedModules, industry), branches: plan.branchesLimit, places: plan.warehousesLimit });
+  const setup = input.setup && onlyAsked(asked, input.setup);
+  const rules = { ...(setup?.sizeSystem ? { sizeSystem: setup.sizeSystem } : {}), ...(setup?.expiryDays ? { nearExpiryDays: Number(setup.expiryDays) } : {}) };
 
   return runWithTenant({ organizationId: orgId }, () =>
     inTransaction(async (tx) => {
@@ -61,8 +64,8 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
       });
       await tx.warehouse.create({ data: { name: 'Main store', code: 'MAIN-ST', branchId: branch.id, type: 'store' } });
       // By name after the main store, which stays the usual place to sell from. Left out where the plan allows only one place.
-      if (setup?.stock === 'stock_room' && (plan.warehousesLimit === null || plan.warehousesLimit > 1)) await tx.warehouse.create({ data: { name: 'Stock room', code: 'STOCK', branchId: branch.id, type: 'warehouse' } });
-      if (setup) await tx.businessSettings.create({ data: { tradeConfig: { sizeSystem: setup.sizeSystem } } });
+      if (setup?.stock === 'stock_room') await tx.warehouse.create({ data: { name: 'Stock room', code: 'STOCK', branchId: branch.id, type: 'warehouse' } });
+      if (Object.keys(rules).length) await tx.businessSettings.create({ data: { tradeConfig: rules } });
       const roles = await Promise.all(
         SYSTEM_ROLES.map((r) =>
           tx.role.create({
@@ -86,7 +89,7 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
       });
       const available = includedModulesFor(plan.includedModules, input.organization.industry).filter((m) => publishedIds.has(m));
       if (available.length) await tx.moduleEntitlement.createMany({ data: available.map((moduleId) => ({ moduleId, status: 'available' as const, source: 'plan' as const })) });
-      if (!(await applyExperience(owner.id, setup))) await switchOnPlan(plan.includedModules, owner.id);
+      await startSetup(plan.includedModules, owner.id, setup);
       await switchOnDealers(plan, owner.id);
       return { organization: org, owner, branch };
     }),

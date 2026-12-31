@@ -45,6 +45,8 @@ publicRouter.get('/public/catalog', async (_req, res) => {
       features: FEATURE_IDS.filter((id) => featureDef(id).kind === 'switch' && featureDef(id).state === 'available' && (p.features as FeatureValues)[id] === true).map((id) => ({ id, name: featureDef(id).name, benefit: featureDef(id).benefit })),
       // Only what a trial would actually switch on (unreleased modules are left out, as registration does).
       includedModules: p.includedModules.filter((m) => onSale.has(m)),
+      /** Whether the dealer functions can be switched on, so that sign-up asks about dealers only then. */
+      dealers: p.includedModules.includes('wholesale') && modules.some((m) => m.moduleId === 'wholesale'),
     })),
     modules: packs,
     /** Kinds of business that can sign up now. */

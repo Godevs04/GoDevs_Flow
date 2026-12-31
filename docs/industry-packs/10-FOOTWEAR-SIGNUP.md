@@ -4,7 +4,7 @@ When this was built, Footwear stayed closed to the public; the owner opened it f
 
 ## Four questions for a shoe shop
 
-They appear only for Footwear. Each has an answer already, the one of the simplest shop, so nobody has to touch them.
+Other trades have their own since [11-SIGNUP-QUESTIONS.md](11-SIGNUP-QUESTIONS.md), and the answers can be changed later. Each has an answer already, the one of the simplest shop, so nobody has to touch them.
 
 | Question | Answers | What it sets up |
 |---|---|---|

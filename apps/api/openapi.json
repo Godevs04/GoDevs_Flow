@@ -4851,6 +4851,25 @@
              "EU",
              "CM"
             ]
+           },
+           "alterations": {
+            "default": "yes",
+            "type": "string",
+            "enum": [
+             "yes",
+             "no"
+            ]
+           },
+           "expiryDays": {
+            "default": "30",
+            "type": "string",
+            "enum": [
+             "7",
+             "15",
+             "30",
+             "60",
+             "90"
+            ]
            }
           },
           "additionalProperties": false
@@ -53490,6 +53509,139 @@
      },
      "404": {
       "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/setup/answers": {
+   "get": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "getSetupAnswers",
+    "description": "Requires permission `core.organization.configure`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "core"
+    ],
+    "operationId": "patchSetupAnswers",
+    "description": "Requires permission `core.organization.configure`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "sells": {
+          "type": "string",
+          "enum": [
+           "retail_only",
+           "retail_wholesale"
+          ]
+         },
+         "shops": {
+          "type": "string",
+          "enum": [
+           "one",
+           "several"
+          ]
+         },
+         "stock": {
+          "type": "string",
+          "enum": [
+           "shop",
+           "stock_room"
+          ]
+         },
+         "sizeSystem": {
+          "type": "string",
+          "enum": [
+           "UK",
+           "US",
+           "EU",
+           "CM"
+          ]
+         },
+         "alterations": {
+          "type": "string",
+          "enum": [
+           "yes",
+           "no"
+          ]
+         },
+         "expiryDays": {
+          "type": "string",
+          "enum": [
+           "7",
+           "15",
+           "30",
+           "60",
+           "90"
+          ]
+         }
+        },
+        "additionalProperties": false
+       }
+      }
      }
     }
    }

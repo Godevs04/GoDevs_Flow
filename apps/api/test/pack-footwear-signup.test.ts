@@ -44,10 +44,10 @@ describe('the answers of a shoe shop', () => {
     await db().subscriptionPlan.updateMany({ where: { code: 'growth' }, data: { warehousesLimit: was } });
     expect(s.places).toEqual(['Main store']);
   });
-  it('without answers it is set up as before; other trades ignore them; a wrong answer is refused', async () => {
+  it('without answers it is set up as before; another trade ignores what it was not asked; a wrong answer is refused', async () => {
     expect((await shopOf(await signUp())).modules).toContain('wholesale');
     const dairy = await shopOf(await signUp({ setup: { stock: 'stock_room', sizeSystem: 'EU' } }, mail(), 'dairy'));
-    expect(dairy).toMatchObject({ places: ['Main store'], sizes: 'UK' });
+    expect(dairy).toMatchObject({ places: ['Main store', 'Stock room'], sizes: 'UK' });
     expect((await signUp({ setup: { sells: 'everything' } })).status).toBe(422);
     expect((await signUp({ setup: { plan: 'enterprise' } })).status).toBe(422);
   });

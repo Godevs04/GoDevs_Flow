@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, Boxes, Building2, Landmark, ScanBarcode, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { experienceFor, mayChoose, SIZE_SYSTEMS, tradeSetupSchema, type TradeSetup } from '@godevsflow/shared/industry';
+import { dealersFor, experienceFor, mayChoose, onlyAsked, setupQuestions, setupTitle, tradeSetupSchema, type TradeSetup } from '@godevsflow/shared/industry';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { INDUSTRIES } from '@godevsflow/shared/modules';
@@ -14,6 +14,7 @@ import { INDUSTRY_LABEL } from '../lib/format';
 import { useTenant, type TenantSession } from '../lib/session';
 import { Button, Field, Input, PasswordInput, Select } from '../ui';
 import { BrandLogo } from '../ui/brand';
+import { SetupFields } from './pages/setup-answers';
 
 export function AuthFrame({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
@@ -158,7 +159,7 @@ const businessStep = registerSchema.shape.organization;
 const ownerStep = z.object({ name: z.string().trim().min(2, 'Enter your full name').max(100), email: emailSchema, password: passwordSchema });
 
 interface PublicTrade { key: string; name: string | null; about: string | null }
-interface PublicPlan { code: string; name: string; trialDays: number; priceMonthlyMinor: number }
+interface PublicPlan { code: string; name: string; trialDays: number; priceMonthlyMinor: number; branchesLimit?: number | null; warehousesLimit?: number | null; /** Whether dealer functions can be switched on. */ dealers?: boolean }
 
 /** Plans on offer, for the plan chosen on the homepage (absent or unknown: the default plan, chosen by the server). */
 function usePublicPlans() {
@@ -204,7 +205,7 @@ export function RegisterPage() {
   const trade = useWatch({ control: bForm.control, name: 'industry' });
   // Trades still being tried are offered only when the server says so. Until it has answered, they are left out.
   const offered = INDUSTRIES.filter((i) => (trades ? trades.some((t) => t.key === i) : mayChoose(i)) || i === trade);
-  const asks = experienceFor(trade)?.asksAtSignup;
+  const questions = setupQuestions(trade, { dealers: Boolean(chosen?.dealers) || dealersFor([], trade), branches: chosen?.branchesLimit, places: chosen?.warehousesLimit });
   const [setup, setSetup] = useState<TradeSetup>(() => tradeSetupSchema.parse({}));
   // Behind the #, so that it is not sent to the server that delivers the page.
   const [invitation] = useState(() => new URLSearchParams(location.hash.slice(1)).get('invitation'));
@@ -212,7 +213,7 @@ export function RegisterPage() {
 
   const submitOwner = oForm.handleSubmit(async (owner) => {
     try {
-      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { ...(code ? { planCode: code } : {}), ...(experienceFor(business?.industry)?.asksAtSignup ? { setup } : {}), ...(invitation ? { invitation } : {}), organization: business, owner });
+      const res = await tenantApi.post<{ accessToken: string; session: TenantSession }>('/auth/register', { ...(code ? { planCode: code } : {}), ...(questions.length ? { setup: onlyAsked(questions, setup) } : {}), ...(invitation ? { invitation } : {}), organization: business, owner });
       setSession(res.accessToken, res.session);
       void navigate('/app', { replace: true });
     } catch (e) {
@@ -275,21 +276,11 @@ export function RegisterPage() {
               </Select>
             )}
           </Field>
-          {asks && (
+          {!!questions.length && (
             <fieldset className="grid grid-cols-1 gap-3 rounded-control border border-line p-3 sm:grid-cols-2">
-              <legend className="px-1 text-[13px] font-medium">About your shop</legend>
-              <Field label="You sell to" hint={setup.sells === 'retail_wholesale' ? 'What you can do for dealers depends on your plan' : undefined}>
-                {(p) => <Select {...p} value={setup.sells} onChange={(e) => setSetup({ ...setup, sells: e.target.value as TradeSetup['sells'] })}><option value="retail_only">Customers in the shop</option><option value="retail_wholesale">Customers and dealers</option></Select>}
-              </Field>
-              <Field label="Sizes are in" hint="Each style can have its own">
-                {(p) => <Select {...p} value={setup.sizeSystem} onChange={(e) => setSetup({ ...setup, sizeSystem: e.target.value as TradeSetup['sizeSystem'] })}>{SIZE_SYSTEMS.map((s) => <option key={s}>{s}</option>)}</Select>}
-              </Field>
-              <Field label="Shops" hint={setup.shops === 'several' ? 'Start with the main one and add the others later. Your plan says how many' : undefined}>
-                {(p) => <Select {...p} value={setup.shops} onChange={(e) => setSetup({ ...setup, shops: e.target.value as TradeSetup['shops'] })}><option value="one">One</option><option value="several">More than one</option></Select>}
-              </Field>
-              <Field label="Stock is kept">
-                {(p) => <Select {...p} value={setup.stock} onChange={(e) => setSetup({ ...setup, stock: e.target.value as TradeSetup['stock'] })}><option value="shop">In the shop</option><option value="stock_room">Also in a stock room</option></Select>}
-              </Field>
+              <legend className="px-1 text-[13px] font-medium">{setupTitle(trade)}</legend>
+              <SetupFields questions={questions} values={setup} onChange={(k, v) => setSetup({ ...setup, [k]: v })} />
+              <p className="text-[12.5px] text-ink-3 sm:col-span-2">You can change these later under Settings.</p>
             </fieldset>
           )}
           <Field label="GSTIN" optional error={bForm.formState.errors.gstin?.message}>

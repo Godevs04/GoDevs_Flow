@@ -63,7 +63,7 @@ test('without a link Footwear is not offered, and a wrong link is refused with t
   const list = page.getByLabel('Industry');
   await expect(list.locator('option', { hasText: 'Pharmacy' })).toHaveCount(1);
   await expect(list.locator('option', { hasText: /footwear/i })).toHaveCount(0);
-  await expect(page.getByText('About your shop')).toHaveCount(0);
+  await expect(page.getByLabel('Sizes are in')).toHaveCount(0);
   await page.goto('/register?industry=footwear#invitation=broken');
   await page.reload();
   await page.getByLabel('Business name').fill('Broken link');

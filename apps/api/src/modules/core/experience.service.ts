@@ -1,4 +1,4 @@
-import { experienceFor, modulesToActivate, wordsFor, type SetupStepKey, type TradeSetup } from '@godevsflow/shared/industry';
+import { experienceFor, modulesToActivate, setupTitle, wordsFor, type SetupStepKey, type TradeSetup } from '@godevsflow/shared/industry';
 import { getModule, missingDependencies, requiredChain } from '@godevsflow/shared/modules';
 import { can, evaluate, SYSTEM_ROLES } from '@godevsflow/shared/permissions';
 import { db } from '../../db/client';
@@ -6,7 +6,11 @@ import type { TenantAuth } from '../../middleware/auth';
 
 /** Everything here runs inside the organisation's tenant context. */
 
-interface Applied { key: string; version: number; appliedAt: string; /** What the owner answered at sign-up. */ answers?: Pick<TradeSetup, 'sells' | 'shops'> }
+export type Answers = Partial<Pick<TradeSetup, 'sells' | 'shops' | 'alterations'>>;
+/** Without a key: the trade has no ready setup, but its owner was asked something. */
+export interface Applied { key?: string; version?: number; appliedAt?: string; /** What the owner answered, at sign-up or later. */ answers?: Answers }
+/** What nothing else in the business shows. The other answers are kept where they take effect. */
+export const answersOf = (s: Partial<TradeSetup>): Answers => ({ ...(s.sells ? { sells: s.sells } : {}), ...(s.shops ? { shops: s.shops } : {}), ...(s.alterations ? { alterations: s.alterations } : {}) });
 const orgNow = () => db().organization.findFirstOrThrow({ select: { id: true, industry: true, industrySetup: true, legalName: true, gstin: true, address: true } });
 
 /** Switches on what was never switched on or off before, in the given order, and says which. */
@@ -42,21 +46,31 @@ export async function switchOnPlan(planModules: readonly string[], actorId: stri
  * Safe to repeat. It switches on only what was never switched on or off before, and adds groups only to an empty list, so a
  * customer's own choices stay. Call inside a transaction.
  */
-export async function applyExperience(actorId: string | undefined, setup?: TradeSetup) {
+export async function applyExperience(actorId: string | undefined, setup?: Partial<TradeSetup>) {
   const org = await orgNow();
   const x = experienceFor(org.industry);
   if (!x) return null;
   const before = org.industrySetup as unknown as Applied | null;
-  if (before?.key === x.key && before.version >= x.version) return { key: x.key, version: before.version, activated: [] as string[], changed: false };
+  if (before?.key === x.key && (before.version ?? 0) >= x.version) return { key: x.key, version: before.version ?? 0, activated: [] as string[], changed: false };
 
   const sub = await db().subscription.findFirst({ select: { planId: true } });
   const plan = sub ? await db().subscriptionPlan.findUnique({ where: { id: sub.planId }, select: { includedModules: true } }) : null;
-  const answers = setup ? { sells: setup.sells, shops: setup.shops } : before?.key === x.key ? before.answers : undefined;
-  const wanted = modulesToActivate(plan?.includedModules ?? [], org.industry, answers?.sells);
+  const answers = setup ? answersOf(setup) : !before?.key || before.key === x.key ? before?.answers : undefined;
+  const wanted = modulesToActivate(plan?.includedModules ?? [], org.industry, answers);
   const activated = await switchOn(wanted, actorId);
   if (!(await db().category.count())) await db().category.createMany({ data: x.categories.map((name) => ({ name })) });
   await db().organization.update({ where: { id: org.id }, data: { industrySetup: { key: x.key, version: x.version, appliedAt: new Date().toISOString(), ...(answers ? { answers } : {}) } } });
   return { key: x.key, version: x.version, activated, changed: true };
+}
+
+/** Sets a new business up: for its trade, or with everything in its plan, and in both cases as its owner answered. */
+export async function startSetup(planModules: readonly string[], actorId: string, setup?: Partial<TradeSetup>) {
+  if (await applyExperience(actorId, setup)) return;
+  await switchOnPlan(planModules, actorId);
+  if (!setup) return;
+  if (setup.sells === 'retail_wholesale') await switchOn([...requiredChain('wholesale'), 'wholesale'].filter((m) => m !== 'core'), actorId);
+  const answers = answersOf(setup);
+  if (Object.keys(answers).length) await db().organization.updateMany({ data: { industrySetup: { answers } } });
 }
 
 /** Whether a role already allows something, by its own line or a wider one (`pos.*`). */
@@ -81,7 +95,7 @@ export async function setupReview(industry?: string) {
   });
   return {
     industry: x ? { key: x.key, name: x.name } : null,
-    isNew: Boolean(x && (before?.key !== x.key || before.version < x.version)),
+    isNew: Boolean(x && (before?.key !== x.key || (before.version ?? 0) < x.version)),
     categories: x && !groups ? [...x.categories] : [],
     roles: { missing, behind },
   };
@@ -175,8 +189,9 @@ export async function setupGuide(auth: TenantAuth) {
   const org = await orgNow();
   const x = experienceFor(org.industry);
   const all = stepsFor(org);
-  const several = Boolean(x) && (org.industrySetup as unknown as Applied | null)?.answers?.shops === 'several';
-  if (several) all.branches = { ...all.branches, title: 'Add your other shops', detail: 'Each shop keeps its own stock and bill numbers. Your plan says how many you can have.', done: async () => (await db().branch.count({ where: { archivedAt: null } })) > 1 };
+  const several = (org.industrySetup as unknown as Applied | null)?.answers?.shops === 'several';
+  const place = setupTitle(org.industry) === 'About your shop' ? 'shop' : 'branch';
+  if (several) all.branches = { ...all.branches, title: `Add your other ${place === 'shop' ? 'shops' : 'branches'}`, detail: `Each ${place} keeps its own stock and bill numbers. Your plan says how many you can have.`, done: async () => (await db().branch.count({ where: { archivedAt: null } })) > 1 };
   const keys: (keyof typeof all)[] = x ? x.steps.flatMap((k) => (k === 'profile' && several ? [k, 'branches' as const] : [k])) : ['profile', 'branches', 'team', 'modules'];
   const mine = keys.filter((k) => can(auth, all[k].permission));
   const steps = await Promise.all(mine.map(async (key) => { const { done, permission: _p, ...s } = all[key]; return { key, ...s, optional: Boolean(s.optional), done: await done() }; }));
@@ -184,7 +199,7 @@ export async function setupGuide(auth: TenantAuth) {
   return {
     industry: x ? { key: x.key, name: x.name, roles: x.roles } : null,
     /** The trade's setup was not applied yet, or something was added to it since. */
-    canApply: Boolean(x && (applied?.key !== x.key || applied.version < x.version) && can(auth, 'core.module.configure')),
+    canApply: Boolean(x && (applied?.key !== x.key || (applied.version ?? 0) < x.version) && can(auth, 'core.module.configure')),
     /** Whether this person may also add and update roles. */
     mayChangeRoles: can(auth, 'core.role.manage'),
     steps,

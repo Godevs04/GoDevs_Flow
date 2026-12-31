@@ -45,6 +45,7 @@ export default function Profile() {
           {sub ? <Field label="Plan" value={`${humanize(sub.planCode)}, until ${date(sub.currentPeriodEnd)}`} /> : null}
         </View>
         {can('core.subscription.view') ? <ListItem title="Plan and use" chevron onPress={() => router.push('/plan')} /> : null}
+        {can('core.organization.configure') ? <ListItem title="About your business" chevron onPress={() => router.push('/about-business')} /> : null}
       </Panel>
       {session.branches.length > 1 ? <View style={s.tight}><Txt v="heading">Active branch</Txt><BranchPicker /></View> : null}
       <Panel title="Security">
