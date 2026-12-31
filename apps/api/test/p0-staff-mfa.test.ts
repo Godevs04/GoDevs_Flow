@@ -14,10 +14,16 @@ const post = (path: string, body: object, token?: string) => { const r = api().p
 const person = async () => db().platformUser.create({ data: { email: `s-${randomUUID().slice(0, 8)}@teamgodevs.test`, name: 'Staff', role: 'super_admin', passwordHash: await hashPassword(PASSWORD) } });
 const signIn = (email: string, password = PASSWORD) => post('/auth/login', { email, password });
 const code = (secret: string, step = 0) => totpAt(secret, Math.floor(Date.now() / 30_000) + step);
+/** The code of the step before is good only until this half minute ends. Close to its end, wait for the next one. */
+async function earlyInStep() {
+  const left = 30_000 - (Date.now() % 30_000);
+  if (left < 5_000) await new Promise((r) => setTimeout(r, left + 20));
+}
 async function enrolled() {
   const u = await person();
   const { challenge } = (await signIn(u.email).expect(200)).body;
   const { secret } = (await post('/auth/mfa/setup', { challenge }).expect(200)).body;
+  await earlyInStep();
   const done = (await post('/auth/mfa/enable', { challenge, code: code(secret, -1) }).expect(200)).body;
   return { u, secret: secret as string, token: done.accessToken as string, recovery: done.recoveryCodes as string[] };
 }
