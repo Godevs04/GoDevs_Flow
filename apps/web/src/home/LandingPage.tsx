@@ -162,7 +162,7 @@ function FlowIllustration() {
       <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="glass relative rounded-[12px] p-5">
         <div className="flex items-center justify-between">
           <p className="flex items-center gap-2 text-[12.5px] font-semibold text-ink-2"><Receipt className="size-4 text-brand" /> Counter 1 · new bill</p>
-          <p className="font-mono text-2xs text-ink-3">INV/MAIN/26-27/00418</p>
+          <p className="font-mono text-2xs text-ink-3">INV/26-27/00418</p>
         </div>
         <div className="mt-4 space-y-2 text-[13.5px]">
           {[['Toor Dal 1 kg', '2 × ₹140', '₹280.00'], ['Sunflower Oil 1 L', '1 × ₹160', '₹160.00']].map(([n, q, v]) => (

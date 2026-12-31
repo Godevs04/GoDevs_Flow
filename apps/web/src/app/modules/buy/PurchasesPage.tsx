@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
 import { useCan, useIsOwner, useTenant } from '../../../lib/session';
-import { inPacks } from '@godevsflow/shared/billing';
+import { followsPrice, inPacks } from '@godevsflow/shared/billing';
 import {
   Badge, Button, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Pager, Panel, PartyPicker, QtyInput, SearchInput, Select, Table, TableSkeleton, Tabs, Td, Th, Tr,
   pct, qty, toast, useDebounced, type PartyLite,
@@ -17,7 +17,7 @@ import { WarehouseSelect, isoDay, useWarehouses } from '../stock/common';
 import { DrawerChoice, useCashQuestion } from '../cash';
 import { useShiftAt } from '../sell/CashShift';
 import { LineQty, lineRate, type PackedLine } from '../packs';
-import { EstimateBox, PurchaseLines, arrivalOf, isReady, lineBody, newPLine, serialsOf, useBuyList, type PLine } from './lines';
+import { chargesNoGst, EstimateBox, PurchaseLines, arrivalOf, isReady, lineBody, newPLine, serialsOf, useBuyList, type PLine } from './lines';
 import type { PurchaseOrder } from './PurchaseOrdersPage';
 import { BillPhotos } from './BillPhotos';
 import { useSameDelivery, type SeparateFrom } from './SameDelivery';
@@ -141,7 +141,7 @@ export function NewPurchasePage() {
         setLines(pending.map((l, i) => ({
           ...newPLine(),
           product: prods[i] ?? { id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' },
-          ...inPacks(prods[i]?.packs, l, l.qtyMilli - (l.receivedQtyMilli ?? 0)), pendingMilli: l.qtyMilli - (l.receivedQtyMilli ?? 0), discountRate: l.discountRate ?? 0, taxRate: l.taxRate,
+          ...inPacks(prods[i]?.packs, l, l.qtyMilli - (l.receivedQtyMilli ?? 0)), pendingMilli: l.qtyMilli - (l.receivedQtyMilli ?? 0), discountRate: l.discountRate ?? 0, taxRate: followsPrice(prods[i]) ? null : l.taxRate,
           mrpMinor: prods[i]?.mrpMinor ?? null, salePriceMinor: prods[i]?.salePriceMinor ?? null,
         })));
       });
@@ -164,7 +164,7 @@ export function NewPurchasePage() {
         paid: paidNow && paidAmount ? { method: paidMethod, amountMinor: paidAmount, reference: paidRef || undefined, fromDrawer: paidMethod === 'cash' && shift === 'open' ? fromDrawer : undefined, ...said.cash } : undefined,
         separateFrom: said.separateFrom,
         lines: lines.filter(isReady).map((l) => ({
-          ...lineBody(l), freeQtyMilli: l.freeQtyMilli || undefined, ...arrivalOf(l),
+          ...lineBody(l, chargesNoGst(supplier)), freeQtyMilli: l.freeQtyMilli || undefined, ...arrivalOf(l),
           ...(l.product!.tracking === 'batch' ? { batchNo: l.batchNo || undefined, expiryDate: l.expiryDate || undefined, mrpMinor: l.mrpMinor ?? undefined, salePriceMinor: l.salePriceMinor ?? undefined } : {}),
           ...(l.product!.tracking === 'serial' ? { serialNos: serialsOf(l) } : {}),
         })),
@@ -219,12 +219,12 @@ export function NewPurchasePage() {
             </div>
           </Panel>
           <Panel title="Items received">
-            <PurchaseLines mode="receipt" lines={lines} onChange={setLines} errors={errors} warehouseLabel={whName} />
+            <PurchaseLines noGst={chargesNoGst(supplier)} mode="receipt" lines={lines} onChange={setLines} errors={errors} warehouseLabel={whName} />
             {errors.lines && <p className="mt-1 text-[12px] text-danger">{errors.lines}</p>}
           </Panel>
         </div>
         <div className="space-y-3 xl:sticky xl:top-4 xl:self-start">
-          <EstimateBox lines={lines} />
+          <EstimateBox noGst={chargesNoGst(supplier)} lines={lines} />
           {can('purchasing.payment.create') && (
             <Panel>
               <Checkbox checked={paidNow} onChange={(e) => setPaidNow(e.target.checked)} label="Paid at delivery" description="Cash on delivery or an immediate transfer." />

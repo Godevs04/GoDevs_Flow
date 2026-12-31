@@ -63,7 +63,8 @@ replaces it. The place and time stored in the picture are removed.
 **Work → Items** in the mobile app lists your items, with filters for category, brand and low stock. Press **+** to add one:
 
 1. Scan or type the barcode. If one of your items already has it, the app names that item. Left empty, a barcode is made for you.
-2. Enter the name, price and GST rate. Everything else is optional.
+2. Enter the name, price and GST rate. Everything else is optional. For shoes and clothes choose **5% up to ₹2,500, 18%
+   above**: the rate then follows the price of one pair or piece before GST, after any discount.
 3. Press **Save**, or **Save and add another**.
 
 Open an item to change it, add packs or a photo, or archive it. **Add sizes, colours or other variants** makes one item for every
@@ -129,9 +130,11 @@ For serial-tracked items, tick the exact units to send under **Units to send**. 
 
 ## Stock counts
 
-**Stock → Stock counts** runs a physical count of a location. GoDevsFlow records the system quantity of every
-item (batch by batch for batch items) when the count starts, staff enter what they find, and posting the count
-creates one adjustment for all the differences.
+**Stock → Stock counts** runs a physical count of a location. Staff enter what they find for every item
+(batch by batch for batch items), and posting the count creates one adjustment for all the differences.
+
+You can go on selling. Each line is saved when you leave it, and is compared with the stock at that moment, so enter the
+number at the shelf and not later. What is sold after that stays sold when the count is posted.
 
 One count holds up to 2,000 items. With more, choose a category, or start one count for each part: the screen offers
 "Part 1 of 2, by name" and so on. Every item is in exactly one part.

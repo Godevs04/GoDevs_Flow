@@ -143,7 +143,7 @@ Both deployment types run the same image and versioned codebase, with no forks. 
 | Money | Integer minor units (paise); `bigint` in arithmetic (`packages/shared/src/money`) | `₹1,180.00` → `118000` |
 | Tax / discount rate | `RATE_SCALE = 10000` | `1800` = 18 % |
 | Quantity | Integer milli-units | `1.25 kg` → `1250` |
-| Document number | `SERIES/SCOPE/FY/NNNNN` | `INV/MAIN/26-27/00042` |
+| Document number | `SERIES/SCOPE/FY/NNNNN`; invoices and credit notes of a new business without the scope, for GST's 16 characters | `PO/MAIN/26-27/00042`, `INV/26-27/00042` |
 
 `calculateDocument` (shared) handles each line in turn: price including or excluding tax, line discount, CGST/SGST or IGST split, cess, an invoice-level discount allocated across lines without losing paise (`allocate`), and optional rounding to the rupee. **Only the API calls it for posting.** The web client renders whatever the API returns.
 

@@ -20,7 +20,7 @@ async function signUp(page: Page, industry: string, name: string) {
 
 test('buys by the case, sells by the packet and the case, and gives an offer at the counter', async ({ page }) => {
   const { call, branchId } = await signUp(page, 'supermarket', 'Case Stores');
-  await call('post', '/suppliers', { name: 'Kovai Traders', phone: '9842211111' });
+  await call('post', '/suppliers', { name: 'Kovai Traders', phone: '9842211111', gstin: '33AAHFK4421D1Z6' });
   const chips = await call('post', '/products', { name: 'Potato Chips', salePriceMinor: 2500, mrpMinor: 2500, taxRate: 500 });
   await call('post', '/registers/open', { branchId, openingFloatMinor: 200_000 });
 

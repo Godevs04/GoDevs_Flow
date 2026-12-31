@@ -11,8 +11,8 @@ import {
 } from '../../../ui';
 import { WarehouseSelect, isoDay, statusLabel, statusTone, useWarehouses } from '../stock/common';
 import { LineQty, lineRate, type PackedLine } from '../packs';
-import { inPacks } from '@godevsflow/shared/billing';
-import { EstimateBox, PurchaseLines, isReady, lineBody, newPLine, useBuyList, type PLine } from './lines';
+import { followsPrice, inPacks } from '@godevsflow/shared/billing';
+import { chargesNoGst, EstimateBox, PurchaseLines, isReady, lineBody, newPLine, useBuyList, type PLine } from './lines';
 
 export interface PoLine extends PackedLine {
   productId: string; name: string; sku: string; unit?: string; hsn?: string; qtyMilli: number; unitPriceMinor: number; discountRate?: number; taxRate: number;
@@ -120,7 +120,7 @@ export function PurchaseOrderEditorPage() {
       // The items as they are now, so a line can be bought in one of its packs.
       void Promise.all(o.lines.map((l) => tenantApi.get<{ product: ProductLite }>(`/products/${l.productId}`).then((r) => r.product).catch(() => null))).then((found) => setLines(o.lines.map((l, i) => ({
         ...newPLine(), product: found[i] ?? { id: l.productId, name: l.name, sku: l.sku, unit: l.unit ?? 'pcs', taxRate: l.taxRate, salePriceMinor: 0, priceIncludesTax: false, kind: 'standard', tracking: 'none' },
-        ...inPacks(found[i]?.packs, l, l.qtyMilli), discountRate: l.discountRate ?? 0, taxRate: l.taxRate,
+        ...inPacks(found[i]?.packs, l, l.qtyMilli), discountRate: l.discountRate ?? 0, taxRate: followsPrice(found[i]) ? null : l.taxRate,
       }))));
     }
   }, [existing.data, loaded]);
@@ -133,7 +133,7 @@ export function PurchaseOrderEditorPage() {
       const wh = whs.data?.find((w) => w.id === warehouseId);
       const body = {
         supplierId: supplier?.id, branchId: wh?.branchId ?? existing.data?.branchId ?? branchId, warehouseId: warehouseId || undefined, expectedDate: expectedDate || undefined, note: note || undefined, submit,
-        lines: lines.filter(isReady).map(lineBody),
+        lines: lines.filter(isReady).map((l) => lineBody(l, chargesNoGst(supplier))),
       };
       return id ? tenantApi.patch<PurchaseOrder>(`/purchase-orders/${id}`, body) : tenantApi.post<PurchaseOrder>('/purchase-orders', body);
     },
@@ -170,11 +170,11 @@ export function PurchaseOrderEditorPage() {
             </div>
           </Panel>
           <Panel title="Items">
-            <PurchaseLines mode="order" lines={lines} onChange={setLines} errors={errors} warehouseLabel={whName} />
+            <PurchaseLines noGst={chargesNoGst(supplier)} mode="order" lines={lines} onChange={setLines} errors={errors} warehouseLabel={whName} />
             {errors.lines && <p className="mt-1 text-[12px] text-danger">{errors.lines}</p>}
           </Panel>
         </div>
-        <div className="xl:sticky xl:top-4 xl:self-start"><EstimateBox lines={lines} /></div>
+        <div className="xl:sticky xl:top-4 xl:self-start"><EstimateBox noGst={chargesNoGst(supplier)} lines={lines} /></div>
       </div>
     </>
   );

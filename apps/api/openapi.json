@@ -36555,6 +36555,9 @@
                }
               },
               "additionalProperties": false
+             },
+             "gstByPrice": {
+              "type": "boolean"
              }
             },
             "additionalProperties": false
@@ -37096,6 +37099,9 @@
                }
               },
               "additionalProperties": false
+             },
+             "gstByPrice": {
+              "type": "boolean"
              }
             },
             "additionalProperties": false

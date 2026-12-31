@@ -124,7 +124,7 @@ describe('stock value', () => {
     // The same row of numbers each time, so that a failure can be repeated.
     let seed = 20261231;
     const n = (max: number) => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((seed / 2_147_483_648) * max); };
-    const bills: Json[] = []; const receipts: Json[] = []; let way: Json[] = [];
+    const bills: Json[] = []; const receipts: Json[] = []; const way: Json[] = [];
     let done = 0;
     for (let i = 0; i < 110; i++) {
       const p = items[n(2)]!;
@@ -142,7 +142,6 @@ describe('stock value', () => {
       if (r.status < 300) done++;
     }
     for (const t of way) await made(post(o.token, `/stock/transfers/${t.id}/receive`));
-    way = [];
     expect(done).toBeGreaterThan(50);
     const [report, books] = [await reported(o), await ledger(o, '1200')];
     // Each movement is booked in whole paise, so a paisa each may be left between them.

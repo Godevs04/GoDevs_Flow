@@ -6,7 +6,7 @@ import { motion } from 'motion/react';
 import { AlertTriangle, Archive, Barcode, Boxes, Copy, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { GST_SLABS } from '@godevsflow/shared/billing';
+import { BY_PRICE, chooseGst, followsPrice, GST_BY_PRICE_LABEL, gstChoice, slabsWith } from '@godevsflow/shared/billing';
 import { experienceFor, type ProductDetails, variantLabel } from '@godevsflow/shared/industry';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
@@ -136,7 +136,7 @@ export function ProductsPage() {
                     <Td className="text-ink-2">{(p.categoryId && catName.get(p.categoryId)) || '—'}</Td>
                     <Td><Badge tone={p.kind === 'service' ? 'info' : p.kind === 'menu_item' ? 'accent' : 'neutral'}>{KIND_LABEL[p.kind] ?? p.kind}</Badge>{p.tracking !== 'none' && <Badge tone="violet" className="ml-1">{p.tracking}</Badge>}</Td>
                     <Td align="right" className="font-medium">{money(p.salePriceMinor)}{p.offer && <span className="block text-2xs text-positive">offer {money(p.offer.priceMinor)}</span>}</Td>
-                    <Td align="right" className="text-ink-2">{pct(p.taxRate)}</Td>
+                    <Td align="right" className="text-ink-2">{followsPrice(p) ? <span title={GST_BY_PRICE_LABEL}>5% / 18%</span> : pct(p.taxRate)}</Td>
                     <Td align="right">{tone ? <span className={tone === 'danger' ? 'font-semibold text-danger' : tone === 'warning' ? 'font-semibold text-warning' : ''}>{qty(p.stockMilli, p.unit)}</span> : <span className="text-ink-3">—</span>}</Td>
                     <CustomListCells defs={listFields} values={p.custom} />
                   </motion.tr>
@@ -175,7 +175,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
   if (key !== loadedFor) {
     setLoadedFor(key);
     setErrors({});
-    setD(product && product !== 'new' ? { ...product } : { ...blank, unit: starts?.unit ?? blank.unit, kind: industry === 'restaurant' ? 'menu_item' : 'standard', tracking: starts?.tracking ?? (industry === 'pharmacy' ? 'batch' : 'none') });
+    setD(product && product !== 'new' ? { ...product } : { ...blank, ...(starts?.details === 'footwear' ? chooseGst(BY_PRICE, null) : {}), unit: starts?.unit ?? blank.unit, kind: industry === 'restaurant' ? 'menu_item' : 'standard', tracking: starts?.tracking ?? (industry === 'pharmacy' ? 'batch' : 'none') });
   }
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const save = useMutation({
@@ -224,9 +224,10 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
         <Field label="Brand" optional error={errors.brand}>{(f) => <Input {...f} value={d.brand ?? ''} onChange={(e) => set({ brand: e.target.value })} />}</Field>
         <Field label="Description" optional error={errors.description}>{(f) => <Input {...f} value={d.description ?? ''} onChange={(e) => set({ description: e.target.value })} />}</Field>
         <Field label="Selling price" error={errors.salePriceMinor}>{(f) => <MoneyInput {...f} value={d.salePriceMinor} onChange={(v) => set({ salePriceMinor: v ?? 0 })} />}</Field>
-        <Field label="GST rate" hint={chargesGst ? undefined : 'Kept for later: a business without a GSTIN charges no GST'}>{(f) => (
-          <Select {...f} value={d.taxRate} onChange={(e) => set({ taxRate: Number(e.target.value) })}>
-            {GST_SLABS.map((r) => <option key={r} value={r}>{pct(r)}</option>)}
+        <Field label="GST rate" hint={!chargesGst ? 'Kept for later: a business without a GSTIN charges no GST' : followsPrice(d) ? 'By the price of one pair or piece before GST, after any discount' : undefined}>{(f) => (
+          <Select {...f} value={gstChoice(d)} onChange={(e) => set(chooseGst(e.target.value, d.details))}>
+            {slabsWith(followsPrice(d) ? null : d.taxRate).map((r) => <option key={r} value={r}>{pct(r)}</option>)}
+            <option value={BY_PRICE}>{GST_BY_PRICE_LABEL} (shoes, clothes)</option>
           </Select>
         )}</Field>
         <Checkbox className="col-span-2" checked={d.priceIncludesTax ?? true} onChange={(e) => set({ priceIncludesTax: e.target.checked })} label="Selling price includes GST" description="Typical for retail counters. Turn off for B2B price lists quoted before tax." />
@@ -372,7 +373,7 @@ export function ProductDetailPage() {
         <Panel title="Pricing & tax">
           <Meta items={[
             ['Selling price', <b key="s">{money(p.salePriceMinor)} {p.priceIncludesTax ? <span className="font-normal text-ink-3">incl. GST</span> : <span className="font-normal text-ink-3">+ GST</span>}</b>],
-            ['GST', pct(p.taxRate)],
+            ['GST', followsPrice(p) ? GST_BY_PRICE_LABEL : pct(p.taxRate)],
             ['MRP', p.mrpExempt ? 'Does not apply' : money(p.mrpMinor ?? undefined)],
             ['Wholesale', money(p.wholesalePriceMinor ?? undefined)],
             ...((p.avgCostMinor ?? p.purchasePriceMinor) !== undefined && (!!p.avgCostMinor || !variants.length || !!p.attributes) ? [['Average cost', money(p.avgCostMinor ?? p.purchasePriceMinor)] as [string, React.ReactNode]] : []),

@@ -8,7 +8,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { experienceFor } from '@godevsflow/shared/industry';
-import { amountInWords, calculateDocument, effectivePrice, packPrice } from '@godevsflow/shared/billing';
+import { amountInWords, calculateDocument, effectivePrice, lineTax, packPrice } from '@godevsflow/shared/billing';
 import { ApiError, newKey, tenantApi } from '../../../../lib/api';
 import { cn } from '../../../../lib/cn';
 import { money } from '../../../../lib/format';
@@ -129,7 +129,7 @@ function Counter({ scope }: { scope: string }) {
     if (!bill.lines.length) return null;
     try {
       return calculateDocument(
-        bill.lines.map((l) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, taxRate: gst ? l.product.taxRate : 0, cessRate: gst ? l.product.cessRate ?? 0 : 0, priceIncludesTax: l.product.priceIncludesTax })),
+        bill.lines.map((l) => ({ qtyMilli: l.qtyMilli, unitsMilli: Math.round((l.qtyMilli * (l.pack?.sizeMilli ?? 1000)) / 1000), unitPriceMinor: l.unitPriceMinor, discountRate: l.discountRate, ...(gst ? lineTax(l.product) : { taxRate: 0 }), cessRate: gst ? l.product.cessRate ?? 0 : 0, priceIncludesTax: l.product.priceIncludesTax })),
         { billDiscountMinor: bill.billDiscountMinor },
       );
     } catch {
@@ -269,7 +269,7 @@ function Counter({ scope }: { scope: string }) {
                         <td className="py-2.5 pr-2">
                           <p className="text-[14px] font-medium">{l.product.name}</p>
                           <p className="text-2xs text-ink-3">
-                            {l.product.sku}{gst ? ` · GST ${(l.product.taxRate / 100).toFixed(0)}%` : ''}{l.product.drug?.schedule && ['H', 'H1', 'X'].includes(l.product.drug.schedule) ? ' · Rx' : ''}
+                            {l.product.sku}{gst ? ` · GST ${(local?.lines[i]?.taxRate ?? l.product.taxRate) / 100}%` : ''}{l.product.drug?.schedule && ['H', 'H1', 'X'].includes(l.product.drug.schedule) ? ' · Rx' : ''}
                             {!!fresh?.lines[i]?.offerDiscountMinor && <span className="ml-1 font-medium text-positive">offer −{money(fresh.lines[i]!.offerDiscountMinor)}</span>}
                             {l.serialNos.length > 0 && <span className="ml-1 font-mono text-violet">{l.serialNos.join(', ')}</span>}
                           </p>
