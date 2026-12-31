@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Download, FileDown, Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileDown, Loader2, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { dateTime, relative } from '../../../lib/format';
 import { Badge, Button, Drawer, EmptyState, ErrorState, Skeleton, toast, type Tone } from '../../../ui';
@@ -23,7 +23,7 @@ export function ExportButton({ kind, params, disabled, label = 'Export CSV', siz
   const [current, setCurrent] = useState<string | null>(null);
   const qc = useQueryClient();
   const start = useMutation({
-    mutationFn: () => startExport(kind, params),
+    mutationFn: (again?: JobRun) => (again?.input?.kind ? startExport(again.input.kind, again.input.params ?? {}) : startExport(kind, params)),
     onSuccess: (run) => {
       setCurrent(run.id);
       setOpen(true);
@@ -33,13 +33,15 @@ export function ExportButton({ kind, params, disabled, label = 'Export CSV', siz
   });
   return (
     <>
-      <Button size={size} icon={<Download className={size === 'sm' ? 'size-3.5' : 'size-4'} />} loading={start.isPending} disabled={disabled} onClick={() => start.mutate()}>{label}</Button>
-      <ExportsDrawer open={open} onClose={() => setOpen(false)} currentId={current} />
+      <Button size={size} icon={<Download className={size === 'sm' ? 'size-3.5' : 'size-4'} />} loading={start.isPending} disabled={disabled} onClick={() => start.mutate(undefined)}>{label}</Button>
+      <ExportsDrawer open={open} onClose={() => setOpen(false)} currentId={current} onAgain={(run) => start.mutate(run)} starting={start.isPending} />
     </>
   );
 }
 
-function ExportsDrawer({ open, onClose, currentId }: { open: boolean; onClose: () => void; currentId: string | null }) {
+interface Again { onAgain: (run: JobRun) => void; starting: boolean }
+
+function ExportsDrawer({ open, onClose, currentId, ...again }: { open: boolean; onClose: () => void; currentId: string | null } & Again) {
   const qc = useQueryClient();
   const current = useQuery({
     queryKey: ['job-runs', 'one', currentId],
@@ -65,7 +67,7 @@ function ExportsDrawer({ open, onClose, currentId }: { open: boolean; onClose: (
     <Drawer open={open} onClose={onClose} title="Exports" subtitle="Large files are prepared in the background. Files stay available for 24 hours.">
       {currentId && (
         <section aria-label="Current export" className="mb-5">
-          {current.isLoading ? <Skeleton className="h-24 w-full" /> : current.isError ? <ErrorState error={current.error} onRetry={() => current.refetch()} /> : run && <RunCard run={run} highlight />}
+          {current.isLoading ? <Skeleton className="h-24 w-full" /> : current.isError ? <ErrorState error={current.error} onRetry={() => current.refetch()} /> : run && <RunCard run={run} highlight {...again} />}
         </section>
       )}
       <h3 className="mb-2 text-[12px] font-semibold tracking-[0.04em] text-ink-3 uppercase">Recent exports</h3>
@@ -76,13 +78,13 @@ function ExportsDrawer({ open, onClose, currentId }: { open: boolean; onClose: (
       ) : !others.length ? (
         <EmptyState icon={<FileDown className="size-6" />} title="No other exports yet" body="Exports you start from reports and statements appear here." />
       ) : (
-        <ul className="space-y-2">{others.map((r) => <li key={r.id}><RunCard run={r} /></li>)}</ul>
+        <ul className="space-y-2">{others.map((r) => <li key={r.id}><RunCard run={r} {...again} /></li>)}</ul>
       )}
     </Drawer>
   );
 }
 
-function RunCard({ run, highlight }: { run: JobRun; highlight?: boolean }) {
+function RunCard({ run, highlight, onAgain, starting }: { run: JobRun; highlight?: boolean } & Again) {
   const download = useMutation({ mutationFn: () => downloadRun(run.id), onError: toast.error });
   const s = STATUS[run.status];
   const canDownload = run.status === 'succeeded' && run.file && !run.file.expired;
@@ -103,7 +105,12 @@ function RunCard({ run, highlight }: { run: JobRun; highlight?: boolean }) {
           <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${Math.max(run.progress, 5)}%` }} />
         </div>
       )}
-      {run.status === 'failed' && run.error && <p className="mt-2 text-[12.5px] text-danger">{run.error}</p>}
+      {run.status === 'failed' && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {run.error && <p className="min-w-0 flex-1 text-[12.5px] text-danger">{run.error}</p>}
+          {run.input?.kind && <Button size="sm" icon={<RotateCcw className="size-3.5" />} loading={starting} onClick={() => onAgain(run)} aria-label={`Try again: ${run.label}`}>Try again</Button>}
+        </div>
+      )}
       {run.status === 'succeeded' && (
         <div className="mt-2.5 flex items-center gap-2">
           {canDownload ? (

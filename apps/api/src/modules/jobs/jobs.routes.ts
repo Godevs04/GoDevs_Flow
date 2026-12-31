@@ -24,7 +24,7 @@ import { runWithTenant } from '../../lib/tenant-context';
 import { downloadTurn, sendStream } from '../documents/download';
 import { storage } from '../documents/storage';
 import { exportInputSchema } from './exports';
-import { publicRun, startTrackedJob } from './runs.service';
+import { failDeadRunsOf, publicRun, startTrackedJob } from './runs.service';
 
 export const jobsRouter = Router();
 /** Public (session-less) router for signed result downloads; mounted before `authenticate`. */
@@ -39,6 +39,7 @@ jobsRouter.post('/exports', async (req, res) => {
 jobsRouter.get('/job-runs', async (req, res) => {
   const type = typeof req.query.type === 'string' ? req.query.type.slice(0, 40) : undefined;
   const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
+  await failDeadRunsOf(req.auth!.userId);
   const items = await db().jobRun.findMany({ where: { startedBy: req.auth!.userId, ...(type ? { type } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit });
   res.json({ items: items.map(publicRun) });
 });
@@ -50,7 +51,9 @@ async function myRun(req: Request) {
 }
 
 jobsRouter.get('/job-runs/:id', async (req, res) => {
-  res.json(publicRun(await myRun(req)));
+  let run = await myRun(req);
+  if ((run.status === 'queued' || run.status === 'running') && (await failDeadRunsOf(req.auth!.userId))) run = await myRun(req);
+  res.json(publicRun(run));
 });
 
 // ------------------------------------------------------------------ signed download links
