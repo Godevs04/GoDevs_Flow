@@ -1,9 +1,10 @@
-import { expect, tenantLogin, test } from './fixtures';
+import { expect, last90Days, tenantLogin, test } from './fixtures';
 
 /** An export whose server stopped shows as failed, and one press starts it again with the same dates. */
 test('a failed export can be started again from its card', async ({ page }) => {
   await tenantLogin(page, 'owner@sakthielectronics.demo');
   await page.goto('/app/reports');
+  await last90Days(page);
   const reason = 'The server restarted while this file was being made. Start the export again.';
   // The first look at the run gets the answer a stopped server leaves behind.
   await page.route('**/api/v1/job-runs/*', async (route) => {

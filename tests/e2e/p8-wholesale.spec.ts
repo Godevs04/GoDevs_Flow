@@ -1,6 +1,6 @@
 /** Advanced wholesale on Professional: terms by class, price lists with approval, quotation to order, back orders and goods that come back; photos and expiry notices. */
 import type { Locator, Page } from '@playwright/test';
-import { expect, SHOTS, tenantLogin, test } from './fixtures';
+import { expect, SHOTS, last90Days, tenantLogin, test } from './fixtures';
 
 const OWNER = 'owner@nadaifootwear.demo';
 /** E2E_TAG gives the pictures of the guide a readable name. */
@@ -129,6 +129,7 @@ test.describe.serial('a shoe shop that sells to dealers', () => {
     await snap(page, 'p8-back-orders');
     for (const [key, name] of [['dealer-sales', 'Erode Foot Palace|Pollachi Shoe Mart'], ['dealer-dues', 'Pollachi Shoe Mart'], ['price-list-sales', 'Dealers'], ['back-orders', 'Malar Flat']] as const) {
       await page.goto(`/app/reports?r=${key}`);
+      if (key === 'price-list-sales') await last90Days(page);
       await expect(page.getByRole('cell', { name: new RegExp(name) }).first(), key).toBeVisible();
     }
     await page.goto('/app/reports?r=dealer-sales');
