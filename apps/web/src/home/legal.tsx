@@ -35,7 +35,7 @@ export function PrivacyPage() {
         <p>The app does not use your location, contacts or microphone. It has no advertising, no tracking and no third-party analytics or crash-reporting tools.</p>
       </Section>
       <Section title="Cookies">
-        <p>The web app uses one essential cookie that keeps you signed in, and remembers your chosen branch in the browser. There are no advertising or analytics cookies.</p>
+        <p>The web app uses essential cookies only to keep you signed in, and remembers your chosen branch in the browser. There are no advertising or analytics cookies.</p>
       </Section>
       <Section title="How we use data">
         <List items={['To run the service and keep each business’s records separate.', 'To keep accounts secure and investigate misuse.', 'To send the messages your account needs, such as confirming your email address or setting a new password.', 'To bill for subscriptions and meet tax law.', 'To answer enquiries and give support.']} />

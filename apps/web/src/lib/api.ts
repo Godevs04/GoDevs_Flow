@@ -99,6 +99,56 @@ async function inTurn<T>(realm: Realm, renew: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Changes with every new refresh cookie, which a page cannot see itself. Empty if the server does not send it. */
+const RENEWED: Record<Realm, string> = { tenant: 'gdf_rn', platform: 'gdf_prn' };
+const renewedMark = (realm: Realm) => document.cookie.split('; ').find((c) => c.startsWith(`${RENEWED[realm]}=`))?.slice(RENEWED[realm].length + 1) ?? '';
+
+const noteKey = (realm: Realm) => `gdf-renewing-${realm}`;
+const readNote = (realm: Realm) => {
+  try {
+    return localStorage.getItem(noteKey(realm));
+  } catch {
+    return null;
+  }
+};
+const writeNote = (realm: Realm, note: string | null) => {
+  try {
+    if (note === null) localStorage.removeItem(noteKey(realm));
+    else localStorage.setItem(noteKey(realm), note);
+  } catch {
+    /* storage is switched off: as before */
+  }
+};
+
+let leaving = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => (leaving = true));
+  window.addEventListener('pageshow', () => (leaving = false));
+}
+
+/**
+ * A page that is left gives its turn back at once, while the browser still finishes its renewal. The next page would then send the used
+ * cookie. So each renewal leaves a note with the mark it started from, and the next one waits until that mark has changed.
+ *
+ * It waits no longer than a renewal may take. Without a mark there is nothing to wait for, and it goes on as before.
+ */
+async function afterTheOneBefore(realm: Realm, renew: () => Promise<Response>): Promise<Response> {
+  for (;;) {
+    const [mark, at] = (readNote(realm) ?? '').split(' ');
+    const age = Date.now() - Number(at);
+    if (!mark || mark !== renewedMark(realm) || !(age >= 0 && age < REFRESH_TIMEOUT_MS)) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const note = `${renewedMark(realm)} ${Date.now()}`;
+  writeNote(realm, note);
+  try {
+    return await renew();
+  } finally {
+    // Broken off because the page is being left: the note is for the next page.
+    if (!leaving && readNote(realm) === note) writeNote(realm, null);
+  }
+}
+
 /** Single-flight refresh: concurrent 401s share one refresh request, and the tabs of a browser take turns. */
 export function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
   const s = realms[realm];
@@ -108,7 +158,7 @@ export function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
       if (!(await awake())) return 'unreachable';
       // `keepalive`: the browser finishes this even when the page is left or reloaded meanwhile, and keeps the new cookie. Otherwise the
       // next page would come with the used one, which the server takes for a stolen token.
-      const res = await inTurn(realm, () => fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', keepalive: true, credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) }));
+      const res = await inTurn(realm, () => afterTheOneBefore(realm, () => fetch(`${PREFIX[realm]}/auth/refresh`, { method: 'POST', keepalive: true, credentials: 'include', headers: { 'x-gdf-client': 'web' }, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) })));
       if (!res.ok) {
         if (res.status !== 401 && res.status !== 403) return 'unreachable';
         s.token = null;

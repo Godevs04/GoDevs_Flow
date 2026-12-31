@@ -60,6 +60,28 @@ export const REFRESH_COOKIE: Record<Audience, { name: string; path: string }> = 
   platform: { name: 'gdf_prt', path: '/api/v1/platform/auth' },
 };
 
+/**
+ * Says only that a new refresh cookie has arrived. The refresh cookie itself cannot be read by a page, on purpose. But a page that was
+ * opened while the page before was still renewing has to know when that is done, or it would send the used cookie and end the session.
+ *
+ * It is a random word without any right: the server never reads it.
+ */
+export const RENEWED_COOKIE: Record<Audience, string> = { tenant: 'gdf_rn', platform: 'gdf_prn' };
+
+/** The part of the address that the website and the API have in common (godevsflow.com), so the website can read the cookie above. */
+export function sharedDomain(api: string, site: string): string | undefined {
+  const [a, b] = [api.split('.').reverse(), site.split('.').reverse()];
+  const same = a.findIndex((label, i) => label !== b[i]);
+  const common = a.slice(0, same < 0 ? a.length : same);
+  return common.length >= 2 && !/^\d+$/.test(common[0]!) ? common.reverse().join('.') : undefined;
+}
+
+function renewedOptions(res: Response) {
+  const origin = res.req.get('origin');
+  const site = origin && URL.canParse(origin) ? new URL(origin).hostname : res.req.hostname;
+  return { secure: config.isProd, sameSite: 'strict', path: '/', domain: site === res.req.hostname ? undefined : sharedDomain(res.req.hostname, site) } as const;
+}
+
 export function setRefreshCookie(res: Response, aud: Audience, token: string) {
   const c = REFRESH_COOKIE[aud];
   res.cookie(c.name, token, {
@@ -69,11 +91,13 @@ export function setRefreshCookie(res: Response, aud: Audience, token: string) {
     path: c.path,
     maxAge: config.REFRESH_TOKEN_TTL_DAYS * 86_400_000,
   });
+  res.cookie(RENEWED_COOKIE[aud], randomBytes(9).toString('base64url'), { ...renewedOptions(res), maxAge: config.REFRESH_TOKEN_TTL_DAYS * 86_400_000 });
 }
 
 export function clearRefreshCookie(res: Response, aud: Audience) {
   const c = REFRESH_COOKIE[aud];
   res.clearCookie(c.name, { path: c.path, httpOnly: true, sameSite: 'strict', secure: config.isProd });
+  res.clearCookie(RENEWED_COOKIE[aud], renewedOptions(res));
 }
 
 /** Creates a new session (new token family) and returns the raw refresh token. */
