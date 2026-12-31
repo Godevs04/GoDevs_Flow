@@ -11331,6 +11331,14 @@ ALTER TABLE opening_bill_settlements ADD CONSTRAINT "opening_bill_settlements_or
 ALTER TABLE opening_bill_settlements ADD CONSTRAINT "opening_bill_settlements_organizationId_invoiceId_fkey" FOREIGN KEY ("organizationId", "invoiceId") REFERENCES sales_invoices("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20270103100000_opening_gst_credit
+-- -------------------------------------------------------------------------------------------------------------
+-- Moving in, part 3: when old GST credit was compared with the portal. Only optional columns on a new table.
+ALTER TABLE opening_setups ADD COLUMN     "gstCreditCheckedOn" DATE,
+ADD COLUMN     "gstCreditConfirmedAt" TIMESTAMPTZ(3),
+ADD COLUMN     "gstCreditConfirmedBy" UUID;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -12881,5 +12889,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, 'f2a578cf2f5f6c8d1bb1d957050ea849c2133a5ba5a1baf45430b4dd2cdba4ff', now(), '20270103090000_opening_balances', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270103090000_opening_balances');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, '3450af10eb9c3e8e4ff074831b605df03de75fa98e8104d562dcf6797595fec5', now(), '20270103100000_opening_gst_credit', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270103100000_opening_gst_credit');
 
 COMMIT;
