@@ -11124,6 +11124,213 @@ CREATE TYPE "PurchaseTaxUse" AS ENUM ('credit', 'cost');
 ALTER TABLE purchase_receipts ADD COLUMN     "taxUse" "PurchaseTaxUse" NOT NULL DEFAULT 'credit';
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20270103090000_opening_balances
+-- -------------------------------------------------------------------------------------------------------------
+-- Moving in from another program: start date, unpaid old bills and advances, and the record of each file.
+-- Five new tables and their lists of values. No existing table, row, journal or figure changes.
+-- Way back: an older server ignores these tables. It would then also ignore an open old bill when a payment comes in,
+-- so after going back to an older server, payments of customers with old bills must wait.
+-- CreateEnum
+CREATE TYPE "OpeningStatus" AS ENUM ('open', 'finished');
+
+-- CreateEnum
+CREATE TYPE "MigrationKind" AS ENUM ('customers', 'suppliers', 'bill', 'accounts');
+
+-- CreateEnum
+CREATE TYPE "MigrationState" AS ENUM ('saved', 'undone');
+
+-- CreateEnum
+CREATE TYPE "MigrationRowResult" AS ENUM ('created', 'used', 'left_out');
+
+-- CreateEnum
+CREATE TYPE "OpeningBillKind" AS ENUM ('bill', 'advance');
+
+-- CreateTable
+CREATE TABLE opening_setups (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "startDate" DATE NOT NULL,
+    status "OpeningStatus" NOT NULL DEFAULT 'open',
+    "oldTotals" JSONB,
+    "profitBeforeMinor" BIGINT,
+    "differenceReason" TEXT,
+    "finishedAt" TIMESTAMPTZ(3),
+    "finishedBy" UUID,
+    "reopenedAt" TIMESTAMPTZ(3),
+    "reopenedBy" UUID,
+    "reopenReason" TEXT,
+    "createdBy" UUID,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT opening_setups_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE migration_batches (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    kind "MigrationKind" NOT NULL,
+    state "MigrationState" NOT NULL DEFAULT 'saved',
+    fingerprint TEXT NOT NULL,
+    "branchId" UUID,
+    "rowCount" INTEGER NOT NULL DEFAULT 0,
+    "createdCount" INTEGER NOT NULL DEFAULT 0,
+    "usedCount" INTEGER NOT NULL DEFAULT 0,
+    "leftOutCount" INTEGER NOT NULL DEFAULT 0,
+    "billsMinor" BIGINT NOT NULL DEFAULT 0,
+    "advancesMinor" BIGINT NOT NULL DEFAULT 0,
+    accounts JSONB,
+    "idempotencyKey" TEXT,
+    "createdBy" UUID,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "undoneAt" TIMESTAMPTZ(3),
+    "undoneBy" UUID,
+    "undoReason" TEXT,
+
+    CONSTRAINT migration_batches_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE migration_rows (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "batchId" UUID NOT NULL,
+    "lineNo" INTEGER NOT NULL,
+    result "MigrationRowResult" NOT NULL,
+    "customerId" UUID,
+    "supplierId" UUID,
+
+    CONSTRAINT migration_rows_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE opening_bills (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "batchId" UUID NOT NULL,
+    "branchId" UUID NOT NULL,
+    "customerId" UUID,
+    "supplierId" UUID,
+    kind "OpeningBillKind" NOT NULL DEFAULT 'bill',
+    number TEXT NOT NULL,
+    "numberKey" TEXT NOT NULL,
+    "financialYear" TEXT NOT NULL,
+    date TIMESTAMPTZ(3) NOT NULL,
+    "dueDate" TIMESTAMPTZ(3),
+    "amountMinor" BIGINT NOT NULL,
+    "paidMinor" BIGINT NOT NULL DEFAULT 0,
+    "balanceMinor" BIGINT NOT NULL,
+    "taxMinor" BIGINT,
+    "taxRate" INTEGER,
+    "creditTaken" BOOLEAN,
+    "undoneAt" TIMESTAMPTZ(3),
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT opening_bills_pkey PRIMARY KEY (id)
+);
+
+-- CreateTable
+CREATE TABLE opening_bill_settlements (
+    id UUID NOT NULL,
+    "organizationId" UUID NOT NULL DEFAULT (NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid,
+    "openingBillId" UUID NOT NULL,
+    "receiptId" UUID,
+    "paymentId" UUID,
+    "invoiceId" UUID,
+    "amountMinor" BIGINT NOT NULL,
+    "createdAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT opening_bill_settlements_pkey PRIMARY KEY (id)
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "opening_setups_organizationId_key" ON opening_setups("organizationId");
+
+-- CreateIndex
+CREATE INDEX "migration_batches_organizationId_createdAt_idx" ON migration_batches("organizationId", "createdAt" DESC);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "migration_batches_organizationId_id_key" ON migration_batches("organizationId", id);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "migration_batches_organizationId_idempotencyKey_key" ON migration_batches("organizationId", "idempotencyKey");
+
+-- CreateIndex
+CREATE INDEX "migration_rows_organizationId_customerId_idx" ON migration_rows("organizationId", "customerId");
+
+-- CreateIndex
+CREATE INDEX "migration_rows_organizationId_supplierId_idx" ON migration_rows("organizationId", "supplierId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "migration_rows_organizationId_batchId_lineNo_key" ON migration_rows("organizationId", "batchId", "lineNo");
+
+-- CreateIndex
+CREATE INDEX "opening_bills_organizationId_customerId_date_idx" ON opening_bills("organizationId", "customerId", date);
+
+-- CreateIndex
+CREATE INDEX "opening_bills_organizationId_supplierId_date_idx" ON opening_bills("organizationId", "supplierId", date);
+
+-- CreateIndex
+CREATE INDEX "opening_bills_organizationId_batchId_idx" ON opening_bills("organizationId", "batchId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "opening_bills_organizationId_id_key" ON opening_bills("organizationId", id);
+
+-- CreateIndex
+CREATE INDEX "opening_bill_settlements_organizationId_openingBillId_idx" ON opening_bill_settlements("organizationId", "openingBillId");
+
+-- CreateIndex
+CREATE INDEX "opening_bill_settlements_organizationId_receiptId_idx" ON opening_bill_settlements("organizationId", "receiptId");
+
+-- CreateIndex
+CREATE INDEX "opening_bill_settlements_organizationId_paymentId_idx" ON opening_bill_settlements("organizationId", "paymentId");
+
+-- CreateIndex
+CREATE INDEX "opening_bill_settlements_organizationId_invoiceId_idx" ON opening_bill_settlements("organizationId", "invoiceId");
+
+-- AddForeignKey
+ALTER TABLE opening_setups ADD CONSTRAINT "opening_setups_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE migration_batches ADD CONSTRAINT "migration_batches_organizationId_branchId_fkey" FOREIGN KEY ("organizationId", "branchId") REFERENCES branches("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE migration_rows ADD CONSTRAINT "migration_rows_organizationId_batchId_fkey" FOREIGN KEY ("organizationId", "batchId") REFERENCES migration_batches("organizationId", id) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE migration_rows ADD CONSTRAINT "migration_rows_organizationId_customerId_fkey" FOREIGN KEY ("organizationId", "customerId") REFERENCES customers("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE migration_rows ADD CONSTRAINT "migration_rows_organizationId_supplierId_fkey" FOREIGN KEY ("organizationId", "supplierId") REFERENCES suppliers("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bills ADD CONSTRAINT "opening_bills_organizationId_batchId_fkey" FOREIGN KEY ("organizationId", "batchId") REFERENCES migration_batches("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bills ADD CONSTRAINT "opening_bills_organizationId_branchId_fkey" FOREIGN KEY ("organizationId", "branchId") REFERENCES branches("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bills ADD CONSTRAINT "opening_bills_organizationId_customerId_fkey" FOREIGN KEY ("organizationId", "customerId") REFERENCES customers("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bills ADD CONSTRAINT "opening_bills_organizationId_supplierId_fkey" FOREIGN KEY ("organizationId", "supplierId") REFERENCES suppliers("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bill_settlements ADD CONSTRAINT "opening_bill_settlements_organizationId_openingBillId_fkey" FOREIGN KEY ("organizationId", "openingBillId") REFERENCES opening_bills("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bill_settlements ADD CONSTRAINT "opening_bill_settlements_organizationId_receiptId_fkey" FOREIGN KEY ("organizationId", "receiptId") REFERENCES customer_receipts("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bill_settlements ADD CONSTRAINT "opening_bill_settlements_organizationId_paymentId_fkey" FOREIGN KEY ("organizationId", "paymentId") REFERENCES supplier_payments("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE opening_bill_settlements ADD CONSTRAINT "opening_bill_settlements_organizationId_invoiceId_fkey" FOREIGN KEY ("organizationId", "invoiceId") REFERENCES sales_invoices("organizationId", id) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -12021,6 +12228,36 @@ ALTER TABLE work_order_qc DROP CONSTRAINT IF EXISTS work_order_qc_values_chk;
 ALTER TABLE work_order_qc ADD CONSTRAINT work_order_qc_values_chk CHECK ("passedQtyMilli" >= 0 AND "rejectedQtyMilli" >= 0);
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Constraints and triggers: prisma/constraints/opening.sql
+-- -------------------------------------------------------------------------------------------------------------
+-- Rules for moving in (see prisma/schema/opening.prisma).
+
+-- The same file once, unless the first one was undone.
+CREATE UNIQUE INDEX IF NOT EXISTS migration_batches_saved_uq ON migration_batches ("organizationId", fingerprint) WHERE state = 'saved';
+-- The same old bill once.
+CREATE UNIQUE INDEX IF NOT EXISTS opening_bills_customer_uq ON opening_bills ("organizationId", "customerId", kind, "financialYear", "numberKey") WHERE "undoneAt" IS NULL AND "customerId" IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS opening_bills_supplier_uq ON opening_bills ("organizationId", "supplierId", kind, "financialYear", "numberKey") WHERE "undoneAt" IS NULL AND "supplierId" IS NOT NULL;
+
+ALTER TABLE opening_bills DROP CONSTRAINT IF EXISTS opening_bills_party_chk;
+ALTER TABLE opening_bills ADD CONSTRAINT opening_bills_party_chk CHECK (num_nonnulls("customerId", "supplierId") = 1);
+ALTER TABLE opening_bills DROP CONSTRAINT IF EXISTS opening_bills_amount_chk;
+ALTER TABLE opening_bills ADD CONSTRAINT opening_bills_amount_chk CHECK (
+  "amountMinor" > 0 AND "paidMinor" >= 0 AND "balanceMinor" >= 0 AND "paidMinor" + "balanceMinor" = "amountMinor"
+  AND coalesce("taxMinor", 0) >= 0 AND coalesce("taxRate", 0) BETWEEN 0 AND 10000
+);
+-- A bill whose file was undone has nothing settled on it.
+ALTER TABLE opening_bills DROP CONSTRAINT IF EXISTS opening_bills_undone_chk;
+ALTER TABLE opening_bills ADD CONSTRAINT opening_bills_undone_chk CHECK ("undoneAt" IS NULL OR "paidMinor" = 0);
+
+ALTER TABLE opening_bill_settlements DROP CONSTRAINT IF EXISTS opening_bill_settlements_chk;
+ALTER TABLE opening_bill_settlements ADD CONSTRAINT opening_bill_settlements_chk CHECK ("amountMinor" > 0 AND num_nonnulls("receiptId", "paymentId", "invoiceId") = 1);
+
+ALTER TABLE migration_batches DROP CONSTRAINT IF EXISTS migration_batches_undone_chk;
+ALTER TABLE migration_batches ADD CONSTRAINT migration_batches_undone_chk CHECK ((state = 'undone') = ("undoneAt" IS NOT NULL));
+ALTER TABLE opening_setups DROP CONSTRAINT IF EXISTS opening_setups_chk;
+ALTER TABLE opening_setups ADD CONSTRAINT opening_setups_chk CHECK (status = 'open' OR "finishedAt" IS NOT NULL);
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Constraints and triggers: prisma/constraints/platform.sql
 -- -------------------------------------------------------------------------------------------------------------
 -- Platform (TeamGoDevs) billing and operations, and background jobs. Idempotent; applied after rls.sql by
@@ -12641,5 +12878,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, 'e6dd5e240979744689fd76185e13fd9328913c85bd841f69ab921793d5c24d7d', now(), '20270102090000_purchase_tax_use', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270102090000_purchase_tax_use');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, 'f2a578cf2f5f6c8d1bb1d957050ea849c2133a5ba5a1baf45430b4dd2cdba4ff', now(), '20270103090000_opening_balances', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270103090000_opening_balances');
 
 COMMIT;
