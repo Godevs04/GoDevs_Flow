@@ -127,6 +127,16 @@ SHA-256: `2ff9e1e2540113ca7b3ba7e989ab993bf897f1e6442331e5ed46781eabe7934f`.
 
 Reason: before the approved migration, live differed from the first backup in more than the owner had been told. Besides three new rows in `sessions`, two older sessions were marked as renewed. The migration was not started. Against the first backup, only `sessions` differs. At 18:33 UTC live was the same as this backup in all 281 tables. The whole migration was rehearsed on a copy of it without a difference.
 
+## 31 December 2026, 15:21 UTC: before the database step of request 21
+
+| Backup | Time (UTC) | Restored | Result |
+|---|---|---|---|
+| `neondb-2026-12-31T15-21-01-780Z` (**live, Neon**) | 15:21:01 | Right after, into an empty PostgreSQL 18 on this computer | Every table matches (rows and content): 296 tables |
+
+SHA-256: `001b4e9c7cd76dc7364a8769efb076cea3abd282b8a6e0dc7bdc1db165280bf0`.
+
+The step (`20270102090000_purchase_tax_use`) was tried on the restored copy, also with a purchase written the old way. Directly before the step on live, live was the same as this backup in every table. After it, only the new column and the entry of the migration were different. The server answered at each of 25 questions meanwhile. The copy was removed.
+
 **Do not use** the two folders `neondb-2026-12-26T14-37-30-057Z` and `neondb-2026-12-26T14-48-46-101Z`: those backups were interrupted and are not complete.
 
 ## The same for the server, later

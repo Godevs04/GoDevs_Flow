@@ -12,6 +12,14 @@ after each, the server started again within about two minutes, without anybody p
 | Render (server) | [render.yaml](../../render.yaml): `autoDeployTrigger: "off"` | It deploys by itself. So the live service does not follow this line; its own setting in the dashboard counts |
 | Vercel (website) | [vercel.json](../../apps/web/vercel.json) says nothing about it | It deploys by itself, which is Vercel's normal behaviour |
 
+## What happens when the database step was forgotten
+
+The server compares the database with what it needs before it does anything else. In production it stops when a table, a column or a list value is missing, and names it in the log.
+Render's pages say that a release that does not start or does not pass its health check is cancelled, and that the last successful version goes on
+([deploys](https://render.com/docs/deploys), [health checks](https://render.com/docs/health-checks)). Not tried on the live service. The pages do not say which version starts when a sleeping free server wakes up.
+
+**The website is not held back by this.** Vercel would publish it while the old server goes on. So the order below stays: database first.
+
 ## How the owner switches it off
 
 Do both, or neither: a new website with an old server, or the other way round, can show errors.

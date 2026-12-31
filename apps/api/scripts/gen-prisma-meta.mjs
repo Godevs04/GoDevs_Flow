@@ -5,6 +5,8 @@
  *  - withMoney(client): a result extension that returns every BigInt column (money in paise, counters) as a
  *    JavaScript number, throwing if a value is beyond Number.MAX_SAFE_INTEGER (₹90 lakh crore), so services
  *    keep doing exact integer arithmetic on plain numbers. Writes already accept numbers for BigInt columns.
+ *  - DB_COLUMNS and DB_ENUMS: every table with its columns, and every list of values, under their names in the database.
+ *    The server compares them with the real database when it starts (src/db/expected.ts).
  * Run by `pnpm --filter @godevsflow/api db:generate` after `prisma generate`.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,6 +16,10 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dir = join(root, 'prisma/schema');
 const models = [];
+const enums = [];
+/** The name in the database: @map or @@map, else the name in the schema. */
+const mapped = (text, at, name) => new RegExp(`(?:^|\\s)${at}\\(\\s*(?:name:\\s*)?"([^"]+)"`, 'm').exec(text)?.[1] ?? name;
+const code = (line) => line.replace(/\/\/.*$/, '');
 for (const f of readdirSync(dir).filter((x) => x.endsWith('.prisma')).sort()) {
   const src = readFileSync(join(dir, f), 'utf8');
   for (const m of src.matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
@@ -21,14 +27,21 @@ for (const f of readdirSync(dir).filter((x) => x.endsWith('.prisma')).sort()) {
     for (const line of m[2].split('\n')) {
       const fm = /^\s*(\w+)\s+(\w+)(\[\])?(\?)?/.exec(line);
       if (!fm || line.trim().startsWith('//') || line.trim().startsWith('@@')) continue;
-      fields.push({ name: fm[1], type: fm[2], list: Boolean(fm[3]), optional: Boolean(fm[4]) });
+      fields.push({ name: fm[1], type: fm[2], list: Boolean(fm[3]), optional: Boolean(fm[4]), column: mapped(code(line), '@map', fm[1]) });
     }
-    models.push({ name: m[1], fields });
+    models.push({ name: m[1], fields, table: mapped(m[2], '@@map', m[1]) });
+  }
+  for (const m of src.matchAll(/^enum\s+(\w+)\s*\{([\s\S]*?)^\}/gm)) {
+    const values = m[2].split('\n').map(code).filter((l) => /^\s*\w/.test(l)).map((l) => mapped(l, '@map', l.trim().split(/\s+/)[0]));
+    enums.push([mapped(m[2], '@@map', m[1]), values]);
   }
 }
 
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const tenant = models.filter((m) => m.fields.some((f) => f.name === 'organizationId' && f.type === 'String' && !f.optional && !f.list)).map((m) => m.name);
+const names = new Set(models.map((m) => m.name));
+// A field whose type is another model is a link, not a column.
+const columns = models.map((m) => [m.table, m.fields.filter((f) => !names.has(f.type)).map((f) => f.column)]);
 const money = models.map((m) => ({ m, big: m.fields.filter((f) => f.type === 'BigInt') })).filter((x) => x.big.length);
 
 const out = [
@@ -38,6 +51,10 @@ const out = [
   '',
   '/** Models with a required organizationId: tenant-filtered in code and row-level secured in the database. */',
   `export const TENANT_MODELS: ReadonlySet<string> = new Set(${JSON.stringify(tenant)});`,
+  '',
+  '/** What this program needs in the database: the columns of every table, and the values of every list. */',
+  `export const DB_COLUMNS: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(Object.fromEntries(columns))};`,
+  `export const DB_ENUMS: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(Object.fromEntries(enums))};`,
   '',
   'function num(v: bigint): number {',
   '  const n = Number(v);',

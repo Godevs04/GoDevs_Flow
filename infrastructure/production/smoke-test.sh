@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves that the production images build and work together, on a throw-away stack with made-up passwords:
-# build, migrate twice, start, /readyz and /health, first setup, encrypted backup, restore into a second database.
+# build, migrate twice, a missing database step, start, /readyz and /health, first setup, encrypted backup, restore into a second database.
 # CI runs it for every change. It needs Docker and removes everything it made. It never reads /etc/godevsflow or .env.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -43,6 +43,14 @@ step "Migrate twice"
 compose up -d --wait postgres redis
 compose run --rm -T migrate
 compose run --rm -T migrate
+
+step "An API whose database step is missing stops, and names it"
+rename() { compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U godevsflow -d godevsflow -c "ALTER TABLE purchase_receipts RENAME COLUMN \"$1\" TO \"$2\""; }
+rename taxUse kept
+# `timeout` inside the container: an API that starts anyway must fail this step, not hang.
+if out=$(compose run --rm --no-deps -T api timeout 60 node dist/server.js 2>&1); then echo "started without its database step"; exit 1; fi
+grep -q "purchase_receipts.taxUse" <<< "$out" || { echo "$out"; exit 1; }
+rename kept taxUse
 
 step "Start the API"
 compose up -d --wait api
