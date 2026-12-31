@@ -1,9 +1,9 @@
-import { GST_SLABS } from '@godevsflow/shared/billing';
 import { useState } from 'react';
-import { packOf, unitOf } from '@/features/receiving/draft';
-import { percent, qty, toMilli } from '@/lib/format';
+import { chargesNoGst, packOf, rateNow, unitOf } from '@/features/receiving/draft';
+import { GstField } from '@/features/receiving/GstField';
+import { qty, toMilli } from '@/lib/format';
 import { Button, Notice, TextLink } from '@/ui/base';
-import { FilterChips, SelectField, TextInput } from '@/ui/inputs';
+import { FilterChips, TextInput } from '@/ui/inputs';
 import { BottomSheet, toast } from '@/ui/sheet';
 import { chooseOPack, orderLineErrors, removeOLine, setOLine, useOrder, type OLine } from './draft';
 
@@ -11,6 +11,7 @@ const LOOSE = 'loose';
 /** One item of an order. Changes are kept as they are typed. */
 export function OrderLineSheet({ lineKey, refused = {}, onClose }: { lineKey: string; refused?: Record<string, string>; onClose: () => void }) {
   const l = useOrder((d) => d.lines.find((x) => x.key === lineKey));
+  const noGst = useOrder((d) => chargesNoGst(d.supplier));
   const [tried, setTried] = useState(false);
   if (!l) return null;
   const mine = orderLineErrors(l);
@@ -25,7 +26,7 @@ export function OrderLineSheet({ lineKey, refused = {}, onClose }: { lineKey: st
       <TextInput label={`How many ${unitOf(l)} to order`} value={l.qty} onChangeText={(v) => set({ qty: v })} keyboardType="decimal-pad" selectTextOnFocus error={e.qtyMilli} hint={pack && n ? `${qty((n * pack.sizeMilli) / 1000, l.item.unit)} in all` : undefined} />
       <TextInput label={`Rate per ${unitOf(l)}, before GST`} prefix="₹" value={l.rate} onChangeText={(rate) => set({ rate })} keyboardType="decimal-pad" selectTextOnFocus error={e.unitPriceMinor} />
       <TextInput label="Discount % (optional)" value={l.discount} onChangeText={(discount) => set({ discount })} keyboardType="decimal-pad" error={e.discountRate} />
-      <SelectField label="GST rate" value={String(l.taxRate)} onChange={(v) => set({ taxRate: Number(v) })} options={[...new Set([...GST_SLABS, l.taxRate])].sort((a, b) => a - b).map((r) => ({ value: String(r), label: percent(r) }))} error={e.taxRate} />
+      <GstField item={l.item} chosen={l.taxRate} rate={rateNow(l, noGst)} noGst={noGst} onChange={(taxRate) => set({ taxRate })} error={e.taxRate} />
       <TextLink label="Remove this item" onPress={() => { removeOLine(l.key); onClose(); toast(`${l.item.name} left out`); }} />
     </BottomSheet>
   );

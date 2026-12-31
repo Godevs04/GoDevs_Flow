@@ -12,7 +12,7 @@ import ItemPage from '@/app/products/[id]';
 import Products from '@/app/products/index';
 import NewItem from '@/app/products/new';
 import Variants from '@/app/products/variants/[id]';
-import { blankItem, changesOf, formOf, readAttributes, readItem, signedMinor } from '@/features/items/form';
+import { blankItem, changesOf, formOf, gstOf, readAttributes, readItem, signedMinor } from '@/features/items/form';
 import { chooseBranch, signIn, signOut } from '@/session/store';
 import { useToast } from '@/ui/sheet';
 import { calls, fail, offline, server, session, tokens, type Call } from './helpers';
@@ -57,6 +57,21 @@ test('ITEM-002 an edit sends only what changed, and clearing a detail is a chang
   expect(edited({ purchasePriceMinor: undefined }, { name: 'Shirt blue' })).toEqual({ name: 'Shirt blue' });
   // What the form does not show is kept.
   expect(edited({ drug: { genericName: 'A', packSize: '10s' } }, { schedule: 'H' })).toEqual({ drug: { genericName: 'A', packSize: '10s', schedule: 'H' } });
+});
+
+test('ITEM-022 the GST of shoes follows the price: chosen, kept, and undone', () => {
+  expect(blankItem('footwear')).toMatchObject({ taxRate: 500, details: { gstByPrice: true } });
+  expect(blankItem('hardware').details.gstByPrice).toBeUndefined();
+  const p = shirt as unknown as Product;
+  const body = (f: ReturnType<typeof formOf>) => readItem(f, [], p).body;
+  const byPrice = { ...formOf(p), ...gstOf('price', formOf(p).details) };
+  expect(changesOf(body(formOf(p)), body(byPrice))).toEqual({ details: { gstByPrice: true } });
+  const saved = { ...p, details: { gstByPrice: true } } as Product;
+  // Changing something else leaves it alone; choosing 5% says so.
+  expect(changesOf(body(formOf(saved)), body({ ...formOf(saved), name: 'Runner' }))).toEqual({ name: 'Runner' });
+  expect(changesOf(body(formOf(saved)), body({ ...formOf(saved), ...gstOf('500', formOf(saved).details) }))).toEqual({ details: { gstByPrice: false } });
+  // Another item does not mention it, so a server that does not know it yet is not bothered.
+  expect(body(formOf(p)).details).toBeNull();
 });
 
 test('ITEM-003 combinations are counted before anything is made', () => {

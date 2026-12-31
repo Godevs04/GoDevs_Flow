@@ -115,7 +115,8 @@ test('GRN-006 MRP and price are sent only by those who may change them; payment 
   const less = body({ prices: false, mayPay: false });
   expect(less.lines[0]).not.toHaveProperty('mrpMinor');
   expect(less.paid).toBeUndefined();
-  expect(estimate(draft().lines)!.totalMinor).toBe(2400);
+  expect(estimate(draft().lines, false)!.totalMinor).toBe(2400);
+  expect(estimate(draft().lines, true)!.totalMinor).toBe(2000);
 });
 
 test('GRN-007 the draft survives closing the app and never shows to someone else', async () => {

@@ -2,7 +2,7 @@
  * Goods being checked in. Nothing here changes stock: the finished receipt goes to the server, which posts stock,
  * supplier balance, GST and accounts together. The draft survives closing the app; see lib/kept.
  */
-import { calculateDocument, inPacks, needsWholeQty, rateIn } from '@godevsflow/shared/billing';
+import { calculateDocument, followsPrice, inPacks, lineTax, needsWholeQty, rateIn } from '@godevsflow/shared/billing';
 import * as Crypto from 'expo-crypto';
 import { create } from 'zustand';
 import type { Pack, Product, PurchaseDoc, PurchaseLine } from '@/api/types';
@@ -10,12 +10,15 @@ import { keepOnPhone } from '@/lib/kept';
 import { qty, toMilli, toMinor } from '@/lib/format';
 
 /** The part of an item a purchase line needs, with the packs it is bought in. */
-export type Item = Pick<Product, 'id' | 'name' | 'sku' | 'unit' | 'kind' | 'tracking' | 'taxRate'> & { packs: Pick<Pack, 'id' | 'name' | 'sizeMilli'>[]; /** Days from packing to expiry, when the item has it. */ shelfLifeDays?: number };
+export type Item = Pick<Product, 'id' | 'name' | 'sku' | 'unit' | 'kind' | 'tracking' | 'taxRate'> & { packs: Pick<Pack, 'id' | 'name' | 'sizeMilli'>[]; /** Days from packing to expiry, when the item has it. */ shelfLifeDays?: number; /** Shoes and clothes: the GST rate follows the price. */ details?: { gstByPrice: true } };
+/** Who the goods are from. `gstin` is left out in a draft started before the app asked for it. */
+export interface From { id: string; name: string; gstin?: string | null }
+export const chargesNoGst = (s: From | null) => !!s && s.gstin !== undefined && !s.gstin?.trim();
 export interface RLine {
   key: string; item: Item;
   /** Bought in this pack: quantity, free quantity and rate are then in packs. */
   packId: string | null;
-  qty: string; free: string; rate: string; discount: string; taxRate: number;
+  qty: string; free: string; rate: string; discount: string; /** Null while nobody chose one: the rate of the item. */ taxRate: number | null;
   batchNo: string; expiry: string; mrp: string; price: string; serials: string[];
   /** Left out in a draft started before the app knew these. */
   packed?: string; bestBefore?: string;
@@ -26,7 +29,7 @@ export interface RLine {
 export interface Ordered { productId: string; name: string; unit: string; orderedMilli: number; beforeMilli: number }
 export interface Pay { on: boolean; amount: string; method: 'cash' | 'upi' | 'bank' | 'card' | 'other'; fromDrawer: boolean; reference: string }
 export interface Draft {
-  supplier: { id: string; name: string } | null; branchId: string | null; warehouseId: string | null;
+  supplier: From | null; branchId: string | null; warehouseId: string | null;
   order: { id: string; number: string; lines: Ordered[] } | null;
   billNo: string; billDate: string; note: string; lines: RLine[]; pay: Pay;
 }
@@ -36,9 +39,9 @@ export const useDraft = create<Draft>(() => blank);
 export const loadDraft = keepOnPhone('receiving', useDraft, blank, (d) => !d.supplier);
 export const clearDraft = () => useDraft.setState(blank, true);
 
-export const itemOf = (p: Product): Item => ({ id: p.id, name: p.name, sku: p.sku, unit: p.unit, kind: p.kind, tracking: p.tracking, taxRate: p.taxRate, packs: (p.packs ?? []).filter((x) => x.forPurchase).map(({ id, name, sizeMilli }) => ({ id, name, sizeMilli })), ...(p.details?.food?.shelfLifeDays ? { shelfLifeDays: p.details.food.shelfLifeDays } : {}) });
+export const itemOf = (p: Product): Item => ({ id: p.id, name: p.name, sku: p.sku, unit: p.unit, kind: p.kind, tracking: p.tracking, taxRate: p.taxRate, packs: (p.packs ?? []).filter((x) => x.forPurchase).map(({ id, name, sizeMilli }) => ({ id, name, sizeMilli })), ...(p.details?.food?.shelfLifeDays ? { shelfLifeDays: p.details.food.shelfLifeDays } : {}) , ...(followsPrice(p) ? { details: { gstByPrice: true as const } } : {}) });
 export const rupees = (v: number | null | undefined) => (v == null ? '' : String(v / 100));
-const emptyLine = (item: Item): RLine => ({ key: Crypto.randomUUID(), item, packId: null, qty: '', free: '', rate: '', discount: '', taxRate: item.taxRate, batchNo: '', expiry: '', mrp: '', price: '', serials: [] });
+const emptyLine = (item: Item): RLine => ({ key: Crypto.randomUUID(), item, packId: null, qty: '', free: '', rate: '', discount: '', taxRate: null, batchNo: '', expiry: '', mrp: '', price: '', serials: [] });
 
 export const packOf = (l: Pick<RLine, 'item' | 'packId'>) => l.item.packs.find((x) => x.id === l.packId) ?? null;
 export const unitOf = (l: Pick<RLine, 'item' | 'packId'>) => packOf(l)?.name ?? l.item.unit;
@@ -51,7 +54,7 @@ export const unitsOf = (l: RLine) => Math.round((qtyOf(l) * (packOf(l)?.sizeMill
 /** Nothing of this item came, so the line is left out. */
 export const isEmpty = (l: RLine) => !refusedOf(l) && !qtyOf(l) && !amount(l.free) && !l.serials.length && (!l.qty.trim() || Number(l.qty) === 0);
 
-export function startDirect(supplier: { id: string; name: string }, branchId: string, today: string) {
+export function startDirect(supplier: From, branchId: string, today: string) {
   useDraft.setState({ ...blank, supplier, branchId, billDate: today }, true);
 }
 
@@ -67,9 +70,9 @@ export function startOrder(o: PurchaseDoc & { lines: PurchaseLine[] }, products:
     if (left <= 0 || !p) continue;
     const item = itemOf(p);
     const b = p.tracking === 'serial' ? { pack: null, qtyMilli: left, unitPriceMinor: l.unitPriceMinor } : inPacks(p.packs, l, left);
-    lines.push({ ...emptyLine(item), packId: b.pack?.id ?? null, qty: p.tracking === 'serial' ? '' : String(b.qtyMilli / 1000), rate: rupees(b.unitPriceMinor), discount: l.discountRate ? String(l.discountRate / 100) : '', taxRate: l.taxRate ?? p.taxRate });
+    lines.push({ ...emptyLine(item), packId: b.pack?.id ?? null, qty: p.tracking === 'serial' ? '' : String(b.qtyMilli / 1000), rate: rupees(b.unitPriceMinor), discount: l.discountRate ? String(l.discountRate / 100) : '', taxRate: followsPrice(p) ? null : l.taxRate ?? null });
   }
-  useDraft.setState({ ...blank, supplier: { id: o.supplierId, name: o.supplier.name ?? 'Supplier' }, branchId: o.branchId, warehouseId: o.warehouseId ?? null, order: { id: o.id, number: o.number, lines: [...ordered.values()] }, billDate: today, lines }, true);
+  useDraft.setState({ ...blank, supplier: { id: o.supplierId, name: o.supplier.name ?? 'Supplier', gstin: o.supplier.gstin ?? null }, branchId: o.branchId, warehouseId: o.warehouseId ?? null, order: { id: o.id, number: o.number, lines: [...ordered.values()] }, billDate: today, lines }, true);
 }
 
 export const setLine = (key: string, x: Partial<RLine>) => useDraft.setState((d) => ({ lines: d.lines.map((l) => (l.key === key ? { ...l, ...x } : l)) }));
@@ -187,12 +190,20 @@ export function againstOrder(d: Pick<Draft, 'order' | 'lines'>) {
   return { over, short, extra };
 }
 
-const calcLine = (l: RLine) => ({ qtyMilli: qtyOf(l), unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) ?? 0, taxRate: l.taxRate, priceIncludesTax: false });
+/** What the shared calculation needs about the GST of a line, on a receipt or an order. */
+export const taxOf = (l: { item: Item; taxRate: number | null }, noGst: boolean) => (noGst ? { taxRate: 0 } : l.taxRate !== null ? { taxRate: l.taxRate } : lineTax(l.item));
+const calcLine = (l: RLine, noGst: boolean) => ({ qtyMilli: qtyOf(l), unitsMilli: unitsOf(l), unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) ?? 0, ...taxOf(l, noGst), priceIncludesTax: false });
+/** The rate at the price typed so far, before there is a quantity too. */
+export function rateNow(l: { item: Item; taxRate: number | null; packId: string | null; rate: string; discount: string }, noGst: boolean) {
+  const off = toMinor(l.discount) ?? 0;
+  const [line] = calculateDocument([{ qtyMilli: 1000, unitsMilli: packOf(l)?.sizeMilli ?? 1000, unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: off > 10_000 ? 0 : off, ...taxOf(l, noGst), priceIncludesTax: false }]).lines;
+  return line?.taxRate ?? 0;
+}
 /** An estimate for the person holding the bill. The server works out the real figures. */
-export function estimate(lines: RLine[]) {
+export function estimate(lines: RLine[], noGst: boolean) {
   const ready = lines.filter((l) => qtyOf(l) > 0 && toMinor(l.rate) !== null);
   try {
-    return ready.length ? calculateDocument(ready.map(calcLine)) : null;
+    return ready.length ? calculateDocument(ready.map((l) => calcLine(l, noGst))) : null;
   } catch {
     return null;
   }
@@ -212,7 +223,7 @@ export function receiptBody(d: OpenDraft, opts: { prices: boolean; mayPay: boole
     supplierId: d.supplier.id, branchId: d.branchId, warehouseId: d.warehouseId ?? undefined, purchaseOrderId: d.order?.id,
     supplierInvoiceNo: d.billNo.trim() || undefined, supplierInvoiceDate: d.billDate || undefined, note: [d.note.trim(), missing].filter(Boolean).join('\n').slice(0, NOTE) || undefined,
     lines: d.lines.filter((l) => !isEmpty(l)).map((l) => ({
-      productId: l.item.id, unitId: l.packId ?? undefined, qtyMilli: qtyOf(l), freeQtyMilli: amount(l.free) || undefined, unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) || undefined, taxRate: l.taxRate,
+      productId: l.item.id, unitId: l.packId ?? undefined, qtyMilli: qtyOf(l), freeQtyMilli: amount(l.free) || undefined, unitPriceMinor: toMinor(l.rate) ?? 0, discountRate: toMinor(l.discount) || undefined, taxRate: chargesNoGst(d.supplier) ? undefined : l.taxRate ?? undefined,
       ...(l.item.tracking === 'batch' ? { batchNo: l.batchNo.trim(), expiryDate: l.expiry || undefined, packedDate: l.packed || undefined, bestBeforeDate: l.bestBefore || undefined, ...(opts.prices ? { mrpMinor: toMinor(l.mrp) || undefined, salePriceMinor: toMinor(l.price) || undefined } : {}) } : {}),
       ...(l.item.tracking === 'serial' ? { serialNos: l.serials } : {}),
       // Always in units of the item itself, whatever pack it came in.

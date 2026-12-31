@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { useApi, useDebounced, useWrite } from '@/api/hooks';
 import type { Page, PurchaseDoc } from '@/api/types';
-import { againstOrder, estimate, isEmpty, isOpen, lineErrors, receiptBody, serverLineErrors, setPay, useDraft, type OpenDraft, type Pay } from '@/features/receiving/draft';
+import { againstOrder, chargesNoGst, estimate, isEmpty, isOpen, lineErrors, receiptBody, serverLineErrors, setPay, useDraft, type OpenDraft, type Pay } from '@/features/receiving/draft';
 import { Estimate } from '@/features/receiving/Estimate';
 import { LineSheet } from '@/features/receiving/LineSheet';
 import { lookAlikes, SameDelivery, type SeparateFrom } from '@/features/receiving/SameDelivery';
@@ -51,7 +51,7 @@ function Review({ d }: { d: OpenDraft }) {
   const said = save.variables?.said ?? {};
   const mayPay = can('purchasing.payment.create');
   const { over, short, extra } = againstOrder(d);
-  const total = estimate(d.lines);
+  const total = estimate(d.lines, chargesNoGst(d.supplier));
   const set = useDraft.setState;
   const paid = d.pay.on ? toMinor(d.pay.amount) : 0;
   const badPay = mayPay && d.pay.on && (!paid || (!!total && paid > total.totalMinor));
@@ -69,7 +69,7 @@ function Review({ d }: { d: OpenDraft }) {
       {save.isError && !cashQuestion(save.error) && !lookAlikes(save.error) ? <Notice tone="danger">{`${errorText(save.error)}${failure && !failure.uncertain && failure.code !== 'OFFLINE' ? ' Nothing was saved.' : ''}`}</Notice> : null}
       <SameDelivery error={save.error} named={said.separateFrom?.receiptIds ?? []} onSeparate={(separateFrom) => send({ ...said, separateFrom })} />
       <CashQuestion error={save.error} onAnswer={(cash) => send({ ...said, cash })} onDrop={() => { setPay({ on: false }); save.reset(); }} />
-      <Panel title="Items">{d.lines.map((l, i) => <LineRow key={l.key} l={l} first={!i} over={over.has(l.item.id)} extra={extra.has(l.item.id)} onPress={() => setLine(l.key)} />)}</Panel>
+      <Panel title="Items">{d.lines.map((l, i) => <LineRow key={l.key} l={l} noGst={chargesNoGst(d.supplier)} first={!i} over={over.has(l.item.id)} extra={extra.has(l.item.id)} onPress={() => setLine(l.key)} />)}</Panel>
       {short.length ? (
         <Panel title="Still to come">
           {short.map((x, i) => <ListItem key={x.name + i} first={!i} title={x.name} value={qty(x.leftMilli, x.unit)} />)}

@@ -14,7 +14,7 @@ Updated 25 December 2026. Draft for the owner's approval. It describes only what
 | Marketing address | https://godevsflow.com | |
 | Privacy policy | https://godevsflow.com/privacy | |
 | Account deletion | https://godevsflow.com/delete-account | |
-| Apple version | 1.0.0, once a build with that number exists | |
+| Apple version | 1.1.0. The page in App Store Connect says 1.0 until the owner changes it; a build can only be chosen when both match | |
 | Apple copyright | 2026 and the name of the legal owner of the app. The owner confirms the name | 200 |
 
 On Apple, use the standard licence agreement or link the terms page.
@@ -62,6 +62,24 @@ HELP
 • Send a request to our support team from the app
 
 A GoDevsFlow account is needed. What you see depends on your business's plan and your role. An internet connection is needed.
+```
+
+## Release notes for Google Play, version 1.1.0
+
+For the internal and the closed test. At most 500 characters.
+
+```text
+<en-IN>
+New in 1.1.0:
+• Shoe shops and dairy shops: sizes and colours, widths, batches and expiry dates
+• GST that follows the price of shoes and clothes: 5% up to ₹2,500, 18% above
+• Purchases: no GST from a supplier without a GSTIN
+• Several photos of an item
+• Goods moved between branches step by step, and returns by condition
+• Many small corrections
+
+Tell us what went wrong: Profile > Help & support, or hi@godevsflow.com.
+</en-IN>
 ```
 
 ## Release notes for Google Play, version 1.0.0

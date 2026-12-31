@@ -8,7 +8,7 @@ import type { Product, PurchaseDoc } from '@/api/types';
 import { clearOrder, orderBody, orderItem, orderLineErrors, orderTotal, setOrder, setOrderSizes, useOrder, type OLine, type Order, type OrderDraft } from '@/features/orders/draft';
 import { OrderLineSheet } from '@/features/orders/OrderLineSheet';
 import { confirmOrder, submitOrder, usePendingOrder } from '@/features/orders/submit';
-import { enteredSizes, lineFields, packOf, unitOf } from '@/features/receiving/draft';
+import { chargesNoGst, enteredSizes, lineFields, packOf, unitOf } from '@/features/receiving/draft';
 import { Estimate } from '@/features/receiving/Estimate';
 import { SupplierSheet } from '@/features/receiving/SupplierSheet';
 import { lookup, ProductSearch, SizeSheet, type Found, type Many } from '@/features/sales/ProductSearch';
@@ -60,7 +60,7 @@ function Form({ d, branchId }: { d: OrderDraft; branchId: string }) {
   const [sheet, setSheet] = useState<'supplier' | 'scan' | 'search' | 'discard' | null>(null);
   const [line, setLine] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const total = orderTotal(d.lines);
+  const total = orderTotal(d.lines, chargesNoGst(supplier));
   const bad = d.lines.find((l) => Object.keys(orderLineErrors(l)).length);
   const save = useWrite(async (submit: boolean) => {
     const body = orderBody(d, supplier?.id ?? '', branchId, submit);
@@ -103,7 +103,7 @@ function Form({ d, branchId }: { d: OrderDraft; branchId: string }) {
           <Button icon={ScanLine} label="Scan items" style={s.flex} onPress={() => setSheet('scan')} />
           <Button kind="secondary" icon={Plus} label="Find item" style={s.flex} onPress={() => { setProblem(null); setSheet('search'); }} />
         </View>
-        {d.lines.length ? <Panel title={`Items (${d.lines.length})`}>{d.lines.map((l, i) => <OrderRow key={l.key} l={l} first={!i} refused={refused[l.key]} onPress={() => setLine(l.key)} />)}</Panel>
+        {d.lines.length ? <Panel title={`Items (${d.lines.length})`}>{d.lines.map((l, i) => <OrderRow key={l.key} l={l} noGst={chargesNoGst(supplier)} first={!i} refused={refused[l.key]} onPress={() => setLine(l.key)} />)}</Panel>
           : <EmptyState title="Nothing on the order yet" body="Scan each item, or search for it. Every scan counts one." />}
         {fields.lines ? <Notice tone="danger">{fields.lines}</Notice> : null}
         <Panel title="Delivery"><View style={s.form}>
@@ -128,10 +128,10 @@ function Form({ d, branchId }: { d: OrderDraft; branchId: string }) {
   );
 }
 
-function OrderRow({ l, first, refused, onPress }: { l: OLine; first: boolean; refused?: Record<string, string>; onPress: () => void }) {
+function OrderRow({ l, noGst, first, refused, onPress }: { l: OLine; noGst: boolean; first: boolean; refused?: Record<string, string>; onPress: () => void }) {
   const wrong = Object.values({ ...refused, ...orderLineErrors(l) })[0];
   const pack = packOf(l);
-  const est = orderTotal([l], { roundToRupee: false })?.lines[0]?.totalMinor;
+  const est = orderTotal([l], noGst, { roundToRupee: false })?.lines[0]?.totalMinor;
   const units = pack ? `, ${qty(((toMilli(l.qty) ?? 0) * pack.sizeMilli) / 1000, l.item.unit)}` : '';
   return <ListItem first={first} title={l.item.name} sub={`${l.qty || '0'} ${unitOf(l)}${units}${l.rate ? ` at ₹${l.rate}` : ''}${l.discount.trim() ? `, ${l.discount}% off` : ''}`} value={est === undefined ? undefined : money(est)} badge={wrong ? <StatusBadge label={wrong} tone="warning" /> : undefined} chevron onPress={onPress} />;
 }

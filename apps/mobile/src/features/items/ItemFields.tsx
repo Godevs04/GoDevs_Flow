@@ -1,5 +1,5 @@
 import type { CustomFieldDef } from '@godevsflow/shared/customization';
-import { GST_SLABS } from '@godevsflow/shared/billing';
+import { BY_PRICE, followsPrice, GST_BY_PRICE_LABEL, gstChoice, slabsWith } from '@godevsflow/shared/billing';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useApi } from '@/api/hooks';
@@ -13,7 +13,7 @@ import { BarcodeField, type Suggestion } from './BarcodeField';
 import { CategoryField } from './CategoryField';
 import { CustomFields } from './CustomFields';
 import { DetailFields } from './details';
-import { KINDS, type ItemForm } from './form';
+import { gstOf, KINDS, type ItemForm } from './form';
 
 type Props = { f: ItemForm; set: (p: Partial<ItemForm>) => void; errors: Record<string, string>; defs: CustomFieldDef[]; productId?: string; prices: boolean; cost: boolean; has?: 'sizes' | 'style' };
 const Group = ({ title, children }: { title: string; children: ReactNode }) => <Panel title={title}><View style={s.group}>{children}</View></Panel>;
@@ -52,7 +52,7 @@ export function ItemFields({ f, set, errors, defs, productId, prices, cost, has 
             {cost ? rupees('cost', 'purchasePriceMinor', 'Purchase price (optional)', 'Before GST. Used until real purchase cost is known') : null}
           </>
         ) : <Txt v="small" c={color.ink3}>Your role cannot change prices.</Txt>}
-        <SelectField label="GST rate" hint={noGst ? 'Kept for later: a business without a GSTIN charges no GST' : undefined} value={String(f.taxRate)} onChange={(v) => set({ taxRate: Number(v) })} options={[...new Set([...GST_SLABS, f.taxRate])].sort((a, b) => a - b).map((r) => ({ value: String(r), label: percent(r) }))} />
+        <SelectField label="GST rate" hint={noGst ? 'Kept for later: a business without a GSTIN charges no GST' : followsPrice(f) ? 'By the price of one pair or piece before GST, after any discount' : undefined} value={gstChoice(f)} onChange={(v) => set(gstOf(v, f.details))} options={[...slabsWith(followsPrice(f) ? null : f.taxRate).map((r) => ({ value: String(r), label: percent(r) })), { value: BY_PRICE, label: `${GST_BY_PRICE_LABEL} (shoes, clothes)` }]} />
         <TextInput label={service ? 'SAC (optional)' : 'HSN (optional)'} value={f.hsn} onChangeText={(hsn) => set({ hsn })} keyboardType="number-pad" maxLength={8} error={errors.hsn} />
       </Group>
       <Group title={service ? 'Unit' : 'Stock'}>

@@ -9,11 +9,11 @@ import { space } from '@/ui/theme';
 const GROUPS = { men: 'Men', women: 'Women', unisex: 'Everyone', kids: 'Children' } as const;
 type Texts = Record<string, string>;
 /** What was typed, by section. Everything is text until it is sent. */
-export interface DetailForm { footwear: Texts; food: Texts }
+export interface DetailForm { footwear: Texts; food: Texts; /** Shoes and clothes: the GST rate follows the price. False undoes it. */ gstByPrice?: boolean }
 const str = (o: object | undefined): Texts => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]));
 export const detailForm = (d: ProductDetails | null | undefined): DetailForm => {
   const { netMilli, ...food } = d?.food ?? {};
-  return { footwear: str(d?.footwear), food: { ...str(food), ...(netMilli ? { net: String(netMilli / 1000) } : {}) } };
+  return { footwear: str(d?.footwear), food: { ...str(food), ...(netMilli ? { net: String(netMilli / 1000) } : {}) }, ...(d?.gstByPrice ? { gstByPrice: true } : {}) };
 };
 /** Empty answers are left out, and a section without answers is not kept. */
 export function readDetails(f: DetailForm): { details: ProductDetails | null; errors: Record<string, string> } {
@@ -27,7 +27,7 @@ export function readDetails(f: DetailForm): { details: ProductDetails | null; er
   if (days !== null && !(Number.isInteger(days) && days > 0 && days <= 3650)) errors['details.food.shelfLifeDays'] = 'Whole days, up to 3650';
   if (rest.licenceNo && !/^\d{14}$/.test(rest.licenceNo)) errors['details.food.licenceNo'] = 'The licence number on the pack has 14 digits';
   const food = { ...rest, ...(netMilli ? { netMilli, netUnit: netUnit ?? 'g' } : {}), ...(days ? { shelfLifeDays: days } : {}) };
-  const out = { ...(Object.keys(shoe).length ? { footwear: shoe as FootwearDetails } : {}), ...(Object.keys(food).length ? { food: food as FoodDetails } : {}) };
+  const out = { ...(Object.keys(shoe).length ? { footwear: shoe as FootwearDetails } : {}), ...(Object.keys(food).length ? { food: food as FoodDetails } : {}), ...(f.gstByPrice === undefined ? {} : { gstByPrice: f.gstByPrice }) };
   return { details: Object.keys(out).length ? out : null, errors };
 }
 

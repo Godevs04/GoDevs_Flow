@@ -32,7 +32,7 @@ export default function SupplierScreen() {
     <>
     <Stack.Screen options={{ headerRight: edit ? () => <IconButton icon={Pencil} label="Edit supplier" tint={color.brand} onPress={() => setEditing(true)} /> : undefined }} />
     {dialog}
-    <QueryScreen query={q} footer={({ supplier: c }) => (can('purchasing.order.create') ? <Button kind="secondary" label="New purchase order" onPress={() => open(() => startOrder(branchId, { id: c.id, name: c.name }))} /> : null)}>
+    <QueryScreen query={q} footer={({ supplier: c }) => (can('purchasing.order.create') ? <Button kind="secondary" label="New purchase order" onPress={() => open(() => startOrder(branchId, { id: c.id, name: c.name, gstin: c.gstin ?? null }))} /> : null)}>
       {({ supplier: c, receipts, orders, payments }) => (
         <>
           <View style={s.who}><Avatar name={c.name} size={52} /><Txt v="title" style={s.flex}>{c.name}</Txt></View>
