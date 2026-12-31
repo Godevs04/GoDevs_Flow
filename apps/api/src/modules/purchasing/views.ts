@@ -4,6 +4,7 @@
  * old array names (lines, taxSummary, allocations).
  */
 import type { Prisma } from '../../generated/prisma/client';
+import { OLD_BILLS, oldBillsOut } from '../opening/old-bills';
 
 export const PO_INCLUDE = { lines: { orderBy: { lineNo: 'asc' } } } as const satisfies Prisma.PurchaseOrderInclude;
 
@@ -12,7 +13,7 @@ export const RECEIPT_INCLUDE = {
   taxSummary: { orderBy: { seq: 'asc' } },
 } as const satisfies Prisma.PurchaseReceiptInclude;
 
-export const PAYMENT_INCLUDE = { allocations: true } as const satisfies Prisma.SupplierPaymentInclude;
+export const PAYMENT_INCLUDE = { allocations: true, ...OLD_BILLS } as const satisfies Prisma.SupplierPaymentInclude;
 
 type SupplierSnap = { supplierName?: string | null; supplierPhone?: string | null; supplierGstin?: string | null; supplierStateCode?: string | null };
 type Child = { id: string; organizationId: string };
@@ -51,6 +52,6 @@ export function purchaseReceiptOut<T extends SupplierSnap & { lines: (Child & { 
   };
 }
 
-export function supplierPaymentOut<T extends { allocations: { receiptId: string; number: string; amountMinor: number }[] }>(p: T) {
-  return { ...p, allocations: p.allocations.map((a) => ({ receiptId: a.receiptId, number: a.number, amountMinor: a.amountMinor })) };
+export function supplierPaymentOut<T extends { allocations: { receiptId: string; number: string; amountMinor: number }[]; oldBills?: Parameters<typeof oldBillsOut>[0] }>(p: T) {
+  return { ...p, allocations: p.allocations.map((a) => ({ receiptId: a.receiptId, number: a.number, amountMinor: a.amountMinor })), oldBills: oldBillsOut(p.oldBills) };
 }

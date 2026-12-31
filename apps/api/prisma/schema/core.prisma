@@ -249,6 +249,9 @@ model Organization {
   supportConversations SupportConversation[]
   supportCalls         SupportCall[]
 
+  // moving in
+  openingSetup OpeningSetup?
+
   @@index([status])
   @@map("organizations")
 }
@@ -370,6 +373,10 @@ model Branch {
   salesOrders         SalesOrder[]
   dealerBranches      DealerBranch[]
   expirySubscriptions ExpirySubscription[]
+
+  // moving in
+  migrationBatches MigrationBatch[]
+  openingBills     OpeningBill[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])

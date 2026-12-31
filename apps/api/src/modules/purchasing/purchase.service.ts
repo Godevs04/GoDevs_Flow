@@ -12,6 +12,7 @@ import { cashPaidOut, cashPutBack, type DrawerChoice } from '../sales/cash-drawe
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { moveStock, receiveSerials, shiftSerials, takeOutAtCost, updateAverageCost, upsertBatch } from '../inventory/stock.service';
 import { branchContext, inCurrentGstMonth } from '../sales/sales.service';
+import { noteSettled, oldBillsOut, openOldBills, reopenOld, type Settled, takeFromOld } from '../opening/old-bills';
 import { assertNewDelivery, lockSupplierReceipts, type SeparateFrom } from './duplicates';
 import { PAYMENT_INCLUDE, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
 
@@ -402,7 +403,7 @@ export async function voidSupplierPayment(ctx: Ctx, supplierId: string, paymentI
     const pay = await tx.supplierPayment.findFirst({ where: { id: paymentId, supplierId }, include: { ...PAYMENT_INCLUDE, _count: { select: { contractPayments: true } } } });
     if (!pay) throw notFound('Payment');
     if (pay._count.contractPayments) throw new AppError('INVALID_STATE', 'This payment belongs to a subcontract. Correct it from the contract.');
-    const done = await tx.supplierPayment.updateMany({ where: { id: pay.id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, voidedAllocations: pay.allocations.map((a) => ({ receiptId: a.receiptId, number: a.number, amountMinor: a.amountMinor })) } });
+    const done = await tx.supplierPayment.updateMany({ where: { id: pay.id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, voidedAllocations: [...pay.allocations.map((a) => ({ receiptId: a.receiptId, number: a.number, amountMinor: a.amountMinor })), ...oldBillsOut(pay.oldBills).map((s) => ({ ...s }))] } });
     if (done.count !== 1) throw new AppError('INVALID_STATE', 'This payment is already cancelled');
     for (const a of pay.allocations) {
       const bill = await tx.purchaseReceipt.findUniqueOrThrow({ where: { id: a.receiptId }, select: { number: true, returns: { select: { id: true } } } });
@@ -410,25 +411,33 @@ export async function voidSupplierPayment(ctx: Ctx, supplierId: string, paymentI
       const r = await tx.purchaseReceipt.updateMany({ where: { id: a.receiptId, status: 'posted', paidMinor: { gte: a.amountMinor } }, data: { paidMinor: { decrement: a.amountMinor }, balanceMinor: { increment: a.amountMinor } } });
       if (r.count !== 1) throw new AppError('CONFLICT', `Bill ${bill.number} changed while saving; try again`);
     }
+    const old = await reopenOld({ paymentId: pay.id });
     await tx.supplierPaymentAllocation.deleteMany({ where: { paymentId: pay.id } });
     await cashPutBack(ctx, 'supplier_payment', { id: pay.id, number: pay.number }, `Cancelled payment ${pay.number}`);
     await reverseSource(ctx, pay.id, `Cancelled payment ${pay.number}: ${reason}`);
-    return { payment: supplierPaymentOut(await tx.supplierPayment.findUniqueOrThrow({ where: { id: pay.id }, include: PAYMENT_INCLUDE })), reopened: pay.allocations.map((a) => a.number) };
+    return { payment: supplierPaymentOut(await tx.supplierPayment.findUniqueOrThrow({ where: { id: pay.id }, include: PAYMENT_INCLUDE })), reopened: [...old, ...pay.allocations].map((a) => a.number) };
   });
 }
 
-/** Pays a supplier, settling their oldest open bills first. */
+/** Pays a supplier, settling their oldest open bills first, those from before the start among them. */
 export async function paySupplier(ctx: Ctx, input: { supplierId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; idempotencyKey?: string } & DrawerChoice) {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!['cash', 'bank', 'upi', 'card', 'other'].includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how you paid');
   return inTransaction(async (tx) => {
     const supplier = await tx.supplier.findUnique({ where: { id: input.supplierId } });
     if (!supplier) throw notFound('Supplier');
-    const open = await tx.purchaseReceipt.findMany({ where: { supplierId: supplier.id, kind: 'receipt', balanceMinor: { gt: 0 }, status: 'posted' }, orderBy: [{ date: 'asc' }, { id: 'asc' }], select: { id: true, number: true, balanceMinor: true } });
+    const open = await tx.purchaseReceipt.findMany({ where: { supplierId: supplier.id, kind: 'receipt', balanceMinor: { gt: 0 }, status: 'posted' }, orderBy: [{ date: 'asc' }, { id: 'asc' }], select: { id: true, number: true, date: true, balanceMinor: true } });
+    const old = (await openOldBills({ supplierId: supplier.id })).map((b) => ({ ...b, before: true }));
     let left = input.amountMinor;
     const allocations = [];
-    for (const b of open) {
+    const settled: Settled[] = [];
+    for (const b of [...open.map((o) => ({ ...o, before: false })), ...old].sort((x, y) => x.date.getTime() - y.date.getTime())) {
       if (left <= 0) break;
+      if (b.before) {
+        settled.push(await takeFromOld(b, Math.min(left, b.balanceMinor)));
+        left -= settled.at(-1)!.amountMinor;
+        continue;
+      }
       const take = Math.min(left, b.balanceMinor);
       // Conditional on the balance still covering this share, so two payments cannot both settle it.
       const r = await tx.purchaseReceipt.updateMany({ where: { id: b.id, balanceMinor: { gte: take } }, data: { balanceMinor: { decrement: take }, paidMinor: { increment: take } } });
@@ -440,6 +449,7 @@ export async function paySupplier(ctx: Ctx, input: { supplierId: string; amountM
     const pay = await tx.supplierPayment.create({
       data: { number, supplierId: supplier.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, allocations: { create: allocations } },
     });
+    await noteSettled({ paymentId: pay.id }, settled);
     const shift = await cashPaidOut(ctx, input.branchId, input.method, { source: 'supplier_payment', amountMinor: input.amountMinor, reason: `Paid ${supplier.name}: ${number}`, ref: { id: pay.id, number } }, input);
     await postJournal(ctx, {
       memo: `Payment ${number} to ${supplier.name}`, source: { kind: 'supplier_payment', id: pay.id, number }, postingKey: `supplier-payment:${pay.id}`, branchId: input.branchId ?? shift?.branchId,

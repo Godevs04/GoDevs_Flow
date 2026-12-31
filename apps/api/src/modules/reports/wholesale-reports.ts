@@ -3,6 +3,7 @@ import { evaluate } from '@godevsflow/shared/permissions';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { branchIdsFor } from '../../lib/list';
 import { backOrders, leftValue } from '../sales/orders.service';
+import { oldDuesSql } from '../opening/old-bills';
 import { branchSql, n, orgOf, range, result, type ReportInput, type ReportResult } from './report-kit';
 
 const rateOf = (part: number, all: number) => (all > 0 ? Math.round((part * 1000) / all) / 10 : 0);
@@ -36,11 +37,13 @@ async function buildDealerSales(input: ReportInput): Promise<ReportResult> {
 async function buildDealerDues(input: ReportInput): Promise<ReportResult> {
   const rows = await rawQuery<{ name: string; phone: string | null; days: number; lim: bigint; total: bigint; notdue: bigint; d30: bigint; d60: bigint; more: bigint }>(Prisma.sql`
     SELECT x.name, x.phone, x.days, x.lim, SUM(x.balance) AS total, SUM(x.balance) FILTER (WHERE x.late <= 0) AS notdue, SUM(x.balance) FILTER (WHERE x.late > 0 AND x.late <= 30) AS d30, SUM(x.balance) FILTER (WHERE x.late > 30 AND x.late <= 60) AS d60, SUM(x.balance) FILTER (WHERE x.late > 60) AS more
-    FROM (SELECT c.id, c.name, c.phone, COALESCE(NULLIF(c."creditDays", 0), k."creditDays", 0) AS days, COALESCE(NULLIF(c."creditLimitMinor", 0), k."creditLimitMinor", 0) AS lim, i."balanceMinor" AS balance,
-        EXTRACT(EPOCH FROM now() - i.date) / 86400 - COALESCE(NULLIF(c."creditDays", 0), k."creditDays", 0) AS late
-      FROM sales_invoices i JOIN customers c ON c.id = i."customerId" AND c."organizationId" = i."organizationId" LEFT JOIN dealer_classes k ON k.id = c."dealerClassId" AND k."organizationId" = c."organizationId" AND k."archivedAt" IS NULL
-      WHERE i."organizationId" = ${orgOf(input)}::uuid AND i.kind = 'invoice' AND i.status <> 'void' AND i."balanceMinor" > 0 ${branchSql(input, 'i')}
-        AND (COALESCE(i."sourceKind", '') = 'sales_order' OR c."priceTier" = 'wholesale' OR c."priceListId" IS NOT NULL OR c."dealerClassId" IS NOT NULL)) x
+    FROM (WITH open AS (SELECT i."customerId" AS party, i.date, NULL::timestamptz AS "dueDate", i."balanceMinor" AS balance, COALESCE(i."sourceKind", '') = 'sales_order' AS ordered
+          FROM sales_invoices i WHERE i."organizationId" = ${orgOf(input)}::uuid AND i.kind = 'invoice' AND i.status <> 'void' AND i."balanceMinor" > 0 ${branchSql(input, 'i')}
+        UNION ALL SELECT o.party, o.date, o."dueDate", o.balance, false FROM (${oldDuesSql(orgOf(input), 'customerId', branchIdsFor(input))}) o)
+      SELECT c.id, c.name, c.phone, COALESCE(NULLIF(c."creditDays", 0), k."creditDays", 0) AS days, COALESCE(NULLIF(c."creditLimitMinor", 0), k."creditLimitMinor", 0) AS lim, i.balance,
+        COALESCE(EXTRACT(EPOCH FROM now() - i."dueDate") / 86400, EXTRACT(EPOCH FROM now() - i.date) / 86400 - COALESCE(NULLIF(c."creditDays", 0), k."creditDays", 0)) AS late
+      FROM open i JOIN customers c ON c.id = i.party AND c."organizationId" = ${orgOf(input)}::uuid LEFT JOIN dealer_classes k ON k.id = c."dealerClassId" AND k."organizationId" = c."organizationId" AND k."archivedAt" IS NULL
+      WHERE (i.ordered OR c."priceTier" = 'wholesale' OR c."priceListId" IS NOT NULL OR c."dealerClassId" IS NOT NULL)) x
     GROUP BY x.id, x.name, x.phone, x.days, x.lim ORDER BY total DESC`);
   return result('dealer-dues', [{ key: 'name', label: 'Dealer' }, { key: 'phone', label: 'Phone' }, { key: 'days', label: 'Credit days' }, { key: 'limit', label: 'Credit limit', money: true }, { key: 'notDue', label: 'Not due yet', money: true }, { key: 'd30', label: '1 to 30 days late', money: true }, { key: 'd60', label: '31 to 60', money: true }, { key: 'more', label: 'Over 60', money: true }, { key: 'total', label: 'Owed', money: true }],
     rows.map((r) => ({ name: r.name, phone: r.phone ?? '', days: n(r.days), limit: n(r.lim), notDue: n(r.notdue), d30: n(r.d30), d60: n(r.d60), more: n(r.more), total: n(r.total) })));

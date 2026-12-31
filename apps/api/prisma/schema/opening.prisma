@@ -1,0 +1,188 @@
+// Moving in from another program: start date, unpaid old bills, advances and the other opening balances.
+// Old bills have a table of their own, so that no sales, purchase, GST or profit report can count them.
+
+enum OpeningStatus {
+  open
+  finished
+}
+
+enum MigrationKind {
+  customers
+  suppliers
+  /// One old bill or advance typed by hand.
+  bill
+  /// Cash, bank, loans and the other accounts.
+  accounts
+}
+
+enum MigrationState {
+  saved
+  undone
+}
+
+enum MigrationRowResult {
+  /// A new customer or supplier was made.
+  created
+  /// One that was there already was used. Its own data was not changed.
+  used
+  left_out
+}
+
+enum OpeningBillKind {
+  bill
+  advance
+}
+
+/// One per business: the first day with us, and whether moving in is finished.
+model OpeningSetup {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  organizationId    String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// Balances are booked on the evening before.
+  startDate         DateTime      @db.Date
+  status            OpeningStatus @default(open)
+  /// Totals read off the old program, in paise: { customers, suppliers, stock, accounts: { "1000": … } }.
+  oldTotals         Json?
+  /// Part of the opening equity that is this year's profit from before the start. A note, never booked.
+  profitBeforeMinor BigInt?
+  /// Why the totals differ, when moving in was finished with a difference.
+  differenceReason  String?
+  finishedAt        DateTime?     @db.Timestamptz(3)
+  finishedBy        String?       @db.Uuid
+  reopenedAt        DateTime?     @db.Timestamptz(3)
+  reopenedBy        String?       @db.Uuid
+  reopenReason      String?
+  createdBy         String?       @db.Uuid
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId])
+  @@map("opening_setups")
+}
+
+/// One saved file, or one entry by hand. It can be undone as a whole.
+model MigrationBatch {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  kind           MigrationKind
+  state          MigrationState @default(saved)
+  /// Of the content. The same file cannot be saved twice unless the first one was undone (prisma/constraints/opening.sql).
+  fingerprint    String
+  branchId       String?        @db.Uuid
+  rowCount       Int            @default(0)
+  createdCount   Int            @default(0)
+  usedCount      Int            @default(0)
+  leftOutCount   Int            @default(0)
+  billsMinor     BigInt         @default(0)
+  advancesMinor  BigInt         @default(0)
+  /// For the kind `accounts`: [{ code, amountMinor }], positive on the side where the account usually stands.
+  accounts       Json?
+  /// Makes a repeated request return this record instead of adding another.
+  idempotencyKey String?
+  createdBy      String?        @db.Uuid
+  createdByName  String?
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  undoneAt       DateTime?      @db.Timestamptz(3)
+  undoneBy       String?        @db.Uuid
+  undoReason     String?
+
+  branch Branch?        @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  rows   MigrationRow[]
+  bills  OpeningBill[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("migration_batches")
+}
+
+/// What became of each line. The content of the line is not kept.
+model MigrationRow {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  batchId        String             @db.Uuid
+  lineNo         Int
+  result         MigrationRowResult
+  customerId     String?            @db.Uuid
+  supplierId     String?            @db.Uuid
+
+  batch    MigrationBatch @relation(fields: [organizationId, batchId], references: [organizationId, id], onDelete: Cascade)
+  customer Customer?      @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  supplier Supplier?      @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+
+  @@unique([organizationId, batchId, lineNo])
+  @@index([organizationId, customerId])
+  @@index([organizationId, supplierId])
+  @@map("migration_rows")
+}
+
+/// A bill of the old program that was still open at the start, or money paid in advance. Never a sale or a purchase here.
+model OpeningBill {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  batchId        String          @db.Uuid
+  branchId       String          @db.Uuid
+  /// Exactly one of the two (prisma/constraints/opening.sql).
+  customerId     String?         @db.Uuid
+  supplierId     String?         @db.Uuid
+  kind           OpeningBillKind @default(bill)
+  /// As printed on the old bill.
+  number         String
+  /// The number without spaces and case, to find the same bill entered twice.
+  numberKey      String
+  /// Financial year of the old bill, such as 2026-27: numbers start again each year.
+  financialYear  String
+  date           DateTime        @db.Timestamptz(3)
+  dueDate        DateTime?       @db.Timestamptz(3)
+  /// What was still open at the start.
+  amountMinor    BigInt
+  /// Settled with us, or for an advance: used up.
+  paidMinor      BigInt          @default(0)
+  balanceMinor   BigInt
+  /// GST contained in the old bill, or for an advance: GST already paid on it. Information only, in no GST report.
+  taxMinor       BigInt?
+  taxRate        Int?
+  /// On a supplier's bill: whether the old program claimed its GST.
+  creditTaken    Boolean?
+  /// Set when its file was undone.
+  undoneAt       DateTime?       @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  batch       MigrationBatch          @relation(fields: [organizationId, batchId], references: [organizationId, id])
+  branch      Branch                  @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  customer    Customer?               @relation(fields: [organizationId, customerId], references: [organizationId, id])
+  supplier    Supplier?               @relation(fields: [organizationId, supplierId], references: [organizationId, id])
+  settlements OpeningBillSettlement[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, customerId, date])
+  @@index([organizationId, supplierId, date])
+  @@index([organizationId, batchId])
+  @@map("opening_bills")
+}
+
+/// Which payment settled how much of an old bill, or which new bill used an old advance.
+model OpeningBillSettlement {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  openingBillId  String   @db.Uuid
+  /// Exactly one of the three (prisma/constraints/opening.sql).
+  receiptId      String?  @db.Uuid
+  paymentId      String?  @db.Uuid
+  invoiceId      String?  @db.Uuid
+  amountMinor    BigInt
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  openingBill OpeningBill      @relation(fields: [organizationId, openingBillId], references: [organizationId, id])
+  receipt     CustomerReceipt? @relation(fields: [organizationId, receiptId], references: [organizationId, id])
+  payment     SupplierPayment? @relation(fields: [organizationId, paymentId], references: [organizationId, id])
+  invoice     SalesInvoice?    @relation(fields: [organizationId, invoiceId], references: [organizationId, id])
+
+  @@index([organizationId, openingBillId])
+  @@index([organizationId, receiptId])
+  @@index([organizationId, paymentId])
+  @@index([organizationId, invoiceId])
+  @@map("opening_bill_settlements")
+}

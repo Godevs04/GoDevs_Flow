@@ -154,6 +154,9 @@ model SalesInvoice {
   milestones Milestone[]
   cropSales  CropSale[]
 
+  // moving in
+  oldAdvances OpeningBillSettlement[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])
@@ -322,6 +325,9 @@ model CustomerReceipt {
 
   // real-estate pack
   reReceiptKeys ReReceiptKey[] @relation("ReReceiptKeyReceipt")
+
+  // moving in
+  oldBills OpeningBillSettlement[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, idempotencyKey])

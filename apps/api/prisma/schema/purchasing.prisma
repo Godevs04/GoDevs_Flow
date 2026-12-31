@@ -290,6 +290,9 @@ model SupplierPayment {
   // projects, construction, agriculture
   contractPayments ContractPayment[]
 
+  // moving in
+  oldBills OpeningBillSettlement[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, number])
   @@unique([organizationId, idempotencyKey])
