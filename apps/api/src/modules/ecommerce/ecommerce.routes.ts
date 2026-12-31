@@ -1,4 +1,5 @@
 /** E-commerce back office: storefront settings, online catalogue, coupons and online order fulfilment. */
+import { compareVariants } from '@godevsflow/shared/industry';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, type Prisma } from '../../db/client';
@@ -12,6 +13,7 @@ import { minor, uuid, optStr } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import type { OnlineOrderStatus, OnlinePaymentStatus } from '../../generated/prisma/client';
 import { METHOD_ACCOUNT, postJournal } from '../accounting/ledger.service';
+import { attrsOf } from '../catalog/grid.routes';
 import { registerDocumentParent } from '../documents/documents.routes';
 import { createReturn, createSale, receivePayment } from '../sales/sales.service';
 import { ORDER_INCLUDE, SLUG_RE, availability, endReservations, fulfilmentCtx, keepHolds, loadStore, orderById, orderView, randomToken, reserveStock, shippingService, sweepHoldsLazily, variantLabel } from './ecommerce.service';
@@ -99,6 +101,7 @@ ecommerceRouter.get('/online-listings', requirePermission('ecommerce.listing.vie
     db().product.findMany({ where: { variantGroupId: { in: ids }, status: 'active' }, select: { id: true, name: true, sku: true, attributes: true, variantGroupId: true, salePriceMinor: true } }),
     db().category.findMany({ select: { id: true, name: true } }),
   ]);
+  variants.sort((a, b) => compareVariants(attrsOf(a), attrsOf(b)) || a.name.localeCompare(b.name));
   const childrenOf = new Map<string, typeof variants>();
   for (const v of variants) if (v.id !== v.variantGroupId) childrenOf.set(v.variantGroupId!, [...(childrenOf.get(v.variantGroupId!) ?? []), v]);
   const sellableIds = items.flatMap((i) => (childrenOf.get(i.id)?.map((c) => c.id) ?? [i.id]));

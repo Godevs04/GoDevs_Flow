@@ -31,6 +31,18 @@ describe('a design with its sizes', () => {
     const grid = await get(o.token, `/products/${style.id}/grid`);
     expect(grid.axes).toEqual([{ name: 'Colour', values: ['Black', 'Blue'] }, { name: 'Size', values: ['6', '7', '8', '9', '10'] }]);
   });
+  it('lists the sizes in the same order after their codes were changed', async () => {
+    const own = await made(post(o.token, '/products', { name: 'Order test', salePriceMinor: 100_000, taxRate: 500 }));
+    await made(post(o.token, `/products/${own.id}/variants`, { attributes: { Colour: ['Black', 'Blue'], Size: ['6', '7', '8', '9', '10'] } }));
+    const grid = async () => (await get(o.token, `/products/${own.id}/grid`)).variants as Json[];
+    const names = (l: Json[]) => l.map((v) => `${v.attributes.Colour} ${v.attributes.Size}`);
+    const right = ['Black', 'Blue'].flatMap((c) => ['6', '7', '8', '9', '10'].map((n) => `${c} ${n}`));
+    const before = await grid();
+    expect(names(before)).toEqual(right);
+    // A row with a new code is stored at another place, which once mixed up the lines of orders.
+    for (const [i, n] of ['Black 6', 'Black 7', 'Blue 9'].entries()) await made(patch(o.token, `/products/${own.id}/grid`, { items: [{ id: before[names(before).indexOf(n)]!.id, sku: `ORDER-${i}` }] }) as never);
+    expect(names(await grid())).toEqual(right);
+  });
   it('adding the same sizes again makes nothing twice; a code cannot be used twice', async () => {
     const again = await made(post(o.token, `/products/${style.id}/variants`, { attributes: { Size: ['10', '11'], Colour: ['black'] } }));
     expect(again.items.map((p: Json) => p.attributes.Size)).toEqual(['11']);
