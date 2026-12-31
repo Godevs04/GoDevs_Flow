@@ -376,7 +376,38 @@ export function SettingsTab() {
           {PILOT_INDUSTRIES.map((k) => <Checkbox key={k} checked={d.openIndustries?.includes(k) ?? false} onChange={(e) => setD({ ...d, openIndustries: e.target.checked ? [...(d.openIndustries ?? []), k] : (d.openIndustries ?? []).filter((x) => x !== k) })} label={experienceFor(k)!.name} description={experienceFor(k)!.about} />)}
         </fieldset>
       </fieldset>
+      {editable && <InviteToTrade closed={PILOT_INDUSTRIES.filter((k) => !settings.data?.openIndustries?.includes(k))} />}
     </Panel>
+  );
+}
+
+/** For a trial in a real shop, while the trade stays closed for everybody else. */
+function InviteToTrade({ closed }: { closed: (typeof PILOT_INDUSTRIES)[number][] }) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [days, setDays] = useState('7');
+  const industry = closed.find((k) => k === chosen) ?? closed[0];
+  const invite = useMutation({ mutationFn: () => platformApi.post<{ path: string; until: string }>('/trade-invitations', { industry, email, days: Number(days) }) });
+  if (!industry) return null;
+  const wrong = invite.error instanceof ApiError ? invite.error.details?.fields ?? {} : {};
+  const link = invite.data && `${window.location.origin}${invite.data.path}`;
+  return (
+    <form className="mt-4 flex flex-col gap-3 rounded-lg border border-line p-3" onSubmit={(e) => (e.preventDefault(), invite.mutate())}>
+      <h3 className="text-[13px] font-medium">Invite one business to a closed trade</h3>
+      <p className="text-[13px] text-ink-3">Makes a link for one owner. The trade stays closed for everybody else. Plan and price are those of any other sign-up.</p>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <Field label="Trade">{(p) => <Select {...p} value={industry} onChange={(e) => (setChosen(e.target.value), invite.reset())}>{closed.map((k) => <option key={k} value={k}>{experienceFor(k)!.name}</option>)}</Select>}</Field>
+        <Field label="Email of the owner" error={wrong.email}>{(p) => <Input {...p} type="email" value={email} onChange={(e) => (setEmail(e.target.value), invite.reset())} />}</Field>
+        <Field label="Days it can be used" hint="1 to 30" error={wrong.days}>{(p) => <Input {...p} inputMode="numeric" value={days} onChange={(e) => (setDays(e.target.value.replace(/\D/g, '').slice(0, 2)), invite.reset())} />}</Field>
+      </div>
+      {invite.isError && !Object.keys(wrong).length && <p role="alert" className="text-[13px] text-danger">{(invite.error as Error).message}</p>}
+      {link ? (
+        <div className="flex flex-wrap items-end gap-2" role="status">
+          <div className="min-w-0 flex-1"><Field label="Link for the owner" hint="Shown only now. Send it yourself; no mail goes out.">{(p) => <Input {...p} readOnly value={link} onFocus={(e) => e.target.select()} className="font-mono" />}</Field></div>
+          <Button onClick={() => void navigator.clipboard.writeText(link).then(() => toast.success('Link copied'), () => toast.error('Select the link and copy it'))}>Copy</Button>
+        </div>
+      ) : <Button type="submit" className="self-start" disabled={!email.trim() || !Number(days)} loading={invite.isPending}>Make link</Button>}
+    </form>
   );
 }
 

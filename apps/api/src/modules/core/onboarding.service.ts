@@ -1,13 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { includedModulesFor, SYSTEM_ROLES, type RegisterInput } from '@godevsflow/shared';
+import { experienceFor } from '@godevsflow/shared/industry';
 import { db, inTransaction } from '../../db/client';
 import { hashPassword } from '../../lib/auth-tokens';
 import { AppError, conflict } from '../../lib/errors';
 import { newId } from '../../lib/ids';
-import { runWithTenant } from '../../lib/tenant-context';
+import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { copyOfPlan, FOR_SALE } from '../platform/plans';
 import { applyExperience, switchOnDealers, switchOnPlan } from './experience.service';
 import { assertTradeOpen } from './industry-change.service';
+import { readInvitation } from './trade-invitation';
 
 export const DEFAULT_PLAN_CODE = 'growth';
 
@@ -16,14 +18,22 @@ function slugify(name: string) {
   return `${base}-${randomBytes(3).toString('hex')}`;
 }
 
+/** Checks an invitation and that this owner has not used one for the trade before. */
+export async function acceptInvitation(text: string, email: string) {
+  const industry = readInvitation(text, email);
+  const used = await withoutTenant('register: an invitation opens one business', () => db().user.count({ where: { email, organization: { industry: industry as never } } }));
+  if (used) throw new AppError('VALIDATION_FAILED', 'This invitation was used already. Sign in to your business instead.', { fields: { invitation: 'Used already' } });
+  return industry;
+}
+
 /**
  * Creates a complete, usable organisation in one transaction:
  * organisation → default branch → default warehouse → system roles → owner → trial subscription → entitlements → its trade's setup, or everything in the plan.
  * The organisation id is chosen up front so the whole transaction runs as that tenant (row-level security
  * lets it insert its own organisation row and nothing else).
  */
-export async function registerOrganization(input: RegisterInput, opts: { planCode?: string; /** For businesses that TeamGoDevs sets up: any active plan, also one arranged by contract. Never from a request. */ arranged?: boolean } = {}) {
-  if (!opts.arranged) await assertTradeOpen(input.organization.industry);
+export async function registerOrganization(input: RegisterInput, opts: { planCode?: string; /** For businesses that TeamGoDevs sets up: any active plan, also one arranged by contract. Never from a request. */ arranged?: boolean; /** A closed trade this owner was invited to. */ invited?: string } = {}) {
+  if (!opts.arranged && opts.invited !== input.organization.industry) await assertTradeOpen(input.organization.industry);
   const passwordHash = await hashPassword(input.owner.password);
   const plan = await db().subscriptionPlan.findFirst({ where: { code: opts.planCode ?? DEFAULT_PLAN_CODE, ...(opts.arranged ? { status: 'active' } : FOR_SALE) } });
   if (!plan && opts.planCode) throw new AppError('VALIDATION_FAILED', 'That plan is not available. Choose another plan.', { fields: { planCode: 'This plan is not available' } });
@@ -31,6 +41,7 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
   const published = await db().moduleDefinition.findMany({ where: { lifecycle: 'published' }, select: { moduleId: true } });
   const publishedIds = new Set(published.map((m) => m.moduleId));
   const orgId = newId();
+  const setup = experienceFor(input.organization.industry)?.asksAtSignup ? input.setup : undefined;
 
   return runWithTenant({ organizationId: orgId }, () =>
     inTransaction(async (tx) => {
@@ -49,6 +60,9 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
         data: { name: 'Main branch', code: 'MAIN', isDefault: true, gstin: input.organization.gstin, address: { city: input.organization.city, state: input.organization.state } },
       });
       await tx.warehouse.create({ data: { name: 'Main store', code: 'MAIN-ST', branchId: branch.id, type: 'store' } });
+      // By name after the main store, which stays the usual place to sell from. Left out where the plan allows only one place.
+      if (setup?.stock === 'stock_room' && (plan.warehousesLimit === null || plan.warehousesLimit > 1)) await tx.warehouse.create({ data: { name: 'Stock room', code: 'STOCK', branchId: branch.id, type: 'warehouse' } });
+      if (setup) await tx.businessSettings.create({ data: { tradeConfig: { sizeSystem: setup.sizeSystem } } });
       const roles = await Promise.all(
         SYSTEM_ROLES.map((r) =>
           tx.role.create({
@@ -72,7 +86,7 @@ export async function registerOrganization(input: RegisterInput, opts: { planCod
       });
       const available = includedModulesFor(plan.includedModules, input.organization.industry).filter((m) => publishedIds.has(m));
       if (available.length) await tx.moduleEntitlement.createMany({ data: available.map((moduleId) => ({ moduleId, status: 'available' as const, source: 'plan' as const })) });
-      if (!(await applyExperience(owner.id))) await switchOnPlan(plan.includedModules, owner.id);
+      if (!(await applyExperience(owner.id, setup))) await switchOnPlan(plan.includedModules, owner.id);
       await switchOnDealers(plan, owner.id);
       return { organization: org, owner, branch };
     }),

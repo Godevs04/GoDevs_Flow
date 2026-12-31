@@ -18,7 +18,7 @@ import { sendSystemMail } from '../platform/system-mail';
 import { UNCONFIRMED } from '../customization/notify.service';
 import { linksReady, requestPasswordReset, resetPassword, sendVerification, verifyEmail } from './account-links.service';
 import { navigationFor } from './navigation';
-import { registerOrganization } from './onboarding.service';
+import { acceptInvitation, registerOrganization } from './onboarding.service';
 import { applyNavigation, type NavigationConfig } from '@godevsflow/shared/customization';
 import { getConfig } from '../customization/config.service';
 
@@ -90,7 +90,7 @@ authRouter.post('/register', async (req, res) => {
   // One owner email may own several organisations, but we keep registration explicit.
   let result;
   try {
-    result = await registerOrganization(input, { planCode: input.planCode });
+    result = await registerOrganization(input, { planCode: input.planCode, invited: input.invitation ? await acceptInvitation(input.invitation, input.owner.email) : undefined });
   } catch (e) {
     if (isDuplicateKey(e)) throw new AppError('CONFLICT', 'Could not create the organisation. Try again.');
     throw e;
