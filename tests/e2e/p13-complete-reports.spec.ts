@@ -1,4 +1,4 @@
-import { expect, tenantLogin, test } from './fixtures';
+import { expect, last90Days, tenantLogin, test } from './fixtures';
 
 /** The register comes in pages; its totals are those of the whole period on every page. */
 test('the sales register shows totals of all bills while only some rows are drawn', async ({ page }) => {
@@ -13,6 +13,7 @@ test('the sales register shows totals of all bills while only some rows are draw
     await route.fulfill({ response: r });
   });
   await page.goto('/app/reports?r=sales-register');
+  await last90Days(page);
   const foot = page.locator('tfoot');
   await expect(foot).toBeVisible();
   const count = whole!.count;

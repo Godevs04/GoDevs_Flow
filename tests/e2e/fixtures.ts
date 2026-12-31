@@ -62,6 +62,14 @@ export async function platformLogin(page: Page) {
   }).toPass({ intervals: [31_000], timeout: 70_000 });
 }
 
+/** Reports open with this month, which is empty on its first day. This asks for the last 90 days, so that a test does not depend on the calendar. */
+export async function last90Days(page: Page) {
+  const from = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
+  const answer = page.waitForResponse((r) => r.url().includes('/reports/') && r.url().includes(`from=${from}`));
+  await page.getByLabel('From', { exact: true }).fill(from);
+  await answer;
+}
+
 export const shot = (page: Page, name: string) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true, animations: 'disabled' });
 
 const API = process.env.API_URL ?? 'http://127.0.0.1:4000/api/v1';
