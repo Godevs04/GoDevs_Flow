@@ -4,7 +4,7 @@ import { Ban, Plus, ReceiptIndianRupee } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, postOnce, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
-import { useCan, useTenant } from '../../../lib/session';
+import { useCan, useChargesGst, useTenant } from '../../../lib/session';
 import {
   Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, MoneyInput, PageHeader, Pager, Panel, PartyPicker, SearchInput, Select, ShareBar, StatTile, Table,
   TableSkeleton, Td, Th, toast, useDebounced, type PartyLite,
@@ -111,11 +111,12 @@ function ExpenseDrawer({ open, onClose }: { open: boolean; onClose: () => void }
     },
     onError: (e) => { if (cash.ask(e, (answer) => save.mutate(answer))) return; if (e instanceof ApiError && e.details?.fields) setErrors(e.details.fields); else toast.error(e); },
   });
-  const net = (d.amountMinor ?? 0) - (d.taxMinor ?? 0);
+  const chargesGst = useChargesGst();
+  const net = (d.amountMinor ?? 0) - (chargesGst ? d.taxMinor ?? 0 : 0);
   return (
     <>
     {cash.dialog}
-    <Drawer open={open} onClose={onClose} width={520} title="Record expense" subtitle="Enter the bill total. GST is kept separate and is not claimed as credit."
+    <Drawer open={open} onClose={onClose} width={520} title="Record expense" subtitle={chargesGst ? 'Enter the bill total. GST is kept separate and is not claimed as credit.' : 'Enter the bill total. You have no GSTIN, so the GST in it is part of the expense.'}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Record expense</Button></>}>
       <form className="grid grid-cols-2 gap-x-4 gap-y-3.5" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
         <Field label="Date" error={errors.date}>{(f) => <Input {...f} type="date" max={todayISO()} value={d.date} onChange={(e) => set({ date: e.target.value })} />}</Field>

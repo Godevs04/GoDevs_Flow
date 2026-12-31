@@ -40,7 +40,7 @@ own branches only.
 
 **Money → Expenses** records rent, power, freight and other spending with the GST paid on it, paid from cash or
 bank or left payable. That GST is kept on its own line. It is **not claimed** as input tax credit, because not every
-expense qualifies; ask your accountant which ones do.
+expense qualifies; ask your accountant which ones do. For a business without a GSTIN the GST is simply part of the expense.
 
 ![Expenses](screenshots/wholesale-expenses.png)
 

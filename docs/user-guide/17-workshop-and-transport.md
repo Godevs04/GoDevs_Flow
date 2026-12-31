@@ -280,7 +280,8 @@ On the trip page, **Add expense**: type (fuel, toll & permit, driver bata, loadi
 other), amount paid, the GST included in it (claimable input tax, less than the amount), how it was paid, payee,
 bill number and date. Each expense is posted to the books straight away: the expense account for its type (for
 example *Vehicle fuel*, *Tolls & permits*, *Driver bata*) for the amount before GST, input GST for the tax, and
-cash or bank for the payment. A wrong expense is voided in **Money → Expenses**.
+cash or bank for the payment. For a branch without a GSTIN the whole amount goes to the expense account.
+A wrong expense is voided in **Money → Expenses**.
 
 **Close trip** needs the odometer on return (not below departure) and every LR delivered, failed or returned.
 Vehicle and driver become available again. The **driver bata** is posted automatically as a trip expense: the

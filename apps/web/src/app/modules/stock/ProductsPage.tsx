@@ -6,7 +6,7 @@ import { motion } from 'motion/react';
 import { AlertTriangle, Archive, Barcode, Boxes, Copy, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { BY_PRICE, chooseGst, followsPrice, GST_BY_PRICE_LABEL, gstChoice, slabsWith } from '@godevsflow/shared/billing';
+import { BY_PRICE, byPriceNotices, chooseGst, followsPrice, GST_BY_PRICE_LABEL, gstChoice, slabsWith } from '@godevsflow/shared/billing';
 import { experienceFor, type ProductDetails, variantLabel } from '@godevsflow/shared/industry';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
@@ -230,6 +230,7 @@ export function ProductDrawer({ product, onClose, categories }: { product: Produ
             <option value={BY_PRICE}>{GST_BY_PRICE_LABEL} (shoes, clothes)</option>
           </Select>
         )}</Field>
+        {byPriceNotices(d, { chargesGst }).map((text) => <p key={text} role="status" className="col-span-2 rounded-control bg-warning-soft px-3 py-2 text-[12.5px] text-ink-2">{text}</p>)}
         <Checkbox className="col-span-2" checked={d.priceIncludesTax ?? true} onChange={(e) => set({ priceIncludesTax: e.target.checked })} label="Selling price includes GST" description="Typical for retail counters. Turn off for B2B price lists quoted before tax." />
         <Field label="MRP" optional error={errors.mrpMinor} hint={d.mrpExempt ? 'Not used while MRP does not apply' : 'Bills above this are refused'}>{(f) => <MoneyInput {...f} value={d.mrpMinor} onChange={(v) => set({ mrpMinor: v })} />}</Field>
         <Field label="Wholesale price" optional>{(f) => <MoneyInput {...f} value={d.wholesalePriceMinor} onChange={(v) => set({ wholesalePriceMinor: v })} />}</Field>

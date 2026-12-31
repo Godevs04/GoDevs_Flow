@@ -74,6 +74,11 @@ arrive.
 Posting adds the stock (updating the weighted average cost), records the supplier bill, and posts the purchase,
 input GST and payable to the ledger. Quantities you leave out stay pending on the purchase order.
 
+**If your business has no GSTIN**, there is nobody to claim GST back from. The GST on a supplier's bill is then part of
+what the goods cost you: stock value, average cost and profit include it, and the GST summary shows no credit. The
+estimate says **GST, part of the cost**. This is decided when the receipt is posted, for the branch that receives the
+goods, and stays with it: a return follows its receipt, and registering later does not change older receipts.
+
 ![Goods receipt](screenshots/supermarket-purchase-detail.png)
 
 Keep photos of the supplier's bill on the receipt under **Supplier's bill**. With the Documents module that place is called

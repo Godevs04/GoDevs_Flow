@@ -88,8 +88,8 @@ export function useCan() {
   return (permission: string) => (session ? canEval(session, permission) : false);
 }
 
-/** Whether the branch in use charges GST. Rendering only; the API decides what is billed. An older session does not say, and is taken as yes. */
-export const useChargesGst = () => useTenant((s) => s.session?.branches.find((b) => b.id === s.branchId)?.chargesGst !== false);
+/** Whether the branch in use, or the one named, charges GST. Without a GSTIN the GST on its purchases is part of the cost. Rendering only; the API decides what is billed and booked. An older session does not say, and is taken as yes. */
+export const useChargesGst = (branchId?: string | null) => useTenant((s) => s.session?.branches.find((b) => b.id === (branchId ?? s.branchId))?.chargesGst !== false);
 
 /** The owner alone cancels receipts and payments. Rendering only; the API enforces. */
 export const useIsOwner = () => useTenant((s) => !!s.session && isOwner(s.session));

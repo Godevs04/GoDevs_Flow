@@ -190,7 +190,7 @@ function DateBox({ label, value, onChange }: { label: string; value: string; onC
 }
 
 /** Estimated totals; IGST vs CGST/SGST is decided by the server from both parties' states. */
-export function EstimateBox({ lines, noGst = false, extra }: { lines: PLine[]; noGst?: boolean; extra?: React.ReactNode }) {
+export function EstimateBox({ lines, noGst = false, inCost = false, extra }: { lines: PLine[]; noGst?: boolean; /** The branch has no GSTIN: the GST on the bill is part of the cost. */ inCost?: boolean; extra?: React.ReactNode }) {
   const calc = useMemo(() => {
     const ready = lines.filter(isReady);
     if (!ready.length) return null;
@@ -202,7 +202,7 @@ export function EstimateBox({ lines, noGst = false, extra }: { lines: PLine[]; n
       <dl className="mt-2 space-y-1 text-[13px]">
         <div className="flex justify-between"><dt className="text-ink-2">Before tax</dt><dd className="tabular">{money(calc?.taxableMinor ?? 0)}</dd></div>
         {!!calc?.discountMinor && <div className="flex justify-between"><dt className="text-ink-2">Discount</dt><dd className="tabular text-positive">− {money(calc.discountMinor)}</dd></div>}
-        <div className="flex justify-between"><dt className="text-ink-2">GST</dt><dd className="tabular">{money(calc?.taxMinor ?? 0)}</dd></div>
+        <div className="flex justify-between"><dt className="text-ink-2">{inCost && calc?.taxMinor ? 'GST, part of the cost' : 'GST'}</dt><dd className="tabular">{money(calc?.taxMinor ?? 0)}</dd></div>
         {!!calc?.roundOffMinor && <div className="flex justify-between"><dt className="text-ink-2">Round off</dt><dd className="tabular">{money(calc.roundOffMinor)}</dd></div>}
       </dl>
       <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2">
@@ -210,6 +210,7 @@ export function EstimateBox({ lines, noGst = false, extra }: { lines: PLine[]; n
         <span className="text-[22px] font-semibold tracking-[-0.02em] tabular">{money(calc?.totalMinor ?? 0)}</span>
       </div>
       <p className="mt-1 text-2xs text-ink-3">Final figures, including the IGST / CGST + SGST split, are calculated by the server when you save.</p>
+      {inCost && !!calc?.taxMinor && <p className="mt-1 text-2xs text-ink-3">You have no GSTIN, so this GST cannot be claimed. It is added to what the goods cost you.</p>}
       {extra}
     </div>
   );
