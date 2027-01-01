@@ -303,7 +303,7 @@ export function PurchaseDetailPage() {
           </Table>
           {!!r.taxSummary?.length && (
             <div className="border-t border-line px-4 py-3">
-              <p className="mb-1.5 text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">{r.taxUse === 'cost' ? 'GST on the bill, by rate' : 'Input tax by rate'}</p>
+              <p className="mb-1.5 text-2xs font-semibold tracking-[0.04em] text-ink-3 uppercase">{r.taxUse === 'cost' ? 'GST on the bill, by rate' : 'GST on this purchase, by rate'}</p>
               <div className="flex flex-wrap gap-2">
                 {r.taxSummary.map((t) => (
                   <span key={t.taxRate} className="rounded-control bg-sunken px-2.5 py-1 text-[12px] tabular">

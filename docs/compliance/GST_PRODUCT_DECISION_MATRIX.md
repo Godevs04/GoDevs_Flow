@@ -1,6 +1,6 @@
 # GST: what GoDevsFlow should do
 
-31 December 2026. **The owner approved D1 to D12 as advised, the same evening. Nothing here is built yet;** what needs a professional stays unbuilt. Reasons and sources: [register](GST_LEGAL_RESEARCH_REGISTER.md). "Open" law is never decided by the program alone.
+31 December 2026. **The owner approved D1 to D12 as advised, the same evening. Step 0 is built and waits for acceptance ([report](../qa/MODULE_ACCEPTANCE_REPORTS/02-gst-0-honest-words.md)), the rest is not;** what needs a professional stays unbuilt. Reasons and sources: [register](GST_LEGAL_RESEARCH_REGISTER.md). "Open" law is never decided by the program alone.
 
 **No GST rate changes in production through this paper.**
 

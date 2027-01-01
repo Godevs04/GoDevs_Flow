@@ -31,10 +31,10 @@ export default function Money() {
           <Panel title="GST in this period"><View style={s.pad}>
             <Field label="GST on your sales" value={money(d.gst.outputTaxMinor)} />
             <Field label="Less GST on your purchases" value={money(d.gst.inputTaxMinor)} />
-            <Field strong label={d.gst.netPayableMinor < 0 ? 'GST credit left over' : 'GST to pay'} value={money(Math.abs(d.gst.netPayableMinor))} />
+            <Field strong label={d.gst.netPayableMinor < 0 ? 'Estimated GST left over' : 'Estimated GST to pay'} value={money(Math.abs(d.gst.netPayableMinor))} />
             {d.gst.expenseTaxMinor ? <Field label="GST on expenses, not claimed" value={money(d.gst.expenseTaxMinor)} /> : null}
           </View></Panel>
-          <Txt v="small" c={color.ink3}>A working figure to plan with. Check it with your accountant before filing, and ask which expenses qualify for GST credit.</Txt>
+          <Txt v="small" c={color.ink3}>An estimate to plan with. The GST on your purchases has not been compared with GSTR-2B. Check it before you file, and ask your accountant which expenses qualify for GST credit.</Txt>
         </>
       )}
     </QueryScreen>

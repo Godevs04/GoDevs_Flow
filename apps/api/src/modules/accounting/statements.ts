@@ -141,7 +141,8 @@ const gstRow = (r: RawGst): GstRow => ({
   taxable: n(r.taxable), cgst: n(r.cgst), sgst: n(r.sgst), igst: n(r.igst), cess: n(r.cess),
 });
 
-/** GST summary for returns: outward supplies by rate (GSTR-1 style), inward tax credit, net payable. GST that went into the cost is no credit. */
+/** GST summary to plan with: outward supplies by rate (GSTR-1 style), GST on purchases, estimated tax to pay. GST that went into the cost is left out.
+ * The purchases are what the shop entered. They are not compared with GSTR-2B, so the words must never call them credit. */
 async function gst(q: StatementQuery) {
   const f = fromDate(q.from) ?? monthStart();
   const t = until(q.to);
@@ -237,7 +238,7 @@ export function statementCsvRows(kind: StatementKind, data: StatementData<Statem
         ...d.inward.map((r) => ['Inward', pctOf(r.id.rate), KIND_LABEL[r.id.kind] ?? r.id.kind, rupees(r.taxable), rupees(r.cgst), rupees(r.sgst), rupees(r.igst), rupees(r.cess)]),
         [], ['HSN', 'Rate %', 'Qty', 'Taxable', 'Tax'],
         ...d.hsn.map((h) => [h.id.hsn || '(none)', pctOf(h.id.rate), milliQty(h.qtyMilli), rupees(h.taxable), rupees(h.tax)]),
-        [], ['Output tax', rupees(d.outputTaxMinor)], ['Input tax credit', rupees(d.inputTaxMinor)], ['Net payable', rupees(d.netPayableMinor)], ['GST on expenses (not claimed; ask your accountant what qualifies)', rupees(d.expenseTaxMinor)],
+        [], ['Output tax', rupees(d.outputTaxMinor)], ['GST on purchases (not checked with GSTR-2B)', rupees(d.inputTaxMinor)], ['Estimated GST to pay', rupees(d.netPayableMinor)], ['GST on expenses (not claimed; ask your accountant what qualifies)', rupees(d.expenseTaxMinor)],
       ];
     }
   }

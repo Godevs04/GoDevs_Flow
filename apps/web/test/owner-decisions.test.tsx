@@ -104,7 +104,7 @@ it('shows GST on expenses apart from the GST to pay, and no cash balance to bran
   const none = { totalMinor: 0, count: 0, top: [] };
   replies['/money/summary'] = [{ status: 200, body: { from: '', to: '', wholeBusiness: false, moneyInMinor: 100, moneyOutMinor: 0, moneyIn: [{ kind: 'sales_invoice', label: 'Sales', amountMinor: 100 }], moneyOut: [], cashMinor: null, bankMinor: null, expensesMinor: 0, owedToYou: none, youOwe: none, gst: { outputTaxMinor: 10_000, inputTaxMinor: 2_000, netPayableMinor: 8_000, expenseTaxMinor: 1_800 } } }];
   show(<MoneyPage />);
-  expect((await screen.findByText('GST to pay')).parentElement!.textContent).toContain('80.00');
+  expect((await screen.findByText('Estimated GST to pay')).parentElement!.textContent).toContain('80.00');
   expect(screen.getByText(/It is not taken off above/)).toBeTruthy();
   expect(screen.queryByText('Cash')).toBeNull();
 });

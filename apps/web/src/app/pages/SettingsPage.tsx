@@ -64,7 +64,7 @@ export function SettingsPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Trading name" error={e.name?.message}>{(p) => <Input {...p} {...register('name')} />}</Field>
                   <Field label="Legal name" optional error={e.legalName?.message} hint="As registered for GST">{(p) => <Input {...p} {...register('legalName')} />}</Field>
-                  <Field label="GSTIN" optional error={e.gstin?.message} hint="Without a GSTIN your bills carry no GST and are headed “Invoice”">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
+                  <Field label="GSTIN" optional error={e.gstin?.message} hint="Without a GSTIN your bills carry no GST and are headed “Invoice”. The composition scheme is not supported yet">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
                   <Field label="PAN" optional error={e.pan?.message}>{(p) => <Input {...p} {...register('pan')} className="font-mono uppercase" maxLength={10} />}</Field>
                 </div>
               )}

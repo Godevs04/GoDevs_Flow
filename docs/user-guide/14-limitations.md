@@ -43,7 +43,10 @@ People only receive email or WhatsApp messages if their profile has an email add
 - **Real-time updates across several API servers.** Running more than one API server needs a socket.io Redis
   adapter; until then live screen updates reach only people connected to the same server.
 - **Channel-partner management screen** in real estate: partners cannot be added or edited from a screen yet.
-- **E-way bill and e-invoice (IRN) generation**; numbers are typed in.
+- **E-way bill and e-invoice (IRN) generation**; numbers are typed in. Businesses above ₹5 crore that must make
+  e-invoices need another tool for them. From 1 January 2027 that includes invoices they make for themselves.
+- **Comparison with GSTR-2B.** The GST summary is an estimate from the bills you entered.
+- **The composition scheme**, and **GST under reverse charge** on purchases.
 - **TDS returns and certificates.** TDS is deducted on contractor bills and channel-partner commissions, but
   returns and certificates are prepared outside GoDevsFlow.
 

@@ -52,9 +52,9 @@ export function MoneyPage() {
             <Panel title="GST in this period" className="lg:col-span-2">
               <Row label="GST on your sales" value={d.gst.outputTaxMinor} />
               <Row label="Less GST on your purchases" value={d.gst.inputTaxMinor} />
-              <Row strong label={d.gst.netPayableMinor < 0 ? 'GST credit left over' : 'GST to pay'} value={Math.abs(d.gst.netPayableMinor)} />
+              <Row strong label={d.gst.netPayableMinor < 0 ? 'Estimated GST left over' : 'Estimated GST to pay'} value={Math.abs(d.gst.netPayableMinor)} />
               {d.gst.expenseTaxMinor !== 0 && <p className="mt-3 text-[13px] text-ink-2">GST on expenses: <b className="tabular">{money(d.gst.expenseTaxMinor)}</b>. It is not taken off above. Ask your accountant which expenses qualify.</p>}
-              <p className="mt-2 text-[12.5px] text-ink-3">A working figure to plan with. Check it with your accountant before filing.</p>
+              <p className="mt-2 text-[12.5px] text-ink-3">An estimate to plan with. The GST on your purchases has not been compared with GSTR-2B. Check it before you file.</p>
             </Panel>
           </div>
         </div>
