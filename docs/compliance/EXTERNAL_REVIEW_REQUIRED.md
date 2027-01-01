@@ -18,6 +18,7 @@
 | 10 | **"Requirement under a law"** for expired medicine, from 1 April 2027 | New words, no practice | Blocked | That rule |
 | 11 | **Small unregistered firm with one freight bill:** must it register? | Section 24(iii) says so by its words | Notice, no advice | Nothing |
 | 12 | **Hired cars, 22 September 2025 to 31 October 2026** | The entry named an old rate | Not offered | That case |
+| 13 | **Salons:** GST charged too much since 22 September 2025; money for packages taken before that day; yoga, hair transplant, bridal make-up | Official texts contradict each other or are silent | New bills right, old ones untouched | Nothing |
 
 ## Order
 
@@ -28,7 +29,7 @@
 
 ## Whom to ask
 
-- 1 to 6, 8, 11, 12: a chartered accountant or lawyer with GST practice. For 1 and 3 a shop can also ask for an advance ruling (CGST Act, chapter XVII); it binds only that shop and its officer.
+- 1 to 6, 8, 11 to 13: a chartered accountant or lawyer with GST practice. For 1 and 3 a shop can also ask for an advance ruling (CGST Act, chapter XVII); it binds only that shop and its officer.
 - 7 and 9: a chartered accountant, with the shop's own figures.
 
 The earlier [message with nine questions](../competitive-audit/ACCOUNTANT_QUESTIONS.md) was never sent. It can serve as a start.
