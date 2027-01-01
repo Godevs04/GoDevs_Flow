@@ -151,9 +151,12 @@ describe('mail', () => {
     const o = await registerOrg();
     await settle();
     await api().post(`${V}/auth/forgot-password`).set({ Host: 'evil.example', 'X-Forwarded-Host': 'evil.example', Origin: 'https://evil.example' }).send({ email: o.email });
+    // The mail is recorded after the answer, on a busy machine well after it: wait for this mail itself, not for a quiet moment.
+    const sent = () => mails.filter((x) => x.to === o.email && x.title === 'Choose a new GoDevsFlow password');
+    await vi.waitFor(() => expect(sent()).toHaveLength(1), { timeout: 15_000, interval: 50 });
     await settle();
-    const m = mails.filter((x) => x.to === o.email).at(-1)!;
-    expect(m.title).toBe('Choose a new GoDevsFlow password');
+    expect(sent()).toHaveLength(1);
+    const m = sent()[0]!;
     expect(m.link).toMatch(/^https:\/\/godevsflow\.com\/reset-password#token=[\w-]{43}$/);
   });
 
