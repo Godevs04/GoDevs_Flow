@@ -14,6 +14,7 @@ import { findReceiptByKey, receivePayment, voidReceipt } from '../sales/sales.se
 import { receiptOut } from '../sales/views';
 import { assertCredit, assertPriceList, createCustomer, customerSchema, dupPhone, stateOf } from './customers';
 import { customFromBody } from '../customization/custom-fields';
+import { OLD_BILLS, oldBillsOf } from '../opening/old-bills';
 
 export const crmRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
@@ -30,10 +31,12 @@ crmRouter.get('/customers', requirePermission('crm.customer.view'), async (req, 
 /** A payment settles the oldest bills wherever they are. Bills of branches this person cannot open are left out of it. */
 async function receiptsFor<T extends Parameters<typeof receiptOut>[0] & { voidedAllocations: Prisma.JsonValue }>(req: Request, receipts: T[]) {
   // What a cancelled payment had settled is kept on it.
-  const undone = (r: T) => (Array.isArray(r.voidedAllocations) ? (r.voidedAllocations as { invoiceId: string }[]) : []);
-  const ids = [...new Set(receipts.flatMap((r) => [...r.allocations, ...undone(r)].map((a) => a.invoiceId)))];
-  const seen = req.auth!.branchAccess.all || !ids.length ? null : new Set((await db().salesInvoice.findMany({ where: { id: { in: ids }, ...branchScope({ auth: req.auth, query: {} }) }, select: { id: true } })).map((i) => i.id));
-  return receipts.map((r) => receiptOut(seen ? { ...r, allocations: r.allocations.filter((a) => seen.has(a.invoiceId)), voidedAllocations: r.voidedAllocations && undone(r).filter((a) => seen.has(a.invoiceId)) } : r));
+  const undone = (r: T) => (Array.isArray(r.voidedAllocations) ? (r.voidedAllocations as { invoiceId?: string; openingBillId?: string }[]) : []);
+  const billOf = (a: { invoiceId?: string; openingBillId?: string }) => a.invoiceId ?? a.openingBillId ?? '';
+  const ids = [...new Set(receipts.flatMap((r) => [...r.allocations, ...(r.oldBills ?? []), ...undone(r)].map(billOf)))];
+  const where = { id: { in: ids }, ...branchScope({ auth: req.auth, query: {} }) };
+  const seen = req.auth!.branchAccess.all || !ids.length ? null : new Set((await Promise.all([db().salesInvoice.findMany({ where, select: { id: true } }), db().openingBill.findMany({ where, select: { id: true } })])).flat().map((i) => i.id));
+  return receipts.map((r) => receiptOut(seen ? { ...r, allocations: r.allocations.filter((a) => seen.has(a.invoiceId)), oldBills: r.oldBills?.filter((a) => seen.has(a.openingBillId)), voidedAllocations: r.voidedAllocations && undone(r).filter((a) => seen.has(billOf(a))) } : r));
 }
 
 /** Bills, payments and totals are those of the person's branches. What the customer owes in all stays: it decides whether to give more credit. */
@@ -42,21 +45,23 @@ crmRouter.get('/customers/:id', requirePermission('crm.customer.view'), async (r
   const customer = await db().customer.findUnique({ where: { id } });
   if (!customer) throw notFound('Customer');
   const mine = branchScope(req);
-  const [invoices, receipts, stats, creditNotes, due] = await Promise.all([
+  const [invoices, receipts, stats, creditNotes, due, oldBills, oldDue] = await Promise.all([
     db().salesInvoice.findMany({
       where: { customerId: id, ...mine },
       select: { id: true, number: true, kind: true, date: true, totalMinor: true, balanceMinor: true, status: true, lines: { select: { name: true }, orderBy: { lineNo: 'asc' } } },
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
       take: 50,
     }),
-    db().customerReceipt.findMany({ where: { customerId: id, ...branchOrOrgWide(req) }, include: { allocations: true }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 20 }),
+    db().customerReceipt.findMany({ where: { customerId: id, ...branchOrOrgWide(req) }, include: { allocations: true, ...OLD_BILLS }, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: 20 }),
     db().salesInvoice.aggregate({ where: { customerId: id, kind: 'invoice', status: { not: 'void' }, ...mine }, _sum: { totalMinor: true }, _count: { _all: true }, _max: { date: true } }),
     db().salesInvoice.findMany({ where: { customerId: id, kind: 'credit_note', balanceMinor: { gt: 0 }, ...mine }, select: { id: true, number: true, balanceMinor: true, date: true } }),
     db().salesInvoice.aggregate({ where: { customerId: id, kind: 'invoice', status: { not: 'void' }, ...mine }, _sum: { balanceMinor: true } }),
+    oldBillsOf({ customerId: id }, mine),
+    db().openingBill.aggregate({ where: { customerId: id, kind: 'bill', undoneAt: null, ...mine }, _sum: { balanceMinor: true } }),
   ]);
   res.json({
-    customer, invoices, receipts: await receiptsFor(req, receipts), creditNotes,
-    branches: { limited: branchIdsFor(req) !== undefined, dueMinor: Number(due._sum.balanceMinor ?? 0) },
+    customer, invoices, oldBills, receipts: await receiptsFor(req, receipts), creditNotes,
+    branches: { limited: branchIdsFor(req) !== undefined, dueMinor: Number(due._sum.balanceMinor ?? 0) + Number(oldDue._sum.balanceMinor ?? 0) },
     stats: stats._count._all ? { spent: Number(stats._sum.totalMinor ?? 0), visits: stats._count._all, last: stats._max.date } : { spent: 0, visits: 0 },
   });
 });
@@ -68,8 +73,9 @@ crmRouter.get('/customers/:id/statement', requirePermission('crm.customer.view')
   if (!customer) throw notFound('Customer');
   const orgId = req.auth!.organizationId;
   const only = branchIdsFor(req);
+  // Opening balances of many customers share one entry; the line says which old bill it is.
   const rows = await rawQuery<{ id: string; date: Date; number: string; memo: string | null; sourceKind: string | null; sourceId: string | null; sourceNumber: string | null; debit: bigint; credit: bigint }>(Prisma.sql`
-    SELECT e.id, e.date, e.number, e.memo, e."sourceKind", e."sourceId", e."sourceNumber", l."debitMinor" AS debit, l."creditMinor" AS credit
+    SELECT e.id, e.date, e.number, CASE WHEN e."sourceKind" = 'opening' THEN COALESCE(l.note, e.memo) ELSE e.memo END AS memo, e."sourceKind", e."sourceId", e."sourceNumber", l."debitMinor" AS debit, l."creditMinor" AS credit
     FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
     WHERE l."organizationId" = ${orgId}::uuid AND l."partyId" = ${id}::uuid AND l."accountCode" = '1100'
       ${only ? Prisma.sql`AND (e."branchId" = ANY(${only}::uuid[]) OR e."branchId" IS NULL)` : Prisma.empty}
@@ -120,7 +126,7 @@ crmRouter.delete('/customers/:id', requirePermission('crm.customer.delete'), asy
 
 crmRouter.post('/customers/:id/receipts', requirePermission('crm.receipt.create', { branchFrom: bodyBranch }), async (req, res) => {
   const id = idParam(req, 'id', 'Customer');
-  const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300), branchId: uuid.optional() }), req.body);
+  const input = parse(z.object({ amountMinor: minor.refine((v) => v > 0, 'Must be more than zero'), method: z.enum(['cash', 'upi', 'card', 'bank', 'other']), reference: optStr(80), note: optStr(300), branchId: uuid.optional(), /** A bill from before the start to settle first. */ openingBillId: uuid.optional() }), req.body);
   const { row: rc, replayed } = await once(req, findReceiptByKey, async (idempotencyKey) => receivePayment(await ctxFrom(req), { ...input, customerId: id, idempotencyKey }));
   if (!replayed) await audit(req, { action: 'customer.receipt', entity: 'customer', entityId: id, summary: `Receipt ${rc.number} of ₹${(input.amountMinor / 100).toFixed(2)}` });
   res.status(201).json((await receiptsFor(req, [rc]))[0]);

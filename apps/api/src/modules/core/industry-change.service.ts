@@ -49,6 +49,7 @@ export async function openWorkIn(modules: string[]): Promise<OpenWork[]> {
     purchasing: [
       [() => db().purchaseOrder.count({ where: { status: { in: ['draft', 'pending_approval', 'approved', 'partially_received'] } } }), 'purchase orders not finished'],
       [() => db().purchaseReceipt.count({ where: { kind: 'receipt', status: 'posted', balanceMinor: { gt: 0 } } }), 'supplier bills not paid'],
+      [() => db().openingBill.count({ where: { supplierId: { not: null }, kind: 'bill', undoneAt: null, balanceMinor: { gt: 0 } } }), 'old supplier bills not paid'],
     ],
   };
   const found = await Promise.all(modules.flatMap((m) => (checks[m] ?? []).map(async ([count, message]) => ({ module: moduleName(m), count: await count(), message }))));

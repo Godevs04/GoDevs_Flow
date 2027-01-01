@@ -249,6 +249,13 @@ SELECT * FROM work_order_materials LIMIT 100;
 SELECT * FROM work_order_operations LIMIT 100;
 SELECT * FROM work_order_qc LIMIT 100;
 
+-- ---- opening (5 tables) --------------------------------------------------------------------------------
+SELECT * FROM opening_setups LIMIT 100;
+SELECT * FROM migration_batches LIMIT 100;
+SELECT * FROM migration_rows LIMIT 100;
+SELECT * FROM opening_bills LIMIT 100;
+SELECT * FROM opening_bill_settlements LIMIT 100;
+
 -- ---- platform (16 tables) --------------------------------------------------------------------------------
 SELECT * FROM platform_billing_settings LIMIT 100;
 SELECT * FROM platform_sequences LIMIT 100;

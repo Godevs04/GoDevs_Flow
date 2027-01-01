@@ -1,4 +1,5 @@
-import { db, inTransaction } from '../../db/client';
+import { db, inTransaction, Prisma, rawExecute } from '../../db/client';
+import { requireTenant } from '../../lib/tenant-context';
 import { AppError } from '../../lib/errors';
 import { nextNumber } from '../../lib/sequence';
 import type { Ctx } from '../../lib/context';
@@ -143,14 +144,26 @@ export async function postJournal(ctx: Ctx, entry: {
       include: JOURNAL_INCLUDE,
     });
 
+    const moves = { customers: new Map<string, number>(), suppliers: new Map<string, number>() };
     for (const l of lines) {
       if (!l.party) continue;
       const sub = byCode.get(l.account)!.subtype;
-      if (l.party.type === 'customer' && sub === 'receivable') await tx.customer.updateMany({ where: { id: l.party.id }, data: { balanceMinor: { increment: l.debit - l.credit } } });
-      if (l.party.type === 'supplier' && sub === 'payable') await tx.supplier.updateMany({ where: { id: l.party.id }, data: { balanceMinor: { increment: l.credit - l.debit } } });
+      const [to, by] = l.party.type === 'customer' && sub === 'receivable' ? [moves.customers, l.debit - l.credit] : l.party.type === 'supplier' && sub === 'payable' ? [moves.suppliers, l.credit - l.debit] : [null, 0];
+      to?.set(l.party.id, (to.get(l.party.id) ?? 0) + by);
     }
+    for (const [table, by] of Object.entries(moves)) await moveBalances(table as keyof typeof moves, by);
     return journalOut(je);
   });
+}
+
+/** What each customer or supplier owes, moved by an entry: one statement however many there are, always in the same order. */
+async function moveBalances(table: 'customers' | 'suppliers', by: Map<string, number>) {
+  const rows = [...by].filter(([, n]) => n !== 0).sort(([a], [b]) => (a < b ? -1 : 1));
+  if (!rows.length) return;
+  await rawExecute(Prisma.sql`
+    UPDATE ${Prisma.raw(table)} p SET "balanceMinor" = p."balanceMinor" + m.n, "updatedAt" = now()
+    FROM unnest(${rows.map(([id]) => id)}::uuid[], ${rows.map(([, n]) => String(n))}::bigint[]) AS m(id, n)
+    WHERE p."organizationId" = ${requireTenant().organizationId}::uuid AND p.id = m.id`);
 }
 
 /** Refuses a posting dated on or before the books lock date. */
@@ -163,13 +176,13 @@ export async function assertPeriodOpen(date: Date, _session?: unknown) {
 }
 
 /** Reverses a posted entry with a mirror entry; the original is never edited except to link the reversal. */
-export async function reverseJournal(ctx: Ctx, journalId: string, memo: string) {
+export async function reverseJournal(ctx: Ctx, journalId: string, memo: string, o: { /** Only for opening balances: on the day of the first entry, not today. */ sameDate?: boolean } = {}) {
   return inTransaction(async (tx) => {
     const je = await tx.journalEntry.findUnique({ where: { id: journalId }, include: JOURNAL_INCLUDE });
     if (!je) throw new AppError('NOT_FOUND', 'Journal entry not found');
     if (je.reversedBy) throw new AppError('INVALID_STATE', 'This entry has already been reversed');
     const rev = await postJournal(ctx, {
-      memo, kind: 'reversal', reversalOf: je.id, source: je.sourceKind ? { kind: je.sourceKind, id: je.sourceId ?? undefined, number: je.sourceNumber ?? undefined } : undefined,
+      memo, kind: 'reversal', reversalOf: je.id, ...(o.sameDate ? { date: je.date } : {}), source: je.sourceKind ? { kind: je.sourceKind, id: je.sourceId ?? undefined, number: je.sourceNumber ?? undefined } : undefined,
       branchId: je.branchId,
       lines: je.lines.map((l) => ({ account: l.accountCode, debit: l.creditMinor, credit: l.debitMinor, party: l.partyType && l.partyId ? { type: l.partyType, id: l.partyId } : undefined })),
     });

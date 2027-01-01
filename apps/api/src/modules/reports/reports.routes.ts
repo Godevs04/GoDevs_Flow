@@ -5,6 +5,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { requireAnyPermission, requirePermission } from '../../middleware/auth';
 import { AppError } from '../../lib/errors';
 import { branchIdsFor, branchScope } from '../../lib/list';
+import { oldDuesSql } from '../opening/old-bills';
 import { evaluate } from '@godevsflow/shared/permissions';
 import { branchSql, DAY_SQL, n, orgOf, range, result, send, SIGNED_TOTAL, type ReportInput, type ReportResult } from './report-kit';
 import { buildSalesRegister, salesRegisterFile, WHOLE_LIMIT } from './sales-register';
@@ -36,8 +37,9 @@ reportsRouter.get('/dashboard', requirePermission('pos.sale.view'), async (req, 
       WHERE ${live} AND i.kind = 'invoice' AND i.date >= ${today} GROUP BY p.method`),
     db().customer.aggregate({ where: { balanceMinor: { gt: 0 } }, _sum: { balanceMinor: true }, _count: { _all: true } }),
     rawQuery<{ total: bigint | null; overdue: bigint | null }>(Prisma.sql`
-      SELECT SUM("balanceMinor") AS total, SUM("balanceMinor") FILTER (WHERE "dueDate" < ${now}) AS overdue
-      FROM purchase_receipts WHERE "organizationId" = ${org}::uuid AND kind = 'receipt' AND "balanceMinor" > 0`),
+      SELECT SUM(balance) AS total, SUM(balance) FILTER (WHERE "dueDate" < ${now}) AS overdue FROM (
+        SELECT "balanceMinor" AS balance, "dueDate" FROM purchase_receipts WHERE "organizationId" = ${org}::uuid AND kind = 'receipt' AND "balanceMinor" > 0
+        UNION ALL SELECT o.balance, o."dueDate" FROM (${oldDuesSql(org, 'supplierId')}) o) x`),
     (async () => {
       const [watched, held, designs] = await Promise.all([
         rawQuery<{ id: string; name: string; unit: string; level: bigint }>(Prisma.sql`
@@ -172,8 +174,10 @@ reportsRouter.get('/reports/stock-valuation', requirePermission('inventory.valua
 async function buildReceivables(input: ReportInput): Promise<ReportResult> {
   const now = Date.now();
   const inv = await db().salesInvoice.findMany({ where: { ...branchScope(input), kind: 'invoice', balanceMinor: { gt: 0 }, status: { not: 'void' } }, select: { date: true, customerId: true, customerName: true, customerPhone: true, balanceMinor: true } });
+  // Bills from before the start, with their own old dates.
+  const old = await db().openingBill.findMany({ where: { ...branchScope(input), kind: 'bill', undoneAt: null, balanceMinor: { gt: 0 }, customerId: { not: null } }, select: { date: true, customerId: true, balanceMinor: true, customer: { select: { name: true, phone: true } } } });
   const by = new Map<string, Record<string, number | string>>();
-  for (const i of inv) {
+  for (const i of [...inv, ...old.map((o) => ({ ...o, customerName: o.customer!.name, customerPhone: o.customer!.phone }))]) {
     const k = String(i.customerId);
     const r = by.get(k) ?? { customer: i.customerName ?? '', phone: i.customerPhone ?? '', d0: 0, d30: 0, d60: 0, d90: 0, total: 0 };
     const age = Math.floor((now - i.date.getTime()) / 86_400_000);

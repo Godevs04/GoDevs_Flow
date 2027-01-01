@@ -72,6 +72,9 @@
    "name": "manufacturing"
   },
   {
+   "name": "opening"
+  },
+  {
    "name": "payroll"
   },
   {
@@ -12884,6 +12887,10 @@
           "maxLength": 300
          },
          "branchId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "openingBillId": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
          }
@@ -27071,6 +27078,309 @@
         "required": [
          "courierName",
          "awb"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening": {
+   "get": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "getOpening",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "putOpening",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "startDate": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/batches": {
+   "get": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "getOpeningBatches",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/opening/batches/{id}/undo": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningBatchesByIdUndo",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300
+         }
+        },
+        "required": [
+         "reason"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    }
+   }
+  },
+  "/opening/bills": {
+   "post": {
+    "tags": [
+     "opening"
+    ],
+    "operationId": "postOpeningBills",
+    "description": "Requires permission `accounting.opening.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "party": {
+          "type": "string",
+          "enum": [
+           "customer",
+           "supplier"
+          ]
+         },
+         "partyId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         },
+         "kind": {
+          "default": "bill",
+          "type": "string",
+          "enum": [
+           "bill",
+           "advance"
+          ]
+         },
+         "number": {
+          "type": "string",
+          "maxLength": 60
+         },
+         "date": {
+          "type": "string"
+         },
+         "dueDate": {
+          "type": "string"
+         },
+         "amountMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+         },
+         "taxMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+         },
+         "taxRate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+         },
+         "creditTaken": {
+          "type": "boolean"
+         },
+         "branchId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+         }
+        },
+        "required": [
+         "party",
+         "partyId",
+         "amountMinor"
         ],
         "additionalProperties": false
        }

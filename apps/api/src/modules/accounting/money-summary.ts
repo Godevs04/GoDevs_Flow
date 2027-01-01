@@ -4,6 +4,7 @@
  */
 import { db, Prisma, rawQuery } from '../../db/client';
 import { requireTenant } from '../../lib/tenant-context';
+import { oldDuesSql } from '../opening/old-bills';
 import { buildStatement } from './statements';
 
 const LABEL: Record<string, string> = {
@@ -64,8 +65,10 @@ async function dues(who: 'customers' | 'suppliers', only?: string[]) {
   const org = requireTenant().organizationId;
   const party = who === 'customers' ? Prisma.sql`customers` : Prisma.sql`suppliers`;
   const bills = who === 'customers'
-    ? Prisma.sql`SELECT "customerId" AS id, "balanceMinor" AS n FROM sales_invoices WHERE "organizationId" = ${org}::uuid AND kind = 'invoice' AND status <> 'void' AND "branchId" = ANY(${only ?? []}::uuid[])`
-    : Prisma.sql`SELECT "supplierId" AS id, "balanceMinor" AS n FROM purchase_receipts WHERE "organizationId" = ${org}::uuid AND kind = 'receipt' AND status = 'posted' AND "branchId" = ANY(${only ?? []}::uuid[])`;
+    ? Prisma.sql`SELECT "customerId" AS id, "balanceMinor" AS n FROM sales_invoices WHERE "organizationId" = ${org}::uuid AND kind = 'invoice' AND status <> 'void' AND "branchId" = ANY(${only ?? []}::uuid[])
+        UNION ALL SELECT o.party, o.balance FROM (${oldDuesSql(org, 'customerId', only)}) o`
+    : Prisma.sql`SELECT "supplierId" AS id, "balanceMinor" AS n FROM purchase_receipts WHERE "organizationId" = ${org}::uuid AND kind = 'receipt' AND status = 'posted' AND "branchId" = ANY(${only ?? []}::uuid[])
+        UNION ALL SELECT o.party, o.balance FROM (${oldDuesSql(org, 'supplierId', only)}) o`;
   const source = only ? bills : Prisma.sql`SELECT id, "balanceMinor" AS n FROM ${party} WHERE "organizationId" = ${org}::uuid`;
   const rows = await rawQuery<{ id: string; name: string; n: bigint; total: bigint; count: bigint }>(Prisma.sql`
     SELECT p.id, p.name, b.n, SUM(b.n) OVER () AS total, COUNT(*) OVER () AS count

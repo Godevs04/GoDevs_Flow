@@ -4,6 +4,7 @@
  * old array names. These mappers are the single place that translates.
  */
 import type { Prisma } from '../../generated/prisma/client';
+import { oldBillsOut } from '../opening/old-bills';
 
 /** Children every full invoice read includes, in document order. */
 export const INVOICE_INCLUDE = {
@@ -113,7 +114,7 @@ export function challanOut<T extends Snap & { lines?: { id: string; organization
   };
 }
 
-/** Customer receipt with its allocations array. */
-export function receiptOut<T extends { allocations: { invoiceId: string; number: string; amountMinor: number }[] }>(r: T) {
-  return { ...r, allocations: r.allocations.map((a) => ({ invoiceId: a.invoiceId, number: a.number, amountMinor: a.amountMinor })) };
+/** Customer receipt with what it settled: our bills, and bills from before the start (`oldBills`). */
+export function receiptOut<T extends { allocations: { invoiceId: string; number: string; amountMinor: number }[]; oldBills?: Parameters<typeof oldBillsOut>[0] }>(r: T) {
+  return { ...r, allocations: r.allocations.map((a) => ({ invoiceId: a.invoiceId, number: a.number, amountMinor: a.amountMinor })), oldBills: oldBillsOut(r.oldBills) };
 }

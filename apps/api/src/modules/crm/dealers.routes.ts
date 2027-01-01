@@ -83,12 +83,14 @@ dealersRouter.get('/customers/:id/dealer', view, async (req, res) => {
   const [credit, lists, discountRate, openOrders, unpaid, bills, items] = await Promise.all([
     dealerCredit(ctx, id), listsFor(ctx, c), dealerDiscount(ctx, c),
     db().salesOrder.findMany({ where: { customerId: id, status: { in: ['confirmed', 'part_fulfilled'] }, ...branchScope(req) }, select: { id: true, number: true, date: true, status: true, promisedAt: true, totalMinor: true }, orderBy: { date: 'desc' }, take: 10 }),
-    rawQuery<{ id: string; number: string; date: Date; balance: bigint }>(Prisma.sql`SELECT i.id, i.number, i.date, i."balanceMinor" AS balance FROM sales_invoices i WHERE i."organizationId" = ${org}::uuid AND i."customerId" = ${id}::uuid AND i.kind = 'invoice' AND i.status IN ('unpaid', 'partial') ${mine} ORDER BY i.date`),
+    rawQuery<{ id: string; number: string; date: Date; due: Date | null; balance: bigint; old: boolean }>(Prisma.sql`SELECT i.id, i.number, i.date, NULL::timestamptz AS due, i."balanceMinor" AS balance, false AS old FROM sales_invoices i WHERE i."organizationId" = ${org}::uuid AND i."customerId" = ${id}::uuid AND i.kind = 'invoice' AND i.status IN ('unpaid', 'partial') ${mine}
+      UNION ALL SELECT b.id, b.number, b.date, b."dueDate", b."balanceMinor", true FROM opening_bills b WHERE b."organizationId" = ${org}::uuid AND b."customerId" = ${id}::uuid AND b.kind = 'bill' AND b."undoneAt" IS NULL AND b."balanceMinor" > 0 ${only ? Prisma.sql`AND b."branchId" = ANY(${only}::uuid[])` : Prisma.empty}
+      ORDER BY 3`),
     rawQuery<{ n: bigint; first: Date | null; last: Date | null; total: bigint | null }>(Prisma.sql`SELECT count(*) AS n, min(i.date) AS first, max(i.date) AS last, sum(i."totalMinor") AS total FROM sales_invoices i WHERE i."organizationId" = ${org}::uuid AND i."customerId" = ${id}::uuid AND i.kind = 'invoice' AND i.status <> 'void' ${mine}`),
     rawQuery<{ id: string | null; name: string; qty: bigint; total: bigint }>(Prisma.sql`SELECT l."productId" AS id, max(l.name) AS name, sum(l."qtyMilli" - l."returnedQtyMilli") AS qty, sum(l."totalMinor") AS total FROM sales_invoice_lines l JOIN sales_invoices i ON i."organizationId" = l."organizationId" AND i.id = l."invoiceId" WHERE i."organizationId" = ${org}::uuid AND i."customerId" = ${id}::uuid AND i.kind = 'invoice' AND i.status <> 'void' ${mine} GROUP BY 1 ORDER BY 4 DESC LIMIT 10`),
   ]);
-  const due = (d: Date) => new Date(d.getTime() + credit.days * 86_400_000);
-  const overdue = unpaid.filter((u) => due(u.date) < new Date());
+  const due = (u: { date: Date; due: Date | null }) => u.due ?? new Date(u.date.getTime() + credit.days * 86_400_000);
+  const overdue = unpaid.filter((u) => due(u) < new Date());
   const b = bills[0]!;
   const n = Number(b.n);
   const days = n > 1 ? (b.last!.getTime() - b.first!.getTime()) / 86_400_000 / (n - 1) : null;
@@ -98,7 +100,7 @@ dealersRouter.get('/customers/:id/dealer', view, async (req, res) => {
     terms: { discountRate, lists: lists.map((l) => ({ id: l.id, name: l.name })), limitMinor: credit.limitMinor, creditDays: credit.days },
     credit, openOrders,
     overdueMinor: overdue.reduce((a, u) => a + Number(u.balance), 0),
-    unpaid: unpaid.slice(0, 20).map((u) => ({ id: u.id, number: u.number, date: u.date, dueDate: due(u.date), balanceMinor: Number(u.balance) })),
+    unpaid: unpaid.slice(0, 20).map((u) => ({ id: u.id, number: u.number, date: u.date, dueDate: due(u), balanceMinor: Number(u.balance), ...(u.old ? { fromBefore: true } : {}) })),
     purchases: { bills: n, totalMinor: Number(b.total ?? 0), first: b.first, last: b.last, everyDays: days === null ? null : Math.round(days * 10) / 10 },
     topItems: items.map((i) => ({ productId: i.id, name: i.name, qtyMilli: Number(i.qty), totalMinor: Number(i.total) })),
   });

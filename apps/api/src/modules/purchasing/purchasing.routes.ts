@@ -20,6 +20,7 @@ import { createPurchaseReturn, createReceipt, findReceiptByKey, findSupplierPaym
 import type { SeparateFrom } from './duplicates';
 import { customFromBody } from '../customization/custom-fields';
 import { onPurchaseOrderSaved, purchaseOrderHold } from '../customization/hooks';
+import { oldBillsOf } from '../opening/old-bills';
 import { PAYMENT_INCLUDE, PO_INCLUDE, purchaseHead, purchaseOrderOut, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
 
 export const purchasingRouter = Router();
@@ -51,19 +52,20 @@ purchasingRouter.get('/suppliers/:id', requirePermission('purchasing.supplier.vi
   const id = idParam(req, 'id', 'Supplier');
   const supplier = await db().supplier.findUnique({ where: { id } });
   if (!supplier) throw notFound('Supplier');
-  const [receipts, payments, orders, ledger] = await Promise.all([
+  const [receipts, payments, orders, oldBills, ledger] = await Promise.all([
     db().purchaseReceipt.findMany({ where: { supplierId: id, ...branchScope(req) }, orderBy: { date: 'desc' }, take: 50 }),
     db().supplierPayment.findMany({ where: { supplierId: id }, include: PAYMENT_INCLUDE, orderBy: { date: 'desc' }, take: 30 }),
     db().purchaseOrder.findMany({ where: { supplierId: id, ...branchScope(req) }, orderBy: { date: 'desc' }, take: 30 }),
+    oldBillsOf({ supplierId: id }, branchScope(req)),
     rawQuery<{ id: string; date: Date; number: string; memo: string | null; debit: bigint; credit: bigint }>(Prisma.sql`
-      SELECT e.id, e.date, e.number, e.memo, l."debitMinor" AS debit, l."creditMinor" AS credit
+      SELECT e.id, e.date, e.number, CASE WHEN e."sourceKind" = 'opening' THEN COALESCE(l.note, e.memo) ELSE e.memo END AS memo, l."debitMinor" AS debit, l."creditMinor" AS credit
       FROM journal_lines l JOIN journal_entries e ON e.id = l."entryId" AND e."organizationId" = l."organizationId"
       WHERE l."organizationId" = ${req.auth!.organizationId}::uuid AND l."partyId" = ${id}::uuid AND l."accountCode" = '2000'
       ORDER BY e.date, e.id, l."lineNo"`),
   ]);
   let running = 0;
   res.json({
-    supplier, receipts: receipts.map(purchaseHead), payments: payments.map(supplierPaymentOut), orders: orders.map(purchaseHead),
+    supplier, oldBills, receipts: receipts.map(purchaseHead), payments: payments.map(supplierPaymentOut), orders: orders.map(purchaseHead),
     ledger: ledger.map((l) => {
       const debit = Number(l.debit);
       const credit = Number(l.credit);

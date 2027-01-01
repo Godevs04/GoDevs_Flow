@@ -79,6 +79,10 @@ model Customer {
   // projects, construction, agriculture
   projects Project[]
 
+  // moving in
+  openingBills  OpeningBill[]
+  migrationRows MigrationRow[]
+
   @@unique([organizationId, id])
   @@unique([organizationId, phone])
   @@index([organizationId, name])
@@ -116,6 +120,10 @@ model Supplier {
   labourSheets LabourSheet[]
   claims       SupplierClaim[]
   batches      Batch[]
+
+  // moving in
+  openingBills  OpeningBill[]
+  migrationRows MigrationRow[]
 
   @@unique([organizationId, id])
   @@index([organizationId, name])

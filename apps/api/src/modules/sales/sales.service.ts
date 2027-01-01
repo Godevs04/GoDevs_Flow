@@ -17,6 +17,7 @@ import { documentNumber } from './numbering';
 import { assertBatchMrp, priceLines } from './pricing.service';
 import { createHold, type HoldInput } from '../inventory/holds.service';
 import { undoOrderBill } from './orders.service';
+import { noteSettled, OLD_BILLS, openOldAdvances, openOldBills, reopenOld, type Settled, takeFromOld } from '../opening/old-bills';
 import { customerColumns, INVOICE_INCLUDE, invoiceOut, receiptOut } from './views';
 
 export { priceFor } from './pricing.service';
@@ -147,9 +148,9 @@ export function inCurrentGstMonth(date: Date, now = new Date()) {
 async function unusedAdvances(customerId: string) {
   const rows = await db().customerReceipt.findMany({
     where: { customerId, voidedAt: null, jobAdvances: { none: {} }, hotelDeposits: { none: {} }, onlineOrders: { none: {} } },
-    select: { id: true, amountMinor: true, allocations: { select: { amountMinor: true } } }, orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    select: { id: true, amountMinor: true, allocations: { select: { amountMinor: true } }, oldBills: { select: { amountMinor: true } } }, orderBy: [{ date: 'asc' }, { id: 'asc' }],
   });
-  return rows.map((r) => ({ id: r.id, leftMinor: r.amountMinor - r.allocations.reduce((a, x) => a + x.amountMinor, 0) })).filter((r) => r.leftMinor > 0);
+  return rows.map((r) => ({ id: r.id, leftMinor: r.amountMinor - [...r.allocations, ...r.oldBills].reduce((a, x) => a + x.amountMinor, 0) })).filter((r) => r.leftMinor > 0);
 }
 
 export const lockCustomer = async (customerId: string) => (await rawQuery<{ balanceMinor: bigint }>(Prisma.sql`
@@ -234,6 +235,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     }
     const balance = total - paid;
     const fromAdvance: { receiptId: string; amountMinor: number }[] = [];
+    const fromOld: Settled[] = [];
     if (balance > 0) {
       if (!customer) throw new AppError('VALIDATION_FAILED', 'Select a customer to bill on credit', { fields: { customerId: 'Required for credit sales' } });
       const { limitMinor: limit } = await creditTerms(ctx, customer);
@@ -244,6 +246,13 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       if (input.applyAdvance) {
         // Matching only: the advance already lowered what the customer owes in the ledger when it was received.
         let need = balance;
+        // Advances from before the start are the oldest.
+        for (const a of await openOldAdvances({ customerId: customer.id })) {
+          if (need <= 0) break;
+          const take = Math.min(need, a.balanceMinor);
+          fromOld.push(await takeFromOld(a, take));
+          need -= take;
+        }
         for (const a of await unusedAdvances(customer.id)) {
           if (need <= 0) break;
           const take = Math.min(need, a.leftMinor);
@@ -251,7 +260,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
           need -= take;
         }
       }
-      const covered = fromAdvance.reduce((a, x) => a + x.amountMinor, 0) >= balance;
+      const covered = [...fromAdvance, ...fromOld].reduce((a, x) => a + x.amountMinor, 0) >= balance;
       if (!covered && (limit === 0 || owed + balance > limit) && !ctx.can('wholesale.credit.approve')) {
         throw new AppError('CREDIT_LIMIT', limit === 0 ? `${customer.name} has no credit limit. Collect payment or set a limit.` : `This bill takes ${customer.name} over their credit limit`, { limitMinor: limit, balanceMinor: owed });
       }
@@ -395,8 +404,9 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       ],
     });
     if (costTotal > 0) await postJournal(ctx, { date, memo: `Cost of sale ${number}`, source: ref, postingKey: `cogs:${invoiceId}`, branchId: branch.id, lines: [{ account: '5000', debit: costTotal }, { account: '1200', credit: costTotal }] });
-    if (fromAdvance.length) {
-      const used = fromAdvance.reduce((a, x) => a + x.amountMinor, 0);
+    if (fromAdvance.length || fromOld.length) {
+      const used = [...fromAdvance, ...fromOld].reduce((a, x) => a + x.amountMinor, 0);
+      await noteSettled({ invoiceId }, fromOld);
       await tx.customerReceiptAllocation.createMany({ data: fromAdvance.map((x) => ({ ...x, invoiceId, number })) });
       await tx.salesInvoice.update({ where: { id: invoiceId }, data: { paidMinor: paid + used, balanceMinor: balance - used, status: used === balance ? 'paid' : 'partial' } });
     }
@@ -712,9 +722,10 @@ export async function voidSale(ctx: Ctx, invoiceId: string, reason: string) {
     if (inv.lines.some((l) => l.returnedQtyMilli > 0)) throw new AppError('INVALID_STATE', 'Items on this invoice were returned. Use a return instead of voiding.');
     if (await tx.customerReceiptAllocation.findFirst({ where: { invoiceId: inv.id, receipt: { date: { gte: inv.date } } }, select: { id: true } })) throw new AppError('INVALID_STATE', 'Payments were collected against this invoice. Use a return instead.');
     // Advances received before the bill become free again for the customer's next one.
+    const freedOld = await reopenOld({ invoiceId: inv.id });
     const freed = await tx.customerReceiptAllocation.findMany({ where: { invoiceId: inv.id }, select: { receiptId: true, amountMinor: true, receipt: { select: { number: true } } } });
-    if (freed.length) {
-      await tx.salesInvoice.update({ where: { id: inv.id }, data: { voidedAllocations: freed.map((a) => ({ receiptId: a.receiptId, number: a.receipt.number, amountMinor: a.amountMinor })) } });
+    if (freed.length || freedOld.length) {
+      await tx.salesInvoice.update({ where: { id: inv.id }, data: { voidedAllocations: [...freed.map((a) => ({ receiptId: a.receiptId, number: a.receipt.number, amountMinor: a.amountMinor })), ...freedOld.map((s) => ({ ...s }))] } });
       await tx.customerReceiptAllocation.deleteMany({ where: { invoiceId: inv.id } });
     }
     // Cash of a bill from another day's drawer is handed back from the one open now. (A bill in a shift that is still open simply leaves its totals.)
@@ -774,12 +785,12 @@ export const VOID_BLOCKED_SOURCES: Record<string, string> = {
 };
 
 export async function findReceiptByKey(idempotencyKey: string) {
-  const rc = await db().customerReceipt.findFirst({ where: { idempotencyKey }, include: { allocations: { orderBy: { createdAt: 'asc' } } } });
+  const rc = await db().customerReceipt.findFirst({ where: { idempotencyKey }, include: { allocations: { orderBy: { createdAt: 'asc' } }, ...OLD_BILLS } });
   return rc && receiptOut(rc);
 }
 
-/** Collects money from a customer and settles their oldest open invoices first. */
-export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; idempotencyKey?: string; invoiceIds?: string[]; /** settle this invoice first (then oldest first) */ invoiceId?: string }) {
+/** Collects money from a customer and settles their oldest open bills first, those from before the start among them. */
+export async function receivePayment(ctx: Ctx, input: { customerId: string; amountMinor: number; method: string; reference?: string; note?: string; branchId?: string; idempotencyKey?: string; invoiceIds?: string[]; /** settle this invoice first (then oldest first) */ invoiceId?: string; /** the same for a bill from before the start */ openingBillId?: string }) {
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) throw new AppError('VALIDATION_FAILED', 'Enter an amount', { fields: { amountMinor: 'Must be more than zero' } });
   if (!METHOD_ACCOUNT[input.method] || ['credit_note', 'loyalty'].includes(input.method)) throw new AppError('VALIDATION_FAILED', 'Choose how the customer paid');
   return inTransaction(async (tx) => {
@@ -791,11 +802,22 @@ export async function receivePayment(ctx: Ctx, input: { customerId: string; amou
       where: { customerId: customer.id, kind: 'invoice', balanceMinor: { gt: 0 }, status: { not: 'void' }, ...(input.invoiceIds ? { id: { in: input.invoiceIds } } : {}) },
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
     });
-    if (input.invoiceId) open.sort((a, b) => Number(b.id === input.invoiceId) - Number(a.id === input.invoiceId));
+    const old = input.invoiceIds ? [] : await openOldBills({ customerId: customer.id });
+    if (input.openingBillId && !old.some((b) => b.id === input.openingBillId)) throw new AppError('INVALID_STATE', 'This old bill is not open any more. Reload the page.');
+    const first = input.invoiceId ?? input.openingBillId;
+    const due = [...open.map((invoice) => ({ id: invoice.id, date: invoice.date, invoice })), ...old.map((bill) => ({ id: bill.id, date: bill.date, bill }))]
+      .sort((a, b) => Number(b.id === first) - Number(a.id === first) || a.date.getTime() - b.date.getTime());
     let left = input.amountMinor;
+    const settled: Settled[] = [];
     const allocations: { invoiceId: string; number: string; amountMinor: number }[] = [];
-    for (const inv of open) {
+    for (const d of due) {
       if (left <= 0) break;
+      if ('bill' in d) {
+        settled.push(await takeFromOld(d.bill, Math.min(left, d.bill.balanceMinor)));
+        left -= settled.at(-1)!.amountMinor;
+        continue;
+      }
+      const inv = d.invoice;
       const take = Math.min(left, inv.balanceMinor);
       const after = inv.balanceMinor - take;
       // Conditional on the balance just read: a concurrent receipt or return makes this match nothing.
@@ -810,15 +832,15 @@ export async function receivePayment(ctx: Ctx, input: { customerId: string; amou
     const number = await nextNumber('RCT', { fyStartMonth: ctx.settings.fyStartMonth });
     const rc = await tx.customerReceipt.create({
       data: { number, date: new Date(), customerId: customer.id, amountMinor: input.amountMinor, method: input.method as 'cash', reference: input.reference, note: input.note, branchId, idempotencyKey: input.idempotencyKey, createdBy: ctx.userId, allocations: { create: allocations } },
-      include: { allocations: { orderBy: { createdAt: 'asc' } } },
     });
+    await noteSettled({ receiptId: rc.id }, settled);
     if (shift) await drawerMove(ctx, shift, 'in', { source: 'receipt', amountMinor: input.amountMinor, reason: `Receipt ${number} from ${customer.name}`, ref: { id: rc.id, number }, customerId: customer.id, receiptId: rc.id });
-    // Any amount beyond open invoices is an advance and still credits the receivable (negative balance = advance).
+    // Any amount beyond open bills is an advance and still credits the receivable (negative balance = advance).
     await postJournal(ctx, {
       memo: `Receipt ${number} from ${customer.name}`, source: { kind: 'customer_receipt', id: rc.id, number }, postingKey: `receipt:${rc.id}`, branchId,
       lines: [{ account: METHOD_ACCOUNT[input.method]!, debit: input.amountMinor }, { account: '1100', credit: input.amountMinor, party: { type: 'customer', id: customer.id } }],
     });
-    return receiptOut(rc);
+    return receiptOut(await tx.customerReceipt.findUniqueOrThrow({ where: { id: rc.id }, include: { allocations: { orderBy: { createdAt: 'asc' } }, ...OLD_BILLS } }));
   });
 }
 
@@ -843,8 +865,9 @@ export async function voidReceipt(ctx: Ctx, customerId: string, receiptId: strin
       const r = await tx.salesInvoice.updateMany({ where: { id: a.invoiceId, paidMinor: inv.paidMinor, balanceMinor: inv.balanceMinor, status: { not: 'void' } }, data: { paidMinor: left, balanceMinor: { increment: a.amountMinor }, status: left > 0 ? 'partial' : 'unpaid' } });
       if (r.count !== 1) throw new AppError('CONFLICT', `Invoice ${inv.number} changed while saving; try again`);
     }
+    const old = await reopenOld({ receiptId: rc.id });
     await tx.customerReceiptAllocation.deleteMany({ where: { receiptId: rc.id } });
-    await tx.customerReceipt.update({ where: { id: rc.id }, data: { voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, voidedAllocations: rc.allocations.map((a) => ({ invoiceId: a.invoiceId, number: a.number, amountMinor: a.amountMinor })) } });
+    await tx.customerReceipt.update({ where: { id: rc.id }, data: { voidedAt: new Date(), voidReason: reason, voidedBy: ctx.userId, voidedAllocations: [...rc.allocations.map((a) => ({ invoiceId: a.invoiceId, number: a.number, amountMinor: a.amountMinor })), ...old.map((s) => ({ ...s }))] } });
     // Cash that went into a drawer leaves the same one, or, if that was closed and counted, the drawer open now.
     const taken = await tx.registerCashMovement.findFirst({ where: { receiptId: rc.id, kind: 'in' }, select: { shiftId: true, shift: { select: { branchId: true } } } });
     if (taken) {
@@ -852,8 +875,8 @@ export async function voidReceipt(ctx: Ctx, customerId: string, receiptId: strin
       if (from) await drawerMove(ctx, from, 'out', { source: 'receipt_cancelled', amountMinor: rc.amountMinor, reason: `Cancelled receipt ${rc.number}`, ref: { id: rc.id, number: rc.number }, customerId, receiptId: rc.id });
     }
     await reverseSource(ctx, rc.id, `Cancelled receipt ${rc.number}: ${reason}`);
-    const after = await tx.customerReceipt.findUniqueOrThrow({ where: { id: rc.id }, include: { allocations: true } });
-    return { receipt: receiptOut(after), reopened: rc.allocations.map((a) => a.number) };
+    const after = await tx.customerReceipt.findUniqueOrThrow({ where: { id: rc.id }, include: { allocations: true, ...OLD_BILLS } });
+    return { receipt: receiptOut(after), reopened: [...old, ...rc.allocations].map((a) => a.number) };
   });
 }
 

@@ -459,12 +459,17 @@ const WIDGET_DATA: Record<Exclude<WidgetType, 'business_pulse'>, (req: Request, 
   },
   async payables(req) {
     const where = { ...scope(req), kind: 'receipt' as const, balanceMinor: { gt: 0 } };
-    const [all, overdue, top] = await Promise.all([
+    const before = { ...scope(req), kind: 'bill' as const, undoneAt: null, supplierId: { not: null }, balanceMinor: { gt: 0 } };
+    const late = { dueDate: { lt: new Date() } };
+    const [all, overdue, old, oldOverdue, top] = await Promise.all([
       db().purchaseReceipt.aggregate({ where, _sum: { balanceMinor: true } }),
-      db().purchaseReceipt.aggregate({ where: { ...where, dueDate: { lt: new Date() } }, _sum: { balanceMinor: true } }),
+      db().purchaseReceipt.aggregate({ where: { ...where, ...late }, _sum: { balanceMinor: true } }),
+      db().openingBill.aggregate({ where: before, _sum: { balanceMinor: true } }),
+      db().openingBill.aggregate({ where: { ...before, ...late }, _sum: { balanceMinor: true } }),
       db().supplier.findMany({ where: { balanceMinor: { gt: 0 } }, select: { id: true, name: true, balanceMinor: true }, orderBy: { balanceMinor: 'desc' }, take: 6 }),
     ]);
-    return { totalMinor: Number(all._sum.balanceMinor ?? 0), overdueMinor: Number(overdue._sum.balanceMinor ?? 0), items: top };
+    const sum = (...parts: (typeof all | typeof old)[]) => parts.reduce((a, p) => a + Number(p._sum.balanceMinor ?? 0), 0);
+    return { totalMinor: sum(all, old), overdueMinor: sum(overdue, oldOverdue), items: top };
   },
   async pending_approvals(req) {
     const where: Prisma.WorkflowTaskWhereInput = { kind: 'approval', status: 'pending', ...mineFilter(req) };
