@@ -21,25 +21,15 @@ import type { SeparateFrom } from './duplicates';
 import { customFromBody } from '../customization/custom-fields';
 import { onPurchaseOrderSaved, purchaseOrderHold } from '../customization/hooks';
 import { oldBillsOf } from '../opening/old-bills';
+import { supplierSchema } from './supplier-schema';
 import { PAYMENT_INCLUDE, PO_INCLUDE, purchaseHead, purchaseOrderOut, purchaseReceiptOut, RECEIPT_INCLUDE, supplierColumns, supplierPaymentOut } from './views';
 
 export const purchasingRouter = Router();
 const bodyBranch = (req: Request) => (typeof req.body?.branchId === 'string' ? req.body.branchId : undefined);
-const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const PO_STATUSES = ['draft', 'pending_approval', 'approved', 'partially_received', 'received', 'closed', 'cancelled'];
 const stateOf = (c: { gstin?: string | null; address?: unknown }) => stateCodeOf(c.gstin ?? undefined) ?? stateCodeOf((c.address as { state?: string } | null | undefined)?.state) ?? null;
 
 const voidSchema = z.object({ reason: z.string().trim().min(3, 'Give a reason').max(300) });
-
-const supplierSchema = z.object({
-  name: z.string().trim().min(2, 'At least 2 characters').max(120),
-  phone: optStr(20),
-  email: z.string().trim().email('Enter a valid email').optional().or(z.literal('').transform(() => undefined)),
-  gstin: z.string().trim().toUpperCase().regex(GSTIN, 'GSTIN format is invalid').optional().or(z.literal('').transform(() => undefined)),
-  address: z.object({ line1: optStr(160), city: optStr(80), state: optStr(80), postalCode: optStr(12) }).optional(),
-  paymentTermsDays: z.number().int().min(0).max(365).default(0),
-  notes: optStr(1000),
-});
 
 purchasingRouter.get('/suppliers', requirePermission('purchasing.supplier.view'), async (req, res) => {
   const { limit, skip, page: p } = page(req);

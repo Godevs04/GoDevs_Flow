@@ -137,10 +137,31 @@ export async function undoBatch(ctx: Ctx, id: string, reason: string) {
     const entries = await tx.journalEntry.findMany({ where: { sourceKind: 'opening', sourceId: id, reversedBy: null, kind: { not: 'reversal' } }, select: { id: true }, orderBy: { id: 'asc' } });
     for (const e of entries) await reverseJournal(ctx, e.id, `Opening balances taken back: ${reason}`, { sameDate: true });
     const undoneAt = new Date();
+    await archiveNew(id);
     await tx.openingBill.updateMany({ where: { batchId: id }, data: { undoneAt } });
     const done = await tx.migrationBatch.updateMany({ where: { id, state: 'saved' }, data: { state: 'undone', undoneAt, undoneBy: ctx.userId, undoReason: reason } });
     if (done.count !== 1) throw new AppError('CONFLICT', 'This is undone already');
     return { batch: (await tx.migrationBatch.findUniqueOrThrow({ where: { id } })), entries: entries.length };
+  });
+}
+
+/** People this file brought in, whom nobody has used since: archived, not deleted. Somebody with a bill, order or job of their own stays. */
+async function archiveNew(batchId: string) {
+  const made = await db().migrationRow.findMany({ where: { batchId, result: 'created' }, select: { customerId: true, supplierId: true } });
+  const ids = (k: 'customerId' | 'supplierId') => [...new Set(made.flatMap((r) => (r[k] ? [r[k]] : [])))];
+  const none = { none: {} };
+  const elsewhere = { openingBills: { none: { undoneAt: null, batchId: { not: batchId } } } };
+  const archivedAt = new Date();
+  await db().customer.updateMany({
+    where: {
+      id: { in: ids('customerId') }, balanceMinor: 0, archivedAt: null, ...elsewhere, invoices: none, receipts: none, quotations: none, challans: none, salesOrders: none, hotelReservations: none, vehicles: none, shipmentsSent: none, shipmentsReceived: none, shipmentsBilled: none,
+      patients: none, salonPackages: none, salonMemberships: none, restaurantOrders: none, alterations: none, jobCards: none, appointments: none, onlineOrders: none, eduStudents: none, eduEnrolments: none, reLeads: none, reBookings: none, projects: none,
+      dealerBranches: none, listAssignments: none, salonClientProfile: { is: null },
+    }, data: { archivedAt },
+  });
+  await db().supplier.updateMany({
+    where: { id: { in: ids('supplierId') }, balanceMinor: 0, archivedAt: null, ...elsewhere, purchaseOrders: none, purchaseReceipts: none, payments: none, fixedAssets: none, contracts: none, raBills: none, labourSheets: none, claims: none, batches: none },
+    data: { archivedAt },
   });
 }
 
