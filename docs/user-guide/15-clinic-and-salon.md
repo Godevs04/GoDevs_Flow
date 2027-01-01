@@ -108,6 +108,17 @@ client history; not commissions).
 the SAC and GST rate, and optionally its own commission rate. Without one, the stylist's own commission rate
 (set on the employee) applies.
 
+**GST on beauty and wellness services.** Services with a SAC of group 99972 (hair, beauty, spa, massage, fitness, tattoo) are at
+5% without input tax credit since 22 September 2025. The law leaves no choice of 18% with credit. Laundry, training courses and renting
+out a chair are not in this group. Bottles sold to take home are goods with a rate of their own.
+
+- A new service starts at the right rate for its SAC.
+- If older services, packages or memberships carry another rate, a box above the list names them. **Nothing changes until you
+  confirm.** Prices including GST stay the same, and bills already made never change.
+- Choose the scheme **Regular, at a rate without credit** in Settings, so that the GST you pay is counted as cost. Ask your accountant first.
+
+This works once TeamGoDevs has approved the rule. Until then a new service starts at 18%.
+
 ![Service menu](screenshots/salon-services.png)
 
 ### Stylist calendar

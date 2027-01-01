@@ -23,6 +23,7 @@ const VALUES = {
   hotel_rooms: z.array(z.object({ upToMinor: limit.nullable(), taxRate: rate }).strict()).min(1).max(8)
     .refine((v) => v.every((x, i) => (i === v.length - 1 ? x.upToMinor === null : x.upToMinor !== null && (i === 0 || x.upToMinor > v[i - 1]!.upToMinor!))), 'Limits must rise, and the last line has none'),
   usual: z.object({ rate }).strict(),
+  beauty: z.object({ rate }).strict(),
 } satisfies Record<GstRuleKey, z.ZodType>;
 
 const dayText = z.iso.date();
