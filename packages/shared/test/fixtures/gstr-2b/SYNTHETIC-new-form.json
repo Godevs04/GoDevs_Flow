@@ -1,0 +1,424 @@
+{
+ "_fixture_notice": {
+  "synthetic": true,
+  "not_a_gstn_export": true,
+  "layout": "GSTR-2B with the taxes on the bill, rejected documents and credit to give back",
+  "warning": "Everything here is made up. Written by hand after published examples, not by the GST portal. Not proof that a real file can be read."
+ },
+ "file": {
+  "chksum": "synthetic",
+  "data": {
+   "gstin": "33AAAAA0000A1Z5",
+   "rtnprd": "122026",
+   "version": "1.0",
+   "gendt": "14-01-2027",
+   "itcsumm": {
+    "itcavl": {
+     "nonrevsup": {
+      "igst": 900,
+      "cgst": 1325,
+      "sgst": 1325,
+      "cess": 0
+     }
+    },
+    "itcunavl": {},
+    "itcrev": {
+     "nonrevsup": {
+      "igst": 0,
+      "cgst": 90,
+      "sgst": 90,
+      "cess": 0
+     }
+    },
+    "itcRejected": {}
+   },
+   "cpsumm": {
+    "b2b": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "ttldocs": 4
+     },
+     {
+      "ctin": "29CCCCC2222C1Z1",
+      "ttldocs": 1
+     }
+    ],
+    "b2ba": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "ttldocs": 1
+     }
+    ],
+    "ecom": [
+     {
+      "ctin": "33DDDDD3333D1Z9",
+      "ttldocs": 1
+     }
+    ],
+    "cdnr": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "ttldocs": 2
+     }
+    ],
+    "cdnra": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "ttldocs": 1
+     }
+    ],
+    "isd": [
+     {
+      "ctin": "33DDDDD3333D1Z9",
+      "ttldocs": 1
+     }
+    ],
+    "impgsez": [
+     {
+      "ctin": "33DDDDD3333D1Z9",
+      "ttldocs": 1
+     }
+    ],
+    "itcrev": [
+     {
+      "b2b": {
+       "ctin": "33BBBBB1111B1Z3",
+       "ttldocs": 1
+      }
+     }
+    ]
+   },
+   "cpSummRej": {
+    "b2b": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "ttldocs": 1
+     }
+    ]
+   },
+   "docdata": {
+    "b2b": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "trdnm": "Synthetic Supplier A",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "inv": [
+       {
+        "inum": "SYN/001",
+        "typ": "R",
+        "dt": "01-12-2026",
+        "val": 11800,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 10000,
+        "cgst": 900,
+        "sgst": 900,
+        "igst": 0,
+        "cess": 0
+       },
+       {
+        "inum": "SYN/002",
+        "typ": "R",
+        "dt": "05-12-2026",
+        "val": 5250,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 5000,
+        "cgst": 125,
+        "sgst": 125,
+        "igst": 0,
+        "cess": 0
+       },
+       {
+        "inum": "SYN/003",
+        "typ": "R",
+        "dt": "06-12-2026",
+        "val": 1180,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "N",
+        "rsn": "C",
+        "txval": 1000,
+        "cgst": 90,
+        "sgst": 90,
+        "igst": 0,
+        "cess": 0
+       },
+       {
+        "inum": "SYN/004",
+        "typ": "R",
+        "dt": "07-12-2026",
+        "val": 1000,
+        "pos": "33",
+        "rev": "Y",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 1000,
+        "cgst": 25,
+        "sgst": 25,
+        "igst": 0,
+        "cess": 0
+       }
+      ]
+     },
+     {
+      "ctin": "29CCCCC2222C1Z1",
+      "trdnm": "Synthetic Supplier B",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "inv": [
+       {
+        "inum": "SYN/001",
+        "typ": "R",
+        "dt": "09-12-2026",
+        "val": 5900,
+        "pos": "29",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 5000,
+        "cgst": 0,
+        "sgst": 0,
+        "igst": 900,
+        "cess": 0
+       }
+      ]
+     }
+    ],
+    "b2ba": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "trdnm": "Synthetic Supplier A",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "inv": [
+       {
+        "inum": "SYN/OLD-9A",
+        "typ": "R",
+        "dt": "30-03-2026",
+        "val": 2360,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 2000,
+        "cgst": 180,
+        "sgst": 180,
+        "igst": 0,
+        "cess": 0,
+        "oinum": "SYN/OLD-9",
+        "oidt": "30-03-2026"
+       }
+      ]
+     }
+    ],
+    "ecom": [
+     {
+      "ctin": "33DDDDD3333D1Z9",
+      "trdnm": "Synthetic Online Operator",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "inv": [
+       {
+        "inum": "SYN/E1",
+        "typ": "R",
+        "dt": "10-12-2026",
+        "val": 1180,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 1000,
+        "cgst": 90,
+        "sgst": 90,
+        "igst": 0,
+        "cess": 0
+       }
+      ]
+     }
+    ],
+    "cdnr": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "trdnm": "Synthetic Supplier A",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "nt": [
+       {
+        "ntnum": "SYN/CN1",
+        "typ": "C",
+        "suptyp": "R",
+        "dt": "12-12-2026",
+        "val": 1180,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 1000,
+        "cgst": 90,
+        "sgst": 90,
+        "igst": 0,
+        "cess": 0
+       },
+       {
+        "ntnum": "SYN/DN1",
+        "typ": "D",
+        "suptyp": "R",
+        "dt": "13-12-2026",
+        "val": 118,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 100,
+        "cgst": 9,
+        "sgst": 9,
+        "igst": 0,
+        "cess": 0
+       }
+      ]
+     }
+    ],
+    "cdnra": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "trdnm": "Synthetic Supplier A",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "nt": [
+       {
+        "ntnum": "SYN/CN0A",
+        "typ": "C",
+        "suptyp": "R",
+        "dt": "14-12-2026",
+        "val": 236,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 200,
+        "cgst": 18,
+        "sgst": 18,
+        "igst": 0,
+        "cess": 0,
+        "ontnum": "SYN/CN0",
+        "ontdt": "01-11-2026",
+        "onttyp": "C",
+        "itcRedReq": "Y",
+        "declIgst": 0,
+        "declCgst": 10,
+        "declSgst": 10,
+        "declCess": 0,
+        "remarks": "synthetic"
+       }
+      ]
+     }
+    ],
+    "isd": [
+     {
+      "ctin": "33DDDDD3333D1Z9",
+      "trdnm": "Synthetic Head Office",
+      "doclist": [
+       {
+        "doctyp": "ISDI",
+        "docnum": "SYN/ISD1",
+        "docdt": "10-12-2026",
+        "itcelg": "Y",
+        "igst": 50,
+        "cgst": 0,
+        "sgst": 0,
+        "cess": 0
+       }
+      ]
+     }
+    ],
+    "impg": [
+     {
+      "refdt": "10-12-2026",
+      "portcode": "INMAA1",
+      "boenum": "1234567",
+      "boedt": "09-12-2026",
+      "isamd": "N",
+      "txval": 10000,
+      "igst": 1800,
+      "cess": 0
+     }
+    ],
+    "impgsez": [
+     {
+      "ctin": "33DDDDD3333D1Z9",
+      "trdnm": "Synthetic Zone Unit",
+      "boe": [
+       {
+        "refdt": "10-12-2026",
+        "portcode": "INMAA6",
+        "boenum": "7654321",
+        "boedt": "09-12-2026",
+        "isamd": "N",
+        "txval": 1000,
+        "igst": 180,
+        "cess": 0
+       }
+      ]
+     }
+    ],
+    "itcrev": [
+     {
+      "b2b": [
+       {
+        "ctin": "33BBBBB1111B1Z3",
+        "trdnm": "Synthetic Supplier A",
+        "supfildt": "11-01-2027",
+        "supprd": "122026",
+        "inv": [
+         {
+          "inum": "SYN/UNPAID",
+          "typ": "R",
+          "dt": "15-05-2025",
+          "val": 1180,
+          "pos": "33",
+          "rev": "N",
+          "itcavl": "Y",
+          "rsn": ""
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "docRejdata": {
+    "b2b": [
+     {
+      "ctin": "33BBBBB1111B1Z3",
+      "trdnm": "Synthetic Supplier A",
+      "supfildt": "11-01-2027",
+      "supprd": "122026",
+      "inv": [
+       {
+        "inum": "SYN/REJ",
+        "typ": "R",
+        "dt": "11-12-2026",
+        "val": 590,
+        "pos": "33",
+        "rev": "N",
+        "itcavl": "Y",
+        "rsn": "",
+        "txval": 500,
+        "cgst": 45,
+        "sgst": 45,
+        "igst": 0,
+        "cess": 0
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

@@ -174,6 +174,7 @@ async function claimOne(ctx: Ctx, x: ClaimInput['items'][number], i: ClaimInput)
   return { taken: taxTotal(tax), replayed: false };
 }
 const whyUnavailable = (m: Match) => (m.document?.available === 'rejected' ? 'this bill was rejected on the GST portal.'
+  : m.document?.available === 'reversed' ? 'the GST portal asks to give this credit back, because the supplier did not pay the tax (rule 37A).'
   : m.document?.reverseCharge ? 'you owe this GST yourself (reverse charge). The program cannot claim it yet.' : 'the GST portal says that there is no credit for this bill.');
 
 /** Takes back a claim made by mistake, in the month it was made for. */

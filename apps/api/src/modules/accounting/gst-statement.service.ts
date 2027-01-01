@@ -72,7 +72,7 @@ export async function saveStatement(ctx: Ctx, text: string): Promise<ReadResult>
         })),
       });
     }
-    const readCount = (part ? now!.readCount : 0) + documents.filter((d) => d.available !== 'rejected').length;
+    const readCount = (part ? now!.readCount : 0) + documents.filter((d) => d.available === 'yes' || d.available === 'no').length;
     const expectedCount = Math.max(s.expected ?? 0, part ? now!.expectedCount ?? 0 : 0) || null;
     const leftOut = new Map(((part ? now!.leftOut : null) as PortalStatement['leftOut'] | null)?.map((x) => [x.section, x.count]));
     for (const x of s.leftOut) leftOut.set(x.section, Math.max(x.count, leftOut.get(x.section) ?? 0));
@@ -95,7 +95,7 @@ export async function statementDocuments(id: string, show: 'unknown' | 'unavaila
   if (!(await db().gstStatement.findUnique({ where: { id }, select: { id: true } }))) throw notFound('GSTR-2B');
   const org = requireTenant().organizationId;
   const where = show === 'notes' ? Prisma.sql`d.kind <> 'bill'` : show === 'unavailable' ? Prisma.sql`d.kind = 'bill' AND (d.available <> 'yes' OR d."reverseCharge")`
-    : Prisma.sql`d.kind = 'bill' AND d.available <> 'rejected' AND NOT EXISTS (SELECT 1 FROM purchase_receipts r WHERE r."organizationId" = ${org}::uuid AND r.kind = 'receipt' AND r.status = 'posted' AND r."billKey" IS NOT NULL
+    : Prisma.sql`d.kind = 'bill' AND d.available NOT IN ('rejected', 'reversed') AND NOT EXISTS (SELECT 1 FROM purchase_receipts r WHERE r."organizationId" = ${org}::uuid AND r.kind = 'receipt' AND r.status = 'posted' AND r."billKey" IS NOT NULL
         AND upper(r."supplierGstin") || '|' || r."billKey" || '|' || r."billYear" = d."matchKey")`;
   const rows = await rawQuery<{ id: string; n: bigint }>(Prisma.sql`SELECT d.id, count(*) OVER () AS n FROM gst_statement_documents d WHERE d."organizationId" = ${org}::uuid AND d."statementId" = ${id}::uuid AND ${where} ORDER BY d.date, d.id LIMIT ${p.take} OFFSET ${p.skip}`);
   const docs = await db().gstStatementDocument.findMany({ where: { id: { in: rows.map((r) => r.id) } }, orderBy: [{ date: 'asc' }, { id: 'asc' }] });

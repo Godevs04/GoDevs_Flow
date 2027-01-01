@@ -201,6 +201,8 @@ enum GstAvailability {
   no
   /// Rejected on the portal by the business itself.
   rejected
+  /// The portal asks to give the credit back: the supplier did not pay the tax (rule 37A).
+  reversed
 }
 
 /// One bill or note in a statement.

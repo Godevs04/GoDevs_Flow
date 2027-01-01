@@ -286,6 +286,61 @@ describe('the file of the portal', () => {
     await refused(send(s.o, ' '), 422);
     expect((await get(s.o.token, '/gst-statements')).items).toEqual([]);
   });
+  it('refuses what it does not know, what is broken and what is too large, and keeps nothing of it', async () => {
+    const s = await shop();
+    const r = await s.buy('A-1');
+    const no = async (text: string) => (await refused(send(s.o, text), 422)).message as string;
+    expect(await no(file([bill('A-1')], {}, { newpart: [{ ctin: THEM }] }))).toMatch(/a part “newpart”/);
+    expect(await no(JSON.stringify({ gstin: US, fp: '112026', b2b: [] }))).toMatch(/looks like GSTR-1 or GSTR-2A/);
+    expect(await no(file([bill('A-1')]).slice(0, -9))).toMatch(/cannot be read/);
+    expect(await no(file([bill('A-1'), bill('A-2', { cgst: 'x' })]))).toMatch(/A-2/);
+    expect(await no(`${file([bill('A-1')])}${' '.repeat(10 * 1024 * 1024)}`)).toMatch(/larger than 10 MB/);
+    expect((await get(s.o.token, '/gst-statements')).items).toEqual([]);
+    expect(await s.credit(r.id)).toMatchObject({ waitingMinor: 18_000, claimedMinor: 0, match: { result: 'missing' } });
+  });
+  it('the same bills in a file written differently are kept once', async () => {
+    const s = await shop();
+    const r = await s.buy('A-1');
+    const text = file([bill('A-1'), bill('A-2')], { cpsumm: { b2b: [{ ctin: THEM, ttldocs: 2 }] } });
+    const first = await made(send(s.o, text));
+    expect(await made(send(s.o, text))).toMatchObject({ id: first.id, outcome: 'same', added: 0 });
+    await made(send(s.o, JSON.stringify(JSON.parse(text), null, 2)));
+    const all = (await get(s.o.token, '/gst-statements')).items;
+    expect(all).toMatchObject([{ readCount: 2, missing: 0, leftOut: [] }]);
+    expect((await get(s.o.token, `/gst-statements/${all[0].id}/documents`)).total).toBe(1);
+    const c = await s.credit(r.id);
+    expect(c.claimableMinor).toBe(18_000);
+    await made(claim(s.o, [{ creditId: c.id, amountMinor: 18_000 }]));
+    await made(send(s.o, text.replace('"data"', ' "data"')));
+    expect(await s.credit(r.id)).toMatchObject({ claimedMinor: 18_000, waitingMinor: 0, claimableMinor: 0 });
+  });
+  it('rule 37A: what the portal wants back cannot be claimed, also when it says so in a later month, and a claim made before is pointed out', async () => {
+    const s = await shop();
+    const before = daysOn(-40), prd = before.slice(0, 7);
+    const [a, b] = [await s.buy('A-1', { supplierInvoiceDate: before }), await s.buy('A-2', { supplierInvoiceDate: before })];
+    await made(send(s.o, file([bill('A-1', { dt: ddmm(before) }), bill('A-2', { dt: ddmm(before) })], { rtnprd: `${prd.slice(5)}${prd.slice(0, 4)}` })));
+    await made(claim(s.o, [{ creditId: (await s.credit(a.id)).id, amountMinor: 18_000 }]));
+    const due = await s.report();
+    const back = (no: string) => ({ inum: no, dt: ddmm(before), val: 1180, rev: 'N', itcavl: 'Y' });
+    const { id } = await made(send(s.o, file([], { cpsumm: { itcrev: [{ b2b: { ctin: THEM, ttldocs: 2 } }] } }, { itcrev: [{ b2b: [{ ctin: THEM, inv: [back('A-1'), back('A-2')] }] }] })));
+    const [ca, cb] = [await s.credit(a.id), await s.credit(b.id)];
+    expect(cb).toMatchObject({ claimableMinor: 0, waitingMinor: 18_000, match: { result: 'unavailable', document: { available: 'reversed', month } } });
+    expect((await refused(claim(s.o, [{ creditId: cb.id, amountMinor: 18_000 }]), 409)).message).toMatch(/rule 37A/);
+    // Nothing moves by itself: the claim stands until a person acts, and the page says why to look.
+    expect(ca).toMatchObject({ claimedMinor: 18_000, match: { result: 'unavailable', document: { available: 'reversed' } } });
+    expect(await s.report()).toEqual(due);
+    const of = async (show: string) => (await get(s.o.token, `/gst-statements/${id}/documents?show=${show}`)).items.map((d: Json) => d.number);
+    expect([await of('unknown'), (await of('unavailable')).sort()]).toEqual([[], ['A-1', 'A-2']]);
+    expect((await get(s.o.token, '/gst-statements')).items[0]).toMatchObject({ readCount: 0, missing: 0, leftOut: [] });
+  });
+  it('tells what a file has that is not used, and remembers it', async () => {
+    const s = await shop();
+    const left = [{ section: 'isd', count: 1 }, { section: 'impg', count: 2 }, { section: 'field:newtax', count: 1 }];
+    const sorted = (x: Json[]) => [...x].sort((m, n) => (m.section < n.section ? -1 : 1));
+    const r = await made(send(s.o, file([bill('A-1', { newtax: 7 })], { cpsumm: { b2b: [{ ctin: THEM, ttldocs: 1 }] } }, { isd: [{ ctin: THEM, doclist: [{}] }], impg: [{}, {}] })));
+    expect(sorted(r.leftOut)).toEqual(sorted(left));
+    expect(sorted((await get(s.o.token, '/gst-statements')).items[0].leftOut)).toEqual(sorted(left));
+  });
   it('reads parts of one day together, knows a file again, and replaces an older one', async () => {
     const s = await shop();
     const sum = { cpsumm: { b2b: [{ ctin: THEM, ttldocs: 2 }] }, gendt: ddmm(daysOn(-2)) };

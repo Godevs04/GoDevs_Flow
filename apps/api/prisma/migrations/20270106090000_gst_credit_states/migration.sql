@@ -9,7 +9,7 @@ CREATE TYPE "GstCreditStep" AS ENUM ('claim', 'unclaim', 'give_back', 'claim_aga
 CREATE TYPE "GstDocumentKind" AS ENUM ('bill', 'credit_note', 'debit_note');
 
 -- CreateEnum
-CREATE TYPE "GstAvailability" AS ENUM ('yes', 'no', 'rejected');
+CREATE TYPE "GstAvailability" AS ENUM ('yes', 'no', 'rejected', 'reversed');
 
 -- CreateTable
 CREATE TABLE "gst_credits" (

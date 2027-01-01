@@ -1,5 +1,5 @@
 import { formatMoney } from '../money';
-import type { TaxAmounts } from './gst-credit';
+import type { StatementAvailable, TaxAmounts } from './gst-credit';
 import { indiaDay } from './gst-rules';
 
 /** What the website and the phone say about GST on purchases. One place, so that both always say the same. */
@@ -10,7 +10,7 @@ export const CREDIT_FOUND: Record<CreditFound, { label: string; tone: 'positive'
 export const CREDIT_STEP: Record<string, string> = {
   claim: 'Claimed', unclaim: 'Claim taken back', give_back: 'Given back, not paid for 180 days', claim_again: 'Claimed again after payment', lose: 'Booked as a cost', supplier_return: 'Goods returned to the supplier', cancel: 'Purchase cancelled',
 };
-export interface CreditMatch { result: CreditFound; document: { month: string; available: 'yes' | 'no' | 'rejected'; reason: string | null; reverseCharge: boolean; tax: TaxAmounts } | null }
+export interface CreditMatch { result: CreditFound; document: { month: string; available: StatementAvailable; reason: string | null; reverseCharge: boolean; tax: TaxAmounts } | null }
 
 /** One sentence on a bill that GSTR-2B does not simply confirm, or null. */
 export function creditRemark(match: CreditMatch, billNo: string | null): string | null {
@@ -18,8 +18,27 @@ export function creditRemark(match: CreditMatch, billNo: string | null): string 
   if (match.result === 'missing') return billNo ? 'No GSTR-2B read here has this bill. Ask the supplier to report it, or look on the portal.' : 'Without the number of the supplier’s bill it cannot be compared. Look for it on the portal.';
   if (match.result !== 'unavailable' || !d) return null;
   if (d.available === 'rejected') return 'Your business rejected this bill on the GST portal.';
+  if (d.available === 'reversed') return 'The GST portal asks you to give this credit back: the supplier did not pay the tax (rule 37A). The program does not book this yet. Ask your accountant.';
   if (d.reverseCharge) return 'You owe this GST yourself (reverse charge). The program cannot claim it yet.';
   return `The GST portal says that there is no credit for this bill${d.reason ? ` (its letter: ${d.reason})` : ''}.`;
+}
+
+const PARTS: Record<string, string> = {
+  isd: 'credit passed on by a head office (ISD)', isda: 'corrected credit passed on by a head office (ISD)', impg: 'goods imported from abroad', impga: 'corrected imports from abroad',
+  impgsez: 'goods from a special economic zone', impgseza: 'corrected goods from a special economic zone',
+};
+/** What a GSTR-2B file had that the program does not use or could not check. */
+export function statementNote({ section, count }: { section: string; count: number }): string {
+  const [kind, what = ''] = section.split(/:(.*)/s);
+  const entries = `${count} ${count === 1 ? 'entry' : 'entries'}`;
+  if (section === 'unchecked') return 'The file has no readable summary, so the program cannot tell whether bills are missing.';
+  if (section === 'declared') return `${entries} for which you stated on the portal how much credit to give back. The program does not use that amount.`;
+  if (section === 'missing:reversed') return 'The summary names credit to give back (rule 37A) that the lists of this file do not show. Look at it on the portal.';
+  if (section === 'missing:rejected') return `The summary counts ${entries} more that you rejected on the portal than the lists of this file show.`;
+  if (kind === 'field') return `An unknown detail “${what}” in ${count} ${count === 1 ? 'place' : 'places'}. It was not used.`;
+  if (kind === 'total') return `An unknown total “${what}” in the summary. It was not used.`;
+  if (kind === 'rejected') return `${entries}: ${PARTS[what] ?? `“${what}”`}, rejected by you on the portal. Not used.`;
+  return `${entries}: ${PARTS[section] ?? `“${section}”`}. The program does not count this credit yet.`;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
