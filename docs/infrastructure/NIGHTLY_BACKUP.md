@@ -4,9 +4,12 @@
 
 Every night at 2:00 it makes a copy, encrypts it, stores it in a bucket, reads it back and compares it. Copies older than 30 days are deleted.
 
+**The time is not exact.** The job is set for 2:00 in India. GitHub started the four nights so far at 5:35, 8:36, 6:56 and 6:41; all four were skipped, because the job is switched off. GitHub may start timed jobs late, and under heavy load drop one. So watch for a missing backup (`BACKUP_PING_URL`), not only for a failed one.
+
 ## Before you switch it on
 
 - **Make the repository private again first**, or accept that anybody can see that the job ran. No data and no names are in its log.
+- **But private has its price on GitHub's free plan.** Test time is free only for public repositories; a private one has about 2,000 minutes a month (our calculation from GitHub's price page). One full test run took 47 minutes of it, so about 42 full runs a month. And the merge rules may stop working: GitHub's page names paid plans for them. After the change, check that a request with a red check still cannot be merged.
 - The address of the database owner goes into GitHub's secrets. Everybody who may change `main` could then reach the database.
 
 ## Set-up, once

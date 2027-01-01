@@ -2,7 +2,7 @@
 
 The one list of what GoDevsFlow can do, what is missing and what we decided. State of 31 December 2026, main `b2cd69e`.
 
-**How it was made:** the [audit list](../competitive-audit/CURRENT_IMPLEMENTATION_MATRIX.md) of the same day, brought up to today's code (requests 19 to 30), plus 12 functions that the programme names and the audit did not list. 293 functions in all.
+**How it was made:** the [audit list](../competitive-audit/CURRENT_IMPLEMENTATION_MATRIX.md) of the same day, brought up to today's code (requests 19 to 30), plus 12 functions that the programme names and the audit did not list, and 5 from the [GST research](../compliance/GST_LEGAL_RESEARCH_REGISTER.md). 298 functions in all.
 
 ## Read this first
 
@@ -14,7 +14,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | Status | Meaning | Functions |
 |---|---|---|
 | `ALREADY_BUILT` | Existing function, checked by the audit and by automated tests. Not proven by real shops | 104 |
-| `IMPROVEMENT_NEEDED` | Has gaps, or does not exist yet. **No scope is approved** | 126 |
+| `IMPROVEMENT_NEEDED` | Has gaps, or does not exist yet. **No scope is approved** | 131 |
 | `APPROVED_FOR_IMPLEMENTATION` | The owner approved the scope | 0 |
 | `IN_PROGRESS` | Being built | 0 |
 | `IMPLEMENTED` | Code exists, acceptance not finished | 0 |
@@ -27,7 +27,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 
 | Priority of the open work | P0 essential | P1 growth | P2 difference | P3 only on demand |
 |---|---|---|---|---|
-| Functions, corrected defects and postponed ones included | 18 | 66 | 66 | 39 |
+| Functions, corrected defects and postponed ones included | 18 | 70 | 67 | 39 |
 
 ## The columns
 
@@ -255,7 +255,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | ACC-02 | Manual journals | All | – | – | Complete | None found | Keep | - | – | `ALREADY_BUILT` | y y ? n y | On live | G2; S/accounting/accounting.routes.ts:111-148; T/books.test.ts; T/database.test.ts:215 |
 | ACC-03 | Double entry enforced | All | – | – | Complete | None found | Keep | - | – | `ALREADY_BUILT` | y y ? n y | On live | G3; S/accounting/ledger.service.ts:116-118; apps/api/prisma/constraints/accounting.sql:28-30; T/database.test.ts:112 |
 | ACC-04 | Automatic posting: sale, cost, return, exchange, receipt, purchase, purchase return, supplier payment, stock adjustment, expense, payroll, assets | All | – | – | Complete | None found | Keep | - | – | `ALREADY_BUILT` | y y ? n y | On live | G4; posting keys at S/sales/sales.service.ts:382,395,586,593,789; S/purchasing/purchase.service.ts:218,229,301,411 … |
-| ACC-05 | Opening balances of customers and suppliers | All | A shop cannot bring what its customers owe | – | Missing | Manual journals refuse the receivable, payable and inventory accounts, and no other route was found (searched opening balance, 3200, import) … | Build | P0 | ITM-10 | `IMPROVEMENT_NEEDED` | n n n n n | No | G5; S/accounting/accounting.routes.ts:127; S/inventory/operations.service.ts:105; S/catalog/catalog.routes.ts:380 |
+| ACC-05 | Opening balances of customers and suppliers | All | A shop cannot bring what its customers owe | – | Missing | Manual journals refuse the receivable, payable and inventory accounts, and no other route was found (searched opening balance, 3200, import) … | Build | P0 | ITM-10 | `IMPROVEMENT_NEEDED` | n n n n n | No | G5; S/accounting/accounting.routes.ts:127; S/inventory/operations.service.ts:105; S/catalog/catalog.routes.ts:380; scope written 31 Dec, not approved: BUSINESS_DATA_MIGRATION_SCOPE.md |
 | ACC-06 | Receivables and receipts | All | – | – | Complete | None found | Keep | - | – | `ALREADY_BUILT` | y y ? y y | On live | G6; S/sales/sales.service.ts:753-829; T/p0-money.test.ts:215,361-391; T/p0-decisions.test.ts:203 |
 | ACC-07 | Receivables ageing | All | Dues are counted from the bill, not from the due date | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Partial | 0-30/31-60/61-90/90+ by bill date, not by due date. Bills have no due date. Ageing by credit days exists only in the report dealer-dues | Improve | P1 | CRM-05 | `IMPROVEMENT_NEEDED` | y y ? y y | In no live plan | G7; S/reports/reports.routes.ts:177-194; S/reports/wholesale-reports.ts:36-50; T/p4-customer-branches.test.ts:89 |
 | ACC-08 | Payables and supplier payments | All | Money paid in advance is not used for the next bill | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Partial | Pays oldest first, once. Gap: money paid above the open bills, and a debit note on a bill already paid, are never applied to the next bill … | Improve | P1 | – | `IMPROVEMENT_NEEDED` | y y ? y y | On live | G8; S/purchasing/purchase.service.ts:309-313,396-405 (no advance logic in createReceipt, 80-233) … |
@@ -276,13 +276,18 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | ACC-23 | GST summary | All | – | – | Complete | None found | Keep | - | – | `ALREADY_BUILT` | y y ? n y | On live | G23; S/accounting/statements.ts:127-162; T/p0-money.test.ts:334; T/p0-decisions.test.ts:102 |
 | ACC-24 | GSTR-1 export | All | The accountant types every bill again for GSTR-1 | [R5](https://www.logicerp.com/retail/pharma-and-healthcare/pharmacy-retail-software) | Partial | Only the rate summary "GSTR-1 style" and a sales register with GSTIN. No table per invoice in portal form (B2B, B2CL, CDNR, documents issued), no JSON … | Build | P1 | accountant | `IMPROVEMENT_NEEDED` | y y ? n n | On live | G24; S/accounting/statements.ts:127-162,180-228; S/reports/reports.routes.ts:83 |
 | ACC-25 | GSTR-3B export | All | The monthly 3B figures | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Partial | The figures for net tax can be read from the summary; no 3B tables, no set-off between IGST, CGST and SGST | Improve | P1 | ACC-24 | `IMPROVEMENT_NEEDED` | y y ? n n | On live | G25; same |
-| ACC-26 | GSTR-2B matching | All | Claimed credit that the supplier never reported | [D2](https://www.logicerp.com/industries/distribution/pharma-distribution-software) | Missing | Searched gstr, 2b | Build | P2 | ACC-24 | `IMPROVEMENT_NEEDED` | n n n n n | No | G26; - |
+| ACC-26 | GSTR-2B matching | All | Claimed credit that the supplier never reported | [D2](https://www.logicerp.com/industries/distribution/pharma-distribution-software) | Missing | Searched gstr, 2b. [Credit in states: D8](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P2 | ACC-24 | `IMPROVEMENT_NEEDED` | n n n n n | No | G26; - |
 | ACC-27 | E-invoice (IRN, signed QR) | All | Needed above 5 crore turnover | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Missing | Searched e-invoice, einvoice, irn | Build | P1 | provider, paid | `IMPROVEMENT_NEEDED` | n n n n n | No | G27; - |
 | ACC-28 | E-way bill | All | Goods above the limit need an e-way bill | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Partial | The number is typed by hand (12 digits) or a reason is given; above a limit (default 50,000 rupees) dispatch is stopped without one. Not generated, no JSON | Build | P1 | provider, paid | `IMPROVEMENT_NEEDED` | y y ? n y | On live | G28; S/sales/dispatch.routes.ts:108; apps/api/src/lib/context.ts:44; T/dispatch.test.ts:26 |
 | ACC-29 | HSN summary | All | The portal asks for the unit in the HSN summary | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Untested | By HSN and rate, credit notes taken off. No unit code (UQC), and no test names it | Improve | P1 | – | `IMPROVEMENT_NEEDED` | y y ? n n | On live | G29; S/accounting/statements.ts:142-149 |
 | ACC-30 | Tally export | All | The accountant works in Tally | – | Missing | Searched tally. CSV only | Build | P1 | – | `IMPROVEMENT_NEEDED` | n n n n n | No | G30; - |
 | ACC-31 | Input GST from suppliers without a GSTIN | All | Credit was booked that the law does not give | – | Broken | Supplier without a GSTIN: fixed and live (request 20). Shop without a GSTIN: corrected and live (request 21); not tried there | Correct | P0 | – | `VERIFIED_IN_TEST` | y y y y y | Half | G31; request 21 `4c398ba`; shop-without-gstin.test.ts, p12-shop-without-gstin.spec.ts |
 | ACC-32 | Budgets and profit centres | All | Plan against result | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Missing | Budgets only inside projects and construction | Defer | P3 | ACC-19 | `DEFERRED` | n n n n n | No | Added 31 December; search budget: projects, construction |
+| ACC-33 | GST rules with dates | All | A change of law must not touch old bills | – | Partial | Rates and the limit of ₹2,500 stand in the program without dates. [L5](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Improve | P1 | – | `IMPROVEMENT_NEEDED` | n n n n n | No | Research of 31 December; shared/billing/gst.ts |
+| ACC-34 | Reverse charge on purchases and expenses | All | A shop with an unregistered landlord owes 18% on the rent | – | Missing | Only a setting for freight sales. [D6](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P1 | ACC-33, ACC-26 | `IMPROVEMENT_NEEDED` | n n n n n | No | Research of 31 December; api/lib/gst.ts |
+| ACC-35 | Trades at a rate without credit | All | Restaurants, hotels and beauty services at 5% may take no credit | – | Missing | Credit is booked. [D11](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P1 | ACC-33 | `IMPROVEMENT_NEEDED` | n n n n n | No | Research of 31 December; api/lib/gst.ts |
+| ACC-36 | GST on advances for services | All | GST is due when the money comes | – | Missing | Advances carry no GST. [D12](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P1 | ACC-33 | `IMPROVEMENT_NEEDED` | n n n n n | No | Research of 31 December; api/sales/advances.service.ts |
+| ACC-37 | Discount after the sale | All | A credit note without returned goods | – | Missing | Allowed more easily since 1 November 2026. [D4](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P2 | ACC-33 | `IMPROVEMENT_NEEDED` | n n n n n | No | Research of 31 December |
 
 ### CRM · Customers
 
@@ -406,7 +411,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | INT-07 | Tally | All | See ACC-30 | – | Missing | No match for "tally" in api, web, phone, shared | Build | P1 | ACC-30 | `IMPROVEMENT_NEEDED` | n n n n n | No | M7; search |
 | INT-08 | GST services (e-invoice, e-way bill, GSTR filing) | All | See ACC-24, ACC-27, ACC-28 | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Missing | The dispatch page asks for an e-way bill number above a value; the number is typed in. No IRN, QR or portal link, no GSTR file | Build | P1 | ACC-24 | `IMPROVEMENT_NEEDED` | n n n n n | No | M8; sales/dispatch.routes.ts:108,187; search irn |
 | INT-09 | WhatsApp to customers | All | See CRM-08 | [X9](https://www.logicerp.com/modules/promotion-campaign-management-software) | Missing | Only a wa.me link in the workshop | Build | P1 | CRM-08 | `IMPROVEMENT_NEEDED` | n n n n n | No | M9; apps/web/src/app/modules/workshop/shared.tsx:62 |
-| INT-10 | Imports | All | Customers, suppliers and dues cannot be imported | [X2](https://www.logicerp.com/modules/inventory-management-software) | Partial | Items and bank statements from CSV. No import of customers, suppliers, opening dues, price lists or old bills; no Excel | Improve | P0 | ACC-05 | `IMPROVEMENT_NEEDED` | y y ? ? n | On live | M10; catalog.routes.ts:380, books.routes.ts:215; no other import route |
+| INT-10 | Imports | All | Customers, suppliers and dues cannot be imported | [X2](https://www.logicerp.com/modules/inventory-management-software) | Partial | Items and bank statements from CSV. No import of customers, suppliers, opening dues, price lists or old bills; no Excel | Improve | P0 | ACC-05 | `IMPROVEMENT_NEEDED` | y y ? ? n | On live | M10; catalog.routes.ts:380, books.routes.ts:215; no other import route; scope written 31 Dec, not approved: BUSINESS_DATA_MIGRATION_SCOPE.md |
 
 ### APP · Phone app
 

@@ -23,6 +23,7 @@ What was released, who approved it, and what was seen on live. One line for each
 | 29 | Order of sizes | IND-01 | Owner, 31 Dec | 31 Dec, 20:26 | – | Lists and sales totals as before. The order itself was not seen: the review shop has no products with sizes |
 | 21 | GST of a shop without a GSTIN | ACC-31 | Owner, 31 Dec | 31 Dec, 20:53 | `20270102090000_purchase_tax_use`, run at 20:53 before the merge | The new field is there, and every purchase, list and sum as before. A purchase in a shop without a GSTIN was not tried, it would add a record |
 | 30 | Papers of Phase Zero | – | Owner, 31 Dec | 31 Dec, 20:48 | – | No program |
+| 31 | The server stops when a database step is missing | TEC-10 | Owner, 31 Dec | 31 Dec, 21:55 | – | **Partly:** started cleanly, no error in the log, pages and signed-in reading work. A missing step was tried only on a test system |
 | (this one) | A server that lacks its database step does not start | TEC-13 | Not yet | – | – | – |
 
 ## Changes on live without a merge
