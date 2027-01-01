@@ -2,10 +2,10 @@
  * Sales orders of a wholesaler. The order fixes what was agreed and keeps free stock for the customer. Goods leave only through
  * an ordinary bill, made here for what is delivered, so stock, tax, credit limit and accounts follow the same rules as any sale.
  */
-import { calculateDocument, stateCodeOf, wholeQtyError } from '@godevsflow/shared/billing';
+import { calculateDocument, wholeQtyError } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
-import { assertMaySell, registration } from '../../lib/gst';
+import { placeOfSale, registration } from '../../lib/gst';
 import { AppError, notFound } from '../../lib/errors';
 import { creditTerms, hasAdvanced, listsFor } from '../crm/dealer-terms';
 import { newId } from '../../lib/ids';
@@ -61,9 +61,7 @@ export async function priceOrder(ctx: Ctx, input: OrderInput, agreedBefore = fal
     seen.add(l.productId);
   }
   const { lines } = await priceLines(ctx, { branchId: branch.id, lines: input.lines, customer }, { checkPrices: true, trustedPrices: agreedBefore, batches: 'later' });
-  const buyerState = customer.stateCode ?? stateCodeOf(customer.gstin ?? undefined);
-  const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
-  assertMaySell(interState, registration(branch, org));
+  const { interState } = placeOfSale(registration(branch, org), sellerState, customer, lines.map((l) => l.p));
   const calc = calculateDocument(lines.map((l) => l.calc), { interState, roundToRupee: ctx.settings.roundToRupee });
   if (calc.subtotalMinor > 0 && calc.discountMinor * 10_000 > calc.subtotalMinor * ctx.settings.cashierDiscountLimitRate && !agreedBefore && !ctx.can('pos.discount.approve')) throw new AppError('FORBIDDEN', `Discounts above ${ctx.settings.cashierDiscountLimitRate / 100}% need a manager`, { permission: 'pos.discount.approve' });
   const units = lines.reduce((a, l) => a + l.qtyMilli, 0);

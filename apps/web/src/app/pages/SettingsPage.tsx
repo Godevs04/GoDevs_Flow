@@ -53,7 +53,7 @@ export function SettingsPage() {
       reset(v);
       toast.success('Organisation profile saved');
     } catch (e) {
-      applyServerErrors(e, setError, { gstinFrom: 'gstin' });
+      applyServerErrors(e, setError, { gstinFrom: 'gstin', compositionConfirmed: 'gstScheme' });
     }
   });
 
@@ -73,7 +73,7 @@ export function SettingsPage() {
                   <Field label="GSTIN" optional error={e.gstin?.message} hint="Without a GSTIN your bills carry no GST and are headed “Invoice”.">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
                   <Field label="PAN" optional error={e.pan?.message}>{(p) => <Input {...p} {...register('pan')} className="font-mono uppercase" maxLength={10} />}</Field>
                   {(change.now || org.data?.gstScheme !== 'regular') && (
-                    <Field label="GST scheme" className="sm:col-span-2" hint={SCHEME[scheme ?? 'regular'].about}>
+                    <Field label="GST scheme" className="sm:col-span-2" error={e.gstScheme?.message} hint={SCHEME[scheme ?? 'regular'].about}>
                       {(p) => <Select {...p} {...register('gstScheme')}>{GST_SCHEMES.map((x) => <option key={x} value={x}>{SCHEME[x].label}</option>)}</Select>}
                     </Field>
                   )}
@@ -85,7 +85,7 @@ export function SettingsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Phone" optional error={e.phone?.message}>{(p) => <Input {...p} {...register('phone')} type="tel" />}</Field>
                 <Field label="Email" optional error={e.email?.message}>{(p) => <Input {...p} {...register('email')} type="email" />}</Field>
-                <Field label="Address line 1" optional className="sm:col-span-2">{(p) => <Input {...p} {...register('address.line1')} />}</Field>
+                <Field label="Address line 1" optional error={e.address?.line1?.message} className="sm:col-span-2">{(p) => <Input {...p} {...register('address.line1')} />}</Field>
                 <Field label="Address line 2" optional className="sm:col-span-2">{(p) => <Input {...p} {...register('address.line2')} />}</Field>
                 <Field label="City" optional>{(p) => <Input {...p} {...register('address.city')} />}</Field>
                 <Field label="State" optional>{(p) => <Input {...p} {...register('address.state')} />}</Field>

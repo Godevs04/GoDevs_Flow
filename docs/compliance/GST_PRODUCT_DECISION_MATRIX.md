@@ -14,7 +14,7 @@
 | D4 | Discount after the sale (Q4) | Build it. Two kinds: with and without GST | The law makes it easier since 1 November 2026 | Shops write it by hand |
 | D5 | Sale before, discount after 1 November 2026 (Q5) | Offer only the kind without GST, unless an earlier agreement is confirmed | Right under both readings | – |
 | D6 | Reverse charge (Q6) | Build with a list. **Start with rent.** Never automatic | Most registered shops with an unregistered landlord need it | The shop must do it outside our program |
-| D7 | Amendment Bill 2026 (Q7) | Watch. Build only after assent | It is not law | – |
+| D7 | Amendment Act 2026 (Q7) | Law since 31 December 2026, mostly from 1 April 2027. Compare the Act, then plan step 8 | The condition "after assent" is met | Wrong credit from April 2027 on |
 | D8 | Credit not checked with GSTR-2B (Q8) | **"Waiting" as own state and account.** Until then, rename the figure | Today the program can show too little tax | Risk for every registered shop |
 | D9 | Old wrong credit (Q9) | Guided correction, shop by shop | No entry fits all | Wrong stock and profit remain |
 | D10 | Composition shops (N4) | **Say clearly that we do not support them,** then build a setting | They may not charge GST | Unlawful bills are possible |
@@ -55,6 +55,7 @@
 | L12 | GST on expenses is shown but not claimable | Shop pays more than it must; safe side | Low |
 | L13 | No e-invoice. From 1 January 2027 also for own invoices | Businesses above ₹5 crore need another tool | Low now, **say it before a sale** |
 | L14 | No way to correct wrong old credit | See D9 | Medium |
+| L15 | Salon services start at 18% instead of 5%. Built 1 January 2027, not released: [report](../qa/MODULE_ACCEPTANCE_REPORTS/05-gst-2b-beauty-services.md) | GST charged too much, credit shown that does not exist | **High** |
 
 ## 4. Order of work
 
@@ -70,6 +71,6 @@ Each step is its own module with its own approval. None starts before Phase Zero
 | 5 | Advances for services, delivery | L6, L7 | Step 1, D3, D12 |
 | 6 | Discount after the sale; question at bill discount | L8, L11 | Step 1, D2, D4, D5 |
 | 7 | Guided correction | L14 | Step 3, D9 |
-| 8 | New law of 2027 | – | Assent, D7 |
+| 8 | New law of 2027 | – | Assent is there; comparison with the Act, D7 |
 
 **Beside Business Data Migration:** that module can go first. It must only not call old GST "credit": [review](OPENING_BALANCES_ACCOUNTING_REVIEW.md).

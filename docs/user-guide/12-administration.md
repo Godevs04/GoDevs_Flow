@@ -33,8 +33,9 @@ QR codes, financial year, negative-stock policy and discount limits.
 | Regular, at a rate without credit (restaurant, salon, hotel rooms at 5%) | Tax invoice with GST | Part of the cost. On a purchase of goods that you sell on as they are, tick **Only goods that I sell on as they are**; that GST is kept as credit |
 | Composition scheme | **Bill of supply** without GST, with the words the law asks for | Part of the cost |
 
-- Under composition the app refuses a bill, order or quotation for a customer in another state, because the law does not allow that sale.
-- The tax on your turnover (form CMP-08) is not worked out. **Money → Financial statements → GST summary** shows the total of your bills of supply.
+- Before the composition scheme is saved you confirm its conditions: it holds for every registration under your PAN, your turnover is within the limit, you sell nothing to other states, and you have sent form CMP-02. Every branch needs its street and city, because the bill shows them.
+- Under composition the app refuses a bill, order or quotation for a customer with an address in another state, because the law does not allow that sale. What is done in your shop, such as a meal, a room, a treatment or a haircut, may be billed to such a guest. It also refuses to send stock to your own branch in another state.
+- **You still have to pay tax on your turnover yourself:** form CMP-08 by the 18th after each quarter, and GSTR-4 by 30 June. The app does not work the amount out. **Money → Financial statements → GST summary** shows the total of your bills of supply.
 - The law also wants the words "composition taxable person" on the signboard of every shop.
 - Changing the scheme can change the GST credit on the stock you have (forms ITC-01 and ITC-03). The app does not work that out. Ask your accountant first.
 

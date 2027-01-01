@@ -81,5 +81,12 @@ export type GstScheme = (typeof GST_SCHEMES)[number];
 export const COMPOSITION_WORDS = 'composition taxable person, not eligible to collect tax on supplies';
 /** Only who charges GST may head a bill "Tax invoice" (section 31). Under composition it is a bill of supply. */
 export const billTitle = (seller: { gstin?: string | null; composition?: boolean }) => (!seller.gstin ? 'Invoice' : seller.composition ? 'Bill of supply' : 'Tax invoice');
+/**
+ * Services the law taxes where they are done, wherever the customer lives (section 12(3) and (4) of the IGST Act): rooms, food and drink
+ * (SAC 9963), health (9993), beauty and physical well-being (99972). The program takes the branch for that place.
+ */
+export const doneOnTheSpot = (p: { kind?: string | null; hsn?: string | null } | null | undefined) => p?.kind === 'menu_item' || /^(9963|9993|99972)/.test(p?.hsn?.trim() ?? '');
+/** The PAN inside a GSTIN. One business has one PAN, and the composition scheme holds for all its registrations (section 10(2)). */
+export const panOfGstin = (gstin: string) => gstin.trim().toUpperCase().slice(2, 12);
 /** Why GST paid is no credit, as the beginning of a sentence. Only asked where there is none. */
 export const whyNoCredit = (chargesGst: boolean, scheme?: GstScheme) => (scheme === 'composition' ? 'You are under the composition scheme' : chargesGst ? 'Your own GST rate allows no credit' : 'You have no GSTIN');

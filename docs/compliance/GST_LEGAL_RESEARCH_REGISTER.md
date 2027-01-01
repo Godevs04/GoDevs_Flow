@@ -29,7 +29,7 @@ Confidence is **High** when the law says it, **Medium** when it follows from off
 | 4 | Discount after the sale | Since 1 November 2026: credit note, and the buyer gives back the credit. No earlier agreement needed. The first bill keeps its rate | High / Low for the rate |
 | 5 | Sale before, credit note after 1 November 2026 | Two readings, no official word. Safe way: a credit note without GST | Open |
 | 6 | Reverse charge | Only for listed goods and services. **Never for every purchase from an unregistered seller** | High |
-| 7 | Amendment Bill 2026 | Passed by both Houses. **Not an Act yet:** no assent found | High |
+| 7 | Amendment Bill 2026 | **Since 31 December 2026 an Act:** No. 26 of 2026. Most of it begins on 1 April 2027 | High |
 | 8 | Purchase with GST not in GSTR-2B | **Not claimable yet.** Keep it as "waiting". Appearing in GSTR-2B is needed, but not enough | High |
 | 9 | Old credit in a shop without a GSTIN | It never was credit, it is cost. Correct with a new entry, by case | High / Medium |
 
@@ -309,6 +309,8 @@ The rates of 18% for rent, advocates and security come from the base notificatio
 
 ## Q7. CGST (Amendment) Bill 2026, No. 163
 
+> **New on 1 January 2027: it is law.** The President gave assent on 31 December 2026. [CGST (Amendment) Act, 26 of 2026](https://egazette.gov.in/WriteReadData/2026/279233.pdf) and [IGST (Amendment) Act, 27 of 2026](https://egazette.gov.in/WriteReadData/2026/279231.pdf). Most of the first begins on 1 April 2027, the second on 1 January 2027. They leave alone sections 10, 31, 32 and 34 of the CGST Act and 7, 8, 10 and 12 of the IGST Act. **The tables below were written from the Bill and are not yet compared with the Act line by line.** Nothing of it is built.
+
 | Step | State | Source |
 |---|---|---|
 | Introduced in the Lok Sabha | 21 December 2026 | [Parliament's list][sansad] |
@@ -319,7 +321,7 @@ The rates of 18% for rent, advocates and security come from the base notificatio
 | Gazette | **Not found** | Field empty. The Gazette's own search was not used |
 | Notification of commencement | None needed: the Bill names its dates | Clause 1(2) |
 
-**It is a Bill, not an Act.** Everything below is *proposed*. Texts: [as introduced][bill] (copy), and compared with the version passed by the Lok Sabha: no change of substance.
+**State of 31 December, before the assent was known.** Texts: [as introduced][bill] (copy), and compared with the version passed by the Lok Sabha: no change of substance.
 
 **Dates in the Bill**
 
@@ -512,6 +514,19 @@ Not asked, but it changes GST figures.
 
 ---
 
+## Added on 1 January 2027: beauty and physical well-being services
+
+| | |
+|---|---|
+| **Question** | At which rate does a salon bill? |
+| **Law** | Notification 15/2025-Central Tax (Rate), 17 September 2025, serial 35(i): services of **group 99972** at 2.5% + 2.5%, credit on goods and services not taken, from 22 September 2025. Read on a government site |
+| **Official view** | [Answers of the finance ministry](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2167151), questions 8 and 9: no choice of 18% with credit; shared credit is given back in proportion. What belongs to the group: [explanatory notes](https://gstcouncil.gov.in/sites/default/files/2024-02/explanatory_notes_01oct19.pdf) |
+| **In the group** | 999721 hair, 999722 cosmetic treatment and nails, 999723 massage, spa and fitness, 999729 waxing, tattoo and others |
+| **Not in the group** | 99971 laundry, 99973 funerals, 99979 other services, 999293 training, goods sold over the counter |
+| **Open** | Packages paid before 22 September 2025; yoga classes, hair transplants, bridal make-up; the states except Maharashtra |
+| **For us** | A rule with its date, which a person approves. Old bills stay. [Report](../qa/MODULE_ACCEPTANCE_REPORTS/05-gst-2b-beauty-services.md) |
+| **Confidence** | High for group, rate and day. Low for the open points |
+
 ## Conflicts between sources
 
 | Point | One side | Other side | What we do |
@@ -520,19 +535,19 @@ Not asked, but it changes GST figures.
 | Delivery shown separately | Circular 47: each part its own rate | Act 2(30), FAQ on mining, Gujarat ruling: one supply | Follow the Act; external review |
 | Reclaiming after the last day | Rule 37(4): no limit | Circular 261 (banks): limit applies | Do not decide; warn |
 | Portal's invoice system mandatory? | Blogs: yes, since April or July 2026 | Consultation paper of autumn 2026: figures can still be edited | Follow the paper |
-| Amendment Bill | Some pages speak of an "Act" | Parliament's list has no assent, number or Gazette | A Bill |
+| Amendment Bill | Parliament's list had no assent on 31 December | The Gazette of 31 December prints both Acts | Acts 26 and 27 of 2026 |
 
 ## Not read
 
 - State Acts and state notifications, except by secondary sources for Tamil Nadu.
 - The final Finance Act 2026 for income tax, and the Taxation and Other Laws (Amendment) Act 2026.
 - The present edition of form GSTR-9C.
-- The Gazette's own search for the Amendment Bill.
-- The official consolidated text of rules 5 and 49 and of section 10. The wording for bills of supply was read in reproductions ([rule 5](https://www.cggst.com/uploads/document/1753861825-rule-5.pdf), [rule 49](https://www.cggst.com/uploads/document/1754035228-rule-49.pdf), [section 10](https://www.cggst.com/uploads/document/1752317902-section-10.pdf)). **Compare it with the official text before the release.**
+- The Amendment Acts line by line against the tables of Q7.
+- Whether a shop under the composition scheme must print HSN codes at all. Rules 5 and 49 and section 10 themselves were read in the official text on 1 January 2027: [checklist](BILL_OF_SUPPLY_CHECKLIST.md).
 - Pages of the GST portal, the income tax site and the company ministry that refuse automatic reading. Copies on other sites were used and are marked.
 - Later changes of the restaurant entry between 2019 and 2025 one by one.
 
-**Next look at the law:** before each release that touches GST, and weekly for the Bill.
+**Next look at the law:** before each release that touches GST, and the two Amendment Acts before 1 April 2027.
 
 [n9i]: https://courier.cbic.gov.in/advisory/2025/NOTIFICATION%20NO.%209_2025-INTEGRATED%20TAX%20%28RATE%29%20-1759486719.pdf
 [n9c]: https://www.taxheal.com/wp-content/uploads/2025/09/266209-9-2025-central-tax-rate-17.09.25.pdf

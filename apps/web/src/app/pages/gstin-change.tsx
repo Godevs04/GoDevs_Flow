@@ -8,22 +8,24 @@ import { Badge, Checkbox, Field, Input, Panel, Table, Td, Th } from '../../ui';
 export const SCHEME: Record<GstScheme, { label: string; about: string }> = {
   regular: { label: 'Regular', about: 'Your bills carry GST, and the GST you pay is kept apart from the cost.' },
   no_credit: { label: 'Regular, at a rate without credit', about: 'For a restaurant, a salon or hotel rooms at 5%. Your bills carry GST. The GST you pay is part of the cost, except on goods you sell on as they are: you choose that on each purchase.' },
-  composition: { label: 'Composition scheme', about: 'Your bills are headed “Bill of supply” and carry no GST. The GST you pay is part of the cost. You cannot bill customers in other states. The tax on your turnover is not worked out here.' },
+  composition: { label: 'Composition scheme', about: 'Your bills are headed “Bill of supply” and carry no GST. The GST you pay is part of the cost. You cannot sell to other states. You still have to pay tax on your turnover yourself, with form CMP-08 by the 18th after each quarter. GoDevsFlow does not work that amount out.' },
 };
 
 /** From which day a changed GSTIN or scheme counts. `sent` goes to the server beside them. A branch has no scheme of its own. */
 export function useGstinChange(saved: { gstin?: string | null; gstScheme?: GstScheme } | null | undefined, entered: { gstin?: string; gstScheme?: GstScheme }) {
   const [from, setFrom] = useState('');
   const [wrong, setWrong] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const before = saved?.gstin ?? '', now = (entered.gstin ?? '').trim().toUpperCase();
+  const toComposition = entered.gstScheme === 'composition' && Boolean(saved?.gstScheme) && saved?.gstScheme !== 'composition';
   const otherScheme = Boolean(entered.gstScheme && saved?.gstScheme && entered.gstScheme !== saved.gstScheme);
   const changed = before !== now || otherScheme;
   // Without a number before there was nothing to mistype.
   const correction = Boolean(before) && wrong;
   return {
-    changed, otherScheme, before, now, from, setFrom, correction, setWrong,
-    sent: !changed ? {} : correction ? { gstinCorrection: true } : { gstinFrom: from || indiaDay() },
-    clear: () => (setFrom(''), setWrong(false)),
+    changed, otherScheme, before, now, from, setFrom, correction, setWrong, toComposition, confirmed, setConfirmed,
+    sent: !changed ? {} : { ...(correction ? { gstinCorrection: true } : { gstinFrom: from || indiaDay() }), ...(toComposition ? { compositionConfirmed: confirmed } : {}) },
+    clear: () => (setFrom(''), setWrong(false), setConfirmed(false)),
   };
 }
 
@@ -37,6 +39,17 @@ export function GstinChangeFields({ change: c }: { change: ReturnType<typeof use
         <Field label={c.now ? 'This change counts from' : 'Not registered from'} hint="Bills already made stay as they are">
           {(p) => <Input {...p} type="date" max={today} value={c.from || today} onChange={(e) => c.setFrom(e.target.value)} />}
         </Field>
+      )}
+      {c.toComposition && (
+        <>
+          <ul className="list-disc space-y-1 pl-5 text-[13px] text-ink-2">
+            <li>The scheme holds for every registration under your PAN, in all states, also for a business you do not keep here.</li>
+            <li>Your turnover is within the limit of the scheme for your state and trade.</li>
+            <li>You sell nothing to other states, and nothing that the scheme excludes.</li>
+            <li>You have told the GST office with form CMP-02. “Composition taxable person” stands on your signboard.</li>
+          </ul>
+          <Checkbox label="All of this is so" description="GoDevsFlow cannot check it for you" checked={c.confirmed} onChange={(e) => c.setConfirmed(e.target.checked)} />
+        </>
       )}
       {c.otherScheme && <p className="text-[13px] text-ink-2">Changing the scheme can also change the GST credit on the stock you have (forms ITC-01 and ITC-03). That is not worked out here: ask your accountant before you change.</p>}
     </div>

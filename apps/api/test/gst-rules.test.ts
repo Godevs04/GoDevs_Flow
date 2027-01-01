@@ -1,5 +1,5 @@
 /** GST rules with their dates, and which GSTIN counted when. */
-import { FIRST_GST_RULES, gstRule, indiaDay, setGstRules } from '@godevsflow/shared/billing';
+import { FIRST_GST_RULES, gstRule, indiaDay, serviceRate, setGstRules } from '@godevsflow/shared/billing';
 import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/db/client';
@@ -28,7 +28,7 @@ const rulesOf = async (token: string, key = 'by_price') => ((await call(token, '
 describe('GST rules', () => {
   it('start as the program had them, once', async () => {
     await start();
-    expect(await db().gstRule.count()).toBe(FIRST_GST_RULES.length);
+    expect(await db().gstRule.count({ where: { approvedAt: { not: null } } })).toBe(FIRST_GST_RULES.length);
     expect(gstRulesForClients()).toHaveLength(FIRST_GST_RULES.length);
     expect(gstRulesForClients()).toEqual(expect.arrayContaining([...FIRST_GST_RULES]));
   });
@@ -221,5 +221,56 @@ describe('which GSTIN counted when', () => {
     expect(await history(other)).toEqual([]);
     expect(await inTenant(other, () => db().gstRegistration.updateMany({ data: { until: new Date() } }))).toMatchObject({ count: 0 });
     await expect(inTenant(o, () => db().gstRegistration.updateMany({ data: { gstin: C } }))).rejects.toThrow();
+  });
+});
+
+describe('beauty and wellness services (SAC group 99972)', () => {
+  const NOTICE_15 = 'Notification 15/2025-Central Tax (Rate)';
+  const approve = async () => {
+    const admin = await createPlatformUser();
+    const [r] = await rulesOf(admin, 'beauty');
+    expect((await call(admin, `/gst-rules/${r!.id}/approve`, { from: '2025-09-22', instrument: NOTICE_15 })).status).toBe(200);
+  };
+  const service = async (o: Org, sac: string, over: Json = {}) => made(post(o.token, '/salon/services', { name: `Service ${sac}`, priceMinor: 105_000, minutes: 30, sac, ...over }));
+
+  it('waits as a proposal: until the team approves it, nothing changes', async () => {
+    await start(); // a second start does not propose it again
+    const admin = await createPlatformUser();
+    expect(await rulesOf(admin, 'beauty')).toMatchObject([{ state: 'proposed', from: '2025-09-22', value: { rate: 500 }, proposedBy: 'Program' }]);
+    expect(gstRulesForClients().some((r) => r.key === 'beauty')).toBe(false);
+    const o = await businessOrg();
+    expect((await service(o, '999721')).taxRate).toBe(1800);
+    expect(await get(o.token, '/salon/gst-rate')).toMatchObject({ rate: null, items: [] });
+  });
+
+  it('once approved, new services of the group start at it, and no other service does', async () => {
+    await approve();
+    const o = await businessOrg();
+    for (const sac of ['99972', '999721', '999722', '999723', '999729']) expect((await service(o, sac)).taxRate, sac).toBe(500);
+    for (const sac of ['9997', '999712', '999731', '999799', '999293', '997212']) expect((await service(o, sac)).taxRate, sac).toBe(1800);
+    expect((await service(o, '999721', { taxRate: 1800 })).taxRate).toBe(1800); // typed by a person
+    expect(gstRule('usual')).toEqual({ rate: 1800 });
+    expect(serviceRate('999721', '2025-09-21')).toBe(1800);
+  });
+
+  it('changes old services only when a person confirms, and never an old bill', async () => {
+    const o = await businessOrg();
+    const cut = await service(o, '999721'), laundry = await service(o, '999712');
+    await openTill(o.token, o.branchId);
+    const bill = async () => made(post(o.token, '/sales', { branchId: o.branchId, warehouseId: o.warehouseId, lines: [{ productId: cut.id, qtyMilli: 1000 }], payments: cash(105_000) }));
+    const before = await bill();
+    await approve();
+    expect((await bill()).taxMinor).toBe(before.taxMinor); // the approval alone changes no service
+    const check = await get(o.token, '/salon/gst-rate');
+    expect(check).toMatchObject({ rate: 500, items: [{ id: cut.id, taxRate: 1800 }] });
+    await refused(post(o.token, '/salon/gst-rate', { ids: [cut.id], rate: 300 }), 409);
+    const other = await businessOrg();
+    expect(await made(post(other.token, '/salon/gst-rate', { ids: [cut.id], rate: 500 }))).toMatchObject({ changed: 0 });
+    expect(await made(post(o.token, '/salon/gst-rate', { ids: [cut.id, laundry.id], rate: 500 }))).toEqual({ changed: 1, left: 0 });
+    const after = await bill();
+    expect([after.totalMinor, after.taxableMinor, after.cgstMinor, after.sgstMinor]).toEqual([105_000, 100_000, 2500, 2500]);
+    const old = await get(o.token, `/sales/${before.id}`);
+    expect((old.invoice ?? old).taxMinor).toBe(before.taxMinor);
+    await booksAgree(o);
   });
 });

@@ -13,7 +13,7 @@ const shop = async (gstScheme?: string, over: Json = {}) => {
   if (gstScheme) await scheme(o, gstScheme);
   return o;
 };
-const scheme = (o: Org, gstScheme: string, over: Json = {}) => made(patch(o.token, '/organization', { gstScheme, ...over }));
+const scheme = (o: Org, gstScheme: string, over: Json = {}) => made(patch(o.token, '/organization', { gstScheme, ...(gstScheme === 'composition' ? { compositionConfirmed: true, address: { line1: '12 Main Road' } } : {}), ...over }));
 const lamp = (o: Org, over: Json = {}) => product(o.token, { name: 'Lamp', salePriceMinor: 118_000, taxRate: 1800, hsn: '9405', ...over });
 const sale = (o: Org, productId: string, amount: number, over: Json = {}) => post(o.token, '/sales', { branchId: o.branchId, lines: [{ productId, qtyMilli: 1000 }], payments: cash(amount), ...over });
 const paper = async (o: Org, id: unknown) => Buffer.from((await get(o.token, `/print/sales/${String(id)}/escpos`)).bytes as string, 'base64').toString('latin1').replace(/\s+/g, ' ');
@@ -34,15 +34,84 @@ describe('composition', () => {
     expect(s).toMatchObject({ taxMinor: 0, cgstMinor: 0, sgstMinor: 0, totalMinor: 100_000 });
     const text = await paper(o, s.id);
     expect(text).toContain('BILL OF SUPPLY');
-    expect(text).toContain(COMPOSITION_WORDS);
+    // At the top, before the name of the shop (rule 5(1)(f)).
+    expect(text.indexOf(COMPOSITION_WORDS)).toBeGreaterThan(-1);
+    expect(text.indexOf(COMPOSITION_WORDS)).toBeLessThan(text.indexOf('BILL OF SUPPLY'));
+    expect(text.indexOf(COMPOSITION_WORDS)).toBeLessThan(12);
     expect(text).toContain(`GSTIN: ${A}`);
     expect(text).not.toMatch(/TAX INVOICE|CGST|SGST/);
     expect(await seller(o, s.id)).toMatchObject({ gstin: A, composition: true });
     expect(await ledger(o, '2101')).toBe(0);
     const note = await made(post(o.token, `/sales/${String(s.id)}/return`, { lines: [{ index: 0, qtyMilli: 1000 }], refundMethod: 'cash', reason: 'Broken' }));
     expect(note).toMatchObject({ taxMinor: 0, totalMinor: 100_000 });
-    expect(await paper(o, note.id)).toContain('CREDIT NOTE');
+    const credit = await paper(o, note.id);
+    expect(credit).toContain('CREDIT NOTE');
+    expect(credit).toMatch(new RegExp(`Against: ${String(s.number)} of \\d\\d \\w{3,4} \\d{4}`));
+    expect(credit).not.toMatch(/CGST|SGST|IGST/);
     await booksAgree(o);
+  });
+
+  it('shows on paper what rule 49 asks for, to a registered customer too', async () => {
+    const o = await shop('composition');
+    const p = await lamp(o, { kind: 'service', hsn: '9405' });
+    const near = await made(post(o.token, '/customers', { name: 'Erode Lights', phone: '9876543212', gstin: '33ABCDE1234F1Z5', address: { line1: '7 Bazaar Street', city: 'Erode' } }));
+    const text = await paper(o, (await made(sale(o, p.id, 118_000, { customerId: near.id }))).id);
+    for (const part of ['12 Main Road, ', `GSTIN: ${A}`, 'Erode Lights', '7 Bazaar Street, Erode', 'GSTIN: 33ABCDE1234F1Z5', 'HSN 9405', 'Lamp', 'Signature:']) expect(text).toContain(part);
+    // A shop that charges GST keeps its short receipt.
+    await scheme(o, 'regular');
+    expect(await paper(o, (await made(sale(o, p.id, 118_000))).id)).not.toMatch(/HSN|Signature/);
+  });
+
+  it('bills a guest from another state for what is done here, and nothing else', async () => {
+    const o = await shop('composition');
+    const guest = await made(post(o.token, '/customers', { name: 'Anil', phone: '9876543213', address: { state: 'Karnataka' } }));
+    const here = [await lamp(o, { name: 'Haircut', kind: 'service', hsn: '999721' }), await lamp(o, { name: 'Lunch', kind: 'service', hsn: '996331' }), await lamp(o, { name: 'Consultation', kind: 'service', hsn: '9993' })];
+    for (const p of here) expect(await made(sale(o, p.id, 118_000, { customerId: guest.id }))).toMatchObject({ interState: false, placeOfSupply: '33', taxMinor: 0 });
+    const shirt = await lamp(o, { name: 'Laundry', kind: 'service', hsn: '999712' });
+    const lines = [here[0]!, shirt].map((p) => ({ productId: p.id, qtyMilli: 1000 }));
+    expect((await refused(post(o.token, '/sales', { branchId: o.branchId, customerId: guest.id, lines, payments: cash(236_000) }), 409)).message).toMatch(/a bill of its own/);
+  });
+
+  it('holds for one PAN: another one is refused on the business and on a branch', async () => {
+    const o = await shop();
+    const other = await made(post(o.token, '/branches', { name: 'Madurai', code: 'MDU', gstin: '33ABCDE1234F1Z5' }));
+    const on = { gstScheme: 'composition', compositionConfirmed: true, address: { line1: '12 Main Road' } };
+    expect((await refused(patch(o.token, '/organization', on), 422)).message).toMatch(/Madurai has another PAN/);
+    expect(await get(o.token, '/organization')).toMatchObject({ gstScheme: 'regular' });
+    // The same PAN in another state is the same business.
+    await made(patch(o.token, `/branches/${String(other.id)}`, { gstin: '29AAKCA1234F1Z2', gstinCorrection: true }));
+    await made(patch(o.token, '/organization', on));
+    await refused(patch(o.token, `/branches/${String(other.id)}`, { gstin: '33ABCDE1234F1Z5' }), 422);
+    await refused(post(o.token, '/branches', { name: 'Salem', code: 'SLM', gstin: '33ABCDE1234F1Z5' }), 422);
+    expect(await get(o.token, '/branches')).toMatchObject({ items: [{}, { name: 'Madurai', gstin: '29AAKCA1234F1Z2' }] });
+  });
+
+  it('is chosen only with the conditions confirmed, and an address to print', async () => {
+    const o = await shop();
+    const { message } = await refused(patch(o.token, '/organization', { gstScheme: 'composition' }), 422);
+    expect(message).toMatch(/Confirm the conditions/);
+    expect((await refused(patch(o.token, '/organization', { gstScheme: 'composition', compositionConfirmed: true }), 422)).message).toMatch(/street and city/);
+    expect(await get(o.token, '/organization')).toMatchObject({ gstScheme: 'regular' });
+    await scheme(o, 'composition');
+    // A branch in another city prints its own address, so it needs one.
+    await refused(post(o.token, '/branches', { name: 'Madurai', code: 'MDU', address: { city: 'Madurai' } }), 422);
+    await made(post(o.token, '/branches', { name: 'Madurai', code: 'MDU', address: { line1: '3 West Street', city: 'Madurai' } }));
+    expect(await inTenant(o, () => db().auditLog.count({ where: { summary: 'Composition scheme chosen, its conditions confirmed' } }))).toBe(1);
+  });
+
+  it('sends no goods to a branch in another state', async () => {
+    const o = await shop();
+    const p = await lamp(o);
+    await buy(o, p.id);
+    const far = await made(post(o.token, '/branches', { name: 'Hosur Road', code: 'BLR', gstin: '29AAKCA1234F1Z2' }));
+    const near = await made(post(o.token, '/branches', { name: 'Salem', code: 'SLM' }));
+    const place = async (b: Json) => made(post(o.token, '/warehouses', { branchId: b.id, name: `Store ${String(b.name)}`, code: `W${String(b.code)}`, type: 'store' }));
+    const [there, close] = [await place(far), await place(near)];
+    const move = (to: Json) => post(o.token, '/stock/transfers', { fromWarehouseId: o.warehouseId, toWarehouseId: to.id, lines: [{ productId: p.id, qtyMilli: 1000 }] });
+    await made(move(there));
+    await scheme(o, 'composition');
+    expect((await refused(move(there), 409)).message).toMatch(/not even to a branch of your own/);
+    await made(move(close));
   });
 
   it('takes the GST it pays into the cost, whatever is said on the purchase', async () => {
@@ -65,6 +134,8 @@ describe('composition', () => {
     await refused(post(o.token, '/quotations', { branchId: o.branchId, customerId: far.id, validUntil: '2099-01-01', lines: [{ productId: p.id, qtyMilli: 1000 }] }), 409);
     expect(await inTenant(o, () => db().salesInvoice.count())).toBe(0);
     expect(await made(sale(o, p.id, 118_000, { customerId: near.id }))).toMatchObject({ taxMinor: 0, totalMinor: 118_000 });
+    // Nothing is said about deleting an address: the law counts it, so the sale stays refused.
+    await refused(sale(o, (await lamp(o, { name: 'Fan', kind: 'service', hsn: '998713' })).id, 118_000, { customerId: far.id }), 409);
     // A regular shop sells there as before.
     await scheme(o, 'regular');
     expect(await made(sale(o, p.id, 118_000, { customerId: far.id }))).toMatchObject({ igstMinor: 18_000, totalMinor: 118_000 });
@@ -148,5 +219,29 @@ describe('a change of the scheme', () => {
     await refused(patch(o.token, '/organization', { gstScheme: 'casual' }), 422);
     const other = await shop();
     expect(await get(other.token, '/organization')).toMatchObject({ gstScheme: 'regular' });
+  });
+});
+
+describe('a guest from another state at a shop that charges GST', () => {
+  it('pays CGST and SGST for what is done here, and IGST for goods', async () => {
+    const o = await shop();
+    const guest = await made(post(o.token, '/customers', { name: 'Anil', phone: '9876543213', address: { state: 'Karnataka' } }));
+    const cut = await lamp(o, { name: 'Haircut', kind: 'service', hsn: '999721' }), lampOnly = await lamp(o, { kind: 'service' });
+    expect(await made(sale(o, cut.id, 118_000, { customerId: guest.id }))).toMatchObject({ interState: false, placeOfSupply: '33', cgstMinor: 9_000, sgstMinor: 9_000, igstMinor: 0 });
+    expect(await made(post(o.token, '/sales/preview', { branchId: o.branchId, customerId: guest.id, lines: [{ productId: cut.id, qtyMilli: 1000 }] }))).toMatchObject({ interState: false });
+    expect(await made(post(o.token, '/quotations', { branchId: o.branchId, customerId: guest.id, validUntil: '2099-01-01', lines: [{ productId: cut.id, qtyMilli: 1000 }] }))).toMatchObject({ interState: false, placeOfSupply: '33' });
+    expect(await made(sale(o, lampOnly.id, 118_000, { customerId: guest.id }))).toMatchObject({ interState: true, placeOfSupply: '29', igstMinor: 18_000 });
+  });
+
+  it('pays them for a whole restaurant bill, the bottle of water included', async () => {
+    const o = await shop();
+    const guest = await made(post(o.token, '/customers', { name: 'Anil', phone: '9876543213', address: { state: 'Karnataka' } }));
+    const water = await product(o.token, { name: 'Water', salePriceMinor: 11_800, taxRate: 1800, hsn: '2201', kind: 'service' });
+    const order = await made(post(o.token, '/restaurant/orders', { branchId: o.branchId, type: 'takeaway', items: [{ productId: water.id, qtyMilli: 1000 }] }));
+    await made(post(o.token, `/restaurant/orders/${String(order.id)}/kot`, {}));
+    const bill = (over: Json) => post(o.token, `/restaurant/orders/${String(order.id)}/bill`, { customerId: guest.id, ...over });
+    expect(await made(bill({ preview: true }))).toMatchObject({ interState: false });
+    await made(bill({ payments: cash(11_800) }));
+    expect(await inTenant(o, () => db().salesInvoice.findFirst({ select: { interState: true, placeOfSupply: true } }))).toEqual({ interState: false, placeOfSupply: '33' });
   });
 });

@@ -15,7 +15,7 @@ export const mirrormane: OrgSpec = {
   sellBranch: 'MAIN', sellWarehouse: 'MAIN-ST', buyWarehouse: 'MAIN-ST', cashier: 'frontdesk@mirrormane.demo',
   categories: ['Hair care', 'Skin care', 'Grooming'],
   products: [
-    { name: 'Argan oil shampoo 250 ml', cat: 'Hair care', price: 650, mrp: 650, cost: 390, gst: 18, hsn: '33051090', open: 30, reorder: 6 },
+    { name: 'Argan oil shampoo 250 ml', cat: 'Hair care', price: 650, mrp: 650, cost: 390, gst: 5, hsn: '33051090', open: 30, reorder: 6 },
     { name: 'Smoothing hair serum 100 ml', cat: 'Hair care', price: 480, mrp: 480, cost: 280, gst: 18, hsn: '33059090', open: 30, reorder: 6 },
     { name: 'Colour-protect conditioner 200 ml', cat: 'Hair care', price: 520, mrp: 520, cost: 305, gst: 18, hsn: '33059090', open: 24, reorder: 6 },
     { name: 'Vitamin C face wash 100 ml', cat: 'Skin care', price: 299, mrp: 299, cost: 165, gst: 18, hsn: '34013090', open: 30, reorder: 8 },
@@ -90,16 +90,16 @@ async function salonHistory(h: H) {
   }
   const svc = new Map<string, { id: string; minutes: number; price: number }>();
   for (const [name, minutes, price, commission] of SERVICES) {
-    const p = await owner.post<Doc>('/salon/services', { name, minutes, priceMinor: rs(price), taxRate: 1800, sac: '999721', ...(commission ? { commissionRate: commission * 100 } : {}) });
+    const p = await owner.post<Doc>('/salon/services', { name, minutes, priceMinor: rs(price), taxRate: 500, sac: '999721', ...(commission ? { commissionRate: commission * 100 } : {}) });
     svc.set(name, { id: p.id, minutes, price });
   }
   const plans: { id: string; items: [string, number][]; days: number }[] = [];
   for (const p of PACKAGES) {
-    const plan = await owner.post<Doc>('/salon/package-plans', { name: p.name, priceMinor: rs(p.price), validityDays: p.days, items: p.items.map(([n, sessions]) => ({ serviceId: svc.get(n)!.id, sessions })) });
+    const plan = await owner.post<Doc>('/salon/package-plans', { name: p.name, priceMinor: rs(p.price), taxRate: 500, validityDays: p.days, items: p.items.map(([n, sessions]) => ({ serviceId: svc.get(n)!.id, sessions })) });
     plans.push({ id: plan.id, items: p.items, days: p.days });
   }
   const memPlans: string[] = [];
-  for (const m of MEMBERSHIPS) memPlans.push((await owner.post<Doc>('/salon/membership-plans', { name: m.name, feeMinor: rs(m.fee), discountRate: m.rate, appliesTo: m.appliesTo, validityDays: 365 })).id);
+  for (const m of MEMBERSHIPS) memPlans.push((await owner.post<Doc>('/salon/membership-plans', { name: m.name, feeMinor: rs(m.fee), taxRate: 500, discountRate: m.rate, appliesTo: m.appliesTo, validityDays: 365 })).id);
 
   // ---- clients: packages and memberships, tracked here so visits redeem only what is left
   const clients = [...h.customers.entries()].map(([name, c]) => ({ name, id: c.id }));

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { billTitle, byPriceNotices, calculateDocument, ENDED_GST_RATES, FIRST_GST_RULES, gstByPriceLabel, gstRule, indiaDay, itemRateAt, knownGstRate, lineTax, mrpError, setGstRules, slabsWith, whyNoCredit } from '../src/billing';
+import { beautyRule, billTitle, byPriceNotices, calculateDocument, ENDED_GST_RATES, FIRST_GST_RULES, gstByPriceLabel, gstRule, indiaDay, itemRateAt, knownGstRate, lineTax, mrpError, setGstRules, slabsWith, whyNoCredit } from '../src/billing';
 import { productDetails } from '../src/industry';
 
 const shoe = { taxRate: 500, details: { gstByPrice: true } };
@@ -32,6 +32,7 @@ describe('rules with their dates', () => {
   it('a kind without a rule keeps the one of the program, and nothing at all changes nothing', () => {
     setGstRules([next]);
     expect(gstRule('usual')).toEqual({ rate: 1800 });
+    expect(beautyRule()).toBeUndefined(); // waits for the approval of the team
     setGstRules(undefined);
     expect(gstRule('by_price', '2027-04-01').rate).toBe(300);
   });
