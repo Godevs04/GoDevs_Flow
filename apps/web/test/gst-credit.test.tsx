@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { GstCreditPage, returnMonths } from '../src/app/modules/money/GstCreditPage';
+import { returnMonths } from '@godevsflow/shared/billing';
+import { GstCreditPage } from '../src/app/modules/money/GstCreditPage';
 import { useTenant } from '../src/lib/session';
 import { answered } from '../src/lib/wake';
 

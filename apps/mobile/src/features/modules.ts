@@ -1,7 +1,7 @@
 import type { Href } from 'expo-router';
-import { BadgeCheck, Boxes, ClipboardList, ShieldAlert, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, Handshake, IndianRupee, Landmark, PackageCheck, PackagePlus, PackageSearch, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
+import { BadgeCheck, Boxes, ClipboardList, ShieldAlert, CalendarCheck, CalendarDays, CalendarX2, ChartColumn, FileText, HandCoins, Handshake, IndianRupee, Landmark, PackageCheck, PackagePlus, Percent, PackageSearch, PartyPopper, ReceiptText, ScanBarcode, ShoppingBasket, ShoppingCart, Tags, Truck, Undo2, Users, UsersRound, Wallet, WalletCards, ArrowLeftRight, type LucideIcon } from 'lucide-react-native';
 
-export interface Entry { label: string; about: string; href: Href; icon: LucideIcon; needs: string | string[] }
+export interface Entry { label: string; about: string; href: Href; icon: LucideIcon; needs: string | string[]; /** Shown only when the website's menu has this page too. */ menu?: string }
 /** Everything the app can open. An entry appears only when its module is active and the role allows it. */
 export const GROUPS: { title: string; entries: Entry[] }[] = [
   { title: 'Sell', entries: [
@@ -34,6 +34,7 @@ export const GROUPS: { title: string; entries: Entry[] }[] = [
   ] },
   { title: 'Money', entries: [
     { label: 'Money', about: 'In, out, dues and GST', href: '/money', icon: IndianRupee, needs: 'accounting.summary.view' },
+    { label: 'GST on purchases', about: 'What waits and what was claimed', href: '/gst-credit', icon: Percent, needs: 'accounting.gst.view', menu: '/app/gst-credit' },
     { label: 'Expenses', about: 'Record and review spending', href: '/expenses', icon: WalletCards, needs: 'accounting.expense.view' },
     { label: 'Financial summary', about: 'Profit, cash and bank', href: '/finance', icon: Landmark, needs: 'accounting.report.view' },
     { label: 'Reports', about: 'Sales, payments and stock', href: '/reports', icon: ChartColumn, needs: ['pos.report.view', 'purchasing.receipt.view', 'inventory.valuation.view', 'crm.customer.view', 'wholesale.report.view'] },

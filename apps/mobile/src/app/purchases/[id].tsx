@@ -5,6 +5,7 @@ import { useApi } from '@/api/hooks';
 import type { PurchaseDoc, PurchaseLine } from '@/api/types';
 import { Attachments } from '@/features/Attachments';
 import { BillPhotos } from '@/features/receiving/BillPhotos';
+import { PurchaseGst } from '@/features/gst-credit';
 import { lineText } from '@/features/sales/offers';
 import { date, money, qty } from '@/lib/format';
 import { useCan, useIsOwner } from '@/session/store';
@@ -31,6 +32,7 @@ export default function Receipt() {
           <Panel><View style={s.pad}><Field label="Supplier" value={r.supplier.name ?? '—'} />{r.supplierInvoiceNo ? <Field label="Supplier bill" value={r.supplierInvoiceNo} /> : null}{r.dueDate ? <Field label="Due" value={date(r.dueDate)} /> : null}<Field label="Balance" value={money(r.balanceMinor)} strong /></View></Panel>
           <Panel title="Items">{r.lines.map((l, i) => <ListItem key={i} first={!i} title={l.name} sub={lineText(l)} meta={[l.freeQtyMilli ? `${qty(l.freeQtyMilli)} free` : '', l.batchNo ? `Batch ${l.batchNo}${l.expiryDate ? `, expires ${date(l.expiryDate)}` : ''}` : '', l.serialNos?.join(', ')].filter(Boolean).join(' · ') || null} value={money(l.totalMinor)} />)}</Panel>
           <Panel><View style={s.pad}><Field label="Taxable value" value={money(r.taxableMinor)} /><Field label={r.taxUse === 'cost' && r.taxMinor ? 'GST, part of the cost' : 'GST'} value={money(r.taxMinor)} /><Field label="Total" value={money(r.totalMinor)} strong /></View></Panel>
+          <PurchaseGst receiptId={r.id} />
           {r.note ? <Panel title="Note"><Txt style={s.note}>{r.note}</Txt></Panel> : null}
           {orderId ? <Button kind="secondary" label="See the order" onPress={() => router.push({ pathname: '/purchase-orders/[id]', params: { id: orderId } })} /> : null}
           {can('documents.document.view') ? <Attachments entityType="purchase_receipt" entityId={r.id} title="Supplier's bill" name={`${r.number}-bill`.replace(/[^\w-]+/g, '-')} ask="Add a photo" photosTo={can('purchasing.receipt.create') ? `/purchases/${r.id}/files` : undefined} /> : <BillPhotos receiptId={r.id} name={`${r.number}-bill`.replace(/[^\w-]+/g, '-')} />}

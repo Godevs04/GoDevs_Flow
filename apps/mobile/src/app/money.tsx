@@ -5,7 +5,7 @@ import { useApi } from '@/api/hooks';
 import type { MoneySummary } from '@/api/types';
 import { date, money } from '@/lib/format';
 import { useCan, useSession } from '@/session/store';
-import { Field, ListItem, MetricSummary, Panel, Txt } from '@/ui/base';
+import { Button, Field, ListItem, MetricSummary, Panel, Txt } from '@/ui/base';
 import { RangeChips, rangeQuery, type Range } from '@/ui/DateRange';
 import { QueryScreen } from '@/ui/screen';
 import { color, space } from '@/ui/theme';
@@ -30,11 +30,13 @@ export default function Money() {
           ) : null)}
           <Panel title="GST in this period"><View style={s.pad}>
             <Field label="GST on your sales" value={money(d.gst.outputTaxMinor)} />
-            <Field label="Less GST on your purchases" value={money(d.gst.inputTaxMinor)} />
+            <Field label="Less GST claimed on your purchases" value={money(d.gst.inputTaxMinor)} />
             <Field strong label={d.gst.netPayableMinor < 0 ? 'Estimated GST left over' : 'Estimated GST to pay'} value={money(Math.abs(d.gst.netPayableMinor))} />
             {d.gst.expenseTaxMinor ? <Field label="GST on expenses, not claimed" value={money(d.gst.expenseTaxMinor)} /> : null}
+            {d.gst.waitingTaxMinor ? <Field label="Waiting, not taken off yet" value={money(d.gst.waitingTaxMinor)} /> : null}
           </View></Panel>
-          <Txt v="small" c={color.ink3}>An estimate to plan with. The GST on your purchases has not been compared with GSTR-2B. Check it before you file, and ask your accountant which expenses qualify for GST credit.</Txt>
+          {d.gst.waitingTaxMinor && can('accounting.gst.view') ? <Button kind="secondary" label="See GST on purchases" onPress={() => router.push('/gst-credit')} /> : null}
+          <Txt v="small" c={color.ink3}>An estimate to plan with. GST on purchases counts once it is claimed. Compare the figures with the GST portal before you file, and ask your accountant which expenses qualify for GST credit.</Txt>
         </>
       )}
     </QueryScreen>
