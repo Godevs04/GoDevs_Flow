@@ -51,3 +51,21 @@ export const agree = (o: { orgId: string }, features: Record<string, unknown>) =
 /** What Growth has, and what Professional adds. */
 export const DEALERS = { 'wholesale.price_lists': true, 'wholesale.sales_orders': true };
 export const ADVANCED = { ...DEALERS, 'wholesale.advanced': true };
+/** Balance of the account with this subtype, whatever its number. */
+export const ledgerOf = (o: Org, subtype: string) => inTenant(o, async () => {
+  const r = await db().journalLine.aggregate({ where: { account: { subtype } }, _sum: { debitMinor: true, creditMinor: true } });
+  return Number(r._sum.debitMinor ?? 0) - Number(r._sum.creditMinor ?? 0);
+});
+/** The books and the rows of GST credit say the same. For shops without purchases from before the credit had states. */
+export async function creditAgrees(o: Org) {
+  const s = await inTenant(o, () => db().gstCredit.aggregate({ _sum: Object.fromEntries(['waiting', 'claimed', 'givenBack', 'lost'].flatMap((p) => ['Cgst', 'Sgst', 'Igst', 'Cess'].map((h) => [`${p}${h}Minor`, true]))) as Record<string, true> }));
+  const sum = (k: string) => Number((s._sum as Json)[k] ?? 0);
+  const all = (p: string) => ['Cgst', 'Sgst', 'Igst', 'Cess'].reduce((a, h) => a + sum(`${p}${h}Minor`), 0);
+  expect([await ledgerOf(o, 'gst_waiting'), await ledgerOf(o, 'gst_given_back'), await ledgerOf(o, 'gst_lost')]).toEqual([all('waiting'), all('givenBack'), all('lost')]);
+  expect([await ledger(o, '1301'), await ledger(o, '1302'), await ledger(o, '1303'), await ledger(o, '1304')]).toEqual(['Cgst', 'Sgst', 'Igst', 'Cess'].map((h) => sum(`claimed${h}Minor`)));
+}
+/** Claims all that can be claimed of a purchase, as somebody who saw the bill on the portal. */
+export async function claimGst(o: Org, receiptId: string, returnMonth = daysOn(0).slice(0, 7)) {
+  const c = (await get(o.token, `/gst-credits?list=all&receiptId=${receiptId}`)).items[0];
+  return made(post(o.token, '/gst-credits/claim', { items: [{ creditId: c.id, amountMinor: c.claimableMinor }], returnMonth, received: true, forBusiness: true, seenOnPortal: true }));
+}

@@ -89,6 +89,17 @@ describe('construction gaps', () => {
     const rb = await api().post(`/api/v1/construction/contracts/${wo2.body.id}/bills`).set(auth(o.token)).send({ workDoneMinor: 10_000_000 });
     const ra = await api().post(`/api/v1/construction/ra-bills/${rb.body.id}/approve`).set(auth(o.token));
     expect(ra.body).toMatchObject({ itc: true, tdsMinor: 200_000, retentionMinor: 500_000, netPayableMinor: 10_000_000 + 1_800_000 - 500_000 - 200_000 });
+    // Its GST waits like that of any purchase, and is claimed by a person. Afterwards the bill cannot be reversed before the claim is.
+    expect(await accountBal(o.token, '1301') + await accountBal(o.token, '1302')).toBe(0);
+    const gst = async () => (await api().get('/api/v1/financials/gst').set(auth(o.token))).body;
+    expect(await gst()).toMatchObject({ inputTaxMinor: 0, waitingTaxMinor: 1_800_000 });
+    const waits = (await api().get('/api/v1/gst-credits').set(auth(o.token))).body.items;
+    expect(waits).toMatchObject([{ raBillId: rb.body.id, receiptId: null, supplierName: 'Kongu Structurals', waitingMinor: 1_800_000, claimableMinor: 1_800_000, match: { result: 'missing' } }]);
+    const claimed = await api().post('/api/v1/gst-credits/claim').set(auth(o.token)).send({ items: [{ creditId: waits[0].id, amountMinor: 1_800_000 }], returnMonth: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 7), received: true, forBusiness: true, seenOnPortal: true });
+    expect(claimed.status).toBe(201);
+    expect(await gst()).toMatchObject({ inputTaxMinor: 1_800_000, waitingTaxMinor: 0 });
+    const reverse = await api().post(`/api/v1/construction/ra-bills/${rb.body.id}/reverse`).set(auth(o.token)).send({ reason: 'Measured wrongly' });
+    expect([reverse.status, reverse.body.error.message]).toEqual([409, expect.stringMatching(/Take the claim back first/)]);
     const pay = await api().post(`/api/v1/construction/contracts/${wo2.body.id}/payments`).set(auth(o.token)).send({ amountMinor: 5_000_000, method: 'bank' });
     expect(pay.status).toBe(201);
     expect(pay.body.tdsMinor).toBe(200_000);

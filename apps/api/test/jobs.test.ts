@@ -213,7 +213,7 @@ describe('background exports', () => {
     const gst = await runExport(o.token, { kind: 'statement:gst', params: { from: '2000-01-01', to: '2099-12-31' } });
     const gstText = (await download(o.token, gst.id)).text;
     expect(gstText).toContain('Outward,18,Sales B2C,100.00,9.00,9.00,0.00,0.00');
-    expect(gstText).toContain('GST on purchases (not checked with GSTR-2B),0.00');
+    expect(gstText).toContain('GST claimed on purchases,0.00');
     expect(gstText).toContain('Estimated GST to pay,18.00');
     expect(gstText).not.toMatch(/input tax credit/i);
     for (const kind of ['balance-sheet', 'cash-flow']) expect((await runExport(o.token, { kind: `statement:${kind}`, params: {} })).status).toBe('succeeded');

@@ -6,8 +6,8 @@
 
 | Part | State |
 |---|---|
-| 1. Database, rules, reading the file | Written and tested. Nothing in the program uses it yet |
-| 2. Server | Open |
+| 1. Database, rules, reading the file | Written and tested |
+| 2. Server | Written and tested. All 18 planned cases pass |
 | 3. Website | Open |
 | 4. Phone | Open |
 | 5. All tests, guide, acceptance report, trial on a copy of live | Open |
@@ -66,6 +66,7 @@ One migration, `20270106090000_gst_credit_states`. It only adds.
 | Table `gst_statements` | Each imported file: GSTIN, month, day it was made, fingerprint |
 | Table `gst_statement_documents` | The bills in it |
 
+- The three new accounts are found by their kind, not by a number, because a shop may use 1305 for something of its own.
 - Every table belongs to one business, with the separation rule.
 - The database itself refuses negative amounts, more claimed than there was, and two valid files for one GSTIN and month.
 - No existing row changes. There is no fill-in for old purchases.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { db } from '../src/db/client';
 import { businessOrg, openTill, product, useDatabase } from './helpers';
-import { booksAgree, cash, daysOn, get, inTenant, ledger, made, patch, post, read, refused, secondBranch, stock, type Json, type Org } from './pack-kit';
+import { booksAgree, cash, claimGst, creditAgrees, daysOn, get, inTenant, ledger, ledgerOf, made, patch, post, read, refused, secondBranch, stock, type Json, type Org } from './pack-kit';
 
 useDatabase();
 const GSTIN = '33ABCDE1234F1Z5';
@@ -106,13 +106,16 @@ describe('buying without a GSTIN of one\'s own', () => {
     // The other way round: credit that was taken is given back, though the shop has no GSTIN any more.
     const c = await made(buy(o, s.id, p.id, 10, 10_000));
     expect(c.taxUse).toBe('credit');
-    expect(await report(o)).toMatchObject({ inputTaxMinor: 18_000 });
+    expect(await report(o)).toMatchObject({ inputTaxMinor: 0, waitingTaxMinor: 18_000 });
+    await claimGst(o, c.id);
+    expect(await report(o)).toMatchObject({ inputTaxMinor: 18_000, waitingTaxMinor: 0 });
     await register(o, '');
     expect(await made(post(o.token, `/purchases/${c.id}/return`, { lines: [{ index: 0, qtyMilli: 10_000 }], reason: 'Broken' }))).toMatchObject({ taxUse: 'credit' });
     expect(await credit(o)).toBe(0);
     expect(await ledger(o, '1200')).toBe(0);
-    expect(await report(o)).toMatchObject({ inputTaxMinor: 0 });
+    expect(await report(o)).toMatchObject({ inputTaxMinor: 0, waitingTaxMinor: 0 });
     await booksAgree(o);
+    await creditAgrees(o);
   });
 
   it('decides branch by branch', async () => {
@@ -122,9 +125,12 @@ describe('buying without a GSTIN of one\'s own', () => {
     const s = await supplier(o, GSTIN);
     const p = await lamp(o);
     expect((await made(buy(o, s.id, p.id, 1, 10_000))).taxUse).toBe('cost');
-    expect((await made(buy(o, s.id, p.id, 1, 10_000, {}, { branchId: two.branchId, warehouseId: two.warehouseId }))).taxUse).toBe('credit');
-    expect(await ledger(o, '1301') + await ledger(o, '1302')).toBe(1_800);
+    const there = await made(buy(o, s.id, p.id, 1, 10_000, {}, { branchId: two.branchId, warehouseId: two.warehouseId }));
+    expect(there.taxUse).toBe('credit');
+    expect([await ledgerOf(o, 'gst_waiting'), await credit(o)]).toEqual([1_800, 0]);
     expect(await ledger(o, '1200')).toBe(21_800);
+    await claimGst(o, there.id);
+    expect(await ledger(o, '1301') + await ledger(o, '1302')).toBe(1_800);
     expect(await report(o)).toMatchObject({ inputTaxMinor: 1_800 });
   });
 
@@ -135,7 +141,7 @@ describe('buying without a GSTIN of one\'s own', () => {
     let seed = 20270101;
     const n = (max: number) => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((seed / 2_147_483_648) * max); };
     const receipts: Json[] = [];
-    let [registered, done] = [false, 0];
+    let [registered, done, claims, back] = [false, 0, 0, 0];
     for (let i = 0; i < 70; i++) {
       const p = items[n(2)]!;
       const what = n(10);
@@ -145,25 +151,42 @@ describe('buying without a GSTIN of one\'s own', () => {
       else if (what < 7) r = await post(o.token, '/sales', { branchId: o.branchId, lines: [{ productId: p.id, qtyMilli: 1_000 * (1 + n(3)) }], payments: cash(10_000_000) });
       else if (receipts.length) { const x = receipts[n(receipts.length)]!; r = what < 9 ? await post(o.token, `/purchases/${x.id}/return`, { lines: [{ index: 0, qtyMilli: 1_000 }], reason: 'Broken' }) : await post(o.token, `/purchases/${x.id}/void`, { reason: 'Typed twice' }); }
       if (r && r.status < 300) done++;
+      // Now and then somebody claims what waits, or takes a claim back.
+      if (registered && i % 3 === 0) {
+        const open = (await get(o.token, '/gst-credits?list=waiting')).items.filter((c: Json) => c.claimableMinor);
+        if (open.length) { const c = open[n(open.length)]; await made(post(o.token, '/gst-credits/claim', { items: [{ creditId: c.id, amountMinor: c.claimableMinor }], returnMonth: daysOn(0).slice(0, 7), received: true, forBusiness: true, seenOnPortal: true })); claims++; }
+      }
+      if (i % 11 === 5) {
+        const had = (await get(o.token, '/gst-credits?list=claimed')).items[0];
+        const claim = had && (await get(o.token, `/gst-credits/${had.id}`)).entries.find((e: Json) => e.step === 'claim' && !e.takenBack);
+        const u = claim && await post(o.token, `/gst-credits/${had.id}/unclaim`, { entryId: claim.id, reason: 'By mistake' });
+        // Refused where goods went back meanwhile.
+        if (u) { expect([200, 409]).toContain(u.status); if (u.status === 200) back++; }
+      }
       expect(r?.status ?? 200).toBeLessThan(500);
     }
     expect(done).toBeGreaterThan(40);
+    expect(claims).toBeGreaterThan(5);
+    expect(back).toBeGreaterThan(0);
     // The value report rounds each item once.
     expect(Math.abs(await valued(o) - await ledger(o, '1200'))).toBeLessThanOrEqual(2);
     let held = 0; for (const a of CREDIT) held += await ledger(o, a);
+    expect(held).toBeGreaterThan(0);
     expect((await report(o)).inputTaxMinor).toBe(held);
+    expect((await report(o)).waitingTaxMinor).toBe(await ledgerOf(o, 'gst_waiting'));
     await booksAgree(o);
+    await creditAgrees(o);
   }, 90_000);
 });
 
 describe('what must stay as it was', () => {
-  it('a registered shop has the credit of a registered supplier, and its cost is without GST', async () => {
+  it('a registered shop keeps the GST of a registered supplier apart, as waiting, and its cost is without GST', async () => {
     const o = await shop(GSTIN);
     const p = await lamp(o);
     expect(await made(buy(o, (await supplier(o, GSTIN)).id, p.id, 10, 10_000))).toMatchObject({ taxUse: 'credit', totalMinor: 118_000 });
-    expect([await ledger(o, '1200'), await ledger(o, '1301'), await ledger(o, '1302')]).toEqual([100_000, 9_000, 9_000]);
+    expect([await ledger(o, '1200'), await ledgerOf(o, 'gst_waiting'), await credit(o)]).toEqual([100_000, 18_000, 0]);
     expect(await item(o, p.id)).toMatchObject({ avgCostMinor: 10_000, purchasePriceMinor: 10_000 });
-    expect(await report(o)).toMatchObject({ inputTaxMinor: 18_000, netPayableMinor: -18_000 });
+    expect(await report(o)).toMatchObject({ inputTaxMinor: 0, waitingTaxMinor: 18_000, netPayableMinor: 0 });
   });
 
   it('a supplier without a GSTIN: the full price is the cost, a typed rate is refused, and nothing is taken for reverse charge', async () => {

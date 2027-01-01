@@ -68,6 +68,13 @@ export async function ensureChartOfAccounts(_session?: unknown) {
   await db().account.createMany({ data: DEFAULT_ACCOUNTS.map((a) => ({ ...a, system: true })), skipDuplicates: true });
 }
 
+/** The first account number that is free, from `from` on. */
+export async function freeCode(from: number) {
+  const used = new Set((await db().account.findMany({ where: { code: { gte: String(from), lt: String(from + 400) } }, select: { code: true } })).map((a) => a.code));
+  for (let n = from; n < from + 400; n++) if (!used.has(String(n))) return String(n);
+  throw new AppError('INVALID_STATE', 'There is no free account number left in this range');
+}
+
 export interface PostingLine {
   account: string; // account code
   debit?: number;

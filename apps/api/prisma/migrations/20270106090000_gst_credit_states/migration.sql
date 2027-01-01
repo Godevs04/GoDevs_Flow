@@ -3,7 +3,7 @@
 -- Way back: an older server ignores the tables. It reads every purchase, but counts waiting GST as credit again (docs/product/GST_CREDIT_STATES_SCOPE.md, section 8).
 
 -- CreateEnum
-CREATE TYPE "GstCreditStep" AS ENUM ('claim', 'unclaim', 'give_back', 'claim_again', 'lose', 'supplier_return');
+CREATE TYPE "GstCreditStep" AS ENUM ('claim', 'unclaim', 'give_back', 'claim_again', 'lose', 'supplier_return', 'cancel');
 
 -- CreateEnum
 CREATE TYPE "GstDocumentKind" AS ENUM ('bill', 'credit_note', 'debit_note');

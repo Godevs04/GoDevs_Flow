@@ -118,8 +118,10 @@ enum GstCreditStep {
   claim_again
   /// Too late, or the goods are gone: waiting to lost.
   lose
-  /// Goods went back to the supplier: the bill is smaller.
+  /// Goods went back to the supplier: the bill is smaller. With a return month where the GST was claimed already.
   supplier_return
+  /// The purchase was cancelled.
+  cancel
 }
 
 /// One step of a credit. Only added, never changed or deleted.

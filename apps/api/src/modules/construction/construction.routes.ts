@@ -16,6 +16,7 @@ import { requireTenant } from '../../lib/tenant-context';
 import { dateStr, minor, uuid, optStr, qtyMilli, rate } from '../../lib/z';
 import { requirePermission } from '../../middleware/auth';
 import { assertRoomFor } from '../core/limits';
+import { cancelCredit, startCredit } from '../accounting/gst-credit.service';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { dispatchTransfer } from '../inventory/operations.service';
 import { drawerChoice } from '../sales/cash-drawer';
@@ -635,7 +636,7 @@ async function loadBill(req: Request) {
 }
 
 /**
- * Approving an RA bill books it: subcontract cost and (for a GST-registered contractor) input GST against
+ * Approving an RA bill books it: subcontract cost and (for a GST-registered contractor) GST as waiting credit against
  * the contractor's payable, with retention held separately and TDS u/s 194C credited to TDS payable.
  * For an unregistered contractor GST is part of the cost and no credit is taken.
  */
@@ -660,11 +661,12 @@ constructionRouter.post('/construction/ra-bills/:id/approve', requirePermission(
     const party = { type: 'supplier' as const, id: c.supplierId };
     const ref = { kind: 'ra_bill', id: b.id, number: b.number };
     const cost = b.workDoneMinor + (tax.itc ? 0 : b.taxMinor);
+    const waiting = tax.itc ? await startCredit({ raBillId: b.id }, { branchId: p.branchId, billDate: b.date }, { cgst: b.cgstMinor, sgst: b.sgstMinor, igst: b.igstMinor, cess: 0 }) : [];
     await postJournal(ctx, {
       date: b.date, memo: `RA bill ${b.number} — ${c.supplierName ?? ''} (${p.code})${tax.tdsMinor ? ` · TDS 194C ${rupees(tax.tdsMinor)}` : ''}`, source: ref, postingKey: `ra-bill:${b.id}`, branchId: p.branchId,
       lines: [
         { account: PACK_ACCOUNTS.subcontract.code, debit: cost },
-        ...(tax.itc ? [{ account: '1301', debit: b.cgstMinor }, { account: '1302', debit: b.sgstMinor }, { account: '1303', debit: b.igstMinor }] : []),
+        ...waiting,
         { account: '2000', credit: net, party }, { account: PACK_ACCOUNTS.retention.code, credit: b.retentionMinor }, { account: PACK_ACCOUNTS.tds194c.code, credit: tax.tdsMinor },
       ],
     });
@@ -709,6 +711,7 @@ constructionRouter.post('/construction/ra-bills/:id/reverse', requirePermission(
         AND "payableMinor" - "paidMinor" >= ${b.netPayableMinor} AND "retentionHeldMinor" - "retentionReleasedMinor" >= ${b.retentionMinor}`);
     if (n !== 1) throw new AppError('CONFLICT', 'The work order was paid just now; reload');
     await db().raBill.updateMany({ where: { tdsCoveredById: b.id }, data: { tdsCoveredById: null } });
+    await cancelCredit(ctx, { raBillId: b.id }, reason);
     await reverseSource(ctx, b.id, `Reversal of RA bill ${b.number}: ${reason}`);
     await voidCosts(b.id);
     return (await db().raBill.findUnique({ where: { id: b.id } }))!;

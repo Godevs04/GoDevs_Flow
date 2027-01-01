@@ -11420,7 +11420,7 @@ ALTER TABLE sales_invoices ADD COLUMN     "sellerScheme" "GstScheme";
 -- Way back: an older server ignores the tables. It reads every purchase, but counts waiting GST as credit again (docs/product/GST_CREDIT_STATES_SCOPE.md, section 8).
 
 -- CreateEnum
-CREATE TYPE "GstCreditStep" AS ENUM ('claim', 'unclaim', 'give_back', 'claim_again', 'lose', 'supplier_return');
+CREATE TYPE "GstCreditStep" AS ENUM ('claim', 'unclaim', 'give_back', 'claim_again', 'lose', 'supplier_return', 'cancel');
 
 -- CreateEnum
 CREATE TYPE "GstDocumentKind" AS ENUM ('bill', 'credit_note', 'debit_note');
@@ -13235,7 +13235,7 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
   SELECT gen_random_uuid()::text, 'd9eb6130da567bda811e61ac49dd9933a2b8702bba22c9a603f1dcbd3457973e', now(), '20270105090000_gst_scheme', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270105090000_gst_scheme');
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
-  SELECT gen_random_uuid()::text, 'b637633053ac88cce6b925b617e3c8b26d99691b77a204b9c1cbfb5c10fe5643', now(), '20270106090000_gst_credit_states', 1
+  SELECT gen_random_uuid()::text, '0e762b524a94534ce033e3c7b9bc3a6f7a5493108930aa63032eccf79f98a03c', now(), '20270106090000_gst_credit_states', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270106090000_gst_credit_states');
 
 COMMIT;

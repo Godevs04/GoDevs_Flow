@@ -18,7 +18,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     key: 'org_admin',
     name: 'Organisation Admin',
     description: 'Configures the organisation, users, roles and modules.',
-    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.summary.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure', 'automobile.*', 'logistics.*', 'education.*', 'real-estate.*'],
+    permissions: ['core.*', 'catalog.*', 'inventory.*', 'purchasing.*', 'crm.*', 'pos.*', 'restaurant.*', 'retail.*', 'pharmacy.*', 'manufacturing.*', 'services.*', 'electronics.*', 'wholesale.*', 'hrm.*', 'accounting.account.view', 'accounting.summary.view', 'accounting.gst.view', 'accounting.expense.view', 'accounting.expense.create', 'hotel.*', 'salon.*', 'healthcare.patient.view', 'healthcare.patient.create', 'healthcare.patient.edit', 'healthcare.appointment.view', 'healthcare.appointment.create', 'healthcare.appointment.edit', 'healthcare.doctor.view', 'healthcare.doctor.manage', 'healthcare.report.view', 'healthcare.settings.configure', 'automobile.*', 'logistics.*', 'education.*', 'real-estate.*'],
   },
   {
     key: 'branch_manager',
@@ -123,7 +123,7 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
     description: 'Read-only access to records and the audit log.',
     permissions: [
       ...view('core', 'organization', 'branch', 'warehouse', 'user', 'role', 'audit'),
-      'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.expense.view', 'accounting.bank.view', 'accounting.asset.view', 'accounting.period.view',
+      'core.audit.export', 'accounting.account.view', 'accounting.journal.view', 'accounting.report.view', 'accounting.gst.view', 'accounting.expense.view', 'accounting.bank.view', 'accounting.asset.view', 'accounting.period.view',
       'inventory.stock.view', 'inventory.valuation.view', 'pos.sale.view', 'pos.report.view', 'purchasing.order.view', 'purchasing.receipt.view', 'crm.customer.view',
       'hotel.room.view', 'hotel.reservation.view', 'hotel.folio.view', 'hotel.housekeeping.view', 'hotel.report.view',
       'automobile.vehicle.view', 'automobile.job.view', 'automobile.estimate.view', 'automobile.reminder.view', 'logistics.shipment.view', 'logistics.trip.view', 'logistics.expense.view', 'logistics.fleet.view', 'logistics.report.view',

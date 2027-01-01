@@ -54,13 +54,17 @@ describe('Starter', () => {
     const s = await starter();
     await trade(s);
     const sup = await made(post(s.t, '/suppliers', { name: 'Mill', gstin: '33ABCDE1234F1Z5' }));
-    await made(post(s.t, '/purchases', { supplierId: sup.id, branchId: s.branchId, lines: [{ productId: s.productId, qtyMilli: 1000, unitPriceMinor: 40_000, taxRate: 500 }] }));
+    const bought = await made(post(s.t, '/purchases', { supplierId: sup.id, branchId: s.branchId, lines: [{ productId: s.productId, qtyMilli: 1000, unitPriceMinor: 40_000, taxRate: 500 }] }));
     const m = await made(read(s.t, '/money/summary'));
     expect(m).toMatchObject({
       moneyInMinor: 105_000, moneyOutMinor: 11_800, cashMinor: 93_200, bankMinor: 0, expensesMinor: 11_800,
       owedToYou: { totalMinor: 105_000, count: 1 }, youOwe: { totalMinor: 42_000, count: 1 },
-      gst: { outputTaxMinor: 10_000, inputTaxMinor: 2_000, netPayableMinor: 8_000, expenseTaxMinor: 1_800 },
+      gst: { outputTaxMinor: 10_000, inputTaxMinor: 0, waitingTaxMinor: 2_000, netPayableMinor: 10_000, expenseTaxMinor: 1_800 },
     });
+    // Starter has no accounting module, and claims all the same.
+    const c = (await made(read(s.t, `/gst-credits?receiptId=${bought.id}`))).items[0];
+    await made(post(s.t, '/gst-credits/claim', { items: [{ creditId: c.id, amountMinor: 2_000 }], returnMonth: today().slice(0, 7), received: true, forBusiness: true, seenOnPortal: true }));
+    expect((await made(read(s.t, '/money/summary'))).gst).toMatchObject({ outputTaxMinor: 10_000, inputTaxMinor: 2_000, waitingTaxMinor: 0, netPayableMinor: 8_000 });
     expect(m.owedToYou.top[0]).toMatchObject({ name: 'Credit customer', amountMinor: 105_000 });
   });
 

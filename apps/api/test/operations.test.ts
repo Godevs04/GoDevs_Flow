@@ -59,7 +59,8 @@ describe('purchasing and inventory', () => {
     expect(supAfter.body.receipts[0].balanceMinor).toBe(0);
 
     const gst = await api().get('/api/v1/financials/gst').set(auth(o.token));
-    expect(gst.body.inputTaxMinor).toBe(3_600);
+    // The GST of the purchase waits: it is not taken off before somebody claims it.
+    expect(gst.body).toMatchObject({ inputTaxMinor: 0, waitingTaxMinor: 3_600, netPayableMinor: sale.body.taxMinor });
     expect(gst.body.outputTaxMinor).toBe(sale.body.taxMinor);
     expect(await tb(o.token)).toBe(true);
 

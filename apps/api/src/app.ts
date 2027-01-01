@@ -18,6 +18,7 @@ import { orgRouter } from './modules/core/org.routes';
 import { usersRouter } from './modules/core/users.routes';
 import { platformRouter } from './modules/platform/platform.routes';
 import { accountingRouter } from './modules/accounting/accounting.routes';
+import { gstCreditRouter } from './modules/accounting/gst-credit.routes';
 import { openingRouter } from './modules/opening/opening.routes';
 import { catalogRouter } from './modules/catalog/catalog.routes';
 import { crmRouter } from './modules/crm/crm.routes';
@@ -151,7 +152,7 @@ export function createApp() {
   v1.use(['/products', '/stock', '/serials', '/sales', '/sales-orders', '/quotations'], hideCosts);
   v1.use(
     accountRouter, orgRouter, usersRouter, adminRouter,
-    catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, openingRouter, printingRouter, reportsRouter,
+    catalogRouter, crmRouter, inventoryRouter, salesRouter, purchasingRouter, accountingRouter, gstCreditRouter, openingRouter, printingRouter, reportsRouter,
     receiptFilesRouter, packsRouter, gridRouter, expiryNoticesRouter, holdsRouter, priceListsRouter, dealersRouter, photoRouter, promotionsRouter, restaurantRouter, retailRouter, electronicsRouter, manufacturingRouter, servicesRouter, hrmRouter, payrollRouter,
     hotelRouter,
     healthcareRouter, salonRouter,

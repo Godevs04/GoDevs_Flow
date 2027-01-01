@@ -9,6 +9,7 @@ import { requireTenant } from '../../lib/tenant-context';
 import { itemMrpProblem } from '../catalog/mrp';
 import { boughtIn, loadPacks } from '../catalog/packs';
 import { cashPaidOut, cashPutBack, type DrawerChoice } from '../sales/cash-drawer';
+import { cancelCredit, returnCredit, startCredit } from '../accounting/gst-credit.service';
 import { METHOD_ACCOUNT, postJournal, reverseSource } from '../accounting/ledger.service';
 import { moveStock, receiveSerials, shiftSerials, takeOutAtCost, updateAverageCost, upsertBatch } from '../inventory/stock.service';
 import { branchContext, inCurrentGstMonth } from '../sales/sales.service';
@@ -61,7 +62,8 @@ type Taxes = { taxableMinor: number; cgstMinor: number; sgstMinor: number; igstM
 type TaxUse = 'credit' | 'cost';
 /** What a line or a bill is worth in the books: without its GST where that is input credit, else with it. */
 const bookedValue = (use: TaxUse, c: Taxes) => c.taxableMinor + (use === 'cost' ? c.cgstMinor + c.sgstMinor + c.igstMinor + c.cessMinor : 0);
-/** The input GST accounts, for a bill whose GST is credit. */
+const headsOf = (c: Taxes) => ({ cgst: c.cgstMinor, sgst: c.sgstMinor, igst: c.igstMinor, cess: c.cessMinor });
+/** The input GST accounts, where purchases older than the states of credit were booked. */
 const creditOf = (use: TaxUse, c: Taxes) => (use === 'cost' ? [] : [{ account: '1301', amount: c.cgstMinor }, { account: '1302', amount: c.sgstMinor }, { account: '1303', amount: c.igstMinor }, { account: '1304', amount: c.cessMinor }]);
 
 const day = (v: string | undefined) => (v ? new Date(v) : null);
@@ -98,8 +100,8 @@ export async function findReceiptByKey(idempotencyKey: string) {
 
 /**
  * Goods receipt with the supplier's bill: stock comes in (batches, expiry, serials), average cost is
- * updated from the taxable value, input GST is claimed and the supplier is credited. A branch without a GSTIN
- * claims none: there the GST is part of what the goods cost.
+ * updated from the taxable value, the GST is put aside as waiting credit and the supplier is credited. A branch without
+ * a GSTIN has no credit: there the GST is part of what the goods cost.
  */
 export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
   if (!input.lines.length) throw new AppError('VALIDATION_FAILED', 'Add the items received');
@@ -243,11 +245,12 @@ export async function createReceipt(ctx: Ctx, input: ReceiptInput) {
     });
 
     const party = { type: 'supplier' as const, id: supplier.id };
+    const waiting = taxUse === 'credit' ? await startCredit({ receiptId }, { branchId: branch.id, billDate: gstDate }, headsOf(calc)) : [];
     await postJournal(ctx, {
       memo: `Purchase ${number} from ${supplier.name}${input.supplierInvoiceNo ? ` (bill ${input.supplierInvoiceNo})` : ''}`, source: ref, postingKey: `purchase:${receiptId}`, branchId: branch.id,
       lines: [
         { account: '1200', debit: stockValue }, { account: '6500', debit: expenseValue },
-        ...creditOf(taxUse, calc).map((x) => ({ account: x.account, debit: x.amount })),
+        ...waiting,
         { account: '6400', debit: calc.roundOffMinor },
         { account: '2000', credit: calc.totalMinor, party },
       ],
@@ -331,13 +334,14 @@ export async function createPurchaseReturn(ctx: Ctx, receiptId: string, input: {
         taxSummary: { create: calc.taxSummary.map((t, n) => ({ seq: n + 1, ...t })) },
       },
     });
+    const back = rc.taxUse === 'credit' ? await returnCredit(ctx, rc.id, headsOf(calc), `Returned with ${number}`) : null;
     await postJournal(ctx, {
       memo: `Purchase return ${number} against ${rc.number}`, source: ref, postingKey: `purchase-return:${id}`, branchId,
       lines: [
         { account: '2000', debit: calc.totalMinor, party: { type: 'supplier', id: rc.supplierId } },
         { account: '1200', credit: stockValue }, { account: '6500', credit: bookedValue(rc.taxUse, calc) - stockValue - costDifference },
         ...(costDifference > 0 ? [{ account: '5200', credit: costDifference }] : costDifference < 0 ? [{ account: '5200', debit: -costDifference }] : []),
-        ...creditOf(rc.taxUse, calc).map((x) => ({ account: x.account, credit: x.amount })),
+        ...(back ?? creditOf(rc.taxUse, calc).map((x) => ({ account: x.account, credit: x.amount }))),
         { account: '6400', credit: calc.roundOffMinor },
       ],
     });
@@ -364,6 +368,7 @@ export async function voidPurchaseReceipt(ctx: Ctx, receiptId: string, reason: s
     if (!inCurrentGstMonth(rc.date)) throw new AppError('INVALID_STATE', `${rc.number} belongs to an earlier month, whose GST return may already be filed. Make a purchase return instead; it counts in this month.`);
     if (rc.returns.length) throw new AppError('INVALID_STATE', 'Items on this goods receipt were returned. Return the rest instead of cancelling.');
     if (rc.allocations.length) throw new AppError('INVALID_STATE', 'A supplier payment was made against this bill. Cancel that payment first.');
+    await cancelCredit(ctx, { receiptId: rc.id }, reason);
     const ref = { kind: 'purchase_receipt_void', id: rc.id, number: rc.number };
     let costDifference = 0;
     for (const m of await tx.stockMovement.findMany({ where: { refId: rc.id, type: 'purchase' }, orderBy: { date: 'asc' } })) {
