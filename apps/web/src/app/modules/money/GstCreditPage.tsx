@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileJson, HandCoins, Hourglass, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { claimQuestions, CREDIT_DISCLAIMER, CREDIT_FOUND, CREDIT_STEP, creditRemark, creditStep, giveBackNote, likelyMonth, monthName, returnMonths, taxTotal, type CreditMatch, type CreditStepAsk, type TaxAmounts } from '@godevsflow/shared/billing';
+import { claimQuestions, CREDIT_DISCLAIMER, CREDIT_FOUND, CREDIT_STEP, creditRemark, creditStep, giveBackNote, likelyMonth, monthName, returnMonths, statementNote, taxTotal, type CreditMatch, type CreditStepAsk, type TaxAmounts } from '@godevsflow/shared/billing';
 import { postOnce, tenantApi } from '../../../lib/api';
 import { countOf, date, money } from '../../../lib/format';
 import { useCan, useGstCredit, useTenant, useWhyNoCredit } from '../../../lib/session';
@@ -52,12 +52,12 @@ export function GstCreditPage() {
   });
   const statements = useQuery({ queryKey: ['gst-statements'], queryFn: () => tenantApi.get<{ items: Statement[] }>('/gst-statements'), enabled: all });
   const read = useMutation({
-    mutationFn: (text: string) => tenantApi.postText<{ outcome: string; month: string; added: number; missing: number }>('/gst-statements', text),
+    mutationFn: (text: string) => tenantApi.postText<{ outcome: string; month: string; added: number; missing: number; leftOut: unknown[] }>('/gst-statements', text),
     onSuccess: (r) => {
       changed();
       setChosen(new Map());
       if (r.outcome === 'same') toast.success(`This file for ${monthName(r.month)} was read before`);
-      else toast.success(`GSTR-2B for ${monthName(r.month)}: ${countOf(r.added, 'bill or note', 'bills and notes')} read${r.missing ? `. ${countOf(r.missing, 'bill')} still missing: read the other parts of the file too` : ''}`);
+      else toast.success(`GSTR-2B for ${monthName(r.month)}: ${countOf(r.added, 'bill or note', 'bills and notes')} read${r.missing ? `. ${countOf(r.missing, 'bill')} still missing: read the other parts of the file too` : ''}${r.leftOut.length ? '. Open it below: not everything in it was used' : ''}`);
     },
     onError: toast.error,
   });
@@ -105,7 +105,7 @@ export function GstCreditPage() {
               <li key={x.id}>
                 <button onClick={() => setStatement(x)} className="rounded-control border border-line bg-solid px-3 py-1.5 text-left text-[13px] hover:border-brand">
                   <span className="block font-medium">{monthName(x.month)}</span>
-                  <span className="block text-2xs text-ink-3">{countOf(x.readCount, 'bill')}, file of {date(x.generatedOn)}{x.missing ? <b className="text-warning"> · {x.missing} missing</b> : null}</span>
+                  <span className="block text-2xs text-ink-3">{countOf(x.readCount, 'bill')}, file of {date(x.generatedOn)}{x.missing ? <b className="text-warning"> · {x.missing} missing</b> : x.leftOut.length ? <b className="text-warning"> · not all used</b> : null}</span>
                 </button>
               </li>
             ))}
@@ -163,7 +163,7 @@ export function GstCreditPage() {
 }
 
 const EMPTY: Record<List, string> = { waiting: 'No GST is waiting', claimed: 'Nothing claimed yet', unpaid: 'No claimed bill is unpaid for more than 180 days', given_back: 'Nothing was given back', late: 'Nothing is too late', lost: 'Nothing was lost', all: 'No purchases with GST yet' };
-const Note = ({ tone, children }: { tone: 'warning' | 'danger'; children: React.ReactNode }) => <p role="status" className={`mb-4 rounded-control px-4 py-2.5 text-[13px] ${tone === 'danger' ? 'bg-danger-soft' : 'bg-warning-soft'}`}>{children}</p>;
+const Note = ({ tone, children }: { tone: 'warning' | 'danger'; children: React.ReactNode }) => <div role="status" className={`mb-4 rounded-control px-4 py-2.5 text-[13px] ${tone === 'danger' ? 'bg-danger-soft' : 'bg-warning-soft'}`}>{children}</div>;
 
 function MonthField({ months, value, onChange }: { months: string[]; value: string; onChange: (m: string) => void }) {
   return <Field label="In the GST return for" className="max-w-xs">{(f) => <Select {...f} value={value} onChange={(e) => onChange(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</Select>}</Field>;
@@ -284,14 +284,19 @@ function StatementDrawer({ s, onClose }: { s: Statement; onClose: () => void }) 
   return (
     <Drawer open onClose={onClose} width={640} title={`GSTR-2B for ${monthName(s.month)}`} subtitle={`${s.gstin} · ${countOf(s.readCount, 'bill')} · file of ${date(s.generatedOn)}`}>
       {s.missing > 0 && <Note tone="warning">{countOf(s.missing, 'bill')} of this month {s.missing === 1 ? 'is' : 'are'} missing. The file seems to have more parts: read them too.</Note>}
-      {s.leftOut.length > 0 && <p className="mb-3 text-[13px] text-ink-2">Not used by the program: {s.leftOut.map((x) => `${x.count} in “${x.section}”`).join(', ')}. Look at these on the portal.</p>}
+      {s.leftOut.length > 0 && (
+        <Note tone="warning">
+          <p className="font-medium">Not used or not checked by the program. Look at these on the portal:</p>
+          <ul className="mt-1 list-disc pl-5">{s.leftOut.map((x) => <li key={x.section}>{statementNote(x)}</li>)}</ul>
+        </Note>
+      )}
       <Tabs value={show} onChange={(v) => { setShow(v); setPage(1); }} items={[{ value: 'unknown', label: 'Not in your purchases' }, { value: 'unavailable', label: 'Without credit' }, { value: 'notes', label: 'Credit and debit notes' }]} />
-      <p className="my-3 text-[13px] text-ink-3">{show === 'unknown' ? 'Bills a supplier reported for you that are not entered as a purchase. They can be expenses, goods still on the way, or a mistake of the supplier.' : show === 'unavailable' ? 'The portal says that these give no credit.' : 'Compare these with your purchase returns. The program changes nothing by itself.'}</p>
+      <p className="my-3 text-[13px] text-ink-3">{show === 'unknown' ? 'Bills a supplier reported for you that are not entered as a purchase. They can be expenses, goods still on the way, or a mistake of the supplier.' : show === 'unavailable' ? 'The portal says that these give no credit, or that it must be given back.' : 'Compare these with your purchase returns. The program changes nothing by itself.'}</p>
       {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !q.data ? <TableSkeleton rows={4} /> : !q.data.items.length ? <EmptyState title="None" /> : (
         <>
           <Table>
             <thead><tr><Th>Supplier</Th><Th>Number</Th><Th>Date</Th><Th align="right">GST</Th></tr></thead>
-            <tbody>{q.data.items.map((x) => <Tr key={x.id}><Td><p className="font-medium">{x.supplierName || '—'}</p><p className="font-mono text-2xs text-ink-3">{x.supplierGstin}</p></Td><Td className="font-mono">{x.number}{x.kind === 'credit_note' ? <span className="block font-sans text-2xs text-ink-3">Credit note</span> : x.kind === 'debit_note' ? <span className="block font-sans text-2xs text-ink-3">Debit note</span> : null}</Td><Td className="whitespace-nowrap">{date(x.date)}</Td><Td align="right">{money(taxTotal(x))}</Td></Tr>)}</tbody>
+            <tbody>{q.data.items.map((x) => <Tr key={x.id}><Td><p className="font-medium">{x.supplierName || '—'}</p><p className="font-mono text-2xs text-ink-3">{x.supplierGstin}</p></Td><Td className="font-mono">{x.number}{x.kind === 'credit_note' ? <span className="block font-sans text-2xs text-ink-3">Credit note</span> : x.kind === 'debit_note' ? <span className="block font-sans text-2xs text-ink-3">Debit note</span> : null}</Td><Td className="whitespace-nowrap">{date(x.date)}</Td><Td align="right">{x.available === 'reversed' && !taxTotal(x) ? 'Not stated' : money(taxTotal(x))}</Td></Tr>)}</tbody>
           </Table>
           <Pager page={page} total={q.data.total} limit={q.data.limit} onPage={setPage} />
         </>

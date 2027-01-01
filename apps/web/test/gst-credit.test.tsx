@@ -18,16 +18,17 @@ const credit = (id: string, o: object = {}) => ({
   claimUntil: '2099-11-30', late: false, unpaidMinor: 0, unpaidTooLongFrom: '2099-01-01', toGiveBackMinor: 0, claimAgainMinor: 0, entries: [], ...o,
 });
 const missing = { match: { result: 'missing', document: null } };
+let statements: object[], documents: object[];
 let items: object[], sent: { url: string; type: string; body: string }[];
 const session = (grants: string[], all = true) => useTenant.setState({ status: 'signed-in', branchId: 'b1', session: { user: { id: 'u', name: 'Asha', email: 'a@example.test' }, grants, activeModules: ['core', 'purchasing'], branchAccess: { all, branchIds: [] }, heldBack: [], organization: { gstScheme: 'regular' }, branches: [{ id: 'b1', name: 'Main', chargesGst: true, gstCredit: true }] } as never });
 beforeEach(() => {
-  [items, sent] = [[], []];
+  [items, sent, statements, documents] = [[], [], [], []];
   session(['*']);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const url = String(input);
     if (init.method === 'POST') sent.push({ url, type: (init.headers as Record<string, string>)['content-type']!, body: String(init.body) });
     const one = /gst-credits\/([a-z])$/.exec(url)?.[1];
-    const body = url.includes('/auth/refresh') ? { accessToken: 't', session: useTenant.getState().session } : one ? items.find((i) => (i as { id: string }).id === one) : url.includes('/gst-statements') ? (init.method === 'POST' ? { outcome: 'new', month, added: 3, missing: 0 } : { items: [] })
+    const body = url.includes('/auth/refresh') ? { accessToken: 't', session: useTenant.getState().session } : one ? items.find((i) => (i as { id: string }).id === one) : url.includes('/gst-statements') ? (init.method === 'POST' ? { outcome: 'new', month, added: 3, missing: 0, leftOut: [] } : url.includes('/documents') ? { items: documents, total: documents.length, limit: 50 } : { items: statements })
       : { items, total: items.length, limit: 50, more: false, summary: { waitingMinor: 36_000, claimedMinor: 0, givenBackMinor: 0, late: { count: 0, amountMinor: 0 }, soon: { count: 0, amountMinor: 0, until: null } } };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
@@ -79,6 +80,23 @@ it('sends the file as it is, and refuses an Excel sheet or a ZIP before sending'
   expect(sent).toEqual([]);
   give('2b.json');
   await waitFor(() => expect(sent).toEqual([{ url: expect.stringContaining('/gst-statements') as string, type: 'text/plain', body: '{"data":{}}' }]));
+});
+
+it('says what a file had that was not used, and what the portal wants back', async () => {
+  statements = [{ id: 's1', gstin: '33AAAAA0000A1Z5', month, generatedOn: `${month}-14`, readCount: 2, missing: 0, leftOut: [{ section: 'isd', count: 2 }, { section: 'field:newtax', count: 1 }, { section: 'missing:reversed', count: 1 }] }];
+  documents = [{ id: 'd1', kind: 'bill', supplierGstin: '33BBBBB1111B1Z3', supplierName: 'Kumar', number: 'A-1', date: `${month}-01`, totalMinor: 118_000, taxableMinor: 0, cgst: 0, sgst: 0, igst: 0, cess: 0, reverseCharge: false, available: 'reversed', reason: null }];
+  show();
+  fireEvent.click(await screen.findByText(/not all used/));
+  expect(await screen.findByText(/2 entries: credit passed on by a head office/)).toBeTruthy();
+  expect(screen.getByText(/unknown detail “newtax” in 1 place/)).toBeTruthy();
+  expect(screen.getByText(/names credit to give back \(rule 37A\)/)).toBeTruthy();
+  expect(await screen.findByText('Not stated')).toBeTruthy();
+});
+
+it('warns on a claimed bill whose credit the portal wants back', async () => {
+  items = [credit('a', { waitingMinor: 0, claimedMinor: 18_000, claimableMinor: 0, match: { result: 'unavailable', document: { month, available: 'reversed', reason: null, reverseCharge: false, tax: tax(0) } } })];
+  show('/?open=a');
+  expect(await screen.findByText(/asks you to give this credit back: the supplier did not pay the tax/)).toBeTruthy();
 });
 
 it('somebody who may only look finds nothing to press', async () => {

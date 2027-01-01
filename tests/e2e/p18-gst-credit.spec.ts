@@ -1,4 +1,5 @@
 /** GST on purchases: it waits, GSTR-2B is read from a file, a person claims it, and only then the GST to pay goes down. */
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, PASSWORD, SHOTS, test } from './fixtures';
 
@@ -27,7 +28,9 @@ async function shop(page: Page) {
   return { call, one };
 }
 const bill = (inum: string, o: object = {}) => ({ inum, dt: ddmm(today), val: 1180, rev: 'N', itcavl: 'Y', txval: 1000, cgst: 90, sgst: 90, igst: 0, cess: 0, ...o });
-const file = (gstin: string, inv: object[]) => ({ name: '2b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ data: { gstin, rtnprd: `${month.slice(5)}${month.slice(0, 4)}`, gendt: ddmm(today), docdata: { b2b: [{ ctin: THEM, trdnm: 'Kumar Traders', inv }] } } })) });
+const file = (gstin: string, inv: object[], more: object = {}) => ({ name: '2b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ data: { gstin, rtnprd: `${month.slice(5)}${month.slice(0, 4)}`, gendt: ddmm(today), docdata: { b2b: [{ ctin: THEM, trdnm: 'Kumar Traders', inv }], ...more } } })) });
+/** Made up and laid out like GSTR-2A, so it says nothing about the credit. */
+const otherLayout = { name: '2a.json', mimeType: 'application/json', buffer: readFileSync('packages/shared/test/fixtures/gstr-2b/SYNTHETIC-other-layout.json') };
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 for (const [n, viewport] of [['desk', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]] as const) {
@@ -44,7 +47,9 @@ for (const [n, viewport] of [['desk', { width: 1280, height: 900 }], ['phone', {
       const input = page.getByLabel('Choose the GSTR-2B file');
       await input.setInputFiles(file(THEM, [bill('INV/0042')]));
       await expect(page.getByText(/not one of yours/)).toBeVisible();
-      await input.setInputFiles(file(US, [bill('inv-42'), bill('INV/0043', { cgst: 80, sgst: 80 }), bill('Z-9')]));
+      await input.setInputFiles(otherLayout);
+      await expect(page.getByText(/looks like GSTR-1 or GSTR-2A, not GSTR-2B/)).toBeVisible();
+      await input.setInputFiles(file(US, [bill('inv-42'), bill('INV/0043', { cgst: 80, sgst: 80 }), bill('Z-9')], { isd: [{ ctin: THEM, doclist: [{}, {}] }], itcrev: [{ b2b: [{ ctin: THEM, inv: [{ inum: 'OLD-7', dt: ddmm(today), val: 1180, rev: 'N', itcavl: 'Y' }] }] }] }));
       await expect(page.getByText('Amount differs')).toBeVisible();
       await expect(page.getByText('Found', { exact: true })).toBeVisible();
       expect(await fits(page)).toBe(true);
@@ -56,7 +61,12 @@ for (const [n, viewport] of [['desk', { width: 1280, height: 900 }], ['phone', {
       const list = page.getByRole('dialog', { name: /^GSTR-2B for/ });
       await expect(list.getByText('Z-9')).toBeVisible();
       await expect(list.getByText('inv-42')).toHaveCount(0);
+      await expect(list.getByText(/2 entries: credit passed on by a head office/)).toBeVisible();
       await page.screenshot({ path: `${SHOTS}/p18-statement-${n}.png` });
+      // What the supplier never paid to the State: named, without an amount when the file has none.
+      await list.getByText('Without credit').click();
+      await expect(list.getByText('OLD-7')).toBeVisible();
+      await expect(list.getByText('Not stated')).toBeVisible();
       await list.getByRole('button', { name: 'Close' }).click();
 
       await page.getByLabel('Choose all on this page').check();
