@@ -1,0 +1,47 @@
+// GST: what the law says from which day, and under which registration a business sells.
+// Shapes and defaults: packages/shared/src/billing/gst-rules.ts. Reading: src/lib/gst-rules.ts and src/lib/gst.ts.
+
+/// One rule of the law, valid from a day until the next one with the same key. Platform scope: the law is the same for everybody.
+/// A proposed rule does nothing. Once approved it is never edited or deleted (prisma/constraints/gst.sql); a newer one follows it.
+model GstRule {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  key         String
+  from        DateTime  @db.Date
+  value       Json
+  /// Notification or Act with its number. Needed for the approval.
+  instrument  String?
+  note        String?
+  proposedBy  String
+  approvedAt  DateTime? @db.Timestamptz(3)
+  approvedBy  String?
+  /// Taken back before its first day.
+  withdrawnAt DateTime? @db.Timestamptz(3)
+  withdrawnBy String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([key, from])
+  @@map("gst_rules")
+}
+
+/// History of a GSTIN: of the whole business (`branchId` empty) or of one branch. Written from the first change on. The GSTIN that
+/// counts today also stands on the organisation or the branch. For a branch, no GSTIN means that it uses the one of the business.
+model GstRegistration {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branchId       String?   @db.Uuid
+  gstin          String?
+  /// Empty: since before the history began.
+  from           DateTime? @db.Date
+  /// Last day. Empty: still valid.
+  until          DateTime? @db.Date
+  /// A typing mistake, put right by a later line.
+  correctedAt    DateTime? @db.Timestamptz(3)
+  createdBy      String?   @db.Uuid
+  createdByName  String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, branchId, createdAt])
+  @@map("gst_registrations")
+}

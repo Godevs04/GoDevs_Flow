@@ -764,7 +764,7 @@ async function recordTripExpense(req: Request, ctx: Ctx, t: TripDoc, input: { ty
   });
   await postJournal(ctx, {
     date, memo: `Expense ${number} — ${label}`, source: { kind: 'expense', id: e.id, number }, postingKey: `expense:${e.id}`, branchId: t.branchId,
-    lines: [...(await expenseDebits(String(account.code), { ...input, branchId: t.branchId })), { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
+    lines: [...(await expenseDebits(String(account.code), { ...input, branchId: t.branchId }, date)), { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
   });
   await db().tripExpense.create({ data: { tripId: t.id, expenseId: e.id, number, type: input.type, amountMinor: input.amountMinor, method: input.method as PaymentMethod, date, note: input.note, key } });
   expenseRecordedAfterCommit(ctx, e, String(account.name ?? ''));

@@ -6,6 +6,7 @@ import { createApp, logger } from './app';
 import { syncModuleCatalog } from './modules/platform/catalog-sync';
 import { attachRealtime, closeRealtime } from './realtime';
 import { startJobs, stopJobs } from './lib/jobs/queue';
+import { startGstRules } from './lib/gst-rules';
 import { closeRedis } from './lib/redis';
 import { onlinePayment } from './modules/platform/payment-adapters';
 import { registerCoreSchedules } from './modules/jobs/schedules';
@@ -17,6 +18,7 @@ async function main() {
   if (missing.length && config.isProd) throw new Error(missingText(missing));
   if (missing.length) logger.error(missingText(missing));
   await syncModuleCatalog();
+  await startGstRules((err) => logger.error({ err }, 'GST rules not read again; the last ones stay'));
   const server = createServer(createApp());
   server.requestTimeout = 30_000;
   server.headersTimeout = 35_000;

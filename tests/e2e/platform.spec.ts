@@ -110,3 +110,29 @@ test('staff see what became of the emails and send themselves a test', async ({ 
   await expect(page.getByRole('row', { name: /Test/ }).first()).toContainText('Handed over', { timeout: 20_000 });
   await shot(page, 'platform-email');
 });
+
+test('GST rules: a proposal does nothing, an approved rule waits for its day and can be taken back until then', async ({ page, consoleErrors }) => {
+  await platformLogin(page);
+  await page.getByRole('navigation', { name: 'Platform' }).getByRole('link', { name: 'GST rules' }).click();
+  const shoes = page.locator('section', { has: page.getByRole('heading', { name: 'Shoes and clothes' }) });
+  await expect(shoes.getByRole('row').filter({ hasText: 'Counts today' })).toContainText('5% up to ₹2,500.00, 18% above');
+  await page.getByRole('button', { name: 'Propose a rule: Shoes and clothes' }).click();
+  const box = page.getByRole('alertdialog');
+  await box.getByLabel('Price of a piece up to').fill('3000');
+  await box.getByLabel('Counts from').fill('2099-04-01');
+  await shot(page, 'gst-10-rule-propose');
+  await box.getByRole('button', { name: 'Propose' }).click();
+  const row = shoes.getByRole('row').filter({ hasText: '₹3,000.00' }).first();
+  await expect(row).toContainText('Proposed');
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await expect(box.getByRole('button', { name: 'Approve for all businesses' })).toBeDisabled();
+  await box.getByLabel('Notification or Act').fill('Test notification 1/2099');
+  await box.getByRole('button', { name: 'Approve for all businesses' }).click();
+  await expect(row).toContainText('Approved, counts later');
+  await shot(page, 'gst-11-rules');
+  await row.getByRole('button', { name: 'Take back' }).click();
+  await box.getByRole('button', { name: 'Take back' }).click();
+  await expect(row).toContainText('Taken back');
+  await expect(shoes.getByRole('row').filter({ hasText: 'Counts today' })).toContainText('₹2,500.00');
+  expect(consoleErrors).toEqual([]);
+});

@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { calculateDocument, stateCodeOf } from '@godevsflow/shared/billing';
+import { calculateDocument, stateCodeOf, gstRule } from '@godevsflow/shared/billing';
 import { GSTIN_RE } from '@godevsflow/shared/schemas';
 import { costOf } from '../inventory/costing';
 import { db, Prisma, rawExecute, rawQuery } from '../../db/client';
@@ -496,7 +496,7 @@ const loadContractRow = findContract;
 
 constructionRouter.post('/construction/contracts', requirePermission('construction.contract.create'), async (req, res) => {
   const input = parse(z.object({
-    projectId: uuid, supplierId: uuid, scope: z.string().trim().min(3, 'Describe the scope of work').max(300), valueMinor: minor.refine((v) => v > 0, 'Enter the contract value'), taxRate: rate.default(1800),
+    projectId: uuid, supplierId: uuid, scope: z.string().trim().min(3, 'Describe the scope of work').max(300), valueMinor: minor.refine((v) => v > 0, 'Enter the contract value'), taxRate: rate.default(() => gstRule('usual').rate),
     retentionRate: z.number().int().min(0).max(2000, 'Retention above 20% is not allowed').default(500), contractorType: z.enum(['individual_huf', 'other', 'none']).optional(),
   }), req.body);
   const p = await loadProject(req, input.projectId);
@@ -572,7 +572,7 @@ constructionRouter.post('/construction/contracts/:id/close', requirePermission('
 async function billTaxes(ctx: Ctx, c: { supplierId: string; contractorType: string; branchId: string }, bill: { id?: string; date: Date; workDoneMinor: number }) {
   const supplier = await db().supplier.findUnique({ where: { id: c.supplierId }, select: { gstin: true } });
   const registered = validGstin(supplier?.gstin);
-  const itc = registered && (await separatesInputGst(c.branchId));
+  const itc = registered && (await separatesInputGst(c.branchId, bill.date));
   const cfg = (await loadPackSettings()).tds194c;
   const none = { itc, gstin: registered ? supplier!.gstin!.toUpperCase() : null, tdsRate: 0, tdsBaseMinor: 0, tdsMinor: 0, covered: [] as string[] };
   if (!cfg.enabled || c.contractorType === 'none') return none;

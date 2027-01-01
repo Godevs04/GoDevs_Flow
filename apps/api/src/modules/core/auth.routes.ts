@@ -8,6 +8,7 @@ import {
 import { audit } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { sellerGstin } from '../../lib/gst';
+import { gstRulesForClients } from '../../lib/gst-rules';
 import { isDuplicateKey, parse } from '../../lib/http';
 import { runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { authenticate, loadTenantAuth, type TenantAuth } from '../../middleware/auth';
@@ -76,6 +77,8 @@ export async function sessionPayload(auth: TenantAuth) {
     entitlements: auth.entitlements,
     /** Goods come in against an order only. The server refuses anything else; the screens use this to say so first. */
     requirePurchaseOrder: Boolean(settings?.requirePurchaseOrder) && ordersInPlan(auth.heldBack),
+    /** What the law says today, and what is approved for later. */
+    gstRules: gstRulesForClients(),
     /** `chargesGst`: false hides GST where the person sells. The server decides what is billed. */
     branches: branches.map(({ gstin, ...b }) => ({ ...b, chargesGst: Boolean(sellerGstin({ gstin }, org)) })),
     // Org navigation customisation only hides/reorders what the user may already open.

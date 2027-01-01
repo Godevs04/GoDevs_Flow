@@ -1,3 +1,4 @@
+import { gstRule } from '@godevsflow/shared/billing';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, Prisma, rawQuery } from '../../db/client';
@@ -288,7 +289,7 @@ async function labourService(j: { labour: { productId: string | null }[] }) {
   if (any || !j.labour.length) return any?.id;
   const p = await db().product.upsert({
     where: { organizationId_sku: { organizationId: currentTenant()!.organizationId, sku: 'SRV-LABOUR' } },
-    create: { name: 'Labour charges', sku: 'SRV-LABOUR', kind: 'service', unit: 'hr', taxRate: 1800, priceIncludesTax: false, trackInventory: false, tracking: 'none', hsn: '998714' },
+    create: { name: 'Labour charges', sku: 'SRV-LABOUR', kind: 'service', unit: 'hr', taxRate: gstRule('usual').rate, priceIncludesTax: false, trackInventory: false, tracking: 'none', hsn: '998714' },
     update: {},
     select: { id: true },
   });

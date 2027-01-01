@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { Link } from 'react-router';
 import { type z } from 'zod';
 import { organizationUpdateSchema } from '@godevsflow/shared/schemas';
@@ -13,6 +13,7 @@ import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skel
 import type { Organization } from '../types';
 import { SetupDialog } from './IndustryPage';
 import { BillingSettingsPanel, LogoPanel } from './settings-billing';
+import { GstinChangeFields, GstinHistoryPanel, useGstinChange } from './gstin-change';
 import { SetupAnswersPanel } from './setup-answers';
 import { TradeSettingsPanel } from './settings-trade';
 import { NumberingPanel } from './settings-numbering';
@@ -28,7 +29,7 @@ export function SettingsPage() {
   const [reviewing, setReviewing] = useState(false);
   const editable = can('core.organization.configure');
   const org = useQuery({ queryKey: ['organization'], queryFn: () => tenantApi.get<Organization>('/organization') });
-  const { register, handleSubmit, formState, reset, setError } = useForm<FormValues>({ resolver: zodResolver(organizationUpdateSchema) });
+  const { register, handleSubmit, formState, reset, setError, control } = useForm<FormValues>({ resolver: zodResolver(organizationUpdateSchema) });
   useEffect(() => {
     if (org.data) {
       const o = org.data;
@@ -39,15 +40,18 @@ export function SettingsPage() {
     }
   }, [org.data, reset]);
 
+  const change = useGstinChange(org.data?.gstin, useWatch({ control, name: 'gstin' }));
   const save = handleSubmit(async (v) => {
     try {
-      const updated = await tenantApi.patch<Organization>('/organization', { ...v, ...cleared(v, ['legalName', 'gstin', 'pan', 'phone', 'email']) });
+      const updated = await tenantApi.patch<Organization>('/organization', { ...v, ...cleared(v, ['legalName', 'gstin', 'pan', 'phone', 'email']), ...change.sent });
       qc.setQueryData(['organization'], updated);
+      change.clear();
+      void qc.invalidateQueries({ queryKey: ['organization', 'gst-registrations'] });
       await refresh('tenant');
       reset(v);
       toast.success('Organisation profile saved');
     } catch (e) {
-      applyServerErrors(e, setError);
+      applyServerErrors(e, setError, { gstinFrom: 'gstin' });
     }
   });
 
@@ -66,6 +70,7 @@ export function SettingsPage() {
                   <Field label="Legal name" optional error={e.legalName?.message} hint="As registered for GST">{(p) => <Input {...p} {...register('legalName')} />}</Field>
                   <Field label="GSTIN" optional error={e.gstin?.message} hint="Without a GSTIN your bills carry no GST and are headed “Invoice”. The composition scheme is not supported yet">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
                   <Field label="PAN" optional error={e.pan?.message}>{(p) => <Input {...p} {...register('pan')} className="font-mono uppercase" maxLength={10} />}</Field>
+                  {org.data && <div className="empty:hidden sm:col-span-2"><GstinChangeFields change={change} /></div>}
                 </div>
               )}
             </Panel>
@@ -115,6 +120,7 @@ export function SettingsPage() {
         </Panel>
         </div>
       </div>
+      <GstinHistoryPanel />
       <SetupAnswersPanel />
       <BillingSettingsPanel />
       <TradeSettingsPanel />

@@ -16,7 +16,7 @@
  *    through a credit note (RTO or customer return) via createReturn.
  */
 import { randomBytes } from 'node:crypto';
-import { calculateDocument, mrpError, type CalcLineInput } from '@godevsflow/shared/billing';
+import { calculateDocument, mrpError, type CalcLineInput, gstRule } from '@godevsflow/shared/billing';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
@@ -28,7 +28,7 @@ import { branchContext, priceFor } from '../sales/sales.service';
 /** Public store address: 3–40 lowercase letters, digits and inner hyphens. */
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 export const SHIPPING_SKU = 'SRV-SHIP';
-const SHIPPING_DEFAULT = { taxRate: 1800, hsn: '996812' };
+const shippingDefault = () => ({ taxRate: gstRule('usual').rate, hsn: '996812' });
 export const MAX_LINE_UNITS = 20;
 /** Storefront shows "only N left" style counts; exact stock beyond this is not disclosed publicly. */
 export const PUBLIC_STOCK_CAP = 10;
@@ -171,7 +171,7 @@ export async function priceCart(ctx: Ctx, store: StoreRow, items: CartItem[], op
   const registered = Boolean(sellerGstin(branch, org));
   const interState = Boolean(opts.stateCode && sellerState && opts.stateCode !== sellerState);
   const calcInput: CalcLineInput[] = lines.map((l, i) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: discounts[i], ...saleTax(registered, pById.get(l.productId)), priceIncludesTax: l.priceIncludesTax }));
-  if (shippingMinor) calcInput.push({ qtyMilli: 1000, unitPriceMinor: shippingMinor, ...saleRates(registered, ship?.taxRate ?? SHIPPING_DEFAULT.taxRate, ship?.cessRate ?? 0), priceIncludesTax: ship?.priceIncludesTax ?? true });
+  if (shippingMinor) calcInput.push({ qtyMilli: 1000, unitPriceMinor: shippingMinor, ...saleRates(registered, ship?.taxRate ?? shippingDefault().taxRate, ship?.cessRate ?? 0), priceIncludesTax: ship?.priceIncludesTax ?? true });
   const calc = lines.length ? calculateDocument(calcInput, { interState, roundToRupee: ctx.settings.roundToRupee }) : null;
   return {
     lines: lines.map((l, i) => ({ ...l, discountMinor: discounts[i]!, totalMinor: calc!.lines[i]!.totalMinor })),
@@ -191,7 +191,7 @@ export async function shippingService() {
   if (found) return found.id;
   await rawQuery(Prisma.sql`
     INSERT INTO products (id, "organizationId", name, sku, kind, unit, "taxRate", "priceIncludesTax", "trackInventory", tracking, hsn, "updatedAt")
-    VALUES (${newId()}::uuid, ${orgId()}::uuid, 'Shipping & handling', ${SHIPPING_SKU}, 'service'::"ProductKind", 'pcs', ${SHIPPING_DEFAULT.taxRate}, true, false, 'none'::"ProductTracking", ${SHIPPING_DEFAULT.hsn}, now())
+    VALUES (${newId()}::uuid, ${orgId()}::uuid, 'Shipping & handling', ${SHIPPING_SKU}, 'service'::"ProductKind", 'pcs', ${shippingDefault().taxRate}, true, false, 'none'::"ProductTracking", ${shippingDefault().hsn}, now())
     ON CONFLICT ("organizationId", sku) DO NOTHING
     RETURNING id`);
   return (await db().product.findFirstOrThrow({ where: { sku: SHIPPING_SKU }, select: { id: true } })).id;

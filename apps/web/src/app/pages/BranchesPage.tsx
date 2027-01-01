@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Building2, MapPin, Pencil, Plus, Warehouse as WarehouseIcon } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { type z } from 'zod';
 import { branchSchema, warehouseSchema, WAREHOUSE_TYPES } from '@godevsflow/shared/schemas';
 import { tenantApi } from '../../lib/api';
 import { applyServerErrors, cleared } from '../../lib/forms';
 import { useCan } from '../../lib/session';
+import { GstinChangeFields, useGstinChange } from './gstin-change';
 import { PlanNotes } from './plan-usage';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skeleton, Table, Td, Th, toast, Tr } from '../../ui';
 import type { Branch, Warehouse } from '../types';
@@ -20,7 +21,8 @@ type BranchForm = z.input<typeof branchSchema>;
 function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () => void; branch?: Branch }) {
   const qc = useQueryClient();
   const form = useForm<BranchForm>({ resolver: zodResolver(branchSchema) });
-  const { register, handleSubmit, formState, reset, setError } = form;
+  const { register, handleSubmit, formState, reset, setError, control } = form;
+  const change = useGstinChange(branch?.gstin, useWatch({ control, name: 'gstin' }));
   // Layout effect: the reset re-registers the fields, so it must finish before the drawer accepts input.
   useLayoutEffect(() => {
     if (open)
@@ -35,13 +37,14 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
 
   const save = handleSubmit(async (v) => {
     try {
-      if (branch) await tenantApi.patch(`/branches/${branch.id}`, { ...v, ...cleared(v, ['gstin', 'phone']) });
+      if (branch) await tenantApi.patch(`/branches/${branch.id}`, { ...v, ...cleared(v, ['gstin', 'phone']), ...change.sent });
       else await tenantApi.post('/branches', v);
-      await qc.invalidateQueries({ queryKey: ['branches'] });
+      change.clear();
+      await Promise.all([qc.invalidateQueries({ queryKey: ['branches'] }), qc.invalidateQueries({ queryKey: ['organization', 'gst-registrations'] })]);
       toast.success(branch ? 'Branch updated' : `Branch ${v.name} created`);
       onClose();
     } catch (e) {
-      applyServerErrors(e, setError);
+      applyServerErrors(e, setError, { gstinFrom: 'gstin' });
     }
   });
 
@@ -70,6 +73,7 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
           <Field label="GSTIN" optional error={e.gstin?.message} hint="Empty: the organisation’s GSTIN is used">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
           <Field label="Phone" optional error={e.phone?.message}>{(p) => <Input {...p} {...register('phone')} type="tel" />}</Field>
         </div>
+        {branch && <GstinChangeFields change={change} />}
         <Field label="Address" optional error={e.address?.line1?.message}>{(p) => <Input {...p} {...register('address.line1')} placeholder="Street, building" />}</Field>
         <div className="grid grid-cols-3 gap-3">
           <Field label="City" optional>{(p) => <Input {...p} {...register('address.city')} />}</Field>

@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { barcodeForms, barcodeProblem, ean13, followsPrice, GST_BY_PRICE, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
+import { barcodeForms, barcodeProblem, ean13, followsPrice, gstRule, MAX_WASTAGE_RATE } from '@godevsflow/shared/billing';
 import { experienceFor, isSizeAxis, productDetails, readTradeConfig, type SizeSystem, variantCodes } from '@godevsflow/shared/industry';
 import { rupees } from '../../lib/csv';
 import { audit, diff } from '../../lib/audit';
@@ -317,7 +317,7 @@ catalogRouter.post('/products', requirePermission('catalog.product.create'), asy
   const orgId = req.auth!.organizationId;
   const custom = await customFromBody(req, 'product');
   const { menu, attributes, details, ...rest } = input;
-  if (followsPrice(input)) rest.taxRate = GST_BY_PRICE.rate;
+  if (followsPrice(input)) rest.taxRate = gstRule('by_price').rate;
   const add = async (idempotencyKey?: string) => db().product.create({ data: {
     ...productIn({ ...rest, menu: menu ?? undefined }),
     ...(input.kind === 'service' ? { trackInventory: false, tracking: 'none' as const } : {}),
@@ -413,7 +413,7 @@ catalogRouter.patch('/products/:id', requirePermission('catalog.product.edit'), 
   // The rate follows the price until another rate is chosen. An app that does not know the choice yet sends neither, and must not lose it.
   const wasByPrice = followsPrice(before);
   const byPrice = input.details?.gstByPrice ?? (wasByPrice && (input.taxRate === undefined || input.taxRate === before.taxRate));
-  if (byPrice) input.taxRate = GST_BY_PRICE.rate;
+  if (byPrice) input.taxRate = gstRule('by_price').rate;
   const touched = byPrice !== wasByPrice || (['salePriceMinor', 'mrpMinor', 'wholesalePriceMinor', 'mrpExempt', 'taxRate', 'cessRate', 'priceIncludesTax', 'kind', 'minAdvertisedMinor'] as const).some((f) => input[f] !== undefined && input[f] !== before[f]);
   if (touched || offerPriceMinor !== before.offerPriceMinor) {
     const now = { ...before, ...input, details: { gstByPrice: byPrice }, offerPriceMinor } as typeof before;

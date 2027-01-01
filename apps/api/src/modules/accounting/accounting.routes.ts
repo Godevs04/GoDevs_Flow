@@ -198,7 +198,7 @@ accountingRouter.post('/expenses', requirePermission('accounting.expense.create'
     await postJournal(ctx, {
       date, memo: `Expense ${number}${input.payee ? ` — ${input.payee}` : ''}`, source: { kind: 'expense', id: e.id, number }, postingKey: `expense:${e.id}`,
       branchId: e.branchId,
-      lines: [...(await expenseDebits(account.code, input)), { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
+      lines: [...(await expenseDebits(account.code, input, date)), { account: METHOD_ACCOUNT[input.method]!, credit: input.amountMinor }],
     });
     await cashPaidOut(ctx, e.branchId, input.method, { source: 'expense', amountMinor: e.amountMinor, reason: `Expense ${number}: ${input.payee ?? account.name}`, ref: { id: e.id, number } },
       { fromDrawer: fromDrawer ?? (input.date === new Date().toLocaleDateString('en-CA') ? undefined : false), cashMovementId, separateCash });

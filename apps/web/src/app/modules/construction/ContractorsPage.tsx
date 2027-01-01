@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FilePenLine, Lock, Pencil, Plus, Settings2, Undo2, Wallet, X } from 'lucide-react';
 import { useState } from 'react';
+import { gstRule } from '@godevsflow/shared/billing';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, money } from '../../../lib/format';
 import { useCan, useChargesGst } from '../../../lib/session';
@@ -216,7 +217,7 @@ function NewContract({ initialProject, onClose }: { initialProject: string; onCl
   const qc = useQueryClient();
   const [projectId, setProjectId] = useState(initialProject);
   const [supplier, setSupplier] = useState<PartyLite | null>(null);
-  const [f, setF] = useState({ scope: '', value: null as number | null, taxRate: 1800, retentionRate: 500, contractorType: '' as ContractorType | '' });
+  const [f, setF] = useState({ scope: '', value: null as number | null, taxRate: gstRule('usual').rate, retentionRate: 500, contractorType: '' as ContractorType | '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
     mutationFn: () => tenantApi.post<{ number: string }>('/construction/contracts', { projectId, supplierId: supplier?.id, scope: f.scope, valueMinor: f.value ?? 0, taxRate: f.taxRate, retentionRate: f.retentionRate, contractorType: f.contractorType || undefined }),

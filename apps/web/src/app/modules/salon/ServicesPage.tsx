@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Scissors } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { slabsWith, gstRule } from '@godevsflow/shared/billing';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { money } from '../../../lib/format';
 import { useCan } from '../../../lib/session';
@@ -47,13 +48,13 @@ export function SalonServicesPage() {
 function ServiceDialog({ state, onClose }: { state: SalonService | 'new' | null; onClose: () => void }) {
   const qc = useQueryClient();
   const s = state && state !== 'new' ? state : null;
-  const [f, setF] = useState({ name: '', minutes: '30', taxRate: '1800', sac: '999721', commission: '' });
+  const [f, setF] = useState({ name: '', minutes: '30', taxRate: String(gstRule('usual').rate), sac: '999721', commission: '' });
   const [price, setPrice] = useState<number | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!state) return;
     setErrors({});
-    setF(s ? { name: s.name, minutes: String(s.minutes), taxRate: String(s.taxRate), sac: s.hsn ?? '', commission: s.commissionRate != null ? String(s.commissionRate / 100) : '' } : { name: '', minutes: '30', taxRate: '1800', sac: '999721', commission: '' });
+    setF(s ? { name: s.name, minutes: String(s.minutes), taxRate: String(s.taxRate), sac: s.hsn ?? '', commission: s.commissionRate != null ? String(s.commissionRate / 100) : '' } : { name: '', minutes: '30', taxRate: String(gstRule('usual').rate), sac: '999721', commission: '' });
     setPrice(s?.salePriceMinor ?? null);
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const commission = f.commission.trim() === '' ? null : Math.round(Number(f.commission) * 100);
@@ -72,7 +73,7 @@ function ServiceDialog({ state, onClose }: { state: SalonService | 'new' | null;
         {!s && <Field label="Name" className="col-span-2" error={errors.name}>{(p) => <Input {...p} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>}
         <Field label="Duration" error={errors.minutes}>{(p) => <Select {...p} value={f.minutes} onChange={(e) => setF({ ...f, minutes: e.target.value })}>{[15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240].map((m) => <option key={m} value={m}>{m} min</option>)}</Select>}</Field>
         <Field label="Price incl. GST" error={errors.priceMinor}>{(p) => <MoneyInput {...p} value={price} onChange={setPrice} />}</Field>
-        <Field label="GST rate">{(p) => <Select {...p} value={f.taxRate} onChange={(e) => setF({ ...f, taxRate: e.target.value })}>{[0, 500, 1200, 1800].map((r) => <option key={r} value={r}>{r / 100}%</option>)}</Select>}</Field>
+        <Field label="GST rate">{(p) => <Select {...p} value={f.taxRate} onChange={(e) => setF({ ...f, taxRate: e.target.value })}>{slabsWith(Number(f.taxRate)).map((r) => <option key={r} value={r}>{r / 100}%</option>)}</Select>}</Field>
         {!s && <Field label="SAC" error={errors.sac}>{(p) => <Input {...p} inputMode="numeric" value={f.sac} onChange={(e) => setF({ ...f, sac: e.target.value })} />}</Field>}
         <Field label="Commission %" optional hint="Blank uses each stylist's own rate" className={s ? '' : 'col-span-2'} error={errors.commissionRate}>{(p) => <Input {...p} inputMode="decimal" value={f.commission} placeholder="e.g. 12.5" onChange={(e) => setF({ ...f, commission: e.target.value })} />}</Field>
       </div>

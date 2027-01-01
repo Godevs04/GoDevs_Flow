@@ -16,10 +16,11 @@ describe('the head of a bill', () => {
 
     await openTill(o.token, branch.id);
     const p = await product(o.token, { name: 'Haircut', kind: 'service', salePriceMinor: 20_000, taxRate: 0 });
-    const sale = await api().post('/api/v1/sales').set(h).set('Idempotency-Key', 'heading-1').send({ branchId: branch.id, lines: [{ productId: p.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 20_000 }] });
+    const sell = (key: string) => api().post('/api/v1/sales').set(h).set('Idempotency-Key', key).send({ branchId: branch.id, lines: [{ productId: p.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 20_000 }] });
+    const sale = await sell('heading-1');
     expect(sale.status).toBe(201);
     const page = async () => (await api().get(`/api/v1/print/sales/${sale.body.id}`).set(h)).body.seller as { gstin?: string; address: { line1?: string; city?: string } };
-    const receipt = async () => Buffer.from((await api().get(`/api/v1/print/sales/${sale.body.id}/escpos`).set(h)).body.bytes as string, 'base64').toString('latin1');
+    const receipt = async (id: string = sale.body.id) => Buffer.from((await api().get(`/api/v1/print/sales/${id}/escpos`).set(h)).body.bytes as string, 'base64').toString('latin1');
 
     expect((await page()).address).toMatchObject({ line1: '14, Bazaar Street', city });
     expect(await receipt()).toContain('14, Bazaar Street');
@@ -27,7 +28,10 @@ describe('the head of a bill', () => {
     expect(await receipt()).not.toContain('TAX INVOICE');
 
     expect((await api().patch('/api/v1/organization').set(h).send({ gstin: '33AAKCA1234F1Z5' })).status).toBe(200);
-    expect(await receipt()).toContain('TAX INVOICE');
+    expect(await receipt((await sell('heading-2')).body.id)).toContain('TAX INVOICE');
+    // The bill made before the registration does not become a tax invoice by printing it again.
+    expect(await receipt()).not.toContain('TAX INVOICE');
+    expect((await page()).gstin).toBeUndefined();
 
     // A branch in another city keeps its own address, even without a street.
     expect((await api().patch(`/api/v1/branches/${branch.id}`).set(h).send({ address: { city: 'Salem', state: 'Tamil Nadu' } })).status).toBe(200);

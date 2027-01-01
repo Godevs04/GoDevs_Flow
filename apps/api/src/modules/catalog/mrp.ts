@@ -1,5 +1,5 @@
 /** The MRP limit on prices kept with an item. Bills and quotations are checked in sales/pricing.service.ts. */
-import { GST_BY_PRICE, mrpApplies, mrpError, type MrpItem } from '@godevsflow/shared/billing';
+import { gstRule, mrpApplies, mrpError, type MrpItem } from '@godevsflow/shared/billing';
 import { db, Prisma, rawQuery } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { requireTenant } from '../../lib/tenant-context';
@@ -41,7 +41,7 @@ export async function itemsAboveMrp(): Promise<string[]> {
   const org = requireTenant().organizationId;
   const near = await rawQuery<{ id: string }>(Prisma.sql`
     SELECT p.id FROM products p
-    CROSS JOIN LATERAL (SELECT GREATEST(p."salePriceMinor", p."wholesalePriceMinor", p."offerPriceMinor") * CASE WHEN p."priceIncludesTax" THEN 1 ELSE 1 + (CASE WHEN p.details->>'gstByPrice' = 'true' THEN ${GST_BY_PRICE.above} ELSE p."taxRate" END + p."cessRate") / 10000.0 END + 100 AS most) x
+    CROSS JOIN LATERAL (SELECT GREATEST(p."salePriceMinor", p."wholesalePriceMinor", p."offerPriceMinor") * CASE WHEN p."priceIncludesTax" THEN 1 ELSE 1 + (CASE WHEN p.details->>'gstByPrice' = 'true' THEN ${gstRule('by_price').above} ELSE p."taxRate" END + p."cessRate") / 10000.0 END + 100 AS most) x
     WHERE p."organizationId" = ${org}::uuid AND p.status = 'active' AND NOT p."mrpExempt" AND p.kind NOT IN ('service', 'menu_item') AND (
       (p."mrpMinor" > 0 AND x.most > p."mrpMinor")
       OR EXISTS (SELECT 1 FROM product_units u WHERE u."organizationId" = p."organizationId" AND u."productId" = p.id AND u."archivedAt" IS NULL)

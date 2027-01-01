@@ -11,6 +11,7 @@ import { customFieldDefs } from '../customization/custom-fields';
 import { saleCreatedAfterCommit, saleVoidedAfterCommit } from '../customization/hooks';
 import type { LinePack } from '../catalog/packs';
 import { costOf } from '../inventory/costing';
+import { gstinForBill } from '../../lib/gst';
 import { allocateBatches, moveStock, sellSerials, takeOutAtCost, updateAverageCost } from '../inventory/stock.service';
 import { drawerMove, lockOpenShift, needsOpenShift, openShiftOf } from './cash-drawer';
 import { documentNumber } from './numbering';
@@ -165,7 +166,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       const existing = await tx.salesInvoice.findFirst({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true } });
       if (existing) return (await loadInvoice(existing.id))!;
     }
-    const { branch, warehouse, sellerState } = await branchContext(ctx, input.branchId, input.warehouseId);
+    const { org, branch, warehouse, sellerState } = await branchContext(ctx, input.branchId, input.warehouseId);
 
     // customer
     let customer = input.customerId ? await tx.customer.findFirst({ where: { id: input.customerId, archivedAt: null } }) : null;
@@ -363,7 +364,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
     const rx = needsRx || input.prescription?.rxNo ? input.prescription : undefined;
     await tx.salesInvoice.create({
       data: {
-        id: invoiceId, number, kind: 'invoice', date, branchId: branch.id, warehouseId: warehouse.id, shiftId: shift?.id,
+        id: invoiceId, number, kind: 'invoice', date, branchId: branch.id, warehouseId: warehouse.id, shiftId: shift?.id, sellerGstin: gstinForBill(branch, org),
         templateId: template?.id, templateVersion: template?.version,
         ...(input.custom && Object.keys(input.custom).length ? { custom: input.custom as object } : {}),
         customWarnings,
@@ -574,6 +575,8 @@ export async function createReturn(ctx: Ctx, invoiceId: string, input: ReturnInp
         id: cnId, number, kind: 'credit_note', date: new Date(), branchId, warehouseId, shiftId: shift?.id,
         customerId, customerName: inv.customerName, customerPhone: inv.customerPhone, customerGstin: inv.customerGstin, customerAddress: inv.customerAddress, customerStateCode: inv.customerStateCode,
         placeOfSupply: inv.placeOfSupply, interState: inv.interState,
+        // The note belongs to the registration of the bill, whatever changed since.
+        sellerGstin: inv.sellerGstin,
         subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
         igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor, totalMinor: total,
         // Given back to the customer; the rest of the total came off what they owed.

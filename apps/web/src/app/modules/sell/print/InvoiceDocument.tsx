@@ -438,7 +438,7 @@ export function samplePayload(seller: Seller, upiId?: string, docType = 'sales_i
       return { seller, upiId, template: null, docType, invoice: { ...inv, payments: [{ method: 'cash', amountMinor: 100_000 }], paidMinor: 100_000, balanceMinor: inv.totalMinor - 100_000 } };
     }
     case 'quotation': {
-      const lines = [line('Split AC 1.5 ton 5-star', 'AC-15-5S', '8415', 'pcs', 2000, 4_250_000, 2800), line('Copper piping & installation', 'SRV-INST', '995461', 'job', 2000, 350_000, 1800), line('Stabiliser 4 kVA', 'STB-4K', '8504', 'pcs', 2000, 280_000, 1800)];
+      const lines = [line('Split AC 1.5 ton 5-star', 'AC-15-5S', '8415', 'pcs', 2000, 4_250_000, 1800), line('Copper piping & installation', 'SRV-INST', '995461', 'job', 2000, 350_000, 1800), line('Stabiliser 4 kVA', 'STB-4K', '8504', 'pcs', 2000, 280_000, 1800)];
       return { seller, upiId, template: null, docType, invoice: base('QT/MAIN/26-27/00042', 'quotation', lines, { validUntil: inDays(15) }), terms: 'Prices valid for 15 days. 50% advance with order. Installation within 3 working days of delivery.' };
     }
     case 'purchase_order': {

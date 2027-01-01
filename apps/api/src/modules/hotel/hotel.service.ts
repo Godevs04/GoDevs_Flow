@@ -4,6 +4,7 @@
  *
  * Services call db(): inside inTransaction it is the open transaction, so no session is passed around.
  */
+import { gstRule } from '@godevsflow/shared/billing';
 import { db, inTransaction, isDuplicateKey, rawQuery, Prisma } from '../../db/client';
 import type { PaymentMethod } from '../../generated/prisma/client';
 import type { Ctx } from '../../lib/context';
@@ -163,20 +164,15 @@ export async function logRoom(room: { id: string; branchId: string; number: stri
 export interface GstSlab { upToMinor: number | null; taxRate: number }
 
 /**
- * Starting slab table for hotel accommodation, by the tariff charged per room per night (before GST).
- * These mirror the rates notified with effect from 22 September 2025 (tariff up to ₹7,500: 5% without
- * input tax credit; above ₹7,500: 18%). They are a convenience, not law built into the product: rates
- * and thresholds change by notification, so the hotel must check them with its tax adviser and edit the
- * table (Rooms → GST slabs). An empty table falls back to the GST rate set on each room type.
+ * The table a hotel starts with, by the tariff charged per room per night (before GST): the GST rule `hotel_rooms`. The hotel
+ * must check it with its tax adviser and can edit it (Rooms → GST slabs); its own table then stays as it is when the rule
+ * changes. An empty table falls back to the GST rate set on each room type.
  */
-export const DEFAULT_GST_SLABS: GstSlab[] = [
-  { upToMinor: 750_000, taxRate: 500 },
-  { upToMinor: null, taxRate: 1800 },
-];
+export const defaultGstSlabs = (): GstSlab[] => gstRule('hotel_rooms');
 
 export async function hotelSettings() {
   const s = await db().hotelSettings.findFirst({ include: { gstSlabs: { orderBy: { lineNo: 'asc' } } } });
-  const slabs: GstSlab[] = s ? s.gstSlabs.map((x) => ({ upToMinor: x.upToMinor ?? null, taxRate: x.taxRate })) : DEFAULT_GST_SLABS;
+  const slabs: GstSlab[] = s ? s.gstSlabs.map((x) => ({ upToMinor: x.upToMinor ?? null, taxRate: x.taxRate })) : defaultGstSlabs();
   return { gstSlabs: slabs, configured: Boolean(s), updatedBy: s?.updatedBy ?? undefined };
 }
 
