@@ -58,8 +58,9 @@ const importSchema = z.object({
 }).strict();
 
 for (const [path, who] of [['customers', 'customer'], ['suppliers', 'supplier']] as const) {
-  openingRouter.get(`/opening/sample/${path}`, ...manage, (_req, res) => {
-    res.type('text/csv').attachment(`${path}-sample.csv`).send(sampleSheet(who));
+  openingRouter.get(`/opening/sample/${path}`, ...manage, async (req, res) => {
+    const { startDate } = await openingState(await ctxFrom(req));
+    res.type('text/csv').attachment(`${path}-sample.csv`).send(sampleSheet(who, startDate ?? new Date(Date.now() + 19_800_000).toISOString().slice(0, 10)));
   });
   openingRouter.post(`/opening/import/${path}`, ...manage, async (req, res) => {
     const { commit, token, ...input } = parse(importSchema, req.body);

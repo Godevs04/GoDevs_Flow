@@ -336,9 +336,12 @@ export async function saveImport(ctx: Ctx, who: Who, input: ImportInput & { toke
   }, { timeoutMs: 120_000 });
 }
 
-/** A file to fill in, with the headings the reader knows and two made-up lines. */
-export const sampleSheet = (who: Who) => toCsv([
-  ['Name', 'Phone', 'GSTIN', 'Address', 'City', 'State', 'Pin code', ...(who === 'customer' ? ['Credit limit', 'Credit days'] : ['Payment terms']), 'Bill number', 'Bill date', 'Due date', 'Amount', 'Advance', 'GST amount', 'GST rate', ...(who === 'supplier' ? ['GST credit taken'] : [])],
-  ['Example Stores', '98765 00000', '', '12 Example Street', 'Salem', 'Tamil Nadu', '636001', ...(who === 'customer' ? ['50000', '30'] : ['30']), '1021', '12/02/2027', '14/03/2027', '8,000.00', '', '1,220.34', '18', ...(who === 'supplier' ? ['yes'] : [])],
-  ['Example Stores', '98765 00000', '', '', '', '', '', ...(who === 'customer' ? ['', ''] : ['']), '1044', '03/03/2027', '', '4,500.00', '', '', '', ...(who === 'supplier' ? [''] : [])],
-]);
+/** A file to fill in, with the headings the reader knows and two made-up lines. Their dates are before the start, so that the sample itself passes the check. */
+export function sampleSheet(who: Who, startDay: string) {
+  const day = (back: number) => new Date(Date.parse(`${startDay}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10).split('-').reverse().join('/');
+  return toCsv([
+    ['Name', 'Phone', 'GSTIN', 'Address', 'City', 'State', 'Pin code', ...(who === 'customer' ? ['Credit limit', 'Credit days'] : ['Payment terms']), 'Bill number', 'Bill date', 'Due date', 'Amount', 'Advance', 'GST amount', 'GST rate', ...(who === 'supplier' ? ['GST credit taken'] : [])],
+    ['Example Stores', '98765 00000', '', '12 Example Street', 'Salem', 'Tamil Nadu', '636001', ...(who === 'customer' ? ['50000', '30'] : ['30']), '1021', day(60), day(30), '8,000.00', '', '1,220.34', '18', ...(who === 'supplier' ? ['yes'] : [])],
+    ['Example Stores', '98765 00000', '', '', '', '', '', ...(who === 'customer' ? ['', ''] : ['']), '1044', day(20), '', '4,500.00', '', '', '', ...(who === 'supplier' ? [''] : [])],
+  ]);
+}

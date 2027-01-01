@@ -24,6 +24,7 @@ export function OldBills({ rows, onPay }: { rows: OldBill[]; onPay?: (b: OldBill
           );
         })}</tbody>
       </Table>
+      <p className="border-t border-line px-4 py-2.5 text-[12.5px] text-ink-3">A return or a discount on one of these bills changes its GST. Enter it in your old program, not here.</p>
     </Panel>
   );
 }

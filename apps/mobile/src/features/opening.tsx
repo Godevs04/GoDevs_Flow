@@ -9,10 +9,10 @@ import { CustomerSheet } from '@/features/sales/CustomerSheet';
 import { useShiftAt } from '@/features/sales/shift';
 import { date, isoDay, money, toMinor } from '@/lib/format';
 import { useSession } from '@/session/store';
-import { Button, Field, ListItem, Notice, Panel, StatusBadge } from '@/ui/base';
+import { Button, Field, ListItem, Notice, Panel, StatusBadge, Txt } from '@/ui/base';
 import { DatePicker, FilterChips, TextInput } from '@/ui/inputs';
 import { BottomSheet, toast } from '@/ui/sheet';
-import { space } from '@/ui/theme';
+import { color, space } from '@/ui/theme';
 
 /** Old bills stand apart from our own and are settled by payments like them. */
 export function OldBills({ rows = [], onPay }: { rows?: OldBill[]; onPay?: (b: OldBill) => void }) {
@@ -29,6 +29,7 @@ export function OldBills({ rows = [], onPay }: { rows?: OldBill[]; onPay?: (b: O
             {...(onPay && open && b.kind === 'bill' ? { chevron: true, onPress: () => onPay(b), label: `Record a payment for old bill ${b.number}, ${money(b.balanceMinor)} open` } : {})} />
         );
       })}
+      <Txt v="small" c={color.ink3} style={s.note}>A return or a discount on one of these bills changes its GST. Enter it in your old program, not here.</Txt>
     </Panel>
   );
 }
@@ -88,4 +89,4 @@ export function PaySupplierSheet({ id, name, balance, bills, onClose }: { id: st
     </BottomSheet>
   );
 }
-const s = StyleSheet.create({ pad: { paddingVertical: space.sm } });
+const s = StyleSheet.create({ pad: { paddingVertical: space.sm }, note: { padding: space.lg } });
