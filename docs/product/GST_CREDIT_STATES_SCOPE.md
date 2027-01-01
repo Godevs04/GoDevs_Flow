@@ -23,9 +23,9 @@ Today the program counts GST on a purchase as credit on the day the goods come i
 | Request 40: GSTIN with dates | Live since 1 January 2027 |
 | Request 41: schemes, "GST is cost" | Live since 1 January 2027 |
 | Database steps of requests 34 to 38, 40, 41 | Done on live on 1 January 2027 |
-| A real GSTR-2B file from the portal | **Missing.** The form of the file is known only from two public sources, not from the portal. Needed before the release, not before building |
+| A real GSTR-2B file from the portal | **Missing.** Needed before the release, not before building. [How to test with one](../compliance/GSTR_2B_REAL_FILE_TEST.md) |
 
-**What is known about the file.** There is no official description. Two sample files of the open source project [India Compliance](https://github.com/resilient-tech/india-compliance) show an older form (taxes per rate) and a newer one (taxes on the bill, rejected bills apart). Only the names of the fields were taken over, no program code. The program reads both and refuses anything else with the place where it stands. Not known: how the portal marks a file in several parts, and what its letters for "not available" mean. The program therefore counts the bills against the summary in the file, and shows the letter without explaining it.
+**What is known about the file.** GSTN describes the tables, the download and the meaning of "not available", "reversal" and "rejected". The names inside the file come from published examples. The program reads two forms and refuses any part it does not know. Sources, and what is still unknown: [the GSTR-2B file](../compliance/GSTR_2B_FILE_FORMAT.md).
 
 ## 3. Exact scope
 
@@ -54,6 +54,8 @@ Today the program counts GST on a purchase as credit on the day the goods come i
 | Interest | Not worked out. The screen says so |
 | Filing, or a connection to the portal | Needs a paid, licensed partner |
 | File import on the phone | Your decision 4 |
+| Booking the reversal under rule 37A | The program warns and refuses a claim. How the portal shows a bill after the supplier has paid is not known |
+| Credit from a head office (ISD) and on imports | Counted and named, not claimed |
 
 ## 4. Database
 

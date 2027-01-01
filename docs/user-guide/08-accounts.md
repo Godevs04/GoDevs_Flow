@@ -81,7 +81,7 @@ page is there for a business with a GSTIN.
 |---|---|
 | Found | The same GST stands in GSTR-2B |
 | Amount differs | The bill is there with another amount. Only the smaller of the two can be claimed |
-| No credit | The portal says no, your business rejected the bill there, or you owe this GST yourself (reverse charge) |
+| No credit | The portal says no, or asks you to give the credit back because the supplier did not pay the tax (rule 37A); or your business rejected the bill there; or you owe this GST yourself (reverse charge) |
 | Not in GSTR-2B | No file read here has it. Ask the supplier to report the bill |
 
 4. Choose the purchases, press **Claim…**, choose the month of the return, and confirm that the goods have arrived and are
@@ -89,6 +89,13 @@ page is there for a business with a GSTIN.
 
 Without a file you can still claim: confirm that you saw the bill in GSTR-2B on the portal. Choose a month under *GSTR-2B
 read here* to see bills that suppliers reported and you have not entered, and their credit notes.
+
+**Not all used?** A file can hold things the app does not count yet: credit passed on by a head office, imports, or details it
+does not know. Open the month under *GSTR-2B read here*: it lists them, so that you can look on the portal. If the file has a
+whole part the app does not know, it reads nothing and names that part.
+
+**The portal says no** in two cases: the supplier reported the bill too late, or the place of supply is in the supplier's
+State and you are in another.
 
 **Later**
 
@@ -106,6 +113,9 @@ with GSTR-2B.
 
 The owner and the accountant can claim. Other roles need the right *GST on purchases*. The phone app shows the same
 figures and can claim, give back and take back; only the file is read on a computer.
+
+**The supplier did not pay the tax?** GSTR-2B then asks you to give the credit back (rule 37A). The app shows this on the
+purchase and refuses a claim, but it does not book the giving back yet. Ask your accountant.
 
 **The app compares and counts. It does not decide whether a credit is allowed.** Ask a GST professional when you are not sure.
 

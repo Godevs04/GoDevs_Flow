@@ -46,7 +46,8 @@ People only receive email or WhatsApp messages if their profile has an email add
 - **E-way bill and e-invoice (IRN) generation**; numbers are typed in. Businesses above ₹5 crore that must make
   e-invoices need another tool for them. From 1 January 2027 that includes invoices they make for themselves.
 - **Filing GST returns, and a connection to the GST portal.** You download GSTR-2B yourself and read the file in the app; it
-  compares, and you claim. Credit on expenses, interest, and dividing credit between taxed and tax-free sales are not worked out.
+  compares, and you claim. Credit from a head office (ISD) and on imports, giving credit back because the supplier did not pay the
+  tax (rule 37A), credit on expenses, interest, and dividing credit between taxed and tax-free sales are not worked out.
 - **GST under reverse charge** on purchases.
 - **Composition scheme:** the tax on the turnover (CMP-08, GSTR-4), and the credit on stock when a business enters or leaves it (ITC-03, ITC-01).
 - **Sales with and without credit in one business**, such as a hotel with rooms above and below the limit: GST on shared costs is not divided.
