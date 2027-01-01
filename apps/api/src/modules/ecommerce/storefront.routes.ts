@@ -23,7 +23,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { sellerGstin } from '../../lib/gst';
+import { mayCharge, registration, sellerGstin } from '../../lib/gst';
 import { inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
@@ -84,7 +84,7 @@ storefrontRouter.use('/store/:slug', browseLimiter, resolveStore, pub);
 pub.get('/', async (req, res) => {
   const s = req.store!;
   const [org, branch] = await Promise.all([
-    db().organization.findUnique({ where: { id: s.organizationId }, select: { name: true, legalName: true, gstin: true, address: true } }),
+    db().organization.findUnique({ where: { id: s.organizationId }, select: { name: true, legalName: true, gstin: true, gstScheme: true, address: true } }),
     db().branch.findUnique({ where: { id: s.branchId }, select: { gstin: true } }),
   ]);
   const address = (org?.address ?? {}) as { city?: string; state?: string };
@@ -93,7 +93,7 @@ pub.get('/', async (req, res) => {
   const used = new Set((await db().product.findMany({ where: { id: { in: listed }, categoryId: { not: null } }, select: { categoryId: true }, distinct: ['categoryId'] })).map((p) => p.categoryId));
   res.json({
     name: s.displayName, tagline: s.tagline, accent: s.accent,
-    seller: { legalName: org?.legalName || org?.name, gstin: sellerGstin(branch, org), city: address.city, state: address.state },
+    seller: { legalName: org?.legalName || org?.name, gstin: sellerGstin(branch, org), chargesGst: mayCharge(registration(branch, org)), city: address.city, state: address.state },
     payments: { cod: s.codEnabled, codMaxMinor: s.codMaxMinor || null, online: s.onlinePayEnabled, onlineLive: paymentGateway().live },
     shipping: { feeMinor: s.shippingFeeMinor, freeAboveMinor: s.freeShippingAboveMinor || null },
     support: { phone: s.supportPhone, email: s.supportEmail }, returnPolicy: s.returnPolicy,

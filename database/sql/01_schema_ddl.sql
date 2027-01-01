@@ -11393,6 +11393,26 @@ CREATE INDEX "gst_registrations_organizationId_branchId_createdAt_idx" ON gst_re
 ALTER TABLE gst_registrations ADD CONSTRAINT "gst_registrations_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES organizations(id) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- -------------------------------------------------------------------------------------------------------------
+-- Migration 20270105090000_gst_scheme
+-- -------------------------------------------------------------------------------------------------------------
+-- How a registered business works with GST: regular, at a rate without credit, or under composition.
+-- One new type and three new columns. Every existing business starts as 'regular', which is how the program treated all of them.
+-- Existing bills, journals and figures do not change.
+-- Way back: an older server ignores the columns. A business that chose composition would then print GST again, so look for those first.
+
+-- CreateEnum
+CREATE TYPE "GstScheme" AS ENUM ('regular', 'no_credit', 'composition');
+
+-- AlterTable
+ALTER TABLE gst_registrations ADD COLUMN     scheme "GstScheme";
+
+-- AlterTable
+ALTER TABLE organizations ADD COLUMN     "gstScheme" "GstScheme" NOT NULL DEFAULT 'regular';
+
+-- AlterTable
+ALTER TABLE sales_invoices ADD COLUMN     "sellerScheme" "GstScheme";
+
+-- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants (prisma/rls.sql)
 -- -------------------------------------------------------------------------------------------------------------
 -- Row-level security and grants for the application role. Idempotent: runs after every migration
@@ -12991,5 +13011,8 @@ INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, appli
 INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
   SELECT gen_random_uuid()::text, '3eccd2a88cdb1203c556c67ec527b21c743edcb58c56914c32ee499b2d77a9d9', now(), '20270104090000_gst_rules_and_registration', 1
   WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270104090000_gst_rules_and_registration');
+INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
+  SELECT gen_random_uuid()::text, 'd9eb6130da567bda811e61ac49dd9933a2b8702bba22c9a603f1dcbd3457973e', now(), '20270105090000_gst_scheme', 1
+  WHERE NOT EXISTS (SELECT 1 FROM _prisma_migrations WHERE migration_name = '20270105090000_gst_scheme');
 
 COMMIT;

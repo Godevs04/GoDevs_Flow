@@ -3,6 +3,8 @@
  * common Epson command subset. Output is raw bytes for the optional local print connector. Not every
  * printer model implements every command; tested only against the command set documented here.
  */
+import { billTitle, COMPOSITION_WORDS } from '@godevsflow/shared/billing';
+
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -52,11 +54,12 @@ const rs = (minor: number) => (minor / 100).toFixed(2);
 const qty = (milli: number) => (milli % 1000 === 0 ? String(milli / 1000) : (milli / 1000).toFixed(3).replace(/0+$/, ''));
 
 export interface ReceiptData {
-  org: { name: string; gstin?: string; address?: string; phone?: string };
+  org: { name: string; gstin?: string; composition?: boolean; address?: string; phone?: string };
   invoice: {
     number: string; date: Date | string; kind: string;
-    customer?: { name?: string | null; phone?: string | null; gstin?: string | null };
-    lines: { name: string; qtyMilli: number; unitPriceMinor: number; totalMinor: number; note?: string }[];
+    customer?: { name?: string | null; phone?: string | null; gstin?: string | null; address?: string | null };
+    originalNumber?: string; originalDate?: Date;
+    lines: { name: string; hsn?: string; qtyMilli: number; unitPriceMinor: number; totalMinor: number; note?: string }[];
     subtotalMinor: number; discountMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; roundOffMinor: number; totalMinor: number;
     payments: { method: string; amountMinor: number }[]; changeMinor?: number;
   };
@@ -66,19 +69,27 @@ export interface ReceiptData {
 
 export function receiptBytes(d: ReceiptData, cols: 32 | 48, opts: { openDrawer?: boolean } = {}) {
   const p = new EscPos(cols);
-  p.align('center').bold(true).size(true).line(d.org.name.slice(0, cols / 2)).size(false).bold(false);
+  p.align('center');
+  // Rule 5(1)(f) of the CGST Rules wants these words at the top.
+  if (d.org.composition && d.invoice.kind !== 'credit_note') p.wrap(COMPOSITION_WORDS);
+  p.bold(true).size(true).line(d.org.name.slice(0, cols / 2)).size(false).bold(false);
   if (d.org.address) p.wrap(d.org.address);
   if (d.org.phone) p.line(`Ph: ${d.org.phone}`);
   if (d.org.gstin) p.line(`GSTIN: ${d.org.gstin}`);
-  p.bold(true).line(d.invoice.kind === 'credit_note' ? 'CREDIT NOTE' : d.org.gstin ? 'TAX INVOICE' : 'INVOICE').bold(false).align('left').rule();
+  p.bold(true).line(d.invoice.kind === 'credit_note' ? 'CREDIT NOTE' : billTitle(d.org).toUpperCase()).bold(false);
+  p.align('left').rule();
   p.line(`No: ${d.invoice.number}`.slice(0, cols));
   p.line(`Date: ${new Date(d.invoice.date).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`.slice(0, cols));
+  if (d.invoice.originalNumber) p.wrap(`Against: ${d.invoice.originalNumber}${d.invoice.originalDate ? ` of ${d.invoice.originalDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : ''}`);
   if (d.invoice.customer?.name) p.line(`To: ${d.invoice.customer.name}${d.invoice.customer.phone ? ` (${d.invoice.customer.phone})` : ''}`);
+  // Under composition the paper shows all that rule 49 of the CGST Rules asks for.
+  if (d.org.composition && d.invoice.customer?.address) p.wrap(d.invoice.customer.address);
   if (d.invoice.customer?.gstin) p.line(`GSTIN: ${d.invoice.customer.gstin}`);
   p.rule();
   for (const l of d.invoice.lines) {
     p.line(l.name.slice(0, cols));
     p.pair(`  ${qty(l.qtyMilli)} x ${rs(l.unitPriceMinor)}`, rs(l.totalMinor));
+    if (d.org.composition && l.hsn) p.line(`  HSN ${l.hsn}`);
     if (l.note) p.line(`  * ${l.note}`.slice(0, cols));
   }
   p.rule();
@@ -96,6 +107,7 @@ export function receiptBytes(d: ReceiptData, cols: 32 | 48, opts: { openDrawer?:
   if (d.upi && d.invoice.kind === 'invoice') {
     p.align('center').line('Scan to pay').qr(`upi://pay?pa=${encodeURIComponent(d.upi)}&pn=${encodeURIComponent(d.org.name)}&am=${rs(d.invoice.totalMinor)}&tn=${encodeURIComponent(d.invoice.number)}&cu=INR`).line();
   }
+  if (d.org.composition) p.line().line().line('Signature: '.padEnd(cols, '_')).line(`For ${d.org.name}`.slice(0, cols)).line();
   p.align('center').line(d.note ?? 'Thank you. Visit again.');
   if (opts.openDrawer) p.drawer();
   return p.cut().bytes();

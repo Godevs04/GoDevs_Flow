@@ -62,12 +62,12 @@ it('an operator reads the rules and changes nothing; a rule that counts has no b
 
 function Changer({ saved, onSent }: { saved: string | null; onSent: (v: object) => void }) {
   const [entered, setEntered] = useState(saved ?? '');
-  const change = useGstinChange(saved, entered);
+  const change = useGstinChange({ gstin: saved }, { gstin: entered });
   onSent(change.sent);
   return <><input aria-label="number" value={entered} onChange={(e) => setEntered(e.target.value)} /><GstinChangeFields change={change} /></>;
 }
 
-it('a changed GSTIN asks from which day, or whether the old one was a typing mistake', () => {
+it('a changed GSTIN asks from which day, or whether the old one was a mistake', () => {
   let out: object = {};
   render(<Changer saved="33AAKCA1234F1Z5" onSent={(v) => { out = v; }} />);
   expect(out).toEqual({});
@@ -76,11 +76,11 @@ it('a changed GSTIN asks from which day, or whether the old one was a typing mis
   expect(out).toEqual({});
   fireEvent.change(screen.getByLabelText('number'), { target: { value: '33ABCDE1234F1Z5' } });
   expect(out).toEqual({ gstinFrom: indiaDay() });
-  fireEvent.change(screen.getByLabelText('The new GSTIN counts from'), { target: { value: '2026-12-01' } });
+  fireEvent.change(screen.getByLabelText('This change counts from'), { target: { value: '2026-12-01' } });
   expect(out).toEqual({ gstinFrom: '2026-12-01' });
-  fireEvent.click(screen.getByRole('checkbox', { name: /typing mistake/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /was a mistake/ }));
   expect(out).toEqual({ gstinCorrection: true });
-  fireEvent.click(screen.getByRole('checkbox', { name: /typing mistake/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: /was a mistake/ }));
   fireEvent.change(screen.getByLabelText('number'), { target: { value: '' } });
   expect(screen.getByLabelText('Not registered from')).toBeTruthy();
 });

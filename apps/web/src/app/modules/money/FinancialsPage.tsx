@@ -208,7 +208,7 @@ function CashFlow({ from, to }: { from: string; to: string }) {
 // ---------------------------------------------------------------- GST
 
 type GstRow = { id: { rate: number; kind: string; b2b?: string }; taxable: number; cgst: number; sgst: number; igst: number; cess: number };
-interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; expenseTaxMinor: number; netPayableMinor: number }
+interface GST { from: string; to: string; outward: GstRow[]; inward: GstRow[]; hsn: { id: { hsn: string; rate: number }; qtyMilli: number; taxable: number; tax: number }[]; outputTaxMinor: number; inputTaxMinor: number; expenseTaxMinor: number; netPayableMinor: number; supplyBillsMinor: number }
 
 const KIND_LABEL: Record<string, string> = { sale: 'Sales', invoice: 'Sales', credit_note: 'Credit notes', purchase: 'Purchases', receipt: 'Purchases', return: 'Purchase returns' };
 
@@ -247,6 +247,7 @@ function GstSummary({ from, to }: { from: string; to: string }) {
             <StatTile label="GST on purchases" value={money(d.inputTaxMinor)} tone="accent" icon={<ArrowDownRight className="size-4" />} sub="Not checked with GSTR-2B" />
             <StatTile label={d.netPayableMinor >= 0 ? 'Estimated GST to pay' : 'Estimated GST left over'} value={money(Math.abs(d.netPayableMinor))} tone={d.netPayableMinor > 0 ? 'danger' : 'brand'} sub="GST on expenses is not taken off" />
           </div>
+          {d.supplyBillsMinor !== 0 && <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">Bills of supply in this period, less returns: <b className="tabular">{money(d.supplyBillsMinor)}</b>. Under the composition scheme you still owe tax on your turnover. Pay it yourself with form CMP-08 by the 18th after each quarter, and file GSTR-4 by 30 June. GoDevsFlow does not work the amount out, and it is not part of the figures above.</p>}
           <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">This is an estimate from the bills you entered. Your suppliers’ bills have not been compared with GSTR-2B on the GST portal. Compare them before you claim credit or file a return.</p>
           {d.expenseTaxMinor !== 0 && <p className="mb-4 rounded-control border border-line bg-sunken px-4 py-2.5 text-[13px] text-ink-2">GST entered on expenses in this period: <b className="tabular">{money(d.expenseTaxMinor)}</b>. It is not claimed as credit above. Ask your accountant which expenses qualify.</p>}
           <div className="space-y-4">

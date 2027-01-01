@@ -20,7 +20,7 @@ import { calculateDocument, mrpError, type CalcLineInput, gstRule } from '@godev
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { saleRates, saleTax, sellerGstin } from '../../lib/gst';
+import { saleRates, saleTax, mayCharge, registration, underComposition } from '../../lib/gst';
 import { newId } from '../../lib/ids';
 import { currentTenant, runWithTenant, withoutTenant } from '../../lib/tenant-context';
 import { branchContext, priceFor } from '../sales/sales.service';
@@ -168,8 +168,9 @@ export async function priceCart(ctx: Ctx, store: StoreRow, items: CartItem[], op
   const ship = shippingMinor ? await db().product.findFirst({ where: { sku: SHIPPING_SKU }, select: { taxRate: true, cessRate: true, priceIncludesTax: true } }) : null;
 
   const { sellerState, branch, org } = await branchContext(ctx, store.branchId, store.warehouseId);
-  const registered = Boolean(sellerGstin(branch, org));
+  const registered = mayCharge(registration(branch, org));
   const interState = Boolean(opts.stateCode && sellerState && opts.stateCode !== sellerState);
+  if (interState && underComposition(registration(branch, org))) throw new AppError('VALIDATION_FAILED', 'This shop delivers only within its own state', { fields: { state: 'Not delivered there' } });
   const calcInput: CalcLineInput[] = lines.map((l, i) => ({ qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, discountMinor: discounts[i], ...saleTax(registered, pById.get(l.productId)), priceIncludesTax: l.priceIncludesTax }));
   if (shippingMinor) calcInput.push({ qtyMilli: 1000, unitPriceMinor: shippingMinor, ...saleRates(registered, ship?.taxRate ?? shippingDefault().taxRate, ship?.cessRate ?? 0), priceIncludesTax: ship?.priceIncludesTax ?? true });
   const calc = lines.length ? calculateDocument(calcInput, { interState, roundToRupee: ctx.settings.roundToRupee }) : null;

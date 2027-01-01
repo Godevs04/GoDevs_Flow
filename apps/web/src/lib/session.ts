@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { can as canEval, isOwner } from '@godevsflow/shared/permissions';
-import { setGstRules, type GstRule } from '@godevsflow/shared/billing';
+import { setGstRules, whyNoCredit, type GstRule, type GstScheme } from '@godevsflow/shared/billing';
 import type { Entitlements } from '@godevsflow/shared/entitlements';
 import { configureRealm, setToken } from './api';
 
@@ -14,7 +14,7 @@ export interface NavEntry {
 
 export interface TenantSession {
   user: { id: string; name: string; email: string };
-  organization: { id: string; name: string; slug: string; industry: string; currency: string; status: string };
+  organization: { id: string; name: string; slug: string; industry: string; currency: string; status: string; gstScheme?: GstScheme};
   subscription: { planCode: string; status: string; trialEndsAt?: string; currentPeriodEnd: string; standing: 'good' | 'grace' | 'lapsed' } | null;
   grants: string[];
   activeModules: string[];
@@ -25,8 +25,8 @@ export interface TenantSession {
   entitlements?: Entitlements;
   requirePurchaseOrder?: boolean;
   gstRules?: GstRule[];
-  /** `chargesGst` is false for a branch without a GSTIN: its bills carry no GST. */
-  branches: { id: string; name: string; code: string; isDefault: boolean; chargesGst?: boolean }[];
+  /** `chargesGst`: its bills carry GST. `gstCredit`: the GST it pays is kept apart, not part of the cost. */
+  branches: { id: string; name: string; code: string; isDefault: boolean; chargesGst?: boolean; gstCredit?: boolean }[];
   navigation: NavEntry[];
 }
 
@@ -91,7 +91,7 @@ export function useCan() {
   return (permission: string) => (session ? canEval(session, permission) : false);
 }
 
-/** Whether the branch in use, or the one named, charges GST. Without a GSTIN the GST on its purchases is part of the cost. Rendering only; the API decides what is billed and booked. An older session does not say, and is taken as yes. */
+/** Whether the branch in use, or the one named, charges GST. Rendering only; the API decides what is billed and booked. An older session does not say, and is taken as yes. */
 export const useChargesGst = (branchId?: string | null) => useTenant((s) => s.session?.branches.find((b) => b.id === (branchId ?? s.branchId))?.chargesGst !== false);
 
 /** The owner alone cancels receipts and payments. Rendering only; the API enforces. */
@@ -123,3 +123,8 @@ configureRealm('platform', {
   onSession: (u) => usePlatform.getState().setUser(null, u as PlatformUser),
   onSignedOut: () => usePlatform.getState().setUser(null, null),
 });
+/** Whether GST paid is kept apart as a possible credit. If not, it is part of the cost. */
+export const useGstCredit = (branchId?: string | null) => useTenant((s) => { const b = s.session?.branches.find((x) => x.id === (branchId ?? s.branchId)); return (b?.gstCredit ?? b?.chargesGst) !== false; });
+export const useGstScheme = () => useTenant((s) => s.session?.organization.gstScheme ?? 'regular');
+/** Why GST paid is no credit, as the beginning of a sentence. */
+export const useWhyNoCredit = (branchId?: string | null) => useTenant((s) => { const b = s.session?.branches.find((x) => x.id === (branchId ?? s.branchId)); return whyNoCredit(b?.chargesGst !== false, s.session?.organization.gstScheme); });

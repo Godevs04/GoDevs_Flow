@@ -1,7 +1,7 @@
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { amountInWords, INDIAN_STATES } from '@godevsflow/shared/billing';
+import { amountInWords, billTitle, COMPOSITION_WORDS, INDIAN_STATES } from '@godevsflow/shared/billing';
 import { formatMoney } from '@godevsflow/shared/money';
 import { normalizeColumnOrder, pageSize, templateSettingsSchema, type Paper, type TemplateSettings } from '@godevsflow/shared/printing';
 import type { Address } from '../../../types';
@@ -13,7 +13,7 @@ import type { Invoice } from '../shared';
  * All amounts come from the server; this component only lays them out.
  */
 
-export interface Seller { name?: string; tradeName?: string; gstin?: string; phone?: string; email?: string; address?: Address; branchName?: string; logoUrl?: string }
+export interface Seller { name?: string; tradeName?: string; gstin?: string; /** Under the composition scheme: a bill of supply, with the words the law asks for. */ composition?: boolean; phone?: string; email?: string; address?: Address; branchName?: string; logoUrl?: string }
 export interface PrintTemplate { templateId?: string; name?: string; version?: number; paper: Paper; settings: TemplateSettings }
 /** Org custom fields resolved by the server (`ref` is `sales_invoice.<key>` or `customer.<key>`). */
 export interface PrintableCustomField { ref: string; label: string; value: string; printOnInvoice: boolean }
@@ -116,11 +116,13 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
   const isPo = data.docType === 'purchase_order';
   const isChallan = data.docType === 'delivery_challan';
   const isQuote = inv.kind === 'quotation' && !isPo && !isChallan;
+  // Rule 49 of the CGST Rules says what a bill of supply shows. No template may leave any of it out.
+  const supply = Boolean(seller.composition) && (inv.kind === 'invoice' || isCn);
   const title = isCn && /invoice/i.test(s.header.title) ? 'Credit Note' : isQuote && /invoice/i.test(s.header.title) ? 'Quotation'
-    // Only a seller registered for GST may head a bill "Tax Invoice".
-    : !seller.gstin && /^tax invoice$/i.test(s.header.title.trim()) ? 'Invoice' : s.header.title;
+    // Only a seller who charges GST may head a bill "Tax Invoice". Under composition the law names the heading.
+    : inv.kind === 'invoice' && seller.composition ? billTitle(seller) : !seller.gstin && /^tax invoice$/i.test(s.header.title.trim()) ? 'Invoice' : s.header.title;
   // Without a GSTIN no GST is collected, so none is named. An old bill that carried it still shows it.
-  const gst = Boolean(seller.gstin) || (inv.cgstMinor ?? 0) + (inv.sgstMinor ?? 0) + (inv.igstMinor ?? 0) + (inv.cessMinor ?? 0) > 0;
+  const gst = (Boolean(seller.gstin) && !seller.composition) || (inv.cgstMinor ?? 0) + (inv.sgstMinor ?? 0) + (inv.igstMinor ?? 0) + (inv.cessMinor ?? 0) > 0;
   const partyLabel = isPo ? 'Supplier' : isChallan ? 'Deliver to' : 'Bill to';
   const rule = s.border === 'none' ? 'none' : `0.3mm solid ${s.accent}`;
   const hair = s.border === 'none' ? 'none' : '0.15mm solid #000';
@@ -132,10 +134,10 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
       {s.header.showLogo && seller.logoUrl && <img src={seller.logoUrl} alt="" style={{ height: `${s.header.logoHeightMm}mm`, maxWidth: '100%', objectFit: 'contain', display: 'inline-block', marginBottom: '1mm' }} />}
       <div style={{ fontWeight: 700, fontSize: '1.35em', color: s.accent, letterSpacing: '-0.01em' }}>{seller.tradeName ?? seller.name}</div>
       {seller.name && seller.tradeName && seller.name !== seller.tradeName && <div style={{ fontSize: '0.9em' }}>{seller.name}</div>}
-      {s.header.showAddress && addressLines(seller.address).map((l) => <div key={l} style={{ fontSize: '0.9em' }}>{l}</div>)}
+      {(s.header.showAddress || supply) && addressLines(seller.address).map((l) => <div key={l} style={{ fontSize: '0.9em' }}>{l}</div>)}
       {s.header.showPhone && seller.phone && <div style={{ fontSize: '0.9em' }}>Ph: {seller.phone}</div>}
       {s.header.showEmail && seller.email && <div style={{ fontSize: '0.9em' }}>{seller.email}</div>}
-      {s.header.showGstin && seller.gstin && <div style={{ fontSize: '0.9em', fontWeight: 600 }}>GSTIN: {seller.gstin}</div>}
+      {(s.header.showGstin || supply) && seller.gstin && <div style={{ fontSize: '0.9em', fontWeight: 600 }}>GSTIN: {seller.gstin}</div>}
     </div>
   );
   const docMeta = (
@@ -143,7 +145,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
       <div style={{ fontWeight: 700, fontSize: narrow ? '1.1em' : '1.4em', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{title}</div>
       <div>No: <b>{inv.number}</b></div>
       <div>Date: {new Date(inv.date).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', ...(narrow ? { hour: '2-digit', minute: '2-digit' } : {}) })}</div>
-      {isCn && inv.originalNumber && <div>Against: {inv.originalNumber}</div>}
+      {isCn && inv.originalNumber && <div>Against: {inv.originalNumber}{inv.originalDate && ` of ${new Date(inv.originalDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`}</div>}
       {(isQuote || isPo) && inv.validUntil && <div>{isPo ? 'Deliver by' : 'Valid until'}: {new Date(inv.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>}
       {isChallan && data.extra?.vehicle && <div>Vehicle: {data.extra.vehicle}</div>}
       {inv.status === 'void' && <div style={{ fontWeight: 700, border: '0.3mm solid #000', display: 'inline-block', padding: '0 2mm', marginTop: '1mm' }}>VOID</div>}
@@ -161,18 +163,18 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
 
   const c = s.customer;
   const pos = inv.placeOfSupply ?? inv.customer?.stateCode;
-  const customerBlock = c.show && (inv.customer?.name || inv.customer?.gstin) ? (
+  const customerBlock = (c.show || (supply && inv.customer?.gstin)) && (inv.customer?.name || inv.customer?.gstin) ? (
     <div style={{ marginTop: '2mm', fontSize: '0.95em' }}>
       <div style={{ fontSize: '0.8em', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{partyLabel}</div>
       <div style={{ fontWeight: 600 }}>{inv.customer?.name ?? 'Walk-in customer'}</div>
       {inv.customer?.address && <div>{inv.customer.address}</div>}
       {c.showPhone && inv.customer?.phone && <div>Ph: {inv.customer.phone}</div>}
-      {c.showGstin && inv.customer?.gstin && <div>GSTIN: {inv.customer.gstin}</div>}
+      {(c.showGstin || supply) && inv.customer?.gstin && <div>GSTIN: {inv.customer.gstin}</div>}
       {c.showPlaceOfSupply && pos && <div>Place of supply: {stateName(pos) ?? pos} ({pos})</div>}
     </div>
   ) : null;
 
-  const col = gst ? s.columns : { ...s.columns, taxRate: false, taxAmount: false };
+  const col = { ...s.columns, ...(gst ? {} : { taxRate: false, taxAmount: false }), ...(supply ? { hsn: true, amount: true } : {}) };
   const cols: { key: string; label: string; right?: boolean; render: (l: Invoice['lines'][number], i: number) => ReactNode }[] = [
     ...(col.sno ? [{ key: 'sno', label: '#', render: (_: unknown, i: number) => i + 1 }] : []),
     { key: 'item', label: 'Item', render: (l) => (
@@ -204,6 +206,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
         <div key={i} style={{ padding: '0.6mm 0' }}>
           <div style={{ fontWeight: 500 }}>{col.sno ? `${i + 1}. ` : ''}{l.name}</div>
           {(l.batches?.length || l.serialNos?.length) ? <div style={{ fontSize: '0.85em' }}>{[...(l.batches ?? []).map((b) => `B:${b.batchNo}`), ...(l.serialNos ?? [])].join(', ')}</div> : null}
+          {supply && l.hsn && <div style={{ fontSize: '0.85em' }}>HSN {l.hsn}</div>}
           {l.note && <div style={{ fontSize: '0.85em', fontStyle: 'italic' }}>{l.note}</div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', fontVariantNumeric: 'tabular-nums' }}>
             <span>{l.packName && l.packQtyMilli != null ? `${q(l.packQtyMilli)} ${l.packName} (${q(l.qtyMilli)}${l.unit ? ` ${l.unit}` : ''})` : q(l.qtyMilli)}{col.rate ? ` × ${num(l.packPriceMinor ?? l.unitPriceMinor)}` : ''}{col.taxRate ? ` @${rate(l.taxRate)}` : ''}{col.discount && l.discountMinor ? ` −${num(l.discountMinor)}` : ''}</span>
@@ -275,6 +278,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
 
   return (
     <div>
+      {inv.kind === 'invoice' && seller.composition && <div style={{ textAlign: 'center', fontSize: '0.85em', marginBottom: '1.5mm' }}>{COMPOSITION_WORDS}</div>}
       {narrow ? (
         <>{sellerBlock}<div style={{ borderTop: dash, margin: '1.5mm 0', paddingTop: '1mm' }}>{docMeta}</div></>
       ) : s.header.align === 'center' ? (
@@ -312,7 +316,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
             <div style={{ fontSize: '0.75em' }}>Scan to pay via UPI</div>
           </div>
         )}
-        {s.footer.showSignature && !narrow && (
+        {((s.footer.showSignature && !narrow) || supply) && (
           <div style={{ textAlign: 'center', minWidth: '50mm' }}>
             <div style={{ fontSize: '0.9em' }}>For {seller.name ?? seller.tradeName}</div>
             <div style={{ height: '12mm' }} />
@@ -328,7 +332,7 @@ function Body({ data, s, narrow, qr }: { data: PrintPayload; s: TemplateSettings
         )}
       </div>
       {s.footer.showInvoiceBarcode && <div style={{ textAlign: 'center', marginTop: '2mm' }}><Barcode value={inv.number} heightMm={narrow ? 9 : 8} /></div>}
-      {!narrow && <div style={{ marginTop: '3mm', fontSize: '0.75em', textAlign: 'center', color: '#333' }}>This is a computer generated {isCn ? 'credit note' : isQuote ? 'quotation and not a tax invoice' : isPo ? 'purchase order' : isChallan ? 'delivery challan' : 'invoice'}.</div>}
+      {!narrow && <div style={{ marginTop: '3mm', fontSize: '0.75em', textAlign: 'center', color: '#333' }}>This is a computer generated {isCn ? 'credit note' : isQuote ? 'quotation and not a tax invoice' : isPo ? 'purchase order' : isChallan ? 'delivery challan' : supply ? 'bill of supply' : 'invoice'}.</div>}
     </div>
   );
 }
@@ -434,7 +438,7 @@ export function samplePayload(seller: Seller, upiId?: string, docType = 'sales_i
   switch (docType) {
     case 'credit_note': {
       const lines = [SALE_LINES[0]!, SALE_LINES[1]!].map((l) => ({ ...l }));
-      const inv = base('CN/26-27/00007', 'credit_note', lines, { originalNumber: 'INV/26-27/00118', status: 'store_credit' });
+      const inv = base('CN/26-27/00007', 'credit_note', lines, { originalNumber: 'INV/26-27/00118', originalDate: now.toISOString(), status: 'store_credit' });
       return { seller, upiId, template: null, docType, invoice: { ...inv, payments: [{ method: 'cash', amountMinor: 100_000 }], paidMinor: 100_000, balanceMinor: inv.totalMinor - 100_000 } };
     }
     case 'quotation': {
@@ -460,7 +464,8 @@ export function samplePayload(seller: Seller, upiId?: string, docType = 'sales_i
       return { seller, upiId, template: null, docType, invoice: inv, extra: { receivedVia: 'UPI (UTR 6021 4410)', against: [{ number: 'INV/26-27/00102', amountMinor: 830_000 }, { number: 'INV/26-27/00109', amountMinor: 420_000 }] } };
     }
     default: {
-      const lines = SALE_LINES.map((l) => ({ ...l }));
+      const charges = Boolean(seller.gstin) && !seller.composition;
+      const lines = SALE_LINES.map((l) => (charges ? { ...l } : { ...l, taxRate: 0, taxableMinor: l.totalMinor, cgstMinor: 0, sgstMinor: 0 }));
       const sum = summarise(lines);
       const inv = base('INV/26-27/00123', 'invoice', lines, {
         ...sum, subtotalMinor: sum.totalMinor + 14500,

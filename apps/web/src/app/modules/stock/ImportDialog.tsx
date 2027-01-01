@@ -25,7 +25,7 @@ export function ImportDialog({ items, sized, footwear, onClose }: { items: strin
   const [file, setFile] = useState<{ name: string; csv: string } | null>(null);
   const usual = useDefaultWarehouse();
   // Only a business with a GSTIN may ever have claimed the GST in its costs.
-  const registered = useTenant((s) => s.session?.branches.some((b) => b.chargesGst !== false) ?? false);
+  const registered = useTenant((s) => s.session?.branches.some((b) => (b.gstCredit ?? b.chargesGst) !== false) ?? false);
   const [costsWithGst, setCostsWithGst] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const warehouseId = chosen ?? ((can('inventory.adjustment.create') && usual?.id) || '');

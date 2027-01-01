@@ -63,9 +63,10 @@ test('report cells use the column type', () => {
 });
 
 test('the PDF escapes names, so a customer cannot inject markup', () => {
-  const html = invoiceHtml({ seller: { name: '<b>Shop</b>' }, terms: '<img src=x>', invoice: { number: 'INV/1', kind: 'invoice', date: '2026-12-23', status: 'paid', customer: { name: '<script>x</script>' }, lines: [{ name: 'Tea "A"', serialNos: [], qtyMilli: 1000, unit: 'pcs', unitPriceMinor: 100, taxRate: 500, totalMinor: 100 }], totalMinor: 100, paidMinor: 100, balanceMinor: 0, taxableMinor: 95, cgstMinor: 0, sgstMinor: 0, igstMinor: 0, cessMinor: 0, roundOffMinor: 0 } } as never);
+  const html = invoiceHtml({ seller: { name: '<b>Shop</b>' }, terms: '<img src=x>', invoice: { number: 'INV/1', kind: 'invoice', date: '2026-12-23', status: 'paid', customer: { name: '<script>x</script>', address: '<i>7 Bazaar Street' }, lines: [{ name: 'Tea "A"', serialNos: [], qtyMilli: 1000, unit: 'pcs', unitPriceMinor: 100, taxRate: 500, totalMinor: 100 }], totalMinor: 100, paidMinor: 100, balanceMinor: 0, taxableMinor: 95, cgstMinor: 0, sgstMinor: 0, igstMinor: 0, cessMinor: 0, roundOffMinor: 0 } } as never);
   expect(html).not.toMatch(/<script>|<img|<b>Shop/);
   expect(html).toContain('&lt;script&gt;');
+  expect(html).toContain('&lt;i&gt;7 Bazaar Street');
 });
 
 describe('app config', () => {
@@ -75,4 +76,18 @@ describe('app config', () => {
     expect(texts).toHaveLength(2);
     texts.forEach((t) => expect(t).toMatch(/Face ID/));
   });
+});
+
+test('a shared bill is headed by what the seller is', () => {
+  const html = (seller: object, kind = 'invoice') => invoiceHtml({ seller: { name: 'Kaveri Stores', ...seller }, terms: '', invoice: { number: 'INV/1', kind, date: '2026-12-23', status: 'paid', customer: null, lines: [], subtotalMinor: 0, taxMinor: 0, totalMinor: 0, paidMinor: 0, balanceMinor: 0 } } as unknown as Parameters<typeof invoiceHtml>[0]);
+  const gstin = '33AAKCA1234F1Z5', words = 'composition taxable person, not eligible to collect tax on supplies';
+  expect(html({})).toMatch(/<h1[^>]*>Invoice</);
+  expect(html({ gstin })).toMatch(/<h1[^>]*>Tax invoice</);
+  expect(html({ gstin })).not.toContain(words);
+  expect(html({ gstin, composition: true })).toMatch(/<h1[^>]*>Bill of supply</);
+  expect(html({ gstin, composition: true })).toMatch(new RegExp(`<body>\\s*<p[^>]*>${words}</p>`));
+  expect(html({ gstin, composition: true }, 'credit_note')).not.toContain(words);
+  // A bill of supply is signed (rule 49(h) of the CGST Rules). Other bills stay as they were.
+  expect(html({ gstin, composition: true })).toContain('Authorised signatory');
+  expect(html({ gstin })).not.toContain('Authorised signatory');
 });

@@ -6,7 +6,7 @@ import { defaultSettings, paperSchema, templateSettingsSchema, type PaperPreset 
 import { db, inTransaction, type Prisma } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { AppError, notFound } from '../../lib/errors';
-import { billGstin } from '../../lib/gst';
+import { billSeller } from '../../lib/gst';
 import { idParam, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, uid } from '../../lib/list';
 import { uuid } from '../../lib/z';
@@ -239,7 +239,9 @@ async function sellerContext(orgId: string, branchId: string) {
 async function loadInvoice(req: Request) {
   const inv = await db().salesInvoice.findFirst({ where: { id: idParam(req, 'id', 'Invoice'), ...branchScope(req) }, include: INVOICE_INCLUDE });
   if (!inv) throw notFound('Invoice');
-  return invoiceOut(inv);
+  // A credit note names the bill it corrects with its date (rule 53(1A) of the CGST Rules).
+  const original = inv.originalInvoiceId ? await db().salesInvoice.findUnique({ where: { id: inv.originalInvoiceId }, select: { date: true } }) : null;
+  return { ...invoiceOut(inv), originalDate: original?.date };
 }
 
 /** Everything needed to render an invoice exactly as issued: data, the template version it was issued with, and the seller. */
@@ -269,7 +271,7 @@ printingRouter.get('/print/sales/:id', requirePermission('pos.sale.view'), async
   const terms = [settings?.invoiceTerms, noReturn.length ? `Non-returnable: ${noReturn.join(', ')}.` : ''].filter(Boolean).join('\n') || undefined;
   res.json({
     invoice: inv, template: tv, customFields,
-    seller: { name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: billGstin(inv, branch, org), phone: branch?.phone ?? org?.phone, email: org?.email, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl },
+    seller: { name: org?.legalName || org?.name, tradeName: org?.name, ...billSeller(inv, branch, org), phone: branch?.phone ?? org?.phone, email: org?.email, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl },
     upiId: settings?.upiId, terms,
   });
 });
@@ -281,8 +283,8 @@ printingRouter.get('/print/sales/:id/escpos', requirePermission('pos.sale.print'
   const { org, branch, settings } = await sellerContext(req.auth!.organizationId, inv.branchId);
   const a = addressOf(branch, org) as { line1?: string; city?: string } | null | undefined;
   const bytes = receiptBytes({
-    org: { name: org?.name ?? '', gstin: billGstin(inv, branch, org), phone: branch?.phone ?? org?.phone ?? undefined, address: [a?.line1, a?.city].filter(Boolean).join(', ') },
-    invoice: { number: inv.number, date: inv.date, kind: inv.kind, customer: inv.customer ?? undefined, lines: inv.lines.map((l) => ({ name: l.name, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, totalMinor: l.totalMinor, note: l.note ?? undefined })), subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, cgstMinor: inv.cgstMinor, sgstMinor: inv.sgstMinor, igstMinor: inv.igstMinor, cessMinor: inv.cessMinor, roundOffMinor: inv.roundOffMinor, totalMinor: inv.totalMinor, payments: inv.payments.map((p) => ({ method: p.method, amountMinor: p.amountMinor })), changeMinor: inv.changeMinor ?? 0 },
+    org: { name: org?.name ?? '', ...billSeller(inv, branch, org), phone: branch?.phone ?? org?.phone ?? undefined, address: [a?.line1, a?.city].filter(Boolean).join(', ') },
+    invoice: { number: inv.number, date: inv.date, kind: inv.kind, customer: inv.customer ?? undefined, originalNumber: inv.originalNumber ?? undefined, originalDate: inv.originalDate, lines: inv.lines.map((l) => ({ name: l.name, qtyMilli: l.qtyMilli, unitPriceMinor: l.unitPriceMinor, totalMinor: l.totalMinor, note: l.note ?? undefined, hsn: l.hsn ?? undefined })), subtotalMinor: inv.subtotalMinor, discountMinor: inv.discountMinor, cgstMinor: inv.cgstMinor, sgstMinor: inv.sgstMinor, igstMinor: inv.igstMinor, cessMinor: inv.cessMinor, roundOffMinor: inv.roundOffMinor, totalMinor: inv.totalMinor, payments: inv.payments.map((p) => ({ method: p.method, amountMinor: p.amountMinor })), changeMinor: inv.changeMinor ?? 0 },
     upi: settings?.upiId ?? undefined,
   }, cols, { openDrawer: req.query.drawer === 'true' });
   res.json({ encoding: 'base64', bytes: bytes.toString('base64'), length: bytes.length });

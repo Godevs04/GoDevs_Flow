@@ -90,7 +90,7 @@ To be confirmed by an accountant or lawyer before a trade is offered. This list 
 | All registered shops | Form of the invoice number, rates since 22 September 2025, HSN summary, GSTR-1 | Number and rates done; files open (ACC-24, ACC-29) |
 | Larger firms | E-invoice above the turnover limit, e-way bill above the value limit | Number typed by hand (ACC-27, ACC-28) |
 | Shoes and clothes | GST rate depends on the price of a piece | Done; the range from 2,625.01 to 2,950 with GST included is unclear in law |
-| Small shops under composition | No GST on the bill, no input credit | Not built (POS-11) |
+| Small shops under composition | No GST on the bill, no input credit | Built, not released (POS-11) |
 | Packed goods | MRP, net quantity, dates | MRP limit, batch and dates |
 | Pharmacy | Licence, prescription register, scheduled medicines, recall | Prescription check and recall; no own field for the licence number (IND-26). **No sales push before a legal check** |
 | Food | Licence number on the bill, expiry, tracing | Batches, expiry and recall; no own field for the licence number |

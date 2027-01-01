@@ -29,7 +29,7 @@ Confidence is **High** when the law says it, **Medium** when it follows from off
 | 4 | Discount after the sale | Since 1 November 2026: credit note, and the buyer gives back the credit. No earlier agreement needed. The first bill keeps its rate | High / Low for the rate |
 | 5 | Sale before, credit note after 1 November 2026 | Two readings, no official word. Safe way: a credit note without GST | Open |
 | 6 | Reverse charge | Only for listed goods and services. **Never for every purchase from an unregistered seller** | High |
-| 7 | Amendment Bill 2026 | Passed by both Houses. **Not an Act yet:** no assent found | High |
+| 7 | Amendment Bill 2026 | **Since 31 December 2026 an Act:** No. 26 of 2026. Most of it begins on 1 April 2027 | High |
 | 8 | Purchase with GST not in GSTR-2B | **Not claimable yet.** Keep it as "waiting". Appearing in GSTR-2B is needed, but not enough | High |
 | 9 | Old credit in a shop without a GSTIN | It never was credit, it is cost. Correct with a new entry, by case | High / Medium |
 
@@ -309,6 +309,8 @@ The rates of 18% for rent, advocates and security come from the base notificatio
 
 ## Q7. CGST (Amendment) Bill 2026, No. 163
 
+> **New on 1 January 2027: it is law.** The President gave assent on 31 December 2026. [CGST (Amendment) Act, 26 of 2026](https://egazette.gov.in/WriteReadData/2026/279233.pdf) and [IGST (Amendment) Act, 27 of 2026](https://egazette.gov.in/WriteReadData/2026/279231.pdf). Most of the first begins on 1 April 2027, the second on 1 January 2027. They leave alone sections 10, 31, 32 and 34 of the CGST Act and 7, 8, 10 and 12 of the IGST Act. **The tables below were written from the Bill and are not yet compared with the Act line by line.** Nothing of it is built.
+
 | Step | State | Source |
 |---|---|---|
 | Introduced in the Lok Sabha | 21 December 2026 | [Parliament's list][sansad] |
@@ -319,7 +321,7 @@ The rates of 18% for rent, advocates and security come from the base notificatio
 | Gazette | **Not found** | Field empty. The Gazette's own search was not used |
 | Notification of commencement | None needed: the Bill names its dates | Clause 1(2) |
 
-**It is a Bill, not an Act.** Everything below is *proposed*. Texts: [as introduced][bill] (copy), and compared with the version passed by the Lok Sabha: no change of substance.
+**State of 31 December, before the assent was known.** Texts: [as introduced][bill] (copy), and compared with the version passed by the Lok Sabha: no change of substance.
 
 **Dates in the Bill**
 
@@ -506,8 +508,8 @@ Not asked, but it changes GST figures.
 |---|---|---|---|
 | N1 | **Advance for a service** (repair, tailoring, hotel, workshop): GST is due when the money comes | [Section 13(2)][s13]: invoice "or the date of receipt of payment, whichever is earlier" | No GST on advances |
 | N2 | Advance for **goods**: no GST until the invoice | [Notification 66/2017][n66], 15 Nov 2017. Not for composition | Right |
-| N3 | Trades with a rate that excludes credit | Table in Q8 | Credit is booked |
-| N4 | **Composition**: may not charge GST or take credit | [Section 10(4)][s10] | No setting. A composition shop with a GSTIN would print GST on its bills |
+| N3 | Trades with a rate that excludes credit | Table in Q8 | Built on 1 January 2027 (step 2), not released: cost, except for goods sold on as they are |
+| N4 | **Composition**: may not charge GST or take credit | [Section 10(4)][s10] | Built on 1 January 2027 (step 2), not released: bill of supply, no credit, no sale to another state |
 | N5 | E-invoice for own invoices from 1 Jan 2027 (above ₹5 crore) | [4/2026-Central Tax][n04] | No function |
 
 ---
@@ -520,18 +522,19 @@ Not asked, but it changes GST figures.
 | Delivery shown separately | Circular 47: each part its own rate | Act 2(30), FAQ on mining, Gujarat ruling: one supply | Follow the Act; external review |
 | Reclaiming after the last day | Rule 37(4): no limit | Circular 261 (banks): limit applies | Do not decide; warn |
 | Portal's invoice system mandatory? | Blogs: yes, since April or July 2026 | Consultation paper of autumn 2026: figures can still be edited | Follow the paper |
-| Amendment Bill | Some pages speak of an "Act" | Parliament's list has no assent, number or Gazette | A Bill |
+| Amendment Bill | Parliament's list had no assent on 31 December | The Gazette of 31 December prints both Acts | Acts 26 and 27 of 2026 |
 
 ## Not read
 
 - State Acts and state notifications, except by secondary sources for Tamil Nadu.
 - The final Finance Act 2026 for income tax, and the Taxation and Other Laws (Amendment) Act 2026.
 - The present edition of form GSTR-9C.
-- The Gazette's own search for the Amendment Bill.
+- The Amendment Acts line by line against the tables of Q7.
+- Whether a shop under the composition scheme must print HSN codes at all. Rules 5 and 49 and section 10 themselves were read in the official text on 1 January 2027: [checklist](BILL_OF_SUPPLY_CHECKLIST.md).
 - Pages of the GST portal, the income tax site and the company ministry that refuse automatic reading. Copies on other sites were used and are marked.
 - Later changes of the restaurant entry between 2019 and 2025 one by one.
 
-**Next look at the law:** before each release that touches GST, and weekly for the Bill.
+**Next look at the law:** before each release that touches GST, and the two Amendment Acts before 1 April 2027.
 
 [n9i]: https://courier.cbic.gov.in/advisory/2025/NOTIFICATION%20NO.%209_2025-INTEGRATED%20TAX%20%28RATE%29%20-1759486719.pdf
 [n9c]: https://www.taxheal.com/wp-content/uploads/2025/09/266209-9-2025-central-tax-rate-17.09.25.pdf

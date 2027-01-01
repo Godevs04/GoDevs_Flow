@@ -5,7 +5,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { anyGstin } from '../../lib/gst';
+import { anyChargesGst } from '../../lib/gst';
 import { idParam, inTransaction, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { branchScope, uid } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
@@ -347,7 +347,7 @@ restaurantRouter.post('/restaurant/orders/:id/bill', requirePermission('pos.sale
     };
   });
   if (input.preview) {
-    res.json(await quoteSale(await ctxFrom(req), { branchId: o.branchId, customerId: input.customerId, lines: billLines, billDiscountMinor: input.billDiscountMinor }));
+    res.json(await quoteSale(await ctxFrom(req), { branchId: o.branchId, customerId: input.customerId, lines: billLines, billDiscountMinor: input.billDiscountMinor, intraState: true }));
     return;
   }
   const inv = await inTransaction(async () => {
@@ -356,7 +356,7 @@ restaurantRouter.post('/restaurant/orders/:id/bill', requirePermission('pos.sale
     const sale = await createSale(ctx, {
       branchId: o.branchId, customerId: input.customerId, newCustomer: input.newCustomer ?? (o.customerPhone && o.customerName ? { name: o.customerName, phone: o.customerPhone } : undefined),
       lines: billLines, billDiscountMinor: input.billDiscountMinor, payments: input.payments, tenderedMinor: input.tenderedMinor, notes: input.notes ?? (o.tableName ? `Table ${o.tableName}` : `${o.type} #${o.token ?? ''}`),
-      idempotencyKey: key, source: { kind: 'restaurant_order', id: o.id, number: o.number }, trustedPrices: true,
+      idempotencyKey: key, source: { kind: 'restaurant_order', id: o.id, number: o.number }, trustedPrices: true, intraState: true,
     });
     const ids = chosen.map((i) => i.id);
     const billed = await db().restaurantOrderItem.updateMany({ where: { id: { in: ids }, orderId: id, billedInvoiceId: null, status: { not: 'cancelled' } }, data: { billedInvoiceId: sale.id, status: 'served' } });
@@ -462,7 +462,7 @@ restaurantRouter.post('/restaurant/reservations/:id/:status', requirePermission(
 // ---------------------------------------------------------------- food cost
 
 restaurantRouter.get('/restaurant/food-cost', requirePermission('restaurant.recipe.view'), async (_req, res) => {
-  const registered = await anyGstin();
+  const registered = await anyChargesGst();
   const menu = await db().product.findMany({ where: { kind: 'menu_item', status: 'active' }, select: { id: true, name: true, salePriceMinor: true, taxRate: true, priceIncludesTax: true, categoryId: true, menuStation: true }, orderBy: { name: 'asc' } });
   const recipes = await db().recipe.findMany({ where: { productId: { in: menu.map((m) => m.id) } }, include: { ingredients: { orderBy: { lineNo: 'asc' } } } });
   const ing = new Map((await db().product.findMany({ where: { id: { in: recipes.flatMap((r) => r.ingredients.map((i) => i.productId)) } }, select: { id: true, name: true, unit: true, avgCostMinor: true, purchasePriceMinor: true } })).map((p) => [p.id, p]));

@@ -22,7 +22,7 @@ function BranchDrawer({ open, onClose, branch }: { open: boolean; onClose: () =>
   const qc = useQueryClient();
   const form = useForm<BranchForm>({ resolver: zodResolver(branchSchema) });
   const { register, handleSubmit, formState, reset, setError, control } = form;
-  const change = useGstinChange(branch?.gstin, useWatch({ control, name: 'gstin' }));
+  const change = useGstinChange(branch, { gstin: useWatch({ control, name: 'gstin' }) });
   // Layout effect: the reset re-registers the fields, so it must finish before the drawer accepts input.
   useLayoutEffect(() => {
     if (open)

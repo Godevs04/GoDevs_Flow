@@ -1,6 +1,6 @@
 /** Taking goods in, with and without an order. Stock is only ever changed by the server, and once. */
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -366,4 +366,28 @@ test('GRN-031 a saved receipt says where its GST went, whatever the branch is to
     expect(await screen.findByText(label)).toBeTruthy();
     await v.unmount();
   }
+});
+
+test('a business at a rate without credit says which goods it sells on; nobody else is asked', async () => {
+  const choice = /Only goods that I sell on as they are/;
+  const open = async (gstScheme: 'regular' | 'no_credit') => {
+    const base = session();
+    await start(undefined, { organization: { ...base.organization, gstScheme }, branches: base.branches.map((b) => ({ ...b, chargesGst: true, gstCredit: gstScheme === 'regular' })) });
+    startDirect({ ...supplier, gstin: '33AAACR5055K1Z5' }, 'b1', '2026-12-23');
+    addItem(chips);
+    setLine(draft().lines[0]!.key, { qty: '2', rate: '20' });
+    await show(<Review />);
+  };
+  await open('regular');
+  expect(screen.queryByText(choice)).toBeNull();
+  expect(body()).not.toHaveProperty('gstForResale');
+  await screen.unmount();
+  await signOut();
+  await open('no_credit');
+  expect(await screen.findByText(choice)).toBeTruthy();
+  expect(screen.getByText('GST, part of the cost')).toBeTruthy();
+  expect(body({ noCreditTrade: true })).toMatchObject({ gstForResale: false });
+  await act(async () => { useDraft.setState({ gstForResale: true }); });
+  expect(screen.queryByText('GST, part of the cost')).toBeNull();
+  expect(body({ noCreditTrade: true })).toMatchObject({ gstForResale: true });
 });

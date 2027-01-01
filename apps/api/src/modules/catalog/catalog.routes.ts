@@ -6,7 +6,7 @@ import { rupees } from '../../lib/csv';
 import { audit, diff } from '../../lib/audit';
 import { AppError, conflict, notFound } from '../../lib/errors';
 import { db, inTransaction, Prisma, rawExecute, rawQuery } from '../../db/client';
-import { anyGstin } from '../../lib/gst';
+import { anyGstCredit, anyRegistration, noCreditReason } from '../../lib/gst';
 import { idParam, isDuplicateKey, parse, parsePatch } from '../../lib/http';
 import { bumpCounter, jsonValue, withoutNulls } from '../../lib/json';
 import { uid, page, searchText, searchWords } from '../../lib/list';
@@ -386,7 +386,7 @@ catalogRouter.post('/products/import', requirePermission('catalog.product.create
   const allowed = { stock: evaluate(req.auth!, 'inventory.adjustment.create').allowed, categories: evaluate(req.auth!, 'catalog.category.manage').allowed };
   if (input.warehouseId && !(await db().warehouse.findFirst({ where: { id: input.warehouseId, archivedAt: null, ...branchScope({ auth: req.auth, query: {} }) }, select: { id: true } }))) throw notFound('Stock location');
   const sheet = await readProductSheet(input.csv, { ...allowed, warehouse: Boolean(input.warehouseId), trade: await sheetTrade() });
-  if (input.costsWithGst && !(await anyGstin())) throw new AppError('VALIDATION_FAILED', 'Without a GSTIN the GST you paid is part of the cost. Leave the costs as they are.', { fields: { costsWithGst: 'No GSTIN' } });
+  if (input.costsWithGst && !(await anyGstCredit())) throw new AppError('VALIDATION_FAILED', `${noCreditReason(await anyRegistration())} What you paid is part of the cost. Leave the costs as they are.`, { fields: { costsWithGst: 'No GST credit' } });
   if (!input.commit) return void res.json({ ...sheet.report, created: 0 });
   const created = await saveProductSheet(await ctxFrom(req), req.auth!.organizationId, sheet, input.warehouseId, input.costsWithGst).catch((e: unknown) => { throw isDuplicateKey(e) ? conflict('An item with one of these codes was added meanwhile. Check the file again.') : e; });
   await audit(req, { action: 'product.imported', entity: 'product', summary: `${created} items added from a file${sheet.report.problems.length ? `, ${sheet.report.problems.length} rows left out` : ''}` });

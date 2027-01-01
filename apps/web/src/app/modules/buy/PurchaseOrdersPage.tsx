@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { date, dateTime, money } from '../../../lib/format';
-import { useCan, useChargesGst, useTenant } from '../../../lib/session';
+import { useCan, useGstCredit, useTenant, useWhyNoCredit } from '../../../lib/session';
 import {
   Badge, Button, Dialog, EmptyState, ErrorState, Field, Input, Meta, PageHeader, Pager, Panel, PartyPicker, SearchInput, Table, TableSkeleton, Tabs, Td, Th, Tr, pct, qty, toast, useDebounced, type PartyLite, type ProductLite,
 } from '../../../ui';
@@ -99,7 +99,8 @@ export function PurchaseOrderEditorPage() {
   const preset = useQuery({ queryKey: ['supplier', presetSupplier], queryFn: () => tenantApi.get<{ supplier: PartyLite }>(`/suppliers/${presetSupplier}`), enabled: Boolean(presetSupplier && !id) });
   const [supplier, setSupplier] = useState<PartyLite | null>(null);
   const [warehouseId, setWarehouseId] = useState('');
-  const inCost = !useChargesGst(whs.data?.find((w) => w.id === warehouseId)?.branchId);
+  const why = useWhyNoCredit(whs.data?.find((w) => w.id === warehouseId)?.branchId);
+  const inCost = !useGstCredit(whs.data?.find((w) => w.id === warehouseId)?.branchId) && why;
   const [expectedDate, setExpectedDate] = useState('');
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<PLine[]>([newPLine()]);

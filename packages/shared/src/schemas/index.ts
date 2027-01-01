@@ -1,5 +1,6 @@
 import { featureDef, featureProblems, isFeature } from '../entitlements';
 import { z } from 'zod';
+import { GST_SCHEMES } from '../billing/gst';
 import { tradeSetupSchema } from '../industry/config';
 import { INDUSTRIES } from '../modules/catalog';
 import { isValidGrant } from '../permissions/catalog';
@@ -78,6 +79,7 @@ export const organizationUpdateSchema = z.object({
   name: trimmed(2, 120).optional(),
   legalName: optionalText(200),
   gstin: gstinSchema,
+  gstScheme: z.enum(GST_SCHEMES).optional(),
   pan: z.string().trim().toUpperCase().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN format is invalid').optional().or(z.literal('').transform(() => undefined)),
   phone: optionalText(20),
   email: z.union([emailSchema, z.literal('').transform(() => undefined)]).optional(),

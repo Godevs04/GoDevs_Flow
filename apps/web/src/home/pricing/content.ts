@@ -336,7 +336,7 @@ export const productQuestions: readonly Question[] = [
   { q: 'What is GoDevsFlow?', a: 'Business software that keeps billing, stock, purchases, customers, accounts and staff records together. When you save a bill, stock is updated with it, and so are the accounts if your plan has them. It is made by TeamGoDevs.' },
   { q: 'Which businesses can use it?', a: 'Any business that sells goods and wants billing, stock and customers in one place. Setups for particular trades are in preparation.' },
   { q: 'Can I adapt it to my business?', a: 'Yes. Owners and administrators can add their own fields, choose what each role may see and do, and design their bills, without programming.' },
-  { q: 'What does it not do for GST?', a: 'It does not file returns, does not compare your purchases with GSTR-2B, and does not make e-invoices (IRN) or e-way bills. It is not ready for shops under the composition scheme. The GST summary is an estimate to prepare your return with.' },
+  { q: 'What does it not do for GST?', a: 'It does not file returns, does not compare your purchases with GSTR-2B, and does not make e-invoices (IRN) or e-way bills. For shops under the composition scheme it makes bills of supply, but it does not work out the tax on their turnover. The GST summary is an estimate to prepare your return with.' },
   { q: 'Do I need to install anything?', a: 'No. GoDevsFlow runs in the web browser and needs an internet connection.' },
 ];
 export const dataQuestions: readonly Question[] = [

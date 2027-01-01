@@ -15,7 +15,7 @@
 | 7 | **Correction of old credit:** closed year with larger amounts, Ind AS, GST return already filed, later registration, income tax return | Depends on each shop | No correction | Those cases only |
 | 8 | **Shops with taxed and tax-free sales:** share of credit (rules 42, 43) | Calculation per shop | Show only, do not calculate | That function |
 | 9 | **Opening balances:** 3200 for companies and partnerships, note on the profit before the move | Accounting custom, not law | One owner, or start on 1 April | Other cases only |
-| 10 | **"Requirement under a law"** for expired medicine, if the Bill becomes law | New words, no practice | Blocked | That rule |
+| 10 | **"Requirement under a law"** for expired medicine, from 1 April 2027 | New words, no practice | Blocked | That rule |
 | 11 | **Small unregistered firm with one freight bill:** must it register? | Section 24(iii) says so by its words | Notice, no advice | Nothing |
 | 12 | **Hired cars, 22 September 2025 to 31 October 2026** | The entry named an old rate | Not offered | That case |
 

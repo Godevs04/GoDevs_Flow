@@ -14,7 +14,7 @@ import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Se
 import { newKey } from '../restaurant/payments';
 
 interface StoreInfo {
-  name: string; tagline?: string; accent: string; seller: { legalName?: string; gstin?: string; city?: string; state?: string };
+  name: string; tagline?: string; accent: string; seller: { legalName?: string; gstin?: string; chargesGst?: boolean; city?: string; state?: string };
   payments: { cod: boolean; codMaxMinor: number | null; online: boolean; onlineLive: boolean }; shipping: { feeMinor: number; freeAboveMinor: number | null };
   support: { phone?: string; email?: string }; returnPolicy?: string; categories: string[]; states: { code: string; name: string }[];
 }
@@ -86,7 +86,7 @@ function Shell({ info, children, cartCount, onCart }: { info?: StoreInfo; childr
       <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
       {info && (
         <footer className="mx-auto max-w-6xl px-4 pb-8 text-2xs text-ink-3">
-          Sold by {info.seller.legalName}{info.seller.city ? `, ${info.seller.city}` : ''}{info.seller.gstin ? ` · GSTIN ${info.seller.gstin} · Prices include GST` : ''}.{info.returnPolicy ? ` Returns: ${info.returnPolicy}` : ''}
+          Sold by {info.seller.legalName}{info.seller.city ? `, ${info.seller.city}` : ''}{info.seller.gstin ? ` · GSTIN ${info.seller.gstin}${info.seller.chargesGst ? ' · Prices include GST' : ''}` : ''}.{info.returnPolicy ? ` Returns: ${info.returnPolicy}` : ''}
         </footer>
       )}
     </div>
@@ -154,7 +154,7 @@ export function StorefrontPage() {
             ))}
           </ul>
         )}
-      {open && <ItemDialog item={open} gst={Boolean(info.data?.seller.gstin)} onClose={() => setOpen(null)} onAdd={(key, qty) => (cart.add(key, qty), toast.success(`${open.title} added to cart`), setOpen(null))} />}
+      {open && <ItemDialog item={open} gst={Boolean(info.data?.seller.chargesGst)} onClose={() => setOpen(null)} onAdd={(key, qty) => (cart.add(key, qty), toast.success(`${open.title} added to cart`), setOpen(null))} />}
       {cartOpen && <CartDrawer slug={slug} info={s} cart={cart} onClose={() => setCartOpen(false)} />}
     </Shell>
   );

@@ -6,7 +6,7 @@ import { Link, useParams } from 'react-router';
 import { ApiError, tenantApi } from '../../../lib/api';
 import { cn } from '../../../lib/cn';
 import { date, money } from '../../../lib/format';
-import { useCan, useChargesGst } from '../../../lib/session';
+import { useCan, useGstCredit, useWhyNoCredit } from '../../../lib/session';
 import { Badge, Button, Dialog, Drawer, EmptyState, ErrorState, Field, Input, Meta, MoneyInput, PageHeader, Panel, QtyInput, Select, Skeleton, Table, Tabs, Td, Th, Tr, qty, toast } from '../../../ui';
 import { PaymentsEditor, QuoteBreakup, newKey, toPayments, useBillQuote, type PayRow } from '../restaurant/payments';
 import { BudgetBar, Figure, PersonSelect, PROJECT_STATUS, isoDay, personKey, rupees, toPerson, type Actuals, type ProjectLite } from './shared';
@@ -393,7 +393,8 @@ function Costs({ project, closed }: { project: ProjectLite; closed: boolean }) {
 }
 
 function ExpenseDrawer({ project, accounts, onClose }: { project: ProjectLite; accounts: { id: string; code: string; name: string }[]; onClose: () => void }) {
-  const chargesGst = useChargesGst();
+  const gstCredit = useGstCredit();
+  const why = useWhyNoCredit();
   const qc = useQueryClient();
   const [f, setF] = useState({ date: isoDay(), accountId: accounts.find((a) => a.code === '6500')?.id ?? accounts[0]?.id ?? '', payee: '', amount: null as number | null, tax: null as number | null, method: 'upi', reference: '', note: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -411,7 +412,7 @@ function ExpenseDrawer({ project, accounts, onClose }: { project: ProjectLite; a
         <Field label="Expense account" error={errors.accountId}>{(p) => <Select {...p} value={f.accountId} onChange={(e) => setF({ ...f, accountId: e.target.value })}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</Select>}</Field>
         <Field label="Paid to" optional className="col-span-2">{(p) => <Input {...p} value={f.payee} onChange={(e) => setF({ ...f, payee: e.target.value })} />}</Field>
         <Field label="Amount (incl. GST)" error={errors.amountMinor}>{(p) => <MoneyInput {...p} value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />}</Field>
-        <Field label="GST on the bill" optional hint={chargesGst ? 'Kept separate, not claimed as credit' : 'Part of the cost: you have no GSTIN'} error={errors.taxMinor}>{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
+        <Field label="GST on the bill" optional hint={gstCredit ? 'Kept separate, not claimed as credit' : `Part of the cost. ${why}.`} error={errors.taxMinor}>{(p) => <MoneyInput {...p} value={f.tax} onChange={(v) => setF({ ...f, tax: v })} />}</Field>
         <Field label="Paid by">{(p) => <Select {...p} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{['cash', 'upi', 'bank', 'card', 'other'].map((m) => <option key={m}>{m}</option>)}</Select>}</Field>
         <Field label="Reference" optional>{(p) => <Input {...p} value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />}</Field>
         <Field label="Note" optional className="col-span-2">{(p) => <Input {...p} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>

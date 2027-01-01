@@ -90,6 +90,7 @@ model SalesInvoice {
   notes             String?
   /// GSTIN of the seller when the bill was made. '' = not registered then; NULL = a bill from before this was kept.
   sellerGstin       String?
+  sellerScheme      GstScheme?
   idempotencyKey    String?
   /// Template version the invoice was issued with: API `template: { id, version }`.
   templateId        String?        @db.Uuid

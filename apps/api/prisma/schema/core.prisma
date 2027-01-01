@@ -197,6 +197,8 @@ model Organization {
   slug                 String             @unique
   legalName            String?
   gstin                String?
+  /// Counts for all its GSTINs.
+  gstScheme            GstScheme          @default(regular)
   pan                  String?
   phone                String?
   email                String?

@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { GST_SCHEMES } from '@godevsflow/shared/billing';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link } from 'react-router';
 import { type z } from 'zod';
@@ -13,7 +14,7 @@ import { Button, ErrorState, Field, Input, Meta, PageHeader, Panel, Select, Skel
 import type { Organization } from '../types';
 import { SetupDialog } from './IndustryPage';
 import { BillingSettingsPanel, LogoPanel } from './settings-billing';
-import { GstinChangeFields, GstinHistoryPanel, useGstinChange } from './gstin-change';
+import { GstinChangeFields, GstinHistoryPanel, SCHEME, useGstinChange } from './gstin-change';
 import { SetupAnswersPanel } from './setup-answers';
 import { TradeSettingsPanel } from './settings-trade';
 import { NumberingPanel } from './settings-numbering';
@@ -34,13 +35,14 @@ export function SettingsPage() {
     if (org.data) {
       const o = org.data;
       reset({
-        name: o.name, legalName: o.legalName ?? '', gstin: o.gstin ?? '', pan: o.pan ?? '', phone: o.phone ?? '', email: o.email ?? '', timezone: o.timezone,
+        name: o.name, legalName: o.legalName ?? '', gstin: o.gstin ?? '', gstScheme: o.gstScheme, pan: o.pan ?? '', phone: o.phone ?? '', email: o.email ?? '', timezone: o.timezone,
         address: { line1: o.address?.line1 ?? '', line2: o.address?.line2 ?? '', city: o.address?.city ?? '', state: o.address?.state ?? '', postalCode: o.address?.postalCode ?? '' },
       });
     }
   }, [org.data, reset]);
 
-  const change = useGstinChange(org.data?.gstin, useWatch({ control, name: 'gstin' }));
+  const scheme = useWatch({ control, name: 'gstScheme' });
+  const change = useGstinChange(org.data, { gstin: useWatch({ control, name: 'gstin' }), gstScheme: scheme });
   const save = handleSubmit(async (v) => {
     try {
       const updated = await tenantApi.patch<Organization>('/organization', { ...v, ...cleared(v, ['legalName', 'gstin', 'pan', 'phone', 'email']), ...change.sent });
@@ -51,7 +53,7 @@ export function SettingsPage() {
       reset(v);
       toast.success('Organisation profile saved');
     } catch (e) {
-      applyServerErrors(e, setError, { gstinFrom: 'gstin' });
+      applyServerErrors(e, setError, { gstinFrom: 'gstin', compositionConfirmed: 'gstScheme' });
     }
   });
 
@@ -68,8 +70,13 @@ export function SettingsPage() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Trading name" error={e.name?.message}>{(p) => <Input {...p} {...register('name')} />}</Field>
                   <Field label="Legal name" optional error={e.legalName?.message} hint="As registered for GST">{(p) => <Input {...p} {...register('legalName')} />}</Field>
-                  <Field label="GSTIN" optional error={e.gstin?.message} hint="Without a GSTIN your bills carry no GST and are headed “Invoice”. The composition scheme is not supported yet">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
+                  <Field label="GSTIN" optional error={e.gstin?.message} hint="Without a GSTIN your bills carry no GST and are headed “Invoice”.">{(p) => <Input {...p} {...register('gstin')} className="font-mono uppercase" maxLength={15} />}</Field>
                   <Field label="PAN" optional error={e.pan?.message}>{(p) => <Input {...p} {...register('pan')} className="font-mono uppercase" maxLength={10} />}</Field>
+                  {(change.now || org.data?.gstScheme !== 'regular') && (
+                    <Field label="GST scheme" className="sm:col-span-2" error={e.gstScheme?.message} hint={SCHEME[scheme ?? 'regular'].about}>
+                      {(p) => <Select {...p} {...register('gstScheme')}>{GST_SCHEMES.map((x) => <option key={x} value={x}>{SCHEME[x].label}</option>)}</Select>}
+                    </Field>
+                  )}
                   {org.data && <div className="empty:hidden sm:col-span-2"><GstinChangeFields change={change} /></div>}
                 </div>
               )}
@@ -78,7 +85,7 @@ export function SettingsPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Phone" optional error={e.phone?.message}>{(p) => <Input {...p} {...register('phone')} type="tel" />}</Field>
                 <Field label="Email" optional error={e.email?.message}>{(p) => <Input {...p} {...register('email')} type="email" />}</Field>
-                <Field label="Address line 1" optional className="sm:col-span-2">{(p) => <Input {...p} {...register('address.line1')} />}</Field>
+                <Field label="Address line 1" optional error={e.address?.line1?.message} className="sm:col-span-2">{(p) => <Input {...p} {...register('address.line1')} />}</Field>
                 <Field label="Address line 2" optional className="sm:col-span-2">{(p) => <Input {...p} {...register('address.line2')} />}</Field>
                 <Field label="City" optional>{(p) => <Input {...p} {...register('address.city')} />}</Field>
                 <Field label="State" optional>{(p) => <Input {...p} {...register('address.state')} />}</Field>

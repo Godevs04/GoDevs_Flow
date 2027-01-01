@@ -17,7 +17,7 @@ export interface Invoice {
   placeOfSupply?: string; interState?: boolean; lines: InvoiceLine[]; billDiscountMinor?: number;
   subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number; taxMinor: number; roundOffMinor: number; totalMinor: number;
   taxSummary?: TaxRow[]; payments: Payment[]; paidMinor: number; balanceMinor: number; tenderedMinor?: number; changeMinor?: number;
-  status: 'paid' | 'partial' | 'unpaid' | 'void' | 'refunded' | 'store_credit'; originalInvoiceId?: string; originalNumber?: string;
+  status: 'paid' | 'partial' | 'unpaid' | 'void' | 'refunded' | 'store_credit'; originalInvoiceId?: string; originalNumber?: string; /** Only on a print. */ originalDate?: string;
   prescription?: { doctorName?: string; rxNo?: string; patientName?: string }; loyaltyEarned?: number; loyaltyRedeemed?: number; notes?: string;
   template?: { id?: string; version?: number }; createdByName?: string; voidedAt?: string; voidReason?: string; source?: { kind?: string; number?: string };
   offers?: { promotionId?: string | null; name: string; times: number; savingMinor: number }[];

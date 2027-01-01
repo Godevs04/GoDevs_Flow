@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { db, inTransaction, Prisma, rawQuery } from '../../db/client';
 import type { Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { anyGstin } from '../../lib/gst';
+import { anyGstCredit, anyRegistration, noCreditReason } from '../../lib/gst';
 import { newId } from '../../lib/ids';
 import { requireTenant } from '../../lib/tenant-context';
 import { ensureChartOfAccounts, postJournal, type PostingLine, reverseJournal } from '../accounting/ledger.service';
@@ -42,7 +42,7 @@ export const creditOf = (b: { accounts: Prisma.JsonValue } | null) => kept(b).fi
 /** Every account that can have a balance here, with what was entered. */
 export async function openingAccounts() {
   await ensureChartOfAccounts();
-  const [accounts, batch, registered, setup] = await Promise.all([db().account.findMany({ where: { archivedAt: null }, orderBy: { code: 'asc' } }), accountsBatch(), anyGstin(), db().openingSetup.findFirst()]);
+  const [accounts, batch, registered, setup] = await Promise.all([db().account.findMany({ where: { archivedAt: null }, orderBy: { code: 'asc' } }), accountsBatch(), anyGstCredit(), db().openingSetup.findFirst()]);
   const amount = new Map(kept(batch).map((k) => [k.code, k.amountMinor]));
   return {
     batchId: batch?.id ?? null,
@@ -94,7 +94,7 @@ export async function saveAccounts(ctx: Ctx, input: AccountsInput) {
     }
     const credit = input.gstCredit && total(input.gstCredit) ? input.gstCredit : undefined;
     if (credit) {
-      if (!(await anyGstin())) throw new AppError('VALIDATION_FAILED', 'A business without a GSTIN has no GST credit. The GST it paid is part of what the goods cost.', { fields: { gstCredit: 'No GSTIN' } });
+      if (!(await anyGstCredit())) throw new AppError('VALIDATION_FAILED', `${noCreditReason(await anyRegistration())} The GST it paid is part of what the goods cost.`, { fields: { gstCredit: 'No GST credit' } });
       const a = (await tx.account.findFirst({ where: { subtype: GST_BEFORE.subtype, archivedAt: null } })) ?? (await tx.account.create({ data: { ...GST_BEFORE, code: await freeCode(1305), system: true } }));
       rows.push({ code: a.code, amountMinor: total(credit), side: 'debit', name: a.name, heads: credit });
     }
@@ -131,7 +131,7 @@ export async function confirmCredit(ctx: Ctx, checkedOn: string) {
     const heads = creditOf(batch);
     if (!heads) throw new AppError('INVALID_STATE', 'No GST credit from before the start is entered');
     if (setup.gstCreditConfirmedAt) throw new AppError('INVALID_STATE', 'This GST credit is confirmed already');
-    if (!(await anyGstin())) throw new AppError('INVALID_STATE', 'The business has no GSTIN any more, so it cannot use GST credit');
+    if (!(await anyGstCredit())) throw new AppError('INVALID_STATE', 'The business may not claim GST any more, so it cannot use this credit');
     const from = kept(batch).find((k) => k.heads)!.code;
     await postJournal(ctx, {
       memo: `GST credit from before the start, compared with the portal on ${checkedOn}`, source: { kind: 'opening_gst', id: start.id }, branchId: batch!.branchId,
