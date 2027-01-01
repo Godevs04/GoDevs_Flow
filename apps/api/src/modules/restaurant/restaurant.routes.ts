@@ -347,7 +347,7 @@ restaurantRouter.post('/restaurant/orders/:id/bill', requirePermission('pos.sale
     };
   });
   if (input.preview) {
-    res.json(await quoteSale(await ctxFrom(req), { branchId: o.branchId, customerId: input.customerId, lines: billLines, billDiscountMinor: input.billDiscountMinor }));
+    res.json(await quoteSale(await ctxFrom(req), { branchId: o.branchId, customerId: input.customerId, lines: billLines, billDiscountMinor: input.billDiscountMinor, intraState: true }));
     return;
   }
   const inv = await inTransaction(async () => {
@@ -356,7 +356,7 @@ restaurantRouter.post('/restaurant/orders/:id/bill', requirePermission('pos.sale
     const sale = await createSale(ctx, {
       branchId: o.branchId, customerId: input.customerId, newCustomer: input.newCustomer ?? (o.customerPhone && o.customerName ? { name: o.customerName, phone: o.customerPhone } : undefined),
       lines: billLines, billDiscountMinor: input.billDiscountMinor, payments: input.payments, tenderedMinor: input.tenderedMinor, notes: input.notes ?? (o.tableName ? `Table ${o.tableName}` : `${o.type} #${o.token ?? ''}`),
-      idempotencyKey: key, source: { kind: 'restaurant_order', id: o.id, number: o.number }, trustedPrices: true,
+      idempotencyKey: key, source: { kind: 'restaurant_order', id: o.id, number: o.number }, trustedPrices: true, intraState: true,
     });
     const ids = chosen.map((i) => i.id);
     const billed = await db().restaurantOrderItem.updateMany({ where: { id: { in: ids }, orderId: id, billedInvoiceId: null, status: { not: 'cancelled' } }, data: { billedInvoiceId: sale.id, status: 'served' } });

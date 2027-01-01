@@ -26,7 +26,7 @@ export async function sellerOf(req: Request, branchId: string | null | undefined
   ]);
   return {
     seller: {
-      name: org?.legalName ?? org?.name, tradeName: org?.name, gstin: sellerGstin(branch, org), composition: underComposition(registration(branch, org)), phone: branch?.phone ?? org?.phone, email: org?.email,
+      name: org?.legalName || org?.name, tradeName: org?.name, gstin: sellerGstin(branch, org), composition: underComposition(registration(branch, org)), phone: branch?.phone ?? org?.phone, email: org?.email,
       address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl,
     },
     terms: settings?.invoiceTerms ?? undefined,

@@ -133,7 +133,7 @@ function Editor({ id, profiles, editable, onDeleted }: { id: string; profiles: P
   const setS = (patch: Partial<TemplateSettings>) => setDraft({ ...draft, settings: { ...s, ...patch } });
   const setP = (patch: Partial<Paper>) => setDraft({ ...draft, paper: { ...draft.paper, ...patch } });
   const size = pageSize(draft.paper);
-  const seller = { name: org.data?.legalName ?? org.data?.name, tradeName: org.data?.name, gstin: org.data?.gstin, composition: org.data?.gstScheme === 'composition', phone: org.data?.phone, email: org.data?.email, address: org.data?.address, logoUrl: org.data?.logoUrl };
+  const seller = { name: org.data?.legalName || org.data?.name, tradeName: org.data?.name, gstin: org.data?.gstin, composition: org.data?.gstScheme === 'composition', phone: org.data?.phone, email: org.data?.email, address: org.data?.address, logoUrl: org.data?.logoUrl };
   const sample = samplePayload(seller, biz.data?.upiId || 'yourshop@upi', t!.docType);
   if (t!.docType === 'sales_invoice' || t!.docType === 'credit_note') sample.terms = biz.data?.invoiceTerms;
   const realAllowed = t!.docType === 'sales_invoice';

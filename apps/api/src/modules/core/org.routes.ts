@@ -7,7 +7,7 @@ import { emptied, idParam, isDuplicateKey, parse, parsePatch } from '../../lib/h
 import { uid } from '../../lib/list';
 import { requirePermission } from '../../middleware/auth';
 import { assertRoomFor } from './limits';
-import { gstinChangeOf, gstinHistory, recordGstin } from './gst-registration';
+import { assertComposition, assertConfirmed, gstinChangeOf, gstinHistory, recordGstin } from './gst-registration';
 
 export const orgRouter = Router();
 
@@ -43,6 +43,8 @@ orgRouter.patch('/organization', requirePermission('core.organization.configure'
   const { address, ...rest } = input;
   const cleared = emptied(rest, ['legalName', 'gstin', 'pan', 'phone', 'email']);
   const change = gstinChangeOf(req);
+  const toComposition = rest.gstScheme === 'composition' && before.gstScheme !== 'composition';
+  if (toComposition) assertConfirmed(change);
   const org = await inTransaction(async (tx) => {
     const gstin = 'gstin' in rest ? rest.gstin : before.gstin;
     const moved = (before.gstin ?? null) !== (gstin ?? null);
@@ -54,13 +56,15 @@ orgRouter.patch('/organization', requirePermission('core.organization.configure'
     }
     // The first branch got its own copy of the GSTIN at signup. A copy follows, so that a corrected or ended registration holds for every bill.
     if ('gstin' in rest && before.gstin && before.gstin !== rest.gstin) await tx.branch.updateMany({ where: { gstin: before.gstin }, data: { gstin: rest.gstin ?? null } });
-    return tx.organization.update({
+    const saved = await tx.organization.update({
       where: { id: before.id },
       data: { ...rest, ...cleared, ...(address ? { address: { ...((before.address as Record<string, unknown> | null) ?? {}), ...address } } : {}) },
     });
+    await assertComposition(before.id);
+    return saved;
   });
   const changes = diff(before, org, ORG_FIELDS);
-  if (Object.keys(changes).length) await audit(req, { action: 'organization.updated', entity: 'organization', entityId: org.id, changes, summary: 'Organisation profile updated' });
+  if (Object.keys(changes).length) await audit(req, { action: 'organization.updated', entity: 'organization', entityId: org.id, changes, summary: toComposition ? 'Composition scheme chosen, its conditions confirmed' : 'Organisation profile updated' });
   res.json(org);
 });
 
@@ -85,7 +89,9 @@ orgRouter.post('/branches', requirePermission('core.branch.create'), async (req,
   const input = parse(branchSchema, req.body);
   const b = await inTransaction(async (tx) => {
     await assertRoomFor('branches', req.auth!.userId);
-    return tx.branch.create({ data: input });
+    const created = await tx.branch.create({ data: input });
+    await assertComposition(created.organizationId);
+    return created;
   }).catch((e: unknown) => dup(e, `Branch code ${input.code} is already used`));
   await audit(req, { action: 'branch.created', entity: 'branch', entityId: b.id, branchId: b.id, summary: `Branch ${b.name} (${b.code}) created` });
   res.status(201).json(b);
@@ -107,7 +113,9 @@ orgRouter.patch('/branches/:id', requirePermission('core.branch.edit', { branchF
       unchangedMeanwhile(before, await tx.$queryRaw(Prisma.sql`SELECT gstin FROM branches WHERE "organizationId" = ${before.organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`));
       await recordGstin(req, { branchId: id, before, after: input }, gstinChangeOf(req));
     }
-    return tx.branch.update({ where: { id }, data: { ...input, ...emptied(input, ['gstin', 'phone']), ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } });
+    const saved = await tx.branch.update({ where: { id }, data: { ...input, ...emptied(input, ['gstin', 'phone']), ...(archive === true ? { archivedAt: new Date() } : archive === false ? { archivedAt: null } : {}) } });
+    await assertComposition(before.organizationId);
+    return saved;
   })
     .catch((e: unknown) => dup(e, 'Branch code is already used'));
   await audit(req, { action: archive === true ? 'branch.archived' : 'branch.updated', entity: 'branch', entityId: b.id, branchId: b.id, changes: diff(before, b, ['name', 'code', 'gstin', 'phone', 'address', 'archivedAt']) });

@@ -11,7 +11,7 @@ import { customFieldDefs } from '../customization/custom-fields';
 import { saleCreatedAfterCommit, saleVoidedAfterCommit } from '../customization/hooks';
 import type { LinePack } from '../catalog/packs';
 import { costOf } from '../inventory/costing';
-import { assertMaySell, registration, sellerOnBill } from '../../lib/gst';
+import { placeOfSale, registration, sellerOnBill, sellerStateOf } from '../../lib/gst';
 import { allocateBatches, moveStock, sellSerials, takeOutAtCost, updateAverageCost } from '../inventory/stock.service';
 import { drawerMove, lockOpenShift, needsOpenShift, openShiftOf } from './cash-drawer';
 import { documentNumber } from './numbering';
@@ -96,9 +96,7 @@ export async function branchContext(_ctx: Ctx, branchId: string, warehouseId?: s
       (await db().warehouse.findFirst({ where: { branchId: branch.id, archivedAt: null }, orderBy: { createdAt: 'asc' } }));
   if (!warehouse) throw new AppError('VALIDATION_FAILED', 'This branch has no stock location', { fields: { warehouseId: 'Choose a stock location' } });
   const org = await db().organization.findUnique({ where: { id: branch.organizationId } });
-  const stateOf = (a: unknown) => (a as { state?: string } | null | undefined)?.state;
-  const sellerState = stateCodeOf(branch.gstin ?? undefined) ?? stateCodeOf(stateOf(branch.address)) ?? stateCodeOf(org?.gstin ?? undefined) ?? stateCodeOf(stateOf(org?.address));
-  return { branch, warehouse, org, sellerState };
+  return { branch, warehouse, org, sellerState: sellerStateOf(branch, org) };
 }
 
 const SCHEDULED = new Set(['H', 'H1', 'X']);
@@ -111,10 +109,8 @@ export async function quoteSale(ctx: Ctx, input: Pick<SaleInput, 'branchId' | 'w
   const { sellerState, warehouse, branch, org } = await branchContext(ctx, input.branchId, input.warehouseId);
   const customer = input.customerId ? await db().customer.findFirst({ where: { id: input.customerId, archivedAt: null } }) : null;
   if (opts.checkPrices && input.customerId && !customer) throw notFound('Customer');
-  const buyerState = customer?.stateCode ?? stateCodeOf(customer?.gstin ?? undefined);
-  const interState = !input.intraState && Boolean(buyerState && sellerState && buyerState !== sellerState);
-  assertMaySell(interState, registration(branch, org));
   const priced = await priceLines(ctx, { branchId: input.branchId, lines: input.lines, customer, billDiscountMinor: input.billDiscountMinor }, { ...opts, batches: { warehouseId: warehouse.id } });
+  const { interState } = placeOfSale(registration(branch, org), sellerState, customer, priced.lines.map((l) => l.p), input.intraState);
   const calc = calculateDocument(priced.lines.map((l) => l.calc), { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee });
   const { lines, taxSummary: _t, ...totals } = calc;
   if (!opts.applyOffers) return { ...totals, interState };
@@ -180,11 +176,10 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
       }
     }
     const buyerState = customer?.stateCode ?? stateCodeOf(customer?.gstin ?? undefined);
-    const interState = !input.intraState && Boolean(buyerState && sellerState && buyerState !== sellerState);
-    assertMaySell(interState, registration(branch, org));
 
     // products and prices
     const priced = await priceLines(ctx, { branchId: branch.id, lines: input.lines, customer, billDiscountMinor: input.billDiscountMinor }, { checkPrices: true, trustedPrices: input.trustedPrices, applyOffers: input.applyOffers, batches: 'later' });
+    const { interState, placeOfSupply } = placeOfSale(registration(branch, org), sellerState, customer, priced.lines.map((l) => l.p), input.intraState);
     const products = [...new Map(priced.lines.map((l) => [l.p!.id, l.p!])).values()];
     const byId = new Map(products.map((p) => [p.id, p]));
     const calcLines = priced.lines.map((l) => l.calc);
@@ -372,7 +367,7 @@ export async function createSale(ctx: Ctx, input: SaleInput) {
         customWarnings,
         customerId: customer?.id,
         ...(customer ? customerColumns({ name: customer.name, phone: customer.phone, gstin: customer.gstin, stateCode: buyerState ?? null, address: addressLine(customer.address) }) : {}),
-        placeOfSupply: (input.intraState ? sellerState : buyerState ?? sellerState) ?? null, interState,
+        placeOfSupply, interState,
         billDiscountMinor: input.billDiscountMinor ?? 0,
         subtotalMinor: calc.subtotalMinor, discountMinor: calc.discountMinor, taxableMinor: calc.taxableMinor, cgstMinor: calc.cgstMinor, sgstMinor: calc.sgstMinor,
         igstMinor: calc.igstMinor, cessMinor: calc.cessMinor, taxMinor: calc.taxMinor, roundOffMinor: calc.roundOffMinor, totalMinor: total,

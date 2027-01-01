@@ -41,10 +41,10 @@ export interface Dashboard {
 export interface Payment { method: string; amountMinor: number; reference?: string }
 export interface Invoice {
   id: string; number: string; kind: 'invoice' | 'credit_note'; date: string; branchId: string; status: string;
-  customerId: string | null; customer: { name?: string; phone?: string; gstin?: string } | null;
+  customerId: string | null; customer: { name?: string; phone?: string; gstin?: string; address?: string } | null;
   subtotalMinor: number; discountMinor: number; taxableMinor: number; cgstMinor: number; sgstMinor: number; igstMinor: number; cessMinor: number;
   roundOffMinor: number; totalMinor: number; paidMinor: number; balanceMinor: number; changeMinor: number | null;
-  createdByName: string | null; voidReason: string | null; originalNumber: string | null; payments: Payment[];
+  createdByName: string | null; voidReason: string | null; originalNumber: string | null; /** Only on a print. */ originalDate?: string; payments: Payment[];
 }
 /** How a line was bought or sold when it was in packs, such as a case of 24. */
 export interface PackedLine { packName?: string | null; packQtyMilli?: number | null; packPriceMinor?: number | null }

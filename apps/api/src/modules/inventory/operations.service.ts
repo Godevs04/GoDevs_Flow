@@ -5,7 +5,7 @@ import type { Ctx } from '../../lib/context';
 import { newId } from '../../lib/ids';
 import { nextNumber } from '../../lib/sequence';
 import { postJournal } from '../accounting/ledger.service';
-import { separatesInputGst, noCreditReason, registrationOn } from '../../lib/gst';
+import { separatesInputGst, noCreditReason, registration, registrationOn, sellerStateOf, underComposition } from '../../lib/gst';
 import { openingDay } from '../opening/opening.service';
 import { strip } from '../sales/views';
 import { costOf } from './costing';
@@ -147,7 +147,18 @@ async function sendGoods(ctx: Ctx, from: { id: string; name: string; branchId: s
 
 async function twoPlaces(ctx: Ctx, input: { fromWarehouseId: string; toWarehouseId: string }) {
   if (input.fromWarehouseId === input.toWarehouseId) throw new AppError('VALIDATION_FAILED', 'Choose two different locations', { fields: { toWarehouseId: 'Must differ from the source' } });
-  return { from: await warehouseOf(ctx, input.fromWarehouseId), to: await warehouseOf(ctx, input.toWarehouseId) };
+  const at = { from: await warehouseOf(ctx, input.fromWarehouseId), to: await warehouseOf(ctx, input.toWarehouseId) };
+  await assertMayMove(at.from.branchId, at.to.branchId);
+  return at;
+}
+/** To a branch in another state is a supply to another state (section 25(4) with section 7 of the IGST Act), and who makes one may not stay under composition. */
+async function assertMayMove(fromBranchId: string, toBranchId: string) {
+  if (fromBranchId === toBranchId) return;
+  const org = await db().organization.findFirst({ select: { gstin: true, gstScheme: true, address: true } });
+  const branches = await db().branch.findMany({ where: { id: { in: [fromBranchId, toBranchId] } }, select: { id: true, gstin: true, address: true } });
+  const [from, to] = [fromBranchId, toBranchId].map((id) => branches.find((b) => b.id === id));
+  const states = [sellerStateOf(from, org), sellerStateOf(to, org)];
+  if (underComposition(registration(from, org)) && states[0] && states[1] && states[0] !== states[1]) throw new AppError('INVALID_STATE', 'Under the composition scheme you may not send goods to another state, not even to a branch of your own. Ask your accountant about the regular scheme.');
 }
 const places = ({ from, to }: Awaited<ReturnType<typeof twoPlaces>>) => ({ fromWarehouseId: from.id, toWarehouseId: to.id, fromBranchId: from.branchId, toBranchId: to.branchId });
 
@@ -218,6 +229,7 @@ export async function sendTransfer(ctx: Ctx, id: string, picks?: { index: number
   return inTransaction(async (tx) => {
     const t = await stepTransfer(id, ['approved'], { status: 'in_transit', dispatchedAt: new Date() }, 'Only an agreed request can be sent');
     const from = await warehouseOf(ctx, t.fromWarehouseId);
+    await assertMayMove(t.fromBranchId, t.toBranchId);
     const chosen = picks ?? t.lines.map((l, index) => ({ index, qtyMilli: l.qtyMilli }) as NonNullable<typeof picks>[number]);
     for (const [index, l] of t.lines.entries()) {
       if (chosen.filter((c) => c.index === index).reduce((a, c) => a + c.qtyMilli, 0) > l.qtyMilli) throw new AppError('VALIDATION_FAILED', `Only ${l.qtyMilli / 1000} of ${l.name} was agreed`);

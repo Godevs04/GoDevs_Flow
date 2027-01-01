@@ -83,7 +83,7 @@ exitsRouter.get('/exits/:id', requirePermission('hrm.exit.view'), async (req, re
     db().organization.findUnique({ where: { id: req.auth!.organizationId }, select: { name: true, legalName: true, address: true, gstin: true, phone: true, logoUrl: true } }),
     x.branchId ? db().branch.findUnique({ where: { id: x.branchId }, select: { name: true, address: true } }) : null,
   ]);
-  res.json({ exit: exitOut(x), company: { name: org?.legalName ?? org?.name, tradeName: org?.name, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl } });
+  res.json({ exit: exitOut(x), company: { name: org?.legalName || org?.name, tradeName: org?.name, address: addressOf(branch, org), branchName: branch?.name, logoUrl: org?.logoUrl } });
 });
 
 // ------------------------------------------------------------------ record the exit
