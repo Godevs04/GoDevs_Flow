@@ -2,7 +2,7 @@
 
 1 January 2027. Tracker: ACC-26. Gaps L1, L10 and part of L12. Decision D8.
 
-**State: approved by the owner on 1 January 2027, being built.** Branch `gst/3-credit-states`. Merging, the database step on live and the release each need their own yes.
+**State: approved by the owner on 1 January 2027, built, not released.** Branch `gst/3-credit-states`. Merging, the database step on live and the release each need their own yes.
 
 | Part | State |
 |---|---|
@@ -10,7 +10,7 @@
 | 2. Server | Written and tested. All 18 planned cases pass |
 | 3. Website | Written and tested, also in the browser on desktop and phone size |
 | 4. Phone | Written and tested. The GSTR-2B file is read on the website only |
-| 5. All tests, guide, acceptance report, trial on a copy of live | Open |
+| 5. All tests, guide, acceptance report, trial on a copy of live | Done: [acceptance report](../qa/MODULE_ACCEPTANCE_REPORTS/06-gst-3-credit-states.md) |
 
 ## 1. Why
 

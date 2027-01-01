@@ -52,9 +52,9 @@ expense qualifies; ask your accountant which ones do. For a business without a G
 - **Profit and loss**;
 - **Balance sheet**;
 - **Cash flow**;
-- **GST summary** — GST on sales and GST on purchases, by rate, and an **estimate** of what you will pay. The purchases
-  are the bills you entered: the app has not compared them with **GSTR-2B** on the GST portal. Do that before you claim
-  credit. GST on expenses is shown separately and does not reduce the estimate.
+- **GST summary** — GST on sales, the GST you **claimed** on purchases, and an **estimate** of what you will pay. GST on
+  purchases that still waits is shown beside it and does not reduce the estimate; see the next section. GST on expenses
+  is shown separately and does not reduce it either.
 
 ![Profit and loss](screenshots/wholesale-financials.png)
 
@@ -62,6 +62,52 @@ Every figure comes from posted journals, so the statements and the ledgers alway
 to CSV: press **CSV** and the server prepares the file in the background. The **Exports** panel shows its progress;
 press **Download** when it is ready. The file is kept for 24 hours, and only the person who started the export can
 download it.
+
+## GST on purchases
+
+GST you pay to a supplier lowers the GST you owe only when the law allows it: the supplier must have reported the bill,
+and it must stand in your **GSTR-2B** on the GST portal. So the GST of a new purchase first **waits**. It counts in the
+month for which you claim it. **Money → GST on purchases** shows what waits, what you claimed and what you gave back. The
+page is there for a business with a GSTIN.
+
+**Each month**
+
+1. On the GST portal, open GSTR-2B for the month and download the **JSON** file. If the portal gives a ZIP, unpack it first.
+2. On a computer, press **Read GSTR-2B** and choose the file. If the portal made several files, read them all. A newer
+   file for the same month takes the place of the older one. Reading a file claims nothing.
+3. Each purchase now says one of these:
+
+| Word | Meaning |
+|---|---|
+| Found | The same GST stands in GSTR-2B |
+| Amount differs | The bill is there with another amount. Only the smaller of the two can be claimed |
+| No credit | The portal says no, your business rejected the bill there, or you owe this GST yourself (reverse charge) |
+| Not in GSTR-2B | No file read here has it. Ask the supplier to report the bill |
+
+4. Choose the purchases, press **Claim…**, choose the month of the return, and confirm that the goods have arrived and are
+   for the business. Enter the same amounts in your GSTR-3B: **the app files nothing.**
+
+Without a file you can still claim: confirm that you saw the bill in GSTR-2B on the portal. Choose a month under *GSTR-2B
+read here* to see bills that suppliers reported and you have not entered, and their credit notes.
+
+**Later**
+
+- **A claim was wrong?** Open the purchase and press **Take this claim back**, with a reason. The GST waits again.
+- **The supplier is not paid after 180 days?** The law asks you to give the GST back, with interest. The app shows the
+  amount and books it when you press **Give back**. Once the supplier is paid you can claim it again. It does not work out the interest.
+- **The last day** is 30 November after the end of the financial year of the bill. The app warns you before. What is left
+  afterwards you book as a cost.
+- **Goods lost, destroyed or given away?** Their GST cannot be claimed. Press **Goods are gone**.
+- **Goods returned?** The app takes the GST out of what waits first, and only then out of what you claimed.
+- A purchase with a claim on it cannot be cancelled. Take the claim back first.
+
+Purchases entered before this page existed are not changed. They count by their date, as before, and were never compared
+with GSTR-2B.
+
+The owner and the accountant can claim. Other roles need the right *GST on purchases*. The phone app shows the same
+figures and can claim, give back and take back; only the file is read on a computer.
+
+**The app compares and counts. It does not decide whether a credit is allowed.** Ask a GST professional when you are not sure.
 
 ## Customer and supplier balances
 
