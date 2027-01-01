@@ -31749,7 +31749,8 @@
            "rates",
            "by_price",
            "hotel_rooms",
-           "usual"
+           "usual",
+           "beauty"
           ]
          },
          "from": {
@@ -53607,6 +53608,109 @@
     }
    }
   },
+  "/salon/gst-rate": {
+   "get": {
+    "tags": [
+     "salon"
+    ],
+    "operationId": "getSalonGstRate",
+    "description": "Requires permission `salon.service.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "salon"
+    ],
+    "operationId": "postSalonGstRate",
+    "description": "Requires permission `salon.service.manage`.",
+    "security": [
+     {
+      "tenantSession": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Error"
+     },
+     "402": {
+      "$ref": "#/components/responses/Error"
+     },
+     "403": {
+      "$ref": "#/components/responses/Error"
+     },
+     "404": {
+      "$ref": "#/components/responses/Error"
+     },
+     "422": {
+      "$ref": "#/components/responses/Error"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": {
+          "minItems": 1,
+          "maxItems": 2000,
+          "type": "array",
+          "items": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+         },
+         "rate": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+         }
+        },
+        "required": [
+         "ids",
+         "rate"
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
   "/salon/membership-plans": {
    "get": {
     "tags": [
@@ -53696,7 +53800,6 @@
           "maximum": 1000000000000
          },
          "taxRate": {
-          "default": 1800,
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
@@ -53970,7 +54073,6 @@
           "maximum": 1000000000000
          },
          "taxRate": {
-          "default": 1800,
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
@@ -54326,7 +54428,6 @@
           "maximum": 600
          },
          "taxRate": {
-          "default": 1800,
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991

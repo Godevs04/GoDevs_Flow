@@ -11937,7 +11937,7 @@ REVOKE DELETE ON TABLE public.addon_subscriptions, public.usage_counters FROM gd
 
 ALTER TABLE gst_rules DROP CONSTRAINT IF EXISTS gst_rules_chk;
 ALTER TABLE gst_rules ADD CONSTRAINT gst_rules_chk CHECK (
-  key IN ('rates', 'by_price', 'hotel_rooms', 'usual')
+  key IN ('rates', 'by_price', 'hotel_rooms', 'usual', 'beauty')
   AND ("approvedAt" IS NULL) = ("approvedBy" IS NULL)
   AND ("approvedAt" IS NULL OR length(btrim(coalesce(instrument, ''))) >= 5)
   AND ("withdrawnAt" IS NULL OR "approvedAt" IS NOT NULL)

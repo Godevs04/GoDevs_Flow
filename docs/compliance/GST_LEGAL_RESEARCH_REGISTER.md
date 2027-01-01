@@ -514,6 +514,19 @@ Not asked, but it changes GST figures.
 
 ---
 
+## Added on 1 January 2027: beauty and physical well-being services
+
+| | |
+|---|---|
+| **Question** | At which rate does a salon bill? |
+| **Law** | Notification 15/2025-Central Tax (Rate), 17 September 2025, serial 35(i): services of **group 99972** at 2.5% + 2.5%, credit on goods and services not taken, from 22 September 2025. Read on a government site |
+| **Official view** | [Answers of the finance ministry](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2167151), questions 8 and 9: no choice of 18% with credit; shared credit is given back in proportion. What belongs to the group: [explanatory notes](https://gstcouncil.gov.in/sites/default/files/2024-02/explanatory_notes_01oct19.pdf) |
+| **In the group** | 999721 hair, 999722 cosmetic treatment and nails, 999723 massage, spa and fitness, 999729 waxing, tattoo and others |
+| **Not in the group** | 99971 laundry, 99973 funerals, 99979 other services, 999293 training, goods sold over the counter |
+| **Open** | Packages paid before 22 September 2025; yoga classes, hair transplants, bridal make-up; the states except Maharashtra |
+| **For us** | A rule with its date, which a person approves. Old bills stay. [Report](../qa/MODULE_ACCEPTANCE_REPORTS/05-gst-2b-beauty-services.md) |
+| **Confidence** | High for group, rate and day. Low for the open points |
+
 ## Conflicts between sources
 
 | Point | One side | Other side | What we do |

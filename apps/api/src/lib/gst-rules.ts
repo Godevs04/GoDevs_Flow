@@ -34,6 +34,9 @@ export async function startGstRules(onError: (e: unknown) => void) {
       data: missing.map((r) => ({ key: r.key, from: new Date(r.from), value: r.value, instrument: 'Taken over from the program, as it was on 1 January 2027', proposedBy: 'Program', approvedAt: new Date(), approvedBy: 'Taken over from the program' })),
       skipDuplicates: true, // another server started at the same moment
     });
+  // The rate for beauty services waits as a proposal: a person of the team reads the notification and approves it with its number.
+  if (!(await db().gstRule.findFirst({ where: { key: 'beauty' }, select: { id: true } })))
+    await db().gstRule.create({ data: { key: 'beauty', from: new Date('2025-09-22'), value: { rate: 500 }, note: 'Notification 15/2025-Central Tax (Rate) of 17 September 2025: services of SAC group 99972, without input tax credit', proposedBy: 'Program' } });
   await loadGstRules();
   setInterval(() => void loadGstRules().catch(onError), 60_000).unref();
 }

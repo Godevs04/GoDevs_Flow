@@ -1,4 +1,4 @@
-import { gstRule, GST_RULE_KEYS, indiaDay, type GstRuleKey, type GstRuleValues } from '@godevsflow/shared/billing';
+import { beautyRule, gstRule, GST_RULE_KEYS, indiaDay, type GstRuleKey, type GstRuleValues } from '@godevsflow/shared/billing';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -16,6 +16,7 @@ const NAME: Record<GstRuleKey, { title: string; body: string }> = {
   by_price: { title: 'Shoes and clothes', body: 'The rate follows the price of one piece before GST' },
   hotel_rooms: { title: 'Hotel rooms', body: 'The table a new hotel starts with, by the price of a night before GST. Hotels that saved a table of their own keep it' },
   usual: { title: 'Usual rate', body: 'What a new item starts with, and labour or delivery that the program adds itself' },
+  beauty: { title: 'Beauty and wellness services', body: 'What a service with a SAC of group 99972 starts with. Until a rule is approved, the usual rate' },
 };
 const STATE: Record<State, { label: string; tone: 'neutral' | 'positive' | 'warning' | 'info' }> = {
   proposed: { label: 'Proposed', tone: 'warning' }, approved: { label: 'Approved, counts later', tone: 'info' }, effective: { label: 'Counts today', tone: 'positive' }, ended: { label: 'Ended', tone: 'neutral' }, withdrawn: { label: 'Taken back', tone: 'neutral' },
@@ -23,7 +24,7 @@ const STATE: Record<State, { label: string; tone: 'neutral' | 'positive' | 'warn
 
 export function ruleText(key: GstRuleKey, value: Value): string {
   if (key === 'rates') return (value as GstRuleValues['rates']).map(pct).join(', ');
-  if (key === 'usual') return pct((value as GstRuleValues['usual']).rate);
+  if (key === 'usual' || key === 'beauty') return pct((value as GstRuleValues['usual']).rate);
   if (key === 'by_price') { const v = value as GstRuleValues['by_price']; return `${pct(v.rate)} up to ${money(v.upToMinor)}, ${pct(v.above)} above`; }
   const rows = value as GstRuleValues['hotel_rooms'];
   return rows.map((r, i) => (r.upToMinor !== null ? `${pct(r.taxRate)} up to ${money(r.upToMinor)}` : i ? `${pct(r.taxRate)} above` : `${pct(r.taxRate)} always`)).join(', ');
@@ -62,7 +63,7 @@ export function GstRulesPage() {
                       <Td className="whitespace-nowrap">{r.until ? date(r.until) : '—'}</Td>
                       <Td>{ruleText(key, r.value)}</Td>
                       <Td><Badge tone={STATE[r.state].tone}>{STATE[r.state].label}</Badge></Td>
-                      <Td>{r.instrument ?? '—'}<span className="block text-2xs text-ink-3">{r.proposedBy === 'Program' ? '' : r.approvedBy ? `Approved by ${r.approvedBy}` : `Proposed by ${r.proposedBy}`}{r.withdrawnBy ? `, taken back by ${r.withdrawnBy}` : ''}{r.note ? ` · ${r.note}` : ''}</span></Td>
+                      <Td>{r.instrument ?? r.note ?? '—'}<span className="block text-2xs text-ink-3">{r.proposedBy === 'Program' ? (r.state === 'proposed' ? 'Prepared by the program. Read the notification before you approve' : r.approvedBy && !r.approvedBy.startsWith('Taken over') ? `Approved by ${r.approvedBy}` : '') : r.approvedBy ? `Approved by ${r.approvedBy}` : `Proposed by ${r.proposedBy}`}{r.withdrawnBy ? `, taken back by ${r.withdrawnBy}` : ''}{r.note ? ` · ${r.note}` : ''}</span></Td>
                       <Td align="right">
                         {admin && (r.state === 'proposed' || r.state === 'approved') && (
                           <span className="inline-flex gap-2">
@@ -94,7 +95,7 @@ const errorsOf = (e: unknown) => (e instanceof ApiError && e.details?.fields ? e
 function ProposeDialog({ ruleKey: key, onClose, onDone }: { ruleKey: GstRuleKey; onClose: () => void; onDone: () => Promise<unknown> }) {
   const [from, setFrom] = useState('');
   const [note, setNote] = useState('');
-  const [value, setValue] = useState<Value>(() => structuredClone(gstRule(key)));
+  const [value, setValue] = useState<Value>(() => structuredClone(key === 'beauty' ? beautyRule() ?? gstRule('usual') : gstRule(key)));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
     mutationFn: () => platformApi.post('/gst-rules', { key, from, value, note: note || undefined }),
@@ -116,7 +117,7 @@ function ProposeDialog({ ruleKey: key, onClose, onDone }: { ruleKey: GstRuleKey;
 }
 
 function ValueFields({ ruleKey, value, onChange }: { ruleKey: GstRuleKey; value: Value; onChange: (v: Value) => void }) {
-  if (ruleKey === 'usual') {
+  if (ruleKey === 'usual' || ruleKey === 'beauty') {
     const v = value as GstRuleValues['usual'];
     return <Field label="Rate">{(p) => <RateInput id={p.id} value={v.rate} onChange={(rate) => onChange({ rate })} />}</Field>;
   }
@@ -174,7 +175,7 @@ function ApproveDialog({ rule, onClose, onDone }: { rule: Rule; onClose: () => v
     <Dialog open onClose={onClose} title={`Approve: ${NAME[rule.key].title}`}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!instrument.trim() || !from} loading={save.isPending} onClick={() => save.mutate()}>Approve for all businesses</Button></>}>
       <div className="flex flex-col gap-4">
-        <p className="text-[13px]"><b>{ruleText(rule.key, rule.value)}</b></p>
+        <p className="text-[13px]"><b>{ruleText(rule.key, rule.value)}</b>{rule.note && <span className="block text-ink-3">{rule.note}</span>}</p>
         <Field label="Notification or Act" error={errors.instrument} hint="With its number, as printed in the Gazette">{(p) => <Input {...p} value={instrument} maxLength={200} onChange={(e) => setInstrument(e.target.value)} />}</Field>
         <Field label="Counts from" error={errors.from}>{(p) => <Input {...p} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
         <p className="text-[13px] text-ink-2">{past ? 'It counts for every new bill of every business as soon as you approve. After that it can only be followed by a newer rule, not taken back.' : 'Until that day it can still be taken back.'}</p>

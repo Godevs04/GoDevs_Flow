@@ -2,7 +2,7 @@
 
 The one list of what GoDevsFlow can do, what is missing and what we decided. State of 31 December 2026, main `b2cd69e`.
 
-**How it was made:** the [audit list](../competitive-audit/CURRENT_IMPLEMENTATION_MATRIX.md) of the same day, brought up to today's code (requests 19 to 30), plus 12 functions that the programme names and the audit did not list, and 5 from the [GST research](../compliance/GST_LEGAL_RESEARCH_REGISTER.md). 298 functions in all.
+**How it was made:** the [audit list](../competitive-audit/CURRENT_IMPLEMENTATION_MATRIX.md) of the same day, brought up to today's code (requests 19 to 30), plus 12 functions that the programme names and the audit did not list, and 5 from the [GST research](../compliance/GST_LEGAL_RESEARCH_REGISTER.md). 298 functions, and one more on 1 January (ACC-38).
 
 ## Read this first
 
@@ -17,7 +17,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | `IMPROVEMENT_NEEDED` | Has gaps, or does not exist yet. **No scope is approved** | 126 |
 | `APPROVED_FOR_IMPLEMENTATION` | The owner approved the scope | 0 |
 | `IN_PROGRESS` | Being built | 0 |
-| `IMPLEMENTED` | Code exists, acceptance not finished | 5 |
+| `IMPLEMENTED` | Code exists, acceptance not finished | 6 |
 | `TESTING` | Acceptance and regression tests running | 0 |
 | `VERIFIED_IN_TEST` | All required tests passed on a test system | 1 |
 | `RELEASE_APPROVED` | The owner approved the release. Where it is already live, its behaviour there was not proven | 6 |
@@ -27,7 +27,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 
 | Priority of the open work | P0 essential | P1 growth | P2 difference | P3 only on demand |
 |---|---|---|---|---|
-| Functions, corrected defects and postponed ones included | 18 | 70 | 67 | 39 |
+| Functions, corrected defects and postponed ones included | 19 | 70 | 67 | 39 |
 
 ## The columns
 
@@ -288,6 +288,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | ACC-35 | Trades at a rate without credit | All | Restaurants, hotels and beauty services at 5% may take no credit | – | Built, not released | GST paid is cost; a purchase can say that its goods are sold on as they are. Open: sharing of common costs. [Report](../qa/MODULE_ACCEPTANCE_REPORTS/04-gst-2-schemes.md) | Improve | P1 | ACC-33 | `IMPLEMENTED` | y y y y y | No | api/lib/gst.ts; T/gst-scheme.test.ts |
 | ACC-36 | GST on advances for services | All | GST is due when the money comes | – | Missing | Advances carry no GST. [D12](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P1 | ACC-33 | `IMPROVEMENT_NEEDED` | n n n n n | No | Research of 31 December; api/sales/advances.service.ts |
 | ACC-37 | Discount after the sale | All | A credit note without returned goods | – | Missing | Allowed more easily since 1 November 2026. [D4](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P2 | ACC-33 | `IMPROVEMENT_NEEDED` | n n n n n | No | Research of 31 December |
+| ACC-38 | 5% for beauty and wellness services | Salons | The law allows no 18% here since 22 September 2025 | – | Built, not released | Rule with its first day, waits for a super admin. Afterwards new services of SAC group 99972 start at 5%, and the page lists old ones. Nothing changes by itself. [Report](../qa/MODULE_ACCEPTANCE_REPORTS/05-gst-2b-beauty-services.md) | Correct | P0 | ACC-33, ACC-35 | `IMPLEMENTED` | y y y y y | No | Owner's review of 1 January; T/gst-rules.test.ts |
 
 ### CRM · Customers
 

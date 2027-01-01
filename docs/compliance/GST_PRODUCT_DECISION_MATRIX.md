@@ -55,6 +55,7 @@
 | L12 | GST on expenses is shown but not claimable | Shop pays more than it must; safe side | Low |
 | L13 | No e-invoice. From 1 January 2027 also for own invoices | Businesses above ₹5 crore need another tool | Low now, **say it before a sale** |
 | L14 | No way to correct wrong old credit | See D9 | Medium |
+| L15 | Salon services start at 18% instead of 5%. Built 1 January 2027, not released: [report](../qa/MODULE_ACCEPTANCE_REPORTS/05-gst-2b-beauty-services.md) | GST charged too much, credit shown that does not exist | **High** |
 
 ## 4. Order of work
 
