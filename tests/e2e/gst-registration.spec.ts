@@ -97,17 +97,27 @@ test('a shop under composition gives bills of supply, and is not sold to another
   expect(reg.status()).toBe(201);
   const auth = { ...headers, authorization: `Bearer ${((await reg.json()) as { accessToken: string }).accessToken}` };
   const branch = ((await (await page.request.get('/api/v1/branches', { headers: auth })).json()) as { items: { id: string }[] }).items[0]!;
-  const item = (await (await page.request.post('/api/v1/products', { headers: auth, data: { name: 'Stitching', kind: 'service', salePriceMinor: 105_000, taxRate: 500, priceIncludesTax: true } })).json()) as { id: string };
+  const item = (await (await page.request.post('/api/v1/products', { headers: auth, data: { name: 'Stitching', kind: 'service', hsn: '998822', salePriceMinor: 105_000, taxRate: 500, priceIncludesTax: true } })).json()) as { id: string };
   expect((await page.request.post('/api/v1/registers/open', { headers: auth, data: { branchId: branch.id, openingFloatMinor: 0 } })).status()).toBe(201);
   const sell = async (over: object = {}) => page.request.post('/api/v1/sales', { headers: { ...auth, 'idempotency-key': `${stamp}-${Math.random()}` }, data: { branchId: branch.id, lines: [{ productId: item.id, qtyMilli: 1000 }], payments: [{ method: 'cash', amountMinor: 105_000 }], ...over } });
 
   await page.goto('/app/settings');
   await expect(page.getByLabel('GST scheme')).toHaveValue('regular');
   await page.getByLabel('GST scheme').selectOption('composition');
-  await expect(page.getByText(/cannot bill customers in other states/)).toBeVisible();
+  await expect(page.getByText(/You cannot sell to other states. You still have to pay tax on your turnover yourself/)).toBeVisible();
+  await expect(page.getByText(/every registration under your PAN, in all states/)).toBeVisible();
   await expect(page.getByText(/ITC-01 and ITC-03/)).toBeVisible();
+  // First the conditions, then the address that the bill has to show.
+  const save = page.getByRole('button', { name: 'Save profile' });
+  await save.click();
+  await expect(page.getByText('Confirm the conditions first')).toBeVisible();
+  await page.getByLabel(/All of this is so/).scrollIntoViewIfNeeded();
   await shot(page, 'gst-14-scheme');
-  await page.getByRole('button', { name: 'Save profile' }).click();
+  await page.getByLabel(/All of this is so/).check();
+  await save.click();
+  await expect(page.getByText('Needed on the bills of Main branch')).toBeVisible();
+  await page.getByLabel('Address line 1').fill('12 Main Road');
+  await save.click();
   await expect(page.getByText('Organisation profile saved')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('GST scheme')).toHaveValue('composition');
@@ -118,6 +128,7 @@ test('a shop under composition gives bills of supply, and is not sold to another
   const doc = page.locator('.gdf-doc').first();
   await expect(doc).toContainText(/bill of supply/i);
   await expect(doc).toContainText('composition taxable person, not eligible to collect tax on supplies');
+  for (const part of ['12 Main Road', 'GSTIN: 33AAACT1234F1Z5', '998822', `For Bill of Supply ${stamp}`, 'Authorised signatory']) await expect(doc).toContainText(part);
   await expect(doc).not.toContainText(/CGST|SGST|tax invoice/i);
   await shot(page, 'gst-15-bill-of-supply');
 

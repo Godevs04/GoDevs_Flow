@@ -11,7 +11,7 @@ import { db, Prisma, rawQuery } from '../../db/client';
 import { audit } from '../../lib/audit';
 import { ctxFrom, type Ctx } from '../../lib/context';
 import { AppError, notFound } from '../../lib/errors';
-import { assertMaySell, chargesGst, registration } from '../../lib/gst';
+import { chargesGst, placeOfSale, registration } from '../../lib/gst';
 import { idParam, inTransaction, isDuplicateKey, parse } from '../../lib/http';
 import { branchScope, dateRange, uid, page, search } from '../../lib/list';
 import { nextNumber } from '../../lib/sequence';
@@ -48,10 +48,9 @@ async function price(ctx: Ctx, input: Omit<z.infer<typeof quoteSchema>, 'lines'>
   const customer = await db().customer.findFirst({ where: { id: input.customerId, archivedAt: null } });
   if (!customer) throw notFound('Customer');
   const buyerState = customer.stateCode ?? stateCodeOf(customer.gstin ?? undefined);
-  const interState = Boolean(buyerState && sellerState && buyerState !== sellerState);
-  assertMaySell(interState, registration(branch, org));
   // Offers are for the counter on the day; a quotation holds its own prices until it is invoiced.
   const { lines: priced } = await priceLines(ctx, { branchId: input.branchId, lines: input.lines, customer }, { checkPrices: true });
+  const { interState, placeOfSupply } = placeOfSale(registration(branch, org), sellerState, customer, priced.map((x) => x.p));
   let calc;
   try {
     calc = calculateDocument(priced.map((x) => x.calc), { interState, billDiscountMinor: input.billDiscountMinor, roundToRupee: ctx.settings.roundToRupee });
@@ -65,7 +64,7 @@ async function price(ctx: Ctx, input: Omit<z.infer<typeof quoteSchema>, 'lines'>
   const addr = customer.address as { line1?: string; city?: string } | null;
   return {
     customer: { name: customer.name, phone: customer.phone ?? undefined, gstin: customer.gstin ?? undefined, stateCode: buyerState ?? undefined, address: [addr?.line1, addr?.city].filter(Boolean).join(', ') || undefined },
-    placeOfSupply: buyerState ?? sellerState ?? undefined,
+    placeOfSupply: placeOfSupply ?? undefined,
     interState,
     lines: priced.map((x, i) => {
       const l = input.lines[i]!;

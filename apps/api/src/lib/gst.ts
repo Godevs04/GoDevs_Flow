@@ -8,7 +8,7 @@
  *
  * Items keep their rate and HSN in every case, so that nothing has to be typed again when this changes.
  */
-import { indiaDay, lineTax, type LineTax, type TaxedItem } from '@godevsflow/shared/billing';
+import { doneOnTheSpot, indiaDay, lineTax, stateCodeOf, type LineTax, type TaxedItem } from '@godevsflow/shared/billing';
 import { db } from '../db/client';
 import type { GstScheme } from '../generated/prisma/client';
 import { AppError } from './errors';
@@ -26,9 +26,26 @@ export const mayClaim = (r: Registration) => Boolean(r.gstin) && r.scheme === 'r
 export const noCreditReason = (r: Registration) => (!r.gstin ? 'A business without a GSTIN has no GST credit.' : r.scheme === 'composition' ? 'Under the composition scheme there is no GST credit.' : 'At a rate without credit there is no GST credit.');
 export const underComposition = (r: Registration) => Boolean(r.gstin) && r.scheme === 'composition';
 
-/** Section 10(2)(c) and (2A): nobody under composition may sell to another state, neither goods nor services. */
-export function assertMaySell(interState: boolean, r: Registration) {
-  if (interState && underComposition(r)) throw new AppError('INVALID_STATE', 'Under the composition scheme you may not sell to another state. Check the state of the customer, or ask your accountant about the regular scheme.');
+/** The state a branch sells from: that of its GSTIN, else of its address, else the organisation's. */
+export const sellerStateOf = (branch: (NonNullable<Holder> & { address?: unknown }) | null | undefined, org: (NonNullable<Holder> & { address?: unknown }) | null | undefined) => {
+  const at = (x: typeof branch) => stateCodeOf(x?.gstin ?? undefined) ?? stateCodeOf((x?.address as { state?: string } | null | undefined)?.state);
+  return at(branch) ?? at(org);
+};
+
+/**
+ * Where a sale is taxed. Goods, and services in general, count at the customer's address; services done on the spot count here. A bill
+ * with both follows the customer, because one bill has one place of supply.
+ * Section 10(2)(c) and (2A) of the CGST Act: nobody under composition may supply to another state, neither goods nor services.
+ */
+export function placeOfSale(r: Registration, sellerState: string | undefined, buyer: { stateCode?: string | null; gstin?: string | null } | null | undefined, items: ({ kind?: string | null; hsn?: string | null } | null | undefined)[], here = false) {
+  const buyerState = buyer?.stateCode ?? stateCodeOf(buyer?.gstin ?? undefined);
+  const spots = items.filter(doneOnTheSpot).length;
+  const local = here || (spots > 0 && spots === items.length);
+  const interState = !local && Boolean(buyerState && sellerState && buyerState !== sellerState);
+  if (interState && underComposition(r)) {
+    throw new AppError('INVALID_STATE', `Under the composition scheme you may not sell to another state, and the address of this customer is in another state. ${spots ? 'What is done here, such as a meal or a haircut, may be billed: make a bill of its own for it.' : 'Ask your accountant about the regular scheme.'}`);
+  }
+  return { interState, placeOfSupply: (local ? sellerState : buyerState ?? sellerState) ?? null };
 }
 
 /**
