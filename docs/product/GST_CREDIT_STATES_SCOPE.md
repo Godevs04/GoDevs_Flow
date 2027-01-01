@@ -8,7 +8,7 @@
 |---|---|
 | 1. Database, rules, reading the file | Written and tested |
 | 2. Server | Written and tested. All 18 planned cases pass |
-| 3. Website | Open |
+| 3. Website | Written and tested, also in the browser on desktop and phone size |
 | 4. Phone | Open |
 | 5. All tests, guide, acceptance report, trial on a copy of live | Open |
 

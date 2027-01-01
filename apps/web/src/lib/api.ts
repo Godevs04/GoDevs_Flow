@@ -178,7 +178,7 @@ export function refreshOutcome(realm: Realm): Promise<RefreshOutcome> {
   return s.refreshing;
 }
 
-export async function request<T>(realm: Realm, path: string, init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined>; headers?: Record<string, string>; timeoutMs?: number } = {}): Promise<T> {
+export async function request<T>(realm: Realm, path: string, init: { method?: string; body?: unknown; /** A file as it is, in place of `body`. */ text?: string; query?: Record<string, string | number | undefined>; headers?: Record<string, string>; timeoutMs?: number } = {}): Promise<T> {
   const s = realms[realm];
   const qs = init.query
     ? `?${new URLSearchParams(Object.entries(init.query).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))}`
@@ -189,12 +189,12 @@ export async function request<T>(realm: Realm, path: string, init: { method?: st
       method: init.method ?? 'GET',
       credentials: 'include',
       headers: {
-        ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(init.text !== undefined ? { 'content-type': 'text/plain' } : init.body !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(s.token ? { authorization: `Bearer ${s.token}` } : {}),
         'x-gdf-client': 'web',
         ...init.headers,
       },
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      body: init.text ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
       signal: init.timeoutMs ? AbortSignal.timeout(init.timeoutMs) : undefined,
     }).catch(() => {
       throw offline();
@@ -229,6 +229,7 @@ export async function request<T>(realm: Realm, path: string, init: { method?: st
 export const tenantApi = {
   get: <T,>(path: string, query?: Record<string, string | number | undefined>) => request<T>('tenant', path, { query }),
   post: <T,>(path: string, body?: unknown, headers?: Record<string, string>) => request<T>('tenant', path, { method: 'POST', body: body ?? {}, headers }),
+  postText: <T,>(path: string, text: string) => request<T>('tenant', path, { method: 'POST', text }),
   patch: <T,>(path: string, body: unknown) => request<T>('tenant', path, { method: 'PATCH', body }),
   put: <T,>(path: string, body: unknown) => request<T>('tenant', path, { method: 'PUT', body }),
   del: <T,>(path: string) => request<T>('tenant', path, { method: 'DELETE' }),

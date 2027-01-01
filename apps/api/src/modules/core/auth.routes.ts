@@ -82,7 +82,7 @@ export async function sessionPayload(auth: TenantAuth) {
     /** What is shown where the person sells and buys: whether bills carry GST, and whether GST paid is kept apart. The server decides what is billed and booked. */
     branches: branches.map(({ gstin, ...b }) => { const r = registration({ gstin }, org); return { ...b, chargesGst: mayCharge(r), gstCredit: mayClaim(r) }; }),
     // Org navigation customisation only hides/reorders what the user may already open.
-    navigation: applyNavigation(navigationFor(auth, org!.industry), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
+    navigation: applyNavigation(navigationFor(auth, org!.industry).filter((n) => n.path !== '/app/gst-credit' || branches.some((b) => registration(b, org).gstin)), (await getConfig<NavigationConfig>('navigation', 'default'))?.data),
   };
 }
 

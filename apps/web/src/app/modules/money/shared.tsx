@@ -36,7 +36,7 @@ export const TYPE_TONE: Record<Account['type'], 'info' | 'warning' | 'violet' | 
 export const SOURCE_LABEL: Record<string, string> = {
   sales_invoice: 'Sale', credit_note: 'Credit note', customer_receipt: 'Customer receipt', purchase_receipt: 'Purchase', purchase_return: 'Purchase return',
   supplier_payment: 'Supplier payment', expense: 'Expense', payroll_run: 'Payroll', salary_advance: 'Salary advance', manual: 'Manual', stock_adjustment: 'Stock adjustment',
-  work_order: 'Work order', sales_invoice_void: 'Voided sale', register: 'Cash register', opening: 'Opening balance', opening_gst: 'Old GST credit', opening_capital: 'Net worth at the start',
+  work_order: 'Work order', sales_invoice_void: 'Voided sale', register: 'Cash register', opening: 'Opening balance', opening_gst: 'Old GST credit', gst_credit: 'GST credit', opening_capital: 'Net worth at the start',
 };
 
 // ---------------------------------------------------------------- dates (local, YYYY-MM-DD)
