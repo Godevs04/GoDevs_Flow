@@ -14,9 +14,9 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | Status | Meaning | Functions |
 |---|---|---|
 | `ALREADY_BUILT` | Existing function, checked by the audit and by automated tests. Not proven by real shops | 104 |
-| `IMPROVEMENT_NEEDED` | Has gaps, or does not exist yet. **No scope is approved** | 126 |
+| `IMPROVEMENT_NEEDED` | Has gaps, or does not exist yet. **No scope is approved** | 125 |
 | `APPROVED_FOR_IMPLEMENTATION` | The owner approved the scope | 0 |
-| `IN_PROGRESS` | Being built | 0 |
+| `IN_PROGRESS` | Being built | 1 |
 | `IMPLEMENTED` | Code exists, acceptance not finished | 6 |
 | `TESTING` | Acceptance and regression tests running | 0 |
 | `VERIFIED_IN_TEST` | All required tests passed on a test system | 1 |
@@ -276,7 +276,7 @@ The one list of what GoDevsFlow can do, what is missing and what we decided. Sta
 | ACC-23 | GST summary | All | – | – | Complete | None found | Keep | - | – | `ALREADY_BUILT` | y y ? n y | On live | G23; S/accounting/statements.ts:127-162; T/p0-money.test.ts:334; T/p0-decisions.test.ts:102 |
 | ACC-24 | GSTR-1 export | All | The accountant types every bill again for GSTR-1 | [R5](https://www.logicerp.com/retail/pharma-and-healthcare/pharmacy-retail-software) | Partial | Only the rate summary "GSTR-1 style" and a sales register with GSTIN. No table per invoice in portal form (B2B, B2CL, CDNR, documents issued), no JSON … | Build | P1 | accountant | `IMPROVEMENT_NEEDED` | y y ? n n | On live | G24; S/accounting/statements.ts:127-162,180-228; S/reports/reports.routes.ts:83 |
 | ACC-25 | GSTR-3B export | All | The monthly 3B figures | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Partial | The figures for net tax can be read from the summary; no 3B tables, no set-off between IGST, CGST and SGST | Improve | P1 | ACC-24 | `IMPROVEMENT_NEEDED` | y y ? n n | On live | G25; same |
-| ACC-26 | GSTR-2B matching | All | Claimed credit that the supplier never reported | [D2](https://www.logicerp.com/industries/distribution/pharma-distribution-software) | Missing | Searched gstr, 2b. [Credit in states: D8](../compliance/GST_PRODUCT_DECISION_MATRIX.md) | Build | P2 | ACC-24 | `IMPROVEMENT_NEEDED` | n n n n n | No | G26; - |
+| ACC-26 | GSTR-2B matching | All | Claimed credit that the supplier never reported | [D2](https://www.logicerp.com/industries/distribution/pharma-distribution-software) | Missing | Searched gstr, 2b. [Credit in states: D8](../compliance/GST_PRODUCT_DECISION_MATRIX.md). Scope approved on 1 January 2027; database and reading of the file written, [rest open](GST_CREDIT_STATES_SCOPE.md) | Build | P2 | ACC-24 | `IN_PROGRESS` | n n n n n | No | G26; - |
 | ACC-27 | E-invoice (IRN, signed QR) | All | Needed above 5 crore turnover | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Missing | Searched e-invoice, einvoice, irn | Build | P1 | provider, paid | `IMPROVEMENT_NEEDED` | n n n n n | No | G27; - |
 | ACC-28 | E-way bill | All | Goods above the limit need an e-way bill | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Partial | The number is typed by hand (12 digits) or a reason is given; above a limit (default 50,000 rupees) dispatch is stopped without one. Not generated, no JSON | Build | P1 | provider, paid | `IMPROVEMENT_NEEDED` | y y ? n y | On live | G28; S/sales/dispatch.routes.ts:108; apps/api/src/lib/context.ts:44; T/dispatch.test.ts:26 |
 | ACC-29 | HSN summary | All | The portal asks for the unit in the HSN summary | [X4](https://www.logicerp.com/modules/accounts-finance-management-software) | Untested | By HSN and rate, credit notes taken off. No unit code (UQC), and no test names it | Improve | P1 | – | `IMPROVEMENT_NEEDED` | y y ? n n | On live | G29; S/accounting/statements.ts:142-149 |

@@ -158,9 +158,13 @@ SELECT * FROM api_requests LIMIT 100;
 SELECT * FROM webhook_endpoints LIMIT 100;
 SELECT * FROM webhook_deliveries LIMIT 100;
 
--- ---- gst (2 tables) --------------------------------------------------------------------------------
+-- ---- gst (6 tables) --------------------------------------------------------------------------------
 SELECT * FROM gst_rules LIMIT 100;
 SELECT * FROM gst_registrations LIMIT 100;
+SELECT * FROM gst_credits LIMIT 100;
+SELECT * FROM gst_credit_entries LIMIT 100;
+SELECT * FROM gst_statements LIMIT 100;
+SELECT * FROM gst_statement_documents LIMIT 100;
 
 -- ---- healthcare (10 tables) --------------------------------------------------------------------------------
 SELECT * FROM clinic_settings LIMIT 100;

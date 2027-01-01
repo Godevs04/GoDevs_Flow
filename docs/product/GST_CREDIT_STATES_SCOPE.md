@@ -2,9 +2,15 @@
 
 1 January 2027. Tracker: ACC-26. Gaps L1, L10 and part of L12. Decision D8.
 
-**State: written for the owner's approval. No code exists.** Branch `gst/3-credit-states`.
+**State: approved by the owner on 1 January 2027, being built.** Branch `gst/3-credit-states`. Merging, the database step on live and the release each need their own yes.
 
-**Asked of the owner:** approve this scope / change it.
+| Part | State |
+|---|---|
+| 1. Database, rules, reading the file | Written and tested. Nothing in the program uses it yet |
+| 2. Server | Open |
+| 3. Website | Open |
+| 4. Phone | Open |
+| 5. All tests, guide, acceptance report, trial on a copy of live | Open |
 
 ## 1. Why
 
@@ -14,12 +20,12 @@ Today the program counts GST on a purchase as credit on the day the goods come i
 
 | Needs | State on 1 January 2027 |
 |---|---|
-| Request 40: GSTIN with dates | Approved on GitHub, not merged, database step open |
-| Request 41: schemes, "GST is cost" | **Not approved** |
-| Database steps of requests 34 to 38, 40, 41 | Open |
+| Request 40: GSTIN with dates | Live since 1 January 2027 |
+| Request 41: schemes, "GST is cost" | Live since 1 January 2027 |
+| Database steps of requests 34 to 38, 40, 41 | Done on live on 1 January 2027 |
 | A real GSTR-2B file from the portal | **Missing.** The form of the file is known only from two public sources, not from the portal. Needed before the release, not before building |
 
-Building can start on top of request 41. **Merging cannot, before 41 is approved and live.**
+**What is known about the file.** There is no official description. Two sample files of the open source project [India Compliance](https://github.com/resilient-tech/india-compliance) show an older form (taxes per rate) and a newer one (taxes on the bill, rejected bills apart). Only the names of the fields were taken over, no program code. The program reads both and refuses anything else with the place where it stands. Not known: how the portal marks a file in several parts, and what its letters for "not available" mean. The program therefore counts the bills against the summary in the file, and shows the letter without explaining it.
 
 ## 3. Exact scope
 

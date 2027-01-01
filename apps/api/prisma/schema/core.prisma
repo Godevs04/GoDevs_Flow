@@ -256,6 +256,8 @@ model Organization {
 
   // gst.prisma
   gstRegistrations GstRegistration[]
+  gstCredits       GstCredit[]
+  gstStatements    GstStatement[]
 
   @@index([status])
   @@map("organizations")
@@ -292,6 +294,7 @@ model Branch {
   deliveryChallans DeliveryChallan[]
   purchaseOrders   PurchaseOrder[]
   purchaseReceipts PurchaseReceipt[]
+  gstCredits       GstCredit[]
   journalEntries   JournalEntry[]
   expenses         Expense[]
   fixedAssets      FixedAsset[]

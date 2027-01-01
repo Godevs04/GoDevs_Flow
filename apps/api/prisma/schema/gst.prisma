@@ -54,3 +54,183 @@ model GstRegistration {
   @@index([organizationId, branchId, createdAt])
   @@map("gst_registrations")
 }
+
+/// GST on one purchase bill as credit: how much of each tax waits, is claimed, was given back or is lost. The five parts always add up
+/// (prisma/constraints/gst.sql). Written with every new purchase whose GST may become credit. **A purchase without a line is older than
+/// this rule, or its GST is part of the cost**; old ones count as they were booked. What moves an amount: GstCreditEntry.
+model GstCredit {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  organizationId     String   @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// Exactly one of the two.
+  receiptId          String?  @db.Uuid
+  raBillId           String?  @db.Uuid
+  branchId           String   @db.Uuid
+  /// Our GSTIN on the day of the bill. Credit of one GSTIN is never claimed under another.
+  gstin              String
+  /// Day of the supplier's bill, in India. The days for claiming and paying count from it.
+  billDate           DateTime @db.Date
+  /// GST of the bill, less what went back to the supplier.
+  billCgstMinor      BigInt   @default(0)
+  billSgstMinor      BigInt   @default(0)
+  billIgstMinor      BigInt   @default(0)
+  billCessMinor      BigInt   @default(0)
+  waitingCgstMinor   BigInt   @default(0)
+  waitingSgstMinor   BigInt   @default(0)
+  waitingIgstMinor   BigInt   @default(0)
+  waitingCessMinor   BigInt   @default(0)
+  claimedCgstMinor   BigInt   @default(0)
+  claimedSgstMinor   BigInt   @default(0)
+  claimedIgstMinor   BigInt   @default(0)
+  claimedCessMinor   BigInt   @default(0)
+  givenBackCgstMinor BigInt   @default(0)
+  givenBackSgstMinor BigInt   @default(0)
+  givenBackIgstMinor BigInt   @default(0)
+  givenBackCessMinor BigInt   @default(0)
+  lostCgstMinor      BigInt   @default(0)
+  lostSgstMinor      BigInt   @default(0)
+  lostIgstMinor      BigInt   @default(0)
+  lostCessMinor      BigInt   @default(0)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  receipt      PurchaseReceipt? @relation(fields: [organizationId, receiptId], references: [organizationId, id])
+  raBill       RaBill?          @relation(fields: [organizationId, raBillId], references: [organizationId, id])
+  branch       Branch           @relation(fields: [organizationId, branchId], references: [organizationId, id])
+  entries      GstCreditEntry[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, receiptId])
+  @@unique([organizationId, raBillId])
+  @@index([organizationId, gstin, billDate])
+  @@index([organizationId, branchId])
+  @@map("gst_credits")
+}
+
+enum GstCreditStep {
+  /// waiting to claimed
+  claim
+  /// A claim made by mistake: claimed to waiting.
+  unclaim
+  /// Not paid for 180 days: claimed to given back.
+  give_back
+  /// Paid meanwhile: given back to claimed.
+  claim_again
+  /// Too late, or the goods are gone: waiting to lost.
+  lose
+  /// Goods went back to the supplier: the bill is smaller.
+  supplier_return
+}
+
+/// One step of a credit. Only added, never changed or deleted.
+model GstCreditEntry {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  creditId       String        @db.Uuid
+  step           GstCreditStep
+  /// Month of the return it belongs to, YYYY-MM. Empty for steps that are in no return.
+  returnMonth    String?
+  cgstMinor      BigInt        @default(0)
+  sgstMinor      BigInt        @default(0)
+  igstMinor      BigInt        @default(0)
+  cessMinor      BigInt        @default(0)
+  /// The bill in GSTR-2B that a claim rests on. Empty: a person said that they saw it on the portal.
+  documentId     String?       @db.Uuid
+  reason         String?
+  /// The earlier step this one takes back or follows.
+  followsId      String?       @db.Uuid
+  journalId      String?       @db.Uuid
+  idempotencyKey String?
+  createdBy      String?       @db.Uuid
+  createdByName  String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+
+  credit   GstCredit             @relation(fields: [organizationId, creditId], references: [organizationId, id], onDelete: Cascade)
+  document GstStatementDocument? @relation(fields: [organizationId, documentId], references: [organizationId, id])
+  follows  GstCreditEntry?       @relation("GstCreditFollows", fields: [organizationId, followsId], references: [organizationId, id])
+  followed GstCreditEntry[]      @relation("GstCreditFollows")
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, creditId, idempotencyKey])
+  @@index([organizationId, returnMonth])
+  @@index([organizationId, documentId])
+  @@index([organizationId, followsId])
+  @@map("gst_credit_entries")
+}
+
+/// GSTR-2B of one GSTIN and month, as downloaded from the portal. A newer one takes its place; the older stays, because claims rest on it.
+model GstStatement {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  gstin          String
+  /// YYYY-MM
+  month          String
+  /// Day the portal made it. Files of the same day are parts of one statement.
+  generatedOn    DateTime  @db.Date
+  /// Fingerprints of the files read, so that the same one is not read twice.
+  files          String[]
+  /// How many bills the summary of the file counts, where it has one. More than were read: a part is missing.
+  expectedCount  Int?
+  readCount      Int       @default(0)
+  /// What the program does not use: [{ section, count }].
+  leftOut        Json?
+  replacedAt     DateTime? @db.Timestamptz(3)
+  createdBy      String?   @db.Uuid
+  createdByName  String?
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documents    GstStatementDocument[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, gstin, month])
+  @@map("gst_statements")
+}
+
+enum GstDocumentKind {
+  bill
+  credit_note
+  debit_note
+}
+
+enum GstAvailability {
+  yes
+  /// The portal says that there is no credit.
+  no
+  /// Rejected on the portal by the business itself.
+  rejected
+}
+
+/// One bill or note in a statement.
+model GstStatementDocument {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @default(dbgenerated("(NULLIF(current_setting('app.org_id'::text, true), ''::text))::uuid")) @db.Uuid
+  statementId    String          @db.Uuid
+  kind           GstDocumentKind
+  supplierGstin  String
+  supplierName   String
+  number         String
+  date           DateTime        @db.Date
+  /// Supplier, number without spelling and financial year (packages/shared gst-credit.ts, statementKey).
+  matchKey       String?
+  replacesNumber String?
+  replacesDate   DateTime?       @db.Date
+  totalMinor     BigInt
+  taxableMinor   BigInt
+  cgstMinor      BigInt          @default(0)
+  sgstMinor      BigInt          @default(0)
+  igstMinor      BigInt          @default(0)
+  cessMinor      BigInt          @default(0)
+  reverseCharge  Boolean         @default(false)
+  available      GstAvailability
+  /// The portal's letter for why not.
+  reason         String?
+
+  statement GstStatement     @relation(fields: [organizationId, statementId], references: [organizationId, id], onDelete: Cascade)
+  entries   GstCreditEntry[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, statementId])
+  @@index([organizationId, matchKey])
+  @@map("gst_statement_documents")
+}

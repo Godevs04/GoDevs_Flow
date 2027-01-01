@@ -2,6 +2,8 @@
 
 For the owner, as asked today under point E. State at 13:35, Indian time.
 
+> **Later the same day: all of it is released.** With the owner's yes, requests 33, 32 and 34 to 43 were merged one at a time between 13:46 and 14:57. Before that, at 13:56, a fresh backup was made, restored and compared, and at 13:58 the four database steps ran on live. All 132,430 old rows stayed the same. After each merge the website and the server were confirmed, and 16 lists and reports of the test shop showed the same figures. Render and Vercel still publish every merge by themselves. What follows is the state before that.
+
 **Nothing was merged, no live database was changed, nothing was published since 31 December, 21:55.** This report is not a certificate. GoDevsFlow is **not** fully GST compliant; part 5 says what is missing.
 
 ## 1. In short

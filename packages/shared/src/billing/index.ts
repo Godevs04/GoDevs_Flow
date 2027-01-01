@@ -4,6 +4,7 @@ export * from './offers';
 export * from './barcode';
 export * from './purchase';
 export * from './gst';
+export * from './gst-credit';
 /**
  * Document (invoice / bill / credit note) calculation for Indian GST.
  *
